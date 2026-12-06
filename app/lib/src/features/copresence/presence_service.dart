@@ -26,7 +26,7 @@ class RealtimePresenceWrapper {
 
   static String lineForCount(int activeReaders) {
     if (activeReaders >= privacyFloor) {
-      return '$activeReaders others reading quietly right now';
+      return '$activeReaders others reading quietly';
     }
     return 'Curated for quiet company in the chair';
   }

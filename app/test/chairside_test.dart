@@ -3,8 +3,10 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:chairside/main.dart';
+import 'package:chairside/src/design_system/adaptive_controls.dart';
 import 'package:chairside/src/design_system/companion_tokens.dart';
 import 'package:chairside/src/features/copresence/presence_service.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -73,9 +75,9 @@ void main() {
   group('presence privacy floor', () {
     test('count shows only at 3 or more readers', () {
       expect(RealtimePresenceWrapper.lineForCount(14),
-          '14 others reading quietly right now');
+          '14 others reading quietly');
       expect(RealtimePresenceWrapper.lineForCount(3),
-          '3 others reading quietly right now');
+          '3 others reading quietly');
       expect(RealtimePresenceWrapper.lineForCount(2),
           'Curated for quiet company in the chair');
       expect(RealtimePresenceWrapper.lineForCount(0),
@@ -109,8 +111,16 @@ void main() {
         expect(lower.contains(word), isFalse, reason: 'banned word: $word');
       }
       expect(raw.contains('!'), isFalse);
+      // Middle dot (\u00B7) is permitted for credibility metadata separation;
+      // em dash (\u2014) and en dash (\u2013) remain forbidden.
       expect(raw.contains('\u2014'), isFalse, reason: 'no em dash');
       expect(raw.contains('\u2013'), isFalse, reason: 'no en dash');
+      expect(
+        stories.every((s) => ((s as Map<String, dynamic>)['badge'] as String)
+            .contains('\u00B7')),
+        isTrue,
+        reason: 'credibility labels use middle dot separator',
+      );
     });
   });
 
@@ -124,8 +134,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Chairside'), findsOneWidget);
-    expect(find.text('14 others reading quietly right now'), findsOneWidget);
+    expect(find.text('14 others reading quietly'), findsOneWidget);
     expect(find.byType(TwoLayerStoryCard), findsNWidgets(6));
+    expect(find.text('1 of 6'), findsOneWidget);
+    expect(find.text('Source: U.S. FDA'), findsWidgets);
+    expect(find.text('Study notes'), findsNWidgets(6));
 
     // Zero interactive buttons in the top 25 percent of the screen.
     final size = tester.view.physicalSize / tester.view.devicePixelRatio;
@@ -134,8 +147,6 @@ void main() {
         final box = element.renderObject as RenderBox;
         final top = box.localToGlobal(Offset.zero).dy;
         if (top < size.height * 0.25) {
-          // TextButtons in the bottom bar sit below the fold line check only
-          // when they render in the header region; the bar is at the bottom.
           expect(top, greaterThan(size.height * 0.75),
               reason: 'no buttons in the top quarter');
         }
@@ -162,19 +173,62 @@ void main() {
     expect(tester.getSize(nodButton).height, greaterThanOrEqualTo(52));
   });
 
-  testWidgets('no overflow at 1.8x text scale', (tester) async {
+  testWidgets('no overflow at 1.8x text scale on feed and comfort sheet',
+      (tester) async {
     tester.view.physicalSize = const Size(1179, 2556);
     tester.view.devicePixelRatio = 3.0;
     addTearDown(tester.view.reset);
 
+    for (final platform in <TargetPlatform>[
+      TargetPlatform.iOS,
+      TargetPlatform.android,
+    ]) {
+      debugDefaultTargetPlatformOverride = platform;
+      await tester.pumpWidget(
+        MediaQuery(
+          data: MediaQueryData.fromView(tester.view).copyWith(
+            textScaler: const TextScaler.linear(1.8),
+          ),
+          child: ChairsideApp(
+            initialStories: sampleStories(),
+            platform: platform,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.text('Comfort'));
+      await tester.pumpAndSettle();
+      expect(find.text('Comfort settings'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+    }
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('reduced motion forces clamping scroll physics on iOS',
+      (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+
+    late ScrollPhysics physics;
     await tester.pumpWidget(
       MediaQuery(
-        data: const MediaQueryData(textScaler: TextScaler.linear(1.8)),
-        child: ChairsideApp(initialStories: sampleStories()),
+        data: const MediaQueryData(disableAnimations: true),
+        child: MaterialApp(
+          home: Builder(
+            builder: (context) {
+              physics = adaptiveScrollPhysics(context);
+              return const SizedBox.shrink();
+            },
+          ),
+        ),
       ),
     );
-    await tester.pumpAndSettle();
-    expect(tester.takeException(), isNull);
+    expect(physics, isA<ClampingScrollPhysics>());
   });
 
   testWidgets('tapping a card expands layer 2 and nod increments once',
@@ -189,6 +243,7 @@ void main() {
     await tester.tap(find.byType(TwoLayerStoryCard).first);
     await tester.pumpAndSettle();
     expect(find.textContaining('Study context and limits'), findsWidgets);
+    expect(find.text('Close'), findsOneWidget);
 
     final nodButton = find.ancestor(
       of: find.textContaining('Send a quiet nod').first,
