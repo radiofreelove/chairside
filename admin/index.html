@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Chairside Editor">
+<meta name="theme-color" content="#1A1715">
+<title>The Editor - Chairside review queue</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+  <p class="wordmark">The Editor</p>
+  <p class="sub">Chairside review queue. Demo Mode runs offline with sample candidates. Live mode reads the in_review queue from Supabase.</p>
+  <p class="mode" id="mode-line">Demo Mode - 4 candidates waiting</p>
+</header>
+
+<main id="queue"></main>
+
+<p class="empty" id="empty" hidden>Queue clear. Every candidate has a decision.</p>
+
+<footer class="actions">
+  <button type="button" id="btn-reject">Reject</button>
+  <button type="button" id="btn-edit-approve">Edit and Approve</button>
+  <button type="button" id="btn-approve" class="primary">Approve</button>
+</footer>
+
+<script src="app.js"></script>
+</body>
+</html>
