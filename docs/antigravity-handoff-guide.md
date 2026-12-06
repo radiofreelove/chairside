@@ -47,11 +47,8 @@ Repository map
 - docs/mockups/ - the 5 iPhone Retina PNG mockups, the Editor queue
   screenshot, and chairside_ios_preview.html.
 - .github/workflows/ci.yml - Flutter and Deno test workflow.
-- binaries/ and tools/restore_binaries.py - a base64 pack of every
-  binary file (fonts, mockup PNGs, app icons) with a restore script.
-  The GitHub snapshot push carries text files only, so run
-  python3 tools/restore_binaries.py once after cloning from GitHub to
-  recreate every binary at its original path before you build.
+- Binary assets (fonts under app/assets/fonts/, mockup PNGs under
+  docs/mockups/, and app icons) are committed directly in git.
 
 Test commands
 -------------
@@ -136,8 +133,6 @@ Current groundwork status
 - flutter build web completes and writes app/build/web.
 - deno test passes 11 backend tests.
 - The full groundwork sits on GitHub at
-  github.com/radiofreelove/chairside on branch main. The upload used
-  the GitHub Contents API file by file, because the snapshot push
-  route cannot create git trees through this App installation. Run
-  python3 tools/restore_binaries.py after cloning to recreate the
-  binary files from the pack in binaries/.
+  github.com/radiofreelove/chairside, with all 37 binary files
+  (fonts, mockup PNGs, and app icons) unpacked and committed directly
+  in git.
