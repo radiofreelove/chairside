@@ -1,0 +1,6 @@
+.DS_Store
+app/.dart_tool/
+app/.flutter-plugins*
+app/build/
+app/.packages
+*.muse-github-snapshot-sync.json
