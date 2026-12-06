@@ -135,6 +135,9 @@ Current groundwork status
   files into docs/mockups/.
 - flutter build web completes and writes app/build/web.
 - deno test passes 11 backend tests.
-- The GitHub push step needs a repository that the Muse GitHub App
-  can write to. See the handoff notes in the pull request description
-  or the chat delivery for the current state of that step.
+- The full groundwork sits on GitHub at
+  github.com/radiofreelove/chairside on branch main. The upload used
+  the GitHub Contents API file by file, because the snapshot push
+  route cannot create git trees through this App installation. Run
+  python3 tools/restore_binaries.py after cloning to recreate the
+  binary files from the pack in binaries/.
