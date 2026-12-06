@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Chairside">
 <meta name="theme-color" content="#1A1715">
-<title>Chairside - iPhone preview</title>
+<title>Chairside · iPhone preview</title>
 <style>
 :root{
   --canvas:#1A1715; --card:#24201D; --well:#2E2925; --border:#3A332E;
@@ -19,7 +19,7 @@ body.paper{
   --text:#231F1C; --secondary:#574E46; --sage:#2D5A3C; --amber:#8A4F17; --presence:#3E6B4E;
 }
 *{box-sizing:border-box}
-body{margin:0;background:#0D0B0A;font-family:"Atkinson Hyperlegible Next",-apple-system,"Helvetica Neue",Arial,sans-serif;color:var(--text)}
+body{margin:0;background:#0D0B0A;font-family:"Atkinson Hyperlegible Next",-apple-system,"Helvetica Neue",Arial,sans-serif;font-variant-numeric:tabular-nums;color:var(--text)}
 .stage{min-height:100vh;display:flex;align-items:flex-start;justify-content:center;padding:28px 12px}
 .phone{width:393px;max-width:100%;height:852px;max-height:calc(100vh - 56px);background:#000;border-radius:54px;padding:10px;box-shadow:0 24px 60px rgba(0,0,0,.55)}
 .screen{position:relative;height:100%;background:var(--canvas);border-radius:44px;overflow:hidden;display:flex;flex-direction:column}
@@ -27,30 +27,52 @@ body{margin:0;background:#0D0B0A;font-family:"Atkinson Hyperlegible Next",-apple
 .time{position:absolute;top:19px;left:30px;font-size:15px;font-weight:600;z-index:5;color:var(--text)}
 .homebar{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);width:134px;height:5px;border-radius:3px;background:var(--secondary);z-index:6}
 header{padding:71px 20px 8px}
-.wordmark{font-family:Georgia,"Times New Roman",serif;font-size:calc(24px * var(--scale));font-weight:600;margin:0}
+.wordmark{font-family:"Source Serif 4",Georgia,"Times New Roman",serif;font-size:calc(24px * var(--scale));font-weight:600;margin:0}
 .presence{display:flex;gap:8px;align-items:flex-start;margin-top:6px;color:var(--secondary);font-size:calc(17px * var(--scale));line-height:1.55}
 .dot{width:9px;height:9px;border-radius:50%;background:var(--presence);margin-top:9px;flex:none}
-main{flex:1;overflow-y:auto;padding:4px 16px 12px;-webkit-overflow-scrolling:touch}
+.feed-wrap{position:relative;flex:1;min-height:0;display:flex;flex-direction:column}
+.feed-wrap::before,.feed-wrap::after{content:"";position:absolute;left:0;right:0;height:18px;pointer-events:none;z-index:2}
+.feed-wrap::before{top:0;background:linear-gradient(to bottom,var(--canvas),transparent)}
+.feed-wrap::after{bottom:0;background:linear-gradient(to top,var(--canvas),transparent)}
+main{flex:1;overflow-y:auto;padding:8px 16px 12px;-webkit-overflow-scrolling:touch}
 .card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:18px;margin:8px 0;cursor:pointer}
-.badge{display:inline-block;background:var(--well);border:1px solid var(--border);border-radius:8px;color:var(--sage);font-family:ui-monospace,Menlo,monospace;font-size:calc(13px * var(--scale));font-weight:500;padding:6px 10px;line-height:1.35}
-.card h2{font-family:Georgia,"Times New Roman",serif;font-size:calc(21px * var(--scale));font-weight:600;line-height:1.32;margin:12px 0 10px}
+.meta-row{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.badge{color:var(--sage);font-size:calc(14px * var(--scale));font-weight:600;line-height:1.35}
+.pos{color:var(--secondary);font-size:calc(14px * var(--scale));white-space:nowrap}
+.card h2{font-family:"Source Serif 4",Georgia,"Times New Roman",serif;font-size:calc(21px * var(--scale));font-weight:600;line-height:1.32;margin:10px 0}
 .why{font-size:calc(18px * var(--scale));line-height:1.55;margin:0}
-.nod{margin-top:14px;min-height:52px;min-width:56px;border-radius:26px;border:1px solid var(--border);background:var(--card);color:var(--sage);font-family:ui-monospace,Menlo,monospace;font-size:calc(13px * var(--scale));font-weight:500;padding:10px 18px;cursor:pointer}
-.nod.sent{color:var(--amber);background:var(--well)}
-.layer2{display:none;margin-top:14px}
+.source-attr{margin:10px 0 0;color:var(--secondary);font-size:calc(14px * var(--scale));line-height:1.35}
+.layer2{display:none}
 .card.open .layer2{display:block}
-.layer2 p{font-size:calc(17px * var(--scale));line-height:1.6;margin:0 0 12px}
-.context{background:var(--well);border:1px solid var(--border);border-radius:10px;padding:14px}
-.source{display:inline-block;margin-top:12px;min-height:52px;line-height:30px;border:1px solid var(--sage);color:var(--sage);border-radius:10px;padding:10px 16px;font-size:calc(15px * var(--scale));font-weight:600;text-decoration:none}
-.endcard{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:24px;margin:16px 0;text-align:center;font-family:Georgia,"Times New Roman",serif;font-size:calc(21px * var(--scale));font-weight:600;line-height:1.32}
+.layer2-rule{height:1px;background:var(--border);margin:16px 0}
+.layer2 p{font-size:calc(17px * var(--scale));line-height:1.6;margin:0 0 14px}
+.context{background:var(--well);border-radius:12px;padding:14px}
+.source{display:inline-block;min-height:52px;line-height:30px;border:1px solid var(--sage);color:var(--sage);border-radius:12px;padding:10px 16px;font-size:calc(15px * var(--scale));font-weight:600;text-decoration:none}
+.card-footer{margin-top:16px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px}
+.nod{min-height:52px;min-width:56px;border-radius:26px;border:1px solid var(--border);background:var(--card);color:var(--sage);font:inherit;font-size:calc(15px * var(--scale));font-weight:600;padding:10px 18px;cursor:pointer}
+.nod.sent{color:var(--amber);background:var(--well);border-color:var(--amber)}
+.expand-cue{color:var(--secondary);font-size:calc(14px * var(--scale))}
+.endcard{padding:36px 24px 48px;text-align:center}
+.endcard-rule{width:48px;height:1px;background:var(--border);margin:0 auto 24px}
+.endcard p{margin:0;font-family:"Source Serif 4",Georgia,"Times New Roman",serif;font-size:calc(21px * var(--scale));font-weight:600;line-height:1.32}
 .thumbbar{height:72px;flex:none;background:var(--card);border-top:1px solid var(--border);display:flex;padding-bottom:20px}
-.thumbbar button{flex:1;min-width:56px;min-height:56px;background:none;border:0;color:var(--sage);font-size:14px;font-weight:600;cursor:pointer}
-.sheet{position:absolute;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--border);border-radius:20px 20px 0 0;padding:20px 20px 44px;z-index:8;display:none;max-height:78%;overflow-y:auto}
+.thumbbar button{flex:1;min-width:56px;min-height:56px;background:none;border:0;color:var(--sage);font:inherit;font-size:14px;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px}
+.thumbbar button.muted{color:var(--secondary)}
+.filter-dot{width:7px;height:7px;border-radius:50%;background:var(--sage);display:none}
+.filter-dot.on{display:inline-block}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--border);border-radius:22px 22px 0 0;padding:12px 20px 44px;z-index:8;display:none;max-height:78%;overflow-y:auto}
 .sheet.open{display:block}
-.sheet h3{font-family:Georgia,"Times New Roman",serif;font-size:calc(21px * var(--scale));margin:0 0 12px}
-.chips{display:flex;flex-wrap:wrap;gap:10px}
-.chip{min-height:48px;border-radius:999px;border:1px solid var(--border);background:var(--well);color:var(--text);font-size:15px;font-weight:600;padding:10px 16px;cursor:pointer}
-.chip[aria-pressed="true"]{border-color:var(--sage);color:var(--sage)}
+.grabber{width:36px;height:5px;border-radius:3px;background:var(--secondary);opacity:.4;margin:0 auto 12px}
+.sheet-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.sheet-header h3{font-family:"Source Serif 4",Georgia,"Times New Roman",serif;font-size:calc(21px * var(--scale));margin:0}
+.done-btn{min-width:56px;min-height:48px;background:none;border:0;color:var(--sage);font:inherit;font-size:15px;font-weight:600;cursor:pointer;padding:8px 4px}
+.option-group{background:var(--well);border:1px solid var(--border);border-radius:14px;overflow:hidden}
+.option-row{width:100%;min-height:52px;padding:12px 16px;background:none;border:0;border-top:1px solid var(--border);color:var(--text);font:inherit;font-size:15px;font-weight:600;display:flex;align-items:center;justify-content:space-between;cursor:pointer;text-align:left}
+.option-row:first-child{border-top:0}
+.option-row[aria-pressed="true"]{color:var(--sage)}
+.segmented{display:flex;background:var(--well);border-radius:12px;padding:4px;gap:4px}
+.segmented button{flex:1;min-height:44px;border:0;border-radius:9px;background:transparent;color:var(--text);font:inherit;font-size:15px;font-weight:600;cursor:pointer}
+.segmented button[aria-pressed="true"]{background:var(--card);color:var(--sage)}
 .sheet label{display:block;font-size:15px;font-weight:600;margin:16px 0 8px}
 @media (max-width:430px){
   .stage{padding:0}
@@ -67,35 +89,45 @@ main{flex:1;overflow-y:auto;padding:4px 16px 12px;-webkit-overflow-scrolling:tou
       <div class="time">9:41</div>
       <header>
         <p class="wordmark">Chairside</p>
-        <div class="presence"><span class="dot"></span><span id="presence-line">14 others reading quietly right now</span></div>
+        <div class="presence"><span class="dot"></span><span id="presence-line">14 others reading quietly</span></div>
       </header>
-      <main id="feed"></main>
+      <div class="feed-wrap">
+        <main id="feed"></main>
+      </div>
       <nav class="thumbbar" id="thumbbar">
-        <button type="button" id="btn-filter">Filter</button>
+        <button type="button" id="btn-filter"><span class="filter-dot" id="filter-dot"></span><span>Filter</span></button>
         <button type="button" id="btn-comfort">Comfort</button>
         <button type="button" id="btn-next">Next card</button>
       </nav>
       <section class="sheet" id="filter-sheet" aria-label="Diagnosis filter">
-        <h3>Diagnosis filter</h3>
-        <div class="chips" id="filter-chips"></div>
+        <div class="grabber"></div>
+        <div class="sheet-header">
+          <h3>Diagnosis filter</h3>
+          <button type="button" class="done-btn" data-close>Done</button>
+        </div>
+        <div class="option-group" id="filter-chips"></div>
       </section>
       <section class="sheet" id="comfort-sheet" aria-label="Comfort settings">
-        <h3>Comfort settings</h3>
+        <div class="grabber"></div>
+        <div class="sheet-header">
+          <h3>Comfort settings</h3>
+          <button type="button" class="done-btn" data-close>Done</button>
+        </div>
         <label>Palette</label>
-        <div class="chips">
-          <button type="button" class="chip" id="palette-dark" aria-pressed="true">Warm Dark</button>
-          <button type="button" class="chip" id="palette-paper" aria-pressed="false">Warm Paper</button>
+        <div class="segmented">
+          <button type="button" id="palette-dark" aria-pressed="true">Dark</button>
+          <button type="button" id="palette-paper" aria-pressed="false">Paper</button>
         </div>
         <label>Text size</label>
-        <div class="chips" id="scale-chips">
-          <button type="button" class="chip" data-scale="1" aria-pressed="true">1.0x</button>
-          <button type="button" class="chip" data-scale="1.2" aria-pressed="false">1.2x</button>
-          <button type="button" class="chip" data-scale="1.4" aria-pressed="false">1.4x</button>
+        <div class="segmented" id="scale-chips">
+          <button type="button" data-scale="1" aria-pressed="true">1.0x</button>
+          <button type="button" data-scale="1.2" aria-pressed="false">1.2x</button>
+          <button type="button" data-scale="1.4" aria-pressed="false">1.4x</button>
         </div>
         <label>Thumb bar side</label>
-        <div class="chips">
-          <button type="button" class="chip" id="hand-left" aria-pressed="false">Left hand</button>
-          <button type="button" class="chip" id="hand-right" aria-pressed="true">Right hand</button>
+        <div class="segmented">
+          <button type="button" id="hand-left" aria-pressed="false">Left</button>
+          <button type="button" id="hand-right" aria-pressed="true">Right</button>
         </div>
       </section>
       <div class="homebar"></div>
@@ -104,37 +136,57 @@ main{flex:1;overflow-y:auto;padding:4px 16px 12px;-webkit-overflow-scrolling:tou
 </div>
 <script>
 "use strict";
-const STORIES = [{"badge": "FDA Approval - Breast Cancer", "cancer_tag": "Breast", "headline": "FDA approves a new targeted therapy for hormone receptor positive breast cancer", "id": "story-breast-dato", "layer_two_body": "The drug pairs an antibody that finds the TROP2 protein with a chemotherapy payload it carries into the cell. The FDA based the approval on the TROPION-Breast01 study in people with hormone receptor positive, HER2 negative breast cancer that could not be removed by surgery or had spread. The most common side effects were mouth sores, nausea, and fatigue, and lung inflammation occurred in a small share of patients.", "nod_count": 128, "primary_source_label": "Read the FDA approval summary", "primary_source_url": "https://www.fda.gov/drugs/resources-information-approved-drugs/fda-approves-datopotamab-deruxtecan-dlnk-unresectable-or-metastatic-hr-positive-her2-negative-breast", "study_context": "Study context and limits: Phase III study, 732 patients, median progression-free survival 6.9 months compared with 4.9 months. Results measure time without the cancer growing, not overall survival, and follow-up continues.", "why_it_matters": "Datopotamab deruxtecan gives people whose cancer grew after hormone therapy and chemotherapy a treatment aimed at a protein on the cancer cell surface. In the study, it held the cancer steady for a median of 6.9 months, compared with 4.9 months on standard chemotherapy."}, {"badge": "FDA Approval - Lung Cancer", "cancer_tag": "Lung", "headline": "FDA approves a two-drug first treatment for a common form of lung cancer", "id": "story-lung-mariposa", "layer_two_body": "Amivantamab is an antibody that blocks two growth signals, EGFR and MET, and lazertinib is a daily tablet that blocks EGFR from inside the cell. Using both at the start aims to slow the ways the cancer usually learns to resist a single tablet. Blood clots were more common with the pair, so the first months include preventive blood-thinning medicine for many patients.", "nod_count": 214, "primary_source_label": "Read the FDA approval summary", "primary_source_url": "https://www.fda.gov/drugs/resources-information-approved-drugs/fda-approves-amivantamab-vmjw-lazertinib-advanced-non-small-cell-lung-cancer", "study_context": "Study context and limits: Phase III MARIPOSA study, 1074 patients, median progression-free survival 23.7 months compared with 16.6 months. The comparison drug is a strong standard option, and added benefit comes with added side effects that need monitoring.", "why_it_matters": "Amivantamab with lazertinib offers a chemotherapy-free first option for people with EGFR-mutated non-small cell lung cancer. In the study, the pair held the cancer steady for a median of 23.7 months, compared with 16.6 months on osimertinib alone."}, {"badge": "FDA Approval - GI Cancer", "cancer_tag": "GI", "headline": "FDA approves immunotherapy with chemotherapy around surgery for stomach cancer", "id": "story-gi-matterhorn", "layer_two_body": "Durvalumab helps the immune system notice cancer cells, and the FLOT chemotherapy combination is a standard treatment around surgery for stomach and gastroesophageal junction cancers. Treating before surgery can shrink the tumor, and continuing after surgery aims at cancer cells that scans cannot see. Side effect rates were similar in both groups, which matters for people recovering from a major operation.", "nod_count": 96, "primary_source_label": "Read the FDA approval summary", "primary_source_url": "https://www.fda.gov/drugs/resources-information-approved-drugs/fda-approves-durvalumab-resectable-gastric-and-gastroesophageal-junction-adenocarcinoma", "study_context": "Study context and limits: Phase III MATTERHORN study, 948 patients, two-year event-free survival 67.2 percent compared with 58.5 percent. The study covers cancers that surgeons planned to remove, so results do not extend to cancer that has already spread widely.", "why_it_matters": "Adding durvalumab to standard chemotherapy before and after surgery helped more people reach two years without the cancer returning. In the study, 67.2 percent of people were free of events at two years, compared with 58.5 percent on chemotherapy alone."}, {"badge": "FDA Approval - Blood Cancer Care", "cancer_tag": "Blood", "headline": "FDA approves a new option for chronic graft-versus-host disease after transplant", "id": "story-blood-agave", "layer_two_body": "After a donor stem cell transplant, donor immune cells can inflame the skin, mouth, eyes, liver, and lungs. Axatilimab blocks a signal that drives that inflammation and the scarring that can follow. It is given as an infusion every two weeks, and the study tracked infections and infusion reactions alongside symptom response.", "nod_count": 87, "primary_source_label": "Read the FDA approval summary", "primary_source_url": "https://www.fda.gov/drugs/resources-information-approved-drugs/fda-approves-axatilimab-csfr-chronic-graft-versus-host-disease", "study_context": "Study context and limits: Phase II AGAVE-201 study, 241 patients, overall response 75 percent at the 0.15 mg per kg dose. The study had no comparison group, so it shows response rates rather than proof of advantage over another treatment.", "why_it_matters": "Axatilimab gives people a further option when chronic graft-versus-host disease has not settled after two earlier treatments. In the study, 75 percent of people on the lowest dose saw their symptoms improve."}, {"badge": "FDA Approval - Prostate Cancer", "cancer_tag": "Prostate", "headline": "FDA approves darolutamide with hormone therapy for metastatic prostate cancer", "id": "story-prostate-aranote", "layer_two_body": "Darolutamide blocks the androgen receptor, which prostate cancer uses to grow, and it is taken as tablets twice a day with hormone therapy. In the ARANOTE study, the median time without the cancer growing had not been reached on darolutamide, compared with 25.0 months on hormone therapy alone. Fatigue and other side effects occurred at rates close to the comparison group.", "nod_count": 143, "primary_source_label": "Read the FDA approval summary", "primary_source_url": "https://www.fda.gov/drugs/resources-information-approved-drugs/fda-approves-darolutamide-metastatic-castration-sensitive-prostate-cancer", "study_context": "Study context and limits: Phase III ARANOTE study, 669 patients, 46 percent lower risk of progression or death, median progression-free survival not reached compared with 25.0 months. Longer follow-up will show whether the early advantage becomes longer overall survival.", "why_it_matters": "Darolutamide added to hormone therapy lowered the risk of the cancer growing or of death by 46 percent in the study. It gives people an option that does not require chemotherapy."}, {"badge": "Phase III Trial - Supportive Care", "cancer_tag": "Supportive Care", "headline": "A low dose of olanzapine added to standard medicine reduced chemotherapy nausea", "id": "story-supportive-jforce", "layer_two_body": "Nausea often peaks two to five days after treatment, after people have gone home. Olanzapine blocks several of the signals involved, and the J-FORCE study used a 5 mg dose rather than 10 mg to limit sleepiness. Drowsiness still occurred, so timing the dose in the evening and checking other sedating medicines matters.", "nod_count": 231, "primary_source_label": "Read the study record summary", "primary_source_url": "https://pubmed.ncbi.nlm.nih.gov/31873990/", "study_context": "Study context and limits: Phase III J-FORCE study, 705 patients receiving cisplatin-based chemotherapy, complete response 79 percent compared with 66 percent in the delayed phase. Results cover cisplatin regimens, and people on other regimens may see smaller gains.", "why_it_matters": "In a large study, adding a low 5 mg dose of olanzapine to standard anti-nausea medicine helped more people get through the days after chemotherapy without vomiting. Complete response in the delayed phase was 79 percent, compared with 66 percent without it."}];
+const STORIES = [{"badge": "FDA Approval \u00b7 Breast Cancer", "cancer_tag": "Breast", "headline": "FDA approves a new targeted therapy for hormone receptor positive breast cancer", "id": "story-breast-dato", "layer_two_body": "The drug pairs an antibody that finds the TROP2 protein with a chemotherapy payload it carries into the cell. The FDA based the approval on the TROPION-Breast01 study in people with hormone receptor positive, HER2 negative breast cancer that could not be removed by surgery or had spread. The most common side effects were mouth sores, nausea, and fatigue, and lung inflammation occurred in a small share of patients.", "nod_count": 128, "primary_source_label": "Read the FDA approval summary", "primary_source_url": "https://www.fda.gov/drugs/resources-information-approved-drugs/fda-approves-datopotamab-deruxtecan-dlnk-unresectable-or-metastatic-hr-positive-her2-negative-breast", "source_name": "U.S. FDA", "study_context": "Study context and limits: Phase III study, 732 patients, median progression-free survival 6.9 months compared with 4.9 months. Results measure time without the cancer growing, not overall survival, and follow-up continues.", "why_it_matters": "Datopotamab deruxtecan gives people whose cancer grew after hormone therapy and chemotherapy a treatment aimed at a protein on the cancer cell surface. In the study, it held the cancer steady for a median of 6.9 months, compared with 4.9 months on standard chemotherapy."}, {"badge": "FDA Approval \u00b7 Lung Cancer", "cancer_tag": "Lung", "headline": "FDA approves a two-drug first treatment for a common form of lung cancer", "id": "story-lung-mariposa", "layer_two_body": "Amivantamab is an antibody that blocks two growth signals, EGFR and MET, and lazertinib is a daily tablet that blocks EGFR from inside the cell. Using both at the start aims to slow the ways the cancer usually learns to resist a single tablet. Blood clots were more common with the pair, so the first months include preventive blood-thinning medicine for many patients.", "nod_count": 214, "primary_source_label": "Read the FDA approval summary", "primary_source_url": "https://www.fda.gov/drugs/resources-information-approved-drugs/fda-approves-amivantamab-vmjw-lazertinib-advanced-non-small-cell-lung-cancer", "source_name": "U.S. FDA", "study_context": "Study context and limits: Phase III MARIPOSA study, 1074 patients, median progression-free survival 23.7 months compared with 16.6 months. The comparison drug is a strong standard option, and added benefit comes with added side effects that need monitoring.", "why_it_matters": "Amivantamab with lazertinib offers a chemotherapy-free first option for people with EGFR-mutated non-small cell lung cancer. In the study, the pair held the cancer steady for a median of 23.7 months, compared with 16.6 months on osimertinib alone."}, {"badge": "FDA Approval \u00b7 GI Cancer", "cancer_tag": "GI", "headline": "FDA approves immunotherapy with chemotherapy around surgery for stomach cancer", "id": "story-gi-matterhorn", "layer_two_body": "Durvalumab helps the immune system notice cancer cells, and the FLOT chemotherapy combination is a standard treatment around surgery for stomach and gastroesophageal junction cancers. Treating before surgery can shrink the tumor, and continuing after surgery aims at cancer cells that scans cannot see. Side effect rates were similar in both groups, which matters for people recovering from a major operation.", "nod_count": 96, "primary_source_label": "Read the FDA approval summary", "primary_source_url": "https://www.fda.gov/drugs/resources-information-approved-drugs/fda-approves-durvalumab-resectable-gastric-and-gastroesophageal-junction-adenocarcinoma", "source_name": "U.S. FDA", "study_context": "Study context and limits: Phase III MATTERHORN study, 948 patients, two-year event-free survival 67.2 percent compared with 58.5 percent. The study covers cancers that surgeons planned to remove, so results do not extend to cancer that has already spread widely.", "why_it_matters": "Adding durvalumab to standard chemotherapy before and after surgery helped more people reach two years without the cancer returning. In the study, 67.2 percent of people were free of events at two years, compared with 58.5 percent on chemotherapy alone."}, {"badge": "FDA Approval \u00b7 Blood Cancer Care", "cancer_tag": "Blood", "headline": "FDA approves a new option for chronic graft-versus-host disease after transplant", "id": "story-blood-agave", "layer_two_body": "After a donor stem cell transplant, donor immune cells can inflame the skin, mouth, eyes, liver, and lungs. Axatilimab blocks a signal that drives that inflammation and the scarring that can follow. It is given as an infusion every two weeks, and the study tracked infections and infusion reactions alongside symptom response.", "nod_count": 87, "primary_source_label": "Read the FDA approval summary", "primary_source_url": "https://www.fda.gov/drugs/resources-information-approved-drugs/fda-approves-axatilimab-csfr-chronic-graft-versus-host-disease", "source_name": "U.S. FDA", "study_context": "Study context and limits: Phase II AGAVE-201 study, 241 patients, overall response 75 percent at the 0.15 mg per kg dose. The study had no comparison group, so it shows response rates rather than proof of advantage over another treatment.", "why_it_matters": "Axatilimab gives people a further option when chronic graft-versus-host disease has not settled after two earlier treatments. In the study, 75 percent of people on the lowest dose saw their symptoms improve."}, {"badge": "FDA Approval \u00b7 Prostate Cancer", "cancer_tag": "Prostate", "headline": "FDA approves darolutamide with hormone therapy for metastatic prostate cancer", "id": "story-prostate-aranote", "layer_two_body": "Darolutamide blocks the androgen receptor, which prostate cancer uses to grow, and it is taken as tablets twice a day with hormone therapy. In the ARANOTE study, the median time without the cancer growing had not been reached on darolutamide, compared with 25.0 months on hormone therapy alone. Fatigue and other side effects occurred at rates close to the comparison group.", "nod_count": 143, "primary_source_label": "Read the FDA approval summary", "primary_source_url": "https://www.fda.gov/drugs/resources-information-approved-drugs/fda-approves-darolutamide-metastatic-castration-sensitive-prostate-cancer", "source_name": "U.S. FDA", "study_context": "Study context and limits: Phase III ARANOTE study, 669 patients, 46 percent lower risk of progression or death, median progression-free survival not reached compared with 25.0 months. Longer follow-up will show whether the early advantage becomes longer overall survival.", "why_it_matters": "Darolutamide added to hormone therapy lowered the risk of the cancer growing or of death by 46 percent in the study. It gives people an option that does not require chemotherapy."}, {"badge": "Phase III Trial \u00b7 Supportive Care", "cancer_tag": "Supportive Care", "headline": "A low dose of olanzapine added to standard medicine reduced chemotherapy nausea", "id": "story-supportive-jforce", "layer_two_body": "Nausea often peaks two to five days after treatment, after people have gone home. Olanzapine blocks several of the signals involved, and the J-FORCE study used a 5 mg dose rather than 10 mg to limit sleepiness. Drowsiness still occurred, so timing the dose in the evening and checking other sedating medicines matters.", "nod_count": 231, "primary_source_label": "Read the study record summary", "primary_source_url": "https://pubmed.ncbi.nlm.nih.gov/31873990/", "source_name": "PubMed", "study_context": "Study context and limits: Phase III J-FORCE study, 705 patients receiving cisplatin-based chemotherapy, complete response 79 percent compared with 66 percent in the delayed phase. Results cover cisplatin regimens, and people on other regimens may see smaller gains.", "why_it_matters": "In a large study, adding a low 5 mg dose of olanzapine to standard anti-nausea medicine helped more people get through the days after chemotherapy without vomiting. Complete response in the delayed phase was 79 percent, compared with 66 percent without it."}];
 const TAGS = ["All Cancer Advances","Breast","Lung","GI","Blood","Prostate","Gynecologic","Melanoma","Supportive Care"];
 let activeTag = "All Cancer Advances";
 const nodded = new Set();
 const open = new Set();
 const feed = document.getElementById("feed");
+const btnNext = document.getElementById("btn-next");
+const filterDot = document.getElementById("filter-dot");
+let atEnd = false;
+
+function updateScrollState(){
+  const remaining = feed.scrollHeight - feed.scrollTop - feed.clientHeight;
+  atEnd = feed.scrollHeight > feed.clientHeight && remaining <= 24;
+  btnNext.textContent = atEnd ? "Back to top" : "Next card";
+  btnNext.classList.toggle("muted", atEnd);
+}
+
+feed.addEventListener("scroll", updateScrollState);
 
 function render(){
   feed.textContent = "";
   const visible = STORIES.filter(s => activeTag === "All Cancer Advances" || s.cancer_tag === activeTag).slice(0, 6);
-  for (const story of visible){
+  filterDot.classList.toggle("on", activeTag !== "All Cancer Advances");
+  visible.forEach((story, idx) => {
+    const isOpen = open.has(story.id);
     const card = document.createElement("article");
-    card.className = "card" + (open.has(story.id) ? " open" : "");
+    card.className = "card" + (isOpen ? " open" : "");
+
+    const meta = document.createElement("div");
+    meta.className = "meta-row";
     const badge = document.createElement("span");
     badge.className = "badge";
     badge.textContent = story.badge;
+    const pos = document.createElement("span");
+    pos.className = "pos";
+    pos.textContent = (idx + 1) + " of " + visible.length;
+    meta.append(badge, pos);
+
     const h = document.createElement("h2");
     h.textContent = story.headline;
     const why = document.createElement("p");
     why.className = "why";
     why.textContent = story.why_it_matters;
-    const nod = document.createElement("button");
-    nod.type = "button";
-    nod.className = "nod" + (nodded.has(story.id) ? " sent" : "");
-    nod.textContent = (nodded.has(story.id) ? "Nod sent - " : "Send a quiet nod - ") + (story.nod_count + (nodded.has(story.id) ? 1 : 0));
-    nod.addEventListener("click", (event) => {
-      event.stopPropagation();
-      if (!nodded.has(story.id)) { nodded.add(story.id); render(); }
-    });
+    const attr = document.createElement("p");
+    attr.className = "source-attr";
+    attr.textContent = "Source: " + story.source_name;
+
     const layer = document.createElement("div");
     layer.className = "layer2";
+    const rule = document.createElement("div");
+    rule.className = "layer2-rule";
     const body = document.createElement("p");
     body.textContent = story.layer_two_body;
     const context = document.createElement("p");
@@ -147,44 +199,79 @@ function render(){
     source.rel = "noopener";
     source.textContent = story.primary_source_label;
     source.addEventListener("click", (event) => event.stopPropagation());
-    layer.append(body, context, source);
-    card.append(badge, h, why, nod, layer);
+    layer.append(rule, body, context, source);
+
+    const footer = document.createElement("div");
+    footer.className = "card-footer";
+    const nod = document.createElement("button");
+    nod.type = "button";
+    nod.className = "nod" + (nodded.has(story.id) ? " sent" : "");
+    nod.textContent = (nodded.has(story.id) ? "Nod sent \u00B7 " : "Send a quiet nod \u00B7 ") + (story.nod_count + (nodded.has(story.id) ? 1 : 0));
+    nod.addEventListener("click", (event) => {
+      event.stopPropagation();
+      if (!nodded.has(story.id)) { nodded.add(story.id); render(); }
+    });
+    const cue = document.createElement("span");
+    cue.className = "expand-cue";
+    cue.textContent = isOpen ? "Close \u2191" : "Study notes \u2193";
+    footer.append(nod, cue);
+
+    card.append(meta, h, why, attr, layer, footer);
     card.addEventListener("click", () => {
       if (open.has(story.id)) { open.delete(story.id); } else { open.add(story.id); }
       render();
     });
     feed.appendChild(card);
-  }
+  });
+
   const end = document.createElement("div");
   end.className = "endcard";
-  end.textContent = "You're all caught up for today. Rest easy.";
+  const endRule = document.createElement("div");
+  endRule.className = "endcard-rule";
+  const endText = document.createElement("p");
+  endText.textContent = "You're all caught up for today. Rest easy.";
+  end.append(endRule, endText);
   feed.appendChild(end);
+  updateScrollState();
 }
 
 const filterChips = document.getElementById("filter-chips");
-for (const tag of TAGS){
-  const chip = document.createElement("button");
-  chip.type = "button";
-  chip.className = "chip";
-  chip.textContent = tag;
-  chip.setAttribute("aria-pressed", tag === activeTag ? "true" : "false");
-  chip.addEventListener("click", () => {
-    activeTag = tag;
-    for (const c of filterChips.children) c.setAttribute("aria-pressed", c.textContent === tag ? "true" : "false");
-    closeSheets();
-    render();
-  });
-  filterChips.appendChild(chip);
+function renderFilters(){
+  filterChips.textContent = "";
+  for (const tag of TAGS){
+    const row = document.createElement("button");
+    row.type = "button";
+    row.className = "option-row";
+    row.setAttribute("aria-pressed", tag === activeTag ? "true" : "false");
+    const label = document.createElement("span");
+    label.textContent = tag;
+    const check = document.createElement("span");
+    check.textContent = tag === activeTag ? "\u2713" : "";
+    row.append(label, check);
+    row.addEventListener("click", () => {
+      activeTag = tag;
+      renderFilters();
+      closeSheets();
+      render();
+    });
+    filterChips.appendChild(row);
+  }
 }
 
 const filterSheet = document.getElementById("filter-sheet");
 const comfortSheet = document.getElementById("comfort-sheet");
 function closeSheets(){ filterSheet.classList.remove("open"); comfortSheet.classList.remove("open"); }
+for (const btn of document.querySelectorAll("[data-close]")) btn.addEventListener("click", closeSheets);
 document.getElementById("btn-filter").addEventListener("click", () => { comfortSheet.classList.remove("open"); filterSheet.classList.toggle("open"); });
 document.getElementById("btn-comfort").addEventListener("click", () => { filterSheet.classList.remove("open"); comfortSheet.classList.toggle("open"); });
-document.getElementById("btn-next").addEventListener("click", () => { feed.scrollBy({ top: 420, behavior: "smooth" }); });
+btnNext.addEventListener("click", () => {
+  if (atEnd) {
+    feed.scrollTo({ top: 0, behavior: "smooth" });
+  } else {
+    feed.scrollBy({ top: 420, behavior: "smooth" });
+  }
+});
 
-const screen = document.getElementById("screen");
 function setPalette(paper){
   document.body.classList.toggle("paper", paper);
   document.getElementById("palette-dark").setAttribute("aria-pressed", paper ? "false" : "true");
@@ -193,10 +280,10 @@ function setPalette(paper){
 document.getElementById("palette-dark").addEventListener("click", () => setPalette(false));
 document.getElementById("palette-paper").addEventListener("click", () => setPalette(true));
 
-for (const chip of document.querySelectorAll("#scale-chips .chip")){
+for (const chip of document.querySelectorAll("#scale-chips button")){
   chip.addEventListener("click", () => {
     document.documentElement.style.setProperty("--scale", chip.dataset.scale);
-    for (const c of document.querySelectorAll("#scale-chips .chip")) c.setAttribute("aria-pressed", "false");
+    for (const c of document.querySelectorAll("#scale-chips button")) c.setAttribute("aria-pressed", "false");
     chip.setAttribute("aria-pressed", "true");
   });
 }
@@ -210,6 +297,7 @@ function setHand(left){
 document.getElementById("hand-left").addEventListener("click", () => setHand(true));
 document.getElementById("hand-right").addEventListener("click", () => setHand(false));
 
+renderFilters();
 render();
 </script>
 </body>

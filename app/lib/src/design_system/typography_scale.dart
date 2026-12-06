@@ -4,12 +4,19 @@ import 'companion_tokens.dart';
 
 /// Bundled offline typography. Font files ship inside the app bundle and
 /// the app never fetches fonts at runtime.
+///
+/// Uses a strict 2-font pairing: Source Serif 4 for editorial headlines and
+/// Atkinson Hyperlegible Next (with tabular numerals for counts and edition
+/// indices) for all body prose and UI controls.
 class TypographyScale {
   const TypographyScale._();
 
   static const String serifFamily = 'SourceSerif4';
   static const String bodyFamily = 'AtkinsonHyperlegibleNext';
-  static const String monoFamily = 'AtkinsonHyperlegibleMono';
+
+  static const List<FontFeature> tabularFigures = <FontFeature>[
+    FontFeature.tabularFigures(),
+  ];
 
   static TextStyle headline(CompanionTokens t) => TextStyle(
         fontFamily: serifFamily,
@@ -46,14 +53,28 @@ class TypographyScale {
         fontWeight: FontWeight.w600,
         height: 1.4,
         color: t.primaryText,
+        fontFeatures: tabularFigures,
       );
 
+  /// Plain sage metadata line (credibility label, edition index, source line).
   static TextStyle badge(CompanionTokens t) => TextStyle(
-        fontFamily: monoFamily,
-        fontSize: 13,
-        fontWeight: FontWeight.w500,
+        fontFamily: bodyFamily,
+        fontSize: 14,
+        fontWeight: FontWeight.w600,
         height: 1.35,
         color: t.sage,
+        fontFeatures: tabularFigures,
+      );
+
+  /// Quiet Nod pill label using Atkinson Hyperlegible Next with tabular digits.
+  static TextStyle nodLabel(CompanionTokens t, {required bool nodded}) =>
+      TextStyle(
+        fontFamily: bodyFamily,
+        fontSize: 15,
+        fontWeight: FontWeight.w600,
+        height: 1.35,
+        color: nodded ? t.amber : t.sage,
+        fontFeatures: tabularFigures,
       );
 
   static TextTheme textTheme(CompanionTokens t) => TextTheme(

@@ -14,6 +14,7 @@ class Story {
     required this.primarySourceLabel,
     required this.primarySourceUrl,
     required this.nodCount,
+    this.sourceName,
   });
 
   final String id;
@@ -26,6 +27,25 @@ class Story {
   final String primarySourceLabel;
   final String primarySourceUrl;
   final int nodCount;
+  final String? sourceName;
+
+  /// Credibility label formatted with a middle dot (`·`) instead of a hyphen.
+  String get formattedBadge => badge.replaceAll(' - ', ' \u00B7 ');
+
+  /// Concise primary source attribution for Layer 1 (Apple 1.4.1 compliance).
+  String get resolvedSourceName {
+    final explicit = sourceName?.trim();
+    if (explicit != null && explicit.isNotEmpty) return explicit;
+    final host = Uri.tryParse(primarySourceUrl)?.host.toLowerCase() ?? '';
+    if (host.contains('fda.gov')) return 'U.S. FDA';
+    if (host.contains('pubmed.ncbi.nlm.nih.gov')) return 'PubMed';
+    if (host.contains('clinicaltrials.gov')) return 'ClinicalTrials.gov';
+    if (host.contains('cancer.gov')) return 'NCI';
+    if (host.contains('asco.org')) return 'ASCO';
+    if (host.contains('nejm.org')) return 'NEJM';
+    if (host.contains('thelancet.com')) return 'The Lancet';
+    return host.replaceFirst('www.', '');
+  }
 
   Story copyWith({int? nodCount}) {
     return Story(
@@ -39,6 +59,7 @@ class Story {
       primarySourceLabel: primarySourceLabel,
       primarySourceUrl: primarySourceUrl,
       nodCount: nodCount ?? this.nodCount,
+      sourceName: sourceName,
     );
   }
 
@@ -54,6 +75,7 @@ class Story {
       primarySourceLabel: json['primary_source_label'] as String,
       primarySourceUrl: json['primary_source_url'] as String,
       nodCount: (json['nod_count'] as num?)?.toInt() ?? 0,
+      sourceName: json['source_name'] as String?,
     );
   }
 
@@ -68,6 +90,7 @@ class Story {
         'primary_source_label': primarySourceLabel,
         'primary_source_url': primarySourceUrl,
         'nod_count': nodCount,
+        if (sourceName != null) 'source_name': sourceName,
       };
 
   @override

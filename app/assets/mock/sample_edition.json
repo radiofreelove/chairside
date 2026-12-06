@@ -2,7 +2,7 @@
   "edition_date": "2026-12-06",
   "stories": [
     {
-      "badge": "FDA Approval - Breast Cancer",
+      "badge": "FDA Approval \u00b7 Breast Cancer",
       "cancer_tag": "Breast",
       "headline": "FDA approves a new targeted therapy for hormone receptor positive breast cancer",
       "id": "story-breast-dato",
@@ -10,11 +10,12 @@
       "nod_count": 128,
       "primary_source_label": "Read the FDA approval summary",
       "primary_source_url": "https://www.fda.gov/drugs/resources-information-approved-drugs/fda-approves-datopotamab-deruxtecan-dlnk-unresectable-or-metastatic-hr-positive-her2-negative-breast",
+      "source_name": "U.S. FDA",
       "study_context": "Study context and limits: Phase III study, 732 patients, median progression-free survival 6.9 months compared with 4.9 months. Results measure time without the cancer growing, not overall survival, and follow-up continues.",
       "why_it_matters": "Datopotamab deruxtecan gives people whose cancer grew after hormone therapy and chemotherapy a treatment aimed at a protein on the cancer cell surface. In the study, it held the cancer steady for a median of 6.9 months, compared with 4.9 months on standard chemotherapy."
     },
     {
-      "badge": "FDA Approval - Lung Cancer",
+      "badge": "FDA Approval \u00b7 Lung Cancer",
       "cancer_tag": "Lung",
       "headline": "FDA approves a two-drug first treatment for a common form of lung cancer",
       "id": "story-lung-mariposa",
@@ -22,11 +23,12 @@
       "nod_count": 214,
       "primary_source_label": "Read the FDA approval summary",
       "primary_source_url": "https://www.fda.gov/drugs/resources-information-approved-drugs/fda-approves-amivantamab-vmjw-lazertinib-advanced-non-small-cell-lung-cancer",
+      "source_name": "U.S. FDA",
       "study_context": "Study context and limits: Phase III MARIPOSA study, 1074 patients, median progression-free survival 23.7 months compared with 16.6 months. The comparison drug is a strong standard option, and added benefit comes with added side effects that need monitoring.",
       "why_it_matters": "Amivantamab with lazertinib offers a chemotherapy-free first option for people with EGFR-mutated non-small cell lung cancer. In the study, the pair held the cancer steady for a median of 23.7 months, compared with 16.6 months on osimertinib alone."
     },
     {
-      "badge": "FDA Approval - GI Cancer",
+      "badge": "FDA Approval \u00b7 GI Cancer",
       "cancer_tag": "GI",
       "headline": "FDA approves immunotherapy with chemotherapy around surgery for stomach cancer",
       "id": "story-gi-matterhorn",
@@ -34,11 +36,12 @@
       "nod_count": 96,
       "primary_source_label": "Read the FDA approval summary",
       "primary_source_url": "https://www.fda.gov/drugs/resources-information-approved-drugs/fda-approves-durvalumab-resectable-gastric-and-gastroesophageal-junction-adenocarcinoma",
+      "source_name": "U.S. FDA",
       "study_context": "Study context and limits: Phase III MATTERHORN study, 948 patients, two-year event-free survival 67.2 percent compared with 58.5 percent. The study covers cancers that surgeons planned to remove, so results do not extend to cancer that has already spread widely.",
       "why_it_matters": "Adding durvalumab to standard chemotherapy before and after surgery helped more people reach two years without the cancer returning. In the study, 67.2 percent of people were free of events at two years, compared with 58.5 percent on chemotherapy alone."
     },
     {
-      "badge": "FDA Approval - Blood Cancer Care",
+      "badge": "FDA Approval \u00b7 Blood Cancer Care",
       "cancer_tag": "Blood",
       "headline": "FDA approves a new option for chronic graft-versus-host disease after transplant",
       "id": "story-blood-agave",
@@ -46,11 +49,12 @@
       "nod_count": 87,
       "primary_source_label": "Read the FDA approval summary",
       "primary_source_url": "https://www.fda.gov/drugs/resources-information-approved-drugs/fda-approves-axatilimab-csfr-chronic-graft-versus-host-disease",
+      "source_name": "U.S. FDA",
       "study_context": "Study context and limits: Phase II AGAVE-201 study, 241 patients, overall response 75 percent at the 0.15 mg per kg dose. The study had no comparison group, so it shows response rates rather than proof of advantage over another treatment.",
       "why_it_matters": "Axatilimab gives people a further option when chronic graft-versus-host disease has not settled after two earlier treatments. In the study, 75 percent of people on the lowest dose saw their symptoms improve."
     },
     {
-      "badge": "FDA Approval - Prostate Cancer",
+      "badge": "FDA Approval \u00b7 Prostate Cancer",
       "cancer_tag": "Prostate",
       "headline": "FDA approves darolutamide with hormone therapy for metastatic prostate cancer",
       "id": "story-prostate-aranote",
@@ -58,11 +62,12 @@
       "nod_count": 143,
       "primary_source_label": "Read the FDA approval summary",
       "primary_source_url": "https://www.fda.gov/drugs/resources-information-approved-drugs/fda-approves-darolutamide-metastatic-castration-sensitive-prostate-cancer",
+      "source_name": "U.S. FDA",
       "study_context": "Study context and limits: Phase III ARANOTE study, 669 patients, 46 percent lower risk of progression or death, median progression-free survival not reached compared with 25.0 months. Longer follow-up will show whether the early advantage becomes longer overall survival.",
       "why_it_matters": "Darolutamide added to hormone therapy lowered the risk of the cancer growing or of death by 46 percent in the study. It gives people an option that does not require chemotherapy."
     },
     {
-      "badge": "Phase III Trial - Supportive Care",
+      "badge": "Phase III Trial \u00b7 Supportive Care",
       "cancer_tag": "Supportive Care",
       "headline": "A low dose of olanzapine added to standard medicine reduced chemotherapy nausea",
       "id": "story-supportive-jforce",
@@ -70,6 +75,7 @@
       "nod_count": 231,
       "primary_source_label": "Read the study record summary",
       "primary_source_url": "https://pubmed.ncbi.nlm.nih.gov/31873990/",
+      "source_name": "PubMed",
       "study_context": "Study context and limits: Phase III J-FORCE study, 705 patients receiving cisplatin-based chemotherapy, complete response 79 percent compared with 66 percent in the delayed phase. Results cover cisplatin regimens, and people on other regimens may see smaller gains.",
       "why_it_matters": "In a large study, adding a low 5 mg dose of olanzapine to standard anti-nausea medicine helped more people get through the days after chemotherapy without vomiting. Complete response in the delayed phase was 79 percent, compared with 66 percent without it."
     }

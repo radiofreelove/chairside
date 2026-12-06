@@ -31,6 +31,7 @@ class ChairsideApp extends StatelessWidget {
     this.expandedStoryId,
     this.noddedStoryIds = const <String>{},
     this.scrollToEnd = false,
+    this.platform,
   });
 
   final List<Story>? initialStories;
@@ -38,6 +39,7 @@ class ChairsideApp extends StatelessWidget {
   final String? expandedStoryId;
   final Set<String> noddedStoryIds;
   final bool scrollToEnd;
+  final TargetPlatform? platform;
 
   @override
   Widget build(BuildContext context) {
@@ -71,7 +73,7 @@ class ChairsideApp extends StatelessWidget {
           return MaterialApp(
             title: 'Chairside',
             debugShowCheckedModeBanner: false,
-            theme: CompanionTheme.build(tokens),
+            theme: CompanionTheme.build(tokens, platform: platform),
             builder: (context, child) {
               final media = MediaQuery.of(context);
               final systemScale = media.textScaler.scale(1.0);
