@@ -27,9 +27,10 @@ Production release builds (`isReleaseMode: true`) fail fast if `SUPABASE_URL` or
 Before submitting to Apple App Store Connect or Google Play Console:
 
 1. Verify `public.stories` in production Supabase contains a fresh, human-approved **2026 edition** (`status = 'published'` and `retraction_status = 'clear'`, at least 6 stories spanning multiple `cancer_tag` topics with valid `https://` primary source URLs).
-2. Confirm the single unparameterized feed endpoint returns live 2026 stories:
-   `GET /rest/v1/stories?select=*&status=eq.published&retraction_status=eq.clear&order=published_at.desc&limit=360`
-3. Verify the mobile release binary renders live stories from production Supabase, expands Layer 2 study context, opens outbound `https://` primary sources, toggles local Quiet Nod and local bookmarks ("Save for my oncologist"), and never shows an empty error screen during reviewer inspection.
+2. Confirm the single unparameterized live view endpoint used by the mobile app returns live 2026 stories:
+   `GET /rest/v1/published_stories?order=edition_date.desc,published_at.desc&limit=360`
+3. Confirm direct `anon` access to `/rest/v1/stories` is denied (`401` or `403`).
+4. Verify the mobile release binary renders live stories from production Supabase, expands Layer 2 study context, opens outbound `https://` primary sources, toggles local Quiet Nod and local bookmarks ("Save for my oncologist"), and never shows an empty error screen during reviewer inspection.
 
 ---
 
@@ -138,8 +139,8 @@ oncology,clinical trials,cancer research,supportive care,patient reader,infusion
 
 - **Data Collection**: Select **No, we do not collect data from this app** (`Data Not Collected`).
 - **Tracking**: `NSPrivacyTracking` is `false` and `NSPrivacyCollectedDataTypes` is empty in `app/ios/Runner/PrivacyInfo.xcprivacy`.
-- **Single Unparameterized Feed Read**: The app issues one unparameterized HTTPS `GET` for the public story feed (`?select=*&status=eq.published&retraction_status=eq.clear&order=published_at.desc&limit=360`) with zero user parameters, cancer tags, or device identifiers attached.
-- **100% On-Device Local State**: Quiet Nod (`chairside_nodded_ids_v1`), saved bookmarks ("Save for my oncologist", `chairside_saved_ids_v1`), clinic visit notes, comfort preferences (`chairside_comfort_preferences_v1`), diagnosis filters, and the local edition cache (`chairside_cached_edition_v1`) stay strictly on-device with zero telemetry and zero RPC transmission.
+- **Single Unparameterized Feed Read**: The app issues one unparameterized HTTPS `GET` for the public story view (`/rest/v1/published_stories?order=edition_date.desc,published_at.desc&limit=360`) with zero user parameters, cancer tags, or device identifiers attached; direct `anon` reads on `/rest/v1/stories` are denied (`401` or `403`).
+- **100% On-Device Local State**: Comfort preferences and diagnosis filters (`chairside_comfort_preferences_v1`), local Quiet Nod acknowledgments (`chairside_nodded_ids_v1`), saved bookmarks ("Save for my oncologist", `chairside_saved_ids_v1`), saved story snapshots (`chairside_saved_snapshots_v1`), clinic visit notes (`chairside_visit_note_v1`), and the temporary offline edition cache file (`chairside_cached_edition_v2.json` in the app temporary/cache directory) stay strictly on-device with zero telemetry and zero RPC transmission.
 - **Required Reason API (`PrivacyInfo.xcprivacy`)**:
   - Category: `NSPrivacyAccessedAPICategoryUserDefaults`
   - Reason: `CA92.1` (accessing UserDefaults exclusively to persist on-device reading preferences, comfort theme, text scale, cancer topic filters, bookmarks, local Quiet Nods, and cached edition metadata).
@@ -235,10 +236,10 @@ Contact: editorial@readchairside.com
    - **Disclaimer & Non-Device Attestation**: Confirm verbatim that `Chairside is not a medical device and does not diagnose, treat, cure, or prevent any medical condition`, and confirm the disclaimer is shown both inside the app (`AboutSafetySheet` / end-of-feed card) and in the Play Store description.
 7. **AI-Generated Content / Editorial AI Disclosure**:
    - In-app reader experience: **Zero user-facing AI chat, prompt input, or on-demand AI generation**.
-   - Backend editorial workflow: Offline zero-data-retention LLM drafting prepares candidate plain-English summaries strictly from public regulatory/bibliographic inputs, gated by deterministic code validation (`post_validator.ts`) and **mandatory human editor approval** before publication. Zero reader data is ever sent to any AI service.
+   - Backend editorial workflow: Offline editorial LLM pre-drafting on public-domain and open-access sources (zero user data sent to AI) + mandatory human science-editor review, gated by deterministic code validation (`post_validator.ts`) before publication.
 8. **Google Play Data Safety Answers**:
    - **Does your app collect or share any of the required user data types?** -> **`No`** (`No data collected` / `No data shared with third parties`).
-   - **Note for reviewers**: All reader state — topic filters (`cancer_tag`), "Save for my oncologist" bookmarks (`chairside_saved_ids_v1`), clinic visit notes, comfort preferences (`chairside_comfort_preferences_v1`), local Quiet Nod toggles (`chairside_nodded_ids_v1`), and the local edition cache (`chairside_cached_edition_v1`) — stays 100% on-device in local `SharedPreferences` with `android:allowBackup="false"`, `android:fullBackupContent="false"`, and `android:dataExtractionRules="@xml/data_extraction_rules"` excluding `sharedpref` from cloud backup and device-to-device transfer. Tapping Quiet Nod performs zero network calls and sends zero RPCs, identifiers, or hashes. The app issues only a single unparameterized HTTPS `GET` to fetch the shared public edition.
+   - **Note for reviewers**: All reader state (comfort preferences and `cancer_tag` topic filters in `chairside_comfort_preferences_v1`, local Quiet Nod toggles in `chairside_nodded_ids_v1`, "Save for my oncologist" bookmarks in `chairside_saved_ids_v1`, saved story snapshots in `chairside_saved_snapshots_v1`, clinic visit notes in `chairside_visit_note_v1`, and the temporary offline edition cache file `chairside_cached_edition_v2.json` in the app temporary/cache directory) stays 100% on-device with `android:allowBackup="false"`, `android:fullBackupContent="false"`, and `android:dataExtractionRules="@xml/data_extraction_rules"` excluding `sharedpref`, local files, and databases from cloud backup and device-to-device transfer. Tapping Quiet Nod performs zero network calls and sends zero RPCs, identifiers, or hashes. The app issues only a single unparameterized HTTPS `GET` (`/rest/v1/published_stories?order=edition_date.desc,published_at.desc&limit=360`) to fetch the shared public edition.
    - **Is all user data encrypted in transit?** -> **`Yes`** (HTTPS/TLS enforced across all public reads and outbound source links).
 
 ---

@@ -58,23 +58,25 @@
           Every personal preference and reading action in Chairside stays <strong>100% local on your device</strong> with zero telemetry, zero analytics, and zero RPC transmission to any server:
         </p>
         <ul>
-          <li><strong>Local Quiet Nod (<code>chairside_nodded_ids_v1</code>):</strong> Tapping Quiet Nod saves a private local acknowledgment solely on your device. Quiet Nod never transmits a story ID, remote procedure call (RPC), device identifier, or network event to our servers.</li>
-          <li><strong>Bookmarks and clinic visit notes (<code>chairside_saved_ids_v1</code>):</strong> Saved stories ("Save for my oncologist") and any personal clinic visit notes you keep stay strictly on your device.</li>
           <li><strong>Comfort preferences and diagnosis filter (<code>chairside_comfort_preferences_v1</code>):</strong> Your theme palette, text scale, left-handed thumb bar setting, and diagnosis filter selections are stored locally and applied strictly in memory on your device. Filter selections are never appended to network URLs or HTTP headers.</li>
-          <li><strong>Local edition cache (<code>chairside_cached_edition_v1</code>):</strong> When the app fetches the public edition, it saves a local copy on your device so you can read offline without re-fetching.</li>
+          <li><strong>Local Quiet Nod (<code>chairside_nodded_ids_v1</code>):</strong> Tapping Quiet Nod saves a private local acknowledgment solely on your device. Quiet Nod never transmits a story ID, remote procedure call (RPC), device identifier, or network event to our servers.</li>
+          <li><strong>Saved bookmarks (<code>chairside_saved_ids_v1</code>):</strong> Story IDs you mark with "Save for my oncologist" stay strictly on your device.</li>
+          <li><strong>Saved story snapshots (<code>chairside_saved_snapshots_v1</code>):</strong> Offline snapshots of stories you save for clinic visit preparation stay strictly on your device.</li>
+          <li><strong>Clinic visit notes (<code>chairside_visit_note_v1</code>):</strong> Any personal notes or questions you write for your oncologist stay strictly on your device.</li>
+          <li><strong>Temporary offline edition cache (<code>chairside_cached_edition_v2.json</code>):</strong> When the app fetches the public edition, it writes a temporary local copy to the app cache/temporary directory so you can read offline without re-fetching (automatically clearing any legacy <code>chairside_cached_edition_v1</code> entry).</li>
         </ul>
         <p>
-          These items are persisted using platform local storage (iOS <code>UserDefaults</code> under Apple privacy reason <code>CA92.1</code>, and Android <code>SharedPreferences</code>).
+          The five preference and reading-state keys above are stored in platform local storage (iOS <code>NSUserDefaults</code> under Apple privacy reason <code>CA92.1</code>, and Android <code>SharedPreferences</code>), and <code>chairside_cached_edition_v2.json</code> is stored in the app cache/temporary directory. None of these keys or cache files are ever transmitted off-device.
         </p>
         <p>
-          <strong>Platform Backup Caveat (Android vs. iOS iCloud Device Backup):</strong> On Android, Chairside explicitly disables automatic cloud backup and device-to-device data extraction for app preferences (<code>android:allowBackup="false"</code>, <code>android:fullBackupContent="false"</code>, and <code>android:dataExtractionRules="@xml/data_extraction_rules"</code> excluding <code>sharedpref</code>) so your topic filters, local Quiet Nods, and bookmarks never leave your device. On iOS, Chairside never syncs local state to Chairside servers, <strong>however</strong> Apple iOS automatically includes local app preferences and container data in encrypted <strong>iCloud Device Backup</strong> if you have iCloud Backup enabled. You can exclude Chairside at any time under <strong>iOS Settings &gt; [Your Name] &gt; iCloud &gt; iCloud Backup</strong>. Deleting the app removes this local state from your device.
+          <strong>Platform Backup Behavior (Android and iOS):</strong> On Android, Chairside explicitly disables automatic cloud backup and device-to-device data extraction for all local preferences, files, and databases (<code>android:allowBackup="false"</code>, <code>android:fullBackupContent="false"</code>, and <code>android:dataExtractionRules="@xml/data_extraction_rules"</code> excluding <code>sharedpref</code>, <code>file</code>, and <code>database</code>) so your topic filters, local Quiet Nods, bookmarks, snapshots, visit notes, and edition cache never leave your device. On iOS, the temporary offline edition cache file (<code>chairside_cached_edition_v2.json</code>) resides in the app temporary/cache directory excluded from iCloud Backup, and Chairside never syncs local state to Chairside servers; Apple iOS may still include <code>NSUserDefaults</code> app preferences in encrypted <strong>iCloud Device Backup</strong> if you have iCloud Backup enabled, and you can exclude Chairside at any time under <strong>iOS Settings &gt; [Your Name] &gt; iCloud &gt; iCloud Backup</strong>. Deleting the app removes this local state from your device.
         </p>
       </section>
 
       <section class="card" aria-labelledby="ai-models">
         <h2 id="ai-models">3. Zero user data shared with AI models</h2>
         <p>
-          Chairside uses structured language-model drafting offline on our editorial backend with zero-data-retention API processing solely to prepare initial plain-English drafts from public regulatory notices and published bibliographic records before human editor review. Readers never interact with an AI chat model, and zero reader behavior, topic filters, bookmarks, or device metadata are ever transmitted to any AI service.
+          Chairside runs automated language-model drafting offline on public-domain and open-access clinical sources on the editorial backend solely to prepare initial plain-English drafts before human science-editor review. Readers never interact with an AI chat model, and zero user, device, reading, filter, or note data is ever sent to any AI model or third-party API.
         </p>
       </section>
 
