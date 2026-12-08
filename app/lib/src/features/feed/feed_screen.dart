@@ -249,6 +249,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                                           const QuietPresenceHeader(),
                                         if (feed.isOfflineCache)
                                           _OfflineCacheBanner(
+                                            checking: feed.loading,
+                                            isStale: feed.isStaleCache,
                                             onRetry: () => ref
                                                 .read(feedProvider.notifier)
                                                 .refresh(),
@@ -369,9 +371,15 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
 }
 
 class _OfflineCacheBanner extends StatelessWidget {
-  const _OfflineCacheBanner({required this.onRetry});
+  const _OfflineCacheBanner({
+    required this.onRetry,
+    this.checking = false,
+    this.isStale = false,
+  });
 
   final VoidCallback onRetry;
+  final bool checking;
+  final bool isStale;
 
   @override
   Widget build(BuildContext context) {
@@ -380,7 +388,7 @@ class _OfflineCacheBanner extends StatelessWidget {
     final retryButton = ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 52, minWidth: 56),
       child: OutlinedButton(
-        onPressed: onRetry,
+        onPressed: checking ? null : onRetry,
         style: OutlinedButton.styleFrom(
           minimumSize: const Size(56, 52),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -390,11 +398,31 @@ class _OfflineCacheBanner extends StatelessWidget {
           ),
         ),
         child: Text(
-          'Retry',
+          checking ? 'Checking...' : 'Retry',
           softWrap: true,
-          style: TypographyScale.uiLabel(tokens).copyWith(color: tokens.sage),
+          style: TypographyScale.uiLabel(tokens).copyWith(
+            color: checking ? tokens.secondaryText : tokens.sage,
+          ),
         ),
       ),
+    );
+    final bannerText = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text(
+          AppConfig.offlineCacheBannerText,
+          style: TypographyScale.secondary(tokens)
+              .copyWith(color: tokens.primaryText, fontSize: 15),
+        ),
+        if (isStale) ...<Widget>[
+          const SizedBox(height: 4),
+          Text(
+            'Saved edition is more than 7 days old.',
+            style: TypographyScale.secondary(tokens).copyWith(fontSize: 14),
+          ),
+        ],
+      ],
     );
 
     return Container(
@@ -410,24 +438,14 @@ class _OfflineCacheBanner extends StatelessWidget {
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                Text(
-                  AppConfig.offlineCacheBannerText,
-                  style: TypographyScale.secondary(tokens)
-                      .copyWith(color: tokens.primaryText, fontSize: 15),
-                ),
+                bannerText,
                 const SizedBox(height: 10),
                 retryButton,
               ],
             )
           : Row(
               children: <Widget>[
-                Expanded(
-                  child: Text(
-                    AppConfig.offlineCacheBannerText,
-                    style: TypographyScale.secondary(tokens)
-                        .copyWith(color: tokens.primaryText, fontSize: 15),
-                  ),
-                ),
+                Expanded(child: bannerText),
                 const SizedBox(width: 12),
                 retryButton,
               ],

@@ -1,13 +1,16 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:chairside/main.dart';
 import 'package:chairside/src/core/config/app_config.dart';
+import 'package:chairside/src/core/licenses/font_licenses.dart';
 import 'package:chairside/src/core/links/safe_url_launcher.dart';
 import 'package:chairside/src/design_system/adaptive_controls.dart';
 import 'package:chairside/src/design_system/companion_tokens.dart';
 import 'package:chairside/src/design_system/typography_scale.dart';
+import 'package:chairside/src/features/feed/edition_cache_store_io.dart';
 import 'package:chairside/src/features/feed/feed_notifier.dart';
 import 'package:chairside/src/features/feed/feed_repository.dart';
 import 'package:flutter/foundation.dart';
@@ -18,6 +21,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
 double contrastRatio(Color a, Color b) {
   double luminance(Color c) {
@@ -79,8 +83,9 @@ Story makeTestStory({
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  setUp(() {
+  setUp(() async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
+    await CachedRestFeedRepository.clearDefaultCache();
   });
 
   group('tokens & WCAG 1.4.11 contrast', () {
@@ -216,9 +221,8 @@ void main() {
       expect(payload.stories.length, 6);
       expect(
         capturedUri.toString(),
-        'https://example.supabase.co/rest/v1/stories'
-        '?select=*&status=eq.published&retraction_status=eq.clear'
-        '&order=published_at.desc&limit=360',
+        'https://example.supabase.co/rest/v1/published_stories'
+        '?order=edition_date.desc,published_at.desc&limit=360',
       );
       expect(capturedUri.toString().contains('cancer_tag'), isFalse);
       expect(capturedHeaders['apikey'], 'anon-key-123');
@@ -314,6 +318,7 @@ void main() {
       final offlineResult = await repo.loadEdition();
       expect(offlineResult.fromCache, isTrue);
       expect(offlineResult.stories.length, 6);
+      expect(prefs.getString(CachedRestFeedRepository.cacheKey), isNull);
     });
   });
 
@@ -407,8 +412,22 @@ void main() {
       expect(uri.toString(), contains('Chairside%20summary%20issue'));
     });
 
-    testWidgets('shows calm fallback snackbar when launch fails or throws',
+    testWidgets('shows modal fallback dialog with 1-tap copy when launch fails or throws',
         (tester) async {
+      final copied = <String>[];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') {
+          final args = call.arguments as Map<dynamic, dynamic>;
+          copied.add(args['text'] as String);
+        }
+        return null;
+      });
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(SystemChannels.platform, null);
+      });
+
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
@@ -431,8 +450,20 @@ void main() {
       await tester.tap(find.text('Open'));
       await tester.pumpAndSettle();
       expect(
-        find.textContaining('No mail app found.'),
+        find.byKey(const ValueKey<String>('safe-url-fallback-dialog')),
         findsOneWidget,
+      );
+      expect(find.textContaining('No mail app found.'), findsOneWidget);
+      expect(find.text(AppConfig.editorialEmail), findsOneWidget);
+      await tester.tap(find.text('Copy email'));
+      await tester.pumpAndSettle();
+      expect(copied, <String>[AppConfig.editorialEmail]);
+      expect(find.text('Email copied'), findsOneWidget);
+      await tester.tap(find.text('Close'));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey<String>('safe-url-fallback-dialog')),
+        findsNothing,
       );
 
       await tester.pumpWidget(
@@ -457,6 +488,17 @@ void main() {
       await tester.tap(find.text('Open HTTPS'));
       await tester.pumpAndSettle();
       expect(find.text('Unable to open this link right now.'), findsOneWidget);
+      expect(find.text('https://readchairside.com/privacy'), findsOneWidget);
+      await tester.tap(find.text('Copy link'));
+      await tester.pumpAndSettle();
+      expect(copied.last, 'https://readchairside.com/privacy');
+      expect(find.text('Link copied'), findsOneWidget);
+      await tester.tap(find.text('Close'));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey<String>('safe-url-fallback-dialog')),
+        findsNothing,
+      );
     });
   });
 
@@ -522,7 +564,7 @@ void main() {
 
     // Quiet nod and Save buttons measure at least 52dp tall with zero nod count.
     final nodButton = find.ancestor(
-      of: find.text('Send a quiet nod').first,
+      of: find.text('Leave a quiet nod').first,
       matching: find.byType(OutlinedButton),
     );
     expect(tester.getSize(nodButton).height, greaterThanOrEqualTo(52));
@@ -538,7 +580,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(nodButton.first);
     await tester.pumpAndSettle();
-    expect(find.text('Nod sent'), findsOneWidget);
+    expect(find.text('Noted quietly'), findsOneWidget);
 
     await tester.ensureVisible(saveButton.first);
     await tester.pumpAndSettle();
@@ -671,6 +713,7 @@ void main() {
       find.text('Contact ${AppConfig.editorialEmail}'),
       findsOneWidget,
     );
+    expect(find.text('Open-source & font licenses'), findsOneWidget);
   });
 
   testWidgets('offline banner, pull-to-refresh, and fatal error retry UX',
@@ -724,6 +767,7 @@ void main() {
     // Offline on first launch with no cache shows calm error card + Try again.
     final prefs = await SharedPreferences.getInstance();
     await prefs.clear();
+    await CachedRestFeedRepository.clearDefaultCache();
     failMode = true;
     await tester.pumpWidget(
       ProviderScope(
@@ -779,7 +823,7 @@ void main() {
       );
 
       final nodFinder = find.ancestor(
-        of: find.text('Nod sent').first,
+        of: find.text('Noted quietly').first,
         matching: find.byType(OutlinedButton),
       );
       expect(
@@ -904,7 +948,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final nodFinder = find.ancestor(
-      of: find.text('Send a quiet nod').first,
+      of: find.text('Leave a quiet nod').first,
       matching: find.byType(OutlinedButton),
     );
     await tester.ensureVisible(nodFinder);
@@ -915,7 +959,7 @@ void main() {
 
     // Un-nodding produces zero haptic calls.
     final sentFinder = find.ancestor(
-      of: find.text('Nod sent').first,
+      of: find.text('Noted quietly').first,
       matching: find.byType(OutlinedButton),
     );
     await tester.tap(sentFinder);
@@ -1050,4 +1094,497 @@ void main() {
     );
     expect(physics, isA<ClampingScrollPhysics>());
   });
+
+  group('Pass 2 Prompt 6 hardening', () {
+    test('AppConfig rejects cleartext HTTP and invalid Supabase URLs', () {
+      expect(
+        AppConfig.normalizeBaseUrl('https://example.supabase.co///'),
+        'https://example.supabase.co',
+      );
+      expect(
+        AppConfig.normalizeBaseUrl('http://example.supabase.co'),
+        isEmpty,
+      );
+      expect(
+        AppConfig.normalizeBaseUrl('https://user:pass@example.supabase.co'),
+        isEmpty,
+      );
+      expect(
+        AppConfig.normalizeBaseUrl('https://example.supabase.co?foo=bar'),
+        isEmpty,
+      );
+      expect(
+        () => CachedRestFeedRepository(
+          baseUrl: 'http://example.supabase.co',
+          anonKey: 'anon-key',
+        ),
+        throwsStateError,
+      );
+      expect(
+        () => defaultFeedRepository(
+          isReleaseMode: true,
+          supabaseUrl: 'http://example.supabase.co',
+          supabaseAnonKey: 'anon-key',
+        ),
+        throwsStateError,
+      );
+      expect(
+        defaultFeedRepository(
+          isReleaseMode: false,
+          supabaseUrl: 'http://example.supabase.co',
+          supabaseAnonKey: 'anon-key',
+        ),
+        isA<MockFeedRepository>(),
+      );
+    });
+
+    test(
+        'Story resolves hostnames for empty or Primary Source, compares all fields, and EditionPayload skips malformed rows',
+        () {
+      const hostExpectations = <String, String>{
+        'https://www.fda.gov/drugs/news': 'U.S. FDA',
+        'https://www.nejm.org/doi/full/10.1056/example': 'NEJM',
+        'https://www.thelancet.com/journals/lanonc/article': 'The Lancet',
+        'https://jamanetwork.com/journals/jamaoncology/article':
+            'JAMA Oncology',
+        'https://pubmed.ncbi.nlm.nih.gov/31838011/': 'PubMed',
+        'https://www.ema.europa.eu/en/medicines': 'European Medicines Agency',
+        'https://www.gov.uk/government/organisations/mhra': 'UK MHRA',
+        'https://www.canada.ca/en/health-canada.html': 'Health Canada',
+      };
+
+      for (final entry in hostExpectations.entries) {
+        for (final rawSource in <String?>[
+          null,
+          '   ',
+          'Primary Source',
+          'primary source',
+        ]) {
+          final story = Story(
+            id: 'id-1',
+            badge: 'Phase III Trial \u00B7 Breast',
+            cancerTag: 'Breast',
+            headline: 'Headline',
+            whyItMatters: 'Why it matters.',
+            layerTwoBody: 'Layer two.',
+            studyContext: 'Study context.',
+            primarySourceLabel: 'Read source',
+            primarySourceUrl: entry.key,
+            sourceName: rawSource,
+          );
+          expect(story.resolvedSourceName, entry.value);
+        }
+      }
+
+      final base = makeTestStory(id: 'eq-1');
+      final editedHeadline = Story(
+        id: base.id,
+        badge: base.badge,
+        cancerTag: base.cancerTag,
+        headline: 'Updated headline after editorial correction',
+        whyItMatters: base.whyItMatters,
+        layerTwoBody: base.layerTwoBody,
+        studyContext: base.studyContext,
+        primarySourceLabel: base.primarySourceLabel,
+        primarySourceUrl: base.primarySourceUrl,
+        sourceName: base.sourceName,
+        publishedAt: base.publishedAt,
+        jurisdiction: base.jurisdiction,
+        approvalPathway: base.approvalPathway,
+        isSupportiveCare: base.isSupportiveCare,
+      );
+      expect(base == editedHeadline, isFalse);
+      expect(base.hashCode, isNot(editedHeadline.hashCode));
+
+      final sampleJson = sampleStories().map((s) => s.toJson()).toList();
+      final payload = EditionPayload.fromJson(<String, dynamic>{
+        'edition_date': '2026-12-06',
+        'stories': <dynamic>[
+          sampleJson[0],
+          'not-a-map',
+          const <String, dynamic>{'id': 'broken-missing-fields'},
+          sampleJson[1],
+        ],
+      });
+      expect(payload.stories.length, 2);
+      expect(payload.stories[0].id, sampleStories()[0].id);
+      expect(payload.stories[1].id, sampleStories()[1].id);
+    });
+
+    test(
+        'file-backed cache writes cached_at JSON, purges legacy SharedPreferences key, detects >7d staleness, and refuses empty [] overwrite',
+        () async {
+      final tempDir = Directory.systemTemp.createTempSync('chairside_cache_test_');
+      addTearDown(() => tempDir.deleteSync(recursive: true));
+      final cachePath =
+          '${tempDir.path}${Platform.pathSeparator}edition_cache.json';
+      final store = FileEditionCacheStore(filePath: cachePath);
+
+      final fixedNow = DateTime.utc(2026, 12, 8, 12, 0);
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        CachedRestFeedRepository.cacheKey: '{"legacy": true}',
+      });
+
+      var mode = 'success';
+      final client = MockClient((http.Request _) async {
+        if (mode == 'success') {
+          return http.Response(
+            jsonEncode(sampleStories().map((s) => s.toJson()).toList()),
+            200,
+          );
+        }
+        if (mode == 'empty') {
+          return http.Response('[]', 200);
+        }
+        return http.Response('offline', 503);
+      });
+
+      final repo = CachedRestFeedRepository(
+        client: client,
+        baseUrl: 'https://example.supabase.co',
+        anonKey: 'anon-key',
+        isReleaseMode: true,
+        cacheStore: store,
+        clock: () => fixedNow,
+      );
+
+      final fresh = await repo.loadEdition();
+      expect(fresh.fromCache, isFalse);
+      expect(fresh.stories.length, 6);
+      expect(fresh.cachedAt, fixedNow);
+
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString(CachedRestFeedRepository.cacheKey), isNull);
+      final rawFile = File(cachePath).readAsStringSync();
+      final decodedFile = jsonDecode(rawFile) as Map<String, dynamic>;
+      expect(decodedFile['cached_at'], fixedNow.toUtc().toIso8601String());
+
+      // Empty [] server response never overwrites the valid non-empty cache.
+      mode = 'empty';
+      final preserved = await repo.loadEdition();
+      expect(preserved.fromCache, isTrue);
+      expect(preserved.stories.length, 6);
+      expect(preserved.cachedAt, fixedNow);
+
+      // Stale threshold (> 7 days) reports true via isStaleAt.
+      mode = 'offline';
+      final offline = await repo.loadEdition();
+      expect(offline.isStaleAt(fixedNow.add(const Duration(days: 7))), isFalse);
+      expect(
+        offline.isStaleAt(fixedNow.add(const Duration(days: 7, minutes: 1))),
+        isTrue,
+      );
+    });
+
+    test('FeedNotifier coalesces concurrent loads', () async {
+      var networkCalls = 0;
+      final stories = sampleStories();
+      final completer = Completer<EditionPayload>();
+      final firstFetchRepo = _DeferredTestRepository(() {
+        networkCalls++;
+        return completer.future;
+      });
+
+      final notifier = FeedNotifier(
+        firstFetchRepo,
+        restoreLocalMarks: false,
+      );
+      expect(networkCalls, 1);
+
+      final second = notifier.load();
+      final third = notifier.load();
+      expect(networkCalls, 1);
+
+      completer.complete(
+        EditionPayload(
+          editionDate: '2026-12-06',
+          stories: stories,
+          fromCache: true,
+          cachedAt: DateTime.now().toUtc().subtract(const Duration(days: 9)),
+        ),
+      );
+      await Future.wait<void>(<Future<void>>[second, third]);
+      expect(networkCalls, 1);
+      expect(notifier.state.isOfflineCache, isTrue);
+      expect(notifier.state.isStaleCache, isTrue);
+      notifier.dispose();
+    });
+
+    testWidgets('Retry while offline shows Checking... and stale notice',
+        (tester) async {
+      final stories = sampleStories();
+      final offlineRepo = _DeferredTestRepository(
+        () async => EditionPayload(
+          editionDate: '2026-12-06',
+          stories: stories,
+          fromCache: true,
+          cachedAt: DateTime.now().toUtc().subtract(const Duration(days: 9)),
+        ),
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            feedRepositoryProvider.overrideWithValue(offlineRepo),
+          ],
+          child: const ChairsideApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Retry'), findsOneWidget);
+      expect(
+        find.text('Saved edition is more than 7 days old.'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Retry'));
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(find.text('Checking...'), findsOneWidget);
+
+      await tester.pumpAndSettle();
+      expect(find.text('Retry'), findsOneWidget);
+    });
+
+    testWidgets(
+        'SafeUrlLauncher shows modal fallback above AboutSafetySheet and stays quiet on iOS in-app browser false return',
+        (tester) async {
+      tester.view.physicalSize = const Size(1179, 2556);
+      tester.view.devicePixelRatio = 3.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: Center(
+                  child: ElevatedButton(
+                    onPressed: () {
+                      showAdaptiveSheet<void>(
+                        context: context,
+                        builder: (_) => AboutSafetySheet(
+                          urlLauncher: (uri, mode) async => false,
+                        ),
+                      );
+                    },
+                    child: const Text('Open About'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Open About'));
+      await tester.pumpAndSettle();
+
+      final contactButton = find.text('Contact ${AppConfig.editorialEmail}');
+      await tester.ensureVisible(contactButton);
+      await tester.pumpAndSettle();
+      await tester.tap(contactButton);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const ValueKey<String>('safe-url-fallback-dialog')),
+        findsOneWidget,
+      );
+      expect(find.text('Copy email'), findsOneWidget);
+      await tester.tap(find.text('Close'));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey<String>('safe-url-fallback-dialog')),
+        findsNothing,
+      );
+      expect(find.text('About, safety & editorial standards'), findsOneWidget);
+
+      // iOS SFSafariViewController returning false on early dismissal does not flash modal.
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      LaunchMode? capturedMode;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(platform: TargetPlatform.iOS),
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => ElevatedButton(
+                onPressed: () async {
+                  await SafeUrlLauncher.open(
+                    context,
+                    'https://readchairside.com/privacy',
+                    launcher: (uri, mode) async {
+                      capturedMode = mode;
+                      return false;
+                    },
+                  );
+                },
+                child: const Text('Open iOS Link'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open iOS Link'));
+      await tester.pumpAndSettle();
+      expect(capturedMode, LaunchMode.inAppBrowserView);
+      expect(
+        find.byKey(const ValueKey<String>('safe-url-fallback-dialog')),
+        findsNothing,
+      );
+    });
+
+    testWidgets(
+        'pre-warmed ComfortPreferences avoids cold-start theme flash and guards against async restore race',
+        (tester) async {
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        ComfortPreferencesNotifier.storageKey: jsonEncode(
+          const ComfortPreferences(paperMode: true, textScale: 1.2).toJson(),
+        ),
+      });
+
+      final prewarmed = await ComfortPreferencesNotifier.loadInitial();
+      expect(prewarmed.paperMode, isTrue);
+      expect(prewarmed.textScale, 1.2);
+
+      await tester.pumpWidget(
+        ChairsideApp(
+          initialStories: sampleStories(),
+          initialPreferences: prewarmed,
+        ),
+      );
+      // Verify on the very first frame (before pumpAndSettle) that Warm Paper is active.
+      final firstFrameScaffold = tester.widget<Scaffold>(find.byType(Scaffold));
+      expect(firstFrameScaffold.backgroundColor, CompanionTokens.warmPaper.canvas);
+      await tester.pumpAndSettle();
+
+      // Mutation during in-flight async restore is never overwritten.
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        ComfortPreferencesNotifier.storageKey: jsonEncode(
+          const ComfortPreferences(paperMode: false).toJson(),
+        ),
+      });
+      final raceNotifier = ComfortPreferencesNotifier();
+      raceNotifier.setPaperMode(true);
+      await tester.pump(const Duration(milliseconds: 40));
+      expect(raceNotifier.state.paperMode, isTrue);
+      raceNotifier.dispose();
+    });
+
+    test('ComfortTextScaler preserves non-linear system curve and enforces 3.1x cap',
+        () {
+      const nonLinear = _NonLinearTestScaler();
+      const scaler = ComfortTextScaler(
+        systemScaler: nonLinear,
+        multiplier: 1.2,
+      );
+      // Body size 14 * 2.0 (non-linear) * 1.2 = 33.6 (< 14 * 3.1 = 43.4).
+      expect(scaler.scale(14), closeTo(33.6, 0.001));
+      // Display size 32 * 1.4 (non-linear) * 1.2 = 53.76 (preserves gentler curve).
+      expect(scaler.scale(32), closeTo(53.76, 0.001));
+
+      // Extreme curve + Comfort 1.4x still clamps to 3.1x ceiling.
+      const highLinear = ComfortTextScaler(
+        systemScaler: TextScaler.linear(2.8),
+        multiplier: 1.4,
+      );
+      expect(highLinear.scale(16), closeTo(16 * 3.1, 0.001));
+    });
+
+    testWidgets(
+        'in-app Open-source & font licenses reader shows OFL notices with zero overflow at 3.1x on 320x568',
+        (tester) async {
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      registerBundledFontLicenses();
+
+      await tester.pumpWidget(
+        MediaQuery(
+          data: MediaQueryData.fromView(tester.view).copyWith(
+            textScaler: const TextScaler.linear(3.1),
+          ),
+          child: ChairsideApp(initialStories: sampleStories()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Comfort'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(
+        find.text('About, safety & editorial standards'),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('About, safety & editorial standards'));
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('Open-source & font licenses'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Open-source & font licenses'));
+      await tester.pump();
+      await tester.runAsync(() async {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      });
+      await tester.pumpAndSettle();
+
+      expect(find.byType(LicensesSheet), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text(
+          'Atkinson Hyperlegible Mono, Atkinson Hyperlegible Next, Source Serif 4',
+        ),
+        150,
+        scrollable: find.descendant(
+          of: find.byType(LicensesSheet),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Source Serif 4'), findsAtLeastNWidgets(1));
+      expect(
+        find.textContaining('Atkinson Hyperlegible Next'),
+        findsAtLeastNWidgets(1),
+      );
+      expect(
+        find.textContaining('Atkinson Hyperlegible Mono'),
+        findsAtLeastNWidgets(1),
+      );
+      await tester.scrollUntilVisible(
+        find.textContaining('SIL OPEN FONT LICENSE'),
+        200,
+        scrollable: find.descendant(
+          of: find.byType(LicensesSheet),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('SIL OPEN FONT LICENSE'),
+        findsAtLeastNWidgets(1),
+      );
+      expect(tester.takeException(), isNull);
+    });
+  });
+}
+
+class _DeferredTestRepository implements FeedRepository {
+  const _DeferredTestRepository(this._loader);
+
+  final Future<EditionPayload> Function() _loader;
+
+  @override
+  Future<EditionPayload> loadEdition() => _loader();
+}
+
+class _NonLinearTestScaler extends TextScaler {
+  const _NonLinearTestScaler();
+
+  @override
+  double scale(double fontSize) {
+    if (fontSize <= 16) return fontSize * 2.0;
+    return fontSize * 1.4;
+  }
+
+  @override
+  double get textScaleFactor => scale(1.0);
 }

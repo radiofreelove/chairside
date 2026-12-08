@@ -120,6 +120,18 @@ class ComfortPreferences {
       cancerTag: cancerTag ?? this.cancerTag,
     );
   }
+
+  @override
+  bool operator ==(Object other) =>
+      other is ComfortPreferences &&
+      other.paperMode == paperMode &&
+      other.textScale == textScale &&
+      other.thumbAlignment == thumbAlignment &&
+      other.cancerTag == cancerTag;
+
+  @override
+  int get hashCode =>
+      Object.hash(paperMode, textScale, thumbAlignment, cancerTag);
 }
 
 class ComfortPreferencesNotifier extends StateNotifier<ComfortPreferences> {
@@ -132,24 +144,31 @@ class ComfortPreferencesNotifier extends StateNotifier<ComfortPreferences> {
 
   static const String storageKey = 'chairside_comfort_preferences_v1';
 
-  Future<void> restore() async {
+  int _mutationGeneration = 0;
+
+  /// Pre-warms saved comfort preferences before `runApp` so Warm Paper readers
+  /// never experience a Warm Dark cold-start flash.
+  static Future<ComfortPreferences> loadInitial({
+    SharedPreferences? prefs,
+  }) async {
     try {
-      await _restoreInner();
+      final store = prefs ?? await SharedPreferences.getInstance();
+      final decoded = await _readAndMigrate(store);
+      return decoded ?? const ComfortPreferences();
     } catch (_) {
-      // Storage is unavailable in some test and preview environments.
-      // The in-memory defaults stay in effect.
+      return const ComfortPreferences();
     }
   }
 
-  Future<void> _restoreInner() async {
-    final prefs = await SharedPreferences.getInstance();
+  static Future<ComfortPreferences?> _readAndMigrate(
+    SharedPreferences prefs,
+  ) async {
     final raw = prefs.getString(storageKey);
-    if (raw == null || !mounted) return;
+    if (raw == null) return null;
 
     final parsedJson = ComfortPreferences.tryParseJson(raw);
     if (parsedJson != null) {
-      state = parsedJson;
-      return;
+      return parsedJson;
     }
 
     // Best-effort migration from legacy pipe-delimited string format.
@@ -162,9 +181,33 @@ class ComfortPreferencesNotifier extends StateNotifier<ComfortPreferences> {
             parts[2] == 'left' ? ThumbAlignment.left : ThumbAlignment.right,
         cancerTag: ComfortPreferences.normalizeCancerTag(parts[3]),
       );
-      state = migrated;
-      await _persistInner();
+      try {
+        await prefs.setString(storageKey, jsonEncode(migrated.toJson()));
+      } catch (_) {
+        // Persistence is best-effort.
+      }
+      return migrated;
     }
+    return null;
+  }
+
+  Future<void> restore() async {
+    try {
+      await _restoreInner();
+    } catch (_) {
+      // Storage is unavailable in some test and preview environments.
+      // The in-memory defaults stay in effect.
+    }
+  }
+
+  Future<void> _restoreInner() async {
+    final startGeneration = _mutationGeneration;
+    final prefs = await SharedPreferences.getInstance();
+    final restored = await _readAndMigrate(prefs);
+    if (restored == null || !mounted || _mutationGeneration != startGeneration) {
+      return;
+    }
+    state = restored;
   }
 
   Future<void> _persist() async {
@@ -181,11 +224,13 @@ class ComfortPreferencesNotifier extends StateNotifier<ComfortPreferences> {
   }
 
   void setPaperMode(bool value) {
+    _mutationGeneration++;
     state = state.copyWith(paperMode: value);
     _persist();
   }
 
   void setTextScale(double value) {
+    _mutationGeneration++;
     state = state.copyWith(
       textScale: ComfortPreferences.normalizeTextScale(value),
     );
@@ -193,11 +238,13 @@ class ComfortPreferencesNotifier extends StateNotifier<ComfortPreferences> {
   }
 
   void setThumbAlignment(ThumbAlignment value) {
+    _mutationGeneration++;
     state = state.copyWith(thumbAlignment: value);
     _persist();
   }
 
   void setCancerTag(String value) {
+    _mutationGeneration++;
     state = state.copyWith(
       cancerTag: ComfortPreferences.normalizeCancerTag(value),
     );

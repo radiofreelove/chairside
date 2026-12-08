@@ -18,6 +18,8 @@ class FeedState {
     this.savedIds = const <String>{},
     this.loading = true,
     this.isOfflineCache = false,
+    this.cachedAt,
+    this.isStaleCache = false,
     this.errorMessage,
   });
 
@@ -27,6 +29,8 @@ class FeedState {
   final Set<String> savedIds;
   final bool loading;
   final bool isOfflineCache;
+  final DateTime? cachedAt;
+  final bool isStaleCache;
   final String? errorMessage;
 
   FeedState copyWith({
@@ -37,6 +41,9 @@ class FeedState {
     Set<String>? savedIds,
     bool? loading,
     bool? isOfflineCache,
+    DateTime? cachedAt,
+    bool clearCachedAt = false,
+    bool? isStaleCache,
     String? errorMessage,
     bool clearError = false,
   }) {
@@ -47,6 +54,8 @@ class FeedState {
       savedIds: savedIds ?? this.savedIds,
       loading: loading ?? this.loading,
       isOfflineCache: isOfflineCache ?? this.isOfflineCache,
+      cachedAt: clearCachedAt ? null : (cachedAt ?? this.cachedAt),
+      isStaleCache: isStaleCache ?? this.isStaleCache,
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
     );
   }
@@ -60,7 +69,10 @@ class FeedNotifier extends StateNotifier<FeedState> {
     Set<String> initialNoddedIds = const <String>{},
     Set<String> initialSavedIds = const <String>{},
     bool restoreLocalMarks = true,
-  }) : super(
+    DateTime Function()? clock,
+    this.minRetryFeedbackDuration = const Duration(milliseconds: 350),
+  })  : _clock = clock ?? DateTime.now,
+        super(
           FeedState(
             stories: initialStories ?? const <Story>[],
             expandedId: initialExpandedId,
@@ -81,6 +93,9 @@ class FeedNotifier extends StateNotifier<FeedState> {
   static const String savedIdsKey = 'chairside_saved_ids_v1';
 
   final FeedRepository _repository;
+  final DateTime Function() _clock;
+  final Duration minRetryFeedbackDuration;
+  Future<void>? _inFlightLoad;
 
   Future<void> _restoreLocalMarks() async {
     try {
@@ -107,40 +122,85 @@ class FeedNotifier extends StateNotifier<FeedState> {
     }
   }
 
-  Future<void> load() async {
+  Future<void> load({bool isRetry = false}) async {
+    final active = _inFlightLoad;
+    if (active != null) {
+      return active;
+    }
+    final future = _runLoad(isRetry: isRetry);
+    _inFlightLoad = future;
+    try {
+      await future;
+    } finally {
+      if (identical(_inFlightLoad, future)) {
+        _inFlightLoad = null;
+      }
+    }
+  }
+
+  Future<void> _runLoad({required bool isRetry}) async {
     if (!mounted) return;
+    final wasOfflineOrError =
+        state.isOfflineCache || state.errorMessage != null;
+    final sw = Stopwatch()..start();
     state = state.copyWith(loading: true, clearError: true);
     try {
       final edition = await _repository.loadEdition();
+      if (isRetry &&
+          wasOfflineOrError &&
+          edition.fromCache &&
+          minRetryFeedbackDuration > Duration.zero &&
+          sw.elapsed < minRetryFeedbackDuration) {
+        await Future<void>.delayed(minRetryFeedbackDuration - sw.elapsed);
+      }
       if (!mounted) return;
+      final cachedAt = edition.fromCache ? edition.cachedAt : null;
+      final isStale = edition.fromCache &&
+          cachedAt != null &&
+          _clock().toUtc().difference(cachedAt.toUtc()) >
+              EditionPayload.staleCacheThreshold;
       state = state.copyWith(
         stories: edition.stories,
         loading: false,
         isOfflineCache: edition.fromCache,
+        cachedAt: cachedAt,
+        clearCachedAt: !edition.fromCache,
+        isStaleCache: isStale,
         clearError: true,
       );
     } catch (error) {
+      if (isRetry &&
+          minRetryFeedbackDuration > Duration.zero &&
+          sw.elapsed < minRetryFeedbackDuration) {
+        await Future<void>.delayed(minRetryFeedbackDuration - sw.elapsed);
+      }
       if (!mounted) return;
       final message = error is FeedUnavailableException
           ? error.message
           : 'Unable to load the latest edition right now. Check your connection and try again.';
       if (state.stories.isNotEmpty) {
+        final isStale = state.cachedAt != null &&
+            _clock().toUtc().difference(state.cachedAt!.toUtc()) >
+                EditionPayload.staleCacheThreshold;
         state = state.copyWith(
           loading: false,
           isOfflineCache: true,
+          isStaleCache: isStale,
           clearError: true,
         );
       } else {
         state = state.copyWith(
           loading: false,
           isOfflineCache: false,
+          clearCachedAt: true,
+          isStaleCache: false,
           errorMessage: message,
         );
       }
     }
   }
 
-  Future<void> refresh() => load();
+  Future<void> refresh() => load(isRetry: true);
 
   /// A card header has one tap target that expands or collapses study notes.
   void toggleExpanded(String storyId) {
@@ -160,14 +220,6 @@ class FeedNotifier extends StateNotifier<FeedState> {
     } else {
       next.add(storyId);
     }
-    state = state.copyWith(noddedIds: next);
-    _persistStringSet(noddedIdsKey, next);
-  }
-
-  /// Marks a story as nodded locally (idempotent helper).
-  void sendNod(String storyId) {
-    if (state.noddedIds.contains(storyId)) return;
-    final next = <String>{...state.noddedIds, storyId};
     state = state.copyWith(noddedIds: next);
     _persistStringSet(noddedIdsKey, next);
   }

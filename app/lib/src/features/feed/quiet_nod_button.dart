@@ -4,7 +4,7 @@ import '../../design_system/adaptive_controls.dart';
 import '../../design_system/companion_tokens.dart';
 import '../../design_system/typography_scale.dart';
 
-/// The local-only "Send a quiet nod" pill. Minimum height 52dp.
+/// The local-only "Leave a quiet nod" pill. Minimum height 52dp.
 class QuietNodButton extends StatelessWidget {
   const QuietNodButton({
     super.key,
@@ -43,7 +43,7 @@ class QuietNodButton extends StatelessWidget {
         child: Semantics(
           toggled: nodded,
           child: Text(
-            nodded ? 'Nod sent' : 'Send a quiet nod',
+            nodded ? 'Noted quietly' : 'Leave a quiet nod',
             softWrap: true,
             textAlign: TextAlign.center,
             style: TypographyScale.nodLabel(tokens, nodded: nodded),

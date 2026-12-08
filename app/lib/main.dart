@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'src/core/licenses/font_licenses.dart';
 import 'src/design_system/companion_theme.dart';
 import 'src/design_system/companion_tokens.dart';
 import 'src/features/feed/feed_notifier.dart';
@@ -13,8 +14,53 @@ export 'src/features/feed/feed_screen.dart';
 export 'src/features/feed/story.dart';
 export 'src/features/filters/comfort_preferences.dart';
 
-void main() {
-  runApp(const ChairsideApp());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  registerBundledFontLicenses();
+  final initialPreferences = await ComfortPreferencesNotifier.loadInitial();
+  runApp(ChairsideApp(initialPreferences: initialPreferences));
+}
+
+/// Composes the OS [systemScaler] (including Android 14+ non-linear curves)
+/// with the reader's Comfort text-scale multiplier while enforcing the 3.1x cap.
+@immutable
+class ComfortTextScaler extends TextScaler {
+  const ComfortTextScaler({
+    required this.systemScaler,
+    required this.multiplier,
+    this.minFactor = 0.85,
+    this.maxFactor = 3.1,
+  });
+
+  final TextScaler systemScaler;
+  final double multiplier;
+  final double minFactor;
+  final double maxFactor;
+
+  @override
+  double scale(double fontSize) {
+    assert(fontSize >= 0);
+    assert(fontSize.isFinite);
+    if (fontSize == 0) return 0;
+    final scaled = systemScaler.scale(fontSize) * multiplier;
+    return scaled.clamp(fontSize * minFactor, fontSize * maxFactor);
+  }
+
+  @override
+  @Deprecated('Use scale() instead.')
+  double get textScaleFactor => scale(1.0);
+
+  @override
+  bool operator ==(Object other) =>
+      other is ComfortTextScaler &&
+      other.systemScaler == systemScaler &&
+      other.multiplier == multiplier &&
+      other.minFactor == minFactor &&
+      other.maxFactor == maxFactor;
+
+  @override
+  int get hashCode =>
+      Object.hash(systemScaler, multiplier, minFactor, maxFactor);
 }
 
 /// Chairside root widget.
@@ -74,12 +120,12 @@ class ChairsideApp extends StatelessWidget {
             theme: CompanionTheme.build(tokens, platform: platform),
             builder: (context, child) {
               final media = MediaQuery.of(context);
-              final systemScale = media.textScaler.scale(1.0);
-              final combined =
-                  (systemScale * prefs.textScale).clamp(0.85, 3.1);
               return MediaQuery(
                 data: media.copyWith(
-                  textScaler: TextScaler.linear(combined),
+                  textScaler: ComfortTextScaler(
+                    systemScaler: media.textScaler,
+                    multiplier: prefs.textScale,
+                  ),
                 ),
                 child: child ?? const SizedBox.shrink(),
               );

@@ -21,8 +21,23 @@ class AppConfig {
   static const String supabaseAnonKey =
       String.fromEnvironment('SUPABASE_ANON_KEY');
 
-  static String normalizeBaseUrl(String raw) =>
-      raw.trim().replaceAll(RegExp(r'/+$'), '');
+  static String normalizeBaseUrl(String raw) {
+    final trimmed = raw.trim().replaceAll(RegExp(r'/+$'), '');
+    if (trimmed.isEmpty) return '';
+    final uri = Uri.tryParse(trimmed);
+    if (uri == null ||
+        uri.scheme.toLowerCase() != 'https' ||
+        uri.host.trim().isEmpty ||
+        uri.userInfo.isNotEmpty ||
+        uri.hasQuery ||
+        uri.hasFragment) {
+      return '';
+    }
+    return trimmed;
+  }
+
+  static bool isValidHttpsBaseUrl(String raw) =>
+      normalizeBaseUrl(raw).isNotEmpty;
 
   static String get normalizedSupabaseUrl => normalizeBaseUrl(supabaseUrl);
 
