@@ -211,6 +211,13 @@ class FeedNotifier extends StateNotifier<FeedState> {
     }
   }
 
+  /// Collapses any currently expanded Layer 2 card (e.g. on filter change).
+  void collapseExpanded() {
+    if (state.expandedId != null) {
+      state = state.copyWith(clearExpanded: true);
+    }
+  }
+
   /// Toggles a private, local-only Quiet Nod persisted in SharedPreferences.
   /// Makes zero network RPC calls and never fabricates nod counts.
   void toggleNod(String storyId) {

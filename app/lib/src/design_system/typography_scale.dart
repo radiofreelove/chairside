@@ -19,10 +19,14 @@ class TypographyScale {
     FontFeature.tabularFigures(),
   ];
 
+  static List<FontVariation> weightVariation(FontWeight weight) =>
+      <FontVariation>[FontVariation('wght', weight.value.toDouble())];
+
   static TextStyle headline(CompanionTokens t) => TextStyle(
         fontFamily: serifFamily,
         fontSize: 21,
         fontWeight: FontWeight.w600,
+        fontVariations: weightVariation(FontWeight.w600),
         height: 1.32,
         color: t.primaryText,
       );
@@ -30,6 +34,8 @@ class TypographyScale {
   static TextStyle bodyLayerOne(CompanionTokens t) => TextStyle(
         fontFamily: bodyFamily,
         fontSize: 18,
+        fontWeight: FontWeight.w400,
+        fontVariations: weightVariation(FontWeight.w400),
         height: 1.55,
         color: t.primaryText,
       );
@@ -37,6 +43,8 @@ class TypographyScale {
   static TextStyle bodyLayerTwo(CompanionTokens t) => TextStyle(
         fontFamily: bodyFamily,
         fontSize: 17,
+        fontWeight: FontWeight.w400,
+        fontVariations: weightVariation(FontWeight.w400),
         height: 1.60,
         color: t.primaryText,
       );
@@ -44,6 +52,8 @@ class TypographyScale {
   static TextStyle secondary(CompanionTokens t) => TextStyle(
         fontFamily: bodyFamily,
         fontSize: 17,
+        fontWeight: FontWeight.w400,
+        fontVariations: weightVariation(FontWeight.w400),
         height: 1.55,
         color: t.secondaryText,
       );
@@ -52,6 +62,7 @@ class TypographyScale {
         fontFamily: bodyFamily,
         fontSize: 15,
         fontWeight: FontWeight.w600,
+        fontVariations: weightVariation(FontWeight.w600),
         height: 1.4,
         color: t.primaryText,
         fontFeatures: tabularFigures,
@@ -62,6 +73,7 @@ class TypographyScale {
         fontFamily: monoFamily,
         fontSize: 13.5,
         fontWeight: FontWeight.w500,
+        fontVariations: weightVariation(FontWeight.w500),
         height: 1.35,
         color: t.sage,
         fontFeatures: tabularFigures,
@@ -73,6 +85,7 @@ class TypographyScale {
         fontFamily: bodyFamily,
         fontSize: 15,
         fontWeight: FontWeight.w600,
+        fontVariations: weightVariation(FontWeight.w600),
         height: 1.35,
         color: nodded ? t.amber : t.sage,
         fontFeatures: tabularFigures,

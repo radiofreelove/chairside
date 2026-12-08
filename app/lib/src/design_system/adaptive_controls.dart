@@ -85,38 +85,46 @@ class AdaptiveLoadingIndicator extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = context.tokens;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          if (!reduceMotion) ...<Widget>[
-            CircularProgressIndicator.adaptive(
-              valueColor: AlwaysStoppedAnimation<Color>(tokens.sage),
-            ),
-            const SizedBox(height: 16),
+    return Semantics(
+      liveRegion: true,
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            if (!reduceMotion) ...<Widget>[
+              ExcludeSemantics(
+                child: CircularProgressIndicator.adaptive(
+                  valueColor: AlwaysStoppedAnimation<Color>(tokens.sage),
+                ),
+              ),
+              const SizedBox(height: 16),
+            ],
+            Text(message, style: TypographyScale.secondary(tokens)),
           ],
-          Text(message, style: TypographyScale.secondary(tokens)),
-        ],
+        ),
       ),
     );
   }
 }
 
 /// Presents a modal bottom sheet using iOS Cupertino sheet framing or Android
-/// Material 3 drag-handle sheet framing, always styled in [CompanionTokens].
+/// Material 3 sheet framing, always styled in [CompanionTokens] and honoring
+/// reduced motion.
 Future<T?> showAdaptiveSheet<T>({
   required BuildContext context,
   required WidgetBuilder builder,
 }) {
   final tokens = context.tokens;
   final isCupertino = isCupertinoPlatform(context);
+  final reduceMotion = MediaQuery.disableAnimationsOf(context);
   return showModalBottomSheet<T>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    showDragHandle: !isCupertino,
+    showDragHandle: false,
     backgroundColor: tokens.card,
     barrierColor: Colors.black54,
+    sheetAnimationStyle: reduceMotion ? AnimationStyle.noAnimation : null,
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(
         top: Radius.circular(isCupertino ? 22 : 28),
@@ -126,9 +134,9 @@ Future<T?> showAdaptiveSheet<T>({
   );
 }
 
-/// Shared sheet header with an iOS grabber pill (Android uses the native
-/// Material 3 drag handle) and a clear `Done` button so readers with shaky
-/// hands never have to guess how to dismiss the sheet.
+/// Shared sheet header with a high-contrast decorative grabber pill (excluded
+/// from semantics so Android does not emit a duplicate "Dismiss" node) and an
+/// explicit `Done` button so readers never have to guess how to dismiss.
 class AdaptiveSheetHeader extends StatelessWidget {
   const AdaptiveSheetHeader({
     super.key,
@@ -143,6 +151,7 @@ class AdaptiveSheetHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = context.tokens;
     final isCupertino = isCupertinoPlatform(context);
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final effectiveScale = MediaQuery.textScalerOf(context).scale(1.0);
     final doneButton = ConstrainedBox(
       constraints: const BoxConstraints(minWidth: 56, minHeight: 52),
@@ -153,6 +162,7 @@ class AdaptiveSheetHeader extends StatelessWidget {
                 vertical: 12,
               ),
               minimumSize: const Size(56, 52),
+              focusColor: tokens.amber.withValues(alpha: 0.25),
               onPressed: onDone,
               child: Text(
                 'Done',
@@ -168,6 +178,8 @@ class AdaptiveSheetHeader extends StatelessWidget {
                   horizontal: 12,
                   vertical: 12,
                 ),
+              ).copyWith(
+                animationDuration: reduceMotion ? Duration.zero : null,
               ),
               child: Text(
                 'Done',
@@ -177,6 +189,7 @@ class AdaptiveSheetHeader extends StatelessWidget {
             ),
     );
     final titleWidget = Semantics(
+      container: true,
       header: true,
       child: Text(title, style: TypographyScale.headline(tokens)),
     );
@@ -185,21 +198,19 @@ class AdaptiveSheetHeader extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        if (isCupertino) ...<Widget>[
-          ExcludeSemantics(
-            child: Center(
-              child: Container(
-                width: 36,
-                height: 5,
-                margin: const EdgeInsets.only(bottom: 12),
-                decoration: BoxDecoration(
-                  color: tokens.secondaryText.withValues(alpha: 0.4),
-                  borderRadius: BorderRadius.circular(3),
-                ),
+        ExcludeSemantics(
+          child: Center(
+            child: Container(
+              width: isCupertino ? 36 : 32,
+              height: isCupertino ? 5 : 4,
+              margin: const EdgeInsets.only(bottom: 12),
+              decoration: BoxDecoration(
+                color: tokens.controlBorder,
+                borderRadius: BorderRadius.circular(isCupertino ? 3 : 2),
               ),
             ),
           ),
-        ],
+        ),
         if (effectiveScale > 1.5)
           Column(
             mainAxisSize: MainAxisSize.min,
@@ -228,8 +239,10 @@ class AdaptiveSheetHeader extends StatelessWidget {
 
 /// Adaptive segmented control for 2- and 3-option settings.
 ///
-/// - On iOS: [CupertinoSlidingSegmentedControl] styled in [CompanionTokens].
-/// - On Android: Material 3 [SegmentedButton] styled in [CompanionTokens].
+/// - On iOS: [CupertinoSlidingSegmentedControl] (or instant zero-animation
+///   segmented row under reduced motion) styled in [CompanionTokens] with an
+///   explicit leading checkmark, bold selected label, and sage thumb border.
+/// - On Android: Material 3 [SegmentedButton] with `showSelectedIcon: true`.
 /// - Guardrail #2: When `MediaQuery.textScalerOf(context).scale(1.0) > 1.5`,
 ///   automatically switches to a stacked vertical option list so large text
 ///   never clips or overflows up to 3.1x scale.
@@ -239,20 +252,29 @@ class AdaptiveSegmentedControl<T extends Object> extends StatelessWidget {
     required this.segments,
     required this.value,
     required this.onChanged,
+    this.segmentSemanticsLabels,
   });
 
   final Map<T, String> segments;
   final T value;
   final ValueChanged<T> onChanged;
+  final Map<T, String>? segmentSemanticsLabels;
 
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final effectiveScale = MediaQuery.textScalerOf(context).scale(1.0);
     if (effectiveScale > 1.5) {
       return AdaptiveOptionList<T>(
         options: segments.entries
-            .map((e) => AdaptiveOption<T>(value: e.key, label: e.value))
+            .map(
+              (e) => AdaptiveOption<T>(
+                value: e.key,
+                label: e.value,
+                semanticsLabel: segmentSemanticsLabels?[e.key],
+              ),
+            )
             .toList(growable: false),
         selectedValue: value,
         onSelected: onChanged,
@@ -260,43 +282,44 @@ class AdaptiveSegmentedControl<T extends Object> extends StatelessWidget {
     }
 
     if (isCupertinoPlatform(context)) {
-      return Container(
-        width: double.infinity,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: tokens.controlBorder),
-        ),
-        child: CupertinoSlidingSegmentedControl<T>(
-          groupValue: value,
-          backgroundColor: tokens.well,
-          thumbColor: tokens.card,
-          padding: const EdgeInsets.all(4),
-          children: <T, Widget>{
-            for (final entry in segments.entries)
-              entry.key: Container(
-                constraints: const BoxConstraints(minHeight: 52),
-                alignment: Alignment.center,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-                child: Text(
-                  entry.value,
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.ellipsis,
-                  style: TypographyScale.uiLabel(tokens).copyWith(
-                    color: entry.key == value
-                        ? tokens.sage
-                        : tokens.primaryText,
-                  ),
+      if (reduceMotion) {
+        return _InstantCupertinoSegmentedControl<T>(
+          segments: segments,
+          value: value,
+          segmentSemanticsLabels: segmentSemanticsLabels,
+          onChanged: (T next) {
+            AdaptiveHaptics.selection(context);
+            onChanged(next);
+          },
+        );
+      }
+      return _FocusRingWrapper(
+        borderRadius: BorderRadius.circular(10),
+        restingBorderColor: tokens.controlBorder,
+        focusBorderColor: tokens.amber,
+        child: SizedBox(
+          width: double.infinity,
+          child: CupertinoSlidingSegmentedControl<T>(
+            groupValue: value,
+            backgroundColor: tokens.well,
+            thumbColor: tokens.card,
+            padding: const EdgeInsets.all(4),
+            children: <T, Widget>{
+              for (final entry in segments.entries)
+                entry.key: _buildCupertinoSegmentChild(
+                  tokens: tokens,
+                  label: entry.value,
+                  spokenLabel: segmentSemanticsLabels?[entry.key],
+                  selected: entry.key == value,
                 ),
-              ),
-          },
-          onValueChanged: (T? next) {
-            if (next != null && next != value) {
-              AdaptiveHaptics.selection(context);
-              onChanged(next);
-            }
-          },
+            },
+            onValueChanged: (T? next) {
+              if (next != null && next != value) {
+                AdaptiveHaptics.selection(context);
+                onChanged(next);
+              }
+            },
+          ),
         ),
       );
     }
@@ -304,18 +327,25 @@ class AdaptiveSegmentedControl<T extends Object> extends StatelessWidget {
     return SizedBox(
       width: double.infinity,
       child: SegmentedButton<T>(
-        showSelectedIcon: false,
+        showSelectedIcon: true,
+        selectedIcon: _CheckmarkIcon(color: tokens.sage, size: 15),
         segments: <ButtonSegment<T>>[
           for (final entry in segments.entries)
             ButtonSegment<T>(
               value: entry.key,
               label: Text(
                 entry.value,
+                semanticsLabel: segmentSemanticsLabels?[entry.key],
                 maxLines: 1,
                 softWrap: false,
                 overflow: TextOverflow.ellipsis,
                 style: TypographyScale.uiLabel(tokens).copyWith(
                   color: entry.key == value ? tokens.sage : tokens.primaryText,
+                  fontWeight:
+                      entry.key == value ? FontWeight.w700 : FontWeight.w500,
+                  fontVariations: TypographyScale.weightVariation(
+                    entry.key == value ? FontWeight.w700 : FontWeight.w500,
+                  ),
                 ),
               ),
             ),
@@ -328,16 +358,34 @@ class AdaptiveSegmentedControl<T extends Object> extends StatelessWidget {
           }
         },
         style: ButtonStyle(
+          animationDuration: reduceMotion
+              ? Duration.zero
+              : const Duration(milliseconds: 180),
           minimumSize: WidgetStateProperty.all<Size>(const Size(56, 52)),
           padding: WidgetStateProperty.all<EdgeInsetsGeometry>(
-            const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+            const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+          ),
+          overlayColor: WidgetStateProperty.resolveWith<Color?>(
+            (Set<WidgetState> states) {
+              if (states.contains(WidgetState.focused)) {
+                return tokens.amber.withValues(alpha: 0.22);
+              }
+              if (states.contains(WidgetState.pressed)) {
+                return tokens.sage.withValues(alpha: 0.12);
+              }
+              return null;
+            },
           ),
           side: WidgetStateProperty.resolveWith<BorderSide>(
-            (Set<WidgetState> states) => BorderSide(
-              color: states.contains(WidgetState.selected)
-                  ? tokens.sage
-                  : tokens.controlBorder,
-            ),
+            (Set<WidgetState> states) {
+              if (states.contains(WidgetState.focused)) {
+                return BorderSide(color: tokens.amber, width: 2.5);
+              }
+              if (states.contains(WidgetState.selected)) {
+                return BorderSide(color: tokens.sage, width: 1.5);
+              }
+              return BorderSide(color: tokens.controlBorder);
+            },
           ),
           backgroundColor: WidgetStateProperty.resolveWith<Color>(
             (Set<WidgetState> states) => states.contains(WidgetState.selected)
@@ -353,20 +401,190 @@ class AdaptiveSegmentedControl<T extends Object> extends StatelessWidget {
       ),
     );
   }
+
+  static Widget _buildCupertinoSegmentChild({
+    required CompanionTokens tokens,
+    required String label,
+    required String? spokenLabel,
+    required bool selected,
+  }) {
+    if (!selected) {
+      return Container(
+        constraints: const BoxConstraints(minHeight: 52),
+        alignment: Alignment.center,
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+        child: Text(
+          label,
+          semanticsLabel: spokenLabel,
+          maxLines: 1,
+          softWrap: false,
+          overflow: TextOverflow.ellipsis,
+          style: TypographyScale.uiLabel(tokens).copyWith(
+            color: tokens.primaryText,
+            fontWeight: FontWeight.w500,
+            fontVariations: TypographyScale.weightVariation(FontWeight.w500),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      constraints: const BoxConstraints(minHeight: 52),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: tokens.card,
+        borderRadius: BorderRadius.circular(7),
+        border: Border.all(color: tokens.sage, width: 1.5),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: <Widget>[
+          _CheckmarkIcon(color: tokens.sage, size: 14),
+          const SizedBox(width: 4),
+          Flexible(
+            child: Text(
+              label,
+              semanticsLabel: spokenLabel,
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+              style: TypographyScale.uiLabel(tokens).copyWith(
+                color: tokens.sage,
+                fontWeight: FontWeight.w700,
+                fontVariations: TypographyScale.weightVariation(FontWeight.w700),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _InstantCupertinoSegmentedControl<T extends Object>
+    extends StatelessWidget {
+  const _InstantCupertinoSegmentedControl({
+    required this.segments,
+    required this.value,
+    required this.onChanged,
+    this.segmentSemanticsLabels,
+  });
+
+  final Map<T, String> segments;
+  final T value;
+  final ValueChanged<T> onChanged;
+  final Map<T, String>? segmentSemanticsLabels;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    return Material(
+      color: tokens.well,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(10),
+        side: BorderSide(color: tokens.controlBorder),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.all(4),
+        child: Row(
+          children: <Widget>[
+            for (final entry in segments.entries)
+              Expanded(
+                child: Semantics(
+                  container: true,
+                  inMutuallyExclusiveGroup: true,
+                  selected: entry.key == value,
+                  button: true,
+                  child: _AdaptiveOptionInk(
+                    borderRadius: BorderRadius.circular(7),
+                    onTap: () {
+                      if (entry.key != value) {
+                        onChanged(entry.key);
+                      }
+                    },
+                    child: AdaptiveSegmentedControl._buildCupertinoSegmentChild(
+                      tokens: tokens,
+                      label: entry.value,
+                      spokenLabel: segmentSemanticsLabels?[entry.key],
+                      selected: entry.key == value,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FocusRingWrapper extends StatefulWidget {
+  const _FocusRingWrapper({
+    required this.borderRadius,
+    required this.restingBorderColor,
+    required this.focusBorderColor,
+    required this.child,
+  });
+
+  final BorderRadius borderRadius;
+  final Color restingBorderColor;
+  final Color focusBorderColor;
+  final Widget child;
+
+  @override
+  State<_FocusRingWrapper> createState() => _FocusRingWrapperState();
+}
+
+class _FocusRingWrapperState extends State<_FocusRingWrapper> {
+  bool _hasFocus = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onFocusChange: (bool focused) {
+        if (_hasFocus != focused) {
+          setState(() => _hasFocus = focused);
+        }
+      },
+      child: DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: BoxDecoration(
+          borderRadius: widget.borderRadius,
+          border: Border.all(
+            color:
+                _hasFocus ? widget.focusBorderColor : widget.restingBorderColor,
+            width: _hasFocus ? 2.5 : 1.0,
+          ),
+        ),
+        child: widget.child,
+      ),
+    );
+  }
 }
 
 /// One option in an [AdaptiveOptionList].
 @immutable
 class AdaptiveOption<T extends Object> {
-  const AdaptiveOption({required this.value, required this.label});
+  const AdaptiveOption({
+    required this.value,
+    required this.label,
+    this.semanticsLabel,
+  });
 
   final T value;
   final String label;
+  final String? semanticsLabel;
 }
 
 /// Platform-adaptive vertical selection list.
 ///
-/// - On iOS: inset-grouped card with 1px hairline dividers and a sage check.
+/// - On iOS: inset-grouped [Material] card with 1px hairline dividers, visible
+///   focus rings, and a sage check.
 /// - On Android: Material 3 tonal selectable rows with 52dp+ touch targets.
 class AdaptiveOptionList<T extends Object> extends StatelessWidget {
   const AdaptiveOptionList({
@@ -386,11 +604,11 @@ class AdaptiveOptionList<T extends Object> extends StatelessWidget {
     final isCupertino = isCupertinoPlatform(context);
 
     if (isCupertino) {
-      return Container(
-        decoration: BoxDecoration(
-          color: tokens.well,
+      return Material(
+        color: tokens.well,
+        shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: tokens.controlBorder),
+          side: BorderSide(color: tokens.controlBorder),
         ),
         clipBehavior: Clip.antiAlias,
         child: Column(
@@ -430,41 +648,51 @@ class AdaptiveOptionList<T extends Object> extends StatelessWidget {
     final tokens = context.tokens;
     final selected = option.value == selectedValue;
 
+    final rowContent = ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 52),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+        child: Row(
+          children: <Widget>[
+            Expanded(
+              child: Text(
+                option.label,
+                semanticsLabel: option.semanticsLabel,
+                style: TypographyScale.uiLabel(tokens).copyWith(
+                  color: selected ? tokens.sage : tokens.primaryText,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                  fontVariations: TypographyScale.weightVariation(
+                    selected ? FontWeight.w700 : FontWeight.w600,
+                  ),
+                ),
+              ),
+            ),
+            if (selected) _CheckmarkIcon(color: tokens.sage),
+          ],
+        ),
+      ),
+    );
+
     if (isCupertino) {
       return Semantics(
         container: true,
+        inMutuallyExclusiveGroup: true,
         button: true,
         selected: selected,
-        child: InkWell(
+        child: _AdaptiveOptionInk(
+          borderRadius: BorderRadius.zero,
           onTap: () {
             AdaptiveHaptics.selection(context);
             onSelected(option.value);
           },
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 52),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-              child: Row(
-                children: <Widget>[
-                  Expanded(
-                    child: Text(
-                      option.label,
-                      style: TypographyScale.uiLabel(tokens).copyWith(
-                        color: selected ? tokens.sage : tokens.primaryText,
-                      ),
-                    ),
-                  ),
-                  if (selected) _CheckmarkIcon(color: tokens.sage),
-                ],
-              ),
-            ),
-          ),
+          child: rowContent,
         ),
       );
     }
 
     return Semantics(
       container: true,
+      inMutuallyExclusiveGroup: true,
       button: true,
       selected: selected,
       child: Material(
@@ -476,48 +704,75 @@ class AdaptiveOptionList<T extends Object> extends StatelessWidget {
           ),
         ),
         clipBehavior: Clip.antiAlias,
-        child: InkWell(
+        child: _AdaptiveOptionInk(
           borderRadius: BorderRadius.circular(12),
           onTap: () {
             AdaptiveHaptics.selection(context);
             onSelected(option.value);
           },
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 52),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-              child: Row(
-                children: <Widget>[
-                  Expanded(
-                    child: Text(
-                      option.label,
-                      style: TypographyScale.uiLabel(tokens).copyWith(
-                        color: selected ? tokens.sage : tokens.primaryText,
-                      ),
-                    ),
-                  ),
-                  if (selected) _CheckmarkIcon(color: tokens.sage),
-                ],
-              ),
-            ),
-          ),
+          child: rowContent,
         ),
       ),
     );
   }
 }
 
+class _AdaptiveOptionInk extends StatefulWidget {
+  const _AdaptiveOptionInk({
+    required this.borderRadius,
+    required this.onTap,
+    required this.child,
+  });
+
+  final BorderRadius borderRadius;
+  final VoidCallback onTap;
+  final Widget child;
+
+  @override
+  State<_AdaptiveOptionInk> createState() => _AdaptiveOptionInkState();
+}
+
+class _AdaptiveOptionInkState extends State<_AdaptiveOptionInk> {
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    return DecoratedBox(
+      position: DecorationPosition.foreground,
+      decoration: BoxDecoration(
+        borderRadius: widget.borderRadius,
+        border: _focused ? Border.all(color: tokens.amber, width: 2.5) : null,
+      ),
+      child: InkWell(
+        borderRadius: widget.borderRadius,
+        focusColor: tokens.amber.withValues(alpha: 0.22),
+        highlightColor: tokens.sage.withValues(alpha: 0.12),
+        splashColor: tokens.sage.withValues(alpha: 0.14),
+        onFocusChange: (bool focused) {
+          if (_focused != focused) {
+            setState(() => _focused = focused);
+          }
+        },
+        onTap: widget.onTap,
+        child: widget.child,
+      ),
+    );
+  }
+}
+
 class _CheckmarkIcon extends StatelessWidget {
-  const _CheckmarkIcon({required this.color});
+  const _CheckmarkIcon({required this.color, this.size = 18});
 
   final Color color;
+  final double size;
 
   @override
   Widget build(BuildContext context) {
     return ExcludeSemantics(
       child: SizedBox(
-        width: 18,
-        height: 18,
+        width: size,
+        height: size,
         child: CustomPaint(painter: _CheckmarkPainter(color)),
       ),
     );

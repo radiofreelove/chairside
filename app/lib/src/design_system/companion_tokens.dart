@@ -18,6 +18,7 @@ class CompanionTokens extends ThemeExtension<CompanionTokens> {
     required this.amber,
     required this.presence,
     required this.isPaper,
+    this.isHighContrast = false,
   });
 
   final Color canvas;
@@ -34,6 +35,7 @@ class CompanionTokens extends ThemeExtension<CompanionTokens> {
   final Color amber;
   final Color presence;
   final bool isPaper;
+  final bool isHighContrast;
 
   static const CompanionTokens warmDark = CompanionTokens(
     canvas: Color(0xFF1A1715),
@@ -63,6 +65,46 @@ class CompanionTokens extends ThemeExtension<CompanionTokens> {
     isPaper: true,
   );
 
+  static const CompanionTokens warmDarkHighContrast = CompanionTokens(
+    canvas: Color(0xFF1A1715),
+    card: Color(0xFF24201D),
+    well: Color(0xFF2E2925),
+    border: Color(0xFF7D7369),
+    controlBorder: Color(0xFFA69C91),
+    primaryText: Color(0xFFF7F2EA),
+    secondaryText: Color(0xFFD4CBC0),
+    sage: Color(0xFFA6D4AD),
+    amber: Color(0xFFF0BD7E),
+    presence: Color(0xFFB5D4BA),
+    isPaper: false,
+    isHighContrast: true,
+  );
+
+  static const CompanionTokens warmPaperHighContrast = CompanionTokens(
+    canvas: Color(0xFFEFE8DC),
+    card: Color(0xFFF8F3EB),
+    well: Color(0xFFE6DEC9),
+    border: Color(0xFF82776B),
+    controlBorder: Color(0xFF595046),
+    primaryText: Color(0xFF171412),
+    secondaryText: Color(0xFF403932),
+    sage: Color(0xFF1C472A),
+    amber: Color(0xFF66370A),
+    presence: Color(0xFF244C32),
+    isPaper: true,
+    isHighContrast: true,
+  );
+
+  static CompanionTokens resolve({
+    required bool paperMode,
+    bool highContrast = false,
+  }) {
+    if (paperMode) {
+      return highContrast ? warmPaperHighContrast : warmPaper;
+    }
+    return highContrast ? warmDarkHighContrast : warmDark;
+  }
+
   @override
   CompanionTokens copyWith({
     Color? canvas,
@@ -76,6 +118,7 @@ class CompanionTokens extends ThemeExtension<CompanionTokens> {
     Color? amber,
     Color? presence,
     bool? isPaper,
+    bool? isHighContrast,
   }) {
     return CompanionTokens(
       canvas: canvas ?? this.canvas,
@@ -89,6 +132,7 @@ class CompanionTokens extends ThemeExtension<CompanionTokens> {
       amber: amber ?? this.amber,
       presence: presence ?? this.presence,
       isPaper: isPaper ?? this.isPaper,
+      isHighContrast: isHighContrast ?? this.isHighContrast,
     );
   }
 
@@ -107,11 +151,16 @@ class CompanionTokens extends ThemeExtension<CompanionTokens> {
       amber: Color.lerp(amber, other.amber, t)!,
       presence: Color.lerp(presence, other.presence, t)!,
       isPaper: t < 0.5 ? isPaper : other.isPaper,
+      isHighContrast: t < 0.5 ? isHighContrast : other.isHighContrast,
     );
   }
 }
 
 extension CompanionContext on BuildContext {
   CompanionTokens get tokens =>
-      Theme.of(this).extension<CompanionTokens>() ?? CompanionTokens.warmDark;
+      Theme.of(this).extension<CompanionTokens>() ??
+      CompanionTokens.resolve(
+        paperMode: false,
+        highContrast: MediaQuery.maybeHighContrastOf(this) ?? false,
+      );
 }

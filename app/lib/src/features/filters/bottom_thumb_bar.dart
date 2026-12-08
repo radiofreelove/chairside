@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../design_system/adaptive_controls.dart';
 import '../../design_system/companion_tokens.dart';
+import '../../design_system/ios_safe_frame.dart';
 import '../../design_system/typography_scale.dart';
 import 'comfort_preferences.dart';
 import 'comfort_settings_sheet.dart';
@@ -11,9 +12,11 @@ import 'diagnosis_filter_sheet.dart';
 /// Bottom thumb bar. Every target measures at least 56 by 56dp.
 ///
 /// State-aware: announces the active filter in semantics, shows a subtle sage
-/// dot next to `Filter` when filtered, hides `Next card` when `itemCount <= 1`,
-/// switches `Next card` to `Back to top` at the end of multi-card feeds, and
-/// adapts cleanly via `Wrap` above 1.5x effective text scale.
+/// dot next to `Filter` when filtered, hides `Next card` when the feed fits
+/// inside the viewport (`itemCount <= 1` or `!canScroll`), switches `Next card`
+/// to `Back to top` at the end of scrollable feeds, adapts via `Wrap` at `>= 1.35x`
+/// text scale (or `>= 1.3x` on narrow widths), and extends `tokens.card`
+/// cleanly through the bottom safe inset so no seam appears on edge-to-edge UI.
 class BottomThumbBar extends ConsumerWidget {
   const BottomThumbBar({
     super.key,
@@ -22,6 +25,7 @@ class BottomThumbBar extends ConsumerWidget {
     this.atEnd = false,
     this.itemCount = 2,
     this.savedCount = 0,
+    this.canScroll = true,
   });
 
   final VoidCallback onNext;
@@ -29,6 +33,7 @@ class BottomThumbBar extends ConsumerWidget {
   final bool atEnd;
   final int itemCount;
   final int savedCount;
+  final bool canScroll;
 
   static const double barHeight = 72;
   static const double minTarget = 56;
@@ -40,6 +45,7 @@ class BottomThumbBar extends ConsumerWidget {
     bool showDot = false,
     bool muted = false,
     bool wrapText = false,
+    bool reduceMotion = false,
     String? semanticLabel,
   }) {
     final tokens = context.tokens;
@@ -89,6 +95,8 @@ class BottomThumbBar extends ConsumerWidget {
         style: TextButton.styleFrom(
           minimumSize: const Size(minTarget, minTarget),
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        ).copyWith(
+          animationDuration: reduceMotion ? Duration.zero : null,
         ),
         child: semanticLabel != null
             ? Semantics(
@@ -109,11 +117,20 @@ class BottomThumbBar extends ConsumerWidget {
         prefs.cancerTag != ComfortPreferences.allCancerAdvancesTag;
     final activeFilterAnnouncement =
         prefs.cancerTag == ComfortPreferences.savedFilterTag
-            ? 'Saved ($savedCount)'
+            ? 'Saved, $savedCount ${savedCount == 1 ? 'story' : 'stories'}'
             : prefs.cancerTag;
+    final screenSize = MediaQuery.sizeOf(context);
+    final screenWidth = screenSize.width;
+    final screenHeight = screenSize.height;
+    final isLandscapeCompact = screenHeight > 0 && screenHeight < 430;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final effectiveScale = MediaQuery.textScalerOf(context).scale(1.0);
-    final useWrapLayout = effectiveScale > 1.5;
-    final screenHeight = MediaQuery.sizeOf(context).height;
+    final useWrapLayout = effectiveScale >= 1.35 ||
+        (screenWidth > 0 && screenWidth < 390 && effectiveScale >= 1.3);
+    final showScrollButton = itemCount > 1 && (canScroll || atEnd);
+    final bottomInset = IosSafeFrame.bottomInsetOf(context);
+    final viewPadding = MediaQuery.paddingOf(context);
+    final minHeight = isLandscapeCompact ? minTarget : barHeight;
 
     final buttons = <Widget>[
       _barButton(
@@ -121,6 +138,7 @@ class BottomThumbBar extends ConsumerWidget {
         label: 'Filter',
         showDot: hasActiveFilter,
         wrapText: useWrapLayout,
+        reduceMotion: reduceMotion,
         semanticLabel: 'Filter, currently $activeFilterAnnouncement',
         onPressed: () => showAdaptiveSheet<void>(
           context: context,
@@ -131,17 +149,19 @@ class BottomThumbBar extends ConsumerWidget {
         context,
         label: 'Comfort',
         wrapText: useWrapLayout,
+        reduceMotion: reduceMotion,
         onPressed: () => showAdaptiveSheet<void>(
           context: context,
           builder: (_) => const ComfortSettingsSheet(),
         ),
       ),
-      if (itemCount > 1)
+      if (showScrollButton)
         _barButton(
           context,
           label: atEnd ? 'Back to top' : 'Next card',
           muted: atEnd,
           wrapText: useWrapLayout,
+          reduceMotion: reduceMotion,
           onPressed: atEnd ? (onBackToTop ?? onNext) : onNext,
         ),
     ];
@@ -151,43 +171,53 @@ class BottomThumbBar extends ConsumerWidget {
 
     return Container(
       width: double.infinity,
-      constraints: const BoxConstraints(minHeight: barHeight),
       decoration: BoxDecoration(
         color: tokens.card,
         border: Border(top: BorderSide(color: tokens.border)),
       ),
-      child: Center(
-        heightFactor: 1.0,
+      child: Padding(
+        padding: EdgeInsets.only(
+          left: viewPadding.left,
+          right: viewPadding.right,
+          bottom: bottomInset,
+        ),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 680),
-          child: useWrapLayout
-              ? ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxHeight:
-                        screenHeight > 0 ? screenHeight * 0.34 : 220,
-                  ),
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 4,
+          constraints: BoxConstraints(minHeight: minHeight),
+          child: Center(
+            heightFactor: 1.0,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 680),
+              child: useWrapLayout
+                  ? ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxHeight: screenHeight > 0
+                            ? screenHeight * (isLandscapeCompact ? 0.30 : 0.34)
+                            : 220,
+                      ),
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        child: Wrap(
+                          alignment: WrapAlignment.center,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 8,
+                          runSpacing: 4,
+                          children: orderedButtons,
+                        ),
+                      ),
+                    )
+                  : Row(
+                      children: <Widget>[
+                        // Left-hand mode mirrors the bar so the primary scroll
+                        // action sits under the left thumb.
+                        for (final button in orderedButtons)
+                          Expanded(child: button),
+                      ],
                     ),
-                    child: Wrap(
-                      alignment: WrapAlignment.center,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: 8,
-                      runSpacing: 4,
-                      children: orderedButtons,
-                    ),
-                  ),
-                )
-              : Row(
-                  children: <Widget>[
-                    // Left-hand mode mirrors the bar so the primary scroll
-                    // action sits under the left thumb.
-                    for (final button in orderedButtons)
-                      Expanded(child: button),
-                  ],
-                ),
+            ),
+          ),
         ),
       ),
     );

@@ -23,6 +23,7 @@ class TwoLayerStoryCard extends ConsumerWidget {
     this.saved = false,
     this.index,
     this.total,
+    this.headlineFocusNode,
   });
 
   final Story story;
@@ -31,6 +32,7 @@ class TwoLayerStoryCard extends ConsumerWidget {
   final bool saved;
   final int? index;
   final int? total;
+  final FocusNode? headlineFocusNode;
 
   Future<void> _openSource(BuildContext context) async {
     await SafeUrlLauncher.open(context, story.primarySourceUrl);
@@ -69,6 +71,8 @@ class TwoLayerStoryCard extends ConsumerWidget {
         style: TextButton.styleFrom(
           minimumSize: const Size(56, 52),
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+        ).copyWith(
+          animationDuration: reduceMotion ? Duration.zero : null,
         ),
         child: Semantics(
           expanded: expanded,
@@ -78,6 +82,7 @@ class TwoLayerStoryCard extends ConsumerWidget {
               Flexible(
                 child: Text(
                   expanded ? 'Close' : 'Study notes',
+                  semanticsLabel: expanded ? 'Close study notes' : null,
                   softWrap: true,
                   textAlign: TextAlign.center,
                   style: TypographyScale.uiLabel(tokens).copyWith(
@@ -114,16 +119,17 @@ class TwoLayerStoryCard extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              Semantics(
-                container: true,
-                expanded: expanded,
-                onTapHint:
-                    expanded ? 'Collapse study notes' : 'Expand study notes',
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(12),
-                  onTap: () =>
-                      ref.read(feedProvider.notifier).toggleExpanded(story.id),
-                  child: LayerOne(story: story, index: index, total: total),
+              InkWell(
+                excludeFromSemantics: true,
+                canRequestFocus: false,
+                borderRadius: BorderRadius.circular(12),
+                onTap: () =>
+                    ref.read(feedProvider.notifier).toggleExpanded(story.id),
+                child: LayerOne(
+                  story: story,
+                  index: index,
+                  total: total,
+                  headlineFocusNode: headlineFocusNode,
                 ),
               ),
               AnimatedSize(

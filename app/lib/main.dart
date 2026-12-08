@@ -108,32 +108,89 @@ class ChairsideApp extends StatelessWidget {
             (ref) => ComfortPreferencesNotifier(initialPreferences),
           ),
       ],
-      child: Consumer(
-        builder: (context, ref, _) {
-          final prefs = ref.watch(comfortPreferencesProvider);
-          final tokens = prefs.paperMode
-              ? CompanionTokens.warmPaper
-              : CompanionTokens.warmDark;
-          return MaterialApp(
-            title: 'Chairside',
-            debugShowCheckedModeBanner: false,
-            theme: CompanionTheme.build(tokens, platform: platform),
-            builder: (context, child) {
-              final media = MediaQuery.of(context);
-              return MediaQuery(
-                data: media.copyWith(
-                  textScaler: ComfortTextScaler(
-                    systemScaler: media.textScaler,
-                    multiplier: prefs.textScale,
-                  ),
-                ),
-                child: child ?? const SizedBox.shrink(),
-              );
-            },
-            home: FeedScreen(scrollToEnd: scrollToEnd),
-          );
-        },
+      child: _ChairsideMaterialHost(
+        platform: platform,
+        scrollToEnd: scrollToEnd,
       ),
+    );
+  }
+}
+
+class _ChairsideMaterialHost extends ConsumerStatefulWidget {
+  const _ChairsideMaterialHost({
+    required this.platform,
+    required this.scrollToEnd,
+  });
+
+  final TargetPlatform? platform;
+  final bool scrollToEnd;
+
+  @override
+  ConsumerState<_ChairsideMaterialHost> createState() =>
+      _ChairsideMaterialHostState();
+}
+
+class _ChairsideMaterialHostState extends ConsumerState<_ChairsideMaterialHost>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAccessibilityFeatures() {
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final prefs = ref.watch(comfortPreferencesProvider);
+    final disableAnimations = MediaQuery.maybeDisableAnimationsOf(context) ??
+        View.maybeOf(context)
+            ?.platformDispatcher
+            .accessibilityFeatures
+            .disableAnimations ??
+        false;
+    final theme = CompanionTheme.build(
+      CompanionTokens.resolve(paperMode: prefs.paperMode, highContrast: false),
+      platform: widget.platform,
+    );
+    final highContrastTheme = CompanionTheme.build(
+      CompanionTokens.resolve(paperMode: prefs.paperMode, highContrast: true),
+      platform: widget.platform,
+    );
+
+    return MaterialApp(
+      title: 'Chairside',
+      debugShowCheckedModeBanner: false,
+      theme: theme,
+      highContrastTheme: highContrastTheme,
+      themeAnimationDuration:
+          disableAnimations ? Duration.zero : kThemeAnimationDuration,
+      themeAnimationStyle:
+          disableAnimations ? AnimationStyle.noAnimation : null,
+      builder: (context, child) {
+        final media = MediaQuery.of(context);
+        return MediaQuery(
+          data: media.copyWith(
+            textScaler: ComfortTextScaler(
+              systemScaler: media.textScaler,
+              multiplier: prefs.textScale,
+            ),
+          ),
+          child: child ?? const SizedBox.shrink(),
+        );
+      },
+      home: FeedScreen(scrollToEnd: widget.scrollToEnd),
     );
   }
 }

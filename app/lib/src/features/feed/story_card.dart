@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../design_system/companion_theme.dart';
 import '../../design_system/companion_tokens.dart';
 import '../../design_system/typography_scale.dart';
 import 'story.dart';
@@ -15,11 +16,13 @@ class LayerOne extends StatelessWidget {
     required this.story,
     this.index,
     this.total,
+    this.headlineFocusNode,
   });
 
   final Story story;
   final int? index;
   final int? total;
+  final FocusNode? headlineFocusNode;
 
   @override
   Widget build(BuildContext context) {
@@ -27,118 +30,153 @@ class LayerOne extends StatelessWidget {
     final showIndex = index != null && total != null && total! > 0;
     final jurisdictionBadge = story.jurisdictionBadge;
     final formattedDate = story.formattedDate;
+    final spokenBadge =
+        story.formattedBadge.replaceAll(RegExp(r'\s*\u00B7\s*'), ', ');
+    final headlineText = Text(
+      story.headline,
+      style: TypographyScale.headline(tokens),
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Wrap(
-          spacing: 10,
-          runSpacing: 6,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: <Widget>[
-            Text(
-              story.formattedBadge,
-              style: TypographyScale.badge(tokens),
-            ),
-            if (jurisdictionBadge != null)
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: tokens.well,
-                  borderRadius: BorderRadius.circular(6),
-                  border: Border.all(color: tokens.controlBorder),
-                ),
-                child: Text(
-                  jurisdictionBadge,
-                  style: TypographyScale.badge(tokens).copyWith(
-                    color: tokens.primaryText,
-                    fontSize: 12,
+        Semantics(
+          container: true,
+          child: Wrap(
+            spacing: 10,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: <Widget>[
+              Text(
+                story.formattedBadge,
+                semanticsLabel: spokenBadge,
+                style: TypographyScale.badge(tokens),
+              ),
+              if (jurisdictionBadge != null)
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: tokens.well,
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: tokens.controlBorder),
+                  ),
+                  child: Text(
+                    jurisdictionBadge,
+                    style: TypographyScale.badge(tokens).copyWith(
+                      color: tokens.primaryText,
+                      fontSize: 12,
+                    ),
                   ),
                 ),
-              ),
-            if (showIndex)
-              Text(
-                '${index! + 1} of $total',
-                style: TypographyScale.badge(tokens).copyWith(
-                  color: tokens.secondaryText,
-                  fontWeight: FontWeight.w400,
+              if (showIndex)
+                Text(
+                  '${index! + 1} of $total',
+                  style: TypographyScale.badge(tokens).copyWith(
+                    color: tokens.secondaryText,
+                    fontWeight: FontWeight.w400,
+                    fontVariations:
+                        TypographyScale.weightVariation(FontWeight.w400),
+                  ),
                 ),
-              ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        Semantics(
-          header: true,
-          child: Text(
-            story.headline,
-            style: TypographyScale.headline(tokens),
+            ],
           ),
         ),
         const SizedBox(height: 10),
-        Text(
-          story.whyItMatters,
-          style: TypographyScale.bodyLayerOne(tokens),
+        Semantics(
+          container: true,
+          header: true,
+          child: headlineFocusNode != null
+              ? Focus(
+                  focusNode: headlineFocusNode,
+                  skipTraversal: true,
+                  child: headlineText,
+                )
+              : headlineText,
+        ),
+        const SizedBox(height: 10),
+        Semantics(
+          container: true,
+          child: Text(
+            story.whyItMatters,
+            style: TypographyScale.bodyLayerOne(tokens),
+          ),
         ),
         if (story.isAcceleratedApproval) ...<Widget>[
           const SizedBox(height: 10),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              color: tokens.well,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: tokens.amber),
-            ),
-            child: Text(
-              'Accelerated approval - confirmatory trial ongoing',
-              style: TypographyScale.badge(tokens).copyWith(
-                color: tokens.amber,
-                fontSize: 13,
+          Semantics(
+            container: true,
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: tokens.well,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: tokens.amber),
+              ),
+              child: Text(
+                'Accelerated approval - confirmatory trial ongoing',
+                semanticsLabel:
+                    'Accelerated approval, confirmatory trial ongoing',
+                style: TypographyScale.badge(tokens).copyWith(
+                  color: tokens.amber,
+                  fontSize: 13,
+                ),
               ),
             ),
           ),
         ],
         if (story.hasCorrectionNote) ...<Widget>[
           const SizedBox(height: 10),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              color: tokens.well,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: tokens.controlBorder),
-            ),
-            child: Text(
-              'Correction: ${story.correctionNote!.trim()}',
-              style: TypographyScale.bodyLayerTwo(tokens).copyWith(
-                fontSize: 15,
+          Semantics(
+            container: true,
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: tokens.well,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: tokens.controlBorder),
+              ),
+              child: Text(
+                'Correction: ${story.correctionNote!.trim()}',
+                style: TypographyScale.bodyLayerTwo(tokens).copyWith(
+                  fontSize: 15,
+                ),
               ),
             ),
           ),
         ],
         const SizedBox(height: 10),
-        Wrap(
-          spacing: 8,
-          runSpacing: 4,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: <Widget>[
-            Text(
-              'Source: ${story.resolvedSourceName}',
-              style: TypographyScale.badge(tokens).copyWith(
-                color: tokens.secondaryText,
-                fontWeight: FontWeight.w400,
-              ),
-            ),
-            if (formattedDate != null)
+        Semantics(
+          container: true,
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: <Widget>[
               Text(
-                '\u00B7 $formattedDate',
+                'Source: ${story.resolvedSourceName}',
                 style: TypographyScale.badge(tokens).copyWith(
                   color: tokens.secondaryText,
                   fontWeight: FontWeight.w400,
+                  fontVariations:
+                      TypographyScale.weightVariation(FontWeight.w400),
                 ),
               ),
-          ],
+              if (formattedDate != null)
+                Text(
+                  '\u00B7 $formattedDate',
+                  semanticsLabel: formattedDate,
+                  style: TypographyScale.badge(tokens).copyWith(
+                    color: tokens.secondaryText,
+                    fontWeight: FontWeight.w400,
+                    fontVariations:
+                        TypographyScale.weightVariation(FontWeight.w400),
+                  ),
+                ),
+            ],
+          ),
         ),
       ],
     );
@@ -163,6 +201,7 @@ class LayerTwo extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
@@ -199,13 +238,19 @@ class LayerTwo extends StatelessWidget {
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
               ),
+            ).copyWith(
+              side: CompanionTheme.focusAwareSide(tokens, tokens.sage),
+              animationDuration: reduceMotion ? Duration.zero : null,
             ),
-            child: Text(
-              story.primarySourceLabel,
-              softWrap: true,
-              textAlign: TextAlign.center,
-              style: TypographyScale.uiLabel(tokens)
-                  .copyWith(color: tokens.sage),
+            child: Semantics(
+              link: true,
+              child: Text(
+                story.primarySourceLabel,
+                softWrap: true,
+                textAlign: TextAlign.center,
+                style: TypographyScale.uiLabel(tokens)
+                    .copyWith(color: tokens.sage),
+              ),
             ),
           ),
         ),
@@ -218,6 +263,8 @@ class LayerTwo extends StatelessWidget {
               minimumSize: const Size(56, 52),
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
               alignment: AlignmentDirectional.centerStart,
+            ).copyWith(
+              animationDuration: reduceMotion ? Duration.zero : null,
             ),
             child: Text(
               'Report an issue with this summary',
@@ -225,6 +272,7 @@ class LayerTwo extends StatelessWidget {
               style: TypographyScale.uiLabel(tokens).copyWith(
                 color: tokens.secondaryText,
                 fontWeight: FontWeight.w500,
+                fontVariations: TypographyScale.weightVariation(FontWeight.w500),
                 decoration: TextDecoration.underline,
                 decorationColor: tokens.secondaryText,
               ),

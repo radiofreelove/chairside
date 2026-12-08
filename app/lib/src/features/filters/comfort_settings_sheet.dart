@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../design_system/adaptive_controls.dart';
+import '../../design_system/companion_theme.dart';
 import '../../design_system/companion_tokens.dart';
 import '../../design_system/typography_scale.dart';
 import 'about_safety_sheet.dart';
@@ -22,6 +23,7 @@ class ComfortSettingsSheet extends ConsumerWidget {
     final notifier = ref.read(comfortPreferencesProvider.notifier);
     final screenHeight = MediaQuery.sizeOf(context).height;
     final effectiveScale = MediaQuery.textScalerOf(context).scale(1.0);
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final header = AdaptiveSheetHeader(
       title: 'Comfort settings',
       onDone: () => Navigator.of(context).pop(),
@@ -31,7 +33,11 @@ class ComfortSettingsSheet extends ConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        Text('Palette', style: TypographyScale.uiLabel(tokens)),
+        Semantics(
+          container: true,
+          header: true,
+          child: Text('Palette', style: TypographyScale.uiLabel(tokens)),
+        ),
         const SizedBox(height: 8),
         AdaptiveSegmentedControl<bool>(
           segments: const <bool, String>{
@@ -42,7 +48,11 @@ class ComfortSettingsSheet extends ConsumerWidget {
           onChanged: notifier.setPaperMode,
         ),
         const SizedBox(height: 18),
-        Text('Text size', style: TypographyScale.uiLabel(tokens)),
+        Semantics(
+          container: true,
+          header: true,
+          child: Text('Text size', style: TypographyScale.uiLabel(tokens)),
+        ),
         const SizedBox(height: 8),
         AdaptiveSegmentedControl<double>(
           segments: <double, String>{
@@ -50,11 +60,20 @@ class ComfortSettingsSheet extends ConsumerWidget {
             1.2: '1.2x',
             1.4: '1.4x',
           },
+          segmentSemanticsLabels: <double, String>{
+            1.0: '100 percent',
+            1.2: '120 percent',
+            1.4: '140 percent',
+          },
           value: prefs.textScale,
           onChanged: notifier.setTextScale,
         ),
         const SizedBox(height: 18),
-        Text('Thumb bar side', style: TypographyScale.uiLabel(tokens)),
+        Semantics(
+          container: true,
+          header: true,
+          child: Text('Thumb bar side', style: TypographyScale.uiLabel(tokens)),
+        ),
         const SizedBox(height: 8),
         AdaptiveSegmentedControl<ThumbAlignment>(
           segments: const <ThumbAlignment, String>{
@@ -71,8 +90,11 @@ class ComfortSettingsSheet extends ConsumerWidget {
           constraints: const BoxConstraints(minHeight: 52, minWidth: 56),
           child: OutlinedButton(
             onPressed: () {
+              final navigator = Navigator.of(context);
+              final rootContext = navigator.context;
+              navigator.pop();
               showAdaptiveSheet<void>(
-                context: context,
+                context: rootContext,
                 builder: (_) => const AboutSafetySheet(),
               );
             },
@@ -83,6 +105,9 @@ class ComfortSettingsSheet extends ConsumerWidget {
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
               ),
+            ).copyWith(
+              side: CompanionTheme.focusAwareSide(tokens, tokens.controlBorder),
+              animationDuration: reduceMotion ? Duration.zero : null,
             ),
             child: Text(
               'About, safety & editorial standards',

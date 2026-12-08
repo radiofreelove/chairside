@@ -65,4 +65,7 @@ class AppConfig {
       'Chairside shares plain-language summaries of published cancer research for informational reading only. Always discuss treatments, clinical trials, and side effects with your oncologist or care team before making any care decisions.';
   static const String endOfFeedDisclaimer =
       'For informational reading only, not medical advice. Always discuss treatment options with your oncologist or care team.';
+  static const String headerDisclaimerLine =
+      'Curated oncology research summaries \u00B7 Educational only, not medical advice';
+  static const String savedEndOfFeedMessage = 'End of your saved stories';
 }

@@ -538,15 +538,24 @@ void main() {
     final dateText = tester.widget<Text>(find.text('\u00B7 Jan 17, 2025'));
     expect(dateText.style?.fontFamily, TypographyScale.monoFamily);
 
-    // Zero interactive buttons in top 25% of screen.
+    // Only the calm 48x48dp+ About & safety button may appear in the top 25%;
+    // zero reading/filter/comfort/navigation buttons live in the top quarter.
     final size = tester.view.physicalSize / tester.view.devicePixelRatio;
+    final aboutButtonFinder = find.byKey(
+      const ValueKey<String>('about-safety-header-button'),
+    );
+    expect(aboutButtonFinder, findsOneWidget);
+    expect(tester.getSize(aboutButtonFinder).width, greaterThanOrEqualTo(48));
+    expect(tester.getSize(aboutButtonFinder).height, greaterThanOrEqualTo(48));
+    final aboutButtonWidget = tester.widget<Widget>(aboutButtonFinder);
     for (final type in <Type>[IconButton, ElevatedButton, TextButton]) {
       for (final element in find.byType(type).evaluate()) {
+        if (identical(element.widget, aboutButtonWidget)) continue;
         final box = element.renderObject as RenderBox;
         final top = box.localToGlobal(Offset.zero).dy;
         if (top < size.height * 0.25) {
           expect(top, greaterThan(size.height * 0.75),
-              reason: 'no buttons in the top quarter');
+              reason: 'no other buttons in the top quarter');
         }
       }
     }
@@ -1022,10 +1031,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Done').last);
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Done').last);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Done').last);
-      await tester.pumpAndSettle();
+      expect(find.text('Done'), findsNothing);
 
       await tester.ensureVisible(find.text('Filter'));
       await tester.pumpAndSettle();
@@ -1563,6 +1569,469 @@ void main() {
         findsAtLeastNWidgets(1),
       );
       expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('Pass 2 Prompt 7 a11y, typography, layout & disclaimer', () {
+    testWidgets(
+        'LayerOne headline semantics are unmerged, touch tap expands, Layer 2 close & link semantics and EndOfFeedCard header work cleanly',
+        (tester) async {
+      tester.view.physicalSize = const Size(1179, 2556);
+      tester.view.devicePixelRatio = 3.0;
+      addTearDown(tester.view.reset);
+
+      final handle = tester.ensureSemantics();
+      try {
+        final stories = sampleStories();
+        await tester.pumpWidget(ChairsideApp(initialStories: stories));
+        await tester.pumpAndSettle();
+
+        final headlineNode =
+            tester.getSemantics(find.text(stories.first.headline));
+        final whyNode =
+            tester.getSemantics(find.text(stories.first.whyItMatters));
+        expect(
+          headlineNode,
+          isSemantics(
+            isHeader: true,
+            label: stories.first.headline,
+            hasTapAction: false,
+          ),
+        );
+        expect(headlineNode.id, isNot(whyNode.id));
+        expect(whyNode.label, stories.first.whyItMatters);
+
+        // Spoken metadata avoids middot punctuation and stays isolated from body.
+        final badgeNode =
+            tester.getSemantics(find.text(stories.first.formattedBadge));
+        expect(badgeNode.label, isNot(contains('\u00B7')));
+        expect(badgeNode.label, contains(', '));
+        expect(badgeNode.label, isNot(contains(stories.first.whyItMatters)));
+
+        final dateNode = tester.getSemantics(find.text('\u00B7 Jan 17, 2025'));
+        expect(dateNode.label, isNot(contains('\u00B7')));
+        expect(dateNode.label, contains('Jan 17, 2025'));
+        expect(dateNode.label, isNot(contains(stories.first.whyItMatters)));
+
+        // Sighted touch-tap on Layer 1 headline still expands Layer 2.
+        await tester.tap(find.text(stories.first.headline));
+        await tester.pumpAndSettle();
+        expect(find.text(stories.first.layerTwoBody), findsOneWidget);
+
+        final closeButtonNode = tester.getSemantics(
+          find.ancestor(
+            of: find.text('Close').first,
+            matching: find.byType(TextButton),
+          ),
+        );
+        expect(
+          closeButtonNode,
+          isSemantics(
+            label: 'Close study notes',
+            isButton: true,
+            hasExpandedState: true,
+            isExpanded: true,
+          ),
+        );
+
+        final sourceLinkNode =
+            tester.getSemantics(find.text(stories.first.primarySourceLabel));
+        expect(sourceLinkNode, isSemantics(isLink: true));
+
+        // Comfort text size segments expose natural percentage spoken labels.
+        await tester.tap(find.text('Comfort'));
+        await tester.pumpAndSettle();
+        expect(
+          tester.getSemantics(find.text('1.0x')),
+          isSemantics(
+            label: '100 percent',
+            isButton: true,
+            isSelected: true,
+            isInMutuallyExclusiveGroup: true,
+          ),
+        );
+        expect(
+          tester.getSemantics(find.text('1.2x')),
+          isSemantics(
+            label: '120 percent',
+            isButton: true,
+            isSelected: false,
+            isInMutuallyExclusiveGroup: true,
+          ),
+        );
+        expect(
+          tester.getSemantics(find.text('1.4x')),
+          isSemantics(
+            label: '140 percent',
+            isButton: true,
+            isSelected: false,
+            isInMutuallyExclusiveGroup: true,
+          ),
+        );
+        await tester.tap(find.text('Done').last);
+        await tester.pumpAndSettle();
+
+        // EndOfFeedCard exposes header semantics and Saved-specific ending copy.
+        await tester.pumpWidget(
+          ChairsideApp(
+            key: UniqueKey(),
+            initialStories: stories,
+            savedStoryIds: <String>{stories.first.id},
+            initialPreferences: const ComfortPreferences(
+              cancerTag: ComfortPreferences.savedFilterTag,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text(AppConfig.savedEndOfFeedMessage), findsOneWidget);
+        expect(
+          tester.getSemantics(find.text(AppConfig.savedEndOfFeedMessage)),
+          isSemantics(
+            label: AppConfig.savedEndOfFeedMessage,
+            isHeader: true,
+          ),
+        );
+      } finally {
+        handle.dispose();
+      }
+    });
+
+    testWidgets(
+        'TypographyScale exposes explicit fontVariations and high-contrast + reduced-motion themes apply cleanly',
+        (tester) async {
+      for (final t in <CompanionTokens>[
+        CompanionTokens.warmDark,
+        CompanionTokens.warmPaper,
+        CompanionTokens.warmDarkHighContrast,
+        CompanionTokens.warmPaperHighContrast,
+      ]) {
+        for (final style in <TextStyle>[
+          TypographyScale.headline(t),
+          TypographyScale.bodyLayerOne(t),
+          TypographyScale.bodyLayerTwo(t),
+          TypographyScale.secondary(t),
+          TypographyScale.uiLabel(t),
+          TypographyScale.badge(t),
+          TypographyScale.nodLabel(t, nodded: false),
+          TypographyScale.nodLabel(t, nodded: true),
+        ]) {
+          expect(style.fontVariations, isNotNull);
+          expect(style.fontVariations, isNotEmpty);
+          final wght =
+              style.fontVariations!.firstWhere((v) => v.axis == 'wght').value;
+          expect(wght, style.fontWeight!.value.toDouble());
+          expect(wght, greaterThanOrEqualTo(400));
+        }
+      }
+
+      // High-contrast palettes satisfy >= 7.0:1 AAA across canvas, card, and well.
+      for (final hc in <CompanionTokens>[
+        CompanionTokens.warmDarkHighContrast,
+        CompanionTokens.warmPaperHighContrast,
+      ]) {
+        for (final surface in <Color>[hc.canvas, hc.card, hc.well]) {
+          expect(contrastRatio(hc.primaryText, surface),
+              greaterThanOrEqualTo(7.0));
+          expect(contrastRatio(hc.secondaryText, surface),
+              greaterThanOrEqualTo(7.0));
+          expect(contrastRatio(hc.sage, surface), greaterThanOrEqualTo(7.0));
+          expect(contrastRatio(hc.amber, surface), greaterThanOrEqualTo(7.0));
+          expect(contrastRatio(hc.controlBorder, surface),
+              greaterThanOrEqualTo(4.5));
+        }
+        for (final c in <Color>[
+          hc.canvas,
+          hc.card,
+          hc.well,
+          hc.primaryText,
+          hc.secondaryText,
+          hc.sage,
+          hc.amber,
+        ]) {
+          expect(c, isNot(const Color(0xFFFFFFFF)));
+          expect(c.b, lessThanOrEqualTo(math.max(c.r, c.g) + 0.08));
+        }
+      }
+
+      await tester.pumpWidget(
+        MediaQuery(
+          data: MediaQueryData.fromView(tester.view).copyWith(
+            highContrast: true,
+            disableAnimations: true,
+          ),
+          child: ChairsideApp(
+            initialStories: sampleStories(),
+            initialPreferences: const ComfortPreferences(paperMode: true),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final materialApp = tester.widget<MaterialApp>(find.byType(MaterialApp));
+      expect(materialApp.themeAnimationDuration, Duration.zero);
+
+      final scaffoldCtx = tester.element(find.byType(Scaffold));
+      expect(scaffoldCtx.tokens.isHighContrast, isTrue);
+      expect(scaffoldCtx.tokens.isPaper, isTrue);
+      expect(
+        scaffoldCtx.tokens.sage,
+        CompanionTokens.warmPaperHighContrast.sage,
+      );
+
+      final dateWidget =
+          tester.widget<Text>(find.text('\u00B7 Jan 17, 2025'));
+      expect(dateWidget.style?.fontFamily, TypographyScale.monoFamily);
+      expect(
+        dateWidget.style?.fontVariations?.first.value,
+        greaterThanOrEqualTo(400),
+      );
+    });
+
+    testWidgets(
+        'BottomThumbBar does not truncate at 1.4x on 320dp/375dp and sets systemNavigationBarContrastEnforced false',
+        (tester) async {
+      addTearDown(tester.view.reset);
+
+      for (final screenSize in <Size>[
+        const Size(320, 568),
+        const Size(375, 667),
+      ]) {
+        tester.view.physicalSize = screenSize;
+        tester.view.devicePixelRatio = 1.0;
+
+        await tester.pumpWidget(
+          ChairsideApp(
+            key: ValueKey<Size>(screenSize),
+            initialStories: sampleStories(),
+            initialPreferences: const ComfortPreferences(textScale: 1.4),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final err = tester.takeException();
+        expect(err, isNull, reason: 'overflow at $screenSize: $err');
+        final nextCardText = tester.widget<Text>(find.text('Next card'));
+        expect(nextCardText.overflow, TextOverflow.visible);
+        expect(nextCardText.maxLines, isNull);
+
+        for (final label in <String>['Filter', 'Comfort', 'Next card']) {
+          final button = find.ancestor(
+            of: find.text(label),
+            matching: find.byType(TextButton),
+          );
+          expect(tester.getSize(button).height, greaterThanOrEqualTo(56));
+        }
+
+        final annotated = tester.widget<AnnotatedRegion<SystemUiOverlayStyle>>(
+          find.byType(AnnotatedRegion<SystemUiOverlayStyle>).first,
+        );
+        expect(annotated.value.systemNavigationBarContrastEnforced, isFalse);
+      }
+    });
+
+    testWidgets(
+        'QuietPresenceHeader exposes educational disclaimer and 1-tap About & safety sheet above the fold',
+        (tester) async {
+      tester.view.physicalSize = const Size(1179, 2556);
+      tester.view.devicePixelRatio = 3.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(ChairsideApp(initialStories: sampleStories()));
+      await tester.pumpAndSettle();
+
+      expect(find.text(AppConfig.headerDisclaimerLine), findsOneWidget);
+      final aboutBtn =
+          find.byKey(const ValueKey<String>('about-safety-header-button'));
+      expect(aboutBtn, findsOneWidget);
+      expect(tester.getSize(aboutBtn).width, greaterThanOrEqualTo(48));
+      expect(tester.getSize(aboutBtn).height, greaterThanOrEqualTo(48));
+
+      await tester.tap(aboutBtn);
+      await tester.pumpAndSettle();
+      expect(find.text(AppConfig.medicalDisclaimerVerbatim), findsOneWidget);
+    });
+
+    testWidgets(
+        'filter switch resets scroll and expansion, Next card/Back to top move focus, and non-scrollable feed hides Next card',
+        (tester) async {
+      tester.view.physicalSize = const Size(1179, 2556);
+      tester.view.devicePixelRatio = 3.0;
+      addTearDown(tester.view.reset);
+
+      final stories = sampleStories();
+      await tester.pumpWidget(ChairsideApp(initialStories: stories));
+      await tester.pumpAndSettle();
+
+      // Next card moves scroll down and places focus on card 2 headline.
+      await tester.tap(find.text('Next card'));
+      await tester.pumpAndSettle();
+      expect(
+        FocusManager.instance.primaryFocus?.debugLabel,
+        'story-headline-${stories[1].id}',
+      );
+      final scrollableState = tester.state<ScrollableState>(
+        find.byType(Scrollable).first,
+      );
+      expect(scrollableState.position.pixels, greaterThan(0));
+
+      // Expand card 2, then switch filter -> resets scroll, expansion, and atEnd.
+      await tester.ensureVisible(find.text('Study notes').at(1));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Study notes').at(1));
+      await tester.pumpAndSettle();
+      expect(find.text(stories[1].layerTwoBody), findsOneWidget);
+
+      await tester.tap(find.text('Filter'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Breast').last);
+      await tester.pumpAndSettle();
+      expect(scrollableState.position.pixels, 0);
+      expect(find.text(stories[1].layerTwoBody), findsNothing);
+
+      // Jump to end and tap Back to top -> returns to top and focuses card 1 headline.
+      await tester.pumpWidget(
+        ChairsideApp(
+          key: UniqueKey(),
+          initialStories: stories,
+          initialPreferences: const ComfortPreferences(),
+          scrollToEnd: true,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Back to top'), findsOneWidget);
+      await tester.tap(find.text('Back to top'));
+      await tester.pumpAndSettle();
+      final resetScrollState = tester.state<ScrollableState>(
+        find.byType(Scrollable).first,
+      );
+      expect(resetScrollState.position.pixels, 0);
+      expect(
+        FocusManager.instance.primaryFocus?.debugLabel,
+        'story-headline-${stories.first.id}',
+      );
+
+      // When 2 short stories fit inside a tall viewport, Next card is hidden.
+      tester.view.physicalSize = const Size(800, 1600);
+      tester.view.devicePixelRatio = 1.0;
+      await tester.pumpWidget(
+        ChairsideApp(
+          key: UniqueKey(),
+          initialStories: <Story>[
+            makeTestStory(id: 'short-1', headline: 'Short 1'),
+            makeTestStory(id: 'short-2', headline: 'Short 2'),
+          ],
+          initialPreferences: const ComfortPreferences(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .state<ScrollableState>(find.byType(Scrollable).first)
+            .position
+            .maxScrollExtent,
+        0.0,
+      );
+      expect(find.text('Next card'), findsNothing);
+
+      // Compact landscape viewport (< 430dp height) keeps BottomThumbBar < 50% height.
+      tester.view.physicalSize = const Size(844, 390);
+      tester.view.devicePixelRatio = 1.0;
+      await tester.pumpWidget(
+        ChairsideApp(
+          key: UniqueKey(),
+          initialStories: stories,
+          initialPreferences: const ComfortPreferences(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(
+        tester.getSize(find.byType(BottomThumbBar)).height,
+        lessThan(390 * 0.5),
+      );
+    });
+
+    testWidgets(
+        'distinguishes server-empty vs filter-empty vs saved-empty copy and attaches liveRegion semantics',
+        (tester) async {
+      tester.view.physicalSize = const Size(1179, 2556);
+      tester.view.devicePixelRatio = 3.0;
+      addTearDown(tester.view.reset);
+
+      final handle = tester.ensureSemantics();
+      try {
+        // Server-wide 0 stories shows Refresh edition instead of filter reset copy.
+        await tester.pumpWidget(
+          const ChairsideApp(initialStories: <Story>[]),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('No stories available right now'), findsOneWidget);
+        expect(find.text('Refresh edition'), findsOneWidget);
+        expect(find.text('Show all cancer advances'), findsNothing);
+        expect(
+          tester.getSemantics(
+            find.byKey(const ValueKey<String>('empty-filter-card')),
+          ),
+          isSemantics(isLiveRegion: true),
+        );
+
+        // Diagnosis filter empty shows Show all cancer advances.
+        await tester.pumpWidget(
+          ChairsideApp(
+            key: UniqueKey(),
+            initialStories: sampleStories(),
+            initialPreferences: const ComfortPreferences(cancerTag: 'Melanoma'),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.text('No Melanoma stories in this edition yet'),
+          findsOneWidget,
+        );
+        expect(find.text('Show all cancer advances'), findsOneWidget);
+
+        // Saved empty shows No saved stories yet.
+        await tester.pumpWidget(
+          ChairsideApp(
+            key: UniqueKey(),
+            initialStories: sampleStories(),
+            initialPreferences: const ComfortPreferences(
+              cancerTag: ComfortPreferences.savedFilterTag,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('No saved stories yet'), findsOneWidget);
+        expect(find.text('Show all cancer advances'), findsOneWidget);
+
+        // Loading indicator & error card expose liveRegion semantics.
+        final completer = Completer<EditionPayload>();
+        final deferredRepo = _DeferredTestRepository(() => completer.future);
+        await tester.pumpWidget(
+          ProviderScope(
+            key: UniqueKey(),
+            overrides: [feedRepositoryProvider.overrideWithValue(deferredRepo)],
+            child: const ChairsideApp(),
+          ),
+        );
+        await tester.pump();
+        expect(
+          tester.getSemantics(find.byType(AdaptiveLoadingIndicator)),
+          isSemantics(isLiveRegion: true),
+        );
+        completer.completeError(
+          const FeedUnavailableException('Offline test'),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          tester.getSemantics(
+            find.byKey(const ValueKey<String>('feed-error-card')),
+          ),
+          isSemantics(isLiveRegion: true),
+        );
+      } finally {
+        handle.dispose();
+      }
     });
   });
 }
