@@ -159,3 +159,24 @@ create policy editor_allowlist_self_read
   using (auth.uid() = user_id);
 
 revoke insert, update, delete on table public.editor_allowlist from anon, authenticated;
+
+-- 8. Widen public.sources.source_kind CHECK constraint to support explicit ingestion adapters
+do $$
+declare
+  v_conname text;
+begin
+  for v_conname in
+    select conname
+    from pg_constraint
+    where conrelid = 'public.sources'::regclass
+      and contype = 'c'
+      and pg_get_constraintdef(oid) ilike '%source_kind%'
+  loop
+    execute format('alter table public.sources drop constraint if exists %I', v_conname);
+  end loop;
+
+  alter table public.sources
+    add constraint sources_source_kind_check
+    check (source_kind in ('api', 'rss', 'reference', 'pubmed_query', 'europe_pmc_query'));
+end $$;
+

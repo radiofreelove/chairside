@@ -1,9 +1,75 @@
-// Canonical dedupe keys and story cluster keys for Chairside ingestion.
+// Canonical dedupe keys, study ID extraction, story clustering, and
+// source-authority ranking for Chairside ingestion.
 //
-// A candidate dedupes on the strongest identifier it carries, in this
-// order: DOI, NCT ID, PMID, then a SHA-256 hash of its normalized URL.
-// Multi-outlet coverage of one study shares a story_cluster_key built
-// from the same identifier, so one study becomes one story.
+// - dedupe_key is strictly `url:<sha256(normalized_https_url)>`, matching
+//   supabase/migrations/0002_hardening.sql.
+// - extracted_ids captures all discovered { doi, pmid, nct_ids[] }.
+// - story_cluster_key groups cross-outlet coverage of the same underlying study.
+// - Authority ranking (US_FDA > Peer-Reviewed Journal > NCI/Society > Secondary)
+//   prevents secondary summaries from suppressing primary regulatory or
+//   peer-reviewed sources inside a cluster.
+
+export type AuthorityTier =
+  | "us_fda"
+  | "peer_reviewed_journal"
+  | "nci_society"
+  | "secondary";
+
+export const AUTHORITY_RANK: Record<AuthorityTier, number> = {
+  us_fda: 100,
+  peer_reviewed_journal: 80,
+  nci_society: 60,
+  secondary: 40,
+};
+
+export interface ExtractedStudyIds {
+  doi: string | null;
+  pmid: string | null;
+  nct_ids: string[];
+}
+
+export interface DedupeResult {
+  dedupeKey: string;
+  storyClusterKey: string;
+  identifierKind: "doi" | "nct" | "pmid" | "url";
+  normalizedUrl: string;
+  extractedIds: ExtractedStudyIds;
+  authorityTier: AuthorityTier;
+  authorityRank: number;
+}
+
+const TRACKING_PARAM_RE =
+  /^(utm_|fbclid$|gclid$|ref$|mc_cid$|mc_eid$|ocid$|dclid$|igshid$|yclid$)/i;
+
+const PEER_REVIEWED_HOST_SUFFIXES = [
+  "pubmed.ncbi.nlm.nih.gov",
+  "pmc.ncbi.nlm.nih.gov",
+  "europepmc.org",
+  "doi.org",
+  "dx.doi.org",
+  "nejm.org",
+  "thelancet.com",
+  "jamanetwork.com",
+  "bmj.com",
+  "ascopubs.org",
+  "annalsofoncology.org",
+  "ashpublications.org",
+  "nature.com",
+  "cochranelibrary.com",
+];
+
+const NCI_SOCIETY_HOST_SUFFIXES = [
+  "cancer.gov",
+  "esmo.org",
+  "asco.org",
+  "mascc.org",
+  "nccn.org",
+  "clinicaltrials.gov",
+];
+
+function hostMatches(hostname: string, suffixes: string[]): boolean {
+  return suffixes.some((s) => hostname === s || hostname.endsWith(`.${s}`));
+}
 
 export async function sha256Hex(input: string): Promise<string> {
   const bytes = new TextEncoder().encode(input);
@@ -13,76 +79,179 @@ export async function sha256Hex(input: string): Promise<string> {
     .join("");
 }
 
-export function extractDoi(text: string): string | null {
-  const match = text.match(/10\.\d{4,9}\/[-._;()/:A-Za-z0-9]+/);
-  return match ? match[0].toLowerCase().replace(/[.)]+$/, "") : null;
-}
-
-export function extractNctId(text: string): string | null {
-  const match = text.match(/NCT\d{8}/i);
-  return match ? match[0].toUpperCase() : null;
-}
-
-export function extractPmid(text: string): string | null {
-  const match = text.match(/pubmed\.ncbi\.nlm\.nih\.gov\/(\d+)/i) ||
-    text.match(/PMID:?\s*(\d{6,9})/i);
-  return match ? match[1] : null;
-}
-
-export function normalizeUrl(rawUrl: string): string {
+export function normalizeHttpsUrl(rawUrl: string): string {
+  const trimmed = rawUrl.trim();
   try {
-    const url = new URL(rawUrl);
-    url.hash = "";
-    for (const key of [...url.searchParams.keys()]) {
-      if (/^(utm_|fbclid|gclid|ref$)/i.test(key)) url.searchParams.delete(key);
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === "http:") {
+      parsed.protocol = "https:";
     }
-    url.hostname = url.hostname.toLowerCase().replace(/^www\./, "");
-    return url.toString().replace(/\/$/, "");
+    parsed.hash = "";
+    for (const key of [...parsed.searchParams.keys()]) {
+      if (TRACKING_PARAM_RE.test(key)) {
+        parsed.searchParams.delete(key);
+      }
+    }
+    const entries = [...parsed.searchParams.entries()].sort(([a], [b]) =>
+      a.localeCompare(b)
+    );
+    parsed.search = "";
+    for (const [k, v] of entries) {
+      parsed.searchParams.append(k, v);
+    }
+    parsed.hostname = parsed.hostname.toLowerCase().replace(/^www\./, "");
+    if (parsed.pathname.length > 1) {
+      parsed.pathname = parsed.pathname.replace(/\/+$/, "");
+    }
+    return parsed.toString().replace(/\/$/, "");
   } catch {
-    return rawUrl.trim().toLowerCase();
+    return trimmed
+      .replace(/^http:\/\//i, "https://")
+      .replace(/\/+$/, "")
+      .toLowerCase();
   }
 }
 
-export interface DedupeResult {
-  dedupeKey: string;
-  storyClusterKey: string;
-  identifierKind: "doi" | "nct" | "pmid" | "url";
+export function normalizeUrl(rawUrl: string): string {
+  return normalizeHttpsUrl(rawUrl);
+}
+
+export function extractDoi(text: string): string | null {
+  const match = text.match(/10\.\d{4,9}\/[-._;()/:A-Za-z0-9]+/);
+  if (!match) return null;
+  return match[0]
+    .toLowerCase()
+    .replace(/[.,;:)\]}>"']+$/, "");
+}
+
+export function extractAllNctIds(text: string): string[] {
+  const matches = text.match(/\bNCT\d{8}\b/gi) ?? [];
+  const unique = new Set(matches.map((m) => m.toUpperCase()));
+  return [...unique].sort();
+}
+
+export function extractNctId(text: string): string | null {
+  const all = extractAllNctIds(text);
+  return all.length > 0 ? all[0] : null;
+}
+
+export function extractPmid(text: string): string | null {
+  const urlMatch = text.match(
+    /(?:pubmed\.ncbi\.nlm\.nih\.gov|ncbi\.nlm\.nih\.gov\/pubmed)\/(\d{5,10})/i,
+  );
+  if (urlMatch) return urlMatch[1];
+
+  const europePmcMatch = text.match(/europepmc\.org\/article\/MED\/(\d{5,10})/i);
+  if (europePmcMatch) return europePmcMatch[1];
+
+  const labelMatch = text.match(/\bPMID\s*:?\s*(\d{5,10})\b/i);
+  return labelMatch ? labelMatch[1] : null;
+}
+
+export function extractStudyIds(text: string): ExtractedStudyIds {
+  return {
+    doi: extractDoi(text),
+    pmid: extractPmid(text),
+    nct_ids: extractAllNctIds(text),
+  };
+}
+
+export function classifySourceAuthority(input: {
+  url: string;
+  sourceName?: string;
+  sourceKind?: string;
+}): { tier: AuthorityTier; rank: number } {
+  let hostname = "";
+  try {
+    hostname = new URL(normalizeHttpsUrl(input.url)).hostname
+      .toLowerCase()
+      .replace(/^www\./, "");
+  } catch {
+    hostname = "";
+  }
+
+  const sourceName = input.sourceName ?? "";
+  const sourceKind = input.sourceKind ?? "";
+
+  if (
+    hostname === "fda.gov" ||
+    hostname.endsWith(".fda.gov") ||
+    /\b(?:u\.?s\.?\s*)?fda\b/i.test(sourceName)
+  ) {
+    return { tier: "us_fda", rank: AUTHORITY_RANK.us_fda };
+  }
+
+  if (
+    sourceKind === "pubmed_query" ||
+    sourceKind === "europe_pmc_query" ||
+    hostMatches(hostname, PEER_REVIEWED_HOST_SUFFIXES) ||
+    /\b(pubmed|europe\s*pmc|cochrane|nejm|lancet|jama|bmj|nature|annals\s+of\s+oncology|journal\s+of\s+clinical\s+oncology)\b/i
+      .test(sourceName)
+  ) {
+    return {
+      tier: "peer_reviewed_journal",
+      rank: AUTHORITY_RANK.peer_reviewed_journal,
+    };
+  }
+
+  if (
+    hostMatches(hostname, NCI_SOCIETY_HOST_SUFFIXES) ||
+    /\b(nci|esmo|asco|mascc|nccn|clinicaltrials\.gov)\b/i.test(sourceName)
+  ) {
+    return { tier: "nci_society", rank: AUTHORITY_RANK.nci_society };
+  }
+
+  return { tier: "secondary", rank: AUTHORITY_RANK.secondary };
+}
+
+export function resolveClusterWinner(
+  existingRank: number,
+  incomingRank: number,
+): "promote_incoming" | "keep_existing" {
+  return incomingRank > existingRank ? "promote_incoming" : "keep_existing";
 }
 
 export async function dedupeForCandidate(input: {
   url: string;
   title: string;
   text: string;
+  sourceName?: string;
+  sourceKind?: string;
 }): Promise<DedupeResult> {
+  const normalizedUrl = normalizeHttpsUrl(input.url);
+  const urlHash = await sha256Hex(normalizedUrl);
+  const dedupeKey = `url:${urlHash}`;
+
   const haystack = `${input.url} ${input.title} ${input.text}`;
-  const doi = extractDoi(haystack);
-  if (doi) {
-    return {
-      dedupeKey: `doi:${doi}`,
-      storyClusterKey: `cluster:doi:${doi}`,
-      identifierKind: "doi",
-    };
+  const extractedIds = extractStudyIds(haystack);
+
+  let storyClusterKey = `cluster:url:${urlHash}`;
+  let identifierKind: DedupeResult["identifierKind"] = "url";
+
+  if (extractedIds.doi) {
+    storyClusterKey = `cluster:doi:${extractedIds.doi}`;
+    identifierKind = "doi";
+  } else if (extractedIds.nct_ids.length > 0) {
+    storyClusterKey = `cluster:nct:${extractedIds.nct_ids[0]}`;
+    identifierKind = "nct";
+  } else if (extractedIds.pmid) {
+    storyClusterKey = `cluster:pmid:${extractedIds.pmid}`;
+    identifierKind = "pmid";
   }
-  const nct = extractNctId(haystack);
-  if (nct) {
-    return {
-      dedupeKey: `nct:${nct}`,
-      storyClusterKey: `cluster:nct:${nct}`,
-      identifierKind: "nct",
-    };
-  }
-  const pmid = extractPmid(haystack);
-  if (pmid) {
-    return {
-      dedupeKey: `pmid:${pmid}`,
-      storyClusterKey: `cluster:pmid:${pmid}`,
-      identifierKind: "pmid",
-    };
-  }
-  const hash = await sha256Hex(normalizeUrl(input.url));
+
+  const authority = classifySourceAuthority({
+    url: input.url,
+    sourceName: input.sourceName,
+    sourceKind: input.sourceKind,
+  });
+
   return {
-    dedupeKey: `url:${hash}`,
-    storyClusterKey: `cluster:url:${hash}`,
-    identifierKind: "url",
+    dedupeKey,
+    storyClusterKey,
+    identifierKind,
+    normalizedUrl,
+    extractedIds,
+    authorityTier: authority.tier,
+    authorityRank: authority.rank,
   };
 }
