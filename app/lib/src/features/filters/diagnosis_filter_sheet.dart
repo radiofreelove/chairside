@@ -19,9 +19,7 @@ class DiagnosisFilterSheet extends ConsumerWidget {
     final tokens = context.tokens;
     final selected = ref.watch(comfortPreferencesProvider).cancerTag;
     final feed = ref.watch(feedProvider);
-    final savedCount = feed.stories.isEmpty
-        ? feed.savedIds.length
-        : feed.stories.where((s) => feed.savedIds.contains(s.id)).length;
+    final savedCount = feed.resolvedSavedCount;
 
     void handleSelect(String tag) {
       ref.read(comfortPreferencesProvider.notifier).setCancerTag(tag);

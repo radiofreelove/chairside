@@ -1,19 +1,24 @@
+import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/config/app_config.dart';
 import '../../core/links/safe_url_launcher.dart';
+import '../../core/platform/clinic_tools_channel.dart';
 import '../../design_system/companion_tokens.dart';
 import '../../design_system/typography_scale.dart';
+import '../clinic_prep/clinic_visit_prep.dart';
+import '../glossary/clinical_glossary.dart';
 import 'feed_notifier.dart';
 import 'story.dart';
 import 'story_card.dart';
 
 /// Two-layer story card with unmerged accessibility nodes.
 ///
-/// Layer 1 expands/collapses Layer 2 inline; Layer 2 actions and the bottom
-/// Quiet Nod / Save for my oncologist / Study notes row remain distinct
-/// semantic controls for VoiceOver and TalkBack.
+/// Layer 1 expands/collapses Layer 2 inline; Layer 2 glossary and actions,
+/// optional Clinic Visit Prep question editor, and the bottom Quiet Nod /
+/// Save for my oncologist / Listen / Study notes row remain distinct semantic
+/// controls for VoiceOver and TalkBack.
 class TwoLayerStoryCard extends ConsumerWidget {
   const TwoLayerStoryCard({
     super.key,
@@ -21,6 +26,8 @@ class TwoLayerStoryCard extends ConsumerWidget {
     required this.expanded,
     required this.nodded,
     this.saved = false,
+    this.isInactiveSaved = false,
+    this.savedQuestion = '',
     this.index,
     this.total,
     this.headlineFocusNode,
@@ -30,6 +37,8 @@ class TwoLayerStoryCard extends ConsumerWidget {
   final bool expanded;
   final bool nodded;
   final bool saved;
+  final bool isInactiveSaved;
+  final String savedQuestion;
   final int? index;
   final int? total;
   final FocusNode? headlineFocusNode;
@@ -48,12 +57,36 @@ class TwoLayerStoryCard extends ConsumerWidget {
     );
   }
 
+  Future<void> _toggleListen(BuildContext context, WidgetRef ref) async {
+    final startedOrStopped = await ref
+        .read(speechProvider.notifier)
+        .toggleStory(story, includeStudyNotes: expanded);
+    if (!startedOrStopped && context.mounted) {
+      if (MediaQuery.maybeSupportsAnnounceOf(context) ?? false) {
+        final view = View.maybeOf(context);
+        if (view != null) {
+          SemanticsService.sendAnnouncement(
+            view,
+            'Read-aloud is unavailable on this device.',
+            Directionality.of(context),
+          );
+        }
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = context.tokens;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final effectiveScale = MediaQuery.textScalerOf(context).scale(1.0);
     final verticalActions = effectiveScale > 1.5;
+
+    final glossary = ref.watch(clinicalGlossaryProvider).valueOrNull;
+    final matchedTerms = glossary?.matchStory(story) ?? const <GlossaryTerm>[];
+    final speech = ref.watch(speechProvider);
+    final isSpeaking = speech.isSpeaking(story.id);
+    final showListenUnavailable = speech.unavailableStoryId == story.id;
 
     final nodButton = QuietNodButton(
       nodded: nodded,
@@ -63,6 +96,13 @@ class TwoLayerStoryCard extends ConsumerWidget {
       saved: saved,
       onPressed: () => ref.read(feedProvider.notifier).toggleSaved(story.id),
     );
+    final listenButton = speech.available
+        ? ListenQuietlyButton(
+            key: ValueKey<String>('listen-button-${story.id}'),
+            speaking: isSpeaking,
+            onPressed: () => _toggleListen(context, ref),
+          )
+        : null;
     final toggleNotesButton = ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 52, minWidth: 56),
       child: TextButton(
@@ -130,6 +170,7 @@ class TwoLayerStoryCard extends ConsumerWidget {
                   index: index,
                   total: total,
                   headlineFocusNode: headlineFocusNode,
+                  isInactiveSaved: isInactiveSaved,
                 ),
               ),
               AnimatedSize(
@@ -139,11 +180,34 @@ class TwoLayerStoryCard extends ConsumerWidget {
                 child: expanded
                     ? LayerTwo(
                         story: story,
+                        matchedTerms: matchedTerms,
                         onOpenSource: () => _openSource(context),
                         onReportIssue: () => _reportIssue(context),
                       )
                     : const SizedBox(width: double.infinity),
               ),
+              if (expanded || saved) ...<Widget>[
+                const SizedBox(height: 14),
+                InlineClinicQuestionEditor(
+                  key: ValueKey<String>('inline-question-editor-${story.id}'),
+                  addButtonKey: ValueKey<String>('add-question-${story.id}'),
+                  inputKey: ValueKey<String>('question-input-${story.id}'),
+                  question: savedQuestion,
+                  onSave: (q) =>
+                      ref.read(feedProvider.notifier).setStoryQuestion(story, q),
+                ),
+              ],
+              if (showListenUnavailable) ...<Widget>[
+                const SizedBox(height: 10),
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    'Read-aloud is unavailable on this device.',
+                    style: TypographyScale.secondary(tokens)
+                        .copyWith(fontSize: 14),
+                  ),
+                ),
+              ],
               const SizedBox(height: 16),
               if (verticalActions)
                 Column(
@@ -152,6 +216,10 @@ class TwoLayerStoryCard extends ConsumerWidget {
                     nodButton,
                     const SizedBox(height: 10),
                     saveButton,
+                    if (listenButton != null) ...<Widget>[
+                      const SizedBox(height: 10),
+                      listenButton,
+                    ],
                     const SizedBox(height: 6),
                     toggleNotesButton,
                   ],
@@ -172,6 +240,7 @@ class TwoLayerStoryCard extends ConsumerWidget {
                         children: <Widget>[
                           nodButton,
                           saveButton,
+                          if (listenButton != null) listenButton,
                         ],
                       ),
                       toggleNotesButton,

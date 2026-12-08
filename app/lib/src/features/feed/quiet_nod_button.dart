@@ -105,3 +105,54 @@ class SaveForOncologistButton extends StatelessWidget {
     );
   }
 }
+
+/// Optional on-device "Listen" / "Stop listening" read-aloud pill. Minimum 52dp.
+class ListenQuietlyButton extends StatelessWidget {
+  const ListenQuietlyButton({
+    super.key,
+    required this.speaking,
+    required this.onPressed,
+  });
+
+  final bool speaking;
+  final VoidCallback onPressed;
+
+  static const double minHeight = 52;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: minHeight, minWidth: 56),
+      child: OutlinedButton(
+        onPressed: () {
+          AdaptiveHaptics.selection(context);
+          onPressed();
+        },
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size(56, minHeight),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          side: BorderSide(
+            color: speaking ? tokens.amber : tokens.controlBorder,
+          ),
+          backgroundColor: speaking ? tokens.well : tokens.card,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(26),
+          ),
+        ),
+        child: Semantics(
+          toggled: speaking,
+          child: Text(
+            speaking ? 'Stop listening' : 'Listen',
+            semanticsLabel: speaking ? 'Stop listening' : 'Listen quietly',
+            softWrap: true,
+            textAlign: TextAlign.center,
+            style: TypographyScale.uiLabel(tokens).copyWith(
+              color: speaking ? tokens.amber : tokens.primaryText,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -2,14 +2,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'src/core/licenses/font_licenses.dart';
+import 'src/core/platform/clinic_tools_channel.dart';
 import 'src/design_system/companion_theme.dart';
 import 'src/design_system/companion_tokens.dart';
+import 'src/features/clinic_prep/clinic_visit_prep.dart';
 import 'src/features/feed/feed_notifier.dart';
 import 'src/features/feed/feed_repository.dart';
 import 'src/features/feed/feed_screen.dart';
 import 'src/features/feed/story.dart';
 import 'src/features/filters/comfort_preferences.dart';
 
+export 'src/features/clinic_prep/clinic_visit_prep.dart';
 export 'src/features/feed/feed_screen.dart';
 export 'src/features/feed/story.dart';
 export 'src/features/filters/comfort_preferences.dart';
@@ -66,8 +69,9 @@ class ComfortTextScaler extends TextScaler {
 /// Chairside root widget.
 ///
 /// [initialStories], [initialPreferences], [expandedStoryId],
-/// [noddedStoryIds], [savedStoryIds], and [scrollToEnd] allow widget and
-/// golden tests to render exact states without network or storage.
+/// [noddedStoryIds], [savedStoryIds], [initialSavedSnapshots],
+/// [initialGeneralVisitQuestion], [initialEditionDate], and [scrollToEnd] allow
+/// widget and golden tests to render exact states without network or storage.
 class ChairsideApp extends StatelessWidget {
   const ChairsideApp({
     super.key,
@@ -76,6 +80,9 @@ class ChairsideApp extends StatelessWidget {
     this.expandedStoryId,
     this.noddedStoryIds = const <String>{},
     this.savedStoryIds = const <String>{},
+    this.initialSavedSnapshots = const <String, SavedStoryEntry>{},
+    this.initialGeneralVisitQuestion = '',
+    this.initialEditionDate,
     this.scrollToEnd = false,
     this.platform,
   });
@@ -85,6 +92,9 @@ class ChairsideApp extends StatelessWidget {
   final String? expandedStoryId;
   final Set<String> noddedStoryIds;
   final Set<String> savedStoryIds;
+  final Map<String, SavedStoryEntry> initialSavedSnapshots;
+  final String initialGeneralVisitQuestion;
+  final String? initialEditionDate;
   final bool scrollToEnd;
   final TargetPlatform? platform;
 
@@ -97,9 +107,12 @@ class ChairsideApp extends StatelessWidget {
             return FeedNotifier(
               _StaticRepository(initialStories!),
               initialStories: initialStories,
+              initialEditionDate: initialEditionDate,
               initialExpandedId: expandedStoryId,
               initialNoddedIds: noddedStoryIds,
               initialSavedIds: savedStoryIds,
+              initialSavedSnapshots: initialSavedSnapshots,
+              initialGeneralVisitQuestion: initialGeneralVisitQuestion,
               restoreLocalMarks: false,
             );
           }),
@@ -142,6 +155,15 @@ class _ChairsideMaterialHostState extends ConsumerState<_ChairsideMaterialHost>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.detached) {
+      ref.read(speechProvider.notifier).stop();
+    }
   }
 
   @override

@@ -19,9 +19,23 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   late List<Story> stories;
+  const MethodChannel clinicToolsChannel =
+      MethodChannel('com.readchairside.app/clinic_tools');
 
   setUpAll(() async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(clinicToolsChannel, (MethodCall call) async {
+      switch (call.method) {
+        case 'isTtsAvailable':
+        case 'speak':
+        case 'stopSpeech':
+        case 'shareText':
+          return true;
+        default:
+          return null;
+      }
+    });
     // Load the real bundled font bytes so goldens render genuine glyphs.
     for (final entry in <String, String>{
       'SourceSerif4': 'assets/fonts/SourceSerif4.ttf',
@@ -37,6 +51,11 @@ void main() {
     final raw = File('assets/mock/sample_edition.json').readAsStringSync();
     final decoded = jsonDecode(raw) as Map<String, dynamic>;
     stories = EditionPayload.fromJson(decoded).stories;
+  });
+
+  tearDownAll(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(clinicToolsChannel, null);
   });
 
   Widget iosFrame(Widget child, {Color timeColor = const Color(0xFFEDE6DC)}) {
@@ -218,6 +237,37 @@ void main() {
         platform: TargetPlatform.iOS,
       ),
     );
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+
+    final glossaryToggle = find.byKey(
+      ValueKey<String>('glossary-toggle-${stories.first.id}'),
+    );
+    expect(glossaryToggle, findsOneWidget);
+    await tester.ensureVisible(glossaryToggle);
+    await tester.pumpAndSettle();
+    await tester.tap(glossaryToggle);
+    await tester.pumpAndSettle();
+
+    // Scroll Layer 2 study context and the expanded Plain-English glossary
+    // cleanly into frame above BottomThumbBar.
+    final studyContextFinder = find.text(stories.first.studyContext);
+    await Scrollable.ensureVisible(
+      studyContextFinder.evaluate().first,
+      duration: Duration.zero,
+      alignment: 0.0,
+    );
+    await tester.pumpAndSettle();
+    final scrollState = tester.state<ScrollableState>(
+      find.byType(Scrollable).first,
+    );
+    final nudged = (scrollState.position.pixels + 56.0).clamp(
+      0.0,
+      scrollState.position.maxScrollExtent,
+    );
+    scrollState.position.jumpTo(nudged);
+    await tester.pumpAndSettle();
+
     await expectLater(
       find.byType(Material).first,
       matchesGoldenFile('../../../docs/mockups/02_ios_layer2_expanded.png'),

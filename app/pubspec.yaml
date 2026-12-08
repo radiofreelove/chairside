@@ -26,6 +26,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/mock/sample_edition.json
+    - assets/glossary/clinical_terms.json
     - assets/fonts/OFL.txt
   fonts:
     - family: SourceSerif4

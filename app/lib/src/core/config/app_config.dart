@@ -68,4 +68,7 @@ class AppConfig {
   static const String headerDisclaimerLine =
       'Curated oncology research summaries \u00B7 Educational only, not medical advice';
   static const String savedEndOfFeedMessage = 'End of your saved stories';
+  static const String inactiveSavedStoryBannerText =
+      'Verify status with your care team: this summary is no longer active in the live Chairside feed';
+  static const int maxClinicQuestionLength = 280;
 }

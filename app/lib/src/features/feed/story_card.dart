@@ -1,15 +1,18 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/config/app_config.dart';
 import '../../design_system/companion_theme.dart';
 import '../../design_system/companion_tokens.dart';
 import '../../design_system/typography_scale.dart';
+import '../glossary/clinical_glossary.dart';
 import 'story.dart';
 
 export 'quiet_nod_button.dart';
 
-/// Layer 1 of a story card: unboxed sage credibility row with optional
-/// jurisdiction badge and edition position, serif headline, short takeaway,
-/// regulatory/correction notices, and primary source attribution + date.
+/// Layer 1 of a story card: optional inactive-saved care-team warning banner,
+/// unboxed sage credibility row with optional jurisdiction badge and edition
+/// position, serif headline, short takeaway, regulatory/correction notices, and
+/// primary source attribution + date.
 class LayerOne extends StatelessWidget {
   const LayerOne({
     super.key,
@@ -17,12 +20,14 @@ class LayerOne extends StatelessWidget {
     this.index,
     this.total,
     this.headlineFocusNode,
+    this.isInactiveSaved = false,
   });
 
   final Story story;
   final int? index;
   final int? total;
   final FocusNode? headlineFocusNode;
+  final bool isInactiveSaved;
 
   @override
   Widget build(BuildContext context) {
@@ -40,6 +45,30 @@ class LayerOne extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
+        if (isInactiveSaved) ...<Widget>[
+          Semantics(
+            liveRegion: true,
+            container: true,
+            child: Container(
+              key: ValueKey<String>('inactive-saved-banner-${story.id}'),
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: tokens.well,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: tokens.amber, width: 1.5),
+              ),
+              child: Text(
+                AppConfig.inactiveSavedStoryBannerText,
+                style: TypographyScale.uiLabel(tokens).copyWith(
+                  color: tokens.primaryText,
+                  fontSize: 14.5,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
         Semantics(
           container: true,
           child: Wrap(
@@ -184,7 +213,8 @@ class LayerOne extends StatelessWidget {
 }
 
 /// Layer 2 of a story card: soft hairline divider, plain-English breakdown,
-/// borderless tinted study context and limits, primary source link button,
+/// borderless tinted study context and limits, optional offline Plain-English
+/// Clinical Glossary well for matched terms, primary source link button,
 /// and a discreet summary issue reporting link.
 class LayerTwo extends StatelessWidget {
   const LayerTwo({
@@ -192,11 +222,13 @@ class LayerTwo extends StatelessWidget {
     required this.story,
     required this.onOpenSource,
     required this.onReportIssue,
+    this.matchedTerms = const <GlossaryTerm>[],
   });
 
   final Story story;
   final VoidCallback onOpenSource;
   final VoidCallback onReportIssue;
+  final List<GlossaryTerm> matchedTerms;
 
   @override
   Widget build(BuildContext context) {
@@ -226,6 +258,13 @@ class LayerTwo extends StatelessWidget {
             style: TypographyScale.bodyLayerTwo(tokens),
           ),
         ),
+        if (matchedTerms.isNotEmpty) ...<Widget>[
+          const SizedBox(height: 12),
+          _ClinicalGlossaryWell(
+            storyId: story.id,
+            terms: matchedTerms,
+          ),
+        ],
         const SizedBox(height: 14),
         ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 52, minWidth: 56),
@@ -282,4 +321,192 @@ class LayerTwo extends StatelessWidget {
       ],
     );
   }
+}
+
+class _ClinicalGlossaryWell extends StatefulWidget {
+  const _ClinicalGlossaryWell({
+    required this.storyId,
+    required this.terms,
+  });
+
+  final String storyId;
+  final List<GlossaryTerm> terms;
+
+  @override
+  State<_ClinicalGlossaryWell> createState() => _ClinicalGlossaryWellState();
+}
+
+class _ClinicalGlossaryWellState extends State<_ClinicalGlossaryWell> {
+  bool _expanded = false;
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final label = 'Plain-English terms in this study (${widget.terms.length})';
+    final borderColor = _focused
+        ? tokens.amber
+        : (_expanded ? tokens.sage : tokens.controlBorder);
+
+    return Container(
+      key: ValueKey<String>('glossary-well-${widget.storyId}'),
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: tokens.well,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: borderColor,
+          width: _focused ? 2.5 : 1.0,
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Semantics(
+            container: true,
+            button: true,
+            expanded: _expanded,
+            child: InkWell(
+              key: ValueKey<String>('glossary-toggle-${widget.storyId}'),
+              onFocusChange: (focused) {
+                if (_focused != focused) {
+                  setState(() => _focused = focused);
+                }
+              },
+              onTap: () => setState(() => _expanded = !_expanded),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 52),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
+                  child: Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: Text(
+                          label,
+                          style: TypographyScale.uiLabel(tokens).copyWith(
+                            color: _expanded ? tokens.sage : tokens.primaryText,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      ExcludeSemantics(
+                        child: _GlossaryChevronIcon(
+                          color: _expanded ? tokens.sage : tokens.secondaryText,
+                          pointUp: _expanded,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          AnimatedSize(
+            duration: Duration(milliseconds: reduceMotion ? 0 : 200),
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.topCenter,
+            child: _expanded
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      Divider(
+                        height: 1,
+                        thickness: 1,
+                        color: tokens.border,
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            for (int i = 0; i < widget.terms.length; i++) ...<Widget>[
+                              if (i > 0) const SizedBox(height: 12),
+                              Semantics(
+                                container: true,
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: <Widget>[
+                                    Text(
+                                      widget.terms[i].term,
+                                      style: TypographyScale.uiLabel(tokens)
+                                          .copyWith(color: tokens.sage),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      widget.terms[i].definition,
+                                      style: TypographyScale.bodyLayerTwo(tokens)
+                                          .copyWith(fontSize: 15.5),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
+                  )
+                : const SizedBox(width: double.infinity),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _GlossaryChevronIcon extends StatelessWidget {
+  const _GlossaryChevronIcon({required this.color, required this.pointUp});
+
+  final Color color;
+  final bool pointUp;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 12,
+      height: 12,
+      child: CustomPaint(
+        painter: _GlossaryChevronPainter(color: color, pointUp: pointUp),
+      ),
+    );
+  }
+}
+
+class _GlossaryChevronPainter extends CustomPainter {
+  const _GlossaryChevronPainter({required this.color, required this.pointUp});
+
+  final Color color;
+  final bool pointUp;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final path = Path();
+    if (pointUp) {
+      path
+        ..moveTo(size.width * 0.15, size.height * 0.68)
+        ..lineTo(size.width * 0.50, size.height * 0.32)
+        ..lineTo(size.width * 0.85, size.height * 0.68);
+    } else {
+      path
+        ..moveTo(size.width * 0.15, size.height * 0.34)
+        ..lineTo(size.width * 0.50, size.height * 0.70)
+        ..lineTo(size.width * 0.85, size.height * 0.34);
+    }
+    canvas.drawPath(path, paint);
+  }
+
+  @override
+  bool shouldRepaint(_GlossaryChevronPainter oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.pointUp != pointUp;
 }

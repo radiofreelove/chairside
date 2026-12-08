@@ -7,12 +7,14 @@ import 'package:chairside/main.dart';
 import 'package:chairside/src/core/config/app_config.dart';
 import 'package:chairside/src/core/licenses/font_licenses.dart';
 import 'package:chairside/src/core/links/safe_url_launcher.dart';
+import 'package:chairside/src/core/platform/clinic_tools_channel.dart';
 import 'package:chairside/src/design_system/adaptive_controls.dart';
 import 'package:chairside/src/design_system/companion_tokens.dart';
 import 'package:chairside/src/design_system/typography_scale.dart';
 import 'package:chairside/src/features/feed/edition_cache_store_io.dart';
 import 'package:chairside/src/features/feed/feed_notifier.dart';
 import 'package:chairside/src/features/feed/feed_repository.dart';
+import 'package:chairside/src/features/glossary/clinical_glossary.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -2032,6 +2034,588 @@ void main() {
       } finally {
         handle.dispose();
       }
+    });
+  });
+
+  group('Pass 2 Prompt 8 utilities, glossary, TTS & a11y guidelines', () {
+    testWidgets(
+        'meetsGuideline (Android/iOS tap targets, labels, text contrast) passes across Warm Dark and Warm Paper feed screens',
+        (tester) async {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(ClinicToolsChannel.channel, (call) async {
+        if (call.method == 'isTtsAvailable' ||
+            call.method == 'speak' ||
+            call.method == 'stopSpeech' ||
+            call.method == 'shareText') {
+          return true;
+        }
+        return null;
+      });
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(ClinicToolsChannel.channel, null);
+      });
+
+      tester.view.physicalSize = const Size(393, 852);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final stories = sampleStories();
+      final handle = tester.ensureSemantics();
+      try {
+        for (final paperMode in <bool>[false, true]) {
+          // Default feed screen.
+          await tester.pumpWidget(
+            ChairsideApp(
+              key: ValueKey<String>('guideline-default-$paperMode'),
+              initialStories: stories,
+              initialPreferences: ComfortPreferences(paperMode: paperMode),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+          await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
+          await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+          await expectLater(tester, meetsGuideline(textContrastGuideline));
+
+          // Active filter + expanded Layer 2 + expanded Plain-English glossary.
+          await tester.pumpWidget(
+            ChairsideApp(
+              key: ValueKey<String>('guideline-expanded-$paperMode'),
+              initialStories: stories,
+              expandedStoryId: stories.first.id,
+              savedStoryIds: <String>{stories.first.id},
+              initialPreferences: ComfortPreferences(
+                paperMode: paperMode,
+                cancerTag: 'Breast',
+              ),
+            ),
+          );
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 50)),
+          );
+          await tester.pumpAndSettle();
+
+          final glossaryToggle = find.byKey(
+            ValueKey<String>('glossary-toggle-${stories.first.id}'),
+          );
+          await tester.ensureVisible(glossaryToggle);
+          await tester.pumpAndSettle();
+          await tester.tap(glossaryToggle);
+          await tester.pumpAndSettle();
+
+          await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+          await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
+          await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+          await expectLater(tester, meetsGuideline(textContrastGuideline));
+        }
+      } finally {
+        handle.dispose();
+      }
+    });
+
+    testWidgets(
+        'renders with zero overflow at 1.4x text scale on 568x320 landscape across Warm Dark and Warm Paper',
+        (tester) async {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(ClinicToolsChannel.channel, (call) async {
+        if (call.method == 'isTtsAvailable') return true;
+        return null;
+      });
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(ClinicToolsChannel.channel, null);
+      });
+
+      tester.view.physicalSize = const Size(568, 320);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final stories = sampleStories();
+
+      for (final paperMode in <bool>[false, true]) {
+        await tester.pumpWidget(
+          ChairsideApp(
+            key: ValueKey<String>('landscape-140-$paperMode'),
+            initialStories: stories,
+            expandedStoryId: stories.first.id,
+            savedStoryIds: <String>{stories.first.id},
+            initialPreferences: ComfortPreferences(
+              paperMode: paperMode,
+              textScale: 1.4,
+              cancerTag: ComfortPreferences.savedFilterTag,
+            ),
+          ),
+        );
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+
+        final addQuestionBtn = find.byKey(
+          ValueKey<String>('add-question-${stories.first.id}'),
+        );
+        await tester.ensureVisible(addQuestionBtn);
+        await tester.pumpAndSettle();
+        await tester.tap(addQuestionBtn);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      }
+    });
+
+    testWidgets(
+        'Clinic Visit Prep persists private 280-char question + JSON snapshot, retains removed story with care-team warning, and supports native share + clipboard fallback',
+        (tester) async {
+      tester.view.physicalSize = const Size(1179, 2556);
+      tester.view.devicePixelRatio = 3.0;
+      addTearDown(tester.view.reset);
+
+      var shareResult = true;
+      final sharedCalls = <Map<String, Object?>>[];
+      final copiedTexts = <String>[];
+
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(ClinicToolsChannel.channel, (call) async {
+        if (call.method == 'isTtsAvailable') return true;
+        if (call.method == 'shareText') {
+          final args = Map<String, Object?>.from(
+            call.arguments as Map<dynamic, dynamic>,
+          );
+          sharedCalls.add(args);
+          return shareResult;
+        }
+        return null;
+      });
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') {
+          final args = call.arguments as Map<dynamic, dynamic>;
+          copiedTexts.add(args['text'] as String);
+        }
+        return null;
+      });
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(ClinicToolsChannel.channel, null);
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(SystemChannels.platform, null);
+      });
+
+      final stories = sampleStories();
+      var liveStories = stories;
+      final repo = _DeferredTestRepository(() async {
+        return EditionPayload(
+          editionDate: '2026-12-07',
+          stories: liveStories,
+        );
+      });
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [feedRepositoryProvider.overrideWithValue(repo)],
+          child: const ChairsideApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Save first story and attach an inline private question (>280 chars clamped).
+      final saveButton = find.ancestor(
+        of: find.text('Save for my oncologist').first,
+        matching: find.byType(OutlinedButton),
+      );
+      await tester.ensureVisible(saveButton);
+      await tester.pumpAndSettle();
+      await tester.tap(saveButton);
+      await tester.pumpAndSettle();
+
+      final addStoryQuestionBtn = find.byKey(
+        ValueKey<String>('add-question-${stories.first.id}'),
+      );
+      await tester.ensureVisible(addStoryQuestionBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(addStoryQuestionBtn);
+      await tester.pumpAndSettle();
+
+      final longQuestion =
+          'Ask Dr. Patel about corneal monitoring schedule. ${'x' * 280}';
+      await tester.enterText(
+        find.byKey(ValueKey<String>('question-input-${stories.first.id}')),
+        longQuestion,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save note'));
+      await tester.pumpAndSettle();
+
+      final prefs = await SharedPreferences.getInstance();
+      final rawSnapshots = prefs.getString(FeedNotifier.savedSnapshotsKey)!;
+      final decodedSnapshots =
+          jsonDecode(rawSnapshots) as Map<String, dynamic>;
+      final savedEntry = SavedStoryEntry.fromJson(
+        decodedSnapshots[stories.first.id] as Map<String, dynamic>,
+      );
+      expect(
+        savedEntry.question.characters.length,
+        lessThanOrEqualTo(AppConfig.maxClinicQuestionLength),
+      );
+      expect(
+        savedEntry.question,
+        startsWith('Ask Dr. Patel about corneal monitoring schedule.'),
+      );
+      expect(savedEntry.story.headline, stories.first.headline);
+
+      // Refresh feed where story 1 is no longer present in the live feed.
+      liveStories = stories.skip(1).toList();
+      final refreshBtn = find.byKey(
+        const ValueKey<String>('edition-refresh-button'),
+      );
+      await tester.ensureVisible(refreshBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(refreshBtn);
+      await tester.pumpAndSettle();
+
+      // Switch to Saved view -> story 1 snapshot is retained with warning banner.
+      await tester.tap(find.text('Filter'));
+      await tester.pumpAndSettle();
+      expect(find.text('Saved (1)'), findsOneWidget);
+      await tester.tap(find.text('Saved (1)'));
+      await tester.pumpAndSettle();
+
+      expect(find.text(stories.first.headline), findsOneWidget);
+      expect(
+        find.text(AppConfig.inactiveSavedStoryBannerText),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey<String>('clinic-visit-prep-header')),
+        findsOneWidget,
+      );
+
+      // Add general appointment question at the top of the Saved view.
+      final generalAddBtn = find.byKey(
+        const ValueKey<String>('clinic-visit-header-add-question'),
+      );
+      await tester.ensureVisible(generalAddBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(generalAddBtn);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('clinic-visit-header-input')),
+        'Bring list of current medications',
+      );
+      await tester.pumpAndSettle();
+      final saveGeneralBtn = find.text('Save note');
+      await tester.ensureVisible(saveGeneralBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(saveGeneralBtn);
+      await tester.pumpAndSettle();
+
+      // Share / Print visit list via native MethodChannel.
+      final shareBtn = find.byKey(
+        const ValueKey<String>('share-visit-list-button'),
+      );
+      await tester.ensureVisible(shareBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(shareBtn);
+      await tester.pumpAndSettle();
+
+      expect(sharedCalls.length, 1);
+      final sharedText = sharedCalls.single['text'] as String;
+      expect(sharedText, contains(stories.first.headline));
+      expect(
+        sharedText,
+        contains('Ask Dr. Patel about corneal monitoring schedule.'),
+      );
+      expect(sharedText, contains('Bring list of current medications'));
+      expect(sharedText, contains(stories.first.whyItMatters));
+      expect(sharedText, contains(stories.first.studyContext));
+      expect(sharedText, contains(stories.first.primarySourceUrl));
+      expect(sharedText, contains(AppConfig.inactiveSavedStoryBannerText));
+      expect(sharedText, contains(AppConfig.medicalDisclaimerVerbatim));
+
+      // When native share is unavailable, falls back to clipboard + calm dialog.
+      shareResult = false;
+      await tester.tap(shareBtn);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey<String>('visit-list-copy-dialog')),
+        findsOneWidget,
+      );
+      expect(copiedTexts.last, sharedText);
+      await tester.tap(find.text('Copy visit list'));
+      await tester.pumpAndSettle();
+      expect(find.text('Visit list copied'), findsOneWidget);
+      await tester.tap(find.text('Close'));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets(
+        'offline clinical glossary curates ~30 calm terms and matches Layer 2 case-insensitively',
+        (tester) async {
+      final raw = File('assets/glossary/clinical_terms.json').readAsStringSync();
+      final glossary = ClinicalGlossary.fromJsonString(raw);
+      expect(glossary.terms.length, greaterThanOrEqualTo(28));
+      const banned = <String>[
+        'breakthrough',
+        'miracle',
+        'cure',
+        'cured',
+        'cures',
+        'game-changer',
+        'revolutionary',
+        'battle',
+        'fight',
+        'warrior',
+        'fighter',
+      ];
+      final lower = raw.toLowerCase();
+      for (final word in banned) {
+        expect(lower.contains(word), isFalse, reason: 'banned word: $word');
+      }
+      expect(raw.contains('!'), isFalse);
+      expect(raw.contains('\u2014'), isFalse);
+      expect(raw.contains('\u2013'), isFalse);
+
+      final customStory = makeTestStory(
+        id: 'glossary-story',
+        headline: 'RANDOMIZED trial evaluates ANTIBODY-DRUG CONJUGATE',
+      ).copyWith();
+      const detailedStory = Story(
+        id: 'glossary-story-2',
+        badge: 'Phase III Trial \u00B7 Breast Cancer',
+        cancerTag: 'Breast',
+        headline: 'RANDOMIZED trial evaluates ANTIBODY-DRUG CONJUGATE',
+        whyItMatters:
+            'Median PROGRESSION-FREE SURVIVAL reached 8.2 months (HR 0.65).',
+        layerTwoBody:
+            'Patients were followed for OVERALL SURVIVAL and peripheral neuropathy.',
+        studyContext: 'Study context and limits: DOUBLE-BLIND trial (p = 0.001).',
+        primarySourceLabel: 'Read study',
+        primarySourceUrl: 'https://pubmed.ncbi.nlm.nih.gov/123456/',
+      );
+      expect(customStory.id, 'glossary-story');
+      final matched = glossary.matchStory(detailedStory);
+      final matchedNames = matched.map((t) => t.term).toSet();
+      expect(matchedNames, contains('Progression-free survival (PFS)'));
+      expect(matchedNames, contains('Overall survival (OS)'));
+      expect(matchedNames, contains('Hazard ratio (HR)'));
+      expect(matchedNames, contains('Double-blind'));
+      expect(matchedNames, contains('Neuropathy'));
+      expect(matchedNames, isNot(contains('Biosimilar')));
+
+      tester.view.physicalSize = const Size(1179, 2556);
+      tester.view.devicePixelRatio = 3.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        ChairsideApp(
+          initialStories: const <Story>[detailedStory],
+          expandedStoryId: detailedStory.id,
+        ),
+      );
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pumpAndSettle();
+
+      final toggleFinder = find.byKey(
+        ValueKey<String>('glossary-toggle-${detailedStory.id}'),
+      );
+      expect(toggleFinder, findsOneWidget);
+      expect(
+        find.text('Plain-English terms in this study (${matched.length})'),
+        findsOneWidget,
+      );
+      await tester.ensureVisible(toggleFinder);
+      await tester.pumpAndSettle();
+      await tester.tap(toggleFinder);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Progression-free survival (PFS)'), findsOneWidget);
+      expect(find.text('Neuropathy'), findsOneWidget);
+      expect(find.text('Biosimilar'), findsNothing);
+    });
+
+    testWidgets(
+        'on-device Listen / Stop listening TTS reads Layer 1 or expanded Layer 2 and hides gracefully when unsupported',
+        (tester) async {
+      tester.view.physicalSize = const Size(1179, 2556);
+      tester.view.devicePixelRatio = 3.0;
+      addTearDown(tester.view.reset);
+
+      final stories = sampleStories();
+
+      // Headless / unsupported runner: hides Listen pill with zero errors.
+      await tester.pumpWidget(
+        ChairsideApp(
+          key: const ValueKey<String>('tts-unsupported'),
+          initialStories: <Story>[stories.first],
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(ValueKey<String>('listen-button-${stories.first.id}')),
+        findsNothing,
+      );
+      expect(tester.takeException(), isNull);
+
+      // Supported native bridge: Listen -> speaks Layer 1, then expanded Layer 2.
+      final spokenTexts = <String>[];
+      var stopCalls = 0;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(ClinicToolsChannel.channel, (call) async {
+        switch (call.method) {
+          case 'isTtsAvailable':
+            return true;
+          case 'speak':
+            final args = call.arguments as Map<dynamic, dynamic>;
+            spokenTexts.add(args['text'] as String);
+            return true;
+          case 'stopSpeech':
+            stopCalls++;
+            return true;
+          default:
+            return null;
+        }
+      });
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(ClinicToolsChannel.channel, null);
+      });
+
+      await tester.pumpWidget(
+        ChairsideApp(
+          key: const ValueKey<String>('tts-supported'),
+          initialStories: <Story>[stories.first],
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final listenFinder = find.byKey(
+        ValueKey<String>('listen-button-${stories.first.id}'),
+      );
+      expect(listenFinder, findsOneWidget);
+      expect(tester.getSize(listenFinder).height, greaterThanOrEqualTo(52));
+
+      await tester.ensureVisible(listenFinder);
+      await tester.pumpAndSettle();
+      await tester.tap(listenFinder);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Stop listening'), findsOneWidget);
+      expect(spokenTexts.single, contains(stories.first.headline));
+      expect(spokenTexts.single, contains(stories.first.whyItMatters));
+      expect(spokenTexts.single, isNot(contains(stories.first.layerTwoBody)));
+
+      // Simulate native completion callback -> resets to Listen.
+      await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+        ClinicToolsChannel.channel.name,
+        ClinicToolsChannel.channel.codec.encodeMethodCall(
+          const MethodCall('onSpeechFinished'),
+        ),
+        (_) {},
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Listen'), findsOneWidget);
+
+      // Expand Layer 2 and tap Listen -> includes Layer 2 study notes.
+      await tester.ensureVisible(find.text('Study notes'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Study notes'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(listenFinder);
+      await tester.pumpAndSettle();
+      await tester.tap(listenFinder);
+      await tester.pumpAndSettle();
+
+      expect(spokenTexts.last, contains(stories.first.layerTwoBody));
+      expect(spokenTexts.last, contains(stories.first.studyContext));
+
+      await tester.tap(listenFinder);
+      await tester.pumpAndSettle();
+      expect(stopCalls, greaterThanOrEqualTo(1));
+      expect(find.text('Listen'), findsOneWidget);
+    });
+
+    testWidgets(
+        'active-filter strip, edition freshness stamp, and single-tap Refresh work in both live and offline modes',
+        (tester) async {
+      tester.view.physicalSize = const Size(1179, 2556);
+      tester.view.devicePixelRatio = 3.0;
+      addTearDown(tester.view.reset);
+
+      final stories = sampleStories();
+      var loadCount = 0;
+      var returnCache = false;
+      final repo = _DeferredTestRepository(() async {
+        loadCount++;
+        return EditionPayload(
+          editionDate: '2026-12-06',
+          stories: stories,
+          fromCache: returnCache,
+          cachedAt: returnCache ? DateTime.utc(2026, 12, 6, 15, 0) : null,
+        );
+      });
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [feedRepositoryProvider.overrideWithValue(repo)],
+          child: const ChairsideApp(
+            initialPreferences: ComfortPreferences(cancerTag: 'Breast'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Showing: Breast'), findsOneWidget);
+      expect(find.text('Edition \u00B7 Dec 6, 2026'), findsOneWidget);
+
+      final clearFilterBtn = find.byKey(
+        const ValueKey<String>('clear-filter-button'),
+      );
+      expect(clearFilterBtn, findsOneWidget);
+      expect(tester.getSize(clearFilterBtn).height, greaterThanOrEqualTo(48));
+
+      final topRefreshBtn = find.byKey(
+        const ValueKey<String>('edition-refresh-button'),
+      );
+      expect(topRefreshBtn, findsOneWidget);
+      expect(tester.getSize(topRefreshBtn).height, greaterThanOrEqualTo(48));
+
+      // Single-tap Refresh triggers repository load and updates offline stamp.
+      returnCache = true;
+      await tester.tap(topRefreshBtn);
+      await tester.pumpAndSettle();
+      expect(loadCount, 2);
+      expect(
+        find.text('Offline edition \u00B7 saved Dec 6, 2026'),
+        findsOneWidget,
+      );
+
+      // EndOfFeedCard also exposes a 52dp single-tap Refresh button.
+      final endRefreshBtn = find.byKey(
+        const ValueKey<String>('end-of-feed-refresh-button'),
+      );
+      await tester.ensureVisible(endRefreshBtn);
+      await tester.pumpAndSettle();
+      expect(tester.getSize(endRefreshBtn).height, greaterThanOrEqualTo(48));
+      returnCache = false;
+      await tester.tap(endRefreshBtn);
+      await tester.pumpAndSettle();
+      expect(loadCount, 3);
+      expect(find.text('Edition \u00B7 Dec 6, 2026'), findsOneWidget);
+
+      // Tap Show all clear pill -> resets filter to All Cancer Advances.
+      await tester.ensureVisible(clearFilterBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(clearFilterBtn);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey<String>('active-filter-strip')),
+        findsNothing,
+      );
+      expect(find.byType(TwoLayerStoryCard), findsNWidgets(6));
     });
   });
 }

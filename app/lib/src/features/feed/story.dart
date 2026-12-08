@@ -70,11 +70,23 @@ class Story {
   DateTime? get displayDate => sourcePublishedAt ?? publishedAt;
 
   /// Human-readable UTC calendar date (e.g., `Jan 17, 2025`).
+  static String formatCalendarDate(DateTime date) {
+    final utc = date.toUtc();
+    return '${_months[utc.month - 1]} ${utc.day}, ${utc.year}';
+  }
+
+  /// Parses an ISO-8601 date or timestamp into a readable UTC calendar date.
+  static String? formatIsoDate(String? raw) {
+    final parsed = _parseDate(raw);
+    if (parsed == null) return null;
+    return formatCalendarDate(parsed);
+  }
+
+  /// Human-readable UTC calendar date (e.g., `Jan 17, 2025`).
   String? get formattedDate {
     final date = displayDate;
     if (date == null) return null;
-    final utc = date.toUtc();
-    return '${_months[utc.month - 1]} ${utc.day}, ${utc.year}';
+    return formatCalendarDate(date);
   }
 
   /// Concise jurisdiction badge shown on regulatory approvals.
