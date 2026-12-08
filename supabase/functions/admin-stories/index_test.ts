@@ -1,0 +1,750 @@
+import {
+  assertEquals,
+  assertExists,
+  assertStringIncludes,
+} from "https://deno.land/std@0.224.0/assert/mod.ts";
+import type { SupabaseAdminClient } from "../_shared/supabase_client.ts";
+import {
+  type AdminRepository,
+  type AuditLogRow,
+  checkEditionCapacity,
+  createSupabaseAdminRepository,
+  handleRequest,
+  mapRpcError,
+  type RawCandidateRow,
+  type StoryRow,
+  type TransitionStoryParams,
+} from "./index.ts";
+
+function makeJwt(claims: Record<string, unknown>): string {
+  const encodePart = (obj: Record<string, unknown>) => {
+    const json = JSON.stringify(obj);
+    const bytes = new TextEncoder().encode(json);
+    let bin = "";
+    for (const b of bytes) bin += String.fromCharCode(b);
+    return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+  };
+  return `${encodePart({ alg: "HS256", typ: "JWT" })}.${encodePart(claims)}.sig`;
+}
+
+function baseStory(overrides: Partial<StoryRow> = {}): StoryRow {
+  return {
+    id: "story-1",
+    raw_candidate_id: "cand-1",
+    badge: "Phase III Trial \u00B7 Breast Cancer",
+    cancer_tag: "Breast",
+    headline: "Oral therapy slows progression in advanced breast cancer trial",
+    why_it_matters:
+      "In a Phase III study of 320 patients, oral therapy lowered progression risk by 30% and extended median progression-free survival to 8.4 months compared with 5.2 months.",
+    layer_two_body:
+      "Patients took one tablet daily with routine blood count checks. Fatigue and mild nausea were the most common side effects.",
+    study_context:
+      "Study context and limits: Phase III randomized trial of 320 patients (8.4 months vs 5.2 months, HR 0.70).",
+    primary_source_label: "PubMed record",
+    primary_source_url: "https://pubmed.ncbi.nlm.nih.gov/39990001/",
+    evidence_stage: "phase_3_trial",
+    status: "in_review",
+    published_at: null,
+    source_name: "PubMed Clinical Oncology",
+    edition_date: "2026-12-08",
+    source_published_at: "2026-12-06T00:00:00.000Z",
+    jurisdiction: "GLOBAL_TRIAL",
+    approval_pathway: "not_applicable",
+    is_supportive_care: false,
+    reviewed_by: null,
+    reviewed_at: null,
+    archived_at: null,
+    retraction_status: "clear",
+    correction_note: null,
+    editor_grounding_notes: null,
+    created_at: "2026-12-08T08:00:00.000Z",
+    updated_at: "2026-12-08T09:00:00.000Z",
+    ...overrides,
+  };
+}
+
+function baseCandidate(overrides: Partial<RawCandidateRow> = {}): RawCandidateRow {
+  return {
+    id: "cand-1",
+    title: "Phase III oral therapy in advanced breast cancer",
+    raw_text:
+      "Phase III trial enrolled 320 patients. Median progression-free survival 8.4 months vs 5.2 months, HR 0.70 (30% reduction in progression risk).",
+    external_url: "https://pubmed.ncbi.nlm.nih.gov/39990001/",
+    fetched_at: "2026-12-08T07:00:00.000Z",
+    source_published_at: "2026-12-06T00:00:00.000Z",
+    vet_attempts: 1,
+    last_vet_error: null,
+    extracted_ids: { pmid: "39990001", doi: "10.1056/NEJMoa2400001" },
+    ...overrides,
+  };
+}
+
+function makeMockSupabase(
+  userOverrides: Record<string, unknown> = {},
+): SupabaseAdminClient {
+  return {
+    auth: {
+      getUser: (jwt: string) => {
+        if (jwt === "invalid") {
+          return Promise.resolve({
+            data: { user: null },
+            error: { message: "Invalid JWT" },
+          });
+        }
+        return Promise.resolve({
+          data: {
+            user: {
+              id: "editor-1",
+              email: "editor@readchairside.com",
+              factors: [{ id: "factor-1", factor_type: "totp", status: "verified" }],
+              ...userOverrides,
+            },
+          },
+          error: null,
+        });
+      },
+    },
+    select: () => Promise.resolve([]),
+    insert: () => Promise.resolve([]),
+    update: () => Promise.resolve([]),
+  } as unknown as SupabaseAdminClient;
+}
+
+function makeMockRepo(overrides: Partial<AdminRepository> = {}): AdminRepository {
+  return {
+    isAllowlisted: () => Promise.resolve(true),
+    listStories: () => Promise.resolve({ stories: [], hasMore: false }),
+    getStoryById: () => Promise.resolve(baseStory()),
+    getRawCandidateById: () => Promise.resolve(baseCandidate()),
+    listAuditLogsForStoryIds: () => Promise.resolve([]),
+    listPublishedForEdition: () => Promise.resolve([]),
+    countSupportiveInReview: () => Promise.resolve(0),
+    updateStory: (_id, patch) =>
+      Promise.resolve(
+        baseStory({
+          ...(patch as Partial<StoryRow>),
+          updated_at: "2026-12-08T10:00:00.000Z",
+        }),
+      ),
+    transitionStory: (params: TransitionStoryParams) =>
+      Promise.resolve(
+        baseStory({
+          status: params.action === "approve"
+            ? "published"
+            : params.action === "reject"
+            ? "rejected_human"
+            : params.action === "archive"
+            ? "archived"
+            : params.action === "rescue_quarantine"
+            ? "in_review"
+            : params.action === "confirm_retraction"
+            ? "archived"
+            : "published",
+          retraction_status: params.action === "confirm_retraction"
+            ? (params.retractionOutcome ?? "retracted")
+            : "clear",
+          updated_at: "2026-12-08T10:05:00.000Z",
+        }),
+      ),
+    insertAuditLog: () => Promise.resolve(),
+    listSourcesHealth: () => Promise.resolve([]),
+    ...overrides,
+  };
+}
+
+Deno.test("admin-stories enforces strict CORS allowlist and never reflects arbitrary or unset Origin", async () => {
+  const aal2Jwt = makeJwt({ sub: "editor-1", aal: "aal2" });
+  const supabase = makeMockSupabase();
+  const repo = makeMockRepo();
+
+  // 1. Unset ADMIN_ALLOWED_ORIGIN: preflight omits Access-Control-Allow-Origin and POST with Origin returns 403
+  const optUnset = await handleRequest(
+    new Request("https://fn.local/admin-stories", {
+      method: "OPTIONS",
+      headers: { Origin: "https://evil.example" },
+    }),
+    { supabase, repo, allowedOrigin: null },
+  );
+  assertEquals(optUnset.status, 204);
+  assertEquals(optUnset.headers.get("Access-Control-Allow-Origin"), null);
+
+  const postUnset = await handleRequest(
+    new Request("https://fn.local/admin-stories", {
+      method: "POST",
+      headers: {
+        Origin: "https://evil.example",
+        Authorization: `Bearer ${aal2Jwt}`,
+      },
+      body: JSON.stringify({ action: "list" }),
+    }),
+    { supabase, repo, allowedOrigin: "" },
+  );
+  assertEquals(postUnset.status, 403);
+  assertEquals(postUnset.headers.get("Access-Control-Allow-Origin"), null);
+  assertEquals((await postUnset.json()).code, "origin_not_allowed");
+
+  // 2. Wildcard "*" is ignored and never reflected
+  const patchWildcard = await handleRequest(
+    new Request("https://fn.local/admin-stories", {
+      method: "PATCH",
+      headers: {
+        Origin: "https://readchairside.com",
+        Authorization: `Bearer ${aal2Jwt}`,
+      },
+      body: JSON.stringify({ action: "edit", storyId: "story-1" }),
+    }),
+    { supabase, repo, allowedOrigin: "*" },
+  );
+  assertEquals(patchWildcard.status, 403);
+  assertEquals(patchWildcard.headers.get("Access-Control-Allow-Origin"), null);
+
+  // 3. Comma-separated allowlist matches exact entries and rejects near-miss origins
+  const allowlist = "https://readchairside.com, http://localhost:8788";
+  const allowedProd = await handleRequest(
+    new Request("https://fn.local/admin-stories?view=auth_status", {
+      method: "GET",
+      headers: {
+        Origin: "https://readchairside.com",
+        Authorization: `Bearer ${aal2Jwt}`,
+      },
+    }),
+    { supabase, repo, allowedOrigin: allowlist },
+  );
+  assertEquals(allowedProd.status, 200);
+  assertEquals(
+    allowedProd.headers.get("Access-Control-Allow-Origin"),
+    "https://readchairside.com",
+  );
+  assertEquals(allowedProd.headers.get("Vary"), "Origin");
+
+  const allowedLocal = await handleRequest(
+    new Request("https://fn.local/admin-stories?view=auth_status", {
+      method: "GET",
+      headers: {
+        Origin: "http://localhost:8788",
+        Authorization: `Bearer ${aal2Jwt}`,
+      },
+    }),
+    { supabase, repo, allowedOrigin: allowlist },
+  );
+  assertEquals(allowedLocal.status, 200);
+  assertEquals(
+    allowedLocal.headers.get("Access-Control-Allow-Origin"),
+    "http://localhost:8788",
+  );
+
+  const rejectedSubdomain = await handleRequest(
+    new Request("https://fn.local/admin-stories", {
+      method: "POST",
+      headers: {
+        Origin: "https://readchairside.com.attacker.test",
+        Authorization: `Bearer ${aal2Jwt}`,
+      },
+      body: JSON.stringify({ action: "list" }),
+    }),
+    { supabase, repo, allowedOrigin: allowlist },
+  );
+  assertEquals(rejectedSubdomain.status, 403);
+  assertEquals(
+    rejectedSubdomain.headers.get("Access-Control-Allow-Origin"),
+    null,
+  );
+});
+
+Deno.test("admin-stories enforces MFA aal2 on writes while returning read-only auth_status guidance", async () => {
+  const aal1Jwt = makeJwt({ sub: "editor-1", aal: "aal1" });
+  const spoofedSubAal2Jwt = makeJwt({ sub: "other-user", aal: "aal2" });
+  const aal2Jwt = makeJwt({ sub: "editor-1", aal: "aal2" });
+  const repo = makeMockRepo();
+
+  // Verified factor enrolled + aal1 => GET auth_status warns needs_mfa_verification, write fails 403 even if requireMfa=false
+  const supabaseWithFactor = makeMockSupabase();
+  const statusRes = await handleRequest(
+    new Request("https://fn.local/admin-stories?view=auth_status", {
+      method: "GET",
+      headers: { Authorization: `Bearer ${aal1Jwt}` },
+    }),
+    { supabase: supabaseWithFactor, repo, requireMfa: false, allowedOrigin: null },
+  );
+  assertEquals(statusRes.status, 200);
+  const statusJson = await statusRes.json();
+  assertEquals(statusJson.auth_status.aal, "aal1");
+  assertEquals(statusJson.auth_status.needs_mfa_verification, true);
+  assertEquals(statusJson.auth_status.can_write, false);
+  assertEquals(statusJson.auth_status.verified_totp_factor_ids, ["factor-1"]);
+  assertExists(statusJson.fieldLimits.headline);
+
+  const writeBlockedAal1 = await handleRequest(
+    new Request("https://fn.local/admin-stories", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${aal1Jwt}` },
+      body: JSON.stringify({
+        action: "approve",
+        storyId: "story-1",
+        expected_updated_at: "2026-12-08T09:00:00.000Z",
+      }),
+    }),
+    { supabase: supabaseWithFactor, repo, requireMfa: false, allowedOrigin: null },
+  );
+  assertEquals(writeBlockedAal1.status, 403);
+  assertEquals((await writeBlockedAal1.json()).code, "mfa_aal2_required");
+
+  // Spoofed sub claim in JWT cannot elevate to aal2
+  const patchSpoofed = await handleRequest(
+    new Request("https://fn.local/admin-stories", {
+      method: "PATCH",
+      headers: { Authorization: `Bearer ${spoofedSubAal2Jwt}` },
+      body: JSON.stringify({
+        storyId: "story-1",
+        expected_updated_at: "2026-12-08T09:00:00.000Z",
+        edits: { headline: "Updated headline" },
+      }),
+    }),
+    { supabase: supabaseWithFactor, repo, requireMfa: true, allowedOrigin: null },
+  );
+  assertEquals(patchSpoofed.status, 403);
+  assertEquals((await patchSpoofed.json()).code, "mfa_aal2_required");
+
+  // Zero enrolled factors + prod requireMfa=true => needs_mfa_enrollment and blocks writes
+  const supabaseNoFactors = makeMockSupabase({ factors: [] });
+  const enrollStatus = await handleRequest(
+    new Request("https://fn.local/admin-stories?view=auth_status", {
+      method: "GET",
+      headers: { Authorization: `Bearer ${aal1Jwt}` },
+    }),
+    { supabase: supabaseNoFactors, repo, requireMfa: true, allowedOrigin: null },
+  );
+  assertEquals(enrollStatus.status, 200);
+  const enrollJson = await enrollStatus.json();
+  assertEquals(enrollJson.auth_status.needs_mfa_enrollment, true);
+  assertEquals(enrollJson.auth_status.can_write, false);
+
+  // Valid aal2 JWT permits writes
+  const allowedWrite = await handleRequest(
+    new Request("https://fn.local/admin-stories", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${aal2Jwt}` },
+      body: JSON.stringify({
+        action: "approve",
+        storyId: "story-1",
+        expected_updated_at: "2026-12-08T09:00:00.000Z",
+      }),
+    }),
+    { supabase: supabaseWithFactor, repo, requireMfa: true, allowedOrigin: null },
+  );
+  assertEquals(allowedWrite.status, 200);
+});
+
+Deno.test("checkEditionCapacity clamps reservedSupportiveRemaining when remainingSlots < neededSupportive and excludes retraction_status=flagged", () => {
+  // 5 non-supportive clear published + 2 flagged published (must be ignored!) => remainingSlots = 1, neededSupportive = 2
+  const publishedToday = [
+    { id: "p1", is_supportive_care: false, retraction_status: "clear" },
+    { id: "p2", is_supportive_care: false, retraction_status: "clear" },
+    { id: "p3", is_supportive_care: false, retraction_status: "clear" },
+    { id: "p4", is_supportive_care: false, retraction_status: "clear" },
+    { id: "p5", is_supportive_care: false, retraction_status: "clear" },
+    { id: "p-flagged-1", is_supportive_care: false, retraction_status: "flagged" },
+    { id: "p-flagged-2", is_supportive_care: true, retraction_status: "flagged" },
+  ];
+
+  // Non-supportive story cannot take the last slot when 2 supportive-care stories are in review
+  const nonSuppCheck = checkEditionCapacity({
+    editionDate: "2026-12-08",
+    storyId: "cand-non-supp",
+    isSupportiveCare: false,
+    publishedToday,
+    supportiveInReviewCount: 2,
+  });
+  assertEquals(nonSuppCheck.allowed, false);
+  assertEquals(nonSuppCheck.reason, "supportive_care_slots_reserved");
+  assertEquals(nonSuppCheck.quota.publishedTotal, 5);
+  assertEquals(nonSuppCheck.quota.publishedSupportiveCare, 0);
+  assertEquals(nonSuppCheck.quota.reservedSupportiveRemaining, 1);
+  assertEquals(nonSuppCheck.quota.generalSlotsRemaining, 0);
+
+  // Supportive-care story IS allowed to take that final 6th slot
+  const suppCheck = checkEditionCapacity({
+    editionDate: "2026-12-08",
+    storyId: "cand-supp",
+    isSupportiveCare: true,
+    publishedToday,
+    supportiveInReviewCount: 1,
+  });
+  assertEquals(suppCheck.allowed, true);
+  assertEquals(suppCheck.quota.reservedSupportiveRemaining, 1);
+
+  // When 6 clear stories are published, remainingSlots = 0 and reservedSupportiveRemaining = 0
+  const fullCheck = checkEditionCapacity({
+    editionDate: "2026-12-08",
+    storyId: "cand-extra",
+    isSupportiveCare: true,
+    publishedToday: [
+      ...publishedToday,
+      { id: "p6", is_supportive_care: true, retraction_status: "clear" },
+    ],
+    supportiveInReviewCount: 1,
+  });
+  assertEquals(fullCheck.allowed, false);
+  assertEquals(fullCheck.reason, "edition_cap_reached");
+  assertEquals(fullCheck.quota.reservedSupportiveRemaining, 0);
+  assertEquals(fullCheck.quota.generalSlotsRemaining, 0);
+});
+
+Deno.test("admin-stories enforces optimistic concurrency (409), retraction-flag guard, editor_grounding_notes, and atomic RPC chaining", async () => {
+  const aal2Jwt = makeJwt({ sub: "editor-1", aal: "aal2" });
+  const supabase = makeMockSupabase();
+  const calls: { updated: unknown[]; transitioned: TransitionStoryParams[]; audits: unknown[] } = {
+    updated: [],
+    transitioned: [],
+    audits: [],
+  };
+
+  // 1. Missing expected_updated_at => 400; stale expected_updated_at => 409 Conflict
+  const repoNormal = makeMockRepo({
+    updateStory: (id, patch) => {
+      calls.updated.push({ id, patch });
+      return Promise.resolve(
+        baseStory({
+          ...(patch as Partial<StoryRow>),
+          updated_at: "2026-12-08T11:22:33.000Z",
+        }),
+      );
+    },
+    transitionStory: (params) => {
+      calls.transitioned.push(params);
+      return Promise.resolve(
+        baseStory({ status: "published", updated_at: "2026-12-08T11:22:34.000Z" }),
+      );
+    },
+    insertAuditLog: (entry) => {
+      calls.audits.push(entry);
+      return Promise.resolve();
+    },
+  });
+
+  const missingTokenRes = await handleRequest(
+    new Request("https://fn.local/admin-stories", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${aal2Jwt}` },
+      body: JSON.stringify({ action: "approve", storyId: "story-1" }),
+    }),
+    { supabase, repo: repoNormal, allowedOrigin: null },
+  );
+  assertEquals(missingTokenRes.status, 400);
+  assertEquals((await missingTokenRes.json()).code, "expected_updated_at_required");
+
+  const staleTokenRes = await handleRequest(
+    new Request("https://fn.local/admin-stories", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${aal2Jwt}` },
+      body: JSON.stringify({
+        action: "approve",
+        storyId: "story-1",
+        expected_updated_at: "2026-12-08T08:00:00.000Z",
+      }),
+    }),
+    { supabase, repo: repoNormal, allowedOrigin: null },
+  );
+  assertEquals(staleTokenRes.status, 409);
+  assertEquals((await staleTokenRes.json()).code, "conflict");
+  assertEquals(calls.transitioned.length, 0);
+
+  // 2. edit_and_approve with full-paper figure (11.4 months) grounded ONLY in editor_grounding_notes
+  const groundedApproveRes = await handleRequest(
+    new Request("https://fn.local/admin-stories", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${aal2Jwt}` },
+      body: JSON.stringify({
+        action: "edit_and_approve",
+        storyId: "story-1",
+        expected_updated_at: "2026-12-08T09:00:00.000Z",
+        edits: {
+          headline: "Oral therapy slows progression in advanced breast cancer trial",
+          layer1:
+            "In a Phase III study of 320 patients, oral therapy lowered progression risk by 30% and extended median progression-free survival to 11.4 months compared with 5.2 months.",
+          editor_grounding_notes:
+            "Full-paper Table 3 reports updated median PFS 11.4 months in central review.",
+          source_name: "NEJM / PubMed",
+          source_published_at: "2026-12-06",
+          edition_date: "2026-12-08",
+        },
+      }),
+    }),
+    { supabase, repo: repoNormal, allowedOrigin: null },
+  );
+  assertEquals(groundedApproveRes.status, 200);
+  assertEquals(calls.updated.length, 1);
+  assertEquals(calls.audits.length, 1);
+  assertEquals(calls.transitioned.length, 1);
+  // RPC receives the refreshed updated_at returned by updateStory!
+  assertEquals(
+    calls.transitioned[0].expectedUpdatedAt,
+    "2026-12-08T11:22:33.000Z",
+  );
+  assertEquals(calls.transitioned[0].action, "approve");
+
+  // 3. Flagged story protections
+  const flaggedRepo = makeMockRepo({
+    getStoryById: () =>
+      Promise.resolve(
+        baseStory({
+          status: "published",
+          retraction_status: "flagged",
+          updated_at: "2026-12-08T09:00:00.000Z",
+        }),
+      ),
+    transitionStory: (params) => {
+      calls.transitioned.push(params);
+      return Promise.resolve(
+        baseStory({
+          status: params.action === "confirm_retraction" ? "archived" : "published",
+          retraction_status: params.action === "confirm_retraction"
+            ? (params.retractionOutcome ?? "retracted")
+            : "clear",
+        }),
+      );
+    },
+  });
+
+  // Block accidental retraction_status: "clear" in edits
+  const sneakReset = await handleRequest(
+    new Request("https://fn.local/admin-stories", {
+      method: "PATCH",
+      headers: { Authorization: `Bearer ${aal2Jwt}` },
+      body: JSON.stringify({
+        storyId: "story-1",
+        expected_updated_at: "2026-12-08T09:00:00.000Z",
+        edits: { retraction_status: "clear" },
+      }),
+    }),
+    { supabase, repo: flaggedRepo, allowedOrigin: null },
+  );
+  assertEquals(sneakReset.status, 409);
+  assertEquals((await sneakReset.json()).code, "retraction_status_protected");
+
+  // Block approve on flagged story without explicitRetractionResolution + auditNote
+  const approveFlagged = await handleRequest(
+    new Request("https://fn.local/admin-stories", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${aal2Jwt}` },
+      body: JSON.stringify({
+        action: "approve",
+        storyId: "story-1",
+        expected_updated_at: "2026-12-08T09:00:00.000Z",
+      }),
+    }),
+    { supabase, repo: flaggedRepo, allowedOrigin: null },
+  );
+  assertEquals(approveFlagged.status, 409);
+  assertEquals((await approveFlagged.json()).code, "retraction_flagged");
+
+  // clear_retraction_flag requires auditNote
+  const clearMissingNote = await handleRequest(
+    new Request("https://fn.local/admin-stories", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${aal2Jwt}` },
+      body: JSON.stringify({
+        action: "clear_retraction_flag",
+        storyId: "story-1",
+        expected_updated_at: "2026-12-08T09:00:00.000Z",
+      }),
+    }),
+    { supabase, repo: flaggedRepo, allowedOrigin: null },
+  );
+  assertEquals(clearMissingNote.status, 422);
+
+  const clearOk = await handleRequest(
+    new Request("https://fn.local/admin-stories", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${aal2Jwt}` },
+      body: JSON.stringify({
+        action: "clear_retraction_flag",
+        storyId: "story-1",
+        expected_updated_at: "2026-12-08T09:00:00.000Z",
+        auditNote: "Verified publisher erratum affects author middle initial only.",
+      }),
+    }),
+    { supabase, repo: flaggedRepo, allowedOrigin: null },
+  );
+  assertEquals(clearOk.status, 200);
+  assertEquals((await clearOk.json()).story.retraction_status, "clear");
+
+  // 4. rescue_quarantine delegates to RPC
+  const quarRepo = makeMockRepo({
+    getStoryById: () => Promise.resolve(baseStory({ status: "quarantined_auto" })),
+    transitionStory: (params) => {
+      calls.transitioned.push(params);
+      return Promise.resolve(baseStory({ status: "in_review" }));
+    },
+  });
+  const rescueRes = await handleRequest(
+    new Request("https://fn.local/admin-stories", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${aal2Jwt}` },
+      body: JSON.stringify({
+        action: "rescue_quarantine",
+        storyId: "story-1",
+        expected_updated_at: "2026-12-08T09:00:00.000Z",
+        auditNote: "Confirmed endpoint in full-text PDF.",
+      }),
+    }),
+    { supabase, repo: quarRepo, allowedOrigin: null },
+  );
+  assertEquals(rescueRes.status, 200);
+  assertEquals((await rescueRes.json()).story.status, "in_review");
+});
+
+Deno.test("admin-stories uses single joined query for list (zero N+1), aggregates sources_health, and maps RPC errors", async () => {
+  const aal1Jwt = makeJwt({ sub: "editor-1", aal: "aal1" });
+  const selectQueries: Array<{ table: string; query: string }> = [];
+
+  const now = new Date("2026-12-08T12:00:00.000Z");
+  const joinedRow = baseStory({
+    raw_candidates: baseCandidate({ vet_attempts: 2, last_vet_error: "prior timeout" }),
+  });
+
+  const mockSupabase = {
+    auth: makeMockSupabase().auth,
+    select: (table: string, query: string) => {
+      selectQueries.push({ table, query });
+      if (table === "editor_allowlist") {
+        return Promise.resolve([{ user_id: "editor-1" }]);
+      }
+      if (table === "stories") {
+        if (query.includes("edition_date=eq.")) return Promise.resolve([]);
+        if (query.includes("is_supportive_care=eq.true")) return Promise.resolve([]);
+        return Promise.resolve([joinedRow]);
+      }
+      if (table === "curation_audit_logs") {
+        const logs: AuditLogRow[] = [
+          {
+            story_id: "story-1",
+            raw_candidate_id: "cand-1",
+            evidence_stage_score: 0,
+            human_relevance_score: 0,
+            readability_score: 0,
+            constructive_hope_score: 0,
+            hard_fail_triggered: false,
+            hard_fail_reasons: [],
+            validator_warnings: [],
+            event_type: "editorial_transition",
+            editorial_action: "edit",
+            audit_note: "Clarified dosage",
+            created_at: "2026-12-08T11:00:00.000Z",
+          },
+          {
+            story_id: "story-1",
+            raw_candidate_id: "cand-1",
+            evidence_stage_score: 21,
+            human_relevance_score: 22,
+            readability_score: 20,
+            constructive_hope_score: 20,
+            hard_fail_triggered: false,
+            hard_fail_reasons: [],
+            validator_warnings: [],
+            raw_llm_json: { reasoning: "Strong Phase III absolute survival metric." },
+            event_type: "ai_vet",
+            created_at: "2026-12-08T08:00:00.000Z",
+          },
+        ];
+        return Promise.resolve(logs);
+      }
+      if (table === "sources") {
+        return Promise.resolve([
+          {
+            id: "src-1",
+            name: "PubMed Clinical Oncology",
+            source_kind: "pubmed_query",
+            jurisdiction: "GLOBAL_TRIAL",
+            requires_primary_doi: true,
+            active: true,
+            feed_url: "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/",
+            last_fetched_at: "2026-12-08T06:00:00.000Z",
+          },
+        ]);
+      }
+      if (table === "raw_candidates") {
+        return Promise.resolve([
+          {
+            source_id: "src-1",
+            ingest_status: "vetted_pass",
+            fetched_at: "2026-12-07T06:00:00.000Z",
+            vet_attempts: 1,
+            last_vet_error: null,
+          },
+          {
+            source_id: "src-1",
+            ingest_status: "vet_failed",
+            fetched_at: "2026-11-20T06:00:00.000Z",
+            vet_attempts: 3,
+            last_vet_error: "LLM timeout",
+          },
+        ]);
+      }
+      return Promise.resolve([]);
+    },
+    insert: () => Promise.resolve([]),
+    update: () => Promise.resolve([]),
+  } as unknown as SupabaseAdminClient;
+
+  const repo = createSupabaseAdminRepository(mockSupabase);
+  const listRes = await handleRequest(
+    new Request(
+      "https://fn.local/admin-stories?status=pending_review&limit=25&offset=10",
+      {
+        method: "GET",
+        headers: { Authorization: `Bearer ${aal1Jwt}` },
+      },
+    ),
+    { supabase: mockSupabase, repo, now, allowedOrigin: null },
+  );
+  assertEquals(listRes.status, 200);
+  const listJson = await listRes.json();
+  assertEquals(listJson.stories.length, 1);
+  // Verified zero N+1 raw_candidates select calls during list!
+  assertEquals(
+    selectQueries.filter((q) => q.table === "raw_candidates").length,
+    0,
+  );
+  const storiesQuery = selectQueries.find(
+    (q) => q.table === "stories" && q.query.includes("raw_candidates("),
+  );
+  assertExists(storiesQuery);
+  assertStringIncludes(storiesQuery.query, "status=eq.in_review");
+  assertStringIncludes(storiesQuery.query, "limit=26&offset=10");
+
+  // AI vet log preserved despite newer editorial_transition audit log
+  assertEquals(listJson.stories[0].composite_score, 83);
+  assertEquals(
+    listJson.stories[0].reasoning,
+    "Strong Phase III absolute survival metric.",
+  );
+  assertEquals(listJson.stories[0].editorial_transitions.length, 1);
+  assertEquals(listJson.stories[0].vet_attempts, 2);
+  assertEquals(listJson.stories[0].last_vet_error, "prior timeout");
+
+  // Sources health view
+  const healthRes = await handleRequest(
+    new Request("https://fn.local/admin-stories?view=sources_health", {
+      method: "GET",
+      headers: { Authorization: `Bearer ${aal1Jwt}` },
+    }),
+    { supabase: mockSupabase, repo, now, allowedOrigin: null },
+  );
+  assertEquals(healthRes.status, 200);
+  const healthJson = await healthRes.json();
+  assertEquals(healthJson.sources.length, 1);
+  assertEquals(healthJson.sources[0].recent_candidates_7d, 1);
+  assertEquals(healthJson.sources[0].recent_candidates_30d, 2);
+  assertEquals(healthJson.sources[0].vetted_pass_count, 1);
+  assertEquals(healthJson.sources[0].vet_failed_count, 1);
+  assertEquals(healthJson.sources[0].error_count, 1);
+  assertEquals(healthJson.sources[0].last_vet_error, "LLM timeout");
+
+  // RPC error mapping checks
+  assertEquals(mapRpcError("CONFLICT: stale row").status, 409);
+  assertEquals(mapRpcError("EDITION_CAP_REACHED: full").code, "edition_cap_reached");
+  assertEquals(mapRpcError("RETRACTION_FLAGGED: needs note").status, 409);
+  assertEquals(mapRpcError("NOT_FOUND: missing").status, 404);
+  assertEquals(mapRpcError("VALIDATION_ERROR: empty").status, 422);
+});

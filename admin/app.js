@@ -3,14 +3,17 @@
 // Chairside Clinical Review Workbench (The Editor).
 //
 // Security and clinical invariants:
-// - Live mode authenticates against Supabase Auth (email/password or magic link
-//   + TOTP MFA challenge) and routes all reads/writes through the admin-stories
-//   Edge Function, which verifies public.editor_allowlist and re-runs
-//   post_validator server-side.
+// - Live mode authenticates against Supabase Auth (password, magic link with
+//   ?redirect_to, or Cloudflare-Access-safe 6-digit email OTP code) + TOTP MFA
+//   enrollment/challenge via user.factors from GET /auth/v1/user, with automatic
+//   JWT refresh before expiry.
+// - All reads/writes route through the admin-stories Edge Function, which
+//   enforces strict CORS, public.editor_allowlist, MFA aal2 on writes,
+//   post_validator (with editor_grounding_notes), expected_updated_at optimistic
+//   concurrency, and the atomic admin_transition_story PostgreSQL RPC.
 // - Demo mode (?demo=1) runs strictly offline with an explicit
-//   "DEMO MODE - NO CHANGES SAVED" banner and passing demo scores (>= 76).
-// - All dynamic DOM rendering uses textContent/createElement (zero innerHTML),
-//   and primary_source_url is validated strictly as https: with
+//   "DEMO MODE - NO CHANGES SAVED" banner across all 5 triage views.
+// - Zero innerHTML anywhere; every dynamic link validates https: and uses
 //   rel="noopener noreferrer".
 
 const CANCER_TAGS = [
@@ -52,10 +55,25 @@ const APPROVAL_PATHWAYS = [
   "not_applicable"
 ];
 
-const DEMO_CANDIDATES = [
+const DEFAULT_FIELD_LIMITS = {
+  badge: { maxWords: 12 },
+  headline: { maxWords: 24, maxSentences: 1 },
+  layer1: { maxWords: 100, maxSentences: 3 },
+  layer2: { maxWords: 160, maxSentences: 5 },
+  study_context: { maxWords: 140, maxSentences: 4 }
+};
+
+const PAGE_LIMIT = 50;
+
+const DEMO_STORIES = [
   {
     id: "demo-1",
     status: "in_review",
+    retraction_status: "clear",
+    updated_at: "2026-12-08T10:00:00.000Z",
+    edition_date: "2026-12-08",
+    source_name: "U.S. FDA Oncology Approvals",
+    source_published_at: "2026-12-07T16:00:00.000Z",
     badge: "FDA Approval \u00B7 Melanoma",
     cancer_tag: "Melanoma",
     evidence_stage: "fda_approval",
@@ -68,19 +86,31 @@ const DEMO_CANDIDATES = [
     layer_two_body:
       "Doctors collect immune cells (T cells) from a tumor sample, grow them in a lab, and return them by intravenous infusion after short-course chemotherapy and interleukin-2. Treatment takes place at specialized centers with monitoring for fever, low blood counts, capillary leak syndrome, and heart or lung reactions.",
     study_context:
-      "Study context and limits: Open-label Phase II C-144-01 study, 153 patients, objective response rate 31.5% in 73 patients at the recommended dose. Because this accelerated approval relied on tumor response without a control group, confirmatory trials continue.",
+      "Study context and limits: Open-label Phase II C-144-01 study (NCT02360579), 153 patients, objective response rate 31.5% in 73 patients at the recommended dose. Because this accelerated approval relied on tumor response without a control group, confirmatory trials continue.",
     primary_source_label: "U.S. FDA summary",
     primary_source_url:
       "https://www.fda.gov/drugs/resources-information-approved-drugs/fda-grants-accelerated-approval-lifileucel-unresectable-or-metastatic-melanoma",
     raw_source:
-      "FDA accelerated approval summary for lifileucel. Phase II study C-144-01, 153 patients, objective response rate 31.5 percent among 73 patients in Cohort 4 after prior therapy.",
+      "FDA accelerated approval summary for lifileucel. Phase II study C-144-01 (NCT02360579), 153 patients, objective response rate 31.5 percent among 73 patients in Cohort 4 after prior therapy.",
+    extracted_ids: { nct: "NCT02360579" },
     scores: { evidence_stage: 21, human_relevance: 20, readability: 22, constructive_hope: 19 },
-    warnings: [],
-    correction_note: ""
+    reasoning: "FDA accelerated approval with confirmed Phase II C-144-01 response rate (31.5%) and plain-English explanation of TIL infusion logistics.",
+    hard_fail_reasons: [],
+    validator_warnings: [],
+    vet_attempts: 1,
+    last_vet_error: null,
+    editor_grounding_notes: "",
+    correction_note: "",
+    editorial_transitions: []
   },
   {
     id: "demo-2",
     status: "in_review",
+    retraction_status: "clear",
+    updated_at: "2026-12-08T10:05:00.000Z",
+    edition_date: "2026-12-08",
+    source_name: "PubMed Clinical Oncology",
+    source_published_at: "2026-12-06T00:00:00.000Z",
     badge: "Phase III Trial \u00B7 Supportive Care",
     cancer_tag: "Supportive Care",
     evidence_stage: "phase_3_trial",
@@ -98,66 +128,102 @@ const DEMO_CANDIDATES = [
     primary_source_url: "https://pubmed.ncbi.nlm.nih.gov/40201011/",
     raw_source:
       "Phase III study of cryocompression during taxane chemotherapy. 402 patients. Moderate to severe neuropathy 18 percent compared with 31 percent in the control group.",
+    extracted_ids: { pmid: "40201011", doi: "10.1200/JCO.2025.40201011" },
     scores: { evidence_stage: 20, human_relevance: 24, readability: 21, constructive_hope: 22 },
-    warnings: [],
-    correction_note: ""
+    reasoning: "Directly actionable supportive-care Phase III trial with clear absolute risk reduction (18% vs 31%).",
+    hard_fail_reasons: [],
+    validator_warnings: [],
+    vet_attempts: 1,
+    last_vet_error: null,
+    editor_grounding_notes: "",
+    correction_note: "",
+    editorial_transitions: []
   },
   {
-    id: "demo-3",
-    status: "in_review",
-    badge: "Phase II Trial \u00B7 Gynecologic Cancer",
-    cancer_tag: "Gynecologic",
+    id: "demo-quar-1",
+    status: "quarantined_auto",
+    retraction_status: "clear",
+    updated_at: "2026-12-08T09:15:00.000Z",
+    edition_date: null,
+    source_name: "PubMed Clinical Oncology",
+    source_published_at: "2026-12-05T00:00:00.000Z",
+    badge: "Phase III Trial \u00B7 Breast Cancer",
+    cancer_tag: "Breast",
+    evidence_stage: "phase_3_trial",
+    jurisdiction: "GLOBAL_TRIAL",
+    approval_pathway: "not_applicable",
+    is_supportive_care: false,
+    headline: "Oral SERD therapy extends progression-free survival in ESR1-mutant breast cancer",
+    why_it_matters:
+      "For adults whose estrogen-receptor-positive breast cancer developed an ESR1 mutation after hormone therapy, switching to an oral SERD lowered progression risk by 38% and kept median progression-free survival at 5.6 months compared with 2.9 months on standard hormone therapy.",
+    layer_two_body:
+      "Selective estrogen receptor degraders (SERDs) are daily pills that break down mutated estrogen receptors driving tumor growth. Common side effects included mild nausea, joint aches, and fatigue, monitored during routine clinic follow-ups.",
+    study_context:
+      "Study context and limits: Phase III randomized trial NCT04975308, 442 patients, median progression-free survival 5.6 months vs 2.9 months (HR 0.62). Overall survival follow-up remains ongoing.",
+    primary_source_label: "PubMed record",
+    primary_source_url: "https://pubmed.ncbi.nlm.nih.gov/39990012/",
+    raw_source:
+      "Phase III trial NCT04975308 in ESR1-mutant ER-positive breast cancer (442 patients). Abstract notes HR 0.62 favoring oral SERD.",
+    extracted_ids: { pmid: "39990012", nct: "NCT04975308", doi: "10.1056/NEJMoa2401122" },
+    scores: { evidence_stage: 21, human_relevance: 20, readability: 18, constructive_hope: 19 },
+    reasoning: "Auto-quarantined because full-paper median PFS figures (5.6 vs 2.9 months) were verified from the PDF supplement rather than the truncated RSS abstract.",
+    hard_fail_reasons: [
+      "number_not_grounded_in_source:5.6",
+      "number_not_grounded_in_source:2.9"
+    ],
+    validator_warnings: [
+      "Verify median PFS 5.6 vs 2.9 months in Editor Grounding Notes before rescuing to Pending Review."
+    ],
+    vet_attempts: 1,
+    last_vet_error: "post_validator quarantined ungrounded figures 5.6 and 2.9",
+    editor_grounding_notes: "Full paper Table 2 reports median PFS 5.6 months vs 2.9 months in ESR1-mutant subgroup.",
+    correction_note: "",
+    editorial_transitions: []
+  },
+  {
+    id: "demo-flag-1",
+    status: "published",
+    retraction_status: "flagged",
+    updated_at: "2026-12-08T08:30:00.000Z",
+    edition_date: "2026-12-07",
+    source_name: "PubMed Clinical Oncology",
+    source_published_at: "2026-12-01T00:00:00.000Z",
+    badge: "Phase II Trial \u00B7 Colorectal & GI",
+    cancer_tag: "Colorectal & GI",
     evidence_stage: "phase_2_trial",
     jurisdiction: "GLOBAL_TRIAL",
     approval_pathway: "not_applicable",
     is_supportive_care: false,
-    headline: "Targeted antibody therapy shows responses in recurrent ovarian cancer",
+    headline: "Neoadjuvant immunotherapy regimen evaluated in locally advanced rectal cancer",
     why_it_matters:
-      "People with ovarian cancer that no longer responds to platinum chemotherapy have limited options. In this interim Phase II analysis of 118 patients, 42% experienced tumor shrinkage.",
+      "In this Phase II cohort of 84 patients with mismatch-repair-deficient rectal cancer, 71% achieved a complete clinical response without immediate surgery.",
     layer_two_body:
-      "The medicine is an intravenous antibody-drug conjugate directed at folate receptor alpha, a protein present on many ovarian cancer cells. Routine eye exams, lubricating drops, and dose holds help manage blurred vision and nausea.",
+      "Infusions every three weeks aim to help immune cells clear rectal tumors before radiation or surgery. Patients undergo close MRI and endoscopy surveillance.",
     study_context:
-      "Study context and limits: Single-arm Phase II study NCT05041257, 118 patients, interim overall response rate 42%. Survival benefit and response durability are still being followed.",
-    primary_source_label: "ClinicalTrials.gov",
-    primary_source_url: "https://clinicaltrials.gov/study/NCT05041257",
-    raw_source:
-      "Phase II study record NCT05041257. 118 patients with platinum-resistant ovarian cancer. Overall response 42 percent at interim analysis.",
-    scores: { evidence_stage: 19, human_relevance: 20, readability: 20, constructive_hope: 19 },
-    warnings: [
-      "Validator warning: 42% is from an interim analysis without a comparison arm. Verify interim phrasing before approval."
-    ],
-    correction_note: ""
-  },
-  {
-    id: "demo-4",
-    status: "in_review",
-    badge: "Real World Outcomes \u00B7 Lung Cancer",
-    cancer_tag: "Lung",
-    evidence_stage: "real_world_outcomes",
-    jurisdiction: "GLOBAL_TRIAL",
-    approval_pathway: "not_applicable",
-    is_supportive_care: false,
-    headline: "Pre-surgery walking and nutrition program shortened hospital stays for lung cancer",
-    why_it_matters:
-      "A structured exercise and nutrition program before lung cancer surgery helped patients leave the hospital sooner. Across 2,140 patients at 12 centers, median hospital stay was 4 days compared with 6 days.",
-    layer_two_body:
-      "Patients participated in supervised walking, breathing exercises, and daily protein goals for 3 to 4 weeks before surgery. Centers with dedicated rehabilitation staff saw the largest reductions in post-operative complications.",
-    study_context:
-      "Study context and limits: Observational registry analysis of 2,140 patients across 12 hospitals, median stay 4 days vs 6 days. Because centers were not randomized, healthier baseline patients may partly explain differences.",
+      "Study context and limits: Single-arm Phase II trial NCT04165772, 84 patients, complete clinical response 71% at 12 months. Confirmatory long-term durability data are still pending.",
     primary_source_label: "PubMed record",
-    primary_source_url: "https://pubmed.ncbi.nlm.nih.gov/39881120/",
+    primary_source_url: "https://pubmed.ncbi.nlm.nih.gov/38812244/",
     raw_source:
-      "Registry analysis of prehabilitation before lung cancer surgery. 2140 patients, 12 centers, 3 to 4 weeks before surgery. Median stay 4 days compared with 6 days.",
-    scores: { evidence_stage: 18, human_relevance: 21, readability: 19, constructive_hope: 20 },
-    warnings: [],
-    correction_note: ""
-  }
-];
-
-const DEMO_PUBLISHED = [
+      "Phase II study NCT04165772 in dMMR rectal cancer. 84 patients, 71% complete clinical response at 12 months.",
+    extracted_ids: { pmid: "38812244", nct: "NCT04165772", doi: "10.1056/NEJMoa2309901" },
+    scores: { evidence_stage: 19, human_relevance: 21, readability: 21, constructive_hope: 20 },
+    reasoning: "Retraction sweep detected a Crossref erratum/update notice on DOI 10.1056/NEJMoa2309901 requiring editor triage.",
+    hard_fail_reasons: ["retraction_sweep:crossref_updated_by_notice"],
+    validator_warnings: ["Confirm whether publisher notice is a minor erratum (safe to clear) or expression of concern/retraction."],
+    vet_attempts: 1,
+    last_vet_error: null,
+    editor_grounding_notes: "",
+    correction_note: "",
+    editorial_transitions: []
+  },
   {
     id: "demo-pub-1",
     status: "published",
+    retraction_status: "clear",
+    updated_at: "2026-12-08T07:00:00.000Z",
+    edition_date: "2026-12-08",
+    source_name: "PubMed Clinical Oncology",
+    source_published_at: "2026-12-04T00:00:00.000Z",
     badge: "Phase III Trial \u00B7 Supportive Care",
     cancer_tag: "Supportive Care",
     evidence_stage: "phase_3_trial",
@@ -175,24 +241,79 @@ const DEMO_PUBLISHED = [
     primary_source_url: "https://pubmed.ncbi.nlm.nih.gov/31838011/",
     raw_source:
       "J-FORCE randomized Phase III trial, 710 enrolled, 705 analyzed, delayed complete response 79% (280/354) vs 66% (231/351).",
+    extracted_ids: { pmid: "31838011", doi: "10.1016/S1470-2045(19)30678-3" },
     scores: { evidence_stage: 23, human_relevance: 24, readability: 22, constructive_hope: 23 },
-    warnings: [],
-    correction_note: ""
+    reasoning: "Landmark randomized Phase III supportive-care trial with complete absolute counts and p-value.",
+    hard_fail_reasons: [],
+    validator_warnings: [],
+    vet_attempts: 1,
+    last_vet_error: null,
+    editor_grounding_notes: "",
+    correction_note: "",
+    editorial_transitions: []
+  }
+];
+
+const DEMO_SOURCES_HEALTH = [
+  {
+    id: "src-fda-oncology",
+    name: "U.S. FDA Oncology Approvals",
+    source_kind: "html",
+    jurisdiction: "US_FDA",
+    requires_primary_doi: false,
+    is_active: true,
+    url: "https://www.fda.gov/drugs/resources-information-approved-drugs/oncology-cancer-hematologic-malignancies-approval-notifications",
+    recent_candidates_7d: 5,
+    recent_candidates_30d: 18,
+    pending_vet_count: 0,
+    vetted_pass_count: 14,
+    vetted_fail_count: 4,
+    vet_failed_count: 0,
+    error_count: 0,
+    last_fetched_at: "2026-12-08T06:15:00.000Z",
+    last_vet_error: null
+  },
+  {
+    id: "src-pubmed-onc",
+    name: "PubMed Clinical Oncology",
+    source_kind: "pubmed_query",
+    jurisdiction: "GLOBAL_TRIAL",
+    requires_primary_doi: true,
+    is_active: true,
+    url: "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/",
+    recent_candidates_7d: 24,
+    recent_candidates_30d: 92,
+    pending_vet_count: 2,
+    vetted_pass_count: 31,
+    vetted_fail_count: 58,
+    vet_failed_count: 1,
+    error_count: 1,
+    last_fetched_at: "2026-12-08T06:12:00.000Z",
+    last_vet_error: "Transient HTTP 429 on abstract enrichment (retried via Europe PMC)"
   }
 ];
 
 const IS_DEMO = new URLSearchParams(window.location.search).get("demo") === "1";
 
 const state = {
-  tab: "queue",
+  tab: "pending_review",
   archiveFilter: "published",
+  offset: 0,
+  limit: PAGE_LIMIT,
+  hasMore: false,
   stories: [],
+  sourcesHealth: [],
+  fieldLimits: { ...DEFAULT_FIELD_LIMITS },
   editedIds: new Set(),
   selectedId: null,
   previewLayer: "layer1",
   editionQuota: null,
   session: null,
-  mfaFactorId: null,
+  authStatus: null,
+  mfaChallenge: null,
+  mfaEnrollFactorId: null,
+  refreshPromise: null,
+  refreshTimer: null,
   pendingConfirm: null,
   busy: false
 };
@@ -233,6 +354,116 @@ function safeHttpsUrl(rawUrl) {
   }
 }
 
+function decodeJwtPayload(token) {
+  if (!token || typeof token !== "string") return null;
+  const parts = token.split(".");
+  if (parts.length !== 3 || !parts[1]) return null;
+  try {
+    const normalized = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    const padded = normalized.padEnd(
+      normalized.length + ((4 - (normalized.length % 4)) % 4),
+      "="
+    );
+    const binary = window.atob(padded);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    const decoded = new TextDecoder().decode(bytes);
+    const parsed = JSON.parse(decoded);
+    return parsed && typeof parsed === "object" ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function normalizeSession(raw, previousSession) {
+  const accessToken = raw?.access_token || previousSession?.access_token || "";
+  const claims = decodeJwtPayload(accessToken);
+  const expMs = typeof claims?.exp === "number"
+    ? claims.exp * 1000
+    : (typeof raw?.expires_at === "number"
+      ? (raw.expires_at > 1e12 ? raw.expires_at : raw.expires_at * 1000)
+      : Date.now() + Number(raw?.expires_in || 3600) * 1000);
+  const aal = claims?.aal === "aal2"
+    ? "aal2"
+    : (raw?.aal === "aal2" ? "aal2" : "aal1");
+
+  return {
+    access_token: accessToken,
+    refresh_token: raw?.refresh_token || previousSession?.refresh_token || null,
+    expires_at: expMs,
+    aal,
+    user: raw?.user || previousSession?.user || null
+  };
+}
+
+function clearRefreshTimer() {
+  if (state.refreshTimer) {
+    window.clearTimeout(state.refreshTimer);
+    state.refreshTimer = null;
+  }
+}
+
+function scheduleTokenRefresh() {
+  clearRefreshTimer();
+  if (IS_DEMO || !state.session?.refresh_token || !state.session?.expires_at) {
+    return;
+  }
+  const msUntilRefresh = Math.max(
+    5000,
+    state.session.expires_at - Date.now() - 90000
+  );
+  state.refreshTimer = window.setTimeout(() => {
+    refreshAccessToken().catch(() => {
+      showAuthPanel("Session expired. Sign in again.");
+    });
+  }, msUntilRefresh);
+}
+
+async function refreshAccessToken() {
+  if (!state.session?.refresh_token) {
+    throw new Error("No refresh token available.");
+  }
+  if (state.refreshPromise) {
+    return await state.refreshPromise;
+  }
+
+  state.refreshPromise = (async () => {
+    const data = await supabaseAuthRequest("/auth/v1/token?grant_type=refresh_token", {
+      method: "POST",
+      body: JSON.stringify({ refresh_token: state.session.refresh_token })
+    });
+    state.session = normalizeSession(data, state.session);
+    scheduleTokenRefresh();
+    return state.session;
+  })();
+
+  try {
+    return await state.refreshPromise;
+  } finally {
+    state.refreshPromise = null;
+  }
+}
+
+async function ensureFreshSession() {
+  if (!state.session?.access_token) {
+    throw new Error("Missing active authenticated editor session.");
+  }
+  if (
+    state.session.refresh_token &&
+    state.session.expires_at &&
+    Date.now() >= state.session.expires_at - 60000
+  ) {
+    try {
+      await refreshAccessToken();
+    } catch {
+      showAuthPanel("Session expired. Please sign in again.");
+      throw new Error("Session expired.");
+    }
+  }
+}
+
 function buildSourceLink(rawUrl, label) {
   const validHref = safeHttpsUrl(rawUrl);
   if (!validHref) {
@@ -250,15 +481,165 @@ function buildSourceLink(rawUrl, label) {
   return link;
 }
 
+function cleanDoi(rawDoi) {
+  if (!rawDoi || typeof rawDoi !== "string") return null;
+  const trimmed = rawDoi.trim().replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, "");
+  const cleaned = trimmed.replace(/[.,;)\]]+$/, "");
+  return /^10\.\d{4,9}\/\S+$/.test(cleaned) ? cleaned : null;
+}
+
+function extractClinicalIdentifiers(story) {
+  const dois = new Set();
+  const pmids = new Set();
+  const ncts = new Set();
+
+  const ids = story.extracted_ids && typeof story.extracted_ids === "object"
+    ? story.extracted_ids
+    : null;
+  if (ids) {
+    for (const val of [ids.doi, ...(Array.isArray(ids.dois) ? ids.dois : [])]) {
+      const c = cleanDoi(val);
+      if (c) dois.add(c);
+    }
+    for (const val of [ids.pmid, ...(Array.isArray(ids.pmids) ? ids.pmids : [])]) {
+      if (val && /^\d{4,10}$/.test(String(val).trim())) {
+        pmids.add(String(val).trim());
+      }
+    }
+    for (const val of [
+      ids.nct,
+      ids.nct_id,
+      ...(Array.isArray(ids.ncts) ? ids.ncts : [])
+    ]) {
+      if (val && /^NCT\d{8}$/i.test(String(val).trim())) {
+        ncts.add(String(val).trim().toUpperCase());
+      }
+    }
+  }
+
+  const haystacks = [
+    story.primary_source_url || "",
+    story.study_context || "",
+    story.raw_source || "",
+    story.editor_grounding_notes || ""
+  ];
+
+  for (const text of haystacks) {
+    if (!text) continue;
+    const doiMatches = text.match(/10\.\d{4,9}\/[-._;()/:A-Za-z0-9]+/g) || [];
+    for (const m of doiMatches) {
+      const c = cleanDoi(m);
+      if (c) dois.add(c);
+    }
+    const pubmedMatches = text.match(/pubmed\.ncbi\.nlm\.nih\.gov\/(\d{4,10})/gi) || [];
+    for (const m of pubmedMatches) {
+      const num = m.match(/(\d{4,10})/);
+      if (num) pmids.add(num[1]);
+    }
+    const pmidMatches = text.match(/\bPMID[:\s]+(\d{4,10})\b/gi) || [];
+    for (const m of pmidMatches) {
+      const num = m.match(/(\d{4,10})/);
+      if (num) pmids.add(num[1]);
+    }
+    const nctMatches = text.match(/\bNCT\d{8}\b/gi) || [];
+    for (const m of nctMatches) {
+      ncts.add(m.toUpperCase());
+    }
+  }
+
+  return {
+    dois: Array.from(dois),
+    pmids: Array.from(pmids),
+    ncts: Array.from(ncts)
+  };
+}
+
+function buildIdentifierPillLink(labelText, rawUrl) {
+  const validHref = safeHttpsUrl(rawUrl);
+  if (!validHref) return null;
+  const link = document.createElement("a");
+  link.className = "id-link";
+  link.href = validHref;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  link.textContent = labelText + " \u2197";
+  return link;
+}
+
+function countWords(text) {
+  if (!text || typeof text !== "string") return 0;
+  const tokens = text.trim().split(/\s+/).filter(Boolean);
+  return tokens.length;
+}
+
+function countSentences(text) {
+  if (!text || typeof text !== "string") return 0;
+  const trimmed = text.trim();
+  if (!trimmed) return 0;
+  const masked = trimmed
+    .replace(/(\d)\.(\d)/g, "$1\u0000$2")
+    .replace(/\b(?:U\.S|e\.g|i\.e|et al|vs|Dr|Prof|St|No|Fig|approx)\./gi, (m) =>
+      m.replace(/\./g, "\u0000")
+    );
+  const segments = masked
+    .split(/[.!?]+(?:\s+|$)/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return Math.max(1, segments.length);
+}
+
+function mergeFieldLimits(serverLimits) {
+  if (!serverLimits || typeof serverLimits !== "object") {
+    return { ...DEFAULT_FIELD_LIMITS };
+  }
+  return {
+    badge: serverLimits.badge || DEFAULT_FIELD_LIMITS.badge,
+    headline: serverLimits.headline || DEFAULT_FIELD_LIMITS.headline,
+    layer1: serverLimits.layer1 || DEFAULT_FIELD_LIMITS.layer1,
+    layer2: serverLimits.layer2 || DEFAULT_FIELD_LIMITS.layer2,
+    study_context: serverLimits.study_context || DEFAULT_FIELD_LIMITS.study_context
+  };
+}
+
+function updateCounterElement(counterEl, controlEl, text, limitKey) {
+  if (!counterEl) return;
+  const words = countWords(text);
+  const sentences = countSentences(text);
+
+  if (limitKey === "correction_note") {
+    counterEl.textContent = words + " words";
+    counterEl.classList.remove("is-over-limit");
+    controlEl.classList.remove("is-over-limit");
+    return;
+  }
+
+  const rule = state.fieldLimits[limitKey];
+  if (!rule) {
+    counterEl.textContent = words + " words";
+    return;
+  }
+
+  const parts = [words + "/" + rule.maxWords + " words"];
+  let over = words > rule.maxWords;
+  if (typeof rule.maxSentences === "number") {
+    parts.push(sentences + "/" + rule.maxSentences + (rule.maxSentences === 1 ? " sentence" : " sentences"));
+    if (sentences > rule.maxSentences) over = true;
+  }
+  counterEl.textContent = parts.join(" \u00B7 ") + (over ? " (Over limit)" : "");
+  counterEl.classList.toggle("is-over-limit", over);
+  controlEl.classList.toggle("is-over-limit", over);
+}
+
 function showNotice(message, tone) {
   const box = document.getElementById("workbench-notice");
+  const textEl = document.getElementById("workbench-notice-text");
   if (!message) {
     box.hidden = true;
-    box.textContent = "";
+    textEl.textContent = "";
     box.className = "workbench-notice";
     return;
   }
-  box.textContent = message;
+  textEl.textContent = message;
   box.className = "workbench-notice" + (tone ? " is-" + tone : "");
   box.hidden = false;
 }
@@ -281,10 +662,22 @@ function autoGrow(textarea) {
 
 function getVisibleStories() {
   if (IS_DEMO) {
-    if (state.tab === "queue") {
+    if (state.tab === "pending_review") {
       return state.stories.filter((s) => s.status === "in_review");
     }
-    return state.stories.filter((s) => s.status === state.archiveFilter);
+    if (state.tab === "quarantined_auto") {
+      return state.stories.filter((s) => s.status === "quarantined_auto");
+    }
+    if (state.tab === "retraction_flagged") {
+      return state.stories.filter((s) => s.retraction_status === "flagged");
+    }
+    if (state.tab === "published") {
+      const targetStatus = state.archiveFilter === "rejected"
+        ? "rejected_human"
+        : state.archiveFilter;
+      return state.stories.filter((s) => s.status === targetStatus);
+    }
+    return [];
   }
   return state.stories;
 }
@@ -294,29 +687,51 @@ function getSelectedStory() {
 }
 
 function updateSelectedBarAndButtons() {
-  const selected = getSelectedStory();
+  const isSourcesTab = state.tab === "sources_health";
+  const selected = isSourcesTab ? null : getSelectedStory();
+
+  document.getElementById("action-bar").hidden = isSourcesTab;
+  document.getElementById("preview-column").hidden = isSourcesTab;
+  document.getElementById("workbench").classList.toggle("is-full-width", isSourcesTab);
+
+  const pageIndicator = document.getElementById("page-indicator");
+  const prevBtn = document.getElementById("btn-prev-page");
+  const nextBtn = document.getElementById("btn-next-page");
+  document.getElementById("pagination-controls").hidden = isSourcesTab;
+  if (!isSourcesTab) {
+    const pageNum = Math.floor(state.offset / state.limit) + 1;
+    pageIndicator.textContent = "Page " + pageNum;
+    prevBtn.disabled = state.busy || state.offset <= 0;
+    nextBtn.disabled = state.busy || !state.hasMore;
+  }
+
+  if (isSourcesTab) return;
+
   const titleEl = document.getElementById("selected-title");
   titleEl.textContent = selected ? selected.headline : "None selected";
 
-  const queueActions = document.getElementById("queue-actions");
-  const archiveActions = document.getElementById("archive-actions");
-  const isQueue = state.tab === "queue";
-  queueActions.hidden = !isQueue;
-  archiveActions.hidden = isQueue;
-
-  const approveBtn = document.getElementById("btn-approve");
-  const rejectBtn = document.getElementById("btn-reject");
-  const saveCorrBtn = document.getElementById("btn-save-correction");
-  const archiveBtn = document.getElementById("btn-archive");
+  document.getElementById("actions-pending_review").hidden = state.tab !== "pending_review";
+  document.getElementById("actions-quarantined_auto").hidden = state.tab !== "quarantined_auto";
+  document.getElementById("actions-retraction_flagged").hidden = state.tab !== "retraction_flagged";
+  document.getElementById("actions-published").hidden = state.tab !== "published";
 
   const hasSelection = Boolean(selected) && !state.busy;
-  approveBtn.disabled = !hasSelection;
-  rejectBtn.disabled = !hasSelection;
-  saveCorrBtn.disabled = !hasSelection;
-  archiveBtn.disabled = !hasSelection;
+  const isEdited = Boolean(selected && state.editedIds.has(selected.id));
 
-  const isEdited = selected && state.editedIds.has(selected.id);
+  document.getElementById("btn-save-draft").disabled = !hasSelection || !isEdited;
+  document.getElementById("btn-reject").disabled = !hasSelection;
+  const approveBtn = document.getElementById("btn-approve");
+  approveBtn.disabled = !hasSelection;
   approveBtn.textContent = isEdited ? "Save & Approve" : "Approve";
+
+  document.getElementById("btn-rescue-quarantine").disabled = !hasSelection;
+  document.getElementById("btn-reject-quarantine").disabled = !hasSelection;
+
+  document.getElementById("btn-confirm-retraction").disabled = !hasSelection;
+  document.getElementById("btn-clear-retraction").disabled = !hasSelection;
+
+  document.getElementById("btn-save-correction").disabled = !hasSelection;
+  document.getElementById("btn-archive").disabled = !hasSelection;
 }
 
 function renderMobilePreview() {
@@ -346,7 +761,8 @@ function renderMobilePreview() {
     story.approval_pathway !== "not_applicable"
       ? "Pathway: " + story.approval_pathway
       : null,
-    story.is_supportive_care ? "Supportive Care Slot" : null
+    story.is_supportive_care ? "Supportive Care Slot" : null,
+    story.edition_date ? "Edition: " + story.edition_date : null
   ]) {
     if (!text) continue;
     const pill = document.createElement("span");
@@ -414,11 +830,14 @@ function selectCard(storyId) {
   renderMobilePreview();
 }
 
-function buildSelectField(labelText, options, currentValue, onChange) {
+function buildSelectField(controlId, labelText, options, currentValue, onChange) {
   const wrap = document.createElement("div");
   const label = document.createElement("label");
-  const select = document.createElement("select");
+  label.htmlFor = controlId;
   label.textContent = labelText;
+
+  const select = document.createElement("select");
+  select.id = controlId;
 
   for (const optVal of options) {
     const opt = document.createElement("option");
@@ -433,16 +852,36 @@ function buildSelectField(labelText, options, currentValue, onChange) {
   return wrap;
 }
 
+function buildLabeledInputField(controlId, labelText, type, value, placeholder, onInput) {
+  const wrap = document.createElement("div");
+  const label = document.createElement("label");
+  label.htmlFor = controlId;
+  label.textContent = labelText;
+
+  const input = document.createElement("input");
+  input.type = type;
+  input.id = controlId;
+  input.value = value || "";
+  if (placeholder) input.placeholder = placeholder;
+  input.addEventListener("input", () => onInput(input.value));
+  wrap.append(label, input);
+  return wrap;
+}
+
 function renderStatusLines(visibleCount) {
   const modeLine = document.getElementById("mode-line");
-  const viewName = state.tab === "queue" ? "in review" : state.archiveFilter;
-  if (IS_DEMO) {
-    modeLine.textContent =
-      "Demo Mode \u00B7 " + visibleCount + " stories (" + viewName + ")";
-  } else {
-    modeLine.textContent =
-      "Live Mode \u00B7 " + visibleCount + " stories (" + viewName + ")";
-  }
+  const tabLabels = {
+    pending_review: "pending review",
+    quarantined_auto: "quarantined",
+    retraction_flagged: "retraction flagged",
+    published: state.archiveFilter,
+    sources_health: "sources health"
+  };
+  const viewName = tabLabels[state.tab] || state.tab;
+  const itemLabel = state.tab === "sources_health" ? "sources" : "stories";
+  modeLine.textContent =
+    (IS_DEMO ? "Demo Mode" : "Live Mode") +
+    " \u00B7 " + visibleCount + " " + itemLabel + " (" + viewName + ")";
 
   const quotaLine = document.getElementById("quota-line");
   if (state.editionQuota) {
@@ -454,18 +893,121 @@ function renderStatusLines(visibleCount) {
       "/2 (" + q.reservedSupportiveRemaining + " reserved)";
   } else if (IS_DEMO) {
     quotaLine.hidden = false;
-    const demoPub = state.stories.filter((s) => s.status === "published");
+    const demoPub = state.stories.filter(
+      (s) => s.status === "published" && s.retraction_status === "clear"
+    );
     const demoSupp = demoPub.filter((s) => s.is_supportive_care).length;
     quotaLine.textContent =
-      "Demo Edition Quota: " + demoPub.length + "/6 published \u00B7 Supportive care: " +
+      "Demo Edition Quota: " + demoPub.length + "/6 clear published \u00B7 Supportive care: " +
       demoSupp + "/2";
   } else {
     quotaLine.hidden = true;
   }
 }
 
+function renderSourcesHealth() {
+  const queueEl = document.getElementById("queue");
+  const healthEl = document.getElementById("sources-health-section");
+  const emptyEl = document.getElementById("empty");
+  queueEl.hidden = true;
+  queueEl.textContent = "";
+  healthEl.hidden = false;
+  healthEl.textContent = "";
+
+  const sources = IS_DEMO ? DEMO_SOURCES_HEALTH : state.sourcesHealth;
+  if (!sources || sources.length === 0) {
+    emptyEl.hidden = false;
+    emptyEl.textContent = "No sources found in public.sources.";
+    renderStatusLines(0);
+    updateSelectedBarAndButtons();
+    return;
+  }
+
+  emptyEl.hidden = true;
+  const grid = document.createElement("div");
+  grid.className = "sources-grid";
+
+  for (const src of sources) {
+    const card = document.createElement("article");
+    card.className = "source-card";
+
+    const head = document.createElement("div");
+    head.className = "source-card-head";
+    const title = document.createElement("h2");
+    title.textContent = src.name || "Unnamed source";
+    const activePill = document.createElement("span");
+    activePill.className = "status-pill " + (src.is_active ? "is-active" : "is-danger");
+    activePill.textContent = src.is_active ? "ACTIVE" : "INACTIVE";
+    head.append(title, activePill);
+    card.appendChild(head);
+
+    const meta = document.createElement("p");
+    meta.className = "sub";
+    meta.textContent =
+      (src.source_kind || "unknown") + " \u00B7 " + (src.jurisdiction || "GLOBAL_TRIAL") +
+      (src.requires_primary_doi ? " \u00B7 Requires primary DOI" : "");
+    card.appendChild(meta);
+
+    if (src.url) {
+      const linkWrap = document.createElement("div");
+      linkWrap.appendChild(buildSourceLink(src.url, "Source endpoint"));
+      card.appendChild(linkWrap);
+    }
+
+    const stats = document.createElement("div");
+    stats.className = "source-stats";
+    const entries = [
+      ["7d ingested", String(src.recent_candidates_7d ?? 0)],
+      ["30d ingested", String(src.recent_candidates_30d ?? 0)],
+      ["Vetted pass", String(src.vetted_pass_count ?? 0)],
+      ["Pending vet", String(src.pending_vet_count ?? 0)],
+      ["Vetted fail", String(src.vetted_fail_count ?? 0)],
+      ["Vet errors", String(src.error_count ?? src.vet_failed_count ?? 0)]
+    ];
+    for (const [k, v] of entries) {
+      const cell = document.createElement("div");
+      cell.className = "source-stat";
+      cell.textContent = k + ": ";
+      const strong = document.createElement("strong");
+      strong.textContent = v;
+      cell.appendChild(strong);
+      stats.appendChild(cell);
+    }
+    card.appendChild(stats);
+
+    const lastFetch = document.createElement("p");
+    lastFetch.className = "sub";
+    lastFetch.textContent = "Last fetched: " +
+      (src.last_fetched_at ? src.last_fetched_at.replace("T", " ").slice(0, 19) + " UTC" : "Never");
+    card.appendChild(lastFetch);
+
+    if (src.last_vet_error) {
+      const errBox = document.createElement("p");
+      errBox.className = "source-error";
+      errBox.textContent = "Latest error: " + src.last_vet_error;
+      card.appendChild(errBox);
+    }
+
+    grid.appendChild(card);
+  }
+
+  healthEl.appendChild(grid);
+  renderStatusLines(sources.length);
+  updateSelectedBarAndButtons();
+}
+
 function renderQueue() {
+  if (state.tab === "sources_health") {
+    renderSourcesHealth();
+    return;
+  }
+
   const queue = document.getElementById("queue");
+  const healthEl = document.getElementById("sources-health-section");
+  const emptyEl = document.getElementById("empty");
+  healthEl.hidden = true;
+  healthEl.textContent = "";
+  queue.hidden = false;
   queue.textContent = "";
 
   const visible = getVisibleStories();
@@ -490,14 +1032,28 @@ function renderQueue() {
     const badge = document.createElement("span");
     badge.className = "badge";
     badge.textContent = story.badge || "";
+
     const selectedPill = document.createElement("span");
     selectedPill.className = "selected-pill";
     selectedPill.textContent = "SELECTED";
     badgeGroup.append(badge, selectedPill);
 
+    if (story.retraction_status && story.retraction_status !== "clear") {
+      const retPill = document.createElement("span");
+      retPill.className = "status-pill is-flagged";
+      retPill.textContent = "RETRACTION: " + story.retraction_status.toUpperCase();
+      badgeGroup.appendChild(retPill);
+    }
+    if (story.status === "quarantined_auto") {
+      const qPill = document.createElement("span");
+      qPill.className = "status-pill is-quarantined";
+      qPill.textContent = "AUTO-QUARANTINED";
+      badgeGroup.appendChild(qPill);
+    }
+
     const pos = document.createElement("span");
     pos.className = "position";
-    pos.textContent = (idx + 1) + " of " + visible.length;
+    pos.textContent = (state.offset + idx + 1) + " (" + (idx + 1) + " of " + visible.length + ")";
     metaRow.append(badgeGroup, pos);
     card.appendChild(metaRow);
 
@@ -515,9 +1071,67 @@ function renderQueue() {
       : "Verified source";
     verifyBar.append(
       scoreEl,
-      buildSourceLink(story.primary_source_url, story.primary_source_label)
+      buildSourceLink(story.primary_source_url, story.primary_source_label || story.source_name)
     );
     card.appendChild(verifyBar);
+
+    const ids = extractClinicalIdentifiers(story);
+    if (ids.dois.length > 0 || ids.pmids.length > 0 || ids.ncts.length > 0) {
+      const idRow = document.createElement("div");
+      idRow.className = "id-links-row";
+      for (const doi of ids.dois) {
+        const el = buildIdentifierPillLink(
+          "DOI " + doi,
+          "https://doi.org/" + encodeURIComponent(doi).replace(/%2F/g, "/")
+        );
+        if (el) idRow.appendChild(el);
+      }
+      for (const pmid of ids.pmids) {
+        const el = buildIdentifierPillLink(
+          "PMID " + pmid,
+          "https://pubmed.ncbi.nlm.nih.gov/" + encodeURIComponent(pmid) + "/"
+        );
+        if (el) idRow.appendChild(el);
+      }
+      for (const nct of ids.ncts) {
+        const el = buildIdentifierPillLink(
+          nct,
+          "https://clinicaltrials.gov/study/" + encodeURIComponent(nct)
+        );
+        if (el) idRow.appendChild(el);
+      }
+      if (idRow.childNodes.length > 0) card.appendChild(idRow);
+    }
+
+    if (story.reasoning) {
+      const reasonBox = document.createElement("div");
+      reasonBox.className = "diagnostic-box";
+      const rTitle = document.createElement("span");
+      rTitle.className = "diagnostic-title";
+      rTitle.textContent = "Science Editor AI reasoning";
+      const rText = document.createElement("span");
+      rText.textContent = story.reasoning;
+      reasonBox.append(rTitle, rText);
+      card.appendChild(reasonBox);
+    }
+
+    const hardFails = story.hard_fail_reasons || [];
+    if (hardFails.length > 0 || story.last_vet_error) {
+      const diagBox = document.createElement("div");
+      diagBox.className = "diagnostic-box is-danger";
+      const dTitle = document.createElement("span");
+      dTitle.className = "diagnostic-title";
+      dTitle.textContent =
+        "Quarantine / vetting diagnostics" +
+        (story.vet_attempts ? " (attempts: " + story.vet_attempts + ")" : "");
+      const parts = [];
+      if (hardFails.length > 0) parts.push("Hard-fail triggers: " + hardFails.join(", "));
+      if (story.last_vet_error) parts.push("Error: " + story.last_vet_error);
+      const dText = document.createElement("span");
+      dText.textContent = parts.join(" \u00B7 ");
+      diagBox.append(dTitle, dText);
+      card.appendChild(diagBox);
+    }
 
     for (const warning of story.warnings || story.validator_warnings || []) {
       const box = document.createElement("p");
@@ -534,61 +1148,117 @@ function renderQueue() {
     };
 
     const textInputs = [
-      ["Headline", "headline", "input"],
-      ["Badge", "badge", "input"],
-      ["Why this matters \u00B7 Layer 1", "why_it_matters", "textarea"],
-      ["Plain-English breakdown \u00B7 Layer 2", "layer_two_body", "textarea"],
-      ["Study context and limits \u00B7 Layer 2", "study_context", "textarea"],
-      ["Correction / editorial note (optional)", "correction_note", "textarea"]
+      ["Headline", "headline", "input", "headline"],
+      ["Badge", "badge", "input", "badge"],
+      ["Plain-English summary (Why this matters \u00B7 Layer 1)", "why_it_matters", "textarea", "layer1"],
+      ["Plain-English breakdown \u00B7 Layer 2", "layer_two_body", "textarea", "layer2"],
+      ["Study context and limits \u00B7 Layer 2", "study_context", "textarea", "study_context"],
+      ["Editor grounding notes (verified full-paper figures missing from RSS abstract)", "editor_grounding_notes", "textarea", null],
+      ["Correction / editorial note (optional)", "correction_note", "textarea", "correction_note"]
     ];
 
-    for (const [labelText, key, kind] of textInputs) {
+    for (const [labelText, key, kind, limitKey] of textInputs) {
+      const ctrlId = "story-" + story.id + "-" + key;
+      const labelRow = document.createElement("div");
+      labelRow.className = "field-label-row";
       const lab = document.createElement("label");
+      lab.htmlFor = ctrlId;
       lab.textContent = labelText;
+      labelRow.appendChild(lab);
+
+      let counterEl = null;
+      if (limitKey) {
+        counterEl = document.createElement("span");
+        counterEl.className = "field-counter";
+        counterEl.id = ctrlId + "-counter";
+        labelRow.appendChild(counterEl);
+      }
+
       let ctrl;
       if (kind === "input") {
         ctrl = document.createElement("input");
         ctrl.type = "text";
+        ctrl.id = ctrlId;
         ctrl.value = story[key] || "";
         ctrl.addEventListener("input", () => {
           story[key] = ctrl.value;
           if (key === "headline") title.textContent = ctrl.value;
           if (key === "badge") badge.textContent = ctrl.value;
+          updateCounterElement(counterEl, ctrl, ctrl.value, limitKey);
           markEdited();
         });
       } else {
         ctrl = document.createElement("textarea");
         ctrl.rows = 1;
+        ctrl.id = ctrlId;
         ctrl.value = story[key] || "";
         ctrl.addEventListener("input", () => {
           story[key] = ctrl.value;
           autoGrow(ctrl);
+          updateCounterElement(counterEl, ctrl, ctrl.value, limitKey);
           markEdited();
         });
       }
-      lab.appendChild(ctrl);
-      card.appendChild(lab);
+
+      if (counterEl) {
+        ctrl.setAttribute("aria-describedby", counterEl.id);
+        updateCounterElement(counterEl, ctrl, ctrl.value, limitKey);
+      }
+      card.append(labelRow, ctrl);
     }
 
     const metaGrid = document.createElement("div");
     metaGrid.className = "meta-grid";
     metaGrid.append(
-      buildSelectField("Cancer category", CANCER_TAGS, story.cancer_tag, (val) => {
+      buildSelectField("story-" + story.id + "-cancer_tag", "Cancer category", CANCER_TAGS, story.cancer_tag, (val) => {
         story.cancer_tag = val;
         markEdited();
       }),
-      buildSelectField("Evidence stage", EVIDENCE_STAGES, story.evidence_stage, (val) => {
+      buildSelectField("story-" + story.id + "-evidence_stage", "Evidence stage", EVIDENCE_STAGES, story.evidence_stage, (val) => {
         story.evidence_stage = val;
         markEdited();
       }),
-      buildSelectField("Jurisdiction", JURISDICTIONS, story.jurisdiction, (val) => {
+      buildSelectField("story-" + story.id + "-jurisdiction", "Jurisdiction", JURISDICTIONS, story.jurisdiction, (val) => {
         story.jurisdiction = val;
         markEdited();
       }),
-      buildSelectField("Approval pathway", APPROVAL_PATHWAYS, story.approval_pathway, (val) => {
+      buildSelectField("story-" + story.id + "-approval_pathway", "Approval pathway", APPROVAL_PATHWAYS, story.approval_pathway, (val) => {
         story.approval_pathway = val;
         markEdited();
-      })
+      }),
+      buildLabeledInputField(
+        "story-" + story.id + "-source_name",
+        "Source name",
+        "text",
+        story.source_name || "",
+        "Publisher or registry name",
+        (val) => {
+          story.source_name = val;
+          markEdited();
+        }
+      ),
+      buildLabeledInputField(
+        "story-" + story.id + "-source_published_at",
+        "Source published date",
+        "text",
+        story.source_published_at ? story.source_published_at.slice(0, 10) : "",
+        "YYYY-MM-DD",
+        (val) => {
+          story.source_published_at = val.trim() || null;
+          markEdited();
+        }
+      ),
+      buildLabeledInputField(
+        "story-" + story.id + "-edition_date",
+        "Edition date",
+        "date",
+        story.edition_date ? story.edition_date.slice(0, 10) : "",
+        "",
+        (val) => {
+          story.edition_date = val.trim() || null;
+          markEdited();
+        }
+      )
     );
     card.appendChild(metaGrid);
 
@@ -627,10 +1297,28 @@ function renderQueue() {
 
     const drawer = document.createElement("details");
     const summary = document.createElement("summary");
-    summary.textContent = "Raw source excerpt";
+    summary.textContent = "Raw source excerpt & audit history";
     const raw = document.createElement("p");
     raw.textContent = story.raw_source || "No raw source excerpt attached (seeded sample story).";
     drawer.append(summary, raw);
+
+    if (Array.isArray(story.editorial_transitions) && story.editorial_transitions.length > 0) {
+      const histTitle = document.createElement("p");
+      histTitle.textContent = "Recent editorial audit log:";
+      const histList = document.createElement("ul");
+      histList.className = "audit-list";
+      for (const t of story.editorial_transitions) {
+        const li = document.createElement("li");
+        li.textContent =
+          (t.created_at ? t.created_at.slice(0, 19).replace("T", " ") + " UTC \u00B7 " : "") +
+          (t.editorial_action || "transition") +
+          (t.previous_status && t.new_status ? " (" + t.previous_status + " -> " + t.new_status + ")" : "") +
+          (t.audit_note ? ": " + t.audit_note : "");
+        histList.appendChild(li);
+      }
+      drawer.append(histTitle, histList);
+    }
+
     card.appendChild(drawer);
 
     card.addEventListener("click", () => selectCard(story.id));
@@ -643,7 +1331,8 @@ function renderQueue() {
     autoGrow(area);
   }
 
-  document.getElementById("empty").hidden = visible.length !== 0;
+  emptyEl.hidden = visible.length !== 0;
+  emptyEl.textContent = "Queue clear. Every story in this view has been reviewed.";
   renderStatusLines(visible.length);
   updateSelectedBarAndButtons();
   renderMobilePreview();
@@ -669,41 +1358,86 @@ async function supabaseAuthRequest(path, options) {
   return data;
 }
 
-async function callAdminStories(payload) {
+async function callAdminStories({ method = "POST", query = "", payload = null }, allowRetry = true) {
   const cfg = getSupabaseConfig();
-  if (!safeHttpsUrl(cfg.url) || !cfg.anonKey || !state.session?.access_token) {
-    throw new Error("Missing active authenticated editor session.");
+  if (!safeHttpsUrl(cfg.url) || !cfg.anonKey) {
+    throw new Error("Missing valid HTTPS Supabase URL or anon key.");
   }
-  const res = await fetch(cfg.url + "/functions/v1/admin-stories", {
-    method: "POST",
-    headers: {
-      apikey: cfg.anonKey,
-      Authorization: "Bearer " + state.session.access_token,
-      "Content-Type": "application/json"
-    },
-    body: JSON.stringify(payload)
-  });
+  await ensureFreshSession();
+
+  const headers = {
+    apikey: cfg.anonKey,
+    Authorization: "Bearer " + state.session.access_token
+  };
+  const fetchOptions = { method, headers };
+  if (payload !== null && method !== "GET") {
+    headers["Content-Type"] = "application/json";
+    fetchOptions.body = JSON.stringify(payload);
+  }
+
+  const res = await fetch(cfg.url + "/functions/v1/admin-stories" + query, fetchOptions);
+  if (res.status === 401 && allowRetry && state.session?.refresh_token) {
+    await refreshAccessToken();
+    return await callAdminStories({ method, query, payload }, false);
+  }
+
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const details = Array.isArray(data.errors) && data.errors.length
       ? " (" + data.errors.join("; ") + ")"
       : "";
-    throw new Error((data.error || ("HTTP " + res.status)) + details);
+    const err = new Error((data.message || data.error || ("HTTP " + res.status)) + details);
+    err.status = res.status;
+    err.code = data.code || data.error || "";
+    err.data = data;
+    throw err;
   }
   return data;
 }
 
-async function loadLiveStories() {
+async function loadSourcesHealth({ preserveNotice = false } = {}) {
   state.busy = true;
   updateSelectedBarAndButtons();
   try {
-    const status = state.tab === "queue" ? "in_review" : state.archiveFilter;
-    const data = await callAdminStories({ action: "list", status });
+    const data = await callAdminStories({ method: "GET", query: "?view=sources_health" });
+    state.sourcesHealth = data.sources || [];
+    if (data.auth_status) state.authStatus = data.auth_status;
+    if (!preserveNotice) showNotice("", null);
+    renderQueue();
+  } catch (err) {
+    showNotice("Could not load sources health: " + err.message, "error");
+  } finally {
+    state.busy = false;
+    updateSelectedBarAndButtons();
+  }
+}
+
+async function loadLiveStories({ preserveNotice = false } = {}) {
+  if (state.tab === "sources_health") {
+    return await loadSourcesHealth({ preserveNotice });
+  }
+
+  state.busy = true;
+  updateSelectedBarAndButtons();
+  try {
+    const status = state.tab === "published" ? state.archiveFilter : state.tab;
+    const params = new URLSearchParams({
+      status,
+      limit: String(state.limit),
+      offset: String(state.offset)
+    });
+    const data = await callAdminStories({
+      method: "GET",
+      query: "?" + params.toString()
+    });
     state.stories = data.stories || [];
+    state.hasMore = Boolean(data.pagination?.hasMore);
     state.editionQuota = data.editionQuota || null;
+    if (data.fieldLimits) state.fieldLimits = mergeFieldLimits(data.fieldLimits);
+    if (data.auth_status) state.authStatus = data.auth_status;
     state.editedIds.clear();
     state.selectedId = state.stories[0]?.id ?? null;
-    showNotice("", null);
+    if (!preserveNotice) showNotice("", null);
     renderQueue();
   } catch (err) {
     showNotice("Could not load stories: " + err.message, "error");
@@ -713,62 +1447,139 @@ async function loadLiveStories() {
   }
 }
 
-async function checkMfaOrEnterWorkbench(authData) {
-  state.session = authData;
-  try {
-    const aal = await supabaseAuthRequest("/auth/v1/factors", {
-      method: "GET",
-      headers: { Authorization: "Bearer " + authData.access_token }
-    });
-    const verifiedTotp = Array.isArray(aal)
-      ? aal.find((f) => f.factor_type === "totp" && f.status === "verified")
-      : null;
+function showLoginFormOnly() {
+  document.getElementById("login-form").hidden = false;
+  document.getElementById("email-otp-form").hidden = false;
+  document.getElementById("mfa-form").hidden = true;
+  document.getElementById("mfa-enroll-form").hidden = true;
+}
 
-    if (verifiedTotp && authData.aal !== "aal2") {
-      const challenge = await supabaseAuthRequest(
-        "/auth/v1/factors/" + encodeURIComponent(verifiedTotp.id) + "/challenge",
-        {
-          method: "POST",
-          headers: { Authorization: "Bearer " + authData.access_token },
-          body: JSON.stringify({})
-        }
-      );
-      state.mfaFactorId = { factorId: verifiedTotp.id, challengeId: challenge.id };
-      document.getElementById("login-form").hidden = true;
-      document.getElementById("mfa-form").hidden = false;
-      setAuthStatus("TOTP factor detected. Enter your 6-digit code to finish signing in.");
-      document.getElementById("mfa-code").focus();
+async function startTotpChallenge(factorId, accessToken) {
+  const challenge = await supabaseAuthRequest(
+    "/auth/v1/factors/" + encodeURIComponent(factorId) + "/challenge",
+    {
+      method: "POST",
+      headers: { Authorization: "Bearer " + accessToken },
+      body: JSON.stringify({})
+    }
+  );
+  state.mfaChallenge = { factorId, challengeId: challenge.id };
+  document.getElementById("login-form").hidden = true;
+  document.getElementById("email-otp-form").hidden = true;
+  document.getElementById("mfa-enroll-form").hidden = true;
+  document.getElementById("mfa-form").hidden = false;
+  setAuthStatus("TOTP factor detected. Enter your 6-digit authenticator code to unlock editorial writes.");
+  document.getElementById("mfa-code").value = "";
+  document.getElementById("mfa-code").focus();
+}
+
+async function startTotpEnrollment(accessToken) {
+  const enrollRes = await supabaseAuthRequest("/auth/v1/factors", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + accessToken },
+    body: JSON.stringify({
+      factor_type: "totp",
+      friendly_name: "Chairside Editor " + new Date().toISOString().slice(0, 19)
+    })
+  });
+  state.mfaEnrollFactorId = enrollRes.id;
+  document.getElementById("mfa-enroll-secret").value = enrollRes.totp?.secret || "";
+  document.getElementById("mfa-enroll-uri").value = enrollRes.totp?.uri || "";
+  document.getElementById("login-form").hidden = true;
+  document.getElementById("email-otp-form").hidden = true;
+  document.getElementById("mfa-form").hidden = true;
+  document.getElementById("mfa-enroll-form").hidden = false;
+  setAuthStatus("TOTP enrollment required before editing. Add the setup key to your authenticator app and enter a 6-digit code.");
+  document.getElementById("mfa-enroll-code").value = "";
+  document.getElementById("mfa-enroll-code").focus();
+}
+
+async function checkMfaOrEnterWorkbench(authData) {
+  state.session = normalizeSession(authData, state.session);
+  scheduleTokenRefresh();
+
+  try {
+    const user = await supabaseAuthRequest("/auth/v1/user", {
+      method: "GET",
+      headers: { Authorization: "Bearer " + state.session.access_token }
+    });
+    state.session = normalizeSession({ ...state.session, user }, state.session);
+
+    const statusRes = await callAdminStories({ method: "GET", query: "?view=auth_status" });
+    state.authStatus = statusRes.auth_status || null;
+    if (statusRes.fieldLimits) {
+      state.fieldLimits = mergeFieldLimits(statusRes.fieldLimits);
+    }
+
+    const factors = Array.isArray(user?.factors) ? user.factors : [];
+    const verifiedTotp = factors.find(
+      (f) => f && f.status === "verified" && (!f.factor_type || f.factor_type === "totp")
+    );
+    const verifiedFactorId =
+      verifiedTotp?.id || state.authStatus?.verified_totp_factor_ids?.[0] || null;
+
+    if (verifiedFactorId && state.session.aal !== "aal2") {
+      await startTotpChallenge(verifiedFactorId, state.session.access_token);
       return;
     }
-  } catch {
-    // Factors endpoint is optional if MFA is not enabled for this user.
+
+    if (state.authStatus?.needs_mfa_enrollment) {
+      await startTotpEnrollment(state.session.access_token);
+      return;
+    }
+
+    if (state.authStatus && !state.authStatus.can_write) {
+      setAuthStatus("Multi-factor verification (aal2) is required to access editor controls.");
+      return;
+    }
+
+    enterLiveWorkbench();
+  } catch (err) {
+    if (err.status === 403 || err.status === 401) {
+      clearRefreshTimer();
+      state.session = null;
+      state.authStatus = null;
+      showLoginFormOnly();
+    }
+    setAuthStatus("Authentication check failed: " + err.message);
   }
-  enterLiveWorkbench();
 }
 
 function enterLiveWorkbench() {
   document.getElementById("auth-panel").hidden = true;
   document.getElementById("mfa-form").hidden = true;
+  document.getElementById("mfa-enroll-form").hidden = true;
   document.getElementById("login-form").hidden = false;
+  document.getElementById("email-otp-form").hidden = false;
   document.getElementById("session-controls").hidden = false;
   document.getElementById("session-email").textContent =
     state.session?.user?.email || "Authenticated editor";
+  const aalPill = document.getElementById("session-aal-pill");
+  const aalLabel = state.authStatus?.aal || state.session?.aal || "aal1";
+  aalPill.hidden = false;
+  aalPill.textContent = aalLabel.toUpperCase();
   document.getElementById("workbench-tabs").hidden = false;
+  document.getElementById("list-controls").hidden = false;
   document.getElementById("workbench").hidden = false;
-  document.getElementById("action-bar").hidden = false;
   loadLiveStories();
 }
 
-function showAuthPanel() {
+function showAuthPanel(statusMsg) {
+  clearRefreshTimer();
   state.session = null;
-  state.mfaFactorId = null;
+  state.authStatus = null;
+  state.mfaChallenge = null;
+  state.mfaEnrollFactorId = null;
   document.getElementById("auth-panel").hidden = false;
+  showLoginFormOnly();
   document.getElementById("session-controls").hidden = true;
+  document.getElementById("session-aal-pill").hidden = true;
   document.getElementById("workbench-tabs").hidden = true;
-  document.getElementById("archive-controls").hidden = true;
+  document.getElementById("list-controls").hidden = true;
   document.getElementById("workbench").hidden = true;
   document.getElementById("action-bar").hidden = true;
   document.getElementById("mode-line").textContent = "Live Mode \u00B7 Sign-in required";
+  setAuthStatus(statusMsg || "");
 
   const cfg = getSupabaseConfig();
   if (cfg.url) document.getElementById("supabase-url").value = cfg.url;
@@ -790,6 +1601,10 @@ function buildEditsPayload(story) {
     jurisdiction: story.jurisdiction,
     approval_pathway: story.approval_pathway,
     is_supportive_care: Boolean(story.is_supportive_care),
+    source_name: story.source_name || "",
+    source_published_at: story.source_published_at || null,
+    edition_date: story.edition_date || null,
+    editor_grounding_notes: story.editor_grounding_notes ? story.editor_grounding_notes.trim() : null,
     correction_note: story.correction_note ? story.correction_note.trim() : null
   };
 }
@@ -800,15 +1615,18 @@ function openConfirmDialog(actionType) {
 
   const labels = {
     approve: state.editedIds.has(story.id)
-      ? "Save edits and publish this story to today's edition"
-      : "Approve and publish this story to today's edition",
-    reject: "Reject this story (removes from Review Queue)",
-    archive: "Archive this published story",
-    add_correction: "Save editorial correction note on this published story"
+      ? "Save edits and publish this story to the edition"
+      : "Approve and publish this story to the edition",
+    reject: "Reject this story (moves to Rejected status)",
+    archive: "Archive this published story (removes from live mobile feed)",
+    add_correction: "Save story edits and correction note",
+    rescue_quarantine: "Rescue auto-quarantined story into Pending Review queue",
+    confirm_retraction: "Confirm retraction/withdrawal and archive this story immediately",
+    clear_retraction_flag: "Verified clear: restore flagged story to clear retraction_status"
   };
 
   state.pendingConfirm = { actionType, storyId: story.id };
-  document.getElementById("confirm-action-line").textContent = labels[actionType];
+  document.getElementById("confirm-action-line").textContent = labels[actionType] || actionType;
   document.getElementById("confirm-story-meta").textContent =
     (story.badge || "") + " \u00B7 " + (story.cancer_tag || "") +
     (story.is_supportive_care ? " \u00B7 Supportive Care" : "");
@@ -816,25 +1634,110 @@ function openConfirmDialog(actionType) {
 
   const warningEl = document.getElementById("confirm-warning");
   const allWarnings = story.warnings || story.validator_warnings || [];
-  if ((actionType === "approve") && allWarnings.length > 0) {
+  if ((actionType === "approve" || actionType === "rescue_quarantine") && allWarnings.length > 0) {
     warningEl.hidden = false;
     warningEl.textContent = "Note: " + allWarnings[0];
+  } else if (actionType === "approve" && story.retraction_status === "flagged") {
+    warningEl.hidden = false;
+    warningEl.textContent = "Retraction-flagged story: provide a non-empty audit note confirming resolution.";
   } else {
     warningEl.hidden = true;
     warningEl.textContent = "";
   }
 
+  const outcomeGroup = document.getElementById("confirm-retraction-outcome-group");
+  const noteGroup = document.getElementById("confirm-audit-note-group");
+  const noteLabel = document.getElementById("confirm-audit-note-label");
+  const noteInput = document.getElementById("confirm-audit-note");
+  const errorEl = document.getElementById("confirm-error");
+
+  outcomeGroup.hidden = actionType !== "confirm_retraction";
+  const needsAuditInput =
+    actionType === "confirm_retraction" ||
+    actionType === "clear_retraction_flag" ||
+    actionType === "rescue_quarantine" ||
+    (actionType === "approve" && story.retraction_status === "flagged");
+  noteGroup.hidden = !needsAuditInput;
+
+  const auditRequired =
+    actionType === "confirm_retraction" ||
+    actionType === "clear_retraction_flag" ||
+    (actionType === "approve" && story.retraction_status === "flagged");
+  noteLabel.textContent = auditRequired
+    ? "Editorial audit note (required)"
+    : "Editorial audit note (optional)";
+  noteInput.value = "";
+  errorEl.hidden = true;
+  errorEl.textContent = "";
+
   const submitBtn = document.getElementById("confirm-submit-btn");
-  submitBtn.className = actionType === "reject" || actionType === "archive"
-    ? "danger-btn"
-    : "primary";
+  submitBtn.className =
+    actionType === "reject" || actionType === "archive" || actionType === "confirm_retraction"
+      ? "danger-btn"
+      : "primary";
 
   const dialog = document.getElementById("confirm-dialog");
   dialog.returnValue = "";
   dialog.showModal();
+  if (!noteGroup.hidden) {
+    noteInput.focus();
+  }
 }
 
-async function executeConfirmedDecision() {
+async function handleSaveDraft() {
+  const story = getSelectedStory();
+  if (!story) return;
+
+  if (IS_DEMO) {
+    state.editedIds.delete(story.id);
+    showNotice("Demo Mode: saved draft edits locally for \"" + story.headline + "\" (not persisted).", "success");
+    renderQueue();
+    return;
+  }
+
+  state.busy = true;
+  updateSelectedBarAndButtons();
+  try {
+    const res = await callAdminStories({
+      method: "PATCH",
+      payload: {
+        action: "edit",
+        storyId: story.id,
+        expected_updated_at: story.updated_at,
+        edits: buildEditsPayload(story)
+      }
+    });
+    if (res.story) {
+      story.updated_at = res.story.updated_at ?? story.updated_at;
+    }
+    state.editedIds.delete(story.id);
+    showNotice("Saved draft edits for \"" + story.headline + "\".", "success");
+    await loadLiveStories({ preserveNotice: true });
+  } catch (err) {
+    handleActionError(err);
+  } finally {
+    state.busy = false;
+    updateSelectedBarAndButtons();
+  }
+}
+
+function handleActionError(err) {
+  if (err.code === "mfa_aal2_required") {
+    showAuthPanel("Two-factor authentication (TOTP aal2) is required before saving or transitioning stories.");
+    if (state.session) checkMfaOrEnterWorkbench(state.session);
+    return;
+  }
+  if (err.status === 409 || err.code === "conflict") {
+    showNotice(
+      "Conflict or transition blocked: " + err.message + " Click Refresh to load the latest story revision.",
+      "error"
+    );
+    return;
+  }
+  showNotice("Action rejected by server: " + err.message, "error");
+}
+
+async function executeConfirmedDecision(dialogOptions = {}) {
   const pending = state.pendingConfirm;
   state.pendingConfirm = null;
   if (!pending) return;
@@ -842,10 +1745,14 @@ async function executeConfirmedDecision() {
   const story = state.stories.find((s) => s.id === pending.storyId);
   if (!story) return;
 
+  const auditNote = (dialogOptions.auditNote || "").trim();
+  const retractionOutcome = dialogOptions.retractionOutcome || "retracted";
+
   if (IS_DEMO) {
     if (pending.actionType === "approve") {
       story.status = "published";
-      showNotice("Demo Mode: moved \"" + story.headline + "\" to Published Archive (not saved).", "success");
+      story.retraction_status = "clear";
+      showNotice("Demo Mode: published \"" + story.headline + "\" (not saved).", "success");
     } else if (pending.actionType === "reject") {
       story.status = "rejected_human";
       showNotice("Demo Mode: rejected \"" + story.headline + "\" (not saved).", "success");
@@ -853,7 +1760,18 @@ async function executeConfirmedDecision() {
       story.status = "archived";
       showNotice("Demo Mode: archived \"" + story.headline + "\" (not saved).", "success");
     } else if (pending.actionType === "add_correction") {
-      showNotice("Demo Mode: updated correction note locally (not saved).", "success");
+      showNotice("Demo Mode: saved correction note locally (not saved).", "success");
+    } else if (pending.actionType === "rescue_quarantine") {
+      story.status = "in_review";
+      showNotice("Demo Mode: rescued \"" + story.headline + "\" to Pending Review (not saved).", "success");
+    } else if (pending.actionType === "confirm_retraction") {
+      story.retraction_status = retractionOutcome;
+      if (story.status === "published") story.status = "archived";
+      story.correction_note = auditNote || story.correction_note;
+      showNotice("Demo Mode: confirmed " + retractionOutcome + " and archived story (not saved).", "success");
+    } else if (pending.actionType === "clear_retraction_flag") {
+      story.retraction_status = "clear";
+      showNotice("Demo Mode: cleared retraction flag locally (not saved).", "success");
     }
     state.editedIds.delete(story.id);
     renderQueue();
@@ -864,27 +1782,68 @@ async function executeConfirmedDecision() {
   updateSelectedBarAndButtons();
   try {
     let payload;
+    const base = {
+      storyId: story.id,
+      expected_updated_at: story.updated_at
+    };
+
     if (pending.actionType === "approve") {
-      payload = state.editedIds.has(story.id)
-        ? { action: "edit_and_approve", storyId: story.id, edits: buildEditsPayload(story) }
-        : { action: "approve", storyId: story.id };
+      const hasEdits = state.editedIds.has(story.id);
+      payload = {
+        ...base,
+        action: hasEdits ? "edit_and_approve" : "approve",
+        editionDate: story.edition_date || undefined,
+        ...(hasEdits ? { edits: buildEditsPayload(story) } : {}),
+        ...(story.retraction_status === "flagged"
+          ? { explicitRetractionResolution: true, auditNote }
+          : {})
+      };
     } else if (pending.actionType === "add_correction") {
       payload = {
+        ...base,
         action: "add_correction",
-        storyId: story.id,
         correctionNote: story.correction_note || "",
         edits: buildEditsPayload(story)
       };
+    } else if (pending.actionType === "rescue_quarantine") {
+      payload = {
+        ...base,
+        action: "rescue_quarantine",
+        ...(auditNote ? { auditNote } : {}),
+        ...(state.editedIds.has(story.id) ? { edits: buildEditsPayload(story) } : {})
+      };
+    } else if (pending.actionType === "confirm_retraction") {
+      payload = {
+        ...base,
+        action: "confirm_retraction",
+        retractionOutcome,
+        auditNote,
+        correctionNote: story.correction_note && story.correction_note.trim()
+          ? story.correction_note.trim()
+          : auditNote
+      };
+    } else if (pending.actionType === "clear_retraction_flag") {
+      payload = {
+        ...base,
+        action: "clear_retraction_flag",
+        auditNote,
+        ...(story.correction_note && story.correction_note.trim()
+          ? { correctionNote: story.correction_note.trim() }
+          : {})
+      };
     } else {
-      payload = { action: pending.actionType, storyId: story.id };
+      payload = {
+        ...base,
+        action: pending.actionType
+      };
     }
 
-    const res = await callAdminStories(payload);
+    const res = await callAdminStories({ method: "POST", payload });
     if (res.editionQuota) state.editionQuota = res.editionQuota;
     showNotice("Saved decision for \"" + story.headline + "\".", "success");
-    await loadLiveStories();
+    await loadLiveStories({ preserveNotice: true });
   } catch (err) {
-    showNotice("Action rejected by server: " + err.message, "error");
+    handleActionError(err);
   } finally {
     state.busy = false;
     updateSelectedBarAndButtons();
@@ -893,16 +1852,15 @@ async function executeConfirmedDecision() {
 
 function switchTab(nextTab) {
   state.tab = nextTab;
-  const isQueue = nextTab === "queue";
+  state.offset = 0;
 
-  const tabQueue = document.getElementById("tab-queue");
-  const tabArchive = document.getElementById("tab-archive");
-  tabQueue.classList.toggle("is-active", isQueue);
-  tabQueue.setAttribute("aria-selected", String(isQueue));
-  tabArchive.classList.toggle("is-active", !isQueue);
-  tabArchive.setAttribute("aria-selected", String(!isQueue));
+  for (const btn of document.querySelectorAll("#workbench-tabs .tab")) {
+    const active = btn.dataset.tab === nextTab;
+    btn.classList.toggle("is-active", active);
+    btn.setAttribute("aria-selected", String(active));
+  }
 
-  document.getElementById("archive-controls").hidden = isQueue;
+  document.getElementById("published-subfilter-wrap").hidden = nextTab !== "published";
 
   if (IS_DEMO) {
     renderQueue();
@@ -911,12 +1869,25 @@ function switchTab(nextTab) {
   }
 }
 
+async function copyInputValue(inputId, label) {
+  const value = document.getElementById(inputId).value;
+  if (!value) return;
+  try {
+    await navigator.clipboard.writeText(value);
+    setAuthStatus(label + " copied to clipboard.");
+  } catch {
+    setAuthStatus("Select and copy the " + label.toLowerCase() + " field manually.");
+  }
+}
+
 function wireEvents() {
-  document.getElementById("tab-queue").addEventListener("click", () => switchTab("queue"));
-  document.getElementById("tab-archive").addEventListener("click", () => switchTab("archive"));
+  for (const tabBtn of document.querySelectorAll("#workbench-tabs .tab")) {
+    tabBtn.addEventListener("click", () => switchTab(tabBtn.dataset.tab));
+  }
 
   document.getElementById("archive-filter").addEventListener("change", (e) => {
     state.archiveFilter = e.target.value;
+    state.offset = 0;
     if (IS_DEMO) {
       renderQueue();
     } else {
@@ -926,6 +1897,22 @@ function wireEvents() {
 
   document.getElementById("btn-refresh").addEventListener("click", () => {
     if (!IS_DEMO) loadLiveStories();
+  });
+
+  document.getElementById("btn-prev-page").addEventListener("click", () => {
+    if (state.offset <= 0) return;
+    state.offset = Math.max(0, state.offset - state.limit);
+    if (!IS_DEMO) loadLiveStories();
+  });
+
+  document.getElementById("btn-next-page").addEventListener("click", () => {
+    if (!state.hasMore) return;
+    state.offset += state.limit;
+    if (!IS_DEMO) loadLiveStories();
+  });
+
+  document.getElementById("btn-dismiss-notice").addEventListener("click", () => {
+    showNotice("", null);
   });
 
   document.getElementById("preview-layer1-btn").addEventListener("click", () => {
@@ -946,20 +1933,51 @@ function wireEvents() {
     renderMobilePreview();
   });
 
+  document.getElementById("btn-save-draft").addEventListener("click", handleSaveDraft);
   document.getElementById("btn-approve").addEventListener("click", () => openConfirmDialog("approve"));
   document.getElementById("btn-reject").addEventListener("click", () => openConfirmDialog("reject"));
-  document.getElementById("btn-archive").addEventListener("click", () => openConfirmDialog("archive"));
+  document.getElementById("btn-rescue-quarantine").addEventListener("click", () => openConfirmDialog("rescue_quarantine"));
+  document.getElementById("btn-reject-quarantine").addEventListener("click", () => openConfirmDialog("reject"));
+  document.getElementById("btn-confirm-retraction").addEventListener("click", () => openConfirmDialog("confirm_retraction"));
+  document.getElementById("btn-clear-retraction").addEventListener("click", () => openConfirmDialog("clear_retraction_flag"));
   document.getElementById("btn-save-correction").addEventListener("click", () => openConfirmDialog("add_correction"));
+  document.getElementById("btn-archive").addEventListener("click", () => openConfirmDialog("archive"));
 
   const dialog = document.getElementById("confirm-dialog");
+  document.getElementById("confirm-submit-btn").addEventListener("click", () => {
+    const pending = state.pendingConfirm;
+    const story = pending ? state.stories.find((s) => s.id === pending.storyId) : null;
+    const noteInput = document.getElementById("confirm-audit-note");
+    const outcomeSelect = document.getElementById("confirm-retraction-outcome");
+    const errorEl = document.getElementById("confirm-error");
+    const auditNote = noteInput.value.trim();
+
+    const auditRequired = pending && (
+      pending.actionType === "confirm_retraction" ||
+      pending.actionType === "clear_retraction_flag" ||
+      (pending.actionType === "approve" && story?.retraction_status === "flagged")
+    );
+    if (auditRequired && !auditNote) {
+      errorEl.hidden = false;
+      errorEl.textContent = "A non-empty editorial audit note is required for this action.";
+      noteInput.focus();
+      return;
+    }
+
+    errorEl.hidden = true;
+    errorEl.textContent = "";
+    dialog.close("confirm");
+    executeConfirmedDecision({
+      auditNote,
+      retractionOutcome: outcomeSelect.value
+    });
+  });
+
   dialog.addEventListener("close", () => {
-    const decision = dialog.returnValue;
-    dialog.returnValue = "";
-    if (decision === "confirm") {
-      executeConfirmedDecision();
-    } else {
+    if (dialog.returnValue !== "confirm") {
       state.pendingConfirm = null;
     }
+    dialog.returnValue = "";
   });
 
   const pwdInput = document.getElementById("login-password");
@@ -1008,25 +2026,64 @@ function wireEvents() {
       return;
     }
 
-    setAuthStatus("Sending magic link...");
+    const redirectUrl = window.location.origin + window.location.pathname;
+    setAuthStatus("Sending sign-in email...");
     try {
-      await supabaseAuthRequest("/auth/v1/otp", {
+      await supabaseAuthRequest(
+        "/auth/v1/otp?redirect_to=" + encodeURIComponent(redirectUrl),
+        {
+          method: "POST",
+          body: JSON.stringify({
+            email,
+            create_user: false
+          })
+        }
+      );
+      setAuthStatus("Email sent. Open the magic link OR paste the 6-digit email code below.");
+      document.getElementById("email-otp-code").focus();
+    } catch (err) {
+      setAuthStatus("Could not send email code: " + err.message);
+    }
+  });
+
+  document.getElementById("email-otp-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const url = document.getElementById("supabase-url").value.trim().replace(/\/+$/, "");
+    const anonKey = document.getElementById("supabase-anon-key").value.trim();
+    const email = document.getElementById("login-email").value.trim();
+    const code = document.getElementById("email-otp-code").value.trim();
+    saveSupabaseConfig(url, anonKey);
+
+    if (!email) {
+      setAuthStatus("Enter your editor email above first.");
+      document.getElementById("login-email").focus();
+      return;
+    }
+    if (!/^\d{6}$/.test(code)) {
+      setAuthStatus("Enter the 6-digit email sign-in code.");
+      document.getElementById("email-otp-code").focus();
+      return;
+    }
+
+    setAuthStatus("Verifying email code...");
+    try {
+      const data = await supabaseAuthRequest("/auth/v1/verify", {
         method: "POST",
         body: JSON.stringify({
+          type: "email",
           email,
-          create_user: false,
-          options: { emailRedirectTo: window.location.origin + window.location.pathname }
+          token: code
         })
       });
-      setAuthStatus("Magic link sent. Open the link from your email in this browser.");
+      await checkMfaOrEnterWorkbench(data);
     } catch (err) {
-      setAuthStatus("Could not send magic link: " + err.message);
+      setAuthStatus("Email code verification failed: " + err.message);
     }
   });
 
   document.getElementById("mfa-form").addEventListener("submit", async (e) => {
     e.preventDefault();
-    if (!state.mfaFactorId || !state.session?.access_token) return;
+    if (!state.mfaChallenge || !state.session?.access_token) return;
     const code = document.getElementById("mfa-code").value.trim();
     if (!/^\d{6}$/.test(code)) {
       setAuthStatus("Enter a 6-digit authenticator code.");
@@ -1036,29 +2093,83 @@ function wireEvents() {
     setAuthStatus("Verifying TOTP code...");
     try {
       const verified = await supabaseAuthRequest(
-        "/auth/v1/factors/" + encodeURIComponent(state.mfaFactorId.factorId) + "/verify",
+        "/auth/v1/factors/" + encodeURIComponent(state.mfaChallenge.factorId) + "/verify",
         {
           method: "POST",
           headers: { Authorization: "Bearer " + state.session.access_token },
           body: JSON.stringify({
-            challenge_id: state.mfaFactorId.challengeId,
+            challenge_id: state.mfaChallenge.challengeId,
             code
           })
         }
       );
-      state.session = { ...state.session, ...verified, aal: "aal2" };
-      state.mfaFactorId = null;
-      enterLiveWorkbench();
+      state.mfaChallenge = null;
+      await checkMfaOrEnterWorkbench(verified);
     } catch (err) {
       setAuthStatus("TOTP verification failed: " + err.message);
     }
   });
 
+  document.getElementById("btn-mfa-rechallenge").addEventListener("click", async () => {
+    if (!state.mfaChallenge?.factorId || !state.session?.access_token) return;
+    try {
+      await startTotpChallenge(state.mfaChallenge.factorId, state.session.access_token);
+    } catch (err) {
+      setAuthStatus("Could not request a new TOTP challenge: " + err.message);
+    }
+  });
+
   document.getElementById("btn-mfa-cancel").addEventListener("click", () => {
-    state.mfaFactorId = null;
-    document.getElementById("mfa-form").hidden = true;
-    document.getElementById("login-form").hidden = false;
-    setAuthStatus("");
+    showAuthPanel("");
+  });
+
+  document.getElementById("btn-copy-totp-secret").addEventListener("click", () => {
+    copyInputValue("mfa-enroll-secret", "Setup key");
+  });
+
+  document.getElementById("btn-copy-totp-uri").addEventListener("click", () => {
+    copyInputValue("mfa-enroll-uri", "Provisioning URI");
+  });
+
+  document.getElementById("mfa-enroll-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!state.mfaEnrollFactorId || !state.session?.access_token) return;
+    const code = document.getElementById("mfa-enroll-code").value.trim();
+    if (!/^\d{6}$/.test(code)) {
+      setAuthStatus("Enter a 6-digit authenticator code to finish TOTP setup.");
+      return;
+    }
+
+    setAuthStatus("Verifying new TOTP factor...");
+    try {
+      const challenge = await supabaseAuthRequest(
+        "/auth/v1/factors/" + encodeURIComponent(state.mfaEnrollFactorId) + "/challenge",
+        {
+          method: "POST",
+          headers: { Authorization: "Bearer " + state.session.access_token },
+          body: JSON.stringify({})
+        }
+      );
+      const verified = await supabaseAuthRequest(
+        "/auth/v1/factors/" + encodeURIComponent(state.mfaEnrollFactorId) + "/verify",
+        {
+          method: "POST",
+          headers: { Authorization: "Bearer " + state.session.access_token },
+          body: JSON.stringify({
+            challenge_id: challenge.id,
+            code
+          })
+        }
+      );
+      state.mfaEnrollFactorId = null;
+      await checkMfaOrEnterWorkbench(verified);
+    } catch (err) {
+      setAuthStatus("TOTP enrollment failed: " + err.message);
+    }
+  });
+
+  document.getElementById("btn-mfa-enroll-cancel").addEventListener("click", () => {
+    showAuthPanel("");
   });
 
   document.getElementById("btn-signout").addEventListener("click", async () => {
@@ -1068,7 +2179,7 @@ function wireEvents() {
         headers: { Authorization: "Bearer " + state.session.access_token }
       }).catch(() => {});
     }
-    showAuthPanel();
+    showAuthPanel("");
   });
 }
 
@@ -1078,12 +2189,16 @@ async function init() {
   if (IS_DEMO) {
     document.getElementById("demo-banner").hidden = false;
     document.getElementById("workbench-tabs").hidden = false;
+    document.getElementById("list-controls").hidden = false;
     document.getElementById("workbench").hidden = false;
-    document.getElementById("action-bar").hidden = false;
-    state.stories = [
-      ...DEMO_CANDIDATES.map((c) => ({ ...c, scores: { ...c.scores }, warnings: [...c.warnings] })),
-      ...DEMO_PUBLISHED.map((c) => ({ ...c, scores: { ...c.scores }, warnings: [...c.warnings] }))
-    ];
+    state.stories = DEMO_STORIES.map((c) => ({
+      ...c,
+      scores: { ...c.scores },
+      hard_fail_reasons: [...c.hard_fail_reasons],
+      validator_warnings: [...c.validator_warnings],
+      extracted_ids: c.extracted_ids ? { ...c.extracted_ids } : null,
+      editorial_transitions: [...c.editorial_transitions]
+    }));
     renderQueue();
     return;
   }
@@ -1092,22 +2207,25 @@ async function init() {
   if (window.location.hash && window.location.hash.includes("access_token=")) {
     const params = new URLSearchParams(window.location.hash.slice(1));
     const accessToken = params.get("access_token");
+    const refreshToken = params.get("refresh_token");
+    const expiresIn = Number(params.get("expires_in") || "3600");
     window.history.replaceState(null, "", window.location.pathname + window.location.search);
     if (accessToken) {
       try {
-        const user = await supabaseAuthRequest("/auth/v1/user", {
-          method: "GET",
-          headers: { Authorization: "Bearer " + accessToken }
+        await checkMfaOrEnterWorkbench({
+          access_token: accessToken,
+          refresh_token: refreshToken,
+          expires_in: Number.isFinite(expiresIn) ? expiresIn : 3600
         });
-        await checkMfaOrEnterWorkbench({ access_token: accessToken, user });
         return;
       } catch (err) {
-        setAuthStatus("Magic link sign-in failed: " + err.message);
+        showAuthPanel("Magic link sign-in failed: " + err.message);
+        return;
       }
     }
   }
 
-  showAuthPanel();
+  showAuthPanel("");
 }
 
 init();

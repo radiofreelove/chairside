@@ -108,6 +108,16 @@ Backend and Edge Function secrets:
 - LLM_API_KEY, LLM_API_URL, LLM_MODEL - Science Editor endpoint config
   for vet-candidates.
 - NCBI_API_KEY - NCBI E-utilities key for PubMed ingestion.
+- ADMIN_ALLOWED_ORIGIN - strict exact-match CORS origin allowlist for
+  admin-stories (set `ADMIN_ALLOWED_ORIGIN=https://readchairside.com` in
+  production; optionally comma-separated with an explicit localhost dev
+  port such as `http://localhost:8788` only when testing locally). Never
+  unset or use `*` in production; mismatched origins receive HTTP 403
+  on state-changing requests with no `Access-Control-Allow-Origin` header.
+- ADMIN_REQUIRE_MFA - optional boolean override for `admin-stories`
+  (defaults to required / `true` in production); editors must verify
+  TOTP MFA (`aal2`) before any write action succeeds, and accounts with
+  any verified factor enrolled always require `aal2`.
 
 For Android Play Console and Apple App Store Connect signing secrets
 (ANDROID_KEYSTORE_BASE64, APPLE_*, APP_STORE_CONNECT_*), see Section 5
