@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="color-scheme" content="dark light">
   <meta name="theme-color" content="#1A1715">
-  <meta name="description" content="Chairside Editorial and Clinical Verification Standards: public regulatory and peer-reviewed sources, numeric verification, and human science-editor sign-off.">
+  <meta name="description" content="Chairside Editorial and Clinical Verification Standards: tiered public regulatory and peer-reviewed sources, zero-data-retention AI drafting, 14-day abstract purge, numeric verification, and human sign-off.">
   <title>Editorial Standards | Chairside</title>
   <link rel="icon" type="image/png" href="/favicon.png">
   <link rel="apple-touch-icon" href="/icons/Icon-192.png">
@@ -39,16 +39,15 @@
         Every story published in Chairside passes an auditable four-stage verification pipeline built to surface real, honestly bounded advances in human oncology and supportive care while filtering out hype, animal-only studies, and unverified claims.
       </p>
 
-      <section class="card" aria-labelledby="four-lanes">
-        <h2 id="four-lanes">1. Verified 4-lane public source registry</h2>
+      <section class="card" aria-labelledby="source-tiers">
+        <h2 id="source-tiers">1. Verified tiered public source registry</h2>
         <p>
-          Chairside ingests strictly from public regulatory, peer-reviewed, and major oncology society sources:
+          Chairside is an independent editorial publication not affiliated with or endorsed by any government health agency (including FDA, NIH/NCI, EMA, MHRA, or Health Canada). Candidates enter our verification queue strictly through three defined public source tiers:
         </p>
         <ol>
-          <li><strong>Regulatory approvals &amp; safety labels:</strong> U.S. Food and Drug Administration (FDA) Press Releases, FDA Biologics feeds, openFDA Drug Approvals API, and openFDA Drug Label enrichment.</li>
-          <li><strong>Peer-reviewed human clinical &amp; supportive-care journals:</strong> PubMed E-utilities (with Europe PMC REST fallback) scoped to major clinical oncology and supportive-care journals, restricted to human studies, Phase II/III trials, practice guidelines, and systematic reviews.</li>
-          <li><strong>Systematic reviews &amp; trial registries:</strong> Completed Cochrane Oncology &amp; Supportive Care systematic reviews (excluding uncompleted protocols) and ClinicalTrials.gov API v2 study metadata enrichment.</li>
-          <li><strong>Public oncology societies:</strong> National Cancer Institute (NCI) Cancer Currents &amp; News Releases, European Society for Medical Oncology (ESMO) News, and Multinational Association of Supportive Care in Cancer (MASCC) updates.</li>
+          <li><strong>Tier 1 &mdash; Primary regulatory notices &amp; official drug labels:</strong> U.S. Food and Drug Administration (FDA) Press Releases and Oncology Approvals, FDA Biologics feeds, openFDA Drug Approvals API, and openFDA Drug Label enrichment.</li>
+          <li><strong>Tier 2 &mdash; Peer-reviewed human clinical journals &amp; trial registries:</strong> PubMed E-utilities and Europe PMC REST APIs scoped to peer-reviewed clinical oncology and supportive-care journals (human Phase II/III trials, practice guidelines, and completed systematic reviews), completed Cochrane Oncology &amp; Supportive Care systematic reviews (excluding uncompleted protocols), plus Crossref/Retraction Watch DOI integrity checks, Europe PMC PMID-to-NCT lookup, and ClinicalTrials.gov API v2 status and primary-outcome verification (quarantining <code>TERMINATED</code> and <code>WITHDRAWN</code> studies).</li>
+          <li><strong>Tier 3 &mdash; Oncology society discovery feeds:</strong> National Cancer Institute (NCI) Cancer Currents &amp; News Releases, European Society for Medical Oncology (ESMO) News, and Multinational Association of Supportive Care in Cancer (MASCC) updates. External society feeds act <strong>strictly as discovery signals</strong>: every item from a society feed must be grounded in its underlying primary peer-reviewed DOI/PMID or official regulatory approval notice before verification and publication.</li>
         </ol>
       </section>
 
@@ -60,18 +59,20 @@
         <ul>
           <li>Animal-only (mouse, rat, xenograft) or in-vitro cell-line studies without human clinical patient markers.</li>
           <li>Commercial press-release wires (such as PR Newswire, Business Wire, GlobeNewswire, or EurekAlert).</li>
-          <li>Paywalled articles where only a promotional teaser is accessible.</li>
+          <li>Paywalled articles where only a promotional teaser is accessible or primary regulatory/trial endpoints cannot be verified.</li>
           <li>Single-hospital promotional marketing or unverified alternative-medicine claims.</li>
           <li>Risk-only or scare headlines with no constructive care or treatment relevance.</li>
         </ul>
       </section>
 
       <section class="card" aria-labelledby="drafting-signoff">
-        <h2 id="drafting-signoff">3. Structured AI drafting, numeric verification, and human sign-off</h2>
+        <h2 id="drafting-signoff">3. Zero-retention AI drafting, numeric verification, and human sign-off</h2>
         <ul>
-          <li><strong>Four-part rubric gate:</strong> A structured Science Editor prompt evaluates Evidence Stage, Human Relevance, Readability, and Constructive Hope (0 to 25 each). Candidates must score at least 76 overall, at least 15 on Evidence Stage, and at least 18 on Constructive Hope with zero hard-fail flags.</li>
-          <li><strong>Deterministic numeric &amp; tone validation:</strong> Automated code checks every digit, percentage, and sample size in the draft against the source text, locks the primary source HTTPS URL verbatim from the ingested source record, and rejects exaggeration, martial metaphors, or exclamation marks.</li>
-          <li><strong>Mandatory human editor approval:</strong> No automated output can publish directly. A human editor inspects the source link, trial endpoint, sample size, limitations, and plain-English framing in The Editor review workbench before approving a story into the live edition.</li>
+          <li><strong>Zero-data-retention (ZDR) LLM API processing:</strong> Offline editorial drafting uses zero-data-retention API endpoints (no provider training or prompt retention) solely on public regulatory and bibliographic metadata. Zero reader activity or preference data ever reaches any AI model.</li>
+          <li><strong>14-day post-decision purge of raw abstract text:</strong> Non-public-domain raw abstract text temporarily staged during drafting and human verification is purged automatically within 14 days after an editorial decision (approve, reject, or quarantine), leaving only Chairside's original plain-English summary, verification metadata, and factual primary-source citations (<code>primary_source_url</code>, DOI, PMID, NCT ID).</li>
+          <li><strong>Four-part code-enforced rubric gate:</strong> A structured Science Editor evaluation scores Evidence Stage, Human Relevance, Readability, and Constructive Hope (0 to 25 each). Candidates must pass code-enforced thresholds (composite score at least 76, Evidence Stage at least 15, Constructive Hope at least 18, and zero hard-fail flags).</li>
+          <li><strong>Deterministic numeric &amp; tone validation:</strong> Server-side code verifies every digit, percentage, hazard ratio complement, and sample size against the source text, mandates absolute metric pairing whenever relative risk reduction is cited, locks the primary source <code>https://</code> URL verbatim to the ingested record, and rejects exaggeration, martial metaphors, or exclamation marks.</li>
+          <li><strong>Mandatory human editor approval:</strong> No automated output can publish directly. An allowlisted human editor inspects the primary source link, trial endpoint, sample size, limitations, and plain-English framing in The Editor workbench before approving any story into the live edition.</li>
         </ul>
       </section>
 
@@ -81,14 +82,14 @@
           Published stories undergo recurring automated integrity sweeps against Crossref and Retraction Watch metadata (for DOIs) and HTTPS primary-source liveness probes. If a study is retracted, withdrawn, flagged with an expression of concern, or its source link goes dead, Chairside flags the story immediately out of active circulation.
         </p>
         <p>
-          When a human editor updates wording or trial context on a published story, Chairside records a transparent dated correction note visible directly inside the expanded reader card. To report an error or request a correction, email <a href="mailto:editorial@readchairside.com">editorial@readchairside.com</a>.
+          When a human editor updates wording or trial context on a published story, Chairside records a transparent dated correction note visible directly inside the expanded reader card. To report an error or request a correction, email <a href="mailto:editorial@readchairside.com">editorial@readchairside.com</a> (please do not include personal health information).
         </p>
       </section>
 
       <aside class="callout" aria-labelledby="standards-disclaimer">
         <p class="callout-label" id="standards-disclaimer">Medical Disclaimer</p>
         <p>
-          Chairside is an educational reference and reading companion. It does not replace medical care, provide clinical guidance, or recommend specific treatments. Always review clinical research and treatment decisions with your oncology team.
+          Chairside is not a medical device and does not diagnose, treat, cure, or prevent any medical condition. Chairside shares plain-language summaries of published cancer research for informational reading only. Always discuss treatments, clinical trials, and side effects with your oncologist or care team before making any care decisions.
         </p>
       </aside>
     </main>

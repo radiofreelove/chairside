@@ -88,6 +88,8 @@ jobs:
           print(f"Verified {len(ios_icons)} opaque RGB iOS icons and zero stock hashes.")
           PY
 
+          test -s app/assets/fonts/OFL.txt
+
           bash tools/build_cloudflare_site.sh
           for f in \
             dist_site/index.html \
@@ -95,10 +97,23 @@ jobs:
             dist_site/editorial-standards.html \
             dist_site/styles.css \
             dist_site/_headers \
+            dist_site/robots.txt \
             dist_site/favicon.png \
             dist_site/admin/index.html; do
             test -s "$f"
           done
+
+          python3 - <<'PY'
+          import pathlib, sys
+          for name in ("index.html", "privacy.html", "editorial-standards.html"):
+              text = (pathlib.Path("dist_site") / name).read_text(encoding="utf-8")
+              if "<script" in text.lower():
+                  sys.exit(f"ERROR: Public page dist_site/{name} must contain zero <script> tags.")
+          robots = pathlib.Path("dist_site/robots.txt").read_text(encoding="utf-8")
+          if "Disallow: /admin/" not in robots:
+              sys.exit("ERROR: dist_site/robots.txt must disallow /admin/.")
+          print("Verified OFL.txt, zero-JS public pages, and robots.txt.")
+          PY
 
       - name: Setup Deno
         uses: denoland/setup-deno@v2
@@ -165,7 +180,11 @@ jobs:
               python3 - "$so" "$align" <<'PY'
           import sys
           so_path, align_raw = sys.argv[1], sys.argv[2]
-          val = int(align_raw, 0)
+          if "**" in align_raw:
+              base_str, exp_str = align_raw.split("**", 1)
+              val = (1 << int(exp_str, 0)) if base_str == "2" else (int(base_str, 0) ** int(exp_str, 0))
+          else:
+              val = int(align_raw, 0)
           if val < 0x4000:
               sys.exit(f"ERROR: {so_path} has LOAD alignment {align_raw} (< 0x4000 / 16 KB)")
           print(f"OK {so_path}: LOAD align {align_raw}")

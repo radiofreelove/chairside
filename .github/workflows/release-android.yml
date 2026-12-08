@@ -85,6 +85,17 @@ jobs:
           AAB_PATH="app/build/app/outputs/bundle/release/app-release.aab"
           test -s "$AAB_PATH"
 
+          VERIFY_OUT="$(jarsigner -verify -verbose -certs "$AAB_PATH")"
+          echo "$VERIFY_OUT" | tail -n 20
+          if printf '%s' "$VERIFY_OUT" | grep -qi "jar is unsigned"; then
+            echo "ERROR: AAB is unsigned." >&2
+            exit 1
+          fi
+          if ! printf '%s' "$VERIFY_OUT" | grep -qi "jar verified"; then
+            echo "ERROR: jarsigner did not confirm jar verified." >&2
+            exit 1
+          fi
+
           CERT_INFO="$(keytool -printcert -jarfile "$AAB_PATH")"
           echo "$CERT_INFO"
           if printf '%s' "$CERT_INFO" | grep -qi "CN=Android Debug"; then
@@ -97,20 +108,35 @@ jobs:
           unzip -q "$AAB_PATH" "base/lib/*.so" -d "$TMP_SO_DIR"
 
           SO_COUNT=0
+          LOAD_COUNT=0
           while IFS= read -r -d '' so; do
             SO_COUNT=$((SO_COUNT + 1))
-            for align in $(readelf -lW "$so" | awk '/LOAD/ {print $NF}'); do
+            ALIGNS="$(readelf -lW "$so" | awk '/LOAD/ {print $NF}')"
+            if [ -z "$ALIGNS" ]; then
+              echo "ERROR: No LOAD segments found in $so" >&2
+              exit 1
+            fi
+            for align in $ALIGNS; do
+              LOAD_COUNT=$((LOAD_COUNT + 1))
               python3 - "$so" "$align" <<'PY'
           import sys
           so_path, align_raw = sys.argv[1], sys.argv[2]
-          if int(align_raw, 0) < 0x4000:
+          if "**" in align_raw:
+              base_str, exp_str = align_raw.split("**", 1)
+              val = (1 << int(exp_str, 0)) if base_str == "2" else (int(base_str, 0) ** int(exp_str, 0))
+          else:
+              val = int(align_raw, 0)
+          if val < 0x4000:
               sys.exit(f"ERROR: {so_path} has LOAD alignment {align_raw} (< 0x4000)")
           PY
             done
           done < <(find "$TMP_SO_DIR" -type f -name '*.so' -print0 | sort -z)
 
-          test "$SO_COUNT" -gt 0
-          echo "Verified release signing and 16 KB ELF alignment across $SO_COUNT shared libraries."
+          if [ "$SO_COUNT" -lt 1 ] || [ "$LOAD_COUNT" -lt 1 ]; then
+            echo "ERROR: Expected >= 1 .so and >= 1 LOAD segment; got SO_COUNT=$SO_COUNT, LOAD_COUNT=$LOAD_COUNT." >&2
+            exit 1
+          fi
+          echo "Verified release signing and 16 KB ELF alignment across $SO_COUNT shared libraries ($LOAD_COUNT LOAD segments)."
 
       - name: Upload signed AAB, native debug symbols, and mapping artifacts
         uses: actions/upload-artifact@v4

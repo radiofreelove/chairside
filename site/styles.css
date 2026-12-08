@@ -6,6 +6,7 @@
   --card-dark: #24201d;
   --well-dark: #2e2925;
   --border-dark: #3a332e;
+  --control-border-dark: #8e8277;
   --text-dark: #ede6dc;
   --secondary-dark: #b8afa3;
   --sage-dark: #8fb996;
@@ -16,6 +17,7 @@
   --card-light: #f8f3eb;
   --well-light: #e6dec9;
   --border-light: #d5cbb8;
+  --control-border-light: #776c60;
   --text-light: #231f1c;
   --secondary-light: #574e46;
   --sage-light: #2d5a3c;
@@ -25,6 +27,7 @@
   --card: var(--card-dark);
   --well: var(--well-dark);
   --border: var(--border-dark);
+  --control-border: var(--control-border-dark);
   --text: var(--text-dark);
   --secondary: var(--secondary-dark);
   --sage: var(--sage-dark);
@@ -37,6 +40,7 @@
     --card: var(--card-light);
     --well: var(--well-light);
     --border: var(--border-light);
+    --control-border: var(--control-border-light);
     --text: var(--text-light);
     --secondary: var(--secondary-light);
     --sage: var(--sage-light);
@@ -50,6 +54,7 @@
     --card: light-dark(var(--card-light), var(--card-dark));
     --well: light-dark(var(--well-light), var(--well-dark));
     --border: light-dark(var(--border-light), var(--border-dark));
+    --control-border: light-dark(var(--control-border-light), var(--control-border-dark));
     --text: light-dark(var(--text-light), var(--text-dark));
     --secondary: light-dark(var(--secondary-light), var(--secondary-dark));
     --sage: light-dark(var(--sage-light), var(--sage-dark));
@@ -170,7 +175,7 @@ body {
   min-block-size: 44px;
   padding: 8px 14px;
   border-radius: 10px;
-  border: 1px solid var(--border);
+  border: 1.5px solid var(--control-border);
   background-color: var(--card);
   color: var(--text);
   font-size: 0.9375rem;
@@ -282,9 +287,22 @@ li:last-child {
   margin-bottom: 0;
 }
 
+p,
+li {
+  overflow-wrap: break-word;
+}
+
+code {
+  font-family: "Atkinson Hyperlegible Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.9em;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
 a {
   color: var(--sage);
   text-underline-offset: 3px;
+  overflow-wrap: break-word;
 }
 
 .link-row {
@@ -300,7 +318,7 @@ a {
   min-block-size: 44px;
   padding: 10px 16px;
   border-radius: 12px;
-  border: 1px solid var(--sage);
+  border: 1.5px solid var(--sage);
   background-color: var(--well);
   color: var(--sage);
   font-weight: 600;
@@ -309,6 +327,7 @@ a {
 
 .btn-link:hover {
   background-color: var(--card);
+  border-color: var(--text);
 }
 
 .site-footer {
@@ -345,5 +364,9 @@ a {
 
   .primary-nav a[aria-current="page"] {
     outline: 2px solid Highlight;
+  }
+
+  :focus-visible {
+    outline: 3px solid Highlight;
   }
 }

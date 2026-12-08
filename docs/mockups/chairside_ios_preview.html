@@ -11,12 +11,12 @@
 <style>
 :root{
   --canvas:#1A1715; --card:#24201D; --well:#2E2925; --border:#3A332E;
-  --text:#EDE6DC; --secondary:#B8AFA3; --sage:#8FB996; --amber:#DFA86A; --presence:#A3BFA8;
+  --control-border:#8E8277; --text:#EDE6DC; --secondary:#B8AFA3; --sage:#8FB996; --amber:#DFA86A;
   --scale:1;
 }
 body.paper{
   --canvas:#EFE8DC; --card:#F8F3EB; --well:#E6DEC9; --border:#D5CBB8;
-  --text:#231F1C; --secondary:#574E46; --sage:#2D5A3C; --amber:#8A4F17; --presence:#3E6B4E;
+  --control-border:#776C60; --text:#231F1C; --secondary:#574E46; --sage:#2D5A3C; --amber:#8A4F17;
 }
 *{box-sizing:border-box}
 body{margin:0;background:#0D0B0A;font-family:"Atkinson Hyperlegible Next",-apple-system,"Helvetica Neue",Arial,sans-serif;font-variant-numeric:tabular-nums;color:var(--text)}
@@ -28,8 +28,7 @@ body{margin:0;background:#0D0B0A;font-family:"Atkinson Hyperlegible Next",-apple
 .homebar{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);width:134px;height:5px;border-radius:3px;background:var(--secondary);z-index:6}
 header{padding:71px 20px 8px}
 .wordmark{font-family:"Source Serif 4",Georgia,"Times New Roman",serif;font-size:calc(24px * var(--scale));font-weight:600;margin:0}
-.presence{display:flex;gap:8px;align-items:flex-start;margin-top:6px;color:var(--secondary);font-size:calc(17px * var(--scale));line-height:1.55}
-.dot{width:9px;height:9px;border-radius:50%;background:var(--presence);margin-top:9px;flex:none}
+.presence{margin:6px 0 0;color:var(--secondary);font-size:calc(16px * var(--scale));line-height:1.5}
 .feed-wrap{position:relative;flex:1;min-height:0;display:flex;flex-direction:column}
 .feed-wrap::before,.feed-wrap::after{content:"";position:absolute;left:0;right:0;height:18px;pointer-events:none;z-index:2}
 .feed-wrap::before{top:0;background:linear-gradient(to bottom,var(--canvas),transparent)}
@@ -47,14 +46,15 @@ main{flex:1;overflow-y:auto;padding:8px 16px 12px;-webkit-overflow-scrolling:tou
 .layer2-rule{height:1px;background:var(--border);margin:16px 0}
 .layer2 p{font-size:calc(17px * var(--scale));line-height:1.6;margin:0 0 14px}
 .context{background:var(--well);border-radius:12px;padding:14px}
-.source{display:inline-block;min-height:52px;line-height:30px;border:1px solid var(--sage);color:var(--sage);border-radius:12px;padding:10px 16px;font-size:calc(15px * var(--scale));font-weight:600;text-decoration:none}
+.source{display:inline-block;min-height:52px;line-height:30px;border:1.5px solid var(--sage);color:var(--sage);border-radius:12px;padding:10px 16px;font-size:calc(15px * var(--scale));font-weight:600;text-decoration:none}
 .card-footer{margin-top:16px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px}
-.nod{min-height:52px;min-width:56px;border-radius:26px;border:1px solid var(--border);background:var(--card);color:var(--sage);font:inherit;font-size:calc(15px * var(--scale));font-weight:600;padding:10px 18px;cursor:pointer}
+.nod{min-height:52px;min-width:56px;border-radius:26px;border:1.5px solid var(--control-border);background:var(--card);color:var(--sage);font:inherit;font-size:calc(15px * var(--scale));font-weight:600;padding:10px 18px;cursor:pointer}
 .nod.sent{color:var(--amber);background:var(--well);border-color:var(--amber)}
 .expand-cue{color:var(--secondary);font-size:calc(14px * var(--scale))}
 .endcard{padding:36px 24px 48px;text-align:center}
 .endcard-rule{width:48px;height:1px;background:var(--border);margin:0 auto 24px}
 .endcard p{margin:0;font-family:"Source Serif 4",Georgia,"Times New Roman",serif;font-size:calc(21px * var(--scale));font-weight:600;line-height:1.32}
+.endcard .endcard-note{margin-top:14px;font-family:inherit;font-size:calc(14px * var(--scale));font-weight:400;line-height:1.5;color:var(--secondary)}
 .thumbbar{height:72px;flex:none;background:var(--card);border-top:1px solid var(--border);display:flex;padding-bottom:20px}
 .thumbbar button{flex:1;min-width:56px;min-height:56px;background:none;border:0;color:var(--sage);font:inherit;font-size:14px;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px}
 .thumbbar button.muted{color:var(--secondary)}
@@ -89,7 +89,7 @@ main{flex:1;overflow-y:auto;padding:8px 16px 12px;-webkit-overflow-scrolling:tou
       <div class="time">9:41</div>
       <header>
         <p class="wordmark">Chairside</p>
-        <div class="presence"><span class="dot"></span><span id="presence-line">14 others reading quietly</span></div>
+        <p class="presence" id="presence-line">Curated for quiet company in the chair</p>
       </header>
       <div class="feed-wrap">
         <main id="feed"></main>
@@ -136,7 +136,80 @@ main{flex:1;overflow-y:auto;padding:8px 16px 12px;-webkit-overflow-scrolling:tou
 </div>
 <script>
 "use strict";
-const STORIES = [{"badge": "FDA Approval \u00b7 Breast Cancer", "cancer_tag": "Breast", "headline": "FDA approves a new targeted therapy for hormone receptor positive breast cancer", "id": "story-breast-dato", "layer_two_body": "The drug pairs an antibody that finds the TROP2 protein with a chemotherapy payload it carries into the cell. The FDA based the approval on the TROPION-Breast01 study in people with hormone receptor positive, HER2 negative breast cancer that could not be removed by surgery or had spread. The most common side effects were mouth sores, nausea, and fatigue, and lung inflammation occurred in a small share of patients.", "nod_count": 128, "primary_source_label": "Read the FDA approval summary", "primary_source_url": "https://www.fda.gov/drugs/resources-information-approved-drugs/fda-approves-datopotamab-deruxtecan-dlnk-unresectable-or-metastatic-hr-positive-her2-negative-breast", "source_name": "U.S. FDA", "study_context": "Study context and limits: Phase III study, 732 patients, median progression-free survival 6.9 months compared with 4.9 months. Results measure time without the cancer growing, not overall survival, and follow-up continues.", "why_it_matters": "Datopotamab deruxtecan gives people whose cancer grew after hormone therapy and chemotherapy a treatment aimed at a protein on the cancer cell surface. In the study, it held the cancer steady for a median of 6.9 months, compared with 4.9 months on standard chemotherapy."}, {"badge": "FDA Approval \u00b7 Lung Cancer", "cancer_tag": "Lung", "headline": "FDA approves a two-drug first treatment for a common form of lung cancer", "id": "story-lung-mariposa", "layer_two_body": "Amivantamab is an antibody that blocks two growth signals, EGFR and MET, and lazertinib is a daily tablet that blocks EGFR from inside the cell. Using both at the start aims to slow the ways the cancer usually learns to resist a single tablet. Blood clots were more common with the pair, so the first months include preventive blood-thinning medicine for many patients.", "nod_count": 214, "primary_source_label": "Read the FDA approval summary", "primary_source_url": "https://www.fda.gov/drugs/resources-information-approved-drugs/fda-approves-amivantamab-vmjw-lazertinib-advanced-non-small-cell-lung-cancer", "source_name": "U.S. FDA", "study_context": "Study context and limits: Phase III MARIPOSA study, 1074 patients, median progression-free survival 23.7 months compared with 16.6 months. The comparison drug is a strong standard option, and added benefit comes with added side effects that need monitoring.", "why_it_matters": "Amivantamab with lazertinib offers a chemotherapy-free first option for people with EGFR-mutated non-small cell lung cancer. In the study, the pair held the cancer steady for a median of 23.7 months, compared with 16.6 months on osimertinib alone."}, {"badge": "FDA Approval \u00b7 GI Cancer", "cancer_tag": "GI", "headline": "FDA approves immunotherapy with chemotherapy around surgery for stomach cancer", "id": "story-gi-matterhorn", "layer_two_body": "Durvalumab helps the immune system notice cancer cells, and the FLOT chemotherapy combination is a standard treatment around surgery for stomach and gastroesophageal junction cancers. Treating before surgery can shrink the tumor, and continuing after surgery aims at cancer cells that scans cannot see. Side effect rates were similar in both groups, which matters for people recovering from a major operation.", "nod_count": 96, "primary_source_label": "Read the FDA approval summary", "primary_source_url": "https://www.fda.gov/drugs/resources-information-approved-drugs/fda-approves-durvalumab-resectable-gastric-and-gastroesophageal-junction-adenocarcinoma", "source_name": "U.S. FDA", "study_context": "Study context and limits: Phase III MATTERHORN study, 948 patients, two-year event-free survival 67.2 percent compared with 58.5 percent. The study covers cancers that surgeons planned to remove, so results do not extend to cancer that has already spread widely.", "why_it_matters": "Adding durvalumab to standard chemotherapy before and after surgery helped more people reach two years without the cancer returning. In the study, 67.2 percent of people were free of events at two years, compared with 58.5 percent on chemotherapy alone."}, {"badge": "FDA Approval \u00b7 Blood Cancer Care", "cancer_tag": "Blood", "headline": "FDA approves a new option for chronic graft-versus-host disease after transplant", "id": "story-blood-agave", "layer_two_body": "After a donor stem cell transplant, donor immune cells can inflame the skin, mouth, eyes, liver, and lungs. Axatilimab blocks a signal that drives that inflammation and the scarring that can follow. It is given as an infusion every two weeks, and the study tracked infections and infusion reactions alongside symptom response.", "nod_count": 87, "primary_source_label": "Read the FDA approval summary", "primary_source_url": "https://www.fda.gov/drugs/resources-information-approved-drugs/fda-approves-axatilimab-csfr-chronic-graft-versus-host-disease", "source_name": "U.S. FDA", "study_context": "Study context and limits: Phase II AGAVE-201 study, 241 patients, overall response 75 percent at the 0.15 mg per kg dose. The study had no comparison group, so it shows response rates rather than proof of advantage over another treatment.", "why_it_matters": "Axatilimab gives people a further option when chronic graft-versus-host disease has not settled after two earlier treatments. In the study, 75 percent of people on the lowest dose saw their symptoms improve."}, {"badge": "FDA Approval \u00b7 Prostate Cancer", "cancer_tag": "Prostate", "headline": "FDA approves darolutamide with hormone therapy for metastatic prostate cancer", "id": "story-prostate-aranote", "layer_two_body": "Darolutamide blocks the androgen receptor, which prostate cancer uses to grow, and it is taken as tablets twice a day with hormone therapy. In the ARANOTE study, the median time without the cancer growing had not been reached on darolutamide, compared with 25.0 months on hormone therapy alone. Fatigue and other side effects occurred at rates close to the comparison group.", "nod_count": 143, "primary_source_label": "Read the FDA approval summary", "primary_source_url": "https://www.fda.gov/drugs/resources-information-approved-drugs/fda-approves-darolutamide-metastatic-castration-sensitive-prostate-cancer", "source_name": "U.S. FDA", "study_context": "Study context and limits: Phase III ARANOTE study, 669 patients, 46 percent lower risk of progression or death, median progression-free survival not reached compared with 25.0 months. Longer follow-up will show whether the early advantage becomes longer overall survival.", "why_it_matters": "Darolutamide added to hormone therapy lowered the risk of the cancer growing or of death by 46 percent in the study. It gives people an option that does not require chemotherapy."}, {"badge": "Phase III Trial \u00b7 Supportive Care", "cancer_tag": "Supportive Care", "headline": "A low dose of olanzapine added to standard medicine reduced chemotherapy nausea", "id": "story-supportive-jforce", "layer_two_body": "Nausea often peaks two to five days after treatment, after people have gone home. Olanzapine blocks several of the signals involved, and the J-FORCE study used a 5 mg dose rather than 10 mg to limit sleepiness. Drowsiness still occurred, so timing the dose in the evening and checking other sedating medicines matters.", "nod_count": 231, "primary_source_label": "Read the study record summary", "primary_source_url": "https://pubmed.ncbi.nlm.nih.gov/31873990/", "source_name": "PubMed", "study_context": "Study context and limits: Phase III J-FORCE study, 705 patients receiving cisplatin-based chemotherapy, complete response 79 percent compared with 66 percent in the delayed phase. Results cover cisplatin regimens, and people on other regimens may see smaller gains.", "why_it_matters": "In a large study, adding a low 5 mg dose of olanzapine to standard anti-nausea medicine helped more people get through the days after chemotherapy without vomiting. Complete response in the delayed phase was 79 percent, compared with 66 percent without it."}];
+const STORIES = [
+  {
+    "badge": "FDA Approval \u00b7 Breast Cancer",
+    "cancer_tag": "Breast",
+    "headline": "FDA approves a new targeted therapy for hormone receptor positive breast cancer",
+    "id": "story-breast-dato",
+    "layer_two_body": "The drug pairs an antibody that finds the TROP2 protein with a chemotherapy payload it carries into the cell. The FDA based the approval on the TROPION-Breast01 study in people with hormone receptor positive, HER2 negative breast cancer that could not be removed by surgery or had spread. The most common side effects were mouth sores, nausea, and fatigue, and lung inflammation occurred in a small share of patients.",
+    "primary_source_label": "Read the FDA approval summary",
+    "primary_source_url": "https://www.fda.gov/drugs/resources-information-approved-drugs/fda-approves-datopotamab-deruxtecan-dlnk-unresectable-or-metastatic-hr-positive-her2-negative-breast",
+    "source_name": "U.S. FDA",
+    "study_context": "Study context and limits: Phase III study, 732 patients, median progression-free survival 6.9 months compared with 4.9 months. Results measure time without the cancer growing, not overall survival, and follow-up continues.",
+    "why_it_matters": "Datopotamab deruxtecan gives people whose cancer grew after hormone therapy and chemotherapy a treatment aimed at a protein on the cancer cell surface. In the study, it held the cancer steady for a median of 6.9 months, compared with 4.9 months on standard chemotherapy."
+  },
+  {
+    "badge": "FDA Approval \u00b7 Lung Cancer",
+    "cancer_tag": "Lung",
+    "headline": "FDA approves a two-drug first treatment for a common form of lung cancer",
+    "id": "story-lung-mariposa",
+    "layer_two_body": "Amivantamab is an antibody that blocks two growth signals, EGFR and MET, and lazertinib is a daily tablet that blocks EGFR from inside the cell. Using both at the start aims to slow the ways the cancer usually learns to resist a single tablet. Blood clots were more common with the pair, so the first months include preventive blood-thinning medicine for many patients.",
+    "primary_source_label": "Read the FDA approval summary",
+    "primary_source_url": "https://www.fda.gov/drugs/resources-information-approved-drugs/fda-approves-amivantamab-vmjw-lazertinib-advanced-non-small-cell-lung-cancer",
+    "source_name": "U.S. FDA",
+    "study_context": "Study context and limits: Phase III MARIPOSA study, 1074 patients, median progression-free survival 23.7 months compared with 16.6 months. The comparison drug is a strong standard option, and added benefit comes with added side effects that need monitoring.",
+    "why_it_matters": "Amivantamab with lazertinib offers a chemotherapy-free first option for people with EGFR-mutated non-small cell lung cancer. In the study, the pair held the cancer steady for a median of 23.7 months, compared with 16.6 months on osimertinib alone."
+  },
+  {
+    "badge": "FDA Approval \u00b7 GI Cancer",
+    "cancer_tag": "GI",
+    "headline": "FDA approves immunotherapy with chemotherapy around surgery for stomach cancer",
+    "id": "story-gi-matterhorn",
+    "layer_two_body": "Durvalumab helps the immune system notice cancer cells, and the FLOT chemotherapy combination is a standard treatment around surgery for stomach and gastroesophageal junction cancers. Treating before surgery can shrink the tumor, and continuing after surgery aims at cancer cells that scans cannot see. Side effect rates were similar in both groups, which matters for people recovering from a major operation.",
+    "primary_source_label": "Read the FDA approval summary",
+    "primary_source_url": "https://www.fda.gov/drugs/resources-information-approved-drugs/fda-approves-durvalumab-resectable-gastric-and-gastroesophageal-junction-adenocarcinoma",
+    "source_name": "U.S. FDA",
+    "study_context": "Study context and limits: Phase III MATTERHORN study, 948 patients, two-year event-free survival 67.2 percent compared with 58.5 percent. The study covers cancers that surgeons planned to remove, so results do not extend to cancer that has already spread widely.",
+    "why_it_matters": "Adding durvalumab to standard chemotherapy before and after surgery helped more people reach two years without the cancer returning. In the study, 67.2 percent of people were free of events at two years, compared with 58.5 percent on chemotherapy alone."
+  },
+  {
+    "badge": "FDA Approval \u00b7 Blood Cancer Care",
+    "cancer_tag": "Blood",
+    "headline": "FDA approves a new option for chronic graft-versus-host disease after transplant",
+    "id": "story-blood-agave",
+    "layer_two_body": "After a donor stem cell transplant, donor immune cells can inflame the skin, mouth, eyes, liver, and lungs. Axatilimab blocks a signal that drives that inflammation and the scarring that can follow. It is given as an infusion every two weeks, and the study tracked infections and infusion reactions alongside symptom response.",
+    "primary_source_label": "Read the FDA approval summary",
+    "primary_source_url": "https://www.fda.gov/drugs/resources-information-approved-drugs/fda-approves-axatilimab-csfr-chronic-graft-versus-host-disease",
+    "source_name": "U.S. FDA",
+    "study_context": "Study context and limits: Phase II AGAVE-201 study, 241 patients, overall response 75 percent at the 0.3 mg/kg dose. The study had no comparison group, so it shows response rates rather than proof of advantage over another treatment.",
+    "why_it_matters": "Axatilimab gives people a further option when chronic graft-versus-host disease has not settled after two earlier treatments. In the study, 75 percent of people on the 0.3 mg/kg dose saw their symptoms improve."
+  },
+  {
+    "badge": "FDA Approval \u00b7 Prostate Cancer",
+    "cancer_tag": "Prostate",
+    "headline": "FDA approves darolutamide with hormone therapy for metastatic prostate cancer",
+    "id": "story-prostate-aranote",
+    "layer_two_body": "Darolutamide blocks the androgen receptor, which prostate cancer uses to grow, and it is taken as tablets twice a day with hormone therapy. In the ARANOTE study, the median time without the cancer growing had not been reached on darolutamide, compared with 25.0 months on hormone therapy alone. Fatigue and other side effects occurred at rates close to the comparison group.",
+    "primary_source_label": "Read the FDA approval summary",
+    "primary_source_url": "https://www.fda.gov/drugs/resources-information-approved-drugs/fda-approves-darolutamide-metastatic-castration-sensitive-prostate-cancer",
+    "source_name": "U.S. FDA",
+    "study_context": "Study context and limits: Phase III ARANOTE study, 669 patients, 46 percent lower risk of progression or death, median progression-free survival not reached compared with 25.0 months. Longer follow-up will show whether the early advantage becomes longer overall survival.",
+    "why_it_matters": "Darolutamide added to hormone therapy lowered the risk of the cancer growing or of death by 46 percent in the study. It gives people an option that does not require chemotherapy."
+  },
+  {
+    "badge": "Phase III Trial \u00b7 Supportive Care",
+    "cancer_tag": "Supportive Care",
+    "headline": "A low dose of olanzapine added to standard medicine reduced chemotherapy nausea",
+    "id": "story-supportive-jforce",
+    "layer_two_body": "Nausea often peaks two to five days after treatment, after people have gone home. Olanzapine blocks several of the signals involved, and the J-FORCE study used a 5 mg dose rather than 10 mg to limit sleepiness. Drowsiness still occurred, so timing the dose in the evening and checking other sedating medicines matters.",
+    "primary_source_label": "Read the study record summary",
+    "primary_source_url": "https://pubmed.ncbi.nlm.nih.gov/31838011/",
+    "source_name": "PubMed",
+    "study_context": "Study context and limits: Phase III J-FORCE study, 705 patients receiving cisplatin-based chemotherapy, complete response 79 percent compared with 66 percent in the delayed phase. Results cover cisplatin regimens, and people on other regimens may see smaller gains.",
+    "why_it_matters": "In a large study, adding a low 5 mg dose of olanzapine to standard anti-nausea medicine helped more people get through the days after chemotherapy without vomiting. Complete response in the delayed phase was 79 percent, compared with 66 percent without it."
+  }
+];
 const TAGS = ["All Cancer Advances","Breast","Lung","GI","Blood","Prostate","Gynecologic","Melanoma","Supportive Care"];
 let activeTag = "All Cancer Advances";
 const nodded = new Set();
@@ -161,6 +234,7 @@ function render(){
   filterDot.classList.toggle("on", activeTag !== "All Cancer Advances");
   visible.forEach((story, idx) => {
     const isOpen = open.has(story.id);
+    const isNodded = nodded.has(story.id);
     const card = document.createElement("article");
     card.className = "card" + (isOpen ? " open" : "");
 
@@ -205,11 +279,13 @@ function render(){
     footer.className = "card-footer";
     const nod = document.createElement("button");
     nod.type = "button";
-    nod.className = "nod" + (nodded.has(story.id) ? " sent" : "");
-    nod.textContent = (nodded.has(story.id) ? "Nod sent \u00B7 " : "Send a quiet nod \u00B7 ") + (story.nod_count + (nodded.has(story.id) ? 1 : 0));
+    nod.className = "nod" + (isNodded ? " sent" : "");
+    nod.setAttribute("aria-pressed", isNodded ? "true" : "false");
+    nod.textContent = isNodded ? "Quiet nod saved" : "Quiet nod";
     nod.addEventListener("click", (event) => {
       event.stopPropagation();
-      if (!nodded.has(story.id)) { nodded.add(story.id); render(); }
+      if (nodded.has(story.id)) { nodded.delete(story.id); } else { nodded.add(story.id); }
+      render();
     });
     const cue = document.createElement("span");
     cue.className = "expand-cue";
@@ -230,7 +306,10 @@ function render(){
   endRule.className = "endcard-rule";
   const endText = document.createElement("p");
   endText.textContent = "You're all caught up for today. Rest easy.";
-  end.append(endRule, endText);
+  const endNote = document.createElement("p");
+  endNote.className = "endcard-note";
+  endNote.textContent = "For informational reading only, not medical advice. Always discuss treatment options with your oncologist or care team.";
+  end.append(endRule, endText, endNote);
   feed.appendChild(end);
   updateScrollState();
 }
