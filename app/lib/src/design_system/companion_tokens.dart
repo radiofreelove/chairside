@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Chairside color tokens as a ThemeExtension.
 ///
@@ -11,6 +11,7 @@ class CompanionTokens extends ThemeExtension<CompanionTokens> {
     required this.card,
     required this.well,
     required this.border,
+    required this.controlBorder,
     required this.primaryText,
     required this.secondaryText,
     required this.sage,
@@ -23,6 +24,10 @@ class CompanionTokens extends ThemeExtension<CompanionTokens> {
   final Color card;
   final Color well;
   final Color border;
+
+  /// Interactive control outline achieving >= 3.0:1 contrast against canvas,
+  /// card, and well surfaces (WCAG 1.4.11 Non-text Contrast).
+  final Color controlBorder;
   final Color primaryText;
   final Color secondaryText;
   final Color sage;
@@ -35,6 +40,7 @@ class CompanionTokens extends ThemeExtension<CompanionTokens> {
     card: Color(0xFF24201D),
     well: Color(0xFF2E2925),
     border: Color(0xFF3A332E),
+    controlBorder: Color(0xFF857B71),
     primaryText: Color(0xFFEDE6DC),
     secondaryText: Color(0xFFB8AFA3),
     sage: Color(0xFF8FB996),
@@ -48,6 +54,7 @@ class CompanionTokens extends ThemeExtension<CompanionTokens> {
     card: Color(0xFFF8F3EB),
     well: Color(0xFFE6DEC9),
     border: Color(0xFFD5CBB8),
+    controlBorder: Color(0xFF786E62),
     primaryText: Color(0xFF231F1C),
     secondaryText: Color(0xFF574E46),
     sage: Color(0xFF2D5A3C),
@@ -62,6 +69,7 @@ class CompanionTokens extends ThemeExtension<CompanionTokens> {
     Color? card,
     Color? well,
     Color? border,
+    Color? controlBorder,
     Color? primaryText,
     Color? secondaryText,
     Color? sage,
@@ -74,6 +82,7 @@ class CompanionTokens extends ThemeExtension<CompanionTokens> {
       card: card ?? this.card,
       well: well ?? this.well,
       border: border ?? this.border,
+      controlBorder: controlBorder ?? this.controlBorder,
       primaryText: primaryText ?? this.primaryText,
       secondaryText: secondaryText ?? this.secondaryText,
       sage: sage ?? this.sage,
@@ -91,6 +100,7 @@ class CompanionTokens extends ThemeExtension<CompanionTokens> {
       card: Color.lerp(card, other.card, t)!,
       well: Color.lerp(well, other.well, t)!,
       border: Color.lerp(border, other.border, t)!,
+      controlBorder: Color.lerp(controlBorder, other.controlBorder, t)!,
       primaryText: Color.lerp(primaryText, other.primaryText, t)!,
       secondaryText: Color.lerp(secondaryText, other.secondaryText, t)!,
       sage: Color.lerp(sage, other.sage, t)!,

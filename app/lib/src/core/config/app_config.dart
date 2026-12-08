@@ -1,23 +1,53 @@
 /// Chairside constants and optional backend configuration.
 ///
-/// When SUPABASE_URL or SUPABASE_ANON_KEY are absent, the app falls back
-/// to [MockFeedRepository] and runs fully offline on bundled sample data.
+/// In debug/profile mode when SUPABASE_URL or SUPABASE_ANON_KEY are absent,
+/// [defaultFeedRepository] uses [MockFeedRepository] on bundled sample data.
+/// In release mode, missing configuration fails fast instead of falling back
+/// silently to mock sample data.
 class AppConfig {
   const AppConfig._();
 
   /// Finite session cap. A session never shows more than this many stories.
   static const int sessionCap = 6;
 
+  /// Maximum published stories fetched in one unparameterized request before
+  /// filtering strictly in memory.
+  static const int feedFetchLimit = 360;
+
+  /// HTTP request timeout enforced on every network call.
+  static const Duration httpTimeout = Duration(seconds: 12);
+
   static const String supabaseUrl = String.fromEnvironment('SUPABASE_URL');
   static const String supabaseAnonKey =
       String.fromEnvironment('SUPABASE_ANON_KEY');
 
+  static String normalizeBaseUrl(String raw) =>
+      raw.trim().replaceAll(RegExp(r'/+$'), '');
+
+  static String get normalizedSupabaseUrl => normalizeBaseUrl(supabaseUrl);
+
   static bool get hasBackend =>
-      supabaseUrl.isNotEmpty && supabaseAnonKey.isNotEmpty;
+      normalizedSupabaseUrl.isNotEmpty && supabaseAnonKey.trim().isNotEmpty;
 
   static const String appTitle = 'Chairside';
+  static const String appVersion = '1.0.0';
   static const String caughtUpMessage =
       "You're all caught up for today. Rest easy.";
   static const String quietCompanyLine =
       'Curated for quiet company in the chair';
+  static const String offlineCacheBannerText =
+      'Offline - showing your last saved edition';
+
+  static const String editorialMasthead = 'Chairside Editorial Desk';
+  static const String privacyPolicyUrl = 'https://chairside.ai/privacy';
+  static const String editorialStandardsUrl =
+      'https://chairside.ai/editorial-standards';
+  static const String editorialEmail = 'editorial@chairside.ai';
+
+  static const String medicalDisclaimerVerbatim =
+      'Chairside is not a medical device and does not diagnose, treat, cure, or prevent any medical condition.';
+  static const String clinicianGuidance =
+      'Chairside shares plain-language summaries of published cancer research for informational reading only. Always discuss treatments, clinical trials, and side effects with your oncologist or care team before making any care decisions.';
+  static const String endOfFeedDisclaimer =
+      'For informational reading only, not medical advice. Always discuss treatment options with your oncologist or care team.';
 }

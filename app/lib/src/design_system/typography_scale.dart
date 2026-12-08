@@ -1,18 +1,19 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'companion_tokens.dart';
 
 /// Bundled offline typography. Font files ship inside the app bundle and
 /// the app never fetches fonts at runtime.
 ///
-/// Uses a strict 2-font pairing: Source Serif 4 for editorial headlines and
-/// Atkinson Hyperlegible Next (with tabular numerals for counts and edition
-/// indices) for all body prose and UI controls.
+/// Uses a 3-font pairing: Source Serif 4 for editorial headlines,
+/// Atkinson Hyperlegible Next for body prose and UI controls, and
+/// Atkinson Hyperlegible Mono for story date/metadata badges and indices.
 class TypographyScale {
   const TypographyScale._();
 
   static const String serifFamily = 'SourceSerif4';
   static const String bodyFamily = 'AtkinsonHyperlegibleNext';
+  static const String monoFamily = 'AtkinsonHyperlegibleMono';
 
   static const List<FontFeature> tabularFigures = <FontFeature>[
     FontFeature.tabularFigures(),
@@ -56,17 +57,17 @@ class TypographyScale {
         fontFeatures: tabularFigures,
       );
 
-  /// Plain sage metadata line (credibility label, edition index, source line).
+  /// Monospace sage metadata line (credibility label, jurisdiction, date, index).
   static TextStyle badge(CompanionTokens t) => TextStyle(
-        fontFamily: bodyFamily,
-        fontSize: 14,
-        fontWeight: FontWeight.w600,
+        fontFamily: monoFamily,
+        fontSize: 13.5,
+        fontWeight: FontWeight.w500,
         height: 1.35,
         color: t.sage,
         fontFeatures: tabularFigures,
       );
 
-  /// Quiet Nod pill label using Atkinson Hyperlegible Next with tabular digits.
+  /// Quiet Nod / Save pill label using Atkinson Hyperlegible Next.
   static TextStyle nodLabel(CompanionTokens t, {required bool nodded}) =>
       TextStyle(
         fontFamily: bodyFamily,

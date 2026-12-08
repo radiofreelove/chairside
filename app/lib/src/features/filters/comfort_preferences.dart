@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -5,12 +8,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 enum ThumbAlignment { left, right }
 
 /// Persisted comfort preferences.
+@immutable
 class ComfortPreferences {
   const ComfortPreferences({
     this.paperMode = false,
     this.textScale = 1.0,
     this.thumbAlignment = ThumbAlignment.right,
-    this.cancerTag = 'All Cancer Advances',
+    this.cancerTag = allCancerAdvancesTag,
   });
 
   final bool paperMode;
@@ -20,17 +24,88 @@ class ComfortPreferences {
   final ThumbAlignment thumbAlignment;
   final String cancerTag;
 
-  static const List<String> cancerTags = <String>[
-    'All Cancer Advances',
+  static const String allCancerAdvancesTag = 'All Cancer Advances';
+  static const String savedFilterTag = 'Saved';
+  static const List<double> allowedTextScales = <double>[1.0, 1.2, 1.4];
+
+  /// All 13 database `cancer_tag` enum options matching Segment 1 schema.
+  static const List<String> diagnosisTags = <String>[
     'Breast',
     'Lung',
-    'GI',
-    'Blood',
+    'Colorectal & GI',
+    'Blood & Marrow',
     'Prostate',
     'Gynecologic',
     'Melanoma',
+    'Kidney & Bladder',
+    'Brain & CNS',
+    'Head & Neck',
+    'Sarcoma',
+    'Other & Multi-Cancer',
     'Supportive Care',
   ];
+
+  static const List<String> cancerTags = <String>[
+    allCancerAdvancesTag,
+    ...diagnosisTags,
+  ];
+
+  static const Map<String, String> _legacyTagAliases = <String, String>{
+    'GI': 'Colorectal & GI',
+    'Blood': 'Blood & Marrow',
+  };
+
+  static String normalizeCancerTag(String? rawTag) {
+    if (rawTag == null) return allCancerAdvancesTag;
+    final trimmed = rawTag.trim();
+    final mapped = _legacyTagAliases[trimmed] ?? trimmed;
+    if (mapped == allCancerAdvancesTag ||
+        mapped == savedFilterTag ||
+        diagnosisTags.contains(mapped)) {
+      return mapped;
+    }
+    return allCancerAdvancesTag;
+  }
+
+  static double normalizeTextScale(Object? raw) {
+    final parsed = raw is num ? raw.toDouble() : double.tryParse('$raw');
+    if (parsed == null) return 1.0;
+    for (final allowed in allowedTextScales) {
+      if ((parsed - allowed).abs() < 0.001) return allowed;
+    }
+    return 1.0;
+  }
+
+  factory ComfortPreferences.fromJson(Map<String, dynamic> json) {
+    final paperMode = json['paperMode'];
+    final hand = json['thumbAlignment'];
+    final tag = json['cancerTag'];
+    return ComfortPreferences(
+      paperMode: paperMode is bool ? paperMode : false,
+      textScale: normalizeTextScale(json['textScale']),
+      thumbAlignment:
+          hand == 'left' ? ThumbAlignment.left : ThumbAlignment.right,
+      cancerTag: normalizeCancerTag(tag is String ? tag : null),
+    );
+  }
+
+  static ComfortPreferences? tryParseJson(String raw) {
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map<String, dynamic>) return null;
+      return ComfortPreferences.fromJson(decoded);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'paperMode': paperMode,
+        'textScale': textScale,
+        'thumbAlignment':
+            thumbAlignment == ThumbAlignment.left ? 'left' : 'right',
+        'cancerTag': cancerTag,
+      };
 
   ComfortPreferences copyWith({
     bool? paperMode,
@@ -50,12 +125,14 @@ class ComfortPreferences {
 class ComfortPreferencesNotifier extends StateNotifier<ComfortPreferences> {
   ComfortPreferencesNotifier([ComfortPreferences? initial])
       : super(initial ?? const ComfortPreferences()) {
-    if (initial == null) _restore();
+    if (initial == null) {
+      restore();
+    }
   }
 
-  static const String _key = 'chairside_comfort_preferences_v1';
+  static const String storageKey = 'chairside_comfort_preferences_v1';
 
-  Future<void> _restore() async {
+  Future<void> restore() async {
     try {
       await _restoreInner();
     } catch (_) {
@@ -66,33 +143,41 @@ class ComfortPreferencesNotifier extends StateNotifier<ComfortPreferences> {
 
   Future<void> _restoreInner() async {
     final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_key);
+    final raw = prefs.getString(storageKey);
     if (raw == null || !mounted) return;
+
+    final parsedJson = ComfortPreferences.tryParseJson(raw);
+    if (parsedJson != null) {
+      state = parsedJson;
+      return;
+    }
+
+    // Best-effort migration from legacy pipe-delimited string format.
     final parts = raw.split('|');
-    if (parts.length != 4) return;
-    state = ComfortPreferences(
-      paperMode: parts[0] == 'paper',
-      textScale: double.tryParse(parts[1]) ?? 1.0,
-      thumbAlignment:
-          parts[2] == 'left' ? ThumbAlignment.left : ThumbAlignment.right,
-      cancerTag: parts[3],
-    );
+    if (parts.length == 4) {
+      final migrated = ComfortPreferences(
+        paperMode: parts[0] == 'paper',
+        textScale: ComfortPreferences.normalizeTextScale(parts[1]),
+        thumbAlignment:
+            parts[2] == 'left' ? ThumbAlignment.left : ThumbAlignment.right,
+        cancerTag: ComfortPreferences.normalizeCancerTag(parts[3]),
+      );
+      state = migrated;
+      await _persistInner();
+    }
   }
 
   Future<void> _persist() async {
     try {
       await _persistInner();
     } catch (_) {
-      // See _restore. Preferences still apply for this session.
+      // See restore. Preferences still apply for this session.
     }
   }
 
   Future<void> _persistInner() async {
     final prefs = await SharedPreferences.getInstance();
-    final mode = state.paperMode ? 'paper' : 'dark';
-    final hand = state.thumbAlignment == ThumbAlignment.left ? 'left' : 'right';
-    await prefs.setString(
-        _key, '$mode|${state.textScale}|$hand|${state.cancerTag}');
+    await prefs.setString(storageKey, jsonEncode(state.toJson()));
   }
 
   void setPaperMode(bool value) {
@@ -101,7 +186,9 @@ class ComfortPreferencesNotifier extends StateNotifier<ComfortPreferences> {
   }
 
   void setTextScale(double value) {
-    state = state.copyWith(textScale: value);
+    state = state.copyWith(
+      textScale: ComfortPreferences.normalizeTextScale(value),
+    );
     _persist();
   }
 
@@ -111,7 +198,9 @@ class ComfortPreferencesNotifier extends StateNotifier<ComfortPreferences> {
   }
 
   void setCancerTag(String value) {
-    state = state.copyWith(cancerTag: value);
+    state = state.copyWith(
+      cancerTag: ComfortPreferences.normalizeCancerTag(value),
+    );
     _persist();
   }
 }

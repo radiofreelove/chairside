@@ -1,12 +1,13 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../design_system/adaptive_controls.dart';
 import '../../design_system/companion_tokens.dart';
 import '../../design_system/typography_scale.dart';
+import 'about_safety_sheet.dart';
 import 'comfort_preferences.dart';
 
-/// Comfort settings sheet: palette, text size, and thumb bar side.
+/// Comfort settings sheet: palette, text size, thumb bar side, and safety info.
 ///
 /// Uses Cupertino sliding segmented controls on iOS and Material 3
 /// SegmentedButtons on Android with compact labels, automatically switching to
@@ -20,75 +21,121 @@ class ComfortSettingsSheet extends ConsumerWidget {
     final prefs = ref.watch(comfortPreferencesProvider);
     final notifier = ref.read(comfortPreferencesProvider.notifier);
     final screenHeight = MediaQuery.sizeOf(context).height;
+    final effectiveScale = MediaQuery.textScalerOf(context).scale(1.0);
+    final header = AdaptiveSheetHeader(
+      title: 'Comfort settings',
+      onDone: () => Navigator.of(context).pop(),
+    );
+
+    final bodyContent = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Text('Palette', style: TypographyScale.uiLabel(tokens)),
+        const SizedBox(height: 8),
+        AdaptiveSegmentedControl<bool>(
+          segments: const <bool, String>{
+            false: 'Dark',
+            true: 'Paper',
+          },
+          value: prefs.paperMode,
+          onChanged: notifier.setPaperMode,
+        ),
+        const SizedBox(height: 18),
+        Text('Text size', style: TypographyScale.uiLabel(tokens)),
+        const SizedBox(height: 8),
+        AdaptiveSegmentedControl<double>(
+          segments: <double, String>{
+            1.0: '1.0x',
+            1.2: '1.2x',
+            1.4: '1.4x',
+          },
+          value: prefs.textScale,
+          onChanged: notifier.setTextScale,
+        ),
+        const SizedBox(height: 18),
+        Text('Thumb bar side', style: TypographyScale.uiLabel(tokens)),
+        const SizedBox(height: 8),
+        AdaptiveSegmentedControl<ThumbAlignment>(
+          segments: const <ThumbAlignment, String>{
+            ThumbAlignment.left: 'Left',
+            ThumbAlignment.right: 'Right',
+          },
+          value: prefs.thumbAlignment,
+          onChanged: notifier.setThumbAlignment,
+        ),
+        const SizedBox(height: 20),
+        Divider(height: 1, thickness: 1, color: tokens.border),
+        const SizedBox(height: 16),
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 52, minWidth: 56),
+          child: OutlinedButton(
+            onPressed: () {
+              showAdaptiveSheet<void>(
+                context: context,
+                builder: (_) => const AboutSafetySheet(),
+              );
+            },
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size(56, 52),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              side: BorderSide(color: tokens.controlBorder),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            child: Text(
+              'About, safety & editorial standards',
+              softWrap: true,
+              textAlign: TextAlign.center,
+              style:
+                  TypographyScale.uiLabel(tokens).copyWith(color: tokens.sage),
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+      ],
+    );
 
     return SafeArea(
       top: false,
       child: ConstrainedBox(
         constraints: BoxConstraints(
-          maxHeight: screenHeight > 0 ? screenHeight * 0.82 : double.infinity,
+          maxHeight: screenHeight > 0 ? screenHeight * 0.85 : double.infinity,
         ),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              AdaptiveSheetHeader(
-                title: 'Comfort settings',
-                onDone: () => Navigator.of(context).pop(),
-              ),
-              const SizedBox(height: 16),
-              Flexible(
-                child: AdaptiveScrollConfiguration(
+          child: effectiveScale > 1.5
+              ? AdaptiveScrollConfiguration(
                   child: SingleChildScrollView(
                     physics: adaptiveScrollPhysics(context),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: <Widget>[
-                        Text('Palette', style: TypographyScale.uiLabel(tokens)),
-                        const SizedBox(height: 8),
-                        AdaptiveSegmentedControl<bool>(
-                          segments: const <bool, String>{
-                            false: 'Dark',
-                            true: 'Paper',
-                          },
-                          value: prefs.paperMode,
-                          onChanged: notifier.setPaperMode,
-                        ),
-                        const SizedBox(height: 18),
-                        Text('Text size',
-                            style: TypographyScale.uiLabel(tokens)),
-                        const SizedBox(height: 8),
-                        AdaptiveSegmentedControl<double>(
-                          segments: <double, String>{
-                            1.0: '1.0x',
-                            1.2: '1.2x',
-                            1.4: '1.4x',
-                          },
-                          value: prefs.textScale,
-                          onChanged: notifier.setTextScale,
-                        ),
-                        const SizedBox(height: 18),
-                        Text('Thumb bar side',
-                            style: TypographyScale.uiLabel(tokens)),
-                        const SizedBox(height: 8),
-                        AdaptiveSegmentedControl<ThumbAlignment>(
-                          segments: const <ThumbAlignment, String>{
-                            ThumbAlignment.left: 'Left',
-                            ThumbAlignment.right: 'Right',
-                          },
-                          value: prefs.thumbAlignment,
-                          onChanged: notifier.setThumbAlignment,
-                        ),
-                        const SizedBox(height: 8),
+                        header,
+                        const SizedBox(height: 16),
+                        bodyContent,
                       ],
                     ),
                   ),
+                )
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    header,
+                    const SizedBox(height: 16),
+                    Flexible(
+                      child: AdaptiveScrollConfiguration(
+                        child: SingleChildScrollView(
+                          physics: adaptiveScrollPhysics(context),
+                          child: bodyContent,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-            ],
-          ),
         ),
       ),
     );

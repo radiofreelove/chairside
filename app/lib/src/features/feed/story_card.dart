@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../design_system/companion_tokens.dart';
 import '../../design_system/typography_scale.dart';
@@ -6,8 +6,9 @@ import 'story.dart';
 
 export 'quiet_nod_button.dart';
 
-/// Layer 1 of a story card: unboxed sage credibility row with edition position,
-/// serif headline, short takeaway, and quiet primary source attribution.
+/// Layer 1 of a story card: unboxed sage credibility row with optional
+/// jurisdiction badge and edition position, serif headline, short takeaway,
+/// regulatory/correction notices, and primary source attribution + date.
 class LayerOne extends StatelessWidget {
   const LayerOne({
     super.key,
@@ -24,21 +25,39 @@ class LayerOne extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = context.tokens;
     final showIndex = index != null && total != null && total! > 0;
+    final jurisdictionBadge = story.jurisdictionBadge;
+    final formattedDate = story.formattedDate;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.baseline,
-          textBaseline: TextBaseline.alphabetic,
+        Wrap(
+          spacing: 10,
+          runSpacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: <Widget>[
-            Expanded(
-              child: Text(
-                story.formattedBadge,
-                style: TypographyScale.badge(tokens),
-              ),
+            Text(
+              story.formattedBadge,
+              style: TypographyScale.badge(tokens),
             ),
-            if (showIndex) ...<Widget>[
-              const SizedBox(width: 12),
+            if (jurisdictionBadge != null)
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: tokens.well,
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(color: tokens.controlBorder),
+                ),
+                child: Text(
+                  jurisdictionBadge,
+                  style: TypographyScale.badge(tokens).copyWith(
+                    color: tokens.primaryText,
+                    fontSize: 12,
+                  ),
+                ),
+              ),
+            if (showIndex)
               Text(
                 '${index! + 1} of $total',
                 style: TypographyScale.badge(tokens).copyWith(
@@ -46,23 +65,80 @@ class LayerOne extends StatelessWidget {
                   fontWeight: FontWeight.w400,
                 ),
               ),
-            ],
           ],
         ),
         const SizedBox(height: 10),
-        Text(story.headline, style: TypographyScale.headline(tokens)),
+        Semantics(
+          header: true,
+          child: Text(
+            story.headline,
+            style: TypographyScale.headline(tokens),
+          ),
+        ),
         const SizedBox(height: 10),
         Text(
           story.whyItMatters,
           style: TypographyScale.bodyLayerOne(tokens),
         ),
-        const SizedBox(height: 10),
-        Text(
-          'Source: ${story.resolvedSourceName}',
-          style: TypographyScale.badge(tokens).copyWith(
-            color: tokens.secondaryText,
-            fontWeight: FontWeight.w400,
+        if (story.isAcceleratedApproval) ...<Widget>[
+          const SizedBox(height: 10),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: tokens.well,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: tokens.amber),
+            ),
+            child: Text(
+              'Accelerated approval - confirmatory trial ongoing',
+              style: TypographyScale.badge(tokens).copyWith(
+                color: tokens.amber,
+                fontSize: 13,
+              ),
+            ),
           ),
+        ],
+        if (story.hasCorrectionNote) ...<Widget>[
+          const SizedBox(height: 10),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: tokens.well,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: tokens.controlBorder),
+            ),
+            child: Text(
+              'Correction: ${story.correctionNote!.trim()}',
+              style: TypographyScale.bodyLayerTwo(tokens).copyWith(
+                fontSize: 15,
+              ),
+            ),
+          ),
+        ],
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: <Widget>[
+            Text(
+              'Source: ${story.resolvedSourceName}',
+              style: TypographyScale.badge(tokens).copyWith(
+                color: tokens.secondaryText,
+                fontWeight: FontWeight.w400,
+              ),
+            ),
+            if (formattedDate != null)
+              Text(
+                '\u00B7 $formattedDate',
+                style: TypographyScale.badge(tokens).copyWith(
+                  color: tokens.secondaryText,
+                  fontWeight: FontWeight.w400,
+                ),
+              ),
+          ],
         ),
       ],
     );
@@ -70,16 +146,19 @@ class LayerOne extends StatelessWidget {
 }
 
 /// Layer 2 of a story card: soft hairline divider, plain-English breakdown,
-/// borderless tinted study context and limits, and primary source link button.
+/// borderless tinted study context and limits, primary source link button,
+/// and a discreet summary issue reporting link.
 class LayerTwo extends StatelessWidget {
   const LayerTwo({
     super.key,
     required this.story,
     required this.onOpenSource,
+    required this.onReportIssue,
   });
 
   final Story story;
   final VoidCallback onOpenSource;
+  final VoidCallback onReportIssue;
 
   @override
   Widget build(BuildContext context) {
@@ -123,8 +202,32 @@ class LayerTwo extends StatelessWidget {
             ),
             child: Text(
               story.primarySourceLabel,
+              softWrap: true,
+              textAlign: TextAlign.center,
               style: TypographyScale.uiLabel(tokens)
                   .copyWith(color: tokens.sage),
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 52, minWidth: 56),
+          child: TextButton(
+            onPressed: onReportIssue,
+            style: TextButton.styleFrom(
+              minimumSize: const Size(56, 52),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+              alignment: AlignmentDirectional.centerStart,
+            ),
+            child: Text(
+              'Report an issue with this summary',
+              softWrap: true,
+              style: TypographyScale.uiLabel(tokens).copyWith(
+                color: tokens.secondaryText,
+                fontWeight: FontWeight.w500,
+                decoration: TextDecoration.underline,
+                decorationColor: tokens.secondaryText,
+              ),
             ),
           ),
         ),

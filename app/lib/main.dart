@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'src/design_system/companion_theme.dart';
 import 'src/design_system/companion_tokens.dart';
@@ -17,12 +17,11 @@ void main() {
   runApp(const ChairsideApp());
 }
 
-
 /// Chairside root widget.
 ///
-/// [initialStories], [initialPreferences], [expandedStoryId], and
-/// [scrollToEnd] exist so golden mockup tests can render exact states
-/// without network or storage.
+/// [initialStories], [initialPreferences], [expandedStoryId],
+/// [noddedStoryIds], [savedStoryIds], and [scrollToEnd] allow widget and
+/// golden tests to render exact states without network or storage.
 class ChairsideApp extends StatelessWidget {
   const ChairsideApp({
     super.key,
@@ -30,6 +29,7 @@ class ChairsideApp extends StatelessWidget {
     this.initialPreferences,
     this.expandedStoryId,
     this.noddedStoryIds = const <String>{},
+    this.savedStoryIds = const <String>{},
     this.scrollToEnd = false,
     this.platform,
   });
@@ -38,6 +38,7 @@ class ChairsideApp extends StatelessWidget {
   final ComfortPreferences? initialPreferences;
   final String? expandedStoryId;
   final Set<String> noddedStoryIds;
+  final Set<String> savedStoryIds;
   final bool scrollToEnd;
   final TargetPlatform? platform;
 
@@ -47,17 +48,14 @@ class ChairsideApp extends StatelessWidget {
       overrides: [
         if (initialStories != null)
           feedProvider.overrideWith((ref) {
-            final notifier = FeedNotifier(
+            return FeedNotifier(
               _StaticRepository(initialStories!),
               initialStories: initialStories,
+              initialExpandedId: expandedStoryId,
+              initialNoddedIds: noddedStoryIds,
+              initialSavedIds: savedStoryIds,
+              restoreLocalMarks: false,
             );
-            if (expandedStoryId != null) {
-              notifier.toggleExpanded(expandedStoryId!);
-            }
-            for (final id in noddedStoryIds) {
-              notifier.sendNod(id);
-            }
-            return notifier;
           }),
         if (initialPreferences != null)
           comfortPreferencesProvider.overrideWith(
@@ -78,7 +76,7 @@ class ChairsideApp extends StatelessWidget {
               final media = MediaQuery.of(context);
               final systemScale = media.textScaler.scale(1.0);
               final combined =
-                  (systemScale * prefs.textScale).clamp(0.8, 2.0);
+                  (systemScale * prefs.textScale).clamp(0.85, 3.1);
               return MediaQuery(
                 data: media.copyWith(
                   textScaler: TextScaler.linear(combined),

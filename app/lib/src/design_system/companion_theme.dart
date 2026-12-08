@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'companion_tokens.dart';
 import 'typography_scale.dart';
@@ -24,7 +24,8 @@ class CompanionTheme {
         primary: tokens.sage,
         secondary: tokens.amber,
         onSurface: tokens.primaryText,
-        outline: tokens.border,
+        outline: tokens.controlBorder,
+        outlineVariant: tokens.border,
       ),
       textTheme: TypographyScale.textTheme(tokens),
       extensions: <ThemeExtension<dynamic>>[tokens],

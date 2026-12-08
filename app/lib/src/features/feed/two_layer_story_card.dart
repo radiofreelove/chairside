@@ -1,25 +1,26 @@
-import 'package:flutter/foundation.dart' show kIsWeb;
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:url_launcher/url_launcher.dart';
+import 'package:material_ui/material_ui.dart';
 
+import '../../core/config/app_config.dart';
+import '../../core/links/safe_url_launcher.dart';
 import '../../design_system/companion_tokens.dart';
 import '../../design_system/typography_scale.dart';
 import 'feed_notifier.dart';
 import 'story.dart';
 import 'story_card.dart';
 
-/// Two-layer story card. The whole card surface is one tap target.
+/// Two-layer story card with unmerged accessibility nodes.
 ///
-/// Layer 2 expands inline between Layer 1 and the bottom Quiet Nod row so
-/// reading flows uninterrupted from takeaway -> breakdown -> study limits ->
-/// primary source -> quiet nod.
+/// Layer 1 expands/collapses Layer 2 inline; Layer 2 actions and the bottom
+/// Quiet Nod / Save for my oncologist / Study notes row remain distinct
+/// semantic controls for VoiceOver and TalkBack.
 class TwoLayerStoryCard extends ConsumerWidget {
   const TwoLayerStoryCard({
     super.key,
     required this.story,
     required this.expanded,
     required this.nodded,
+    this.saved = false,
     this.index,
     this.total,
   });
@@ -27,24 +28,77 @@ class TwoLayerStoryCard extends ConsumerWidget {
   final Story story;
   final bool expanded;
   final bool nodded;
+  final bool saved;
   final int? index;
   final int? total;
 
-  Future<void> _openSource() async {
-    final uri = Uri.parse(story.primarySourceUrl);
-    // Guardrail #1: Use in-app Safari View Controller / Chrome Custom Tabs on
-    // native mobile, and fall back to externalApplication on Flutter Web so
-    // PWA users never lose their Chairside tab.
-    const mode = kIsWeb
-        ? LaunchMode.externalApplication
-        : LaunchMode.inAppBrowserView;
-    await launchUrl(uri, mode: mode);
+  Future<void> _openSource(BuildContext context) async {
+    await SafeUrlLauncher.open(context, story.primarySourceUrl);
+  }
+
+  Future<void> _reportIssue(BuildContext context) async {
+    final mailtoUri = SafeUrlLauncher.buildIssueReportUri(story);
+    await SafeUrlLauncher.open(
+      context,
+      mailtoUri.toString(),
+      fallbackMessage:
+          'No mail app found. You can write to ${AppConfig.editorialEmail}.',
+    );
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = context.tokens;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final effectiveScale = MediaQuery.textScalerOf(context).scale(1.0);
+    final verticalActions = effectiveScale > 1.5;
+
+    final nodButton = QuietNodButton(
+      nodded: nodded,
+      onPressed: () => ref.read(feedProvider.notifier).toggleNod(story.id),
+    );
+    final saveButton = SaveForOncologistButton(
+      saved: saved,
+      onPressed: () => ref.read(feedProvider.notifier).toggleSaved(story.id),
+    );
+    final toggleNotesButton = ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 52, minWidth: 56),
+      child: TextButton(
+        onPressed: () =>
+            ref.read(feedProvider.notifier).toggleExpanded(story.id),
+        style: TextButton.styleFrom(
+          minimumSize: const Size(56, 52),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+        ),
+        child: Semantics(
+          expanded: expanded,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Flexible(
+                child: Text(
+                  expanded ? 'Close' : 'Study notes',
+                  softWrap: true,
+                  textAlign: TextAlign.center,
+                  style: TypographyScale.uiLabel(tokens).copyWith(
+                    color: tokens.secondaryText,
+                    fontSize: 14,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              ExcludeSemantics(
+                child: _ChevronIcon(
+                  color: tokens.secondaryText,
+                  pointUp: expanded,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
     return Container(
       margin: const EdgeInsets.fromLTRB(16, 8, 16, 8),
       decoration: BoxDecoration(
@@ -55,65 +109,70 @@ class TwoLayerStoryCard extends ConsumerWidget {
       child: Material(
         color: Colors.transparent,
         borderRadius: BorderRadius.circular(16),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: () =>
-              ref.read(feedProvider.notifier).toggleExpanded(story.id),
-          child: Padding(
-            padding: const EdgeInsets.all(18),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                LayerOne(story: story, index: index, total: total),
-                AnimatedSize(
-                  duration:
-                      Duration(milliseconds: reduceMotion ? 0 : 220),
-                  curve: Curves.easeOutCubic,
-                  alignment: Alignment.topCenter,
-                  child: expanded
-                      ? LayerTwo(
-                          story: story,
-                          onOpenSource: _openSource,
-                        )
-                      : const SizedBox(width: double.infinity),
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Semantics(
+                container: true,
+                expanded: expanded,
+                onTapHint:
+                    expanded ? 'Collapse study notes' : 'Expand study notes',
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () =>
+                      ref.read(feedProvider.notifier).toggleExpanded(story.id),
+                  child: LayerOne(story: story, index: index, total: total),
                 ),
-                const SizedBox(height: 16),
+              ),
+              AnimatedSize(
+                duration: Duration(milliseconds: reduceMotion ? 0 : 220),
+                curve: Curves.easeOutCubic,
+                alignment: Alignment.topCenter,
+                child: expanded
+                    ? LayerTwo(
+                        story: story,
+                        onOpenSource: () => _openSource(context),
+                        onReportIssue: () => _reportIssue(context),
+                      )
+                    : const SizedBox(width: double.infinity),
+              ),
+              const SizedBox(height: 16),
+              if (verticalActions)
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    nodButton,
+                    const SizedBox(height: 10),
+                    saveButton,
+                    const SizedBox(height: 6),
+                    toggleNotesButton,
+                  ],
+                )
+              else
                 SizedBox(
                   width: double.infinity,
                   child: Wrap(
                     alignment: WrapAlignment.spaceBetween,
                     crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 12,
-                    runSpacing: 8,
+                    spacing: 10,
+                    runSpacing: 10,
                     children: <Widget>[
-                      QuietNodButton(
-                        count: story.nodCount,
-                        nodded: nodded,
-                        onPressed: () =>
-                            ref.read(feedProvider.notifier).sendNod(story.id),
-                      ),
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
+                      Wrap(
+                        spacing: 10,
+                        runSpacing: 10,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: <Widget>[
-                          Text(
-                            expanded ? 'Close' : 'Study notes',
-                            style: TypographyScale.badge(tokens).copyWith(
-                              color: tokens.secondaryText,
-                              fontWeight: FontWeight.w400,
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          _ChevronIcon(
-                            color: tokens.secondaryText,
-                            pointUp: expanded,
-                          ),
+                          nodButton,
+                          saveButton,
                         ],
                       ),
+                      toggleNotesButton,
                     ],
                   ),
                 ),
-              ],
-            ),
+            ],
           ),
         ),
       ),

@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:chairside/main.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -26,6 +26,7 @@ void main() {
     for (final entry in <String, String>{
       'SourceSerif4': 'assets/fonts/SourceSerif4.ttf',
       'AtkinsonHyperlegibleNext': 'assets/fonts/AtkinsonHyperlegibleNext.ttf',
+      'AtkinsonHyperlegibleMono': 'assets/fonts/AtkinsonHyperlegibleMono.ttf',
     }.entries) {
       final bytes = File(entry.value).readAsBytesSync();
       final loader = FontLoader(entry.key)

@@ -1,5 +1,5 @@
-import 'package:flutter/cupertino.dart';
-import 'package:flutter/material.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import 'companion_tokens.dart';
@@ -143,61 +143,84 @@ class AdaptiveSheetHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = context.tokens;
     final isCupertino = isCupertinoPlatform(context);
+    final effectiveScale = MediaQuery.textScalerOf(context).scale(1.0);
+    final doneButton = ConstrainedBox(
+      constraints: const BoxConstraints(minWidth: 56, minHeight: 52),
+      child: isCupertino
+          ? CupertinoButton(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 12,
+                vertical: 12,
+              ),
+              minimumSize: const Size(56, 52),
+              onPressed: onDone,
+              child: Text(
+                'Done',
+                style: TypographyScale.uiLabel(tokens)
+                    .copyWith(color: tokens.sage),
+              ),
+            )
+          : TextButton(
+              onPressed: onDone,
+              style: TextButton.styleFrom(
+                minimumSize: const Size(56, 52),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 12,
+                ),
+              ),
+              child: Text(
+                'Done',
+                style: TypographyScale.uiLabel(tokens)
+                    .copyWith(color: tokens.sage),
+              ),
+            ),
+    );
+    final titleWidget = Semantics(
+      header: true,
+      child: Text(title, style: TypographyScale.headline(tokens)),
+    );
+
     return Column(
       mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         if (isCupertino) ...<Widget>[
-          Center(
-            child: Container(
-              width: 36,
-              height: 5,
-              margin: const EdgeInsets.only(bottom: 12),
-              decoration: BoxDecoration(
-                color: tokens.secondaryText.withValues(alpha: 0.4),
-                borderRadius: BorderRadius.circular(3),
+          ExcludeSemantics(
+            child: Center(
+              child: Container(
+                width: 36,
+                height: 5,
+                margin: const EdgeInsets.only(bottom: 12),
+                decoration: BoxDecoration(
+                  color: tokens.secondaryText.withValues(alpha: 0.4),
+                  borderRadius: BorderRadius.circular(3),
+                ),
               ),
             ),
           ),
         ],
-        Row(
-          children: <Widget>[
-            Expanded(
-              child: Text(title, style: TypographyScale.headline(tokens)),
-            ),
-            ConstrainedBox(
-              constraints: const BoxConstraints(minWidth: 56, minHeight: 48),
-              child: isCupertino
-                  ? CupertinoButton(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 10,
-                      ),
-                      minimumSize: const Size(56, 48),
-                      onPressed: onDone,
-                      child: Text(
-                        'Done',
-                        style: TypographyScale.uiLabel(tokens)
-                            .copyWith(color: tokens.sage),
-                      ),
-                    )
-                  : TextButton(
-                      onPressed: onDone,
-                      style: TextButton.styleFrom(
-                        minimumSize: const Size(56, 48),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 10,
-                        ),
-                      ),
-                      child: Text(
-                        'Done',
-                        style: TypographyScale.uiLabel(tokens)
-                            .copyWith(color: tokens.sage),
-                      ),
-                    ),
-            ),
-          ],
-        ),
+        if (effectiveScale > 1.5)
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              titleWidget,
+              const SizedBox(height: 6),
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: doneButton,
+              ),
+            ],
+          )
+        else
+          Row(
+            children: <Widget>[
+              Expanded(child: titleWidget),
+              const SizedBox(width: 8),
+              doneButton,
+            ],
+          ),
       ],
     );
   }
@@ -209,7 +232,7 @@ class AdaptiveSheetHeader extends StatelessWidget {
 /// - On Android: Material 3 [SegmentedButton] styled in [CompanionTokens].
 /// - Guardrail #2: When `MediaQuery.textScalerOf(context).scale(1.0) > 1.5`,
 ///   automatically switches to a stacked vertical option list so large text
-///   never clips or overflows at 1.8x scale.
+///   never clips or overflows up to 3.1x scale.
 class AdaptiveSegmentedControl<T extends Object> extends StatelessWidget {
   const AdaptiveSegmentedControl({
     super.key,
@@ -237,8 +260,12 @@ class AdaptiveSegmentedControl<T extends Object> extends StatelessWidget {
     }
 
     if (isCupertinoPlatform(context)) {
-      return SizedBox(
+      return Container(
         width: double.infinity,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: tokens.controlBorder),
+        ),
         child: CupertinoSlidingSegmentedControl<T>(
           groupValue: value,
           backgroundColor: tokens.well,
@@ -247,7 +274,7 @@ class AdaptiveSegmentedControl<T extends Object> extends StatelessWidget {
           children: <T, Widget>{
             for (final entry in segments.entries)
               entry.key: Container(
-                constraints: const BoxConstraints(minHeight: 44),
+                constraints: const BoxConstraints(minHeight: 52),
                 alignment: Alignment.center,
                 padding:
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
@@ -255,6 +282,7 @@ class AdaptiveSegmentedControl<T extends Object> extends StatelessWidget {
                   entry.value,
                   maxLines: 1,
                   softWrap: false,
+                  overflow: TextOverflow.ellipsis,
                   style: TypographyScale.uiLabel(tokens).copyWith(
                     color: entry.key == value
                         ? tokens.sage
@@ -285,6 +313,7 @@ class AdaptiveSegmentedControl<T extends Object> extends StatelessWidget {
                 entry.value,
                 maxLines: 1,
                 softWrap: false,
+                overflow: TextOverflow.ellipsis,
                 style: TypographyScale.uiLabel(tokens).copyWith(
                   color: entry.key == value ? tokens.sage : tokens.primaryText,
                 ),
@@ -307,7 +336,7 @@ class AdaptiveSegmentedControl<T extends Object> extends StatelessWidget {
             (Set<WidgetState> states) => BorderSide(
               color: states.contains(WidgetState.selected)
                   ? tokens.sage
-                  : tokens.border,
+                  : tokens.controlBorder,
             ),
           ),
           backgroundColor: WidgetStateProperty.resolveWith<Color>(
@@ -361,7 +390,7 @@ class AdaptiveOptionList<T extends Object> extends StatelessWidget {
         decoration: BoxDecoration(
           color: tokens.well,
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: tokens.border),
+          border: Border.all(color: tokens.controlBorder),
         ),
         clipBehavior: Clip.antiAlias,
         child: Column(
@@ -402,60 +431,74 @@ class AdaptiveOptionList<T extends Object> extends StatelessWidget {
     final selected = option.value == selectedValue;
 
     if (isCupertino) {
-      return InkWell(
-        onTap: () {
-          AdaptiveHaptics.selection(context);
-          onSelected(option.value);
-        },
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 52),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-            child: Row(
-              children: <Widget>[
-                Expanded(
-                  child: Text(
-                    option.label,
-                    style: TypographyScale.uiLabel(tokens).copyWith(
-                      color: selected ? tokens.sage : tokens.primaryText,
+      return Semantics(
+        container: true,
+        button: true,
+        selected: selected,
+        child: InkWell(
+          onTap: () {
+            AdaptiveHaptics.selection(context);
+            onSelected(option.value);
+          },
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 52),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+              child: Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Text(
+                      option.label,
+                      style: TypographyScale.uiLabel(tokens).copyWith(
+                        color: selected ? tokens.sage : tokens.primaryText,
+                      ),
                     ),
                   ),
-                ),
-                if (selected)
-                  _CheckmarkIcon(color: tokens.sage),
-              ],
+                  if (selected) _CheckmarkIcon(color: tokens.sage),
+                ],
+              ),
             ),
           ),
         ),
       );
     }
 
-    return Material(
-      color: selected ? tokens.well : Colors.transparent,
-      borderRadius: BorderRadius.circular(12),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: () {
-          AdaptiveHaptics.selection(context);
-          onSelected(option.value);
-        },
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 52),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-            child: Row(
-              children: <Widget>[
-                Expanded(
-                  child: Text(
-                    option.label,
-                    style: TypographyScale.uiLabel(tokens).copyWith(
-                      color: selected ? tokens.sage : tokens.primaryText,
+    return Semantics(
+      container: true,
+      button: true,
+      selected: selected,
+      child: Material(
+        color: selected ? tokens.well : Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(
+            color: selected ? tokens.sage : tokens.controlBorder,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () {
+            AdaptiveHaptics.selection(context);
+            onSelected(option.value);
+          },
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 52),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+              child: Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Text(
+                      option.label,
+                      style: TypographyScale.uiLabel(tokens).copyWith(
+                        color: selected ? tokens.sage : tokens.primaryText,
+                      ),
                     ),
                   ),
-                ),
-                if (selected)
-                  _CheckmarkIcon(color: tokens.sage),
-              ],
+                  if (selected) _CheckmarkIcon(color: tokens.sage),
+                ],
+              ),
             ),
           ),
         ),
@@ -471,10 +514,12 @@ class _CheckmarkIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: 18,
-      height: 18,
-      child: CustomPaint(painter: _CheckmarkPainter(color)),
+    return ExcludeSemantics(
+      child: SizedBox(
+        width: 18,
+        height: 18,
+        child: CustomPaint(painter: _CheckmarkPainter(color)),
+      ),
     );
   }
 }

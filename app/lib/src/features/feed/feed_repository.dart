@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -7,12 +8,24 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/config/app_config.dart';
 import 'story.dart';
 
-/// Source of the daily edition.
+/// Thrown when live stories cannot be fetched and no valid offline cache exists.
+class FeedUnavailableException implements Exception {
+  const FeedUnavailableException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+/// Source of the published Chairside edition.
 abstract class FeedRepository {
   Future<EditionPayload> loadEdition();
 }
 
 /// Offline repository backed by the bundled sample edition asset.
+///
+/// Used strictly in non-release builds when backend env vars are not set.
 class MockFeedRepository implements FeedRepository {
   const MockFeedRepository();
 
@@ -24,55 +37,143 @@ class MockFeedRepository implements FeedRepository {
   }
 }
 
-/// REST repository with a SharedPreferences offline cache.
+/// Privacy-safe REST repository with a SharedPreferences offline cache.
 ///
-/// It reads published stories from the Supabase REST endpoint and caches
-/// the last good edition. On any network failure it returns the cache,
-/// and when no cache exists it returns the bundled mock edition.
+/// Fetches all published stories via a single unparameterized GET request so
+/// diagnosis tags never appear in network requests or server logs.
 class CachedRestFeedRepository implements FeedRepository {
-  CachedRestFeedRepository({http.Client? client}) : _client = client;
+  CachedRestFeedRepository({
+    this.client,
+    String? baseUrl,
+    String? anonKey,
+    this.timeout = AppConfig.httpTimeout,
+    this.isReleaseMode = kReleaseMode,
+  })  : _baseUrl = AppConfig.normalizeBaseUrl(baseUrl ?? AppConfig.supabaseUrl),
+        _anonKey = (anonKey ?? AppConfig.supabaseAnonKey).trim() {
+    if (_baseUrl.isEmpty || _anonKey.isEmpty) {
+      throw StateError(
+        'SUPABASE_URL and SUPABASE_ANON_KEY must be configured.',
+      );
+    }
+  }
 
-  final http.Client? _client;
-  static const String _cacheKey = 'chairside_cached_edition_v1';
+  final http.Client? client;
+  final String _baseUrl;
+  final String _anonKey;
+  final Duration timeout;
+  final bool isReleaseMode;
+
+  static const String cacheKey = 'chairside_cached_edition_v1';
+
+  /// Builds the single unparameterized GET endpoint. Never appends `cancer_tag`.
+  Uri buildFeedUri() {
+    return Uri.parse(
+      '$_baseUrl/rest/v1/stories'
+      '?select=*&status=eq.published&retraction_status=eq.clear'
+      '&order=published_at.desc&limit=${AppConfig.feedFetchLimit}',
+    );
+  }
 
   @override
   Future<EditionPayload> loadEdition() async {
+    final ownsClient = client == null;
+    final activeClient = client ?? http.Client();
     try {
-      final client = _client ?? http.Client();
-      final uri = Uri.parse(
-        '${AppConfig.supabaseUrl}/rest/v1/stories'
-        '?select=*&status=eq.published&order=published_at.desc'
-        '&limit=${AppConfig.sessionCap}',
-      );
-      final response = await client.get(uri, headers: <String, String>{
-        'apikey': AppConfig.supabaseAnonKey,
-        'Authorization': 'Bearer ${AppConfig.supabaseAnonKey}',
+      final uri = buildFeedUri();
+      final response = await activeClient.get(
+        uri,
+        headers: <String, String>{
+          'apikey': _anonKey,
+          'Authorization': 'Bearer $_anonKey',
+        },
+      ).timeout(timeout);
+
+      if (response.statusCode != 200) {
+        throw StateError('Unexpected status ${response.statusCode}');
+      }
+
+      final decoded = jsonDecode(response.body);
+      if (decoded is! List<dynamic>) {
+        throw const FormatException('Expected JSON array of stories');
+      }
+
+      final payload = EditionPayload.fromJson(<String, dynamic>{
+        'edition_date': '',
+        'stories': decoded,
       });
-      if (response.statusCode == 200) {
-        final list = jsonDecode(response.body) as List<dynamic>;
-        final payload = EditionPayload.fromJson(<String, dynamic>{
-          'edition_date': '',
-          'stories': list,
-        });
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setString(_cacheKey, jsonEncode(payload.toJson()));
-        return payload;
-      }
-      throw StateError('Unexpected status ${response.statusCode}');
+
+      await _saveCache(payload);
+      return payload;
     } catch (_) {
-      final prefs = await SharedPreferences.getInstance();
-      final cached = prefs.getString(_cacheKey);
+      final cached = await _loadValidCache();
       if (cached != null) {
-        return EditionPayload.fromJson(
-            jsonDecode(cached) as Map<String, dynamic>);
+        return cached;
       }
-      return const MockFeedRepository().loadEdition();
+      throw const FeedUnavailableException(
+        'Unable to load the latest edition right now. Check your connection and try again.',
+      );
+    } finally {
+      if (ownsClient) {
+        activeClient.close();
+      }
+    }
+  }
+
+  Future<void> _saveCache(EditionPayload payload) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(cacheKey, jsonEncode(payload.toJson()));
+    } catch (_) {
+      // Cache persistence is best-effort and never blocks a fresh network load.
+    }
+  }
+
+  Future<EditionPayload?> _loadValidCache() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final cached = prefs.getString(cacheKey);
+      if (cached == null || cached.trim().isEmpty) return null;
+      try {
+        final decoded = jsonDecode(cached);
+        if (decoded is! Map<String, dynamic>) {
+          await prefs.remove(cacheKey);
+          return null;
+        }
+        return EditionPayload.fromJson(decoded, fromCache: true);
+      } catch (_) {
+        await prefs.remove(cacheKey);
+        return null;
+      }
+    } catch (_) {
+      return null;
     }
   }
 }
 
 /// Chooses the repository for the current build configuration.
-FeedRepository defaultFeedRepository() {
-  if (AppConfig.hasBackend) return CachedRestFeedRepository();
+///
+/// Fails fast in release builds if Supabase credentials are missing instead of
+/// silently shipping bundled mock sample stories.
+FeedRepository defaultFeedRepository({
+  bool isReleaseMode = kReleaseMode,
+  String? supabaseUrl,
+  String? supabaseAnonKey,
+  http.Client? client,
+}) {
+  final url = AppConfig.normalizeBaseUrl(supabaseUrl ?? AppConfig.supabaseUrl);
+  final key = (supabaseAnonKey ?? AppConfig.supabaseAnonKey).trim();
+  if (url.isNotEmpty && key.isNotEmpty) {
+    return CachedRestFeedRepository(
+      client: client,
+      baseUrl: url,
+      anonKey: key,
+      isReleaseMode: isReleaseMode,
+    );
+  }
+  if (isReleaseMode) {
+    throw StateError(
+      'Missing SUPABASE_URL or SUPABASE_ANON_KEY in release build.',
+    );
+  }
   return const MockFeedRepository();
 }
