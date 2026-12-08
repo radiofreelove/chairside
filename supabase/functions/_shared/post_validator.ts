@@ -1,21 +1,27 @@
 // Deterministic post-LLM and human-edit validator for Chairside drafts.
 //
 // Rejects style/tone violations (curly quotes, exclamation marks, em/en dashes,
-// expanded banned hype/martial stems), empty required fields, non-HTTPS URLs,
-// over-limit word/sentence counts, ungrounded numbers (normalizing thousands
-// commas, trailing .0 decimals, Roman/Arabic phases, and HR complements), and
-// relative percentage reductions presented without an absolute metric.
+// expanded banned hype/martial stems with clinical-term exceptions), empty
+// required fields, non-HTTPS URLs, over-limit word/sentence counts, ungrounded
+// numbers (normalizing leading-dot decimals, thousands commas, trailing .0
+// decimals, Roman/Arabic phases/stages and sub-labels, and HR complements),
+// and relative risk reductions / standalone HRs presented without paired
+// absolute efficacy metrics (enforcing Layer 1 self-containment).
 
 import {
   APPROVAL_PATHWAYS,
   type ApprovalPathway,
   CANCER_TAGS,
   type CancerTag,
+  computeCompositeScore,
   EVIDENCE_STAGES,
   type EvidenceStage,
   JURISDICTIONS,
   type Jurisdiction,
+  passesEditorialGate,
 } from "./science_editor_prompt.ts";
+
+export { computeCompositeScore, passesEditorialGate };
 
 export interface StoryDraft {
   badge: string;
@@ -51,6 +57,8 @@ export interface CandidateSource {
   title?: string;
   raw_text: string;
   external_url: string;
+  registered_primary_outcomes?: string[];
+  editor_grounding_notes?: string;
 }
 
 export interface ValidationResult {
@@ -62,17 +70,26 @@ export interface ValidationResult {
 
 export interface ValidateOptions {
   skipNumberGrounding?: boolean;
+  editorGroundingNotes?: string;
 }
 
 export const BANNED_STEM_RULES: Array<{ label: string; pattern: RegExp }> = [
   { label: "cure", pattern: /\bcur(?:e|ed|es|ing)\b/i },
-  { label: "miracle", pattern: /\bmiracl(?:e|es)|miraculous\b/i },
-  { label: "breakthrough", pattern: /\bbreakthroughs?\b/i },
+  { label: "miracle", pattern: /\b(?:miracles?|miraculous)\b/i },
+  {
+    label: "breakthrough",
+    pattern:
+      /\bbreakthroughs?\b(?!\s+(?:(?:cancer\s+)?pain|nausea|emesis|seizures?|bleeding|infections?|hemolysis)\b)(?![\s-]+therapy[\s-]+designation\b)(?:(?<!\bfda(?:'s)?\s+breakthrough)|(?![\s-]+therapy\b))/i,
+  },
   { label: "game_changer", pattern: /\bgame[\s-]+(?:changers?|changing)\b/i },
   { label: "magic_bullet", pattern: /\bmagic[\s-]+bullets?\b/i },
   { label: "silver_bullet", pattern: /\bsilver[\s-]+bullets?\b/i },
   { label: "war_on_cancer", pattern: /\bwar\s+on\s+cancer\b/i },
-  { label: "fighting", pattern: /\bfight(?:s|ing|er|ers)?\b/i },
+  {
+    label: "fighting",
+    pattern:
+      /\bfight(?:s|ing|er|ers)?\b(?:(?<!\binfection[\s-]+fighting)|(?!\s+(?:white\s+blood\s+cells?|neutrophils?)\b))/i,
+  },
   { label: "battling", pattern: /\bbattl(?:e|es|ed|ing)\b/i },
   { label: "warrior", pattern: /\bwarriors?\b/i },
   {
@@ -95,7 +112,7 @@ export const FIELD_LIMITS: Record<
   study_context: { maxWords: 140, maxSentences: 4 },
 };
 
-const ROMAN_TO_ARABIC_PHASE: Record<string, string> = {
+const ROMAN_TO_ARABIC_NUMERAL: Record<string, string> = {
   i: "1",
   ii: "2",
   iii: "3",
@@ -107,19 +124,41 @@ const ROMAN_TO_ARABIC_PHASE: Record<string, string> = {
 };
 
 const PHASE_PHRASE_RE =
-  /\bphase\s+(i{1,3}|iv|[1-4])(?:\s*\/\s*(i{1,3}|iv|[1-4]))?\b/gi;
+  /\bphases?\s+(iv|i{1,3}|[1-4])([a-c])?(?:\s*(?:\/|-)\s*(iv|i{1,3}|[1-4])([a-c])?)?\b/gi;
+
+const STAGE_PHRASE_RE =
+  /\bstages?\s+(iv|i{1,3}|[1-4])([a-c])?(?:\s*(?:\/|-|\bto\b|\band\b)\s*(?:stage\s+)?(iv|i{1,3}|[1-4])([a-c])?)?\b/gi;
 
 const RELATIVE_REDUCTION_RE =
-  /\b(?:\d+(?:\.\d+)?\s*(?:%|percent)\s+(?:lower|reduced|reduction|decrease|decreased)\s+(?:in\s+(?:the\s+)?)?(?:risk|hazard|death|mortality|progression|recurrence)|(?:lowered|reduced|decreased|fell|dropped|cut)\s+(?:the\s+)?(?:relative\s+)?risk[^.]{0,90}?\bby\s+\d+(?:\.\d+)?\s*(?:%|percent)|relative\s+risk\s+reduction[^.]{0,40}?\d+(?:\.\d+)?\s*(?:%|percent))/i;
+  /(?:\b(?:HR|hazard\s+ratio)\s*(?:of\s+|=|:|\s|\()\s*0\.\d+\b|\b\d+(?:\.\d+)?\s*(?:%|percent\b)\s+(?:lower|less|reduced|reduction|decrease|decreased|fewer)\s+(?:in\s+(?:the\s+)?)?(?:relative\s+)?(?:risk|hazard|death|mortality|progression|recurrence|relapse)\b|\b(?:lowered|reduced|decreased|fell|dropped|cut|slashed)\s+(?:the\s+)?(?:relative\s+)?(?:risk|hazard|death|mortality|progression|recurrence|relapse)[^.]{0,90}?\bby\s+\d+(?:\.\d+)?\s*(?:%|percent\b)|\b(?:relative\s+)?(?:risk|hazard|death|mortality|progression|recurrence|relapse)[^.]{0,60}?\b(?:fell|dropped|decreased|declined)\s+by\s+\d+(?:\.\d+)?\s*(?:%|percent\b)|\brelative\s+risk\s+reduction[^.]{0,40}?\d+(?:\.\d+)?\s*(?:%|percent\b))/i;
 
 const ABSOLUTE_METRIC_PATTERNS: RegExp[] = [
-  /\bmedian\b[^.]{0,90}?\b(?:months?|weeks?|years?|days?)\b/i,
-  /\bnot\s+(?:yet\s+)?reached\s+(?:vs\.?|versus|compared\s+with)\s+\d+(?:\.\d+)?\s+(?:months?|weeks?|years?|days?)\b/i,
-  /\b\d+(?:\.\d+)?\s+(?:months?|weeks?|years?|days?)\s+(?:vs\.?|versus|compared\s+with)\s+\d+(?:\.\d+)?\s+(?:months?|weeks?|years?|days?)\b/i,
-  /\b\d+(?:\.\d+)?\s*(?:%|percent)\s+(?:vs\.?|versus|compared\s+with)\s+\d+(?:\.\d+)?\s*(?:%|percent)\b/i,
-  /\b\d+\s*\/\s*\d+\s*[\[(]?\d+(?:\.\d+)?\s*(?:%|percent)/i,
-  /\b(?:absolute\s+(?:risk\s+)?(?:difference|reduction|benefit|gain)|percentage\s+points?|number\s+needed\s+to\s+treat)\b/i,
+  /\b\d+(?:\.\d+)?\s*(?:months?|weeks?|years?|days?)?\s+(?:vs\.?|versus|compared\s+(?:with|to))\s+\d+(?:\.\d+)?\s+(?:months?|weeks?|years?|days?)\b/i,
+  /\bnot\s+(?:yet\s+)?(?:been\s+)?reached\b[^.]{0,60}?\b(?:vs\.?|versus|compared\s+(?:with|to)|while)\b[^.]{0,50}?\b\d+(?:\.\d+)?\s+(?:months?|weeks?|years?|days?)\b/i,
+  /\b(?:vs\.?|versus|compared\s+(?:with|to))\s+(?:a\s+)?median\s+(?:of\s+)?\d+(?:\.\d+)?\s+(?:months?|weeks?|years?|days?)\b/i,
+  /\bmedian\s+(?:overall\s+survival|OS|(?:radiographic\s+)?progression[\s-]+free\s+survival|r?PFS|event[\s-]+free\s+survival|EFS|disease[\s-]+free\s+survival|DFS|recurrence[\s-]+free\s+survival|RFS|duration\s+of\s+response|DoR|survival)\b[^.]{0,90}?(?:\d+(?:\.\d+)?\s*(?:months?|weeks?|years?|days?)|not\s+(?:yet\s+)?(?:been\s+)?reached)\b[^.]{0,80}?\b(?:vs\.?|versus|compared\s+(?:with|to)|and|while)\b[^.]{0,50}?\b\d+(?:\.\d+)?\s+(?:months?|weeks?|years?|days?)\b/i,
+  /\b(?:extended|prolonged|increased|lengthened|improved)\b[^.]{0,70}?\b(?:to\s+\d+(?:\.\d+)?\s*(?:months?|weeks?|years?|days?)\s+(?:from|vs\.?|versus|compared\s+(?:with|to))\s+\d+(?:\.\d+)?\s+(?:months?|weeks?|years?|days?)|from\s+\d+(?:\.\d+)?\s*(?:months?|weeks?|years?|days?)?\s+to\s+\d+(?:\.\d+)?\s+(?:months?|weeks?|years?|days?)|by\s+\d+(?:\.\d+)?\s+(?:months?|weeks?|years?|days?))\b/i,
+  /\b\d+(?:\.\d+)?\s*(?:%|percent\b)[^.]{0,60}?\b(?:vs\.?|versus|compared\s+(?:with|to))\b[^.]{0,40}?\b\d+(?:\.\d+)?\s*(?:%|percent\b)/i,
+  /\bfrom\s+\d+(?:\.\d+)?\s*(?:%|percent\b)\s+to\s+\d+(?:\.\d+)?\s*(?:%|percent\b)/i,
+  /\b\d+(?:,\d{3})*\s*(?:\/|\bof\b|\bout\s+of\b)\s*\d+(?:,\d{3})*\s*(?:patients?|participants?|people|responders?|[\[(]\s*\d+(?:\.\d+)?\s*(?:%|percent\b))/i,
+  /\b\d+(?:,\d{3})*\s*(?:\/|\bof\b|\bout\s+of\b)\s*\d+(?:,\d{3})*\b[^.]{0,30}?\b(?:vs\.?|versus|compared\s+(?:with|to))\b[^.]{0,30}?\b\d+(?:,\d{3})*\s*(?:\/|\bof\b|\bout\s+of\b)\s*\d+(?:,\d{3})*\b/i,
+  /\b(?:absolute\s+(?:risk\s+)?(?:difference|reduction|benefit|gain)|percentage[\s-]+points?|number\s+needed\s+to\s+treat|NNT|ARR)\b/i,
 ];
+
+export function normalizeLeadingDecimals(text: string): string {
+  return text.replace(/(?<![A-Za-z0-9_./])\.(\d+)(?!\.\d)/g, "0.$1");
+}
+
+export function hasAbsoluteMetric(text: string): boolean {
+  const cleaned = normalizeLeadingDecimals(text)
+    .replace(
+      /\bmedian\s+(?:(?:duration\s+of\s+)?follow[\s-]?up|age|(?:number\s+of\s+)?cycles?|(?:duration\s+of\s+)?(?:treatment|therapy|exposure))\b(?:[^.,;]{0,40}?\b(?:months?|weeks?|years?|days?|cycles?)\b(?:\s*(?:vs\.?|versus|compared\s+(?:with|to))\s*\d+(?:\.\d+)?\s*(?:months?|weeks?|years?|days?|cycles?)\b)?|[^.,;]{0,40})/gi,
+      " ",
+    )
+    .replace(/\bmedian\s+(?:of\s+)?\d+(?:\.\d+)?\s+cycles?\b/gi, " ");
+
+  return ABSOLUTE_METRIC_PATTERNS.some((pattern) => pattern.test(cleaned));
+}
 
 export function canonicalizeNumberToken(token: string): string {
   const noCommas = token.replace(/,/g, "");
@@ -127,31 +166,82 @@ export function canonicalizeNumberToken(token: string): string {
   return noCommas.replace(/(\.\d*?[1-9])0+$/, "$1").replace(/\.0+$/, "");
 }
 
-function normalizePhaseToken(part: string): string {
-  return ROMAN_TO_ARABIC_PHASE[part.toLowerCase()] ?? part;
+function normalizeClinicalNumeralToken(part: string, sub?: string): string {
+  const base = ROMAN_TO_ARABIC_NUMERAL[part.toLowerCase()] ?? part.toLowerCase();
+  return sub ? `${base}${sub.toLowerCase()}` : base;
 }
 
-export function extractPhasesAndNumbers(text: string): {
+export function extractPhasesAndNumbers(
+  text: string,
+  options: { expandSubLabels?: boolean } = {},
+): {
   phases: Set<string>;
   numbers: Set<string>;
 } {
+  const normalizedText = normalizeLeadingDecimals(text);
   const phases = new Set<string>();
-  const stripped = text.replace(
+
+  const phaseStripped = normalizedText.replace(
     PHASE_PHRASE_RE,
-    (_full, first: string, second?: string) => {
-      const a = normalizePhaseToken(first);
+    (
+      _full,
+      first: string,
+      firstSub?: string,
+      second?: string,
+      secondSub?: string,
+    ) => {
+      const a = normalizeClinicalNumeralToken(first, firstSub);
+      const aBase = normalizeClinicalNumeralToken(first);
       if (second) {
-        const b = normalizePhaseToken(second);
+        const b = normalizeClinicalNumeralToken(second, secondSub);
+        const bBase = normalizeClinicalNumeralToken(second);
         phases.add(`phase:${a}/${b}`);
+        if (options.expandSubLabels) {
+          phases.add(`phase:${a}`);
+          phases.add(`phase:${b}`);
+          phases.add(`phase:${aBase}`);
+          phases.add(`phase:${bBase}`);
+        }
       } else {
         phases.add(`phase:${a}`);
+        if (options.expandSubLabels && firstSub) {
+          phases.add(`phase:${aBase}`);
+        }
       }
       return "Phase ";
     },
   );
 
+  const stageStripped = phaseStripped.replace(
+    STAGE_PHRASE_RE,
+    (
+      _full,
+      first: string,
+      firstSub?: string,
+      second?: string,
+      secondSub?: string,
+    ) => {
+      const a = normalizeClinicalNumeralToken(first, firstSub);
+      const aBase = normalizeClinicalNumeralToken(first);
+      phases.add(`stage:${a}`);
+      if (options.expandSubLabels && firstSub) {
+        phases.add(`stage:${aBase}`);
+      }
+      if (second) {
+        const b = normalizeClinicalNumeralToken(second, secondSub);
+        const bBase = normalizeClinicalNumeralToken(second);
+        phases.add(`stage:${b}`);
+        phases.add(`stage:${a}-${b}`);
+        if (options.expandSubLabels && secondSub) {
+          phases.add(`stage:${bBase}`);
+        }
+      }
+      return "Stage ";
+    },
+  );
+
   const numbers = new Set<string>();
-  const rawMatches = stripped.match(/\d+(?:,\d{3})*(?:\.\d+)?/g) ?? [];
+  const rawMatches = stageStripped.match(/\d+(?:,\d{3})*(?:\.\d+)?/g) ?? [];
   for (const raw of rawMatches) {
     numbers.add(canonicalizeNumberToken(raw));
   }
@@ -162,8 +252,9 @@ function addHrComplementNumbers(
   sourceText: string,
   sourceNumbers: Set<string>,
 ): void {
-  const hrMatches = sourceText.matchAll(
-    /(?:\bHR\b|\bhazard\s+ratio\b)\s*(?:of|=|:|\s|,)\s*(0\.\d+)/gi,
+  const normalized = normalizeLeadingDecimals(sourceText);
+  const hrMatches = normalized.matchAll(
+    /(?:\bHR\b|\bhazard\s+ratio\b)\s*(?:of\s+|=|:|\s|,|\()\s*(0\.\d+)/gi,
   );
   for (const match of hrMatches) {
     const hr = Number.parseFloat(match[1]);
@@ -176,10 +267,10 @@ function addHrComplementNumbers(
   }
 
   const pctMatches = [
-    ...sourceText.matchAll(
+    ...normalized.matchAll(
       /(\d{1,2}(?:\.\d+)?)\s*(?:%|percent)\s+(?:lower\s+risk|risk\s+reduction|reduction\s+in\s+(?:the\s+)?risk)/gi,
     ),
-    ...sourceText.matchAll(
+    ...normalized.matchAll(
       /(?:lowered|reduced|cut|decreased)\s+(?:the\s+)?(?:relative\s+)?risk[^.]{0,60}?\bby\s+(\d{1,2}(?:\.\d+)?)\s*(?:%|percent)/gi,
     ),
   ];
@@ -199,7 +290,7 @@ export function countWords(text: string): number {
 }
 
 export function countSentences(text: string): number {
-  const trimmed = text.trim();
+  const trimmed = normalizeLeadingDecimals(text).trim();
   if (!trimmed) return 0;
   // Protect decimal points, U.S./Dr./vs./e.g./i.e. abbreviations, and URLs
   // before counting sentence-ending punctuation.
@@ -262,6 +353,7 @@ export function validateDraft(
   source: CandidateSource | string,
   rawCandidateUrl?: string,
   options: ValidateOptions = {},
+  editorGroundingNotes?: string,
 ): ValidationResult {
   const errors: string[] = [];
   const warnings: string[] = [];
@@ -270,9 +362,31 @@ export function validateDraft(
     ? (rawCandidateUrl ?? draftInput.primary_source_url ?? "").trim()
     : source.external_url.trim();
 
-  const combinedSourceText = typeof source === "string"
+  const extraGroundingParts: string[] = [];
+  if (typeof source !== "string") {
+    if (
+      Array.isArray(source.registered_primary_outcomes) &&
+      source.registered_primary_outcomes.length > 0
+    ) {
+      extraGroundingParts.push(...source.registered_primary_outcomes);
+    }
+    if (source.editor_grounding_notes) {
+      extraGroundingParts.push(source.editor_grounding_notes);
+    }
+  }
+  if (options.editorGroundingNotes) {
+    extraGroundingParts.push(options.editorGroundingNotes);
+  }
+  if (editorGroundingNotes) {
+    extraGroundingParts.push(editorGroundingNotes);
+  }
+
+  const baseSourceText = typeof source === "string"
     ? source
     : `${source.title ?? ""} ${source.raw_text}`.trim();
+  const combinedSourceText = [baseSourceText, ...extraGroundingParts]
+    .filter((part) => part && part.trim().length > 0)
+    .join(" ");
 
   const locked: StoryDraft = {
     badge: (draftInput.badge ?? "").trim(),
@@ -336,7 +450,9 @@ export function validateDraft(
     errors.push(`approval_pathway:invalid_enum:${locked.approval_pathway}`);
   }
 
-  const sourceExtracted = extractPhasesAndNumbers(combinedSourceText);
+  const sourceExtracted = extractPhasesAndNumbers(combinedSourceText, {
+    expandSubLabels: true,
+  });
   addHrComplementNumbers(combinedSourceText, sourceExtracted.numbers);
 
   const fields: Array<
@@ -391,14 +507,26 @@ export function validateDraft(
     }
   }
 
-  const combinedDraftProse = `${locked.layer1} ${locked.layer2} ${locked.study_context}`;
-  if (RELATIVE_REDUCTION_RE.test(combinedDraftProse)) {
-    const hasAbsolute = ABSOLUTE_METRIC_PATTERNS.some((pattern) =>
-      pattern.test(combinedDraftProse)
-    );
-    if (!hasAbsolute) {
-      errors.push("missing_absolute_metric_for_relative_reduction");
-    }
+  const normHeadline = normalizeLeadingDecimals(locked.headline);
+  const normLayer1 = normalizeLeadingDecimals(locked.layer1);
+  const normLayer2 = normalizeLeadingDecimals(locked.layer2);
+  const normStudyContext = normalizeLeadingDecimals(locked.study_context);
+  const combinedDraftProse =
+    `${normHeadline} ${normLayer1} ${normLayer2} ${normStudyContext}`;
+
+  if (
+    RELATIVE_REDUCTION_RE.test(combinedDraftProse) &&
+    !hasAbsoluteMetric(combinedDraftProse)
+  ) {
+    errors.push("missing_absolute_metric_for_relative_reduction");
+  }
+
+  if (
+    (RELATIVE_REDUCTION_RE.test(normHeadline) ||
+      RELATIVE_REDUCTION_RE.test(normLayer1)) &&
+    !hasAbsoluteMetric(normLayer1)
+  ) {
+    errors.push("missing_absolute_metric_in_layer1_for_relative_reduction");
   }
 
   return { valid: errors.length === 0, errors, warnings, draft: locked };

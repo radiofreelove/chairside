@@ -35,6 +35,10 @@ import {
   SCIENCE_EDITOR_JSON_SCHEMA,
 } from "../science_editor_prompt.ts";
 import {
+  extractPhasesAndNumbers,
+  hasAbsoluteMetric,
+  normalizeLeadingDecimals,
+  passesEditorialGate as validatorPassesEditorialGate,
   validateCorrectionNote,
   validateDraft,
 } from "../post_validator.ts";
@@ -831,4 +835,263 @@ Deno.test("all 6 stories in sample_edition.json pass clinical post_validator and
       `Sample story ${story.id} failed validation: ${result.errors.join(", ")}`,
     );
   }
+});
+
+Deno.test("post_validator normalizes leading-dot decimals and Roman/sub-phase/stage tokens while preserving identifiers", () => {
+  assertEquals(
+    normalizeLeadingDecimals(
+      "HR .71 (95% CI .41-.71), P < .001, p=.021, JCO.26.0001, 10.1056/NEJMoa, Section 2.1.4, Fig.3, ...3",
+    ),
+    "HR 0.71 (95% CI 0.41-0.71), P < 0.001, p=0.021, JCO.26.0001, 10.1056/NEJMoa, Section 2.1.4, Fig.3, ...3",
+  );
+
+  // Bidirectional leading-dot decimal, Phase Ib/IIa <-> Phase 1b/2a, Stage II to IVA <-> Stage 2 to 4A
+  const res = validateDraft(
+    {
+      badge: "Phase 1b/2a Trial · Gastric Cancer",
+      headline: "Targeted regimen tested in Stage 2 to 4A gastric cancer",
+      layer1:
+        "In a Phase 1b/2a study of 220 patients with Stage 2 to 4A disease, median progression-free survival was 14.2 months compared with 9.4 months (HR 0.71, P < 0.001).",
+      layer2:
+        "Patients received intravenous therapy every 3 weeks. Fatigue and nausea were manageable.",
+      study_context:
+        "Study context and limits: Phase 1b/2a trial of 220 patients with Stage 2 to 4A disease; PFS 14.2 vs 9.4 months (HR 0.71, P < 0.001).",
+      primary_source_url: "https://pubmed.ncbi.nlm.nih.gov/91234567/",
+    },
+    {
+      title: "Phase Ib/IIa trial in Stage II to IVA gastric cancer",
+      raw_text:
+        "Enrolled 220 patients treated every 3 weeks. Median PFS was 14.2 vs 9.4 months (HR .71, P < .001).",
+      external_url: "https://pubmed.ncbi.nlm.nih.gov/91234567/",
+    },
+  );
+  assertEquals(res.valid, true, JSON.stringify(res.errors));
+
+  // Reverse direction: draft uses .71 while source uses 0.71
+  const reverseDecimal = validateDraft(
+    {
+      badge: "Phase 2 Trial · Lung Cancer",
+      headline: "Therapy slowed progression in lung cancer study",
+      layer1:
+        "Among 180 patients, median PFS was 11.5 months vs 7.2 months (HR .71, P < .001).",
+      layer2: "Daily oral tablet caused mild diarrhea.",
+      study_context:
+        "Study context and limits: Phase 2 trial in 180 patients; PFS 11.5 vs 7.2 months.",
+      primary_source_url: "https://pubmed.ncbi.nlm.nih.gov/91234568/",
+    },
+    {
+      title: "Phase II trial",
+      raw_text:
+        "Enrolled 180 patients. Median PFS was 11.5 vs 7.2 months (HR 0.71, P < 0.001).",
+      external_url: "https://pubmed.ncbi.nlm.nih.gov/91234568/",
+    },
+  );
+  assertEquals(reverseDecimal.valid, true, JSON.stringify(reverseDecimal.errors));
+
+  // Stage III alone must never ground unrelated "3 months", nor Phase Ib ground Phase 1a
+  const stageLeak = validateDraft(
+    {
+      badge: "Phase 1b Trial · Melanoma",
+      headline: "Study in Stage 3 melanoma",
+      layer1: "Patients lived 3 months longer without progression.",
+      layer2: "Evaluated in Phase 1a cohort.",
+      study_context: "Study context and limits: 100 patients.",
+      primary_source_url: "https://pubmed.ncbi.nlm.nih.gov/91234569/",
+    },
+    {
+      title: "Phase Ib trial in Stage III melanoma",
+      raw_text: "Enrolled 100 patients with Stage III melanoma.",
+      external_url: "https://pubmed.ncbi.nlm.nih.gov/91234569/",
+    },
+  );
+  assertEquals(stageLeak.valid, false);
+  assert(stageLeak.errors.some((e) => e.includes("ungrounded_number:3")));
+  assert(stageLeak.errors.some((e) => e.includes("ungrounded_number:phase:1a")));
+
+  assertEquals(
+    extractPhasesAndNumbers("Stage II to IVA").phases.has("stage:2-4a"),
+    true,
+  );
+  assertEquals(
+    validatorPassesEditorialGate({
+      evidence_stage_score: 20,
+      human_relevance_score: 20,
+      readability_score: 18,
+      constructive_hope_score: 18,
+      hard_fail_triggered: false,
+    }),
+    true,
+  );
+});
+
+Deno.test("post_validator BANNED_STEM_RULES fixes miracle precedence and allows legitimate clinical terms", () => {
+  const baseSource = {
+    title: "Clinical study in 400 patients",
+    raw_text:
+      "Phase III trial in 400 patients. Median overall survival was 20.0 months vs 14.0 months.",
+    external_url: "https://www.fda.gov/drugs/example-breakthrough",
+  };
+
+  // Legitimate clinical breakthrough & infection-fighting terms PASS
+  const clinicalAllowed = validateDraft(
+    {
+      badge: "FDA Breakthrough Therapy · Supportive Care",
+      headline:
+        "FDA Breakthrough Therapy helps manage breakthrough pain in 400 patients",
+      layer1:
+        "The medicine received Breakthrough Therapy designation to treat breakthrough cancer pain, breakthrough nausea, breakthrough emesis, and breakthrough bleeding, with median survival 20.0 months vs 14.0 months.",
+      layer2:
+        "Clinicians monitored for breakthrough seizure, breakthrough seizures, breakthrough infection, breakthrough infections, and breakthrough hemolysis while protecting infection-fighting white blood cells and infection-fighting neutrophils.",
+      study_context:
+        "Study context and limits: Phase 3 study in 400 patients; survival 20.0 vs 14.0 months.",
+      primary_source_url: "https://www.fda.gov/drugs/example-breakthrough",
+    },
+    baseSource,
+  );
+  assertEquals(
+    clinicalAllowed.valid,
+    true,
+    JSON.stringify(clinicalAllowed.errors),
+  );
+
+  // Hype breakthrough, war metaphors, and miracle/miracles/miraculous STILL FAIL
+  const hypeRejected = validateDraft(
+    {
+      badge: "Breakthroughs in Cancer",
+      headline: "A miraculous breakthrough therapy helps patients fight cancer",
+      layer1:
+        "These miracles include a breakthrough in survival (20.0 vs 14.0 months) and cancer-fighting white blood cells.",
+      layer2:
+        "Patients continue fighting in a battle against disease as part of the war on cancer.",
+      study_context:
+        "Study context and limits: Phase 3 study in 400 patients; survival 20.0 vs 14.0 months.",
+      primary_source_url: "https://www.fda.gov/drugs/example-breakthrough",
+    },
+    baseSource,
+  );
+  assertEquals(hypeRejected.valid, false);
+  assert(hypeRejected.errors.includes("badge:banned_word:breakthrough"));
+  assert(hypeRejected.errors.includes("headline:banned_word:miracle"));
+  assert(hypeRejected.errors.includes("headline:banned_word:breakthrough"));
+  assert(hypeRejected.errors.includes("headline:banned_word:fighting"));
+  assert(hypeRejected.errors.includes("layer1:banned_word:miracle"));
+  assert(hypeRejected.errors.includes("layer1:banned_word:breakthrough"));
+  assert(hypeRejected.errors.includes("layer1:banned_word:fighting"));
+  assert(hypeRejected.errors.includes("layer2:banned_word:fighting"));
+  assert(hypeRejected.errors.includes("layer2:banned_word:war_on_cancer"));
+});
+
+Deno.test("post_validator closes relative-risk false negatives, rejects non-efficacy medians, enforces Layer 1 self-containment, and supports editorGroundingNotes", () => {
+  // Non-efficacy medians must NOT satisfy absolute metric check
+  assertEquals(
+    hasAbsoluteMetric("Median follow-up was 24.5 months across arms."),
+    false,
+  );
+  assertEquals(
+    hasAbsoluteMetric("Median age was 62 vs 61 years at baseline."),
+    false,
+  );
+  assertEquals(
+    hasAbsoluteMetric("Median duration of follow-up was 36 months."),
+    false,
+  );
+  assertEquals(
+    hasAbsoluteMetric("Patients received a median of 6 cycles (median cycles 6 vs 4)."),
+    false,
+  );
+
+  const source = {
+    title: "Phase III oncology study",
+    raw_text:
+      "Phase III trial in 500 patients. Median follow-up was 24.5 months; median age 62 years; median cycles 6. HR 0.54 (46% reduction). Median PFS was 18.2 vs 11.4 months; ORR 58% vs 34%.",
+    external_url: "https://pubmed.ncbi.nlm.nih.gov/92345678/",
+  };
+
+  // Standalone HR 0.54 + only "median follow-up" fails overall and Layer 1 checks
+  const medianFollowupTrick = validateDraft(
+    {
+      badge: "Phase 3 Trial · Lung Cancer",
+      headline: "Oral therapy cut mortality by 46% (HR 0.54) in lung cancer",
+      layer1:
+        "In 500 patients, treatment reduced progression with HR 0.54 over a median follow-up of 24.5 months and median age 62 years.",
+      layer2: "Given as daily oral tablets after a median of 6 cycles.",
+      study_context:
+        "Study context and limits: Phase 3 study in 500 patients; median duration of follow-up 24.5 months.",
+      primary_source_url: "https://pubmed.ncbi.nlm.nih.gov/92345678/",
+    },
+    source,
+  );
+  assertEquals(medianFollowupTrick.valid, false);
+  assert(
+    medianFollowupTrick.errors.includes(
+      "missing_absolute_metric_for_relative_reduction",
+    ),
+  );
+  assert(
+    medianFollowupTrick.errors.includes(
+      "missing_absolute_metric_in_layer1_for_relative_reduction",
+    ),
+  );
+
+  // Layer 1 self-containment: deferring absolute metric to Layer 2 must fail!
+  const deferredToLayer2Cases = [
+    "Therapy showed HR 0.54 in lung cancer patients",
+    "Therapy showed hazard ratio 0.54 in lung cancer",
+    "Therapy had a hazard ratio of 0.54 in lung cancer",
+    "Therapy reduced progression by 46% in lung cancer",
+    "Therapy cut mortality by 46% in lung cancer",
+    "Patients had 46% lower risk of progression",
+  ];
+  for (const headlineText of deferredToLayer2Cases) {
+    const deferred = validateDraft(
+      {
+        badge: "Phase 3 Trial · Lung Cancer",
+        headline: headlineText,
+        layer1:
+          "In 500 patients evaluated in this Phase 3 trial, the treatment lowered risk compared with standard care.",
+        layer2:
+          "Median progression-free survival was 18.2 months vs 11.4 months (58% vs 34% response rate).",
+        study_context:
+          "Study context and limits: Phase 3 trial in 500 patients; PFS 18.2 vs 11.4 months.",
+        primary_source_url: "https://pubmed.ncbi.nlm.nih.gov/92345678/",
+      },
+      source,
+    );
+    assertEquals(deferred.valid, false, headlineText);
+    assert(
+      deferred.errors.includes(
+        "missing_absolute_metric_in_layer1_for_relative_reduction",
+      ),
+      `${headlineText}: ${JSON.stringify(deferred.errors)}`,
+    );
+  }
+
+  // Self-contained Layer 1 with absolute metric + editorGroundingNotes grounding primary paper numbers
+  const withEditorNotes = validateDraft(
+    {
+      badge: "Phase 3 Trial · Lung Cancer",
+      headline: "Oral therapy slowed cancer growth (HR 0.54) in Phase 3 trial",
+      layer1:
+        "Among 500 patients, the drug achieved HR 0.54, extending median progression-free survival to 18.2 months compared with 11.4 months.",
+      layer2:
+        "Response occurred in 58% vs 34% of patients, and grade 3 rash occurred in 12% of patients.",
+      study_context:
+        "Study context and limits: Phase 3 study in 500 patients; PFS 18.2 vs 11.4 months.",
+      primary_source_url: "https://pubmed.ncbi.nlm.nih.gov/92345679/",
+    },
+    {
+      title: "Short RSS abstract",
+      raw_text:
+        "Phase III trial in 500 patients reported HR 0.54 with improved outcomes.",
+      external_url: "https://pubmed.ncbi.nlm.nih.gov/92345679/",
+    },
+    undefined,
+    {},
+    "Editor verified from full NEJM PDF: Median PFS 18.2 vs 11.4 months; ORR 58% vs 34%; grade 3 rash 12%.",
+  );
+  assertEquals(
+    withEditorNotes.valid,
+    true,
+    JSON.stringify(withEditorNotes.errors),
+  );
 });

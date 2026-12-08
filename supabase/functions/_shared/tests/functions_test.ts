@@ -32,11 +32,23 @@ import {
   stripHtml,
 } from "../../ingest-feeds/index.ts";
 import {
+  callScienceEditorLlm,
+  clipRawTextForPrompt,
+  DEFAULT_LLM_MODEL,
   handleRequest as vetHandleRequest,
+  isPositiveEfficacyTermination,
+  resolveGeminiEndpointUrl,
+  resolveNctIdsFromPmid,
   vetCandidate,
 } from "../../vet-candidates/index.ts";
 import {
+  DEFAULT_RETRACTION_BATCH_SIZE,
+  fetchFdaWithdrawnApprovals,
+  fetchPubmedRetractionStatuses,
   handleRequest as retractionHandleRequest,
+  matchFdaWithdrawnApproval,
+  parseFdaWithdrawnApprovalsHtml,
+  RETRACTION_CONCURRENCY,
   sweepPublishedStory,
 } from "../../check-retractions/index.ts";
 import {
@@ -1491,4 +1503,873 @@ Deno.test("admin-stories enforces JWT + allowlist, edition cap with 2 supportive
   );
   assertEquals(archRes.status, 200);
   assertEquals(currentStory.status, "archived");
+});
+
+// --- 5. Pass 2 Prompt 4 vet-candidates & check-retractions tests ---
+
+Deno.test("vet-candidates callScienceEditorLlm honors config.model, uses responseJsonSchema, skips thinking parts, checks finishReason, and clips raw_text", async () => {
+  assertEquals(DEFAULT_LLM_MODEL, "gemini-2.5-flash");
+  assertEquals(
+    resolveGeminiEndpointUrl(
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent",
+      "gemini-2.5-flash",
+    ),
+    "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+  );
+
+  // Raw text clipping preserves head + outcome tail <= 16000 chars
+  const headText = `HEAD_MARKER Phase III trial in 500 breast cancer patients. ${"A".repeat(12000)}`;
+  const middleNoise = "M".repeat(8000);
+  const tailText = `TAIL_OUTCOME Median overall survival was 28.4 months vs 19.1 months (HR 0.68).`;
+  const clipped = clipRawTextForPrompt(`${headText}${middleNoise}${tailText}`);
+  assert(clipped.length <= 16000);
+  assert(clipped.includes("HEAD_MARKER"));
+  assert(clipped.includes("TAIL_OUTCOME"));
+  assert(clipped.includes("28.4 months vs 19.1 months"));
+
+  const validEditorJson = {
+    headline: "Oral therapy improved survival in breast cancer study",
+    badge: "Phase III Trial · Breast Cancer",
+    layer1:
+      "In 500 patients, median overall survival reached 28.4 months compared with 19.1 months (HR 0.68).",
+    layer2: "Given as a daily oral tablet. Common side effects included mild fatigue.",
+    study_context:
+      "Study context and limits: Phase 3 trial in 500 patients; overall survival 28.4 vs 19.1 months (HR 0.68).",
+    primary_source_url: "https://pubmed.ncbi.nlm.nih.gov/90111222/",
+    cancer_tag: "Breast",
+    evidence_stage: "phase_3_trial",
+    jurisdiction: "GLOBAL_TRIAL",
+    approval_pathway: "not_applicable",
+    is_supportive_care: false,
+    evidence_stage_score: 23,
+    human_relevance_score: 22,
+    readability_score: 21,
+    constructive_hope_score: 21,
+    hard_fail_triggered: false,
+    hard_fail_reasons: [],
+    reasoning: "Clinically meaningful survival gain.",
+  };
+
+  let capturedUrl = "";
+  let capturedBody: Record<string, unknown> = {};
+  let capturedApiKey: string | null = null;
+
+  const llmOutput = await callScienceEditorLlm(
+    {
+      title: "Phase III breast cancer trial",
+      source_name: "Lancet Oncol",
+      source_url: "https://pubmed.ncbi.nlm.nih.gov/90111222/",
+      published_at: "2026-12-01T00:00:00Z",
+      raw_text: `${headText}${middleNoise}${tailText}`,
+    },
+    {
+      apiUrl:
+        "https://generativelanguage.googleapis.com/v1beta/models/old-model:generateContent",
+      apiKey: "gemini-test-key",
+      model: "gemini-2.5-flash-lite",
+    },
+    (input, init) => {
+      capturedUrl = String(input);
+      capturedBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      capturedApiKey = new Headers(init?.headers).get("x-goog-api-key");
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            candidates: [
+              {
+                finishReason: "STOP",
+                content: {
+                  parts: [
+                    {
+                      thought: true,
+                      text: "Thinking step 1: { malformed not json",
+                    },
+                    { text: JSON.stringify(validEditorJson) },
+                  ],
+                },
+              },
+            ],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        ),
+      );
+    },
+  );
+
+  assertEquals(
+    capturedUrl,
+    "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent",
+  );
+  assertEquals(capturedApiKey, "gemini-test-key");
+  const genCfg = (capturedBody.generationConfig ?? {}) as Record<
+    string,
+    unknown
+  >;
+  assertEquals(genCfg.temperature, 0.1);
+  assertEquals(genCfg.maxOutputTokens, 4096);
+  assertEquals(genCfg.responseMimeType, "application/json");
+  assertEquals("responseSchema" in genCfg, false);
+  assert("responseJsonSchema" in genCfg);
+  assertEquals(llmOutput.cancer_tag, "Breast");
+
+  // Non-STOP finishReason throws descriptive retryable error
+  let finishErr = "";
+  try {
+    await callScienceEditorLlm(
+      {
+        title: "Test",
+        source_name: "FDA",
+        source_url: "https://www.fda.gov/test",
+        raw_text: "Trial text in 200 patients.",
+      },
+      {
+        apiUrl:
+          "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+        apiKey: "gemini-test-key",
+        model: "gemini-2.5-flash",
+      },
+      () =>
+        Promise.resolve(
+          new Response(
+            JSON.stringify({
+              candidates: [
+                {
+                  finishReason: "MAX_TOKENS",
+                  content: { parts: [{ text: "{}" }] },
+                },
+              ],
+            }),
+            { status: 200 },
+          ),
+        ),
+    );
+  } catch (err) {
+    finishErr = err instanceof Error ? err.message : String(err);
+  }
+  assert(finishErr.includes("MAX_TOKENS"));
+  assert(finishErr.includes("retryable"));
+});
+
+Deno.test("vet-candidates CT.gov whyStopped spares positive-efficacy termination, quarantines safety/SUSPENDED/WITHDRAWN, restricts NCT extraction, and grounds registeredOutcomes", async () => {
+  assertEquals(
+    isPositiveEfficacyTermination(
+      "DSMB recommended early stopping due to overwhelming positive efficacy; no new safety concerns.",
+    ),
+    true,
+  );
+  assertEquals(
+    isPositiveEfficacyTermination("Lack of efficacy and adverse safety events"),
+    false,
+  );
+  assertEquals(isPositiveEfficacyTermination("Slow accrual"), false);
+  assertEquals(isPositiveEfficacyTermination(null), false);
+
+  const filteredNcts = await resolveNctIdsFromPmid("81112222", () =>
+    Promise.resolve(
+      new Response(
+        JSON.stringify([
+          {
+            annotations: [
+              { section: "Ref", exact: "NCT04999999" },
+              { section: "Discussion", exact: "NCT04777777" },
+              { section: "Abstract", exact: "NCT05111222" },
+              { section: "Trial Registration", exact: "NCT05222333" },
+            ],
+          },
+        ]),
+        { status: 200 },
+      ),
+    ),
+  );
+  assertEquals(filteredNcts, ["NCT05111222", "NCT05222333"]);
+
+  // Positive-efficacy TERMINATED trial + Ref/Discussion NCT exclusion + registeredOutcomes grounding
+  const requestedCtIds: string[] = [];
+  const positiveStopOutcome = await vetCandidate(
+    {
+      id: "cand-pos-stop",
+      title: "Phase III trial NCT05111222 in metastatic colorectal cancer",
+      external_url: "https://pubmed.ncbi.nlm.nih.gov/81112222/",
+      raw_text:
+        `PMID: 81112222. Phase III trial NCT05111222 randomized 480 patients. Median progression-free survival improved from 8.4 to 14.6 months (HR 0.59). Oral regimen caused manageable diarrhea.\n\n## Discussion\nCompared with historical trial NCT04999999 which terminated for toxicity.\n\n<ReferenceList><Ref>NCT04888888</Ref></ReferenceList>`,
+    },
+    {
+      fetchImpl: (input) => {
+        const u = String(input);
+        if (u.includes("annotationsByArticleIds")) {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify([
+                {
+                  annotations: [
+                    { section: "Ref", exact: "NCT04999999" },
+                    { section: "Discussion", exact: "NCT04777777" },
+                    { section: "Abstract", exact: "NCT05111222" },
+                  ],
+                },
+              ]),
+              { status: 200 },
+            ),
+          );
+        }
+        if (u.includes("clinicaltrials.gov/api/v2/studies/")) {
+          const id = u.split("/studies/")[1]?.split("?")[0] ?? "";
+          requestedCtIds.push(id);
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                protocolSection: {
+                  statusModule: {
+                    overallStatus: "TERMINATED",
+                    whyStopped:
+                      "DSMB recommended early termination for overwhelming efficacy at interim analysis; no new safety concerns.",
+                  },
+                  outcomesModule: {
+                    primaryOutcomes: [
+                      {
+                        measure: "Progression-Free Survival at 36 months",
+                        timeFrame: "36 months",
+                      },
+                    ],
+                  },
+                },
+              }),
+              { status: 200 },
+            ),
+          );
+        }
+        return Promise.resolve(new Response("Not found", { status: 404 }));
+      },
+      callModel: () =>
+        Promise.resolve({
+          headline:
+            "Targeted therapy slowed colorectal cancer growth in Phase 3 study",
+          badge: "Phase III Trial · Colorectal Cancer",
+          layer1:
+            "Among 480 patients, the regimen extended median progression-free survival from 8.4 to 14.6 months (HR 0.59) with primary follow-up at 36 months.",
+          layer2:
+            "Patients took an oral regimen. Diarrhea was the most common side effect.",
+          study_context:
+            "Study context and limits: Phase 3 trial NCT05111222 in 480 patients stopped early for positive efficacy; PFS 14.6 vs 8.4 months.",
+          primary_source_url: "https://pubmed.ncbi.nlm.nih.gov/81112222/",
+          cancer_tag: "Colorectal & GI",
+          evidence_stage: "phase_3_trial",
+          jurisdiction: "GLOBAL_TRIAL",
+          approval_pathway: "not_applicable",
+          is_supportive_care: false,
+          evidence_stage_score: 23,
+          human_relevance_score: 22,
+          readability_score: 21,
+          constructive_hope_score: 22,
+          hard_fail_triggered: false,
+          hard_fail_reasons: [],
+          reasoning: "Stopped early for overwhelming positive efficacy.",
+        }),
+    },
+  );
+
+  // Notice: 36 months is grounded ONLY by CT.gov primaryOutcomes, and NCT04999999 in Discussion was NEVER queried!
+  assertEquals(requestedCtIds, ["NCT05111222"]);
+  assertEquals(positiveStopOutcome.status, "in_review", JSON.stringify(positiveStopOutcome.validatorErrors));
+  assert(
+    positiveStopOutcome.validatorWarnings.some((w) =>
+      w.includes("clinicaltrials_terminated_positive_efficacy:NCT05111222")
+    ),
+  );
+
+  // SUSPENDED trial is auto-quarantined
+  const suspendedOutcome = await vetCandidate(
+    {
+      id: "cand-suspended",
+      title: "Phase II trial NCT05999111",
+      external_url: "https://pubmed.ncbi.nlm.nih.gov/82223333/",
+      raw_text: "Phase II trial NCT05999111 in 120 patients.",
+    },
+    {
+      callModel: () => {
+        throw new Error("Should not call LLM for SUSPENDED trial");
+      },
+      fetchImpl: () =>
+        Promise.resolve(
+          new Response(
+            JSON.stringify({
+              protocolSection: {
+                statusModule: {
+                  overallStatus: "SUSPENDED",
+                  whyStopped: "FDA clinical hold for safety review",
+                },
+              },
+            }),
+            { status: 200 },
+          ),
+        ),
+    },
+  );
+  assertEquals(suspendedOutcome.status, "quarantined_auto");
+  assert(
+    suspendedOutcome.hardFailReasons[0].includes(
+      "clinicaltrials_suspended:NCT05999111",
+    ),
+  );
+});
+
+Deno.test("vet-candidates handleRequest uses real source_name/journal/source_published_at, 3-strike vet_failed, TDM purge RPC, reasoning defects, concurrency<=3, and dry_run", async () => {
+  const storyUpserts: Array<Record<string, unknown>> = [];
+  const auditInserts: Array<Record<string, unknown>> = [];
+  const candidateUpdates: Array<{ query: string; patch: Record<string, unknown> }> = [];
+  const rpcCalls: string[] = [];
+
+  const mockCandidates = [
+    {
+      id: "cand-journal-ok",
+      title: "Phase III trial in 600 lung cancer patients",
+      external_url: "https://pubmed.ncbi.nlm.nih.gov/95000001/",
+      raw_text:
+        "Journal: Lancet Oncol | Phase III trial in 600 patients. Median overall survival 22.0 vs 15.0 months (HR 0.65). Oral tablet caused fatigue.",
+      sources: { name: "PubMed Oncology API", config: null },
+      fetched_at: "2026-12-07T10:00:00Z",
+      source_published_at: "2026-12-01T00:00:00Z",
+      vet_attempts: 0,
+      raw_text_purge_after: null,
+    },
+    {
+      id: "cand-quarantined-defects",
+      title: "Phase II FDA approval trial in 200 patients",
+      external_url: "https://www.fda.gov/drugs/example-quarantined",
+      raw_text: "Phase II trial in 200 patients. Median PFS 9.0 vs 7.8 months.",
+      sources: { name: "FDA Oncology Approvals", config: null },
+      fetched_at: "2026-12-07T11:00:00Z",
+      source_published_at: "2026-12-02T00:00:00Z",
+      vet_attempts: 0,
+      raw_text_purge_after: null,
+    },
+    {
+      id: "cand-poison-pill",
+      title: "Phase III broken candidate",
+      external_url: "https://pubmed.ncbi.nlm.nih.gov/95000003/",
+      raw_text: "Phase III trial in 400 patients.",
+      sources: { name: "PubMed Oncology API", config: null },
+      fetched_at: "2026-12-07T12:00:00Z",
+      source_published_at: "2026-12-03T00:00:00Z",
+      vet_attempts: 2,
+      raw_text_purge_after: null,
+    },
+    {
+      id: "cand-retryable-err",
+      title: "Phase III transient error candidate",
+      external_url: "https://pubmed.ncbi.nlm.nih.gov/95000004/",
+      raw_text: "Phase III trial in 410 patients.",
+      sources: { name: "PubMed Oncology API", config: null },
+      fetched_at: "2026-12-07T13:00:00Z",
+      source_published_at: "2026-12-04T00:00:00Z",
+      vet_attempts: 0,
+      raw_text_purge_after: null,
+    },
+  ];
+
+  const mockSupabase = {
+    auth: { getUser: () => Promise.resolve({ data: { user: null }, error: null }) },
+    select: <T>(table: string, query?: string) => {
+      if (table === "raw_candidates") {
+        assert(query?.includes("sources(name,config)"));
+        assert(query?.includes("source_published_at"));
+        assert(query?.includes("vet_attempts=lt.3"));
+        return Promise.resolve(mockCandidates as unknown as T[]);
+      }
+      return Promise.resolve([] as T[]);
+    },
+    upsert: <T>(_table: string, row: Record<string, unknown>) => {
+      storyUpserts.push(row);
+      return Promise.resolve([{ id: `story-for-${row.raw_candidate_id}` }] as unknown as T[]);
+    },
+    insert: <T>(_table: string, row: Record<string, unknown>) => {
+      auditInserts.push(row);
+      return Promise.resolve([] as T[]);
+    },
+    update: <T>(_table: string, query: string, patch: Record<string, unknown>) => {
+      candidateUpdates.push({ query, patch });
+      return Promise.resolve([] as T[]);
+    },
+    rpc: (fnName: string) => {
+      rpcCalls.push(fnName);
+      return Promise.resolve({ data: 2, error: null });
+    },
+  } as unknown as SupabaseAdminClient;
+
+  let activeCalls = 0;
+  let maxActiveCalls = 0;
+
+  const modelCaller = async (cand: { id: string }) => {
+    activeCalls += 1;
+    maxActiveCalls = Math.max(maxActiveCalls, activeCalls);
+    await new Promise((r) => setTimeout(r, 8));
+    try {
+      if (cand.id === "cand-poison-pill" || cand.id === "cand-retryable-err") {
+        throw new Error("Gemini candidate did not finish cleanly (retryable): finishReason=RECITATION");
+      }
+      if (cand.id === "cand-quarantined-defects") {
+        return {
+          headline: "Marginal therapy is a breakthrough!",
+          badge: "Phase II Trial · Breast Cancer",
+          layer1: "Patients had 99% response rate.",
+          layer2: "Given intravenously.",
+          study_context: "Study context and limits: Phase 2 study in 200 patients.",
+          primary_source_url: "https://www.fda.gov/drugs/example-quarantined",
+          cancer_tag: "Breast" as const,
+          evidence_stage: "phase_2_trial" as const,
+          jurisdiction: "US_FDA" as const,
+          approval_pathway: "regular" as const,
+          is_supportive_care: false,
+          evidence_stage_score: 18,
+          human_relevance_score: 18,
+          readability_score: 18,
+          constructive_hope_score: 15, // fails ESMO-MCBS gate
+          hard_fail_triggered: false,
+          hard_fail_reasons: [],
+          reasoning: "Marginal gain.",
+        };
+      }
+      return {
+        headline: "Oral therapy improved lung cancer survival in Phase 3 study",
+        badge: "Phase III Trial · Lung Cancer",
+        layer1:
+          "In 600 patients, oral therapy extended median overall survival to 22.0 months compared with 15.0 months (HR 0.65).",
+        layer2: "Taken as daily oral tablets. Fatigue was common.",
+        study_context:
+          "Study context and limits: Phase 3 trial in 600 patients; overall survival 22.0 vs 15.0 months.",
+        primary_source_url: "https://pubmed.ncbi.nlm.nih.gov/95000001/",
+        cancer_tag: "Lung" as const,
+        evidence_stage: "phase_3_trial" as const,
+        jurisdiction: "GLOBAL_TRIAL" as const,
+        approval_pathway: "not_applicable" as const,
+        is_supportive_care: false,
+        evidence_stage_score: 23,
+        human_relevance_score: 22,
+        readability_score: 21,
+        constructive_hope_score: 21,
+        hard_fail_triggered: false,
+        hard_fail_reasons: [],
+        reasoning: "Clinically meaningful OS improvement.",
+      };
+    } finally {
+      activeCalls -= 1;
+    }
+  };
+
+  const now = new Date("2026-12-08T00:00:00Z");
+
+  // 1) dry_run: true makes zero writes and zero RPC calls
+  const dryRes = await vetHandleRequest(
+    new Request("https://edge.local/vet-candidates", {
+      method: "POST",
+      headers: { "X-Chairside-Cron-Secret": "cron-secret" },
+      body: JSON.stringify({ dry_run: true }),
+    }),
+    {
+      cronSecret: "cron-secret",
+      supabase: mockSupabase,
+      callModel: modelCaller,
+      skipExternalIntegrityChecks: true,
+      now,
+    },
+  );
+  assertEquals(dryRes.status, 200);
+  const dryBody = await dryRes.json();
+  assertEquals(dryBody.dryRun, true);
+  assertEquals(dryBody.processed, 4);
+  assertEquals(storyUpserts.length, 0);
+  assertEquals(auditInserts.length, 0);
+  assertEquals(candidateUpdates.length, 0);
+  assertEquals(rpcCalls.length, 0);
+
+  // 2) Live run executes concurrency<=3, persists real metadata, logs defects in reasoning, marks 3rd strike vet_failed, and calls purge RPC
+  const liveRes = await vetHandleRequest(
+    new Request("https://edge.local/vet-candidates", {
+      method: "POST",
+      headers: { "X-Chairside-Cron-Secret": "cron-secret" },
+      body: JSON.stringify({ batchSize: 10 }),
+    }),
+    {
+      cronSecret: "cron-secret",
+      supabase: mockSupabase,
+      callModel: modelCaller,
+      skipExternalIntegrityChecks: true,
+      now,
+    },
+  );
+  assertEquals(liveRes.status, 200);
+  const liveBody = await liveRes.json();
+  assert(maxActiveCalls >= 2 && maxActiveCalls <= 3);
+  assertEquals(liveBody.inReview, 1);
+  assertEquals(liveBody.quarantined, 1);
+  assertEquals(liveBody.vetFailed, 1);
+  assertEquals(liveBody.purgedExpiredTexts, true);
+  assertEquals(rpcCalls, ["purge_expired_raw_candidate_texts"]);
+
+  const okStory = storyUpserts.find((s) =>
+    s.raw_candidate_id === "cand-journal-ok"
+  )!;
+  assertEquals(okStory.source_name, "Lancet Oncol");
+  assertEquals(okStory.source_published_at, "2026-12-01T00:00:00Z");
+
+  const quarantinedAudit = auditInserts.find((a) =>
+    a.raw_candidate_id === "cand-quarantined-defects"
+  )!;
+  const quarantinedReasoning = String(
+    (quarantinedAudit.raw_llm_json as { reasoning?: string }).reasoning ?? "",
+  );
+  assert(quarantinedReasoning.includes("Post-validator defects:"));
+  assert(quarantinedReasoning.includes("ungrounded_number:99"));
+
+  const okCandUpdate = candidateUpdates.find((u) =>
+    u.query.includes("cand-journal-ok")
+  )!;
+  assertEquals(
+    okCandUpdate.patch.raw_text_purge_after,
+    "2026-12-22T00:00:00.000Z",
+  );
+
+  const fdaCandUpdate = candidateUpdates.find((u) =>
+    u.query.includes("cand-quarantined-defects")
+  )!;
+  assertEquals(fdaCandUpdate.patch.raw_text_purge_after, undefined);
+
+  const poisonUpdate = candidateUpdates.find((u) =>
+    u.query.includes("cand-poison-pill")
+  )!;
+  assertEquals(poisonUpdate.patch.vet_attempts, 3);
+  assertEquals(poisonUpdate.patch.status, "vet_failed");
+  assertEquals(poisonUpdate.patch.ingest_status, "vetted_fail");
+  assert(String(poisonUpdate.patch.last_vet_error).includes("RECITATION"));
+
+  const retryUpdate = candidateUpdates.find((u) =>
+    u.query.includes("cand-retryable-err")
+  )!;
+  assertEquals(retryUpdate.patch.vet_attempts, 1);
+  assertEquals(retryUpdate.patch.status, undefined);
+});
+
+Deno.test("check-retractions defaults to batchSize 400, sweeps PubMed DOI-less retractions + DOI backfill, FDA withdrawn accelerated approvals, CT.gov status changes, concurrency=8, and dry_run", async () => {
+  assertEquals(DEFAULT_RETRACTION_BATCH_SIZE, 400);
+  assertEquals(RETRACTION_CONCURRENCY, 8);
+
+  // Unit check for PubMed efetch XML retraction + DOI extraction
+  const pmMap = await fetchPubmedRetractionStatuses(
+    ["40000001", "40000002"],
+    () =>
+      Promise.resolve(
+        new Response(
+          `<PubmedArticleSet>
+            <PubmedArticle>
+              <MedlineCitation>
+                <PMID>40000001</PMID>
+                <Article>
+                  <PublicationTypeList>
+                    <PublicationType>Journal Article</PublicationType>
+                    <PublicationType>Retracted Publication</PublicationType>
+                  </PublicationTypeList>
+                </Article>
+                <CommentsCorrectionsList>
+                  <CommentsCorrections RefType="RetractionIn"><PMID>40999001</PMID></CommentsCorrections>
+                </CommentsCorrectionsList>
+              </MedlineCitation>
+            </PubmedArticle>
+            <PubmedArticle>
+              <MedlineCitation>
+                <PMID>40000002</PMID>
+                <Article>
+                  <PublicationTypeList><PublicationType>Expression of Concern</PublicationType></PublicationTypeList>
+                </Article>
+              </MedlineCitation>
+              <PubmedData>
+                <ArticleIdList><ArticleId IdType="doi">10.1000/resolved.eoc</ArticleId></ArticleIdList>
+              </PubmedData>
+            </PubmedArticle>
+          </PubmedArticleSet>`,
+          { status: 200, headers: { "content-type": "text/xml" } },
+        ),
+      ),
+  );
+  assert(pmMap.get("40000001")!.reasons.includes("pubmed_retracted_publication:40000001"));
+  assert(pmMap.get("40000001")!.reasons.includes("pubmed_retractionin:40000001"));
+  assert(pmMap.get("40000002")!.reasons.includes("pubmed_expression_of_concern:40000002"));
+  assertEquals(pmMap.get("40000002")!.doi, "10.1000/resolved.eoc");
+
+  // Unit check for FDA withdrawn accelerated approvals HTML parsing + matching (incl. SCLC vs NSCLC guard & regular sparing)
+  const fdaHtml = `<table>
+    <tr><th>Drug Name</th><th>Indication</th><th>Withdrawn Date</th></tr>
+    <tr>
+      <td><a href="/drugs/resources-information-approved-drugs/withdrawn-exkivity">Exkivity (mobocertinib)</a></td>
+      <td>Adult patients with locally advanced or metastatic non-small cell lung cancer (NSCLC) with EGFR exon 20 insertion mutations</td>
+      <td>2024-07-10</td>
+    </tr>
+    <tr>
+      <td>Opdivo (nivolumab)</td>
+      <td>Patients with metastatic small cell lung cancer (SCLC) with progression after platinum-based chemotherapy</td>
+      <td>2021-01-01</td>
+    </tr>
+  </table>`;
+  const parsedFda = parseFdaWithdrawnApprovalsHtml(fdaHtml);
+  assertEquals(parsedFda.length, 2);
+  assert(
+    matchFdaWithdrawnApproval(
+      {
+        id: "s-nsclc-accel",
+        headline: "FDA accelerated approval for Exkivity (mobocertinib) in EGFR exon 20 NSCLC",
+        primary_source_url: "https://www.fda.gov/drugs/example-exkivity",
+        jurisdiction: "US_FDA",
+        approval_pathway: "accelerated",
+        retraction_status: "clear",
+      },
+      parsedFda,
+    ) !== null,
+  );
+  assertEquals(
+    matchFdaWithdrawnApproval(
+      {
+        id: "s-nsclc-nivolumab",
+        headline: "FDA accelerated approval for Opdivo (nivolumab) in non-small cell lung cancer (NSCLC)",
+        primary_source_url: "https://www.fda.gov/drugs/example-opdivo-nsclc",
+        jurisdiction: "US_FDA",
+        approval_pathway: "accelerated",
+        retraction_status: "clear",
+      },
+      parsedFda,
+    ),
+    null,
+  );
+  assertEquals(
+    matchFdaWithdrawnApproval(
+      {
+        id: "s-regular-spared",
+        headline: "FDA regular approval for Exkivity (mobocertinib) in EGFR NSCLC",
+        primary_source_url: "https://www.fda.gov/drugs/example-regular",
+        jurisdiction: "US_FDA",
+        approval_pathway: "regular",
+        retraction_status: "clear",
+      },
+      parsedFda,
+    ),
+    null,
+  );
+
+  // Full handleRequest sweep across all 4 channels + DOI backfill + dry_run
+  const storyUpdates: Array<{ query: string; patch: Record<string, unknown> }> = [];
+  const candBackfills: Array<{ query: string; patch: Record<string, unknown> }> = [];
+  const auditLogs: Array<Record<string, unknown>> = [];
+  let fdaTableFetchCount = 0;
+
+  const publishedStories = [
+    {
+      id: "story-pm-retracted",
+      raw_candidate_id: "cand-pm-ret",
+      headline: "DOI-less PubMed study",
+      primary_source_url: "https://pubmed.ncbi.nlm.nih.gov/40000001/",
+      retraction_status: "clear",
+    },
+    {
+      id: "story-epmc-doi-backfill",
+      raw_candidate_id: "cand-epmc-backfill",
+      headline: "PubMed story with DOI resolved via Europe PMC and retracted on Crossref",
+      primary_source_url: "https://pubmed.ncbi.nlm.nih.gov/40000003/",
+      retraction_status: "clear",
+    },
+    {
+      id: "story-fda-withdrawn",
+      raw_candidate_id: null,
+      headline: "FDA grants accelerated approval to mobocertinib for EGFR NSCLC",
+      primary_source_url: "https://www.fda.gov/drugs/resources-information-approved-drugs/withdrawn-exkivity",
+      jurisdiction: "US_FDA",
+      approval_pathway: "accelerated",
+      retraction_status: "clear",
+    },
+    {
+      id: "story-ct-suspended",
+      raw_candidate_id: null,
+      headline: "Trial later placed on safety hold",
+      primary_source_url: "https://clinicaltrials.gov/study/NCT05888111",
+      retraction_status: "clear",
+      extracted_ids: { nct_ids: ["NCT05888111"] },
+    },
+    {
+      id: "story-ct-positive-stop",
+      raw_candidate_id: null,
+      headline: "Trial stopped early for positive efficacy",
+      primary_source_url: "https://clinicaltrials.gov/study/NCT05888222",
+      retraction_status: "clear",
+      extracted_ids: { nct_ids: ["NCT05888222"] },
+    },
+  ];
+
+  const mockSupabase = {
+    auth: { getUser: () => Promise.resolve({ data: { user: null }, error: null }) },
+    select: <T>(table: string, query?: string) => {
+      if (table === "stories") {
+        assert(query?.includes("limit=400"));
+        return Promise.resolve(publishedStories as unknown as T[]);
+      }
+      if (table === "raw_candidates") {
+        return Promise.resolve([
+          { id: "cand-pm-ret", extracted_ids: { pmid: "40000001" } },
+          { id: "cand-epmc-backfill", extracted_ids: { pmid: "40000003" } },
+        ] as unknown as T[]);
+      }
+      return Promise.resolve([] as T[]);
+    },
+    update: <T>(table: string, query: string, patch: Record<string, unknown>) => {
+      if (table === "stories") storyUpdates.push({ query, patch });
+      if (table === "raw_candidates") candBackfills.push({ query, patch });
+      return Promise.resolve([] as T[]);
+    },
+    insert: <T>(_table: string, row: Record<string, unknown>) => {
+      auditLogs.push(row);
+      return Promise.resolve([] as T[]);
+    },
+    upsert: <T>() => Promise.resolve([] as T[]),
+  } as unknown as SupabaseAdminClient;
+
+  const mockFetch: typeof fetch = (input) => {
+    const url = String(input);
+    if (url.includes("withdrawn-cancer-accelerated-approvals")) {
+      fdaTableFetchCount += 1;
+      return Promise.resolve(new Response(fdaHtml, { status: 200 }));
+    }
+    if (url.includes("eutils.ncbi.nlm.nih.gov")) {
+      return Promise.resolve(
+        new Response(
+          `<PubmedArticleSet>
+            <PubmedArticle>
+              <MedlineCitation>
+                <PMID>40000001</PMID>
+                <Article><PublicationTypeList><PublicationType>Retracted Publication</PublicationType></PublicationTypeList></Article>
+              </MedlineCitation>
+            </PubmedArticle>
+            <PubmedArticle>
+              <MedlineCitation>
+                <PMID>40000003</PMID>
+                <Article><PublicationTypeList><PublicationType>Journal Article</PublicationType></PublicationTypeList></Article>
+              </MedlineCitation>
+            </PubmedArticle>
+          </PubmedArticleSet>`,
+          { status: 200 },
+        ),
+      );
+    }
+    if (url.includes("ebi.ac.uk/europepmc/webservices/rest/search")) {
+      if (url.includes("40000003")) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              resultList: {
+                result: [{ pmid: "40000003", doi: "10.1000/backfilled.doi" }],
+              },
+            }),
+            { status: 200 },
+          ),
+        );
+      }
+      return Promise.resolve(
+        new Response(JSON.stringify({ resultList: { result: [] } }), { status: 200 }),
+      );
+    }
+    if (url.includes("api.crossref.org/works/10.1000%2Fbackfilled.doi")) {
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            message: {
+              "updated-by": [{ type: "retraction", DOI: "10.1000/ret-notice" }],
+            },
+          }),
+          { status: 200 },
+        ),
+      );
+    }
+    if (url.includes("clinicaltrials.gov/api/v2/studies/NCT05888111")) {
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            protocolSection: {
+              statusModule: { overallStatus: "SUSPENDED", whyStopped: "Toxicity" },
+            },
+          }),
+          { status: 200 },
+        ),
+      );
+    }
+    if (url.includes("clinicaltrials.gov/api/v2/studies/NCT05888222")) {
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            protocolSection: {
+              statusModule: {
+                overallStatus: "TERMINATED",
+                whyStopped: "Stopped early for overwhelming positive efficacy at interim analysis",
+              },
+            },
+          }),
+          { status: 200 },
+        ),
+      );
+    }
+    return Promise.resolve(new Response("ok", { status: 200 }));
+  };
+
+  // Dry run verifies zero writes
+  const dryRes = await retractionHandleRequest(
+    new Request("https://edge.local/check-retractions", {
+      method: "POST",
+      headers: { "X-Chairside-Cron-Secret": "cron-secret" },
+      body: JSON.stringify({ dry_run: true }),
+    }),
+    { cronSecret: "cron-secret", supabase: mockSupabase, fetchImpl: mockFetch },
+  );
+  assertEquals(dryRes.status, 200);
+  const dryBody = await dryRes.json();
+  assertEquals(dryBody.dryRun, true);
+  assertEquals(dryBody.flagged, 4);
+  assertEquals(dryBody.clear, 1);
+  assertEquals(storyUpdates.length, 0);
+  assertEquals(candBackfills.length, 0);
+  assertEquals(auditLogs.length, 0);
+
+  // Live run writes flagged updates, audit logs, DOI backfill, and fetches FDA table once
+  fdaTableFetchCount = 0;
+  const liveRes = await retractionHandleRequest(
+    new Request("https://edge.local/check-retractions", {
+      method: "POST",
+      headers: { "X-Chairside-Cron-Secret": "cron-secret" },
+    }),
+    { cronSecret: "cron-secret", supabase: mockSupabase, fetchImpl: mockFetch },
+  );
+  assertEquals(liveRes.status, 200);
+  const liveBody = await liveRes.json();
+  assertEquals(fdaTableFetchCount, 1);
+  assertEquals(liveBody.swept, 5);
+  assertEquals(liveBody.flagged, 4);
+  assertEquals(liveBody.clear, 1);
+  assertEquals(liveBody.backfilledDois, 1);
+  assertEquals(auditLogs.length, 4);
+  assertEquals(candBackfills.length, 1);
+  assertEquals(
+    (candBackfills[0].patch.extracted_ids as { doi?: string }).doi,
+    "10.1000/backfilled.doi",
+  );
+  assertEquals(
+    storyUpdates.filter((u) => u.patch.retraction_status === "flagged").length,
+    4,
+  );
+  assertEquals(
+    storyUpdates.some((u) =>
+      u.query.includes("story-ct-positive-stop") &&
+      u.patch.retraction_status === undefined
+    ),
+    true,
+  );
+
+  // Quick check of fetchFdaWithdrawnApprovals HTTP failure warning
+  const fdaFail = await fetchFdaWithdrawnApprovals(() =>
+    Promise.resolve(new Response("Service unavailable", { status: 503 }))
+  );
+  assertEquals(fdaFail.entries.length, 0);
+  assertEquals(fdaFail.warnings, ["fda_withdrawn_table_http_503"]);
 });
