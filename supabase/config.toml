@@ -1,0 +1,18 @@
+# Chairside Supabase project configuration.
+# Custom-auth Edge Functions disable gateway JWT verification so each function
+# enforces X-Chairside-Cron-Secret (constant-time) or GoTrue JWT + aal2 +
+# editor_allowlist verification inside _shared/edge_auth.ts and admin-stories.
+
+project_id = "chairside"
+
+[functions.ingest-feeds]
+verify_jwt = false
+
+[functions.vet-candidates]
+verify_jwt = false
+
+[functions.check-retractions]
+verify_jwt = false
+
+[functions.admin-stories]
+verify_jwt = false

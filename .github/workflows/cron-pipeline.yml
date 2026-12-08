@@ -1,0 +1,167 @@
+name: Chairside Cron Pipeline
+
+on:
+  schedule:
+    # ingest-feeds every 6 hours
+    - cron: "0 */6 * * *"
+    # vet-candidates 20 minutes after ingest
+    - cron: "20 */6 * * *"
+    # check-retractions weekly on Sundays at 04:00 UTC
+    - cron: "0 4 * * 0"
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Pipeline Edge Function target to invoke"
+        type: choice
+        required: true
+        default: "all"
+        options:
+          - all
+          - ingest
+          - vet
+          - retractions
+      dry_run:
+        description: "Pass dry_run=true in the JSON payload"
+        type: boolean
+        required: false
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: chairside-cron-pipeline
+  cancel-in-progress: false
+
+jobs:
+  run-pipeline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Preflight Supabase Cron Configuration
+        id: preflight
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          CHAIRSIDE_CRON_SECRET: ${{ secrets.CHAIRSIDE_CRON_SECRET }}
+        run: |
+          if [ -z "${SUPABASE_URL}" ]; then
+            echo "::notice title=Chairside cron skipped::SUPABASE_URL secret is not configured yet; skipping pipeline invocation."
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          case "${SUPABASE_URL}" in
+            https://*) ;;
+            *)
+              echo "::error::SUPABASE_URL must start with https://"
+              exit 1
+              ;;
+          esac
+
+          if [ -z "${CHAIRSIDE_CRON_SECRET}" ]; then
+            echo "::error::CHAIRSIDE_CRON_SECRET is required when SUPABASE_URL is configured."
+            exit 1
+          fi
+
+          echo "configured=true" >> "$GITHUB_OUTPUT"
+
+      - name: Invoke ingest-feeds
+        if: >-
+          steps.preflight.outputs.configured == 'true' && (
+            (github.event_name == 'schedule' && github.event.schedule == '0 */6 * * *') ||
+            (github.event_name == 'workflow_dispatch' && (inputs.target == 'all' || inputs.target == 'ingest'))
+          )
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          CHAIRSIDE_CRON_SECRET: ${{ secrets.CHAIRSIDE_CRON_SECRET }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
+        run: |
+          BASE_URL="${SUPABASE_URL%/}"
+          PAYLOAD="{\"dry_run\":${DRY_RUN}}"
+          BODY_FILE="$(mktemp)"
+          trap 'rm -f "$BODY_FILE"' EXIT
+
+          HTTP_STATUS=$(curl -sS -m 120 -o "$BODY_FILE" -w "%{http_code}" \
+            -X POST \
+            -H "Content-Type: application/json" \
+            -H "X-Chairside-Cron-Secret: ${CHAIRSIDE_CRON_SECRET}" \
+            -d "${PAYLOAD}" \
+            "${BASE_URL}/functions/v1/ingest-feeds") || {
+              echo "::error::curl failed calling ingest-feeds"
+              exit 1
+            }
+
+          BODY_SUMMARY=$(tr '\r\n' '  ' < "$BODY_FILE" | cut -c1-500)
+          echo "ingest-feeds HTTP ${HTTP_STATUS}: ${BODY_SUMMARY}"
+
+          if [ "$HTTP_STATUS" -lt 200 ] || [ "$HTTP_STATUS" -ge 300 ]; then
+            echo "::error::ingest-feeds returned HTTP ${HTTP_STATUS}: ${BODY_SUMMARY}"
+            exit 1
+          fi
+
+      - name: Invoke vet-candidates
+        if: >-
+          steps.preflight.outputs.configured == 'true' && (
+            (github.event_name == 'schedule' && github.event.schedule == '20 */6 * * *') ||
+            (github.event_name == 'workflow_dispatch' && (inputs.target == 'all' || inputs.target == 'vet'))
+          )
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          CHAIRSIDE_CRON_SECRET: ${{ secrets.CHAIRSIDE_CRON_SECRET }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
+        run: |
+          BASE_URL="${SUPABASE_URL%/}"
+          PAYLOAD="{\"dry_run\":${DRY_RUN}}"
+          BODY_FILE="$(mktemp)"
+          trap 'rm -f "$BODY_FILE"' EXIT
+
+          HTTP_STATUS=$(curl -sS -m 300 -o "$BODY_FILE" -w "%{http_code}" \
+            -X POST \
+            -H "Content-Type: application/json" \
+            -H "X-Chairside-Cron-Secret: ${CHAIRSIDE_CRON_SECRET}" \
+            -d "${PAYLOAD}" \
+            "${BASE_URL}/functions/v1/vet-candidates") || {
+              echo "::error::curl failed calling vet-candidates"
+              exit 1
+            }
+
+          BODY_SUMMARY=$(tr '\r\n' '  ' < "$BODY_FILE" | cut -c1-500)
+          echo "vet-candidates HTTP ${HTTP_STATUS}: ${BODY_SUMMARY}"
+
+          if [ "$HTTP_STATUS" -lt 200 ] || [ "$HTTP_STATUS" -ge 300 ]; then
+            echo "::error::vet-candidates returned HTTP ${HTTP_STATUS}: ${BODY_SUMMARY}"
+            exit 1
+          fi
+
+      - name: Invoke check-retractions
+        if: >-
+          steps.preflight.outputs.configured == 'true' && (
+            (github.event_name == 'schedule' && github.event.schedule == '0 4 * * 0') ||
+            (github.event_name == 'workflow_dispatch' && (inputs.target == 'all' || inputs.target == 'retractions'))
+          )
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          CHAIRSIDE_CRON_SECRET: ${{ secrets.CHAIRSIDE_CRON_SECRET }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
+        run: |
+          BASE_URL="${SUPABASE_URL%/}"
+          PAYLOAD="{\"dry_run\":${DRY_RUN}}"
+          BODY_FILE="$(mktemp)"
+          trap 'rm -f "$BODY_FILE"' EXIT
+
+          HTTP_STATUS=$(curl -sS -m 180 -o "$BODY_FILE" -w "%{http_code}" \
+            -X POST \
+            -H "Content-Type: application/json" \
+            -H "X-Chairside-Cron-Secret: ${CHAIRSIDE_CRON_SECRET}" \
+            -d "${PAYLOAD}" \
+            "${BASE_URL}/functions/v1/check-retractions") || {
+              echo "::error::curl failed calling check-retractions"
+              exit 1
+            }
+
+          BODY_SUMMARY=$(tr '\r\n' '  ' < "$BODY_FILE" | cut -c1-500)
+          echo "check-retractions HTTP ${HTTP_STATUS}: ${BODY_SUMMARY}"
+
+          if [ "$HTTP_STATUS" -lt 200 ] || [ "$HTTP_STATUS" -ge 300 ]; then
+            echo "::error::check-retractions returned HTTP ${HTTP_STATUS}: ${BODY_SUMMARY}"
+            exit 1
+          fi
