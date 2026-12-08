@@ -35,6 +35,10 @@ Repository map
     Retina golden mockup generator.
 - supabase/migrations/0001_initial_schema.sql - enums, tables, indexes,
   RLS, and the send_quiet_nod RPC.
+- supabase/migrations/0002_hardening.sql - raw_candidates ingest status
+  and extracted IDs, stories editorial/retraction/jurisdiction metadata
+  and constraints, 13-value cancer_tag enum, send_quiet_nod lockdown,
+  retraction-aware public read RLS, and editor_allowlist.
 - supabase/seed/0001_sources_and_sample_stories.sql - verified source
   endpoints and the 6 sample published stories.
 - supabase/functions/_shared/ - dedupe.ts, prefilter.ts,
