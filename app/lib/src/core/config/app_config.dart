@@ -39,10 +39,10 @@ class AppConfig {
       'Offline - showing your last saved edition';
 
   static const String editorialMasthead = 'Chairside Editorial Desk';
-  static const String privacyPolicyUrl = 'https://chairside.ai/privacy';
+  static const String privacyPolicyUrl = 'https://readchairside.com/privacy';
   static const String editorialStandardsUrl =
-      'https://chairside.ai/editorial-standards';
-  static const String editorialEmail = 'editorial@chairside.ai';
+      'https://readchairside.com/editorial-standards';
+  static const String editorialEmail = 'editorial@readchairside.com';
 
   static const String medicalDisclaimerVerbatim =
       'Chairside is not a medical device and does not diagnose, treat, cure, or prevent any medical condition.';

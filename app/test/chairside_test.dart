@@ -372,17 +372,19 @@ void main() {
     test('validates https/mailto only and builds encoded issue report mailto',
         () {
       expect(
-        SafeUrlLauncher.isAllowedUri(Uri.parse('https://chairside.ai/privacy')),
+        SafeUrlLauncher.isAllowedUri(
+            Uri.parse('https://readchairside.com/privacy')),
         isTrue,
       );
       expect(
         SafeUrlLauncher.isAllowedUri(
-          Uri.parse('mailto:editorial@chairside.ai?subject=Hi'),
+          Uri.parse('mailto:editorial@readchairside.com?subject=Hi'),
         ),
         isTrue,
       );
       expect(
-        SafeUrlLauncher.isAllowedUri(Uri.parse('http://chairside.ai/privacy')),
+        SafeUrlLauncher.isAllowedUri(
+            Uri.parse('http://readchairside.com/privacy')),
         isFalse,
       );
       expect(
@@ -441,7 +443,7 @@ void main() {
                 onPressed: () async {
                   await SafeUrlLauncher.open(
                     context,
-                    'https://chairside.ai/privacy',
+                    'https://readchairside.com/privacy',
                     launcher: (uri, mode) async => throw StateError('boom'),
                   );
                 },
