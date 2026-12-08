@@ -2,7 +2,9 @@
 //
 // Protected by constant-time X-Chairside-Cron-Secret authentication (POST only).
 // Processes bounded batches of raw_candidates (ingest_status = 'pending_vet',
-// vet_attempts < 3) with bounded concurrency = 3:
+// vet_attempts < 3) sequentially 1-at-a-time (defaultBatchSize = 4) with
+// 12000 ms pacing between Gemini calls in production (<= 5 RPM) and defers
+// HTTP 429 (RESOURCE_EXHAUSTED) responses without incrementing vet_attempts:
 // 1. Runs Crossref retraction / expression-of-concern check on DOI.
 // 2. Extracts NCT IDs strictly from title, abstract, and structured registry
 //    metadata (never from full-text Ref/Discussion citations), resolves
@@ -66,10 +68,12 @@ export {
   isPositiveEfficacyTermination,
 };
 
-export const DEFAULT_LLM_MODEL = "gemini-2.5-flash";
+export const DEFAULT_LLM_MODEL = "gemini-3.5-flash-lite";
+export const DEFAULT_BATCH_SIZE = 4;
+export const DEFAULT_LLM_PACE_DELAY_MS = 12000;
 export const MAX_PROMPT_RAW_TEXT_CHARS = 16000;
 export const MAX_VET_ATTEMPTS = 3;
-export const VET_CONCURRENCY = 3;
+export const VET_CONCURRENCY = 1;
 
 const PUBLIC_OPEN_HOST_SUFFIXES = [
   "fda.gov",
@@ -453,6 +457,42 @@ export function resolveGeminiEndpointUrl(
   }
 }
 
+export class LlmRateLimitError extends Error {
+  readonly status: number;
+  readonly retryAfterSeconds: number | null;
+
+  constructor(
+    message: string,
+    status = 429,
+    retryAfterSeconds: number | null = null,
+  ) {
+    super(message);
+    this.name = "LlmRateLimitError";
+    this.status = status;
+    this.retryAfterSeconds = retryAfterSeconds;
+  }
+}
+
+export function isLlmRateLimitError(err: unknown): boolean {
+  if (err instanceof LlmRateLimitError) return true;
+  if (err && typeof err === "object") {
+    const rec = err as {
+      status?: unknown;
+      statusCode?: unknown;
+      code?: unknown;
+    };
+    if (rec.status === 429 || rec.statusCode === 429 || rec.code === 429) {
+      return true;
+    }
+  }
+  const msg = err instanceof Error ? err.message : String(err);
+  return (
+    /\bRESOURCE_EXHAUSTED\b/i.test(msg) ||
+    /\b(?:HTTP\s*429|status\s*(?:code\s*)?429|\(429\)|rate[-_\s]?limit(?:ed)?|too many requests)\b/i
+      .test(msg)
+  );
+}
+
 export async function callScienceEditorLlm(
   promptInput: CandidatePromptInput,
   config: LlmConfig,
@@ -523,8 +563,20 @@ export async function callScienceEditorLlm(
 
   const rawText = await res.text();
   if (!res.ok) {
+    const snippet = rawText.slice(0, 300);
+    if (res.status === 429 || /\bRESOURCE_EXHAUSTED\b/i.test(rawText)) {
+      const retryAfterHeader = res.headers?.get?.("retry-after");
+      const parsedRetryAfter = retryAfterHeader
+        ? Number(retryAfterHeader)
+        : NaN;
+      throw new LlmRateLimitError(
+        `LLM rate limited (${res.status}): ${snippet}`,
+        res.status,
+        Number.isFinite(parsedRetryAfter) ? parsedRetryAfter : null,
+      );
+    }
     throw new Error(
-      `LLM request failed (${res.status}): ${rawText.slice(0, 300)}`,
+      `LLM request failed (${res.status}): ${snippet}`,
     );
   }
 
@@ -724,6 +776,33 @@ export interface VetHandlerDeps {
   llmConfig?: LlmConfig | null;
   skipExternalIntegrityChecks?: boolean;
   now?: Date;
+  paceDelayMs?: number;
+  sleepImpl?: (ms: number) => Promise<void>;
+}
+
+export function resolvePaceDelayMs(
+  deps: Pick<
+    VetHandlerDeps,
+    "paceDelayMs" | "supabase" | "callModel" | "fetchImpl" | "llmConfig"
+  >,
+  isMainModule = import.meta.main,
+): number {
+  if (
+    typeof deps.paceDelayMs === "number" &&
+    Number.isFinite(deps.paceDelayMs)
+  ) {
+    return Math.max(0, deps.paceDelayMs);
+  }
+  const hasInjectedTestDeps = Boolean(
+    deps.supabase ||
+      deps.callModel ||
+      deps.fetchImpl ||
+      deps.llmConfig !== undefined,
+  );
+  if (!isMainModule || hasInjectedTestDeps) {
+    return 0;
+  }
+  return DEFAULT_LLM_PACE_DELAY_MS;
 }
 
 export async function handleRequest(
@@ -735,9 +814,16 @@ export async function handleRequest(
 
   const body = (await req.json().catch(() => ({}))) as {
     batchSize?: number;
+    batch_size?: number;
     dry_run?: boolean;
   };
-  const batchSize = Math.min(Math.max(Number(body.batchSize ?? 10) || 10, 1), 20);
+  const defaultBatchSize = DEFAULT_BATCH_SIZE;
+  const requestedBatchSize = body.batch_size ?? body.batchSize ??
+    defaultBatchSize;
+  const batchSize = Math.min(
+    Math.max(Number(requestedBatchSize) || defaultBatchSize, 1),
+    20,
+  );
   const dryRun = body.dry_run === true;
   const now = deps.now ?? new Date();
 
@@ -766,129 +852,159 @@ export async function handleRequest(
       callScienceEditorLlm(promptInput, llmConfig, deps.fetchImpl);
   }
 
+  const paceDelayMs = resolvePaceDelayMs(deps);
+  const sleepImpl = deps.sleepImpl ??
+    ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  let llmCallsAttempted = 0;
+  const pacedModelCaller: ModelCaller = async (candidate, promptInput) => {
+    if (llmCallsAttempted > 0 && paceDelayMs > 0) {
+      await sleepImpl(paceDelayMs);
+    }
+    llmCallsAttempted += 1;
+    return await modelCaller(candidate, promptInput);
+  };
+
   const candidates = await supabase.select<Candidate>(
     "raw_candidates",
     `select=id,source_id,title,external_url,raw_text,fetched_at,source_published_at,extracted_ids,raw_text_purge_after,vet_attempts,ingest_status,status,sources(name,config)&ingest_status=eq.pending_vet&vet_attempts=lt.${MAX_VET_ATTEMPTS}&order=fetched_at.asc&limit=${batchSize}`,
   );
 
-  const results = await runWithConcurrency(
-    candidates,
-    VET_CONCURRENCY,
-    async (candidate) => {
-      try {
-        const outcome = await vetCandidate(candidate, {
-          callModel: modelCaller,
-          fetchImpl: deps.fetchImpl,
-          skipExternalIntegrityChecks: deps.skipExternalIntegrityChecks,
-        });
+  const results: Array<{
+    candidateId: string;
+    status: string;
+    ingestStatus: string;
+    errors: string[];
+  }> = [];
+  let rateLimited = false;
 
-        const resolvedSourceName = resolveSourceName(candidate);
-        const resolvedPublishedAt =
-          candidate.source_published_at ?? candidate.fetched_at ?? null;
+  for (const candidate of candidates) {
+    try {
+      const outcome = await vetCandidate(candidate, {
+        callModel: pacedModelCaller,
+        fetchImpl: deps.fetchImpl,
+        skipExternalIntegrityChecks: deps.skipExternalIntegrityChecks,
+      });
 
-        if (!dryRun) {
-          let storyId: string | null = null;
-          if (outcome.output && /^https:\/\//i.test(candidate.external_url)) {
-            const upserted = await supabase.upsert<{ id: string }>(
-              "stories",
-              {
-                raw_candidate_id: candidate.id,
-                badge: outcome.draft?.badge ?? outcome.output.badge,
-                cancer_tag: outcome.output.cancer_tag,
-                headline: outcome.draft?.headline ?? outcome.output.headline,
-                why_it_matters: outcome.draft?.layer1 ?? outcome.output.layer1,
-                layer_two_body: outcome.draft?.layer2 ?? outcome.output.layer2,
-                study_context:
-                  outcome.draft?.study_context ?? outcome.output.study_context,
-                primary_source_url: candidate.external_url,
-                evidence_stage: outcome.output.evidence_stage,
-                status: outcome.status,
-                source_name: resolvedSourceName,
-                source_published_at: resolvedPublishedAt,
-                jurisdiction: outcome.output.jurisdiction,
-                approval_pathway: outcome.output.approval_pathway,
-                is_supportive_care: outcome.output.is_supportive_care,
-                retraction_status: "clear",
-              },
-              "raw_candidate_id",
-            );
-            storyId = upserted[0]?.id ?? null;
-          }
+      const resolvedSourceName = resolveSourceName(candidate);
+      const resolvedPublishedAt =
+        candidate.source_published_at ?? candidate.fetched_at ?? null;
 
-          const out = outcome.output;
-          await supabase.insert(
-            "curation_audit_logs",
+      if (!dryRun) {
+        let storyId: string | null = null;
+        if (outcome.output && /^https:\/\//i.test(candidate.external_url)) {
+          const upserted = await supabase.upsert<{ id: string }>(
+            "stories",
             {
               raw_candidate_id: candidate.id,
-              story_id: storyId,
-              evidence_stage_score: out?.evidence_stage_score ?? 0,
-              human_relevance_score: out?.human_relevance_score ?? 0,
-              readability_score: out?.readability_score ?? 0,
-              constructive_hope_score: out?.constructive_hope_score ?? 0,
-              hard_fail_triggered: !outcome.gatePassed ||
-                outcome.hardFailReasons.length > 0 ||
-                outcome.validatorErrors.length > 0,
-              hard_fail_reasons: [
-                ...outcome.hardFailReasons,
-                ...outcome.validatorErrors,
-              ],
-              validator_warnings: outcome.validatorWarnings,
-              raw_llm_json: out
-                ? { ...out }
-                : { auto_quarantine_reasons: outcome.hardFailReasons },
-            },
-            { returning: false },
-          );
-
-          const purgeAfter = computeClosedAccessPurgeAfter(candidate, now);
-          await supabase.update(
-            "raw_candidates",
-            `id=eq.${encodeURIComponent(candidate.id)}`,
-            {
-              ingest_status: outcome.ingestStatus,
+              badge: outcome.draft?.badge ?? outcome.output.badge,
+              cancer_tag: outcome.output.cancer_tag,
+              headline: outcome.draft?.headline ?? outcome.output.headline,
+              why_it_matters: outcome.draft?.layer1 ?? outcome.output.layer1,
+              layer_two_body: outcome.draft?.layer2 ?? outcome.output.layer2,
+              study_context:
+                outcome.draft?.study_context ?? outcome.output.study_context,
+              primary_source_url: candidate.external_url,
+              evidence_stage: outcome.output.evidence_stage,
               status: outcome.status,
-              last_vet_error: null,
-              ...(typeof purgeAfter === "string"
-                ? { raw_text_purge_after: purgeAfter }
-                : {}),
+              source_name: resolvedSourceName,
+              source_published_at: resolvedPublishedAt,
+              jurisdiction: outcome.output.jurisdiction,
+              approval_pathway: outcome.output.approval_pathway,
+              is_supportive_care: outcome.output.is_supportive_care,
+              retraction_status: "clear",
             },
+            "raw_candidate_id",
           );
+          storyId = upserted[0]?.id ?? null;
         }
 
-        return {
-          candidateId: candidate.id,
-          status: outcome.status,
-          ingestStatus: outcome.ingestStatus,
-          errors: [...outcome.hardFailReasons, ...outcome.validatorErrors],
-        };
-      } catch (err) {
-        const nextAttempts = (candidate.vet_attempts ?? 0) + 1;
-        const isPoisonPill = nextAttempts >= MAX_VET_ATTEMPTS;
-        const errorMessage = err instanceof Error ? err.message : String(err);
+        const out = outcome.output;
+        await supabase.insert(
+          "curation_audit_logs",
+          {
+            raw_candidate_id: candidate.id,
+            story_id: storyId,
+            evidence_stage_score: out?.evidence_stage_score ?? 0,
+            human_relevance_score: out?.human_relevance_score ?? 0,
+            readability_score: out?.readability_score ?? 0,
+            constructive_hope_score: out?.constructive_hope_score ?? 0,
+            hard_fail_triggered: !outcome.gatePassed ||
+              outcome.hardFailReasons.length > 0 ||
+              outcome.validatorErrors.length > 0,
+            hard_fail_reasons: [
+              ...outcome.hardFailReasons,
+              ...outcome.validatorErrors,
+            ],
+            validator_warnings: outcome.validatorWarnings,
+            raw_llm_json: out
+              ? { ...out }
+              : { auto_quarantine_reasons: outcome.hardFailReasons },
+          },
+          { returning: false },
+        );
 
-        if (!dryRun) {
-          await supabase.update(
-            "raw_candidates",
-            `id=eq.${encodeURIComponent(candidate.id)}`,
-            {
-              vet_attempts: nextAttempts,
-              last_vet_error: errorMessage.slice(0, 1000),
-              ...(isPoisonPill
-                ? { status: "vet_failed", ingest_status: "vetted_fail" }
-                : {}),
-            },
-          ).catch(() => {});
-        }
-
-        return {
-          candidateId: candidate.id,
-          status: isPoisonPill ? "vet_failed" : "error",
-          ingestStatus: isPoisonPill ? "vetted_fail" : "pending_vet",
-          errors: [errorMessage],
-        };
+        const purgeAfter = computeClosedAccessPurgeAfter(candidate, now);
+        await supabase.update(
+          "raw_candidates",
+          `id=eq.${encodeURIComponent(candidate.id)}`,
+          {
+            ingest_status: outcome.ingestStatus,
+            status: outcome.status,
+            last_vet_error: null,
+            ...(typeof purgeAfter === "string"
+              ? { raw_text_purge_after: purgeAfter }
+              : {}),
+          },
+        );
       }
-    },
-  );
+
+      results.push({
+        candidateId: candidate.id,
+        status: outcome.status,
+        ingestStatus: outcome.ingestStatus,
+        errors: [...outcome.hardFailReasons, ...outcome.validatorErrors],
+      });
+    } catch (err) {
+      const errorMessage = err instanceof Error ? err.message : String(err);
+
+      if (isLlmRateLimitError(err)) {
+        // Defer without strike penalty: leave raw_candidates in pending_vet
+        // with vet_attempts unchanged and break out cleanly for the next cron run.
+        rateLimited = true;
+        results.push({
+          candidateId: candidate.id,
+          status: "rate_limited_429_deferred",
+          ingestStatus: "pending_vet",
+          errors: [errorMessage],
+        });
+        break;
+      }
+
+      const nextAttempts = (candidate.vet_attempts ?? 0) + 1;
+      const isPoisonPill = nextAttempts >= MAX_VET_ATTEMPTS;
+
+      if (!dryRun) {
+        await supabase.update(
+          "raw_candidates",
+          `id=eq.${encodeURIComponent(candidate.id)}`,
+          {
+            vet_attempts: nextAttempts,
+            last_vet_error: errorMessage.slice(0, 1000),
+            ...(isPoisonPill
+              ? { status: "vet_failed", ingest_status: "vetted_fail" }
+              : {}),
+          },
+        ).catch(() => {});
+      }
+
+      results.push({
+        candidateId: candidate.id,
+        status: isPoisonPill ? "vet_failed" : "error",
+        ingestStatus: isPoisonPill ? "vetted_fail" : "pending_vet",
+        errors: [errorMessage],
+      });
+    }
+  }
 
   let purgedExpiredTexts = false;
   if (!dryRun) {
@@ -931,12 +1047,26 @@ export async function handleRequest(
     }
   }
 
+  const rateLimitedDeferred = results.filter(
+    (r) => r.status === "rate_limited_429_deferred",
+  ).length;
+  const processedCount = results.filter(
+    (r) => r.status !== "rate_limited_429_deferred",
+  ).length;
+
   return jsonResponse({
     dryRun,
-    processed: candidates.length,
+    processed: processedCount,
     inReview: results.filter((r) => r.status === "in_review").length,
     quarantined: results.filter((r) => r.status === "quarantined_auto").length,
     vetFailed: results.filter((r) => r.status === "vet_failed").length,
+    rateLimitedDeferred,
+    ...(rateLimited
+      ? {
+        status: "rate_limited_429_deferred",
+        deferredRemaining: Math.max(0, candidates.length - results.length),
+      }
+      : {}),
     purgedExpiredTexts,
     results,
   }, 200);

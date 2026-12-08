@@ -1508,7 +1508,7 @@ Deno.test("admin-stories enforces JWT + allowlist, edition cap with 2 supportive
 // --- 5. Pass 2 Prompt 4 vet-candidates & check-retractions tests ---
 
 Deno.test("vet-candidates callScienceEditorLlm honors config.model, uses responseJsonSchema, skips thinking parts, checks finishReason, and clips raw_text", async () => {
-  assertEquals(DEFAULT_LLM_MODEL, "gemini-2.5-flash");
+  assertEquals(DEFAULT_LLM_MODEL, "gemini-3.5-flash-lite");
   assertEquals(
     resolveGeminiEndpointUrl(
       "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent",
@@ -1982,7 +1982,7 @@ Deno.test("vet-candidates handleRequest uses real source_name/journal/source_pub
   assertEquals(candidateUpdates.length, 0);
   assertEquals(rpcCalls.length, 0);
 
-  // 2) Live run executes concurrency<=3, persists real metadata, logs defects in reasoning, marks 3rd strike vet_failed, and calls purge RPC
+  // 2) Live run executes sequentially (concurrency=1), persists real metadata, logs defects in reasoning, marks 3rd strike vet_failed, and calls purge RPC
   const liveRes = await vetHandleRequest(
     new Request("https://edge.local/vet-candidates", {
       method: "POST",
@@ -1999,7 +1999,7 @@ Deno.test("vet-candidates handleRequest uses real source_name/journal/source_pub
   );
   assertEquals(liveRes.status, 200);
   const liveBody = await liveRes.json();
-  assert(maxActiveCalls >= 2 && maxActiveCalls <= 3);
+  assertEquals(maxActiveCalls, 1);
   assertEquals(liveBody.inReview, 1);
   assertEquals(liveBody.quarantined, 1);
   assertEquals(liveBody.vetFailed, 1);

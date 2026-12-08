@@ -4,8 +4,8 @@ on:
   schedule:
     # ingest-feeds every 6 hours
     - cron: "0 */6 * * *"
-    # vet-candidates 20 minutes after ingest
-    - cron: "20 */6 * * *"
+    # vet-candidates every 2 hours (20 minutes past every even UTC hour; up to 48 candidates/day at batch_size 4)
+    - cron: "20 */2 * * *"
     # check-retractions weekly on Sundays at 04:00 UTC
     - cron: "0 4 * * 0"
   workflow_dispatch:
@@ -101,7 +101,7 @@ jobs:
       - name: Invoke vet-candidates
         if: >-
           steps.preflight.outputs.configured == 'true' && (
-            (github.event_name == 'schedule' && github.event.schedule == '20 */6 * * *') ||
+            (github.event_name == 'schedule' && github.event.schedule == '20 */2 * * *') ||
             (github.event_name == 'workflow_dispatch' && (inputs.target == 'all' || inputs.target == 'vet'))
           )
         env:
@@ -110,7 +110,7 @@ jobs:
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
         run: |
           BASE_URL="${SUPABASE_URL%/}"
-          PAYLOAD="{\"dry_run\":${DRY_RUN}}"
+          PAYLOAD="{\"batch_size\":4,\"dry_run\":${DRY_RUN}}"
           BODY_FILE="$(mktemp)"
           trap 'rm -f "$BODY_FILE"' EXIT
 

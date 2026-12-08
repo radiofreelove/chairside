@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="color-scheme" content="dark light">
   <meta name="theme-color" content="#1A1715">
-  <meta name="description" content="Chairside Editorial and Clinical Verification Standards: tiered public regulatory and peer-reviewed sources, zero-data-retention AI drafting, 14-day abstract purge, numeric verification, and human sign-off.">
+  <meta name="description" content="Chairside Editorial and Clinical Verification Standards: tiered public regulatory and peer-reviewed sources, public-metadata-only automated first-pass drafting, 14-day abstract purge, deterministic numeric verification, and mandatory human sign-off.">
   <title>Editorial Standards | Chairside</title>
   <link rel="icon" type="image/png" href="/favicon.png">
   <link rel="apple-touch-icon" href="/icons/Icon-192.png">
@@ -66,9 +66,9 @@
       </section>
 
       <section class="card" aria-labelledby="drafting-signoff">
-        <h2 id="drafting-signoff">3. Zero-retention AI drafting, numeric verification, and human sign-off</h2>
+        <h2 id="drafting-signoff">3. Automated first-pass drafting, numeric verification, and human sign-off</h2>
         <ul>
-          <li><strong>Zero-data-retention (ZDR) LLM API processing:</strong> Offline editorial drafting uses zero-data-retention API endpoints (no provider training or prompt retention) solely on public regulatory and bibliographic metadata. Zero reader activity or preference data ever reaches any AI model.</li>
+          <li><strong>Public-source-only automated first-pass drafting:</strong> Automated first-pass drafting processes only public scientific metadata, open clinical-trial registries, and regulatory notices&mdash;never reader activity, preferences, or personal data&mdash;followed by deterministic numeric grounding validation and mandatory human editorial approval.</li>
           <li><strong>14-day post-decision purge of raw abstract text:</strong> Non-public-domain raw abstract text temporarily staged during drafting and human verification is purged automatically within 14 days after an editorial decision (approve, reject, or quarantine), leaving only Chairside's original plain-English summary, verification metadata, and factual primary-source citations (<code>primary_source_url</code>, DOI, PMID, NCT ID).</li>
           <li><strong>Four-part code-enforced rubric gate:</strong> A structured Science Editor evaluation scores Evidence Stage, Human Relevance, Readability, and Constructive Hope (0 to 25 each). Candidates must pass code-enforced thresholds (composite score at least 76, Evidence Stage at least 15, Constructive Hope at least 18, and zero hard-fail flags).</li>
           <li><strong>Deterministic numeric &amp; tone validation:</strong> Server-side code verifies every digit, percentage, hazard ratio complement, and sample size against the source text, mandates absolute metric pairing whenever relative risk reduction is cited, locks the primary source <code>https://</code> URL verbatim to the ingested record, and rejects exaggeration, martial metaphors, or exclamation marks.</li>
