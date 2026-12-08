@@ -11,6 +11,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   verify:
     name: Hygiene, Site, Deno, Flutter & 16 KB ELF Check
@@ -123,6 +127,11 @@ jobs:
           flutter pub get
           flutter analyze
           flutter test
+
+      - name: Setup Gradle caching
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
 
       - name: Build Android release App Bundle
         working-directory: app
