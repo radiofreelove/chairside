@@ -5,3 +5,5 @@ app/build/
 app/.packages
 *.muse-github-snapshot-sync.json
 dist_site/
+__pycache__/
+*.pyc
