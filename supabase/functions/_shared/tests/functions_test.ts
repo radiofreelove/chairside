@@ -9,6 +9,7 @@ import {
 import {
   BotWallError,
   computeRawTextPurgeAfter,
+  createNcbiRateLimiter,
   fetchEuropePmcQuery,
   fetchFeedItems,
   fetchOpenFdaApprovals,
@@ -312,6 +313,7 @@ Deno.test("ingest-feeds PubMed bounds dates within blocks, ignores ReferenceList
                       abstractText: `Phase III randomized trial. ${CLINICAL_TEXT_PADDING}`,
                       firstPublicationDate: "2026-12-04",
                       isOpenAccess: "Y",
+                      license: "cc by",
                     },
                   ],
                 },
@@ -329,6 +331,7 @@ Deno.test("ingest-feeds PubMed bounds dates within blocks, ignores ReferenceList
   assertEquals(fallbackItems[0].externalId, "41000001");
   assertEquals(fallbackItems[0].sourceKind, "pubmed_query");
   assertEquals(fallbackItems[0].isOpenAccess, true);
+  assertEquals(fallbackItems[0].licenseTier, "open_access");
 });
 
 Deno.test("ingest-feeds PubMed and Europe PMC adapters enforce query params and sorting", async () => {
@@ -389,6 +392,7 @@ Deno.test("ingest-feeds PubMed and Europe PMC adapters enforce query params and 
                   firstPublicationDate: "2026-11-20",
                   abstractText: "Phase III trial in 200 patients.",
                   isOpenAccess: "Y",
+                  license: "cc by",
                 },
                 {
                   pmid: "10000002",
@@ -396,6 +400,7 @@ Deno.test("ingest-feeds PubMed and Europe PMC adapters enforce query params and 
                   firstPublicationDate: "2026-12-05",
                   abstractText: "Phase III trial in 300 patients.",
                   isOpenAccess: "Y",
+                  license: "cc by",
                 },
               ],
             },
@@ -418,6 +423,7 @@ Deno.test("ingest-feeds PubMed and Europe PMC adapters enforce query params and 
       fetchImpl: mockFetch,
       ncbiApiKey: "test-ncbi-key",
       ncbiEmail: "bot@readchairside.com",
+      ncbiRateLimiter: createNcbiRateLimiter(),
       sleepFn: (ms) => {
         sleepCalls.push(ms);
         return Promise.resolve();
@@ -451,8 +457,10 @@ Deno.test("ingest-feeds PubMed and Europe PMC adapters enforce query params and 
   );
   assertEquals(epmcItems.map((i) => i.externalId), ["10000002", "10000001"]);
   assertEquals(epmcItems[0].isOpenAccess, true);
+  assertEquals(epmcItems[0].licenseTier, "open_access");
   const epmcUrl = new URL(requestedUrls[2]);
   const epmcQuery = epmcUrl.searchParams.get("query") ?? "";
+  assertEquals(epmcUrl.searchParams.get("synonym"), "FALSE");
   assert(epmcQuery.includes("SRC:MED"));
   assert(epmcQuery.includes("OPEN_ACCESS:Y"));
   assert(epmcQuery.includes("FIRST_PDATE:[2026-11-07 TO 2026-12-07]"));

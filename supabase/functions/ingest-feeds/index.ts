@@ -20,6 +20,8 @@ import {
   resolveClusterWinner,
 } from "../_shared/dedupe.ts";
 import {
+  countSubstantiveWords,
+  isGeneralFeedItem,
   ONCOLOGY_OR_SUPPORTIVE_TOPIC_RE,
   prefilter,
 } from "../_shared/prefilter.ts";
@@ -30,6 +32,8 @@ import {
   type SupabaseAdminClient,
 } from "../_shared/supabase_client.ts";
 import { safeFetch, UnsafeUrlError } from "../_shared/url_guard.ts";
+
+export type LicenseTier = "public_domain" | "open_access" | "restricted";
 
 export interface SourceRecord {
   id: string;
@@ -42,7 +46,9 @@ export interface SourceRecord {
     | "html"
     | "reference"
     | "pubmed_query"
-    | "europe_pmc_query";
+    | "europe_pmc_query"
+    | "gov_uk_search_api"
+    | "pmc_oa_query";
   active?: boolean;
   is_general_feed?: boolean;
   is_guideline?: boolean;
@@ -66,6 +72,7 @@ export interface FeedItem {
   jurisdiction?: string | null;
   isPublicDomain?: boolean;
   isOpenAccess?: boolean;
+  licenseTier?: LicenseTier;
 }
 
 export interface KeptCandidate extends FeedItem {
@@ -75,6 +82,7 @@ export interface KeptCandidate extends FeedItem {
   authorityTier: string;
   authorityRank: number;
   suppressedByCluster: boolean;
+  licenseTier: LicenseTier;
 }
 
 export interface IngestSummary {
@@ -148,8 +156,61 @@ const PUBLIC_DOMAIN_HOST_SUFFIXES = [
   "cdc.gov",
 ];
 
+// Trusted regulatory, public-health, and medical society hosts whose legacy
+// RSS/Atom feeds sometimes emit http:// item links that serve over https://.
+export const HTTPS_UPGRADEABLE_HOSTS = new Set<string>([
+  "www.fda.gov",
+  "fda.gov",
+  "www.accessdata.fda.gov",
+  "www.cancer.gov",
+  "cancer.gov",
+  "www.ema.europa.eu",
+  "ema.europa.eu",
+  "www.gov.uk",
+  "gov.uk",
+  "recalls-rappels.canada.ca",
+  "health-products.canada.ca",
+  "www.canada.ca",
+  "www.esmo.org",
+  "esmo.org",
+  "mascc.org",
+  "www.mascc.org",
+]);
+
+// Trusted regulatory, public-health, and society hosts eligible for bounded
+// detail-page HTML enrichment (regulatory/public-health prose or society DOI
+// discovery only).
+export const DETAIL_ENRICHABLE_HOSTS = new Set<string>([
+  "www.fda.gov",
+  "fda.gov",
+  "www.cancer.gov",
+  "cancer.gov",
+  "www.ema.europa.eu",
+  "ema.europa.eu",
+  "www.gov.uk",
+  "gov.uk",
+  "recalls-rappels.canada.ca",
+  "www.esmo.org",
+  "esmo.org",
+  "mascc.org",
+  "www.mascc.org",
+]);
+
 const ONCOLOGY_DRUG_OR_SHORTAGE_RE =
   /\b(?:oncology|antineoplastic|cytotoxic|alkylating|platinum|vinca|taxane|anthracycline|antimetabolite|immunomodulat|cisplatin|carboplatin|oxaliplatin|methotrexate|fluorouracil|5-fu|cyclophosphamide|doxorubicin|paclitaxel|docetaxel|vinblastine|vincristine|etoposide|irinotecan|gemcitabine|capecitabine|temozolomide|fludarabine|azacitidine|decitabine|bortezomib|lenalidomide|filgrastim|pegfilgrastim|ondansetron|granisetron|aprepitant|leucovorin|mesna|dexrazoxane|bleomycin|dacarbazine|mitomycin|melphalan|busulfan|rituximab|trastuzumab|pembrolizumab|nivolumab|durvalumab|atezolizumab)\b/i;
+
+const PERMISSIVE_OA_LICENSE_RE =
+  /^(?:cc[ -]?by(?:-sa)?|cc0|public domain)\b/i;
+const RESTRICTIVE_CC_MODIFIER_RE = /\b(?:nc|nd)\b|[- ](?:nc|nd)(?:\b|$)/i;
+
+export function isPermissiveOpenAccessLicense(
+  license: string | null | undefined,
+): boolean {
+  const normalized = (license ?? "").trim().replace(/\s+/g, " ");
+  if (!normalized) return false;
+  if (RESTRICTIVE_CC_MODIFIER_RE.test(normalized)) return false;
+  return PERMISSIVE_OA_LICENSE_RE.test(normalized);
+}
 
 export function isPublicDomainUrl(rawUrl: string): boolean {
   try {
@@ -165,11 +226,31 @@ export function isPublicDomainUrl(rawUrl: string): boolean {
   }
 }
 
+export function computeLicenseTier(
+  candidate: Pick<
+    FeedItem,
+    "url" | "isPublicDomain" | "isOpenAccess" | "licenseTier"
+  >,
+): LicenseTier {
+  if (candidate.licenseTier) return candidate.licenseTier;
+  if (candidate.isPublicDomain === true || isPublicDomainUrl(candidate.url)) {
+    return "public_domain";
+  }
+  if (candidate.isOpenAccess === true) {
+    return "open_access";
+  }
+  return "restricted";
+}
+
 export function computeRawTextPurgeAfter(
-  candidate: Pick<FeedItem, "url" | "isOpenAccess">,
+  candidate: Pick<
+    FeedItem,
+    "url" | "isPublicDomain" | "isOpenAccess" | "licenseTier"
+  >,
   fetchedAt: Date,
 ): string | null {
-  if (candidate.isOpenAccess === true || isPublicDomainUrl(candidate.url)) {
+  const tier = computeLicenseTier(candidate);
+  if (tier === "public_domain" || tier === "open_access") {
     return null;
   }
   return new Date(fetchedAt.getTime() + 14 * 86_400_000).toISOString();
@@ -314,9 +395,12 @@ export function isHtmlBotWall(
   }
 
   const looksLikeFeedOrXml =
-    /^<(?:rss|feed|rdf:rdf|pubmedarticleset|esearchresult)\b/i.test(trimmed) ||
+    /^<(?:rss|feed|rdf:rdf|pubmedarticleset|pmc-articleset|esearchresult|esummaryresult)\b/i
+      .test(trimmed) ||
+    /^<!doctype\s+pmc-articleset\b/i.test(trimmed) ||
     (/^<\?xml\b/i.test(trimmed) &&
-      /<(?:rss|feed|rdf:rdf|pubmedarticleset|esearchresult)\b/i.test(head));
+      /<(?:rss|feed|rdf:rdf|pubmedarticleset|pmc-articleset|esearchresult|esummaryresult)\b/i
+        .test(head));
 
   if (
     (ct.includes("text/html") || ct.includes("application/xhtml+xml")) &&
@@ -328,6 +412,24 @@ export function isHtmlBotWall(
     return true;
   }
   return false;
+}
+
+export function normalizeTrustedFeedUrl(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+  try {
+    const parsed = new URL(trimmed);
+    if (
+      parsed.protocol === "http:" &&
+      HTTPS_UPGRADEABLE_HOSTS.has(parsed.hostname.toLowerCase())
+    ) {
+      parsed.protocol = "https:";
+      return parsed.toString();
+    }
+    return trimmed;
+  } catch {
+    return trimmed;
+  }
 }
 
 function isHttpsUrlString(raw: string): boolean {
@@ -345,15 +447,18 @@ export function parseRssItems(xml: string): FeedItem[] {
     const block = rawBlock.split(/<\/item>/i)[0] ?? rawBlock;
     const title = stripHtml(extractTagValue(block, ["title"]));
 
-    const linkValue = decodeHtmlEntities(
-      unwrapCdata(extractTagValue(block, ["link"])),
-    ).trim();
+    const linkValue = normalizeTrustedFeedUrl(
+      decodeHtmlEntities(
+        unwrapCdata(extractTagValue(block, ["link"])),
+      ),
+    );
 
     const guidMatch = block.match(/<guid\b([^>]*)>([\s\S]*?)<\/guid>/i);
     const guidAttrs = guidMatch?.[1] ?? "";
     const guidRawValue = guidMatch
       ? decodeHtmlEntities(unwrapCdata(guidMatch[2])).trim()
       : "";
+    const guidNormalizedUrl = normalizeTrustedFeedUrl(guidRawValue);
     const isPermaLink = extractAttr(guidAttrs, "isPermaLink")?.trim()
       .toLowerCase();
 
@@ -362,10 +467,10 @@ export function parseRssItems(xml: string): FeedItem[] {
       url = linkValue;
     } else if (
       isPermaLink === "true" &&
-      guidRawValue &&
-      isHttpsUrlString(guidRawValue)
+      guidNormalizedUrl &&
+      isHttpsUrlString(guidNormalizedUrl)
     ) {
-      url = guidRawValue;
+      url = guidNormalizedUrl;
     }
 
     const desc = stripHtml(
@@ -401,7 +506,9 @@ export function parseAtomEntries(xml: string): FeedItem[] {
     for (const tag of linkTags) {
       const rel = (extractAttr(tag, "rel") ?? "alternate").toLowerCase();
       const href = extractAttr(tag, "href");
-      const candidate = href ? decodeHtmlEntities(href).trim() : "";
+      const candidate = href
+        ? normalizeTrustedFeedUrl(decodeHtmlEntities(href))
+        : "";
       if (candidate && isHttpsUrlString(candidate) && rel === "alternate") {
         url = candidate;
         break;
@@ -411,9 +518,11 @@ export function parseAtomEntries(xml: string): FeedItem[] {
       }
     }
     if (!url) {
-      const tagLink = decodeHtmlEntities(
-        unwrapCdata(extractTagValue(block, ["link"])),
-      ).trim();
+      const tagLink = normalizeTrustedFeedUrl(
+        decodeHtmlEntities(
+          unwrapCdata(extractTagValue(block, ["link"])),
+        ),
+      );
       if (tagLink && isHttpsUrlString(tagLink)) {
         url = tagLink;
       }
@@ -451,7 +560,7 @@ export function parseRdfItems(xml: string): FeedItem[] {
     const rdfAbout = decodeHtmlEntities(
       extractAttr(attrs, "rdf:about") ?? "",
     ).trim();
-    const candidateUrl = linkValue || rdfAbout;
+    const candidateUrl = normalizeTrustedFeedUrl(linkValue || rdfAbout);
     const url = isHttpsUrlString(candidateUrl) ? candidateUrl : "";
     const description = stripHtml(
       extractTagValue(block, ["description", "content:encoded"]),
@@ -678,16 +787,71 @@ export function parsePubmedEfetchXml(xml: string): FeedItem[] {
   return items;
 }
 
+export interface NcbiRateLimiter {
+  schedule<T>(
+    hasApiKey: boolean,
+    fn: () => Promise<T>,
+    sleepFn?: (ms: number) => Promise<void>,
+  ): Promise<T>;
+  reset(): void;
+}
+
+export const NCBI_MIN_SPACING_NO_KEY_MS = 380;
+export const NCBI_MIN_SPACING_WITH_KEY_MS = 125;
+
+const defaultSleep = (ms: number) =>
+  new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+export function createNcbiRateLimiter(
+  nowMsFn: () => number = () => Date.now(),
+): NcbiRateLimiter {
+  let tail: Promise<void> = Promise.resolve();
+  let lastRequestAtMs = 0;
+
+  return {
+    schedule<T>(
+      hasApiKey: boolean,
+      fn: () => Promise<T>,
+      sleepFn: (ms: number) => Promise<void> = defaultSleep,
+    ): Promise<T> {
+      const minSpacingMs = hasApiKey
+        ? NCBI_MIN_SPACING_WITH_KEY_MS
+        : NCBI_MIN_SPACING_NO_KEY_MS;
+      const run = tail.then(async () => {
+        if (lastRequestAtMs > 0) {
+          const elapsed = nowMsFn() - lastRequestAtMs;
+          const waitMs = minSpacingMs - elapsed;
+          if (waitMs > 0) {
+            await sleepFn(waitMs);
+          }
+        }
+        lastRequestAtMs = nowMsFn();
+        return await fn();
+      });
+      tail = run.then(() => {}, () => {});
+      return run;
+    },
+    reset() {
+      tail = Promise.resolve();
+      lastRequestAtMs = 0;
+    },
+  };
+}
+
+export const defaultNcbiRateLimiter = createNcbiRateLimiter();
+
+export function resetNcbiRateLimiter(): void {
+  defaultNcbiRateLimiter.reset();
+}
+
 export interface AdapterOptions {
   fetchImpl?: FetchLike;
   ncbiApiKey?: string;
   ncbiEmail?: string;
   sleepFn?: (ms: number) => Promise<void>;
+  ncbiRateLimiter?: NcbiRateLimiter;
   now?: Date;
 }
-
-const defaultSleep = (ms: number) =>
-  new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 export async function fetchWithTimeout(
   url: string,
@@ -740,12 +904,274 @@ export function translatePubmedTermToEuropePmcQuery(term: string): string {
   return cleaned || "Neoplasms";
 }
 
-export async function fetchPubmedQuery(
+function applyNcbiEsearchConfigParams(
+  esearchUrl: URL,
+  config: Record<string, unknown> | null | undefined,
+  defaultRetmax: string,
+): void {
+  const rawReldate = config?.reldate ?? config?.reldate_days;
+  const reldateNum = typeof rawReldate === "number"
+    ? rawReldate
+    : typeof rawReldate === "string"
+    ? Number.parseInt(rawReldate, 10)
+    : NaN;
+  if (
+    !esearchUrl.searchParams.has("reldate") &&
+    Number.isFinite(reldateNum) &&
+    reldateNum > 0
+  ) {
+    esearchUrl.searchParams.set("reldate", String(Math.floor(reldateNum)));
+  }
+
+  const configDatetype = typeof config?.datetype === "string"
+    ? config.datetype.trim()
+    : "";
+  if (!esearchUrl.searchParams.has("datetype")) {
+    if (configDatetype) {
+      esearchUrl.searchParams.set("datetype", configDatetype);
+    } else if (esearchUrl.searchParams.has("reldate")) {
+      esearchUrl.searchParams.set("datetype", "edat");
+    }
+  }
+
+  if (!esearchUrl.searchParams.has("retmax")) {
+    const rawRetmax = config?.retmax;
+    const retmaxVal = typeof rawRetmax === "number" && rawRetmax > 0
+      ? String(Math.floor(rawRetmax))
+      : typeof rawRetmax === "string" && /^\d+$/.test(rawRetmax.trim())
+      ? rawRetmax.trim()
+      : defaultRetmax;
+    esearchUrl.searchParams.set("retmax", retmaxVal);
+  }
+}
+
+function parsePmcArticleDate(articleMeta: string): string | null {
+  const pubDateBlocks = [
+    ...articleMeta.matchAll(/<pub-date\b([^>]*)>([\s\S]*?)<\/pub-date>/gi),
+  ];
+  const preferredOrder = ["epub", "electronic", "pub", "collection"];
+  for (const preferred of preferredOrder) {
+    const match = pubDateBlocks.find((m) => {
+      const attrs = m[1] ?? "";
+      const pubType = extractAttr(attrs, "pub-type")?.toLowerCase() ?? "";
+      const dateType = extractAttr(attrs, "date-type")?.toLowerCase() ?? "";
+      const pubFmt = extractAttr(attrs, "publication-format")?.toLowerCase() ??
+        "";
+      return pubType === preferred || dateType === preferred ||
+        pubFmt === preferred;
+    });
+    if (match) {
+      const parsed = parseBoundedPubmedDateBlock(match[2] ?? "");
+      if (parsed) return parsed;
+    }
+  }
+  for (const match of pubDateBlocks) {
+    const parsed = parseBoundedPubmedDateBlock(match[2] ?? "");
+    if (parsed) return parsed;
+  }
+  return null;
+}
+
+export function parsePmcEfetchXml(xml: string): FeedItem[] {
+  const items: FeedItem[] = [];
+  const articles = xml.split(/<article(?:\s[^>]*)?>/i).slice(1);
+  for (const rawArticle of articles) {
+    const article = rawArticle.split(/<\/article>/i)[0] ?? rawArticle;
+    const articleNoRefs = article
+      .replace(/<back\b[^>]*>[\s\S]*?<\/back>/gi, "")
+      .replace(/<ref-list\b[^>]*>[\s\S]*?<\/ref-list>/gi, "");
+
+    const front = articleNoRefs.match(/<front\b[^>]*>([\s\S]*?)<\/front>/i)
+      ?.[1] ?? articleNoRefs;
+    const articleMeta = front.match(
+      /<article-meta\b[^>]*>([\s\S]*?)<\/article-meta>/i,
+    )?.[1] ?? front;
+
+    const pmcRaw = stripHtml(
+      articleMeta.match(
+        /<article-id\b[^>]*\bpub-id-type\s*=\s*["'](?:pmc|pmcid)["'][^>]*>([\s\S]*?)<\/article-id>/i,
+      )?.[1] ?? "",
+    );
+    const pmcDigits = pmcRaw.replace(/^PMC/i, "").trim();
+    const pmcid = /^\d+$/.test(pmcDigits) ? `PMC${pmcDigits}` : "";
+
+    const pmidRaw = stripHtml(
+      articleMeta.match(
+        /<article-id\b[^>]*\bpub-id-type\s*=\s*["']pmid["'][^>]*>([\s\S]*?)<\/article-id>/i,
+      )?.[1] ?? "",
+    );
+    const pmid = /^\d+$/.test(pmidRaw) ? pmidRaw : "";
+
+    const doi = stripHtml(
+      articleMeta.match(
+        /<article-id\b[^>]*\bpub-id-type\s*=\s*["']doi["'][^>]*>([\s\S]*?)<\/article-id>/i,
+      )?.[1] ?? "",
+    );
+
+    const title = stripHtml(
+      extractTagValue(articleMeta, ["article-title", "title"]),
+    );
+    if (!title || (!pmcid && !pmid && !doi)) continue;
+
+    const journal = stripHtml(
+      extractTagValue(front, ["journal-title"]) ||
+        (front.match(
+          /<journal-id\b[^>]*\bjournal-id-type\s*=\s*["']nlm-ta["'][^>]*>([\s\S]*?)<\/journal-id>/i,
+        )?.[1] ?? ""),
+    );
+
+    const abstractText = stripHtml(extractTagValue(articleMeta, ["abstract"]));
+    const bodyPreview = stripHtml(
+      (articleNoRefs.match(/<body\b[^>]*>([\s\S]*?)<\/body>/i)?.[1] ?? "")
+        .slice(0, 6000),
+    );
+    const nctIds = extractStudyIds(
+      `${articleMeta} ${bodyPreview.slice(0, 3000)}`,
+    ).nct_ids;
+
+    const url = pmcid
+      ? `https://pmc.ncbi.nlm.nih.gov/articles/${pmcid}/`
+      : pmid
+      ? `https://pubmed.ncbi.nlm.nih.gov/${pmid}/`
+      : `https://doi.org/${doi}`;
+
+    const metadataBits = [
+      journal ? `Journal: ${journal}.` : "",
+      pmcid ? `PMCID: ${pmcid}.` : "",
+      pmid ? `PMID: ${pmid}.` : "",
+      doi ? `DOI: ${doi}.` : "",
+      nctIds.length ? `ClinicalTrials.gov: ${nctIds.join(", ")}.` : "",
+    ].filter(Boolean);
+
+    const primaryBody = abstractText || truncateSection(bodyPreview, 2000);
+    const text = [primaryBody, ...metadataBits].filter(Boolean).join(" ")
+      .trim();
+
+    items.push({
+      title,
+      url,
+      text: text || title,
+      publishedAt: parsePmcArticleDate(articleMeta),
+      externalId: pmcid || pmid || doi || null,
+      isGuideline: /\bguideline\b/i.test(title),
+      isPublicDomain: false,
+      isOpenAccess: true,
+      licenseTier: "open_access",
+    });
+  }
+  return items;
+}
+
+function buildDefaultPmcOaTerm(
+  config: Record<string, unknown> | null | undefined,
+): string {
+  if (typeof config?.term === "string" && config.term.trim()) {
+    return config.term.trim();
+  }
+  const journals = Array.isArray(config?.journals)
+    ? (config.journals as unknown[])
+      .filter((j): j is string => typeof j === "string" && j.trim().length > 0)
+      .map((j) => `"${j.trim()}"[Journal]`)
+    : [];
+  const topicClause =
+    '(cancer[Title] OR carcinoma[Title] OR oncology[Title] OR tumor[Title] OR tumour[Title] OR leukemia[Title] OR lymphoma[Title] OR myeloma[Title] OR melanoma[Title] OR chemotherapy[Title] OR immunotherapy[Title] OR "supportive care"[Title] OR palliative[Title]) AND (randomized[Abstract] OR randomised[Abstract] OR "phase 2"[Abstract] OR "phase II"[Abstract] OR "phase 3"[Abstract] OR "phase III"[Abstract] OR "clinical trial"[Abstract] OR guideline[Title])';
+  const parts = [
+    journals.length > 0 ? `(${journals.join(" OR ")})` : "",
+    '"open access"[filter]',
+    topicClause,
+  ].filter(Boolean);
+  return parts.join(" AND ");
+}
+
+export async function fetchPmcOaQuery(
   source: SourceRecord,
   options: AdapterOptions = {},
 ): Promise<FeedItem[]> {
   const fetchImpl = options.fetchImpl ?? fetch;
   const sleepFn = options.sleepFn ?? defaultSleep;
+  const ncbiRateLimiter = options.ncbiRateLimiter ?? defaultNcbiRateLimiter;
+  const apiKey = options.ncbiApiKey ?? readEnv("NCBI_API_KEY");
+  const email = options.ncbiEmail ?? readEnv("NCBI_CONTACT_EMAIL") ??
+    "editorial@readchairside.com";
+
+  const esearchUrl = new URL(source.feed_url);
+  esearchUrl.searchParams.set("db", "pmc");
+  esearchUrl.searchParams.set("retmode", "json");
+  if (!esearchUrl.searchParams.has("sort")) {
+    esearchUrl.searchParams.set("sort", "pub_date");
+  }
+  if (!esearchUrl.searchParams.has("term")) {
+    esearchUrl.searchParams.set("term", buildDefaultPmcOaTerm(source.config));
+  }
+  applyNcbiEsearchConfigParams(esearchUrl, source.config, "15");
+  esearchUrl.searchParams.set("tool", "chairside");
+  esearchUrl.searchParams.set("email", email);
+  if (apiKey) {
+    esearchUrl.searchParams.set("api_key", apiKey);
+  }
+
+  const searchJsonRaw = await ncbiRateLimiter.schedule(
+    Boolean(apiKey),
+    () => fetchWithTimeout(esearchUrl.toString(), "json", fetchImpl),
+    sleepFn,
+  );
+  const searchJson = JSON.parse(searchJsonRaw) as {
+    esearchresult?: { idlist?: string[] };
+  };
+  const ids = (searchJson.esearchresult?.idlist ?? [])
+    .map((id) => id.replace(/^PMC/i, "").trim())
+    .filter((id) => /^\d+$/.test(id));
+  if (ids.length === 0) return [];
+
+  const efetchUrl = new URL(
+    "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi",
+  );
+  efetchUrl.searchParams.set("db", "pmc");
+  efetchUrl.searchParams.set("id", ids.join(","));
+  efetchUrl.searchParams.set("retmode", "xml");
+  efetchUrl.searchParams.set("tool", "chairside");
+  efetchUrl.searchParams.set("email", email);
+  if (apiKey) {
+    efetchUrl.searchParams.set("api_key", apiKey);
+  }
+
+  const efetchXml = await ncbiRateLimiter.schedule(
+    Boolean(apiKey),
+    () => fetchWithTimeout(efetchUrl.toString(), "xml", fetchImpl),
+    sleepFn,
+  );
+
+  return parsePmcEfetchXml(efetchXml).map((item) => ({
+    ...item,
+    sourceId: source.id,
+    sourceName: source.name,
+    feedUrl: source.feed_url,
+    sourceKind: source.source_kind,
+    isGeneralFeed: source.is_general_feed ?? false,
+    jurisdiction: source.jurisdiction ?? "GLOBAL_TRIAL",
+    isPublicDomain: false,
+    isOpenAccess: true,
+    licenseTier: "open_access",
+  }));
+}
+
+export async function fetchPubmedQuery(
+  source: SourceRecord,
+  options: AdapterOptions = {},
+): Promise<FeedItem[]> {
+  const initialUrl = new URL(source.feed_url);
+  if (
+    source.source_kind === "pmc_oa_query" ||
+    source.config?.db === "pmc" ||
+    source.config?.adapter === "pmc_oa_query" ||
+    initialUrl.searchParams.get("db")?.toLowerCase() === "pmc"
+  ) {
+    return await fetchPmcOaQuery(source, options);
+  }
+
+  const fetchImpl = options.fetchImpl ?? fetch;
+  const sleepFn = options.sleepFn ?? defaultSleep;
+  const ncbiRateLimiter = options.ncbiRateLimiter ?? defaultNcbiRateLimiter;
   const apiKey = options.ncbiApiKey ?? readEnv("NCBI_API_KEY");
   const email = options.ncbiEmail ?? readEnv("NCBI_CONTACT_EMAIL") ??
     "editorial@readchairside.com";
@@ -756,9 +1182,7 @@ export async function fetchPubmedQuery(
   if (!esearchUrl.searchParams.has("sort")) {
     esearchUrl.searchParams.set("sort", "pub_date");
   }
-  if (!esearchUrl.searchParams.has("retmax")) {
-    esearchUrl.searchParams.set("retmax", "25");
-  }
+  applyNcbiEsearchConfigParams(esearchUrl, source.config, "25");
   esearchUrl.searchParams.set("tool", "chairside");
   esearchUrl.searchParams.set("email", email);
   if (apiKey) {
@@ -766,10 +1190,10 @@ export async function fetchPubmedQuery(
   }
 
   try {
-    const searchJsonRaw = await fetchWithTimeout(
-      esearchUrl.toString(),
-      "json",
-      fetchImpl,
+    const searchJsonRaw = await ncbiRateLimiter.schedule(
+      Boolean(apiKey),
+      () => fetchWithTimeout(esearchUrl.toString(), "json", fetchImpl),
+      sleepFn,
     );
     const searchJson = JSON.parse(searchJsonRaw) as {
       esearchresult?: { idlist?: string[] };
@@ -778,9 +1202,6 @@ export async function fetchPubmedQuery(
       /^\d+$/.test(id)
     );
     if (ids.length === 0) return [];
-
-    // Respect NCBI rate limits: <= 10 req/s with API key, <= 3 req/s without.
-    await sleepFn(apiKey ? 120 : 350);
 
     const efetchUrl = new URL(
       "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi",
@@ -794,10 +1215,10 @@ export async function fetchPubmedQuery(
       efetchUrl.searchParams.set("api_key", apiKey);
     }
 
-    const efetchXml = await fetchWithTimeout(
-      efetchUrl.toString(),
-      "xml",
-      fetchImpl,
+    const efetchXml = await ncbiRateLimiter.schedule(
+      Boolean(apiKey),
+      () => fetchWithTimeout(efetchUrl.toString(), "xml", fetchImpl),
+      sleepFn,
     );
     return parsePubmedEfetchXml(efetchXml).map((item) => ({
       ...item,
@@ -805,7 +1226,11 @@ export async function fetchPubmedQuery(
       sourceName: source.name,
       feedUrl: source.feed_url,
       sourceKind: source.source_kind,
+      isGeneralFeed: source.is_general_feed ?? false,
       jurisdiction: source.jurisdiction ?? "GLOBAL_TRIAL",
+      isPublicDomain: false,
+      isOpenAccess: false,
+      licenseTier: "restricted",
     }));
   } catch (err) {
     if (
@@ -843,6 +1268,7 @@ interface EuropePmcRecord {
   journalTitle?: string;
   firstPublicationDate?: string;
   isOpenAccess?: string;
+  license?: string;
   pubTypeList?: { pubType?: string[] };
 }
 
@@ -882,6 +1308,7 @@ export function parseEuropePmcResponse(jsonRaw: string): FeedItem[] {
       .join(" ")
       .trim();
 
+    const permissiveOpenAccess = isPermissiveOpenAccessLicense(rec.license);
     items.push({
       title,
       url,
@@ -889,7 +1316,9 @@ export function parseEuropePmcResponse(jsonRaw: string): FeedItem[] {
       publishedAt: parseDateToIso(rec.firstPublicationDate),
       externalId: pmid ?? doi ?? null,
       isGuideline: pubTypes.some((pt) => /guideline/i.test(pt)),
-      isOpenAccess: rec.isOpenAccess?.trim().toUpperCase() === "Y",
+      isPublicDomain: false,
+      isOpenAccess: permissiveOpenAccess,
+      licenseTier: permissiveOpenAccess ? "open_access" : "restricted",
     });
   }
   return items;
@@ -911,16 +1340,18 @@ export async function fetchEuropePmcQuery(
   const endDate = now.toISOString().slice(0, 10);
 
   const url = new URL(source.feed_url);
-  let query = url.searchParams.get("query") ?? DEFAULT_EUROPE_PMC_ONCOLOGY_QUERY;
+  const configQuery = typeof source.config?.query === "string" &&
+      source.config.query.trim()
+    ? source.config.query.trim()
+    : "";
+  let query = url.searchParams.get("query") ??
+    (configQuery || DEFAULT_EUROPE_PMC_ONCOLOGY_QUERY);
   if (!/\bSRC:MED\b/i.test(query)) {
     query = `(${query}) AND SRC:MED`;
   }
   const configFilter = typeof source.config?.query_filter === "string"
     ? source.config.query_filter.trim()
     : "";
-  const openAccessRequested = source.config?.open_access_only === true ||
-    /\bOPEN_ACCESS:Y\b/i.test(configFilter) ||
-    /\bOPEN_ACCESS:Y\b/i.test(query);
 
   if (configFilter && !query.toLowerCase().includes(configFilter.toLowerCase())) {
     query = `${query} AND ${configFilter}`;
@@ -936,6 +1367,15 @@ export async function fetchEuropePmcQuery(
   }
   url.searchParams.set("query", query);
   url.searchParams.set("format", "json");
+  if (!url.searchParams.has("synonym")) {
+    const synonymConfig = source.config?.synonym;
+    const synonymValue = typeof synonymConfig === "boolean"
+      ? (synonymConfig ? "TRUE" : "FALSE")
+      : typeof synonymConfig === "string" && synonymConfig.trim()
+      ? synonymConfig.trim().toUpperCase()
+      : "FALSE";
+    url.searchParams.set("synonym", synonymValue);
+  }
   url.searchParams.set(
     "resultType",
     typeof source.config?.result_type === "string"
@@ -956,8 +1396,8 @@ export async function fetchEuropePmcQuery(
     sourceName: source.name,
     feedUrl: source.feed_url,
     sourceKind: source.source_kind,
+    isGeneralFeed: source.is_general_feed ?? false,
     jurisdiction: source.jurisdiction ?? "GLOBAL_TRIAL",
-    isOpenAccess: item.isOpenAccess || openAccessRequested,
   }));
 }
 
@@ -1547,10 +1987,9 @@ export function parseOpenFdaShortagesResponse(
 
   const items: FeedItem[] = [];
   for (const [key, entry] of grouped.entries()) {
-    const [slug, statusLabel, isoDay] = key.split(":");
-    const statusSlug = statusLabel.toLowerCase();
+    const [, statusLabel, isoDay] = key.split(":");
     const url =
-      `https://dps.fda.gov/drugshortages/activeingredient/${encodeURIComponent(slug)}?status=${statusSlug}&updated=${encodeURIComponent(isoDay)}`;
+      `https://www.accessdata.fda.gov/scripts/drugshortages/dsp_ActiveIngredientDetails.cfm?AI=${encodeURIComponent(entry.drugName)}&st=${statusLabel === "Resolved" ? "r" : "c"}&tab=tabs-1`;
     const formsList = [...entry.forms].join(", ") || "injectable or oral oncology formulation";
     const catList = [...entry.categories].join(", ") || "Oncology";
     const reasonList = [...entry.reasons].join("; ") ||
@@ -1587,6 +2026,8 @@ export function parseOpenFdaShortagesResponse(
       isGeneralFeed: false,
       jurisdiction: source.jurisdiction ?? "US_FDA",
       isPublicDomain: true,
+      isOpenAccess: false,
+      licenseTier: "public_domain",
     });
   }
 
@@ -1599,8 +2040,19 @@ export async function fetchOpenFdaShortages(
 ): Promise<FeedItem[]> {
   const fetchImpl = options.fetchImpl ?? fetch;
   const url = new URL(source.feed_url);
+  if (!url.searchParams.has("sort")) {
+    const sortParam = typeof source.config?.sort === "string" &&
+        source.config.sort.trim()
+      ? source.config.sort.trim()
+      : "update_date:desc";
+    url.searchParams.set("sort", sortParam);
+  }
   if (!url.searchParams.has("limit")) {
-    url.searchParams.set("limit", "100");
+    const limitParam = typeof source.config?.limit === "number" &&
+        source.config.limit > 0
+      ? String(Math.floor(source.config.limit))
+      : "100";
+    url.searchParams.set("limit", limitParam);
   }
   const raw = await fetchWithTimeout(url.toString(), "json", fetchImpl);
   return parseOpenFdaShortagesResponse(raw, source);
@@ -2030,6 +2482,364 @@ export async function fetchNiceHtmlGuidance(
   return parseNiceGuidanceHtml(html, source.feed_url, source);
 }
 
+export interface ExtractedDetailPage {
+  prose: string;
+  ids: ExtractedStudyIds;
+  pageTitle: string | null;
+}
+
+export function extractDetailPageContent(html: string): ExtractedDetailPage {
+  const withoutScriptsAndStyles = html
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, " ")
+    .replace(/<noscript\b[^>]*>[\s\S]*?<\/noscript>/gi, " ")
+    .replace(/<svg\b[^>]*>[\s\S]*?<\/svg>/gi, " ")
+    .replace(/<!--[\s\S]*?-->/g, " ");
+
+  const mainMatch = withoutScriptsAndStyles.match(
+    /<main\b[^>]*>([\s\S]*?)<\/main>/i,
+  );
+  const articleInMain = mainMatch?.[1]?.match(
+    /<article\b[^>]*>([\s\S]*?)<\/article>/i,
+  );
+  const articleMatch = articleInMain ??
+    withoutScriptsAndStyles.match(/<article\b[^>]*>([\s\S]*?)<\/article>/i);
+  const bodyMatch = withoutScriptsAndStyles.match(
+    /<body\b[^>]*>([\s\S]*?)<\/body>/i,
+  );
+
+  const primaryRegion = articleMatch?.[1] ?? mainMatch?.[1] ??
+    bodyMatch?.[1] ?? withoutScriptsAndStyles;
+
+  const cleanedRegion = primaryRegion
+    .replace(/<nav\b[^>]*>[\s\S]*?<\/nav>/gi, " ")
+    .replace(/<footer\b[^>]*>[\s\S]*?<\/footer>/gi, " ")
+    .replace(/<aside\b[^>]*>[\s\S]*?<\/aside>/gi, " ")
+    .replace(/<form\b[^>]*>[\s\S]*?<\/form>/gi, " ");
+
+  const metaTagValues = [
+    ...withoutScriptsAndStyles.matchAll(
+      /<meta\b[^>]*\b(?:name|property)\s*=\s*["'](?:citation_doi|dc\.identifier|prism\.doi|citation_pmid)["'][^>]*>/gi,
+    ),
+  ]
+    .map((m) => extractAttr(m[0], "content") ?? "")
+    .filter(Boolean)
+    .join(" ");
+
+  const decodedRegionForIds = decodeHtmlEntities(cleanedRegion);
+  const ids = extractStudyIds(`${metaTagValues} ${decodedRegionForIds}`);
+
+  const h1Raw = cleanedRegion.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i)?.[1] ?? "";
+  const titleRaw =
+    withoutScriptsAndStyles.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i)?.[1] ??
+      "";
+  const pageTitle = stripHtml(h1Raw) || stripHtml(titleRaw) || null;
+  const prose = truncateSection(cleanedRegion, 3500);
+
+  return {
+    prose,
+    ids,
+    pageTitle,
+  };
+}
+
+async function fetchDetailHtml(
+  url: string,
+  fetchImpl: FetchLike = fetch,
+  timeoutMs = 8000,
+): Promise<string | null> {
+  const res = await safeFetch(
+    url,
+    {
+      method: "GET",
+      headers: {
+        Accept: "text/html, application/xhtml+xml;q=0.9",
+        "User-Agent": "ChairsideIngest/1.0 (+https://readchairside.com)",
+      },
+    },
+    { fetchImpl, maxRedirects: 3, timeoutMs },
+  );
+
+  if (!res.ok) {
+    await res.body?.cancel?.().catch(() => {});
+    return null;
+  }
+
+  const contentType = (res.headers.get("content-type") ?? "").toLowerCase();
+  const body = await res.text();
+  if (isHtmlBotWall(body, contentType, "html")) {
+    return null;
+  }
+
+  const trimmed = body.trim();
+  if (
+    contentType.includes("rss") ||
+    contentType.includes("atom") ||
+    contentType.includes("application/json") ||
+    /^<(?:rss|feed|rdf:rdf)\b/i.test(trimmed) ||
+    (/^<\?xml\b/i.test(trimmed) &&
+      !/<(?:html|!doctype\s+html)\b/i.test(trimmed.slice(0, 500)))
+  ) {
+    return null;
+  }
+
+  return body;
+}
+
+export async function enrichShortTrustedFeedItems(
+  items: FeedItem[],
+  source: SourceRecord,
+  options: AdapterOptions & { maxFetches?: number; timeoutMs?: number } = {},
+): Promise<FeedItem[]> {
+  const fetchImpl = options.fetchImpl ?? fetch;
+  const maxFetches = options.maxFetches ?? 6;
+  const timeoutMs = options.timeoutMs ?? 8000;
+  const isSocietySource = source.requires_primary_doi === true ||
+    source.config?.requires_primary_doi === true;
+
+  let detailFetches = 0;
+  const enriched: FeedItem[] = [];
+
+  for (const item of items) {
+    const baseItem: FeedItem = isSocietySource
+      ? {
+        ...item,
+        isPublicDomain: false,
+        isOpenAccess: false,
+        licenseTier: "restricted",
+      }
+      : item;
+
+    let hostname = "";
+    try {
+      hostname = new URL(baseItem.url).hostname.toLowerCase();
+    } catch {
+      enriched.push(baseItem);
+      continue;
+    }
+
+    if (!DETAIL_ENRICHABLE_HOSTS.has(hostname)) {
+      enriched.push(baseItem);
+      continue;
+    }
+
+    const generalFeed = isGeneralFeedItem({
+      title: baseItem.title,
+      url: baseItem.url,
+      text: baseItem.text,
+      sourceName: baseItem.sourceName ?? source.name,
+      feedUrl: baseItem.feedUrl ?? source.feed_url,
+      isGeneralFeed: baseItem.isGeneralFeed ?? source.is_general_feed,
+    });
+    const haystack = `${baseItem.title} ${baseItem.text}`;
+    const passesRelevance = !generalFeed ||
+      isSocietySource ||
+      ONCOLOGY_OR_SUPPORTIVE_TOPIC_RE.test(haystack) ||
+      ONCOLOGY_DRUG_OR_SHORTAGE_RE.test(haystack);
+
+    if (!passesRelevance) {
+      enriched.push(baseItem);
+      continue;
+    }
+
+    const wordCount = countSubstantiveWords(baseItem.text);
+    const existingIds = extractStudyIds(haystack);
+    const needsWordEnrichment = wordCount < 65;
+    const needsPrimaryDoi = isSocietySource && existingIds.doi === null;
+
+    if ((!needsWordEnrichment && !needsPrimaryDoi) || detailFetches >= maxFetches) {
+      enriched.push(baseItem);
+      continue;
+    }
+
+    detailFetches += 1;
+    try {
+      const html = await fetchDetailHtml(baseItem.url, fetchImpl, timeoutMs);
+      if (!html) {
+        enriched.push(baseItem);
+        continue;
+      }
+
+      const extracted = extractDetailPageContent(html);
+
+      if (isSocietySource) {
+        // Copyright guard: for society feeds (ESMO, MASCC), use fetched HTML
+        // ONLY to extract primary study DOI/PMID/NCT identifiers and trial
+        // title. Never persist full copyrighted society news prose.
+        const metaBits: string[] = [];
+        if (
+          extracted.pageTitle &&
+          !baseItem.title.toLowerCase().includes(
+            extracted.pageTitle.toLowerCase(),
+          )
+        ) {
+          metaBits.push(`Trial title: ${extracted.pageTitle}.`);
+        }
+        if (
+          extracted.ids.doi &&
+          !baseItem.text.toLowerCase().includes(extracted.ids.doi)
+        ) {
+          metaBits.push(`Primary DOI: ${extracted.ids.doi}.`);
+        }
+        if (
+          extracted.ids.pmid &&
+          !baseItem.text.includes(extracted.ids.pmid)
+        ) {
+          metaBits.push(`PMID: ${extracted.ids.pmid}.`);
+        }
+        if (extracted.ids.nct_ids.length > 0) {
+          const upperText = baseItem.text.toUpperCase();
+          const missingNcts = extracted.ids.nct_ids.filter((nct) =>
+            !upperText.includes(nct)
+          );
+          if (missingNcts.length > 0) {
+            metaBits.push(`ClinicalTrials.gov: ${missingNcts.join(", ")}.`);
+          }
+        }
+
+        enriched.push({
+          ...baseItem,
+          text: [baseItem.text, ...metaBits].filter(Boolean).join(" ").trim(),
+          isPublicDomain: false,
+          isOpenAccess: false,
+          licenseTier: "restricted",
+        });
+        continue;
+      }
+
+      const parts = [baseItem.text];
+      if (
+        extracted.prose &&
+        !baseItem.text.includes(extracted.prose.slice(0, 80))
+      ) {
+        parts.push(extracted.prose);
+      }
+      const combinedLower = parts.join(" ").toLowerCase();
+      const combinedUpper = parts.join(" ").toUpperCase();
+      if (extracted.ids.doi && !combinedLower.includes(extracted.ids.doi)) {
+        parts.push(`DOI: ${extracted.ids.doi}.`);
+      }
+      if (extracted.ids.pmid && !parts.join(" ").includes(extracted.ids.pmid)) {
+        parts.push(`PMID: ${extracted.ids.pmid}.`);
+      }
+      if (extracted.ids.nct_ids.length > 0) {
+        const missingNcts = extracted.ids.nct_ids.filter((nct) =>
+          !combinedUpper.includes(nct)
+        );
+        if (missingNcts.length > 0) {
+          parts.push(`ClinicalTrials.gov: ${missingNcts.join(", ")}.`);
+        }
+      }
+
+      const isPublicDomain = baseItem.isPublicDomain ??
+        isPublicDomainUrl(baseItem.url);
+      enriched.push({
+        ...baseItem,
+        text: parts.filter(Boolean).join(" ").trim(),
+        isPublicDomain,
+        licenseTier: baseItem.licenseTier ??
+          (isPublicDomain ? "public_domain" : "restricted"),
+      });
+    } catch (err) {
+      if (err instanceof UnsafeUrlError) throw err;
+      enriched.push(baseItem);
+    }
+  }
+
+  return enriched;
+}
+
+interface GovUkSearchResult {
+  title?: string;
+  link?: string;
+  description?: string;
+  public_timestamp?: string;
+  content_id?: string;
+  _id?: string;
+}
+
+function isGovUkSearchApiSource(source: SourceRecord): boolean {
+  if (source.source_kind === "gov_uk_search_api") return true;
+  if (source.config?.adapter === "gov_uk_search_api") return true;
+  try {
+    const parsed = new URL(source.feed_url);
+    return parsed.hostname.toLowerCase() === "www.gov.uk" &&
+      parsed.pathname === "/api/search.json";
+  } catch {
+    return false;
+  }
+}
+
+export function parseGovUkSearchResponse(
+  jsonRaw: string,
+  source: Pick<
+    SourceRecord,
+    "id" | "name" | "feed_url" | "source_kind" | "jurisdiction" | "is_general_feed"
+  >,
+): FeedItem[] {
+  const parsed = JSON.parse(jsonRaw) as { results?: GovUkSearchResult[] };
+  const items: FeedItem[] = [];
+  const seenUrls = new Set<string>();
+
+  for (const row of parsed.results ?? []) {
+    const title = stripHtml(row.title ?? "");
+    const rawLink = (row.link ?? "").trim();
+    if (!title || !rawLink) continue;
+
+    let resolvedUrl = "";
+    try {
+      const u = new URL(rawLink, "https://www.gov.uk");
+      if (
+        u.protocol === "http:" &&
+        HTTPS_UPGRADEABLE_HOSTS.has(u.hostname.toLowerCase())
+      ) {
+        u.protocol = "https:";
+      }
+      if (u.protocol !== "https:") continue;
+      const host = u.hostname.toLowerCase();
+      if (host !== "www.gov.uk" && !host.endsWith(".gov.uk")) continue;
+      resolvedUrl = u.toString();
+    } catch {
+      continue;
+    }
+
+    if (seenUrls.has(resolvedUrl)) continue;
+    seenUrls.add(resolvedUrl);
+
+    const description = stripHtml(row.description ?? "");
+    const publishedAt = parseDateToIso(row.public_timestamp);
+
+    items.push({
+      title,
+      url: resolvedUrl,
+      text: description || title,
+      publishedAt,
+      externalId: row.content_id ?? row._id ?? resolvedUrl,
+      sourceId: source.id,
+      sourceName: source.name,
+      feedUrl: source.feed_url,
+      sourceKind: source.source_kind,
+      isGeneralFeed: source.is_general_feed ?? false,
+      jurisdiction: source.jurisdiction ?? "UK_MHRA",
+      isPublicDomain: true,
+      isOpenAccess: false,
+      licenseTier: "public_domain",
+    });
+  }
+
+  return items;
+}
+
+export async function fetchGovUkSearchApi(
+  source: SourceRecord,
+  options: AdapterOptions = {},
+): Promise<FeedItem[]> {
+  const fetchImpl = options.fetchImpl ?? fetch;
+  const raw = await fetchWithTimeout(source.feed_url, "json", fetchImpl);
+  const parsed = parseGovUkSearchResponse(raw, source);
+  return await enrichShortTrustedFeedItems(parsed, source, options);
+}
+
 function applySocietyPrimaryDoiPolicy(
   items: FeedItem[],
   source: SourceRecord,
@@ -2055,11 +2865,14 @@ function applySocietyPrimaryDoiPolicy(
       ? item.text
       : `${item.text} Discovery link: ${item.url}.`.trim();
 
+    const publicDomain = isPublicDomainUrl(promotedUrl);
     promoted.push({
       ...item,
       url: promotedUrl,
       text: updatedText,
-      isPublicDomain: isPublicDomainUrl(promotedUrl),
+      isPublicDomain: publicDomain,
+      isOpenAccess: false,
+      licenseTier: publicDomain ? "public_domain" : "restricted",
     });
   }
   return promoted;
@@ -2078,6 +2891,12 @@ export async function fetchFeedItems(
   let items: FeedItem[];
 
   if (
+    source.source_kind === "pmc_oa_query" ||
+    source.config?.db === "pmc" ||
+    source.config?.adapter === "pmc_oa_query"
+  ) {
+    items = await fetchPmcOaQuery(source, options);
+  } else if (
     source.source_kind === "pubmed_query" ||
     (source.source_kind === "api" &&
       lowerUrl.includes("eutils.ncbi.nlm.nih.gov"))
@@ -2088,6 +2907,11 @@ export async function fetchFeedItems(
     (source.source_kind === "api" && lowerUrl.includes("ebi.ac.uk/europepmc"))
   ) {
     items = await fetchEuropePmcQuery(source, options);
+  } else if (
+    source.source_kind === "gov_uk_search_api" ||
+    (source.source_kind === "api" && isGovUkSearchApiSource(source))
+  ) {
+    items = await fetchGovUkSearchApi(source, options);
   } else if (
     source.source_kind === "api" &&
     lowerUrl.includes("api.fda.gov/drug/drugsfda.json")
@@ -2120,24 +2944,37 @@ export async function fetchFeedItems(
       "xml",
       options.fetchImpl ?? fetch,
     );
-    items = parseFeedXml(xml).map((item) => ({
-      ...item,
-      sourceId: source.id,
-      sourceName: source.name,
-      feedUrl: source.feed_url,
-      sourceKind: source.source_kind,
-      isGeneralFeed: source.is_general_feed,
-      isGuideline: item.isGuideline ?? source.is_guideline,
-      jurisdiction,
-      isPublicDomain: isPublicDomainUrl(item.url),
-    }));
+    const parsedItems = parseFeedXml(xml).map((item) => {
+      const publicDomain = isPublicDomainUrl(item.url);
+      return {
+        ...item,
+        sourceId: source.id,
+        sourceName: source.name,
+        feedUrl: source.feed_url,
+        sourceKind: source.source_kind,
+        isGeneralFeed: source.is_general_feed,
+        isGuideline: item.isGuideline ?? source.is_guideline,
+        jurisdiction,
+        isPublicDomain: publicDomain,
+        licenseTier: (publicDomain ? "public_domain" : "restricted") as LicenseTier,
+      };
+    });
+    items = await enrichShortTrustedFeedItems(parsedItems, source, options);
   }
 
-  const normalized = items.map((item) => ({
-    ...item,
-    jurisdiction: item.jurisdiction ?? jurisdiction,
-    isPublicDomain: item.isPublicDomain ?? isPublicDomainUrl(item.url),
-  }));
+  const normalized = items.map((item) => {
+    const publicDomain = item.isPublicDomain ?? isPublicDomainUrl(item.url);
+    const licenseTier = computeLicenseTier({
+      ...item,
+      isPublicDomain: publicDomain,
+    });
+    return {
+      ...item,
+      jurisdiction: item.jurisdiction ?? jurisdiction,
+      isPublicDomain: publicDomain,
+      licenseTier,
+    };
+  });
 
   return applySocietyPrimaryDoiPolicy(normalized, source);
 }
@@ -2223,6 +3060,11 @@ export async function planIngestion(
       suppressedDuplicates += 1;
     }
 
+    const licenseTier = computeLicenseTier({
+      ...item,
+      url: dedupe.normalizedUrl,
+    });
+
     kept.push({
       ...item,
       url: dedupe.normalizedUrl,
@@ -2232,6 +3074,7 @@ export async function planIngestion(
       authorityTier: dedupe.authorityTier,
       authorityRank: dedupe.authorityRank,
       suppressedByCluster,
+      licenseTier,
     });
   }
 
@@ -2286,6 +3129,7 @@ export interface IngestDeps {
   supabase?: SupabaseAdminClient;
   fetchImpl?: FetchLike;
   sleepFn?: (ms: number) => Promise<void>;
+  ncbiRateLimiter?: NcbiRateLimiter;
   now?: Date;
 }
 
@@ -2326,6 +3170,7 @@ export async function handleRequest(
   );
 
   const fetchedAtDate = deps.now ?? new Date();
+  const ncbiRateLimiter = deps.ncbiRateLimiter ?? defaultNcbiRateLimiter;
   const allItems: FeedItem[] = [];
   const sourceErrors: Array<{
     sourceId: string;
@@ -2340,6 +3185,7 @@ export async function handleRequest(
       const items = await fetchFeedItems(source, {
         fetchImpl: deps.fetchImpl,
         sleepFn: deps.sleepFn,
+        ncbiRateLimiter,
         now: fetchedAtDate,
       });
       if (!isDryRun) {
@@ -2418,6 +3264,7 @@ export async function handleRequest(
         }
       }
 
+      const licenseTier = computeLicenseTier(candidate);
       await supabase.insert("raw_candidates", {
         source_id: candidate.sourceId ?? null,
         external_url: candidate.url,
@@ -2431,8 +3278,9 @@ export async function handleRequest(
         status: "quarantined_auto",
         fetched_at: fetchedAtDate.toISOString(),
         source_published_at: candidate.publishedAt ?? null,
+        license_tier: licenseTier,
         raw_text_purge_after: computeRawTextPurgeAfter(
-          candidate,
+          { ...candidate, licenseTier },
           fetchedAtDate,
         ),
       }, { returning: false });

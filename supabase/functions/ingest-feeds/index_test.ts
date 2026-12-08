@@ -1,0 +1,890 @@
+// Unit tests for Pass 3 ingest-feeds fixes and adapters.
+// Run with: deno test supabase/functions/ingest-feeds supabase/functions/_shared
+
+import {
+  assert,
+  assertEquals,
+} from "https://deno.land/std@0.224.0/assert/mod.ts";
+import { classifySourceAuthority } from "../_shared/dedupe.ts";
+import { countSubstantiveWords, prefilter } from "../_shared/prefilter.ts";
+import type { SupabaseAdminClient } from "../_shared/supabase_client.ts";
+import {
+  createNcbiRateLimiter,
+  DETAIL_ENRICHABLE_HOSTS,
+  enrichShortTrustedFeedItems,
+  fetchEuropePmcQuery,
+  fetchFeedItems,
+  fetchGovUkSearchApi,
+  fetchOpenFdaShortages,
+  fetchPmcOaQuery,
+  fetchPubmedQuery,
+  handleRequest,
+  HTTPS_UPGRADEABLE_HOSTS,
+  isPermissiveOpenAccessLicense,
+  isPublicDomainUrl,
+  NCBI_MIN_SPACING_NO_KEY_MS,
+  NCBI_MIN_SPACING_WITH_KEY_MS,
+  parseAtomEntries,
+  parseGovUkSearchResponse,
+  parseOpenFdaShortagesResponse,
+  parsePmcEfetchXml,
+  parseRssItems,
+  type SourceRecord,
+} from "./index.ts";
+
+Deno.test("ingest-feeds upgrades http:// links for trusted hosts in RSS/Atom and rejects untrusted http:// hosts", () => {
+  assert(HTTPS_UPGRADEABLE_HOSTS.has("www.fda.gov"));
+  assert(HTTPS_UPGRADEABLE_HOSTS.has("www.cancer.gov"));
+  assert(HTTPS_UPGRADEABLE_HOSTS.has("www.ema.europa.eu"));
+  assert(HTTPS_UPGRADEABLE_HOSTS.has("www.gov.uk"));
+  assert(HTTPS_UPGRADEABLE_HOSTS.has("recalls-rappels.canada.ca"));
+  assert(HTTPS_UPGRADEABLE_HOSTS.has("www.esmo.org"));
+  assert(HTTPS_UPGRADEABLE_HOSTS.has("mascc.org"));
+
+  const rss = `<?xml version="1.0" encoding="UTF-8"?>
+  <rss version="2.0">
+    <channel>
+      <item>
+        <title>FDA approves targeted therapy for lung cancer</title>
+        <link>http://www.fda.gov/drugs/cancer-approvals/lung-targeted-therapy</link>
+        <description>FDA granted regular approval based on a Phase 3 randomized clinical trial.</description>
+        <pubDate>Thu, 03 Dec 2026 12:00:00 GMT</pubDate>
+      </item>
+      <item>
+        <title>FDA biologics permalink via http guid</title>
+        <link/>
+        <guid isPermaLink="true">http://www.fda.gov/vaccines-blood-biologics/car-t-update</guid>
+        <description>Biologics approval update for relapsed myeloma patients.</description>
+        <pubDate>Thu, 03 Dec 2026 12:30:00 GMT</pubDate>
+      </item>
+      <item>
+        <title>Untrusted insecure blog post</title>
+        <link>http://untrusted-blog.example.com/cancer-news</link>
+        <description>Should be dropped because host is not in HTTPS_UPGRADEABLE_HOSTS.</description>
+        <pubDate>Thu, 03 Dec 2026 13:00:00 GMT</pubDate>
+      </item>
+      <item>
+        <title>Untrusted insecure guid permalink</title>
+        <guid isPermaLink="true">http://untrusted-blog.example.com/guid-story</guid>
+        <description>Should also be dropped.</description>
+      </item>
+    </channel>
+  </rss>`;
+
+  const rssItems = parseRssItems(rss);
+  assertEquals(rssItems.length, 2);
+  assertEquals(
+    rssItems[0].url,
+    "https://www.fda.gov/drugs/cancer-approvals/lung-targeted-therapy",
+  );
+  assertEquals(
+    rssItems[1].url,
+    "https://www.fda.gov/vaccines-blood-biologics/car-t-update",
+  );
+
+  const atom = `<?xml version="1.0" encoding="utf-8"?>
+  <feed xmlns="http://www.w3.org/2005/Atom">
+    <entry>
+      <title>MHRA oncology drug safety update</title>
+      <link rel="alternate" href="http://www.gov.uk/drug-safety-update/oncology-update" />
+      <published>2026-12-03T10:00:00Z</published>
+      <summary>MHRA safety guidance for patients receiving targeted cancer therapy.</summary>
+    </entry>
+    <entry>
+      <title>Untrusted Atom entry</title>
+      <link rel="alternate" href="http://evil.example.net/article" />
+      <published>2026-12-03T10:00:00Z</published>
+      <summary>Should be rejected.</summary>
+    </entry>
+  </feed>`;
+
+  const atomItems = parseAtomEntries(atom);
+  assertEquals(atomItems.length, 1);
+  assertEquals(
+    atomItems[0].url,
+    "https://www.gov.uk/drug-safety-update/oncology-update",
+  );
+});
+
+Deno.test("ingest-feeds enriches short regulatory RSS items (18 words) via detail HTML to pass 40-word prefilter and caps fetches at 6", async () => {
+  assert(DETAIL_ENRICHABLE_HOSTS.has("www.fda.gov"));
+  assert(DETAIL_ENRICHABLE_HOSTS.has("www.gov.uk"));
+  assert(DETAIL_ENRICHABLE_HOSTS.has("www.ema.europa.eu"));
+
+  const shortTeaser =
+    "FDA approved oral targeted therapy for adults with advanced non-small cell lung cancer after a Phase 3 study.";
+  assertEquals(countSubstantiveWords(shortTeaser), 18);
+
+  // Confirm raw 18-word teaser alone fails the 40-word prefilter.
+  const preBefore = prefilter({
+    title: "FDA approves oral therapy for lung cancer",
+    url: "https://www.fda.gov/drugs/resources-information-approved-drugs/oral-lung-therapy",
+    text: shortTeaser,
+    sourceName: "FDA Press Releases RSS",
+    isGeneralFeed: true,
+    publishedAt: "2026-12-05T00:00:00Z",
+    now: new Date("2026-12-07T00:00:00Z"),
+  });
+  assertEquals(preBefore.keep, false);
+  assert(preBefore.reasons.includes("paywall_or_stub_snippet"));
+
+  const detailHtml = `<!DOCTYPE html>
+  <html>
+    <head><title>FDA Approval</title><style>.hidden{display:none}</style></head>
+    <body>
+      <nav>Skip to main content Home Drugs Press Announcements</nav>
+      <main>
+        <article>
+          <h1>FDA approves oral therapy for non-small cell lung cancer</h1>
+          <p>On December 5, 2026, the U.S. Food and Drug Administration granted regular approval to oral therapy for adult patients with metastatic non-small cell lung cancer harboring EGFR mutations in trial NCT05987654.</p>
+          <p>Efficacy was evaluated in 540 randomized patients across multicenter clinics. Median progression-free survival was 22.4 months in the treatment arm compared with 14.1 months in the control arm (hazard ratio 0.64; p &lt; 0.0001). Common adverse reactions included fatigue, rash, and diarrhea.</p>
+          <script>window.trackEvent("noise");</script>
+        </article>
+      </main>
+      <footer>U.S. Food and Drug Administration footer links</footer>
+    </body>
+  </html>`;
+
+  const fetchedDetailUrls: string[] = [];
+  const source: SourceRecord = {
+    id: "src-fda-press",
+    name: "FDA Press Releases RSS",
+    feed_url:
+      "https://www.fda.gov/about-fda/contact-fda/stay-informed/rss-feeds/press-releases/rss.xml",
+    source_kind: "rss",
+    jurisdiction: "US_FDA",
+    is_general_feed: true,
+  };
+
+  // Build 8 oncology items + 1 non-oncology item to verify relevance skip and 6-fetch cap.
+  const items = [
+    {
+      title: "FDA updates peanut butter labeling rules",
+      url: "https://www.fda.gov/news-events/press-announcements/peanut-butter",
+      text: "FDA issued routine food labeling guidance for packaged peanut butter products.",
+      publishedAt: "2026-12-05T00:00:00Z",
+    },
+    ...Array.from({ length: 8 }, (_, idx) => ({
+      title: `FDA approves oral therapy ${idx + 1} for lung cancer`,
+      url: `https://www.fda.gov/drugs/resources-information-approved-drugs/oral-lung-therapy-${idx + 1}`,
+      text: shortTeaser,
+      publishedAt: "2026-12-05T00:00:00Z",
+    })),
+  ];
+
+  const enriched = await enrichShortTrustedFeedItems(items, source, {
+    fetchImpl: (input) => {
+      const u = String(input);
+      fetchedDetailUrls.push(u);
+      return Promise.resolve(
+        new Response(detailHtml, {
+          status: 200,
+          headers: { "content-type": "text/html; charset=utf-8" },
+        }),
+      );
+    },
+  });
+
+  // Non-oncology item must not consume a detail fetch, and cap must stop at 6 fetches.
+  assertEquals(fetchedDetailUrls.length, 6);
+  assert(!fetchedDetailUrls.some((u) => u.includes("peanut-butter")));
+
+  const firstOncology = enriched[1];
+  assert(countSubstantiveWords(firstOncology.text) >= 60);
+  assert(firstOncology.text.includes("NCT05987654"));
+  assert(firstOncology.text.includes("p < 0.0001"));
+  assert(!firstOncology.text.includes("Skip to main content"));
+  assert(!firstOncology.text.includes("window.trackEvent"));
+  assert(!firstOncology.text.includes("footer links"));
+  assertEquals(firstOncology.licenseTier, "public_domain");
+
+  const preAfter = prefilter({
+    title: firstOncology.title,
+    url: firstOncology.url,
+    text: firstOncology.text,
+    sourceName: source.name,
+    isGeneralFeed: true,
+    publishedAt: firstOncology.publishedAt,
+    now: new Date("2026-12-07T00:00:00Z"),
+  });
+  assertEquals(preAfter.keep, true, JSON.stringify(preAfter.reasons));
+});
+
+Deno.test("ingest-feeds society feeds (requires_primary_doi) extract primary DOI/PMID/NCT without persisting copyrighted prose", async () => {
+  const esmoSource: SourceRecord = {
+    id: "src-esmo",
+    name: "ESMO Oncology News RSS",
+    feed_url: "https://www.esmo.org/rss/feed/esmo-news",
+    source_kind: "rss",
+    jurisdiction: "EU_EMA",
+    requires_primary_doi: true,
+    is_general_feed: false,
+  };
+
+  const rssXml = `<?xml version="1.0" encoding="UTF-8"?>
+  <rss version="2.0">
+    <channel>
+      <item>
+        <title>Phase 3 colorectal cancer trial reports survival gain</title>
+        <link>http://www.esmo.org/newsroom/esmo-news/colorectal-phase3-trial</link>
+        <description>Short ESMO teaser announcing new randomized Phase 3 survival results in 620 colorectal cancer patients.</description>
+        <pubDate>Thu, 03 Dec 2026 09:00:00 GMT</pubDate>
+      </item>
+    </channel>
+  </rss>`;
+
+  const societyDetailHtml = `<!DOCTYPE html>
+  <html>
+    <body>
+      <main>
+        <article>
+          <h1>SUNRISE-3 Phase III Trial in Metastatic Colorectal Cancer</h1>
+          <p>COPYRIGHTED_SOCIETY_PROSE_MUST_NOT_BE_STORED_VERBATIM. Detailed editorial commentary written by ESMO staff journalists about the study.</p>
+          <p>Read the primary publication at <a href="https://doi.org/10.1016/j.annonc.2026.11.042">Annals of Oncology</a> (PMID: 41888999, NCT05888111).</p>
+        </article>
+      </main>
+    </body>
+  </html>`;
+
+  const promoted = await fetchFeedItems(esmoSource, {
+    fetchImpl: (input) => {
+      const u = String(input);
+      if (u.includes("/rss/feed/esmo-news")) {
+        return Promise.resolve(
+          new Response(rssXml, {
+            status: 200,
+            headers: { "content-type": "application/rss+xml" },
+          }),
+        );
+      }
+      if (u.includes("colorectal-phase3-trial")) {
+        return Promise.resolve(
+          new Response(societyDetailHtml, {
+            status: 200,
+            headers: { "content-type": "text/html" },
+          }),
+        );
+      }
+      return Promise.resolve(new Response("Not found", { status: 404 }));
+    },
+  });
+
+  assertEquals(promoted.length, 1);
+  assertEquals(promoted[0].url, "https://doi.org/10.1016/j.annonc.2026.11.042");
+  assertEquals(promoted[0].licenseTier, "restricted");
+  assertEquals(promoted[0].isOpenAccess, false);
+  assertEquals(promoted[0].isPublicDomain, false);
+  assert(promoted[0].text.includes("10.1016/j.annonc.2026.11.042"));
+  assert(promoted[0].text.includes("41888999"));
+  assert(promoted[0].text.includes("NCT05888111"));
+  assert(
+    promoted[0].text.includes(
+      "SUNRISE-3 Phase III Trial in Metastatic Colorectal Cancer",
+    ),
+  );
+  assert(
+    !promoted[0].text.includes("COPYRIGHTED_SOCIETY_PROSE_MUST_NOT_BE_STORED_VERBATIM"),
+  );
+});
+
+Deno.test("ingest-feeds openFDA Drug Shortages defaults sort=update_date:desc & limit=100 and generates live accessdata.fda.gov URLs", async () => {
+  const requestedUrls: string[] = [];
+  const source: SourceRecord = {
+    id: "src-shortages",
+    name: "openFDA Drug Shortages API",
+    feed_url: "https://api.fda.gov/drug/shortages.json",
+    source_kind: "api",
+    jurisdiction: "US_FDA",
+  };
+
+  const payload = JSON.stringify({
+    results: [
+      {
+        generic_name: "Cisplatin Injection",
+        status: "Current",
+        therapeutic_category: "Oncology",
+        dosage_form: "Injection, Solution",
+        shortage_reason: "Demand increase",
+        availability: "Limited supply",
+        update_date: "2026-12-04",
+      },
+      {
+        generic_name: "Carboplatin Injection",
+        status: "Resolved",
+        therapeutic_category: "Oncology",
+        dosage_form: "Injection, Solution",
+        shortage_reason: "Manufacturing delay resolved",
+        availability: "Available",
+        update_date: "2026-12-03",
+      },
+    ],
+  });
+
+  const items = await fetchOpenFdaShortages(source, {
+    fetchImpl: (input) => {
+      requestedUrls.push(String(input));
+      return Promise.resolve(
+        new Response(payload, {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+      );
+    },
+  });
+
+  assertEquals(requestedUrls.length, 1);
+  const reqUrl = new URL(requestedUrls[0]);
+  assertEquals(reqUrl.searchParams.get("sort"), "update_date:desc");
+  assertEquals(reqUrl.searchParams.get("limit"), "100");
+
+  assertEquals(items.length, 2);
+  const currentItem = items.find((i) => i.title.includes("Cisplatin"))!;
+  const resolvedItem = items.find((i) => i.title.includes("Carboplatin"))!;
+
+  assertEquals(
+    currentItem.url,
+    "https://www.accessdata.fda.gov/scripts/drugshortages/dsp_ActiveIngredientDetails.cfm?AI=Cisplatin%20Injection&st=c&tab=tabs-1",
+  );
+  assertEquals(
+    resolvedItem.url,
+    "https://www.accessdata.fda.gov/scripts/drugshortages/dsp_ActiveIngredientDetails.cfm?AI=Carboplatin%20Injection&st=r&tab=tabs-1",
+  );
+  assertEquals(currentItem.licenseTier, "public_domain");
+  assertEquals(currentItem.isPublicDomain, true);
+  assertEquals(isPublicDomainUrl(currentItem.url), true);
+  assertEquals(
+    classifySourceAuthority({ url: currentItem.url }).tier,
+    "us_fda",
+  );
+
+  // Direct parser check ensures dps.fda.gov is never emitted.
+  const directParsed = parseOpenFdaShortagesResponse(payload, source);
+  assert(directParsed.every((i) => !i.url.includes("dps.fda.gov")));
+});
+
+Deno.test("ingest-feeds GOV.UK /api/search.json parses results, sets public_domain, and enriches short descriptions", async () => {
+  const govUkSource: SourceRecord = {
+    id: "src-mhra-search",
+    name: "UK MHRA Oncology & Safety Search API",
+    feed_url:
+      "https://www.gov.uk/api/search.json?q=cancer+OR+oncology&filter_organisations=medicines-and-healthcare-products-regulatory-agency&order=-public_timestamp&count=15&fields=title,link,description,public_timestamp",
+    source_kind: "api",
+    jurisdiction: "UK_MHRA",
+    is_general_feed: false,
+    config: { adapter: "gov_uk_search_api", regulator: "MHRA" },
+  };
+
+  const searchJson = JSON.stringify({
+    results: [
+      {
+        title: "MHRA approves targeted oncology medicine for adult lung cancer",
+        link: "/government/news/mhra-approves-targeted-lung-cancer-medicine",
+        description: "Short MHRA announcement on new targeted cancer therapy.",
+        public_timestamp: "2026-12-04T09:30:00Z",
+        content_id: "govuk-mhra-101",
+      },
+    ],
+  });
+
+  const parsedOnly = parseGovUkSearchResponse(searchJson, govUkSource);
+  assertEquals(parsedOnly.length, 1);
+  assertEquals(
+    parsedOnly[0].url,
+    "https://www.gov.uk/government/news/mhra-approves-targeted-lung-cancer-medicine",
+  );
+  assertEquals(parsedOnly[0].publishedAt, "2026-12-04T09:30:00.000Z");
+  assertEquals(parsedOnly[0].isPublicDomain, true);
+  assertEquals(parsedOnly[0].licenseTier, "public_domain");
+  assertEquals(parsedOnly[0].jurisdiction, "UK_MHRA");
+
+  const detailHtml = `<!DOCTYPE html>
+  <html>
+    <body>
+      <main>
+        <p>The UK Medicines and Healthcare products Regulatory Agency has approved a targeted oral medicine for adult patients with locally advanced or metastatic non-small cell lung cancer after a Phase 3 clinical trial enrolling 480 patients.</p>
+        <p>In the randomized multicenter study (NCT05444333), median progression-free survival reached 18.6 months compared with 11.2 months on standard chemotherapy (HR 0.62; p &lt; 0.001). Healthcare professionals should monitor liver function tests during therapy.</p>
+      </main>
+    </body>
+  </html>`;
+
+  const enrichedItems = await fetchGovUkSearchApi(govUkSource, {
+    fetchImpl: (input) => {
+      const u = String(input);
+      if (u.includes("/api/search.json")) {
+        return Promise.resolve(
+          new Response(searchJson, {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          }),
+        );
+      }
+      if (u.includes("/government/news/mhra-approves-targeted-lung-cancer-medicine")) {
+        return Promise.resolve(
+          new Response(detailHtml, {
+            status: 200,
+            headers: { "content-type": "text/html" },
+          }),
+        );
+      }
+      return Promise.resolve(new Response("Not Found", { status: 404 }));
+    },
+  });
+
+  assertEquals(enrichedItems.length, 1);
+  assertEquals(enrichedItems[0].licenseTier, "public_domain");
+  assert(enrichedItems[0].text.includes("NCT05444333"));
+  assert(countSubstantiveWords(enrichedItems[0].text) >= 50);
+
+  const pf = prefilter({
+    title: enrichedItems[0].title,
+    url: enrichedItems[0].url,
+    text: enrichedItems[0].text,
+    sourceName: govUkSource.name,
+    isGeneralFeed: false,
+    publishedAt: enrichedItems[0].publishedAt,
+    now: new Date("2026-12-07T00:00:00Z"),
+  });
+  assertEquals(pf.keep, true, JSON.stringify(pf.reasons));
+});
+
+Deno.test("ingest-feeds db=pmc open-access ingestion emits canonical PMC/PubMed URLs, open_access tier, and study IDs", async () => {
+  const pmcSource: SourceRecord = {
+    id: "src-pmc-oa",
+    name: "NCBI PMC Open-Access Oncology & Supportive Care",
+    feed_url: "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi",
+    source_kind: "pubmed_query",
+    jurisdiction: "GLOBAL_TRIAL",
+    config: {
+      adapter: "pmc_oa_query",
+      db: "pmc",
+      reldate: 45,
+      datetype: "edat",
+      retmax: 15,
+      open_access_only: true,
+      journals: ["ESMO Open", "Support Care Cancer"],
+    },
+  };
+
+  const pmcXml = `<?xml version="1.0" ?>
+  <!DOCTYPE pmc-articleset PUBLIC "-//NLM//DTD ARTICLE SET 2.0//EN" "https://dtd.nlm.nih.gov/ncbi/pmc/articleset/nlm-articleset-2.0.dtd">
+  <pmc-articleset>
+    <article article-type="research-article">
+      <front>
+        <journal-meta>
+          <journal-title-group><journal-title>ESMO Open</journal-title></journal-title-group>
+        </journal-meta>
+        <article-meta>
+          <article-id pub-id-type="pmid">41555111</article-id>
+          <article-id pub-id-type="pmc">11666777</article-id>
+          <article-id pub-id-type="doi">10.1016/j.esmoop.2026.103001</article-id>
+          <title-group>
+            <article-title>Phase III randomized trial of supportive antiemetic care in breast cancer</article-title>
+          </title-group>
+          <pub-date pub-type="epub"><day>02</day><month>12</month><year>2026</year></pub-date>
+          <abstract>
+            <p>A multicenter Phase 3 randomized clinical trial (NCT05777888) enrolled 420 adult patients receiving chemotherapy for breast cancer and evaluated complete antiemetic response, fatigue, and quality of life over four treatment cycles across outpatient oncology clinics with standardized adverse event grading.</p>
+          </abstract>
+        </article-meta>
+      </front>
+      <body><p>Main article body.</p></body>
+      <back>
+        <ref-list>
+          <ref><mixed-citation>Cited old trial NCT01000001 doi:10.9999/old-ref</mixed-citation></ref>
+        </ref-list>
+      </back>
+    </article>
+  </pmc-articleset>`;
+
+  const parsedDirect = parsePmcEfetchXml(pmcXml);
+  assertEquals(parsedDirect.length, 1);
+  assertEquals(
+    parsedDirect[0].url,
+    "https://pmc.ncbi.nlm.nih.gov/articles/PMC11666777/",
+  );
+  assertEquals(parsedDirect[0].isOpenAccess, true);
+  assertEquals(parsedDirect[0].licenseTier, "open_access");
+  assert(parsedDirect[0].text.includes("10.1016/j.esmoop.2026.103001"));
+  assert(parsedDirect[0].text.includes("41555111"));
+  assert(parsedDirect[0].text.includes("NCT05777888"));
+  assert(!parsedDirect[0].text.includes("NCT01000001"));
+  assert(!parsedDirect[0].text.includes("10.9999/old-ref"));
+
+  const capturedUrls: string[] = [];
+  const items = await fetchPmcOaQuery(pmcSource, {
+    ncbiRateLimiter: createNcbiRateLimiter(),
+    sleepFn: () => Promise.resolve(),
+    fetchImpl: (input) => {
+      const u = String(input);
+      capturedUrls.push(u);
+      if (u.includes("esearch.fcgi")) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({ esearchresult: { idlist: ["11666777"] } }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          ),
+        );
+      }
+      if (u.includes("efetch.fcgi")) {
+        return Promise.resolve(
+          new Response(pmcXml, {
+            status: 200,
+            headers: { "content-type": "text/xml" },
+          }),
+        );
+      }
+      return Promise.resolve(new Response("Not found", { status: 404 }));
+    },
+  });
+
+  assertEquals(capturedUrls.length, 2);
+  const esearchUrl = new URL(capturedUrls[0]);
+  assertEquals(esearchUrl.searchParams.get("db"), "pmc");
+  assertEquals(esearchUrl.searchParams.get("reldate"), "45");
+  assertEquals(esearchUrl.searchParams.get("datetype"), "edat");
+  assertEquals(esearchUrl.searchParams.get("retmax"), "15");
+  assert((esearchUrl.searchParams.get("term") ?? "").includes('"ESMO Open"[Journal]'));
+
+  const efetchUrl = new URL(capturedUrls[1]);
+  assertEquals(efetchUrl.searchParams.get("db"), "pmc");
+  assertEquals(efetchUrl.searchParams.get("id"), "11666777");
+
+  assertEquals(items.length, 1);
+  assertEquals(items[0].isOpenAccess, true);
+  assertEquals(items[0].licenseTier, "open_access");
+  assertEquals(items[0].publishedAt, "2026-12-02T00:00:00.000Z");
+});
+
+Deno.test("ingest-feeds Europe PMC sets synonym=FALSE and classifies cc by/cc0 vs cc by-nc/cc by-nd/missing licenses", async () => {
+  assertEquals(isPermissiveOpenAccessLicense("cc by"), true);
+  assertEquals(isPermissiveOpenAccessLicense("CC-BY 4.0"), true);
+  assertEquals(isPermissiveOpenAccessLicense("cc by-sa"), true);
+  assertEquals(isPermissiveOpenAccessLicense("cc0"), true);
+  assertEquals(isPermissiveOpenAccessLicense("public domain"), true);
+  assertEquals(isPermissiveOpenAccessLicense("cc by-nc"), false);
+  assertEquals(isPermissiveOpenAccessLicense("CC BY-NC-SA 4.0"), false);
+  assertEquals(isPermissiveOpenAccessLicense("cc by-nd"), false);
+  assertEquals(isPermissiveOpenAccessLicense("cc by-nc-nd"), false);
+  assertEquals(isPermissiveOpenAccessLicense(""), false);
+  assertEquals(isPermissiveOpenAccessLicense(undefined), false);
+
+  const requestedUrls: string[] = [];
+  const epmcItems = await fetchEuropePmcQuery(
+    {
+      id: "src-epmc-lic",
+      name: "Europe PMC Open Access Oncology API",
+      feed_url: "https://www.ebi.ac.uk/europepmc/webservices/rest/search",
+      source_kind: "europe_pmc_query",
+      config: {
+        open_access_only: true,
+        query_filter: "OPEN_ACCESS:Y",
+        result_type: "core",
+        page_size: 25,
+      },
+    },
+    {
+      now: new Date("2026-12-07T00:00:00Z"),
+      fetchImpl: (input) => {
+        requestedUrls.push(String(input));
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              resultList: {
+                result: [
+                  {
+                    pmid: "42000001",
+                    title: "CC BY open-access Phase 3 oncology trial",
+                    abstractText: "Phase 3 randomized trial in 400 cancer patients.",
+                    firstPublicationDate: "2026-12-05",
+                    isOpenAccess: "Y",
+                    license: "cc by",
+                  },
+                  {
+                    pmid: "42000002",
+                    title: "CC BY-NC restricted Phase 3 oncology trial",
+                    abstractText: "Phase 3 randomized trial in 350 cancer patients.",
+                    firstPublicationDate: "2026-12-04",
+                    isOpenAccess: "Y",
+                    license: "cc by-nc",
+                  },
+                  {
+                    pmid: "42000003",
+                    title: "CC BY-ND restricted Phase 3 oncology trial",
+                    abstractText: "Phase 3 randomized trial in 300 cancer patients.",
+                    firstPublicationDate: "2026-12-03",
+                    isOpenAccess: "Y",
+                    license: "cc by-nd",
+                  },
+                  {
+                    pmid: "42000004",
+                    title: "Missing license Phase 3 oncology trial",
+                    abstractText: "Phase 3 randomized trial in 250 cancer patients.",
+                    firstPublicationDate: "2026-12-02",
+                    isOpenAccess: "Y",
+                  },
+                ],
+              },
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          ),
+        );
+      },
+    },
+  );
+
+  const reqUrl = new URL(requestedUrls[0]);
+  assertEquals(reqUrl.searchParams.get("synonym"), "FALSE");
+
+  assertEquals(epmcItems.length, 4);
+  assertEquals(epmcItems[0].externalId, "42000001");
+  assertEquals(epmcItems[0].isOpenAccess, true);
+  assertEquals(epmcItems[0].licenseTier, "open_access");
+
+  for (const restricted of epmcItems.slice(1)) {
+    assertEquals(restricted.isOpenAccess, false, restricted.title);
+    assertEquals(restricted.licenseTier, "restricted", restricted.title);
+  }
+});
+
+Deno.test("ingest-feeds serializes concurrent NCBI requests with >= 380ms spacing (no key) and >= 125ms spacing (with key), and forwards reldate/datetype", async () => {
+  // 1) No NCBI_API_KEY: 4 concurrent workers must never overlap and must wait >= 380ms.
+  let virtualNow = 1000;
+  const noKeySleeps: number[] = [];
+  const noKeyStartTimes: number[] = [];
+  let inFlight = 0;
+  let maxInFlight = 0;
+  const capturedEsearchUrls: string[] = [];
+
+  const noKeyLimiter = createNcbiRateLimiter(() => virtualNow);
+  const noKeySleep = (ms: number) => {
+    noKeySleeps.push(ms);
+    virtualNow += ms;
+    return Promise.resolve();
+  };
+
+  const mockNcbiFetch: typeof fetch = async (input) => {
+    const u = String(input);
+    inFlight += 1;
+    maxInFlight = Math.max(maxInFlight, inFlight);
+    noKeyStartTimes.push(virtualNow);
+    await Promise.resolve();
+    virtualNow += 10;
+    inFlight -= 1;
+
+    if (u.includes("esearch.fcgi")) {
+      capturedEsearchUrls.push(u);
+      return new Response(
+        JSON.stringify({ esearchresult: { idlist: [] } }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    }
+    return new Response("<PubmedArticleSet/>", {
+      status: 200,
+      headers: { "content-type": "text/xml" },
+    });
+  };
+
+  const sources: SourceRecord[] = Array.from({ length: 4 }, (_, i) => ({
+    id: `pm-${i}`,
+    name: `PubMed Lane ${i}`,
+    feed_url:
+      `https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?term=Neoplasms`,
+    source_kind: "pubmed_query",
+    config: { reldate: 45, datetype: "edat" },
+  }));
+
+  await Promise.all(
+    sources.map((src) =>
+      fetchPubmedQuery(src, {
+        fetchImpl: mockNcbiFetch,
+        ncbiApiKey: "",
+        ncbiRateLimiter: noKeyLimiter,
+        sleepFn: noKeySleep,
+      })
+    ),
+  );
+
+  assertEquals(maxInFlight, 1);
+  assertEquals(noKeyStartTimes.length, 4);
+  for (let i = 1; i < noKeyStartTimes.length; i += 1) {
+    assert(
+      noKeyStartTimes[i] - noKeyStartTimes[i - 1] >= NCBI_MIN_SPACING_NO_KEY_MS,
+      `Expected >= ${NCBI_MIN_SPACING_NO_KEY_MS}ms spacing, got ${
+        noKeyStartTimes[i] - noKeyStartTimes[i - 1]
+      }ms`,
+    );
+  }
+  assertEquals(noKeySleeps.length, 3);
+  for (const u of capturedEsearchUrls) {
+    const parsed = new URL(u);
+    assertEquals(parsed.searchParams.get("reldate"), "45");
+    assertEquals(parsed.searchParams.get("datetype"), "edat");
+  }
+
+  // 2) With NCBI_API_KEY: spacing must be >= 125ms.
+  let keyNow = 5000;
+  const keyStartTimes: number[] = [];
+  const keyLimiter = createNcbiRateLimiter(() => keyNow);
+  await Promise.all(
+    sources.slice(0, 3).map((src) =>
+      fetchPubmedQuery(src, {
+        fetchImpl: () => {
+          keyStartTimes.push(keyNow);
+          keyNow += 5;
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({ esearchresult: { idlist: [] } }),
+              { status: 200, headers: { "content-type": "application/json" } },
+            ),
+          );
+        },
+        ncbiApiKey: "valid-ncbi-key",
+        ncbiRateLimiter: keyLimiter,
+        sleepFn: (ms) => {
+          keyNow += ms;
+          return Promise.resolve();
+        },
+      })
+    ),
+  );
+
+  assertEquals(keyStartTimes.length, 3);
+  for (let i = 1; i < keyStartTimes.length; i += 1) {
+    assert(
+      keyStartTimes[i] - keyStartTimes[i - 1] >= NCBI_MIN_SPACING_WITH_KEY_MS,
+      `Expected >= ${NCBI_MIN_SPACING_WITH_KEY_MS}ms spacing with API key`,
+    );
+  }
+});
+
+Deno.test("ingest-feeds handleRequest persists license_tier for public_domain, open_access, and restricted raw_candidates", async () => {
+  const insertedRows: Array<Record<string, unknown>> = [];
+  const now = new Date("2026-12-07T00:00:00Z");
+
+  const mockSupabase = {
+    auth: {
+      getUser: () => Promise.resolve({ data: { user: null }, error: null }),
+    },
+    select<T>(table: string) {
+      if (table === "sources") {
+        return Promise.resolve([
+          {
+            id: "src-govuk",
+            name: "UK MHRA Oncology & Safety Search API",
+            feed_url:
+              "https://www.gov.uk/api/search.json?q=cancer&filter_organisations=medicines-and-healthcare-products-regulatory-agency",
+            source_kind: "api",
+            jurisdiction: "UK_MHRA",
+            is_general_feed: false,
+            config: { adapter: "gov_uk_search_api" },
+          },
+          {
+            id: "src-epmc",
+            name: "Europe PMC Open Access Oncology API",
+            feed_url:
+              "https://www.ebi.ac.uk/europepmc/webservices/rest/search?synonym=FALSE",
+            source_kind: "europe_pmc_query",
+            jurisdiction: "GLOBAL_TRIAL",
+            is_general_feed: false,
+            config: { open_access_only: true },
+          },
+        ] as unknown as T[]);
+      }
+      return Promise.resolve([] as T[]);
+    },
+    insert<T>(_table: string, row: unknown) {
+      insertedRows.push(row as Record<string, unknown>);
+      return Promise.resolve([] as T[]);
+    },
+    upsert: <T>() => Promise.resolve([] as T[]),
+    update: <T>() => Promise.resolve([] as T[]),
+  } as unknown as SupabaseAdminClient;
+
+  const clinicalPadding =
+    "Eligible adult patients were randomized across multicenter academic oncology clinics and followed prospectively for progression-free survival, overall survival, confirmed objective response rates, quality of life, laboratory safety monitoring, and graded treatment-emergent adverse events throughout longitudinal clinic follow-up.";
+
+  const res = await handleRequest(
+    new Request("https://edge.local/ingest-feeds", {
+      method: "POST",
+      headers: { "X-Chairside-Cron-Secret": "cron-secret" },
+    }),
+    {
+      cronSecret: "cron-secret",
+      supabase: mockSupabase,
+      now,
+      sleepFn: () => Promise.resolve(),
+      ncbiRateLimiter: createNcbiRateLimiter(),
+      fetchImpl: (input) => {
+        const u = String(input);
+        if (u.includes("www.gov.uk/api/search.json")) {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                results: [
+                  {
+                    title: "MHRA approves oncology drug for adult breast cancer",
+                    link: "/government/news/mhra-breast-cancer-drug",
+                    description: `MHRA approved a targeted oral medicine after a Phase 3 study in 500 breast cancer patients. ${clinicalPadding}`,
+                    public_timestamp: "2026-12-05T00:00:00Z",
+                  },
+                ],
+              }),
+              { status: 200, headers: { "content-type": "application/json" } },
+            ),
+          );
+        }
+        if (u.includes("ebi.ac.uk/europepmc")) {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                resultList: {
+                  result: [
+                    {
+                      pmid: "43000001",
+                      title: "CC BY Phase 3 trial in 600 melanoma patients",
+                      abstractText: `Phase 3 randomized clinical trial in 600 patients. ${clinicalPadding}`,
+                      firstPublicationDate: "2026-12-05",
+                      isOpenAccess: "Y",
+                      license: "cc by",
+                    },
+                    {
+                      pmid: "43000002",
+                      title: "CC BY-NC Phase 3 trial in 450 myeloma patients",
+                      abstractText: `Phase 3 randomized clinical trial in 450 patients. ${clinicalPadding}`,
+                      firstPublicationDate: "2026-12-04",
+                      isOpenAccess: "Y",
+                      license: "cc by-nc",
+                    },
+                  ],
+                },
+              }),
+              { status: 200, headers: { "content-type": "application/json" } },
+            ),
+          );
+        }
+        return Promise.resolve(new Response("Not Found", { status: 404 }));
+      },
+    },
+  );
+
+  assertEquals(res.status, 200);
+  assertEquals(insertedRows.length, 3);
+
+  const govRow = insertedRows.find((r) =>
+    String(r.external_url).includes("www.gov.uk")
+  )!;
+  const oaRow = insertedRows.find((r) =>
+    String(r.external_url).includes("43000001")
+  )!;
+  const restrictedRow = insertedRows.find((r) =>
+    String(r.external_url).includes("43000002")
+  )!;
+
+  assertEquals(govRow.license_tier, "public_domain");
+  assertEquals(govRow.raw_text_purge_after, null);
+
+  assertEquals(oaRow.license_tier, "open_access");
+  assertEquals(oaRow.raw_text_purge_after, null);
+
+  assertEquals(restrictedRow.license_tier, "restricted");
+  assertEquals(restrictedRow.raw_text_purge_after, "2026-12-21T00:00:00.000Z");
+});

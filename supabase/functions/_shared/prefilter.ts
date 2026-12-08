@@ -35,7 +35,7 @@ const GENERAL_FEED_SOURCE_RE =
   /\b(fda\s+press\s+releases|fda\s+biologics|fda\s+medwatch|openfda\s+drug\s+approvals|european\s+medicines\s+agency|uk\s+mhra|nice\b|npr\b|stat\s+news|press\s+releases)\b/i;
 
 const GENERAL_FEED_URL_RE =
-  /(fda\.gov\/.*(?:press-releases|biologics|medwatch)|api\.fda\.gov\/drug\/drugsfda\.json|ema\.europa\.eu|gov\.uk\/drug-safety-update|nice\.org\.uk\/guidance|feeds\.npr\.org|statnews\.com\/category\/(?:biotech|pharma|in-the-lab))/i;
+  /(fda\.gov\/.*(?:press-releases|biologics|medwatch)|api\.fda\.gov\/drug\/drugsfda\.json|ema\.europa\.eu|gov\.uk\/drug-safety-update|nice\.org\.uk\/guidance|recalls-rappels\.canada\.ca|feeds\.npr\.org|statnews\.com\/category\/(?:biotech|pharma|in-the-lab))/i;
 
 export const ONCOLOGY_OR_SUPPORTIVE_TOPIC_RE =
   /\b(cancers?|oncolog(?:y|ic|ist|ists)|tumou?rs?|[a-z]*(?:carcinomas?|sarcomas?|blastomas?|gliomas?|mesotheliomas?|astrocytomas?|ependymomas?|meningiomas?|melanomas?|lymphomas?|myelomas?)|leuk(?:a)?emias?|neoplasms?|metastat(?:ic|is)|metastases|chemotherap(?:y|ies)|immunotherap(?:y|ies)|radiotherap(?:y|ies)|radiation\s+therapy|antibody[-\s]drug\s+conjugates?|car[-\s]?t|graft[-\s]versus[-\s]host|gvhd|myelodysplast(?:ic|ia)|myelofibrosis|supportive\s+care|palliative\s+care|chemotherapy[-\s]induced|febrile\s+neutropenia|antiemetic|mucositis|lymphedema|antineoplastic|hematolog(?:y|ic)\s+malignanc(?:y|ies)|solid\s+tumou?rs?|stem\s+cell\s+transplants?)\b/i;
@@ -108,7 +108,7 @@ function isPressWireUrl(rawUrl: string): boolean {
   return PRESS_WIRE_URL_FALLBACK_RE.test(rawUrl);
 }
 
-function isGeneralFeedItem(input: PrefilterInput): boolean {
+export function isGeneralFeedItem(input: PrefilterInput): boolean {
   if (input.isGeneralFeed === true) return true;
   if (input.isGeneralFeed === false) return false;
   const sourceLabel = `${input.sourceName ?? ""} ${input.feedUrl ?? ""}`;
