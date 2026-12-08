@@ -15,7 +15,7 @@ import {
   getSupabaseConfigFromEnv,
   type SupabaseAdminClient,
 } from "../_shared/supabase_client.ts";
-import { checkCrossrefIntegrity } from "../vet-candidates/index.ts";
+import { checkCrossrefIntegrity } from "../_shared/crossref.ts";
 
 export interface PublishedStoryRow {
   id: string;

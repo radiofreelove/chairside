@@ -65,6 +65,10 @@ const NCI_SOCIETY_HOST_SUFFIXES = [
   "mascc.org",
   "nccn.org",
   "clinicaltrials.gov",
+  "ema.europa.eu",
+  "gov.uk",
+  "nice.org.uk",
+  "health-products.canada.ca",
 ];
 
 function hostMatches(hostname: string, suffixes: string[]): boolean {
@@ -99,7 +103,7 @@ export function normalizeHttpsUrl(rawUrl: string): string {
     for (const [k, v] of entries) {
       parsed.searchParams.append(k, v);
     }
-    parsed.hostname = parsed.hostname.toLowerCase().replace(/^www\./, "");
+    parsed.hostname = parsed.hostname.toLowerCase();
     if (parsed.pathname.length > 1) {
       parsed.pathname = parsed.pathname.replace(/\/+$/, "");
     }
@@ -109,6 +113,17 @@ export function normalizeHttpsUrl(rawUrl: string): string {
       .replace(/^http:\/\//i, "https://")
       .replace(/\/+$/, "")
       .toLowerCase();
+  }
+}
+
+export function canonicalizeUrlForDedupe(rawUrl: string): string {
+  const normalized = normalizeHttpsUrl(rawUrl);
+  try {
+    const parsed = new URL(normalized);
+    parsed.hostname = parsed.hostname.toLowerCase().replace(/^www\./, "");
+    return parsed.toString().replace(/\/$/, "");
+  } catch {
+    return normalized.replace(/^(https?:\/\/)www\./i, "$1");
   }
 }
 
@@ -196,7 +211,8 @@ export function classifySourceAuthority(input: {
 
   if (
     hostMatches(hostname, NCI_SOCIETY_HOST_SUFFIXES) ||
-    /\b(nci|esmo|asco|mascc|nccn|clinicaltrials\.gov)\b/i.test(sourceName)
+    /\b(nci|esmo|asco|mascc|nccn|clinicaltrials\.gov|ema|mhra|nice|health\s+canada)\b/i
+      .test(sourceName)
   ) {
     return { tier: "nci_society", rank: AUTHORITY_RANK.nci_society };
   }
@@ -219,7 +235,8 @@ export async function dedupeForCandidate(input: {
   sourceKind?: string;
 }): Promise<DedupeResult> {
   const normalizedUrl = normalizeHttpsUrl(input.url);
-  const urlHash = await sha256Hex(normalizedUrl);
+  const dedupeTarget = canonicalizeUrlForDedupe(normalizedUrl);
+  const urlHash = await sha256Hex(dedupeTarget);
   const dedupeKey = `url:${urlHash}`;
 
   const haystack = `${input.url} ${input.title} ${input.text}`;

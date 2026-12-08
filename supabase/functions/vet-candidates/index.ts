@@ -32,11 +32,17 @@ import {
   validateDraft,
 } from "../_shared/post_validator.ts";
 import {
+  checkCrossrefIntegrity,
+  type IntegrityCheckResult,
+} from "../_shared/crossref.ts";
+import {
   createSupabaseAdminClient,
   type FetchLike,
   getSupabaseConfigFromEnv,
   type SupabaseAdminClient,
 } from "../_shared/supabase_client.ts";
+
+export { checkCrossrefIntegrity, type IntegrityCheckResult };
 
 export interface Candidate {
   id: string;
@@ -46,12 +52,6 @@ export interface Candidate {
   source_name?: string;
   fetched_at?: string;
   extracted_ids?: Partial<ExtractedStudyIds> | null;
-}
-
-export interface IntegrityCheckResult {
-  compromised: boolean;
-  reasons: string[];
-  warnings: string[];
 }
 
 export interface ClinicalTrialCheckResult extends IntegrityCheckResult {
@@ -81,71 +81,6 @@ export interface VetOutcome {
   validatorWarnings: string[];
   output: ScienceEditorOutput | null;
   draft: StoryDraft | null;
-}
-
-const COMPROMISED_UPDATE_TYPE_RE =
-  /retract|withdraw|expression.?of.?concern|removal/i;
-
-export async function checkCrossrefIntegrity(
-  doi: string,
-  fetchImpl: FetchLike = fetch,
-): Promise<IntegrityCheckResult> {
-  const warnings: string[] = [];
-  const reasons: string[] = [];
-  try {
-    const res = await fetchImpl(
-      `https://api.crossref.org/works/${encodeURIComponent(doi)}`,
-      {
-        method: "GET",
-        headers: {
-          Accept: "application/json",
-          "User-Agent": "ChairsideVet/1.0 (+https://readchairside.com)",
-        },
-        signal: AbortSignal.timeout(15000),
-      },
-    );
-    if (res.status === 404) {
-      await res.body?.cancel?.().catch(() => {});
-      warnings.push(`crossref_doi_not_found:${doi}`);
-      return { compromised: false, reasons, warnings };
-    }
-    if (!res.ok) {
-      await res.body?.cancel?.().catch(() => {});
-      warnings.push(`crossref_http_${res.status}:${doi}`);
-      return { compromised: false, reasons, warnings };
-    }
-
-    const data = (await res.json()) as {
-      message?: {
-        "updated-by"?: Array<{ type?: string; label?: string; DOI?: string }>;
-        "update-to"?: Array<{ type?: string; label?: string; DOI?: string }>;
-      };
-    };
-
-    const updates = [
-      ...(data.message?.["updated-by"] ?? []),
-      ...(data.message?.["update-to"] ?? []),
-    ];
-    for (const item of updates) {
-      const updateType = `${item.type ?? ""} ${item.label ?? ""}`.trim();
-      if (COMPROMISED_UPDATE_TYPE_RE.test(updateType)) {
-        reasons.push(
-          `crossref_${(item.type ?? "compromised").toLowerCase().replace(/\s+/g, "_")}:${item.DOI ?? doi}`,
-        );
-      }
-    }
-
-    return {
-      compromised: reasons.length > 0,
-      reasons,
-      warnings,
-    };
-  } catch (err) {
-    warnings.push(
-      `crossref_lookup_failed:${err instanceof Error ? err.message : String(err)}`,
-    );
-    return { compromised: false, reasons, warnings };
-  }
 }
 
 export async function resolveNctIdsFromPmid(

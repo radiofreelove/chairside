@@ -12,11 +12,19 @@ import { constantTimeEqual, verifyCronRequest } from "../edge_auth.ts";
 import { prefilter } from "../prefilter.ts";
 import {
   AUTHORITY_RANK,
+  canonicalizeUrlForDedupe,
   classifySourceAuthority,
   dedupeForCandidate,
   extractStudyIds,
   resolveClusterWinner,
 } from "../dedupe.ts";
+import { checkCrossrefIntegrity } from "../crossref.ts";
+import {
+  isPublicHttpsUrl,
+  safeFetch,
+  UnsafeUrlError,
+  validatePublicHttpsUrl,
+} from "../url_guard.ts";
 import {
   buildScienceEditorUserPrompt,
   CANCER_TAGS,
@@ -30,6 +38,9 @@ import {
   validateCorrectionNote,
   validateDraft,
 } from "../post_validator.ts";
+
+const CLINICAL_PADDING =
+  "Eligible adult participants were randomized equally across treatment arms and followed prospectively for progression-free survival, overall survival, confirmed objective response rates, health-related quality of life scores, dose modifications, laboratory safety biomarkers, and graded treatment-emergent adverse events monitored closely at scheduled outpatient clinic visits throughout the multicenter study period.";
 
 // --- 1. edge_auth tests ---
 
@@ -117,7 +128,7 @@ Deno.test("prefilter keeps human FDA oncology approvals and clinical cohorts", (
     sourceName: "FDA Press Releases RSS",
     isGeneralFeed: true,
     text:
-      "The FDA approved datopotamab deruxtecan based on a Phase III trial in 732 patients with HR-positive, HER2-negative breast cancer.",
+      `The FDA approved datopotamab deruxtecan based on a Phase III trial in 732 patients with HR-positive, HER2-negative breast cancer. ${CLINICAL_PADDING}`,
     publishedAt: "2026-12-01T00:00:00Z",
     now: new Date("2026-12-07T00:00:00Z"),
   });
@@ -131,7 +142,7 @@ Deno.test("prefilter requires oncology/supportive-care match on general feeds", 
     url: "https://www.fda.gov/news-events/press-announcements/example",
     sourceName: "FDA Press Releases RSS",
     text:
-      "Phase III trial in 1,100 patients demonstrated efficacy against bacterial infections.",
+      `Phase III trial in 1,100 patients demonstrated efficacy against bacterial infections. ${CLINICAL_PADDING}`,
   });
   assertEquals(nonOncology.keep, false);
   assert(nonOncology.reasons.includes("non_oncology_general_feed"));
@@ -142,7 +153,7 @@ Deno.test("prefilter blocks preclinical studies even with background 'patients' 
     title: "Novel CAR-T cells clear xenograft tumors in mice",
     url: "https://www.nature.com/articles/example",
     text:
-      "In murine organoid and cell line in vitro models, CAR-T shrank tumors in rats and mice, which could one day help patients when regulators phase in new therapies.",
+      `In murine organoid and cell line in vitro models, CAR-T shrank tumors in rats and mice, which could one day help patients when regulators phase in new therapies. ${CLINICAL_PADDING}`,
   });
   assertEquals(mouseWithPatients.keep, false);
   assert(
@@ -154,7 +165,7 @@ Deno.test("prefilter blocks preclinical studies even with background 'patients' 
     title: "Targeted degrader shows activity in solid tumor models",
     url: "https://www.nature.com/articles/example2",
     text:
-      "Preclinical rat and mouse xenograft findings suggest potential future relevance for cancer patients.",
+      "Preclinical rat and mouse xenograft findings suggest potential future relevance for cancer patients after laboratory western blot protein assays, flow cytometry measurements, tissue immunostaining validation, biochemical pathway characterization, dosage titration curves, and experimental cellular proliferation analysis across cultured laboratory plates.",
   });
   assertEquals(preclinicalBodyWithPatients.keep, false);
   assert(
@@ -168,7 +179,7 @@ Deno.test("prefilter does not falsely block Dr. Petri or words like rate/radiati
       "Dr. Petri reports Phase III radiation therapy trial results in 420 breast cancer patients",
     url: "https://pubmed.ncbi.nlm.nih.gov/99999999/",
     text:
-      "In 420 patients enrolled in this randomized trial, local control rate improved with moderate hypofractionated radiation.",
+      `In 420 patients enrolled in this randomized trial, local control rate improved with moderate hypofractionated radiation. ${CLINICAL_PADDING}`,
   });
   assertEquals(result.keep, true);
   assertEquals(result.reasons, []);
@@ -206,7 +217,7 @@ Deno.test("prefilter blocks protocols, errata, commentaries, recalls, and STAT+"
     const res = prefilter({
       title: c.title,
       url: "https://www.esmo.org/example",
-      text: "Phase III trial in 500 cancer patients.",
+      text: `Phase III trial in 500 cancer patients. ${CLINICAL_PADDING}`,
     });
     assertEquals(res.keep, false, c.title);
     assert(res.reasons.includes(c.reason), c.title);
@@ -219,7 +230,7 @@ Deno.test("prefilter enforces 30-day trial/approval and 90-day guideline recency
   const staleTrial = prefilter({
     title: "Phase III trial of therapy in lung cancer",
     url: "https://pubmed.ncbi.nlm.nih.gov/11111111/",
-    text: "Randomized trial in 300 patients.",
+    text: `Randomized trial in 300 patients. ${CLINICAL_PADDING}`,
     publishedAt: "2026-11-01T00:00:00Z", // 36 days old
     now,
   });
@@ -229,7 +240,8 @@ Deno.test("prefilter enforces 30-day trial/approval and 90-day guideline recency
   const freshGuideline = prefilter({
     title: "ASCO Clinical Practice Guideline on antiemetics in oncology",
     url: "https://ascopubs.org/doi/10.1200/JCO.2026.001",
-    text: "Guideline recommendations for supportive care in patients receiving chemotherapy.",
+    text:
+      `Guideline recommendations for supportive care in patients receiving chemotherapy. ${CLINICAL_PADDING}`,
     publishedAt: "2026-10-01T00:00:00Z", // 67 days old <= 90
     now,
   });
@@ -238,7 +250,7 @@ Deno.test("prefilter enforces 30-day trial/approval and 90-day guideline recency
   const staleGuideline = prefilter({
     title: "ESMO Clinical Practice Guideline on febrile neutropenia",
     url: "https://www.esmo.org/guidelines/example",
-    text: "Guideline for supportive care.",
+    text: `Guideline for supportive care. ${CLINICAL_PADDING}`,
     publishedAt: "2026-08-01T00:00:00Z", // > 90 days old
     now,
   });
@@ -246,18 +258,120 @@ Deno.test("prefilter enforces 30-day trial/approval and 90-day guideline recency
   assert(staleGuideline.reasons.includes("stale_guideline_over_90d"));
 });
 
-// --- 3. dedupe & authority tests ---
+Deno.test("prefilter allows completed trials citing 'per the study protocol', matches histology suffixes, and rejects paywall stubs & hospital marketing", () => {
+  const completedPerProtocol = prefilter({
+    title: "Phase III trial of adjuvant therapy in resected cholangiocarcinoma",
+    url: "https://pubmed.ncbi.nlm.nih.gov/39990001/",
+    isGeneralFeed: true,
+    text:
+      "In this Phase III study of 450 patients treated per the study protocol and assessed according to the study protocol, median overall survival reached 26.4 months versus 19.2 months (HR 0.68; p < 0.001). Dose reductions occurred in 12% of participants across participating academic oncology centers during scheduled clinical visits.",
+  });
+  assertEquals(
+    completedPerProtocol.keep,
+    true,
+    JSON.stringify(completedPerProtocol.reasons),
+  );
 
-Deno.test("dedupe computes url:<sha256>, extracts all IDs, and promotes higher authority", async () => {
+  const protocolOnlyPaper = prefilter({
+    title: "Randomized evaluation of targeted therapy in advanced disease",
+    url: "https://pubmed.ncbi.nlm.nih.gov/39990002/",
+    text:
+      "This article describes the study protocol for a randomized Phase III multicenter clinical investigation planned to enroll 600 adult participants across oncology centers in North America and Europe over three years.",
+  });
+  assertEquals(protocolOnlyPaper.keep, false);
+  assert(protocolOnlyPaper.reasons.includes("blocked_protocol"));
+
+  const histologies = [
+    "adenocarcinoma",
+    "cholangiocarcinoma",
+    "urothelial carcinoma",
+    "hepatocellular carcinoma",
+    "osteosarcoma",
+    "liposarcoma",
+    "rhabdomyosarcoma",
+    "neuroblastoma",
+    "glioblastoma",
+    "mesothelioma",
+  ];
+  for (const term of histologies) {
+    const res = prefilter({
+      title: `Phase III randomized trial in ${term}`,
+      url: "https://www.fda.gov/drugs/news-events/example",
+      isGeneralFeed: true,
+      text:
+        `A randomized multicenter Phase III study enrolled 320 adult patients with ${term} and evaluated overall survival and progression-free survival across standard clinic follow-up intervals, response assessments, quality of life questionnaires, and safety endpoints. ${CLINICAL_PADDING}`,
+    });
+    assertEquals(res.keep, true, `${term}: ${JSON.stringify(res.reasons)}`);
+  }
+
+  const shortStub = prefilter({
+    title: "Phase III trial in breast cancer",
+    url: "https://pubmed.ncbi.nlm.nih.gov/39990003/",
+    text: "Phase III study in 300 patients showed benefit.",
+  });
+  assertEquals(shortStub.keep, false);
+  assert(shortStub.reasons.includes("paywall_or_stub_snippet"));
+
+  const purchasePaywall = prefilter({
+    title: "Phase III trial in lung cancer",
+    url: "https://example.org/article",
+    text:
+      `Purchase access to view the full results of this Phase III trial in 400 patients. ${CLINICAL_PADDING}`,
+  });
+  assertEquals(purchasePaywall.keep, false);
+  assert(purchasePaywall.reasons.includes("paywall_or_stub_snippet"));
+
+  const subscribePaywall = prefilter({
+    title: "Phase III trial in colorectal cancer",
+    url: "https://example.org/article2",
+    text:
+      `Subscribe to read full article details for this Phase III study in 400 patients. ${CLINICAL_PADDING}`,
+  });
+  assertEquals(subscribePaywall.keep, false);
+  assert(subscribePaywall.reasons.includes("paywall_or_stub_snippet"));
+
+  const marketingSnippets = [
+    "Schedule an appointment at our comprehensive center today to speak with a specialist about new clinical options.",
+    "Our physicians work at a ranked #1 cancer center with multidisciplinary clinics ready to accept new consultations.",
+    "Patients seeking personalized second opinions can call our clinic today for expedited appointments with our oncology specialists.",
+  ];
+  for (const pitch of marketingSnippets) {
+    const mRes = prefilter({
+      title: "Phase III trial in prostate cancer",
+      url: "https://hospital.example.org/news",
+      text: `Phase III trial in 500 patients. ${pitch} ${CLINICAL_PADDING}`,
+    });
+    assertEquals(mRes.keep, false, pitch);
+    assert(mRes.reasons.includes("hospital_promotional_marketing"), pitch);
+  }
+});
+
+// --- 3. dedupe, url_guard, and crossref tests ---
+
+Deno.test("dedupe computes url:<sha256>, preserves www. on normalizedUrl, extracts all IDs, and promotes higher authority", async () => {
   const secondary = await dedupeForCandidate({
     url: "http://www.statnews.com/2026/12/trial/?utm_source=rss&ref=home",
     title: "Trial NCT05041257 and NCT05041258 show promise",
     text: "See DOI 10.1056/NEJMoa2400001 and PMID: 31838011.",
     sourceName: "STAT News",
   });
+  const secondaryWithoutWww = await dedupeForCandidate({
+    url: "https://statnews.com/2026/12/trial/",
+    title: "Trial NCT05041257 and NCT05041258 show promise",
+    text: "See DOI 10.1056/NEJMoa2400001 and PMID: 31838011.",
+    sourceName: "STAT News",
+  });
   assert(secondary.dedupeKey.startsWith("url:"));
   assertEquals(secondary.dedupeKey.length, 4 + 64);
-  assertEquals(secondary.normalizedUrl, "https://statnews.com/2026/12/trial");
+  assertEquals(
+    secondary.normalizedUrl,
+    "https://www.statnews.com/2026/12/trial",
+  );
+  assertEquals(
+    canonicalizeUrlForDedupe("https://www.fda.gov/drugs/example"),
+    "https://fda.gov/drugs/example",
+  );
+  assertEquals(secondary.dedupeKey, secondaryWithoutWww.dedupeKey);
   assertEquals(secondary.extractedIds, {
     doi: "10.1056/nejmoa2400001",
     pmid: "31838011",
@@ -299,6 +413,184 @@ Deno.test("dedupe computes url:<sha256>, extracts all IDs, and promotes higher a
     extractStudyIds("https://clinicaltrials.gov/study/nct01234567").nct_ids,
     ["NCT01234567"],
   );
+});
+
+Deno.test("url_guard blocks SSRF private/local/metadata URLs and enforces max 3 public HTTPS redirects", async () => {
+  assertEquals(isPublicHttpsUrl("https://api.fda.gov/drug/drugsfda.json"), true);
+  assertEquals(isPublicHttpsUrl("https://www.fda.gov/drugs/example"), true);
+
+  const blockedUrls = [
+    "http://www.fda.gov/drugs/example",
+    "https://user:pass@www.fda.gov/drugs/example",
+    "https://localhost/rest/v1/stories",
+    "https://sub.localhost/feed.xml",
+    "https://internal.local/feed.xml",
+    "https://metadata.google.internal/computeMetadata/v1/",
+    "https://127.0.0.1/admin",
+    "https://10.0.0.5/secret",
+    "https://172.16.0.1/secret",
+    "https://172.31.255.254/secret",
+    "https://192.168.1.10/secret",
+    "https://169.254.169.254/latest/meta-data/",
+    "https://100.64.0.1/cgnat",
+    "https://0.0.0.0/zero",
+    "https://[::1]/",
+    "https://[fc00::1]/",
+    "https://[fd12:3456::1]/",
+    "https://[fe80::1]/",
+    "https://[::ffff:127.0.0.1]/",
+    "https://[::ffff:169.254.169.254]/",
+  ];
+
+  for (const blocked of blockedUrls) {
+    assertEquals(isPublicHttpsUrl(blocked), false, `Expected blocked: ${blocked}`);
+    let threw = false;
+    try {
+      validatePublicHttpsUrl(blocked);
+    } catch (err) {
+      threw = err instanceof UnsafeUrlError;
+    }
+    assertEquals(threw, true, `Expected UnsafeUrlError for ${blocked}`);
+  }
+
+  let hopCount = 0;
+  const okRedirectRes = await safeFetch(
+    "https://www.fda.gov/start",
+    { method: "GET" },
+    {
+      maxRedirects: 3,
+      fetchImpl: (input) => {
+        const u = String(input);
+        hopCount += 1;
+        if (u.endsWith("/start")) {
+          return Promise.resolve(
+            new Response(null, {
+              status: 302,
+              headers: { location: "https://www.fda.gov/hop1" },
+            }),
+          );
+        }
+        if (u.endsWith("/hop1")) {
+          return Promise.resolve(
+            new Response(null, {
+              status: 301,
+              headers: { location: "https://www.fda.gov/hop2" },
+            }),
+          );
+        }
+        if (u.endsWith("/hop2")) {
+          return Promise.resolve(
+            new Response(null, {
+              status: 307,
+              headers: { location: "https://www.fda.gov/final" },
+            }),
+          );
+        }
+        return Promise.resolve(new Response("ok", { status: 200 }));
+      },
+    },
+  );
+  assertEquals(okRedirectRes.status, 200);
+  assertEquals(await okRedirectRes.text(), "ok");
+  assertEquals(hopCount, 4);
+
+  let exceededHops = false;
+  try {
+    await safeFetch(
+      "https://www.fda.gov/hop0",
+      { method: "GET" },
+      {
+        maxRedirects: 3,
+        fetchImpl: () =>
+          Promise.resolve(
+            new Response(null, {
+              status: 302,
+              headers: { location: "https://www.fda.gov/next" },
+            }),
+          ),
+      },
+    );
+  } catch (err) {
+    exceededHops = err instanceof UnsafeUrlError;
+  }
+  assertEquals(exceededHops, true);
+
+  let blockedSsrfRedirect = false;
+  try {
+    await safeFetch(
+      "https://www.fda.gov/open-redirect",
+      { method: "GET" },
+      {
+        fetchImpl: () =>
+          Promise.resolve(
+            new Response(null, {
+              status: 302,
+              headers: {
+                location: "https://169.254.169.254/latest/meta-data/",
+              },
+            }),
+          ),
+      },
+    );
+  } catch (err) {
+    blockedSsrfRedirect = err instanceof UnsafeUrlError;
+  }
+  assertEquals(blockedSsrfRedirect, true);
+});
+
+Deno.test("crossref uses polite-pool mailto/User-Agent and catches updated-by, update-to, and relation[is-retracted-by]", async () => {
+  const captured: Array<{ url: string; userAgent: string | null }> = [];
+
+  const relResult = await checkCrossrefIntegrity("10.1000/test-rel", (input, init) => {
+    const headers = new Headers(init?.headers);
+    captured.push({
+      url: String(input),
+      userAgent: headers.get("User-Agent"),
+    });
+    return Promise.resolve(
+      new Response(
+        JSON.stringify({
+          message: {
+            relation: {
+              "is-retracted-by": [
+                { id: "10.1000/retraction-notice", "id-type": "doi" },
+              ],
+            },
+          },
+        }),
+        { status: 200 },
+      ),
+    );
+  });
+
+  assertEquals(relResult.compromised, true);
+  assert(
+    relResult.reasons.includes(
+      "crossref_retraction_relation:10.1000/retraction-notice",
+    ),
+  );
+  assert(captured[0].url.includes("mailto=editorial%40readchairside.com"));
+  assertEquals(
+    captured[0].userAgent,
+    "ChairsideEditorial/1.0 (https://readchairside.com; mailto:editorial@readchairside.com)",
+  );
+
+  const updateToResult = await checkCrossrefIntegrity("10.1000/test-upd", () =>
+    Promise.resolve(
+      new Response(
+        JSON.stringify({
+          message: {
+            "update-to": [{
+              type: "expression_of_concern",
+              DOI: "10.1000/eoc",
+            }],
+          },
+        }),
+        { status: 200 },
+      ),
+    ));
+  assertEquals(updateToResult.compromised, true);
+  assert(updateToResult.reasons[0].includes("crossref_expression_of_concern"));
 });
 
 // --- 4. science_editor_prompt tests ---
