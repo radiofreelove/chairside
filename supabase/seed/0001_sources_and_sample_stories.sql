@@ -1,11 +1,12 @@
--- Chairside v1.0 / Pass 2 verified global oncology & supportive-care source registry and sample published stories.
+-- Chairside v1.0 / Pass 3 verified global oncology & supportive-care source registry and sample published stories.
 -- Every endpoint below is a verified official or peer-reviewed public feed/API.
 -- Edge Functions and the Science Editor pipeline own live ingestion and vetting.
 
 -- Retire deprecated legacy sources and superseded v1.0 PubMed queries (delete when unreferenced, otherwise deactivate).
+-- Note: https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi is now owned by the active
+-- NCBI PMC Open-Access Oncology & Supportive Care source (db=pmc) below.
 delete from public.sources s
 where s.feed_url in (
-  'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi',
   'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi',
   'https://www.fda.gov/about-fda/contact-fda/stay-informed/rss-feeds/drugs/rss.xml',
   'https://www.fda.gov/about-fda/contact-fda/stay-informed/rss-feeds/disco/rss.xml',
@@ -31,7 +32,6 @@ and not exists (
 update public.sources
 set active = false
 where feed_url in (
-  'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi',
   'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi',
   'https://www.fda.gov/about-fda/contact-fda/stay-informed/rss-feeds/drugs/rss.xml',
   'https://www.fda.gov/about-fda/contact-fda/stay-informed/rss-feeds/disco/rss.xml',
@@ -49,72 +49,147 @@ where feed_url in (
   'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&retmode=json&sort=pub_date&retmax=25&term=%22Cochrane%20Database%20Syst%20Rev%22%5Bta%5D%20AND%20%22Neoplasms%22%5BMeSH%5D%20AND%20%22Humans%22%5BMeSH%5D%20NOT%20%22protocol%22%5Bti%5D'
 );
 
--- Structured Pass 2 multi-jurisdiction oncology & supportive-care active source registry.
--- Note: PubMed Tier 1A/1B/1C and Epub Ahead-of-Print lanes use expanded MeSH/tiab
--- queries without rodent/cell-line exclusions on human RCTs; Europe PMC provides
--- OPEN_ACCESS:Y full-text ingestion + PubMed fallback; society RSS feeds require
--- primary peer-reviewed DOI resolution before editorial drafting.
+-- Migrate any pre-Pass-3 URLs in place before upserting so re-seeding stays duplicate-free.
+update public.sources
+set feed_url = 'https://api.fda.gov/drug/shortages.json?sort=update_date:desc&limit=100'
+where feed_url = 'https://api.fda.gov/drug/shortages.json'
+  and not exists (
+    select 1 from public.sources s2
+    where s2.feed_url = 'https://api.fda.gov/drug/shortages.json?sort=update_date:desc&limit=100'
+  );
+
+update public.sources
+set feed_url = 'https://www.ebi.ac.uk/europepmc/webservices/rest/search?synonym=FALSE&query=(TITLE%3A(cancer%20OR%20carcinoma%20OR%20oncology%20OR%20tumor%20OR%20tumour%20OR%20leukemia%20OR%20leukaemia%20OR%20lymphoma%20OR%20myeloma%20OR%20melanoma%20OR%20sarcoma%20OR%20glioma%20OR%20chemotherapy%20OR%20immunotherapy%20OR%20%22supportive%20care%22%20OR%20palliative)%20OR%20JOURNAL%3A(%22Lancet%20Oncol%22%20OR%20%22J%20Clin%20Oncol%22%20OR%20%22JAMA%20Oncol%22%20OR%20%22Ann%20Oncol%22%20OR%20%22Blood%20Adv%22%20OR%20%22ESMO%20Open%22%20OR%20%22J%20Immunother%20Cancer%22%20OR%20%22Support%20Care%20Cancer%22%20OR%20%22J%20Pain%20Symptom%20Manage%22))%20AND%20(PUB_TYPE%3A%22Randomized%20Controlled%20Trial%22%20OR%20PUB_TYPE%3A%22Clinical%20Trial%2C%20Phase%20III%22%20OR%20PUB_TYPE%3A%22Clinical%20Trial%2C%20Phase%20II%22%20OR%20PUB_TYPE%3A%22Clinical%20Trial%22%20OR%20PUB_TYPE%3A%22Practice%20Guideline%22%20OR%20PUB_TYPE%3A%22Guideline%22)%20AND%20SRC%3AMED%20AND%20OPEN_ACCESS%3AY'
+where feed_url = 'https://www.ebi.ac.uk/europepmc/webservices/rest/search'
+  and not exists (
+    select 1 from public.sources s2
+    where s2.feed_url = 'https://www.ebi.ac.uk/europepmc/webservices/rest/search?synonym=FALSE&query=(TITLE%3A(cancer%20OR%20carcinoma%20OR%20oncology%20OR%20tumor%20OR%20tumour%20OR%20leukemia%20OR%20leukaemia%20OR%20lymphoma%20OR%20myeloma%20OR%20melanoma%20OR%20sarcoma%20OR%20glioma%20OR%20chemotherapy%20OR%20immunotherapy%20OR%20%22supportive%20care%22%20OR%20palliative)%20OR%20JOURNAL%3A(%22Lancet%20Oncol%22%20OR%20%22J%20Clin%20Oncol%22%20OR%20%22JAMA%20Oncol%22%20OR%20%22Ann%20Oncol%22%20OR%20%22Blood%20Adv%22%20OR%20%22ESMO%20Open%22%20OR%20%22J%20Immunother%20Cancer%22%20OR%20%22Support%20Care%20Cancer%22%20OR%20%22J%20Pain%20Symptom%20Manage%22))%20AND%20(PUB_TYPE%3A%22Randomized%20Controlled%20Trial%22%20OR%20PUB_TYPE%3A%22Clinical%20Trial%2C%20Phase%20III%22%20OR%20PUB_TYPE%3A%22Clinical%20Trial%2C%20Phase%20II%22%20OR%20PUB_TYPE%3A%22Clinical%20Trial%22%20OR%20PUB_TYPE%3A%22Practice%20Guideline%22%20OR%20PUB_TYPE%3A%22Guideline%22)%20AND%20SRC%3AMED%20AND%20OPEN_ACCESS%3AY'
+  );
+
+update public.sources
+set feed_url = 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&retmode=json&sort=pub_date&reldate=45&datetype=edat&retmax=25&term=%22Cochrane%20Database%20Syst%20Rev%22%5Bta%5D%20AND%20%28%22Neoplasms%22%5BMeSH%5D%20OR%20%22Antineoplastic%20Agents%2Fadverse%20effects%22%5BMeSH%5D%20OR%20%22Antineoplastic%20Combined%20Chemotherapy%20Protocols%2Fadverse%20effects%22%5BMeSH%5D%20OR%20%22Chemotherapy-Induced%20Febrile%20Neutropenia%22%5BMeSH%5D%29%20AND%20%22Humans%22%5BMeSH%5D%20NOT%20%22protocol%22%5Bti%5D%20NOT%20%22withdrawn%22%5Bti%5D'
+where feed_url = 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&retmode=json&sort=pub_date&retmax=25&term=%22Cochrane%20Database%20Syst%20Rev%22%5Bta%5D%20AND%20%28%22Neoplasms%22%5BMeSH%5D%20OR%20%22Antineoplastic%20Agents%2Fadverse%20effects%22%5BMeSH%5D%20OR%20%22Antineoplastic%20Combined%20Chemotherapy%20Protocols%2Fadverse%20effects%22%5BMeSH%5D%20OR%20%22Chemotherapy-Induced%20Febrile%20Neutropenia%22%5BMeSH%5D%29%20AND%20%22Humans%22%5BMeSH%5D%20NOT%20%22protocol%22%5Bti%5D%20NOT%20%22withdrawn%22%5Bti%5D'
+  and not exists (
+    select 1 from public.sources s2
+    where s2.feed_url = 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&retmode=json&sort=pub_date&reldate=45&datetype=edat&retmax=25&term=%22Cochrane%20Database%20Syst%20Rev%22%5Bta%5D%20AND%20%28%22Neoplasms%22%5BMeSH%5D%20OR%20%22Antineoplastic%20Agents%2Fadverse%20effects%22%5BMeSH%5D%20OR%20%22Antineoplastic%20Combined%20Chemotherapy%20Protocols%2Fadverse%20effects%22%5BMeSH%5D%20OR%20%22Chemotherapy-Induced%20Febrile%20Neutropenia%22%5BMeSH%5D%29%20AND%20%22Humans%22%5BMeSH%5D%20NOT%20%22protocol%22%5Bti%5D%20NOT%20%22withdrawn%22%5Bti%5D'
+  );
+
+update public.sources
+set feed_url = 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&retmode=json&sort=pub_date&reldate=45&datetype=edat&retmax=25&term=%28%22N%20Engl%20J%20Med%22%5Bta%5D%20OR%20%22Lancet%22%5Bta%5D%20OR%20%22JAMA%22%5Bta%5D%20OR%20%22BMJ%22%5Bta%5D%20OR%20%22Lancet%20Oncol%22%5Bta%5D%20OR%20%22J%20Clin%20Oncol%22%5Bta%5D%20OR%20%22JAMA%20Oncol%22%5Bta%5D%20OR%20%22Ann%20Oncol%22%5Bta%5D%20OR%20%22Blood%22%5Bta%5D%20OR%20%22Lancet%20Haematol%22%5Bta%5D%20OR%20%22Nat%20Med%22%5Bta%5D%20OR%20%22J%20Natl%20Compr%20Canc%20Netw%22%5Bta%5D%20OR%20%22J%20Natl%20Cancer%20Inst%22%5Bta%5D%20OR%20%22CA%20Cancer%20J%20Clin%22%5Bta%5D%20OR%20%22J%20Thorac%20Oncol%22%5Bta%5D%20OR%20%22Neuro%20Oncol%22%5Bta%5D%20OR%20%22Eur%20J%20Cancer%22%5Bta%5D%20OR%20%22Blood%20Adv%22%5Bta%5D%20OR%20%22J%20Immunother%20Cancer%22%5Bta%5D%20OR%20%22Nat%20Cancer%22%5Bta%5D%20OR%20%22NEJM%20Evid%22%5Bta%5D%20OR%20%22ESMO%20Open%22%5Bta%5D%20OR%20%22JCO%20Oncol%20Pract%22%5Bta%5D%20OR%20%22JCO%20Glob%20Oncol%22%5Bta%5D%29%20AND%20%28%22Neoplasms%22%5BMeSH%5D%20OR%20%22Antineoplastic%20Agents%2Fadverse%20effects%22%5BMeSH%5D%20OR%20%22Antineoplastic%20Combined%20Chemotherapy%20Protocols%2Fadverse%20effects%22%5BMeSH%5D%20OR%20%22Chemotherapy-Induced%20Febrile%20Neutropenia%22%5BMeSH%5D%29%20AND%20%28%22Randomized%20Controlled%20Trial%22%5Bpt%5D%20OR%20%22Clinical%20Trial%2C%20Phase%20II%22%5Bpt%5D%20OR%20%22Clinical%20Trial%2C%20Phase%20III%22%5Bpt%5D%20OR%20%22Practice%20Guideline%22%5Bpt%5D%20OR%20%22Guideline%22%5Bpt%5D%29%20AND%20%22Humans%22%5BMeSH%5D'
+where feed_url = 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&retmode=json&sort=pub_date&retmax=25&term=%28%22N%20Engl%20J%20Med%22%5Bta%5D%20OR%20%22Lancet%22%5Bta%5D%20OR%20%22JAMA%22%5Bta%5D%20OR%20%22BMJ%22%5Bta%5D%20OR%20%22Lancet%20Oncol%22%5Bta%5D%20OR%20%22J%20Clin%20Oncol%22%5Bta%5D%20OR%20%22JAMA%20Oncol%22%5Bta%5D%20OR%20%22Ann%20Oncol%22%5Bta%5D%20OR%20%22Blood%22%5Bta%5D%20OR%20%22Lancet%20Haematol%22%5Bta%5D%20OR%20%22Nat%20Med%22%5Bta%5D%20OR%20%22J%20Natl%20Compr%20Canc%20Netw%22%5Bta%5D%20OR%20%22J%20Natl%20Cancer%20Inst%22%5Bta%5D%20OR%20%22CA%20Cancer%20J%20Clin%22%5Bta%5D%20OR%20%22J%20Thorac%20Oncol%22%5Bta%5D%20OR%20%22Neuro%20Oncol%22%5Bta%5D%20OR%20%22Eur%20J%20Cancer%22%5Bta%5D%20OR%20%22Blood%20Adv%22%5Bta%5D%20OR%20%22J%20Immunother%20Cancer%22%5Bta%5D%20OR%20%22Nat%20Cancer%22%5Bta%5D%20OR%20%22NEJM%20Evid%22%5Bta%5D%20OR%20%22ESMO%20Open%22%5Bta%5D%20OR%20%22JCO%20Oncol%20Pract%22%5Bta%5D%20OR%20%22JCO%20Glob%20Oncol%22%5Bta%5D%29%20AND%20%28%22Neoplasms%22%5BMeSH%5D%20OR%20%22Antineoplastic%20Agents%2Fadverse%20effects%22%5BMeSH%5D%20OR%20%22Antineoplastic%20Combined%20Chemotherapy%20Protocols%2Fadverse%20effects%22%5BMeSH%5D%20OR%20%22Chemotherapy-Induced%20Febrile%20Neutropenia%22%5BMeSH%5D%29%20AND%20%28%22Randomized%20Controlled%20Trial%22%5Bpt%5D%20OR%20%22Clinical%20Trial%2C%20Phase%20II%22%5Bpt%5D%20OR%20%22Clinical%20Trial%2C%20Phase%20III%22%5Bpt%5D%20OR%20%22Practice%20Guideline%22%5Bpt%5D%20OR%20%22Guideline%22%5Bpt%5D%29%20AND%20%22Humans%22%5BMeSH%5D'
+  and not exists (
+    select 1 from public.sources s2
+    where s2.feed_url = 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&retmode=json&sort=pub_date&reldate=45&datetype=edat&retmax=25&term=%28%22N%20Engl%20J%20Med%22%5Bta%5D%20OR%20%22Lancet%22%5Bta%5D%20OR%20%22JAMA%22%5Bta%5D%20OR%20%22BMJ%22%5Bta%5D%20OR%20%22Lancet%20Oncol%22%5Bta%5D%20OR%20%22J%20Clin%20Oncol%22%5Bta%5D%20OR%20%22JAMA%20Oncol%22%5Bta%5D%20OR%20%22Ann%20Oncol%22%5Bta%5D%20OR%20%22Blood%22%5Bta%5D%20OR%20%22Lancet%20Haematol%22%5Bta%5D%20OR%20%22Nat%20Med%22%5Bta%5D%20OR%20%22J%20Natl%20Compr%20Canc%20Netw%22%5Bta%5D%20OR%20%22J%20Natl%20Cancer%20Inst%22%5Bta%5D%20OR%20%22CA%20Cancer%20J%20Clin%22%5Bta%5D%20OR%20%22J%20Thorac%20Oncol%22%5Bta%5D%20OR%20%22Neuro%20Oncol%22%5Bta%5D%20OR%20%22Eur%20J%20Cancer%22%5Bta%5D%20OR%20%22Blood%20Adv%22%5Bta%5D%20OR%20%22J%20Immunother%20Cancer%22%5Bta%5D%20OR%20%22Nat%20Cancer%22%5Bta%5D%20OR%20%22NEJM%20Evid%22%5Bta%5D%20OR%20%22ESMO%20Open%22%5Bta%5D%20OR%20%22JCO%20Oncol%20Pract%22%5Bta%5D%20OR%20%22JCO%20Glob%20Oncol%22%5Bta%5D%29%20AND%20%28%22Neoplasms%22%5BMeSH%5D%20OR%20%22Antineoplastic%20Agents%2Fadverse%20effects%22%5BMeSH%5D%20OR%20%22Antineoplastic%20Combined%20Chemotherapy%20Protocols%2Fadverse%20effects%22%5BMeSH%5D%20OR%20%22Chemotherapy-Induced%20Febrile%20Neutropenia%22%5BMeSH%5D%29%20AND%20%28%22Randomized%20Controlled%20Trial%22%5Bpt%5D%20OR%20%22Clinical%20Trial%2C%20Phase%20II%22%5Bpt%5D%20OR%20%22Clinical%20Trial%2C%20Phase%20III%22%5Bpt%5D%20OR%20%22Practice%20Guideline%22%5Bpt%5D%20OR%20%22Guideline%22%5Bpt%5D%29%20AND%20%22Humans%22%5BMeSH%5D'
+  );
+
+update public.sources
+set feed_url = 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&retmode=json&sort=pub_date&reldate=45&datetype=edat&retmax=25&term=%28%22Support%20Care%20Cancer%22%5Bta%5D%20OR%20%22J%20Pain%20Symptom%20Manage%22%5Bta%5D%20OR%20%22JCO%20Oncol%20Pract%22%5Bta%5D%20OR%20%22Oncol%20Nurs%20Forum%22%5Bta%5D%20OR%20%22Clin%20J%20Oncol%20Nurs%22%5Bta%5D%20OR%20%22BMJ%20Support%20Palliat%20Care%22%5Bta%5D%20OR%20%22J%20Palliat%20Med%22%5Bta%5D%20OR%20%22Palliat%20Med%22%5Bta%5D%20OR%20%22J%20Cancer%20Surviv%22%5Bta%5D%20OR%20%22Psychooncology%22%5Bta%5D%29%20AND%20%28%22Neoplasms%22%5BMeSH%5D%20OR%20%22Antineoplastic%20Agents%2Fadverse%20effects%22%5BMeSH%5D%20OR%20%22Antineoplastic%20Combined%20Chemotherapy%20Protocols%2Fadverse%20effects%22%5BMeSH%5D%20OR%20%22Chemotherapy-Induced%20Febrile%20Neutropenia%22%5BMeSH%5D%29%20AND%20%28%22Randomized%20Controlled%20Trial%22%5Bpt%5D%20OR%20%22Clinical%20Trial%22%5Bpt%5D%20OR%20%22Clinical%20Trial%2C%20Phase%20II%22%5Bpt%5D%20OR%20%22Clinical%20Trial%2C%20Phase%20III%22%5Bpt%5D%20OR%20%22Practice%20Guideline%22%5Bpt%5D%20OR%20%22Guideline%22%5Bpt%5D%20OR%20%22Systematic%20Review%22%5Bpt%5D%20OR%20%22Meta-Analysis%22%5Bpt%5D%29%20AND%20%22Humans%22%5BMeSH%5D'
+where feed_url = 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&retmode=json&sort=pub_date&retmax=25&term=%28%22Support%20Care%20Cancer%22%5Bta%5D%20OR%20%22J%20Pain%20Symptom%20Manage%22%5Bta%5D%20OR%20%22JCO%20Oncol%20Pract%22%5Bta%5D%20OR%20%22Oncol%20Nurs%20Forum%22%5Bta%5D%20OR%20%22Clin%20J%20Oncol%20Nurs%22%5Bta%5D%20OR%20%22BMJ%20Support%20Palliat%20Care%22%5Bta%5D%20OR%20%22J%20Palliat%20Med%22%5Bta%5D%20OR%20%22Palliat%20Med%22%5Bta%5D%20OR%20%22J%20Cancer%20Surviv%22%5Bta%5D%20OR%20%22Psychooncology%22%5Bta%5D%29%20AND%20%28%22Neoplasms%22%5BMeSH%5D%20OR%20%22Antineoplastic%20Agents%2Fadverse%20effects%22%5BMeSH%5D%20OR%20%22Antineoplastic%20Combined%20Chemotherapy%20Protocols%2Fadverse%20effects%22%5BMeSH%5D%20OR%20%22Chemotherapy-Induced%20Febrile%20Neutropenia%22%5BMeSH%5D%29%20AND%20%28%22Randomized%20Controlled%20Trial%22%5Bpt%5D%20OR%20%22Clinical%20Trial%22%5Bpt%5D%20OR%20%22Clinical%20Trial%2C%20Phase%20II%22%5Bpt%5D%20OR%20%22Clinical%20Trial%2C%20Phase%20III%22%5Bpt%5D%20OR%20%22Practice%20Guideline%22%5Bpt%5D%20OR%20%22Guideline%22%5Bpt%5D%20OR%20%22Systematic%20Review%22%5Bpt%5D%20OR%20%22Meta-Analysis%22%5Bpt%5D%29%20AND%20%22Humans%22%5BMeSH%5D'
+  and not exists (
+    select 1 from public.sources s2
+    where s2.feed_url = 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&retmode=json&sort=pub_date&reldate=45&datetype=edat&retmax=25&term=%28%22Support%20Care%20Cancer%22%5Bta%5D%20OR%20%22J%20Pain%20Symptom%20Manage%22%5Bta%5D%20OR%20%22JCO%20Oncol%20Pract%22%5Bta%5D%20OR%20%22Oncol%20Nurs%20Forum%22%5Bta%5D%20OR%20%22Clin%20J%20Oncol%20Nurs%22%5Bta%5D%20OR%20%22BMJ%20Support%20Palliat%20Care%22%5Bta%5D%20OR%20%22J%20Palliat%20Med%22%5Bta%5D%20OR%20%22Palliat%20Med%22%5Bta%5D%20OR%20%22J%20Cancer%20Surviv%22%5Bta%5D%20OR%20%22Psychooncology%22%5Bta%5D%29%20AND%20%28%22Neoplasms%22%5BMeSH%5D%20OR%20%22Antineoplastic%20Agents%2Fadverse%20effects%22%5BMeSH%5D%20OR%20%22Antineoplastic%20Combined%20Chemotherapy%20Protocols%2Fadverse%20effects%22%5BMeSH%5D%20OR%20%22Chemotherapy-Induced%20Febrile%20Neutropenia%22%5BMeSH%5D%29%20AND%20%28%22Randomized%20Controlled%20Trial%22%5Bpt%5D%20OR%20%22Clinical%20Trial%22%5Bpt%5D%20OR%20%22Clinical%20Trial%2C%20Phase%20II%22%5Bpt%5D%20OR%20%22Clinical%20Trial%2C%20Phase%20III%22%5Bpt%5D%20OR%20%22Practice%20Guideline%22%5Bpt%5D%20OR%20%22Guideline%22%5Bpt%5D%20OR%20%22Systematic%20Review%22%5Bpt%5D%20OR%20%22Meta-Analysis%22%5Bpt%5D%29%20AND%20%22Humans%22%5BMeSH%5D'
+  );
+
+update public.sources
+set feed_url = 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&retmode=json&sort=pub_date&reldate=45&datetype=edat&retmax=25&term=%28%22N%20Engl%20J%20Med%22%5Bta%5D%20OR%20%22Lancet%22%5Bta%5D%20OR%20%22JAMA%22%5Bta%5D%20OR%20%22BMJ%22%5Bta%5D%20OR%20%22Lancet%20Oncol%22%5Bta%5D%20OR%20%22J%20Clin%20Oncol%22%5Bta%5D%20OR%20%22JAMA%20Oncol%22%5Bta%5D%20OR%20%22Ann%20Oncol%22%5Bta%5D%20OR%20%22Blood%22%5Bta%5D%20OR%20%22Lancet%20Haematol%22%5Bta%5D%20OR%20%22Nat%20Med%22%5Bta%5D%20OR%20%22J%20Natl%20Compr%20Canc%20Netw%22%5Bta%5D%20OR%20%22J%20Natl%20Cancer%20Inst%22%5Bta%5D%20OR%20%22CA%20Cancer%20J%20Clin%22%5Bta%5D%20OR%20%22J%20Thorac%20Oncol%22%5Bta%5D%20OR%20%22Neuro%20Oncol%22%5Bta%5D%20OR%20%22Eur%20J%20Cancer%22%5Bta%5D%20OR%20%22Blood%20Adv%22%5Bta%5D%20OR%20%22J%20Immunother%20Cancer%22%5Bta%5D%20OR%20%22Nat%20Cancer%22%5Bta%5D%20OR%20%22NEJM%20Evid%22%5Bta%5D%20OR%20%22ESMO%20Open%22%5Bta%5D%20OR%20%22JCO%20Oncol%20Pract%22%5Bta%5D%20OR%20%22JCO%20Glob%20Oncol%22%5Bta%5D%29%20AND%20%28publisher%5Bsb%5D%20OR%20inprocess%5Bsb%5D%29%20AND%20%28%22cancer%22%5Btiab%5D%20OR%20%22carcinoma%22%5Btiab%5D%20OR%20%22leukemia%22%5Btiab%5D%20OR%20%22lymphoma%22%5Btiab%5D%20OR%20%22myeloma%22%5Btiab%5D%20OR%20%22melanoma%22%5Btiab%5D%20OR%20%22sarcoma%22%5Btiab%5D%20OR%20%22glioma%22%5Btiab%5D%20OR%20%22tumor%22%5Btiab%5D%20OR%20%22tumour%22%5Btiab%5D%20OR%20%22oncology%22%5Btiab%5D%20OR%20%22chemotherapy%22%5Btiab%5D%20OR%20%22immunotherapy%22%5Btiab%5D%29%20AND%20%28%22randomized%22%5Btiab%5D%20OR%20%22randomised%22%5Btiab%5D%20OR%20%22phase%202%22%5Btiab%5D%20OR%20%22phase%20II%22%5Btiab%5D%20OR%20%22phase%203%22%5Btiab%5D%20OR%20%22phase%20III%22%5Btiab%5D%20OR%20%22clinical%20trial%22%5Btiab%5D%20OR%20%22guideline%22%5Btiab%5D%29'
+where feed_url = 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&retmode=json&sort=pub_date&reldate=10&datetype=edat&retmax=25&term=%28%22N%20Engl%20J%20Med%22%5Bta%5D%20OR%20%22Lancet%22%5Bta%5D%20OR%20%22JAMA%22%5Bta%5D%20OR%20%22BMJ%22%5Bta%5D%20OR%20%22Lancet%20Oncol%22%5Bta%5D%20OR%20%22J%20Clin%20Oncol%22%5Bta%5D%20OR%20%22JAMA%20Oncol%22%5Bta%5D%20OR%20%22Ann%20Oncol%22%5Bta%5D%20OR%20%22Blood%22%5Bta%5D%20OR%20%22Lancet%20Haematol%22%5Bta%5D%20OR%20%22Nat%20Med%22%5Bta%5D%20OR%20%22J%20Natl%20Compr%20Canc%20Netw%22%5Bta%5D%20OR%20%22J%20Natl%20Cancer%20Inst%22%5Bta%5D%20OR%20%22CA%20Cancer%20J%20Clin%22%5Bta%5D%20OR%20%22J%20Thorac%20Oncol%22%5Bta%5D%20OR%20%22Neuro%20Oncol%22%5Bta%5D%20OR%20%22Eur%20J%20Cancer%22%5Bta%5D%20OR%20%22Blood%20Adv%22%5Bta%5D%20OR%20%22J%20Immunother%20Cancer%22%5Bta%5D%20OR%20%22Nat%20Cancer%22%5Bta%5D%20OR%20%22NEJM%20Evid%22%5Bta%5D%20OR%20%22ESMO%20Open%22%5Bta%5D%20OR%20%22JCO%20Oncol%20Pract%22%5Bta%5D%20OR%20%22JCO%20Glob%20Oncol%22%5Bta%5D%29%20AND%20%28publisher%5Bsb%5D%20OR%20inprocess%5Bsb%5D%29%20AND%20%28%22cancer%22%5Btiab%5D%20OR%20%22carcinoma%22%5Btiab%5D%20OR%20%22leukemia%22%5Btiab%5D%20OR%20%22lymphoma%22%5Btiab%5D%20OR%20%22myeloma%22%5Btiab%5D%20OR%20%22melanoma%22%5Btiab%5D%20OR%20%22sarcoma%22%5Btiab%5D%20OR%20%22glioma%22%5Btiab%5D%20OR%20%22tumor%22%5Btiab%5D%20OR%20%22tumour%22%5Btiab%5D%20OR%20%22oncology%22%5Btiab%5D%20OR%20%22chemotherapy%22%5Btiab%5D%20OR%20%22immunotherapy%22%5Btiab%5D%29%20AND%20%28%22randomized%22%5Btiab%5D%20OR%20%22randomised%22%5Btiab%5D%20OR%20%22phase%202%22%5Btiab%5D%20OR%20%22phase%20II%22%5Btiab%5D%20OR%20%22phase%203%22%5Btiab%5D%20OR%20%22phase%20III%22%5Btiab%5D%20OR%20%22clinical%20trial%22%5Btiab%5D%20OR%20%22guideline%22%5Btiab%5D%29'
+  and not exists (
+    select 1 from public.sources s2
+    where s2.feed_url = 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&retmode=json&sort=pub_date&reldate=45&datetype=edat&retmax=25&term=%28%22N%20Engl%20J%20Med%22%5Bta%5D%20OR%20%22Lancet%22%5Bta%5D%20OR%20%22JAMA%22%5Bta%5D%20OR%20%22BMJ%22%5Bta%5D%20OR%20%22Lancet%20Oncol%22%5Bta%5D%20OR%20%22J%20Clin%20Oncol%22%5Bta%5D%20OR%20%22JAMA%20Oncol%22%5Bta%5D%20OR%20%22Ann%20Oncol%22%5Bta%5D%20OR%20%22Blood%22%5Bta%5D%20OR%20%22Lancet%20Haematol%22%5Bta%5D%20OR%20%22Nat%20Med%22%5Bta%5D%20OR%20%22J%20Natl%20Compr%20Canc%20Netw%22%5Bta%5D%20OR%20%22J%20Natl%20Cancer%20Inst%22%5Bta%5D%20OR%20%22CA%20Cancer%20J%20Clin%22%5Bta%5D%20OR%20%22J%20Thorac%20Oncol%22%5Bta%5D%20OR%20%22Neuro%20Oncol%22%5Bta%5D%20OR%20%22Eur%20J%20Cancer%22%5Bta%5D%20OR%20%22Blood%20Adv%22%5Bta%5D%20OR%20%22J%20Immunother%20Cancer%22%5Bta%5D%20OR%20%22Nat%20Cancer%22%5Bta%5D%20OR%20%22NEJM%20Evid%22%5Bta%5D%20OR%20%22ESMO%20Open%22%5Bta%5D%20OR%20%22JCO%20Oncol%20Pract%22%5Bta%5D%20OR%20%22JCO%20Glob%20Oncol%22%5Bta%5D%29%20AND%20%28publisher%5Bsb%5D%20OR%20inprocess%5Bsb%5D%29%20AND%20%28%22cancer%22%5Btiab%5D%20OR%20%22carcinoma%22%5Btiab%5D%20OR%20%22leukemia%22%5Btiab%5D%20OR%20%22lymphoma%22%5Btiab%5D%20OR%20%22myeloma%22%5Btiab%5D%20OR%20%22melanoma%22%5Btiab%5D%20OR%20%22sarcoma%22%5Btiab%5D%20OR%20%22glioma%22%5Btiab%5D%20OR%20%22tumor%22%5Btiab%5D%20OR%20%22tumour%22%5Btiab%5D%20OR%20%22oncology%22%5Btiab%5D%20OR%20%22chemotherapy%22%5Btiab%5D%20OR%20%22immunotherapy%22%5Btiab%5D%29%20AND%20%28%22randomized%22%5Btiab%5D%20OR%20%22randomised%22%5Btiab%5D%20OR%20%22phase%202%22%5Btiab%5D%20OR%20%22phase%20II%22%5Btiab%5D%20OR%20%22phase%203%22%5Btiab%5D%20OR%20%22phase%20III%22%5Btiab%5D%20OR%20%22clinical%20trial%22%5Btiab%5D%20OR%20%22guideline%22%5Btiab%5D%29'
+  );
+
+update public.sources
+set feed_url = 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&retmode=json&sort=pub_date&reldate=45&datetype=edat&retmax=25&term=%28%22Support%20Care%20Cancer%22%5Bta%5D%20OR%20%22J%20Pain%20Symptom%20Manage%22%5Bta%5D%20OR%20%22JCO%20Oncol%20Pract%22%5Bta%5D%20OR%20%22Oncol%20Nurs%20Forum%22%5Bta%5D%20OR%20%22Clin%20J%20Oncol%20Nurs%22%5Bta%5D%20OR%20%22BMJ%20Support%20Palliat%20Care%22%5Bta%5D%20OR%20%22J%20Palliat%20Med%22%5Bta%5D%20OR%20%22Palliat%20Med%22%5Bta%5D%20OR%20%22J%20Cancer%20Surviv%22%5Bta%5D%20OR%20%22Psychooncology%22%5Bta%5D%29%20AND%20%28publisher%5Bsb%5D%20OR%20inprocess%5Bsb%5D%29%20AND%20%28%22cancer%22%5Btiab%5D%20OR%20%22oncology%22%5Btiab%5D%20OR%20%22chemotherapy%22%5Btiab%5D%20OR%20%22radiation%22%5Btiab%5D%20OR%20%22palliative%22%5Btiab%5D%20OR%20%22supportive%20care%22%5Btiab%5D%20OR%20%22survivorship%22%5Btiab%5D%20OR%20%22neutropenia%22%5Btiab%5D%20OR%20%22nausea%22%5Btiab%5D%20OR%20%22neuropathy%22%5Btiab%5D%20OR%20%22pain%22%5Btiab%5D%20OR%20%22fatigue%22%5Btiab%5D%29%20AND%20%28%22randomized%22%5Btiab%5D%20OR%20%22randomised%22%5Btiab%5D%20OR%20%22phase%202%22%5Btiab%5D%20OR%20%22phase%20II%22%5Btiab%5D%20OR%20%22phase%203%22%5Btiab%5D%20OR%20%22phase%20III%22%5Btiab%5D%20OR%20%22clinical%20trial%22%5Btiab%5D%20OR%20%22systematic%20review%22%5Btiab%5D%20OR%20%22meta-analysis%22%5Btiab%5D%20OR%20%22guideline%22%5Btiab%5D%29'
+where feed_url = 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&retmode=json&sort=pub_date&reldate=10&datetype=edat&retmax=25&term=%28%22Support%20Care%20Cancer%22%5Bta%5D%20OR%20%22J%20Pain%20Symptom%20Manage%22%5Bta%5D%20OR%20%22JCO%20Oncol%20Pract%22%5Bta%5D%20OR%20%22Oncol%20Nurs%20Forum%22%5Bta%5D%20OR%20%22Clin%20J%20Oncol%20Nurs%22%5Bta%5D%20OR%20%22BMJ%20Support%20Palliat%20Care%22%5Bta%5D%20OR%20%22J%20Palliat%20Med%22%5Bta%5D%20OR%20%22Palliat%20Med%22%5Bta%5D%20OR%20%22J%20Cancer%20Surviv%22%5Bta%5D%20OR%20%22Psychooncology%22%5Bta%5D%29%20AND%20%28publisher%5Bsb%5D%20OR%20inprocess%5Bsb%5D%29%20AND%20%28%22cancer%22%5Btiab%5D%20OR%20%22oncology%22%5Btiab%5D%20OR%20%22chemotherapy%22%5Btiab%5D%20OR%20%22radiation%22%5Btiab%5D%20OR%20%22palliative%22%5Btiab%5D%20OR%20%22supportive%20care%22%5Btiab%5D%20OR%20%22survivorship%22%5Btiab%5D%20OR%20%22neutropenia%22%5Btiab%5D%20OR%20%22nausea%22%5Btiab%5D%20OR%20%22neuropathy%22%5Btiab%5D%20OR%20%22pain%22%5Btiab%5D%20OR%20%22fatigue%22%5Btiab%5D%29%20AND%20%28%22randomized%22%5Btiab%5D%20OR%20%22randomised%22%5Btiab%5D%20OR%20%22phase%202%22%5Btiab%5D%20OR%20%22phase%20II%22%5Btiab%5D%20OR%20%22phase%203%22%5Btiab%5D%20OR%20%22phase%20III%22%5Btiab%5D%20OR%20%22clinical%20trial%22%5Btiab%5D%20OR%20%22systematic%20review%22%5Btiab%5D%20OR%20%22meta-analysis%22%5Btiab%5D%20OR%20%22guideline%22%5Btiab%5D%29'
+  and not exists (
+    select 1 from public.sources s2
+    where s2.feed_url = 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&retmode=json&sort=pub_date&reldate=45&datetype=edat&retmax=25&term=%28%22Support%20Care%20Cancer%22%5Bta%5D%20OR%20%22J%20Pain%20Symptom%20Manage%22%5Bta%5D%20OR%20%22JCO%20Oncol%20Pract%22%5Bta%5D%20OR%20%22Oncol%20Nurs%20Forum%22%5Bta%5D%20OR%20%22Clin%20J%20Oncol%20Nurs%22%5Bta%5D%20OR%20%22BMJ%20Support%20Palliat%20Care%22%5Bta%5D%20OR%20%22J%20Palliat%20Med%22%5Bta%5D%20OR%20%22Palliat%20Med%22%5Bta%5D%20OR%20%22J%20Cancer%20Surviv%22%5Bta%5D%20OR%20%22Psychooncology%22%5Bta%5D%29%20AND%20%28publisher%5Bsb%5D%20OR%20inprocess%5Bsb%5D%29%20AND%20%28%22cancer%22%5Btiab%5D%20OR%20%22oncology%22%5Btiab%5D%20OR%20%22chemotherapy%22%5Btiab%5D%20OR%20%22radiation%22%5Btiab%5D%20OR%20%22palliative%22%5Btiab%5D%20OR%20%22supportive%20care%22%5Btiab%5D%20OR%20%22survivorship%22%5Btiab%5D%20OR%20%22neutropenia%22%5Btiab%5D%20OR%20%22nausea%22%5Btiab%5D%20OR%20%22neuropathy%22%5Btiab%5D%20OR%20%22pain%22%5Btiab%5D%20OR%20%22fatigue%22%5Btiab%5D%29%20AND%20%28%22randomized%22%5Btiab%5D%20OR%20%22randomised%22%5Btiab%5D%20OR%20%22phase%202%22%5Btiab%5D%20OR%20%22phase%20II%22%5Btiab%5D%20OR%20%22phase%203%22%5Btiab%5D%20OR%20%22phase%20III%22%5Btiab%5D%20OR%20%22clinical%20trial%22%5Btiab%5D%20OR%20%22systematic%20review%22%5Btiab%5D%20OR%20%22meta-analysis%22%5Btiab%5D%20OR%20%22guideline%22%5Btiab%5D%29'
+  );
+
+-- Structured Pass 3 multi-jurisdiction oncology & supportive-care source registry.
+-- Note: All 5 PubMed lanes enforce reldate=45 and datetype=edat; Europe PMC uses
+-- a fast sub-second synonym=FALSE query without MESH:"Neoplasms"; NCBI PMC OA
+-- (db=pmc), EMA EPAR, UK MHRA Search API, Health Canada Alerts & Recalls, and
+-- NCI Research & Survivorship Blog Series are active; NICE HTML (WAF 403) and
+-- Health Canada unpaginated NOC dump (23.34 MB) remain explicitly deactivated.
 insert into public.sources (
   name,
   feed_url,
   source_kind,
   jurisdiction,
   requires_primary_doi,
+  is_general_feed,
   config,
   active
 ) values
   (
     'PubMed Tier 1A Completed Cochrane Oncology & Supportive Care Reviews',
-    'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&retmode=json&sort=pub_date&retmax=25&term=%22Cochrane%20Database%20Syst%20Rev%22%5Bta%5D%20AND%20%28%22Neoplasms%22%5BMeSH%5D%20OR%20%22Antineoplastic%20Agents%2Fadverse%20effects%22%5BMeSH%5D%20OR%20%22Antineoplastic%20Combined%20Chemotherapy%20Protocols%2Fadverse%20effects%22%5BMeSH%5D%20OR%20%22Chemotherapy-Induced%20Febrile%20Neutropenia%22%5BMeSH%5D%29%20AND%20%22Humans%22%5BMeSH%5D%20NOT%20%22protocol%22%5Bti%5D%20NOT%20%22withdrawn%22%5Bti%5D',
+    'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&retmode=json&sort=pub_date&reldate=45&datetype=edat&retmax=25&term=%22Cochrane%20Database%20Syst%20Rev%22%5Bta%5D%20AND%20%28%22Neoplasms%22%5BMeSH%5D%20OR%20%22Antineoplastic%20Agents%2Fadverse%20effects%22%5BMeSH%5D%20OR%20%22Antineoplastic%20Combined%20Chemotherapy%20Protocols%2Fadverse%20effects%22%5BMeSH%5D%20OR%20%22Chemotherapy-Induced%20Febrile%20Neutropenia%22%5BMeSH%5D%29%20AND%20%22Humans%22%5BMeSH%5D%20NOT%20%22protocol%22%5Bti%5D%20NOT%20%22withdrawn%22%5Bti%5D',
     'pubmed_query',
     'GLOBAL_TRIAL',
     false,
-    '{"tier": "1A"}'::jsonb,
+    false,
+    '{"tier": "1A", "reldate": 45, "reldate_days": 45, "datetype": "edat"}'::jsonb,
     true
   ),
   (
     'PubMed Tier 1B Clinical Oncology Journals',
-    'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&retmode=json&sort=pub_date&retmax=25&term=%28%22N%20Engl%20J%20Med%22%5Bta%5D%20OR%20%22Lancet%22%5Bta%5D%20OR%20%22JAMA%22%5Bta%5D%20OR%20%22BMJ%22%5Bta%5D%20OR%20%22Lancet%20Oncol%22%5Bta%5D%20OR%20%22J%20Clin%20Oncol%22%5Bta%5D%20OR%20%22JAMA%20Oncol%22%5Bta%5D%20OR%20%22Ann%20Oncol%22%5Bta%5D%20OR%20%22Blood%22%5Bta%5D%20OR%20%22Lancet%20Haematol%22%5Bta%5D%20OR%20%22Nat%20Med%22%5Bta%5D%20OR%20%22J%20Natl%20Compr%20Canc%20Netw%22%5Bta%5D%20OR%20%22J%20Natl%20Cancer%20Inst%22%5Bta%5D%20OR%20%22CA%20Cancer%20J%20Clin%22%5Bta%5D%20OR%20%22J%20Thorac%20Oncol%22%5Bta%5D%20OR%20%22Neuro%20Oncol%22%5Bta%5D%20OR%20%22Eur%20J%20Cancer%22%5Bta%5D%20OR%20%22Blood%20Adv%22%5Bta%5D%20OR%20%22J%20Immunother%20Cancer%22%5Bta%5D%20OR%20%22Nat%20Cancer%22%5Bta%5D%20OR%20%22NEJM%20Evid%22%5Bta%5D%20OR%20%22ESMO%20Open%22%5Bta%5D%20OR%20%22JCO%20Oncol%20Pract%22%5Bta%5D%20OR%20%22JCO%20Glob%20Oncol%22%5Bta%5D%29%20AND%20%28%22Neoplasms%22%5BMeSH%5D%20OR%20%22Antineoplastic%20Agents%2Fadverse%20effects%22%5BMeSH%5D%20OR%20%22Antineoplastic%20Combined%20Chemotherapy%20Protocols%2Fadverse%20effects%22%5BMeSH%5D%20OR%20%22Chemotherapy-Induced%20Febrile%20Neutropenia%22%5BMeSH%5D%29%20AND%20%28%22Randomized%20Controlled%20Trial%22%5Bpt%5D%20OR%20%22Clinical%20Trial%2C%20Phase%20II%22%5Bpt%5D%20OR%20%22Clinical%20Trial%2C%20Phase%20III%22%5Bpt%5D%20OR%20%22Practice%20Guideline%22%5Bpt%5D%20OR%20%22Guideline%22%5Bpt%5D%29%20AND%20%22Humans%22%5BMeSH%5D',
+    'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&retmode=json&sort=pub_date&reldate=45&datetype=edat&retmax=25&term=%28%22N%20Engl%20J%20Med%22%5Bta%5D%20OR%20%22Lancet%22%5Bta%5D%20OR%20%22JAMA%22%5Bta%5D%20OR%20%22BMJ%22%5Bta%5D%20OR%20%22Lancet%20Oncol%22%5Bta%5D%20OR%20%22J%20Clin%20Oncol%22%5Bta%5D%20OR%20%22JAMA%20Oncol%22%5Bta%5D%20OR%20%22Ann%20Oncol%22%5Bta%5D%20OR%20%22Blood%22%5Bta%5D%20OR%20%22Lancet%20Haematol%22%5Bta%5D%20OR%20%22Nat%20Med%22%5Bta%5D%20OR%20%22J%20Natl%20Compr%20Canc%20Netw%22%5Bta%5D%20OR%20%22J%20Natl%20Cancer%20Inst%22%5Bta%5D%20OR%20%22CA%20Cancer%20J%20Clin%22%5Bta%5D%20OR%20%22J%20Thorac%20Oncol%22%5Bta%5D%20OR%20%22Neuro%20Oncol%22%5Bta%5D%20OR%20%22Eur%20J%20Cancer%22%5Bta%5D%20OR%20%22Blood%20Adv%22%5Bta%5D%20OR%20%22J%20Immunother%20Cancer%22%5Bta%5D%20OR%20%22Nat%20Cancer%22%5Bta%5D%20OR%20%22NEJM%20Evid%22%5Bta%5D%20OR%20%22ESMO%20Open%22%5Bta%5D%20OR%20%22JCO%20Oncol%20Pract%22%5Bta%5D%20OR%20%22JCO%20Glob%20Oncol%22%5Bta%5D%29%20AND%20%28%22Neoplasms%22%5BMeSH%5D%20OR%20%22Antineoplastic%20Agents%2Fadverse%20effects%22%5BMeSH%5D%20OR%20%22Antineoplastic%20Combined%20Chemotherapy%20Protocols%2Fadverse%20effects%22%5BMeSH%5D%20OR%20%22Chemotherapy-Induced%20Febrile%20Neutropenia%22%5BMeSH%5D%29%20AND%20%28%22Randomized%20Controlled%20Trial%22%5Bpt%5D%20OR%20%22Clinical%20Trial%2C%20Phase%20II%22%5Bpt%5D%20OR%20%22Clinical%20Trial%2C%20Phase%20III%22%5Bpt%5D%20OR%20%22Practice%20Guideline%22%5Bpt%5D%20OR%20%22Guideline%22%5Bpt%5D%29%20AND%20%22Humans%22%5BMeSH%5D',
     'pubmed_query',
     'GLOBAL_TRIAL',
     false,
-    '{"tier": "1B"}'::jsonb,
+    false,
+    '{"tier": "1B", "reldate": 45, "reldate_days": 45, "datetype": "edat"}'::jsonb,
     true
   ),
   (
     'PubMed Tier 1C Supportive Care Journals',
-    'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&retmode=json&sort=pub_date&retmax=25&term=%28%22Support%20Care%20Cancer%22%5Bta%5D%20OR%20%22J%20Pain%20Symptom%20Manage%22%5Bta%5D%20OR%20%22JCO%20Oncol%20Pract%22%5Bta%5D%20OR%20%22Oncol%20Nurs%20Forum%22%5Bta%5D%20OR%20%22Clin%20J%20Oncol%20Nurs%22%5Bta%5D%20OR%20%22BMJ%20Support%20Palliat%20Care%22%5Bta%5D%20OR%20%22J%20Palliat%20Med%22%5Bta%5D%20OR%20%22Palliat%20Med%22%5Bta%5D%20OR%20%22J%20Cancer%20Surviv%22%5Bta%5D%20OR%20%22Psychooncology%22%5Bta%5D%29%20AND%20%28%22Neoplasms%22%5BMeSH%5D%20OR%20%22Antineoplastic%20Agents%2Fadverse%20effects%22%5BMeSH%5D%20OR%20%22Antineoplastic%20Combined%20Chemotherapy%20Protocols%2Fadverse%20effects%22%5BMeSH%5D%20OR%20%22Chemotherapy-Induced%20Febrile%20Neutropenia%22%5BMeSH%5D%29%20AND%20%28%22Randomized%20Controlled%20Trial%22%5Bpt%5D%20OR%20%22Clinical%20Trial%22%5Bpt%5D%20OR%20%22Clinical%20Trial%2C%20Phase%20II%22%5Bpt%5D%20OR%20%22Clinical%20Trial%2C%20Phase%20III%22%5Bpt%5D%20OR%20%22Practice%20Guideline%22%5Bpt%5D%20OR%20%22Guideline%22%5Bpt%5D%20OR%20%22Systematic%20Review%22%5Bpt%5D%20OR%20%22Meta-Analysis%22%5Bpt%5D%29%20AND%20%22Humans%22%5BMeSH%5D',
+    'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&retmode=json&sort=pub_date&reldate=45&datetype=edat&retmax=25&term=%28%22Support%20Care%20Cancer%22%5Bta%5D%20OR%20%22J%20Pain%20Symptom%20Manage%22%5Bta%5D%20OR%20%22JCO%20Oncol%20Pract%22%5Bta%5D%20OR%20%22Oncol%20Nurs%20Forum%22%5Bta%5D%20OR%20%22Clin%20J%20Oncol%20Nurs%22%5Bta%5D%20OR%20%22BMJ%20Support%20Palliat%20Care%22%5Bta%5D%20OR%20%22J%20Palliat%20Med%22%5Bta%5D%20OR%20%22Palliat%20Med%22%5Bta%5D%20OR%20%22J%20Cancer%20Surviv%22%5Bta%5D%20OR%20%22Psychooncology%22%5Bta%5D%29%20AND%20%28%22Neoplasms%22%5BMeSH%5D%20OR%20%22Antineoplastic%20Agents%2Fadverse%20effects%22%5BMeSH%5D%20OR%20%22Antineoplastic%20Combined%20Chemotherapy%20Protocols%2Fadverse%20effects%22%5BMeSH%5D%20OR%20%22Chemotherapy-Induced%20Febrile%20Neutropenia%22%5BMeSH%5D%29%20AND%20%28%22Randomized%20Controlled%20Trial%22%5Bpt%5D%20OR%20%22Clinical%20Trial%22%5Bpt%5D%20OR%20%22Clinical%20Trial%2C%20Phase%20II%22%5Bpt%5D%20OR%20%22Clinical%20Trial%2C%20Phase%20III%22%5Bpt%5D%20OR%20%22Practice%20Guideline%22%5Bpt%5D%20OR%20%22Guideline%22%5Bpt%5D%20OR%20%22Systematic%20Review%22%5Bpt%5D%20OR%20%22Meta-Analysis%22%5Bpt%5D%29%20AND%20%22Humans%22%5BMeSH%5D',
     'pubmed_query',
     'GLOBAL_TRIAL',
     false,
-    '{"tier": "1C", "is_supportive_care": true}'::jsonb,
+    false,
+    '{"tier": "1C", "reldate": 45, "reldate_days": 45, "datetype": "edat", "is_supportive_care": true}'::jsonb,
     true
   ),
   (
     'PubMed Tier 1B-Epub Clinical Oncology Ahead-of-Print',
-    'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&retmode=json&sort=pub_date&reldate=10&datetype=edat&retmax=25&term=%28%22N%20Engl%20J%20Med%22%5Bta%5D%20OR%20%22Lancet%22%5Bta%5D%20OR%20%22JAMA%22%5Bta%5D%20OR%20%22BMJ%22%5Bta%5D%20OR%20%22Lancet%20Oncol%22%5Bta%5D%20OR%20%22J%20Clin%20Oncol%22%5Bta%5D%20OR%20%22JAMA%20Oncol%22%5Bta%5D%20OR%20%22Ann%20Oncol%22%5Bta%5D%20OR%20%22Blood%22%5Bta%5D%20OR%20%22Lancet%20Haematol%22%5Bta%5D%20OR%20%22Nat%20Med%22%5Bta%5D%20OR%20%22J%20Natl%20Compr%20Canc%20Netw%22%5Bta%5D%20OR%20%22J%20Natl%20Cancer%20Inst%22%5Bta%5D%20OR%20%22CA%20Cancer%20J%20Clin%22%5Bta%5D%20OR%20%22J%20Thorac%20Oncol%22%5Bta%5D%20OR%20%22Neuro%20Oncol%22%5Bta%5D%20OR%20%22Eur%20J%20Cancer%22%5Bta%5D%20OR%20%22Blood%20Adv%22%5Bta%5D%20OR%20%22J%20Immunother%20Cancer%22%5Bta%5D%20OR%20%22Nat%20Cancer%22%5Bta%5D%20OR%20%22NEJM%20Evid%22%5Bta%5D%20OR%20%22ESMO%20Open%22%5Bta%5D%20OR%20%22JCO%20Oncol%20Pract%22%5Bta%5D%20OR%20%22JCO%20Glob%20Oncol%22%5Bta%5D%29%20AND%20%28publisher%5Bsb%5D%20OR%20inprocess%5Bsb%5D%29%20AND%20%28%22cancer%22%5Btiab%5D%20OR%20%22carcinoma%22%5Btiab%5D%20OR%20%22leukemia%22%5Btiab%5D%20OR%20%22lymphoma%22%5Btiab%5D%20OR%20%22myeloma%22%5Btiab%5D%20OR%20%22melanoma%22%5Btiab%5D%20OR%20%22sarcoma%22%5Btiab%5D%20OR%20%22glioma%22%5Btiab%5D%20OR%20%22tumor%22%5Btiab%5D%20OR%20%22tumour%22%5Btiab%5D%20OR%20%22oncology%22%5Btiab%5D%20OR%20%22chemotherapy%22%5Btiab%5D%20OR%20%22immunotherapy%22%5Btiab%5D%29%20AND%20%28%22randomized%22%5Btiab%5D%20OR%20%22randomised%22%5Btiab%5D%20OR%20%22phase%202%22%5Btiab%5D%20OR%20%22phase%20II%22%5Btiab%5D%20OR%20%22phase%203%22%5Btiab%5D%20OR%20%22phase%20III%22%5Btiab%5D%20OR%20%22clinical%20trial%22%5Btiab%5D%20OR%20%22guideline%22%5Btiab%5D%29',
+    'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&retmode=json&sort=pub_date&reldate=45&datetype=edat&retmax=25&term=%28%22N%20Engl%20J%20Med%22%5Bta%5D%20OR%20%22Lancet%22%5Bta%5D%20OR%20%22JAMA%22%5Bta%5D%20OR%20%22BMJ%22%5Bta%5D%20OR%20%22Lancet%20Oncol%22%5Bta%5D%20OR%20%22J%20Clin%20Oncol%22%5Bta%5D%20OR%20%22JAMA%20Oncol%22%5Bta%5D%20OR%20%22Ann%20Oncol%22%5Bta%5D%20OR%20%22Blood%22%5Bta%5D%20OR%20%22Lancet%20Haematol%22%5Bta%5D%20OR%20%22Nat%20Med%22%5Bta%5D%20OR%20%22J%20Natl%20Compr%20Canc%20Netw%22%5Bta%5D%20OR%20%22J%20Natl%20Cancer%20Inst%22%5Bta%5D%20OR%20%22CA%20Cancer%20J%20Clin%22%5Bta%5D%20OR%20%22J%20Thorac%20Oncol%22%5Bta%5D%20OR%20%22Neuro%20Oncol%22%5Bta%5D%20OR%20%22Eur%20J%20Cancer%22%5Bta%5D%20OR%20%22Blood%20Adv%22%5Bta%5D%20OR%20%22J%20Immunother%20Cancer%22%5Bta%5D%20OR%20%22Nat%20Cancer%22%5Bta%5D%20OR%20%22NEJM%20Evid%22%5Bta%5D%20OR%20%22ESMO%20Open%22%5Bta%5D%20OR%20%22JCO%20Oncol%20Pract%22%5Bta%5D%20OR%20%22JCO%20Glob%20Oncol%22%5Bta%5D%29%20AND%20%28publisher%5Bsb%5D%20OR%20inprocess%5Bsb%5D%29%20AND%20%28%22cancer%22%5Btiab%5D%20OR%20%22carcinoma%22%5Btiab%5D%20OR%20%22leukemia%22%5Btiab%5D%20OR%20%22lymphoma%22%5Btiab%5D%20OR%20%22myeloma%22%5Btiab%5D%20OR%20%22melanoma%22%5Btiab%5D%20OR%20%22sarcoma%22%5Btiab%5D%20OR%20%22glioma%22%5Btiab%5D%20OR%20%22tumor%22%5Btiab%5D%20OR%20%22tumour%22%5Btiab%5D%20OR%20%22oncology%22%5Btiab%5D%20OR%20%22chemotherapy%22%5Btiab%5D%20OR%20%22immunotherapy%22%5Btiab%5D%29%20AND%20%28%22randomized%22%5Btiab%5D%20OR%20%22randomised%22%5Btiab%5D%20OR%20%22phase%202%22%5Btiab%5D%20OR%20%22phase%20II%22%5Btiab%5D%20OR%20%22phase%203%22%5Btiab%5D%20OR%20%22phase%20III%22%5Btiab%5D%20OR%20%22clinical%20trial%22%5Btiab%5D%20OR%20%22guideline%22%5Btiab%5D%29',
     'pubmed_query',
     'GLOBAL_TRIAL',
     false,
-    '{"tier": "1B-Epub", "lane": "epub_ahead_of_print", "reldate_days": 10, "datetype": "edat"}'::jsonb,
+    false,
+    '{"tier": "1B-Epub", "lane": "epub_ahead_of_print", "reldate": 45, "reldate_days": 45, "datetype": "edat"}'::jsonb,
     true
   ),
   (
     'PubMed Tier 1C-Epub Supportive Care Ahead-of-Print',
-    'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&retmode=json&sort=pub_date&reldate=10&datetype=edat&retmax=25&term=%28%22Support%20Care%20Cancer%22%5Bta%5D%20OR%20%22J%20Pain%20Symptom%20Manage%22%5Bta%5D%20OR%20%22JCO%20Oncol%20Pract%22%5Bta%5D%20OR%20%22Oncol%20Nurs%20Forum%22%5Bta%5D%20OR%20%22Clin%20J%20Oncol%20Nurs%22%5Bta%5D%20OR%20%22BMJ%20Support%20Palliat%20Care%22%5Bta%5D%20OR%20%22J%20Palliat%20Med%22%5Bta%5D%20OR%20%22Palliat%20Med%22%5Bta%5D%20OR%20%22J%20Cancer%20Surviv%22%5Bta%5D%20OR%20%22Psychooncology%22%5Bta%5D%29%20AND%20%28publisher%5Bsb%5D%20OR%20inprocess%5Bsb%5D%29%20AND%20%28%22cancer%22%5Btiab%5D%20OR%20%22oncology%22%5Btiab%5D%20OR%20%22chemotherapy%22%5Btiab%5D%20OR%20%22radiation%22%5Btiab%5D%20OR%20%22palliative%22%5Btiab%5D%20OR%20%22supportive%20care%22%5Btiab%5D%20OR%20%22survivorship%22%5Btiab%5D%20OR%20%22neutropenia%22%5Btiab%5D%20OR%20%22nausea%22%5Btiab%5D%20OR%20%22neuropathy%22%5Btiab%5D%20OR%20%22pain%22%5Btiab%5D%20OR%20%22fatigue%22%5Btiab%5D%29%20AND%20%28%22randomized%22%5Btiab%5D%20OR%20%22randomised%22%5Btiab%5D%20OR%20%22phase%202%22%5Btiab%5D%20OR%20%22phase%20II%22%5Btiab%5D%20OR%20%22phase%203%22%5Btiab%5D%20OR%20%22phase%20III%22%5Btiab%5D%20OR%20%22clinical%20trial%22%5Btiab%5D%20OR%20%22systematic%20review%22%5Btiab%5D%20OR%20%22meta-analysis%22%5Btiab%5D%20OR%20%22guideline%22%5Btiab%5D%29',
+    'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&retmode=json&sort=pub_date&reldate=45&datetype=edat&retmax=25&term=%28%22Support%20Care%20Cancer%22%5Bta%5D%20OR%20%22J%20Pain%20Symptom%20Manage%22%5Bta%5D%20OR%20%22JCO%20Oncol%20Pract%22%5Bta%5D%20OR%20%22Oncol%20Nurs%20Forum%22%5Bta%5D%20OR%20%22Clin%20J%20Oncol%20Nurs%22%5Bta%5D%20OR%20%22BMJ%20Support%20Palliat%20Care%22%5Bta%5D%20OR%20%22J%20Palliat%20Med%22%5Bta%5D%20OR%20%22Palliat%20Med%22%5Bta%5D%20OR%20%22J%20Cancer%20Surviv%22%5Bta%5D%20OR%20%22Psychooncology%22%5Bta%5D%29%20AND%20%28publisher%5Bsb%5D%20OR%20inprocess%5Bsb%5D%29%20AND%20%28%22cancer%22%5Btiab%5D%20OR%20%22oncology%22%5Btiab%5D%20OR%20%22chemotherapy%22%5Btiab%5D%20OR%20%22radiation%22%5Btiab%5D%20OR%20%22palliative%22%5Btiab%5D%20OR%20%22supportive%20care%22%5Btiab%5D%20OR%20%22survivorship%22%5Btiab%5D%20OR%20%22neutropenia%22%5Btiab%5D%20OR%20%22nausea%22%5Btiab%5D%20OR%20%22neuropathy%22%5Btiab%5D%20OR%20%22pain%22%5Btiab%5D%20OR%20%22fatigue%22%5Btiab%5D%29%20AND%20%28%22randomized%22%5Btiab%5D%20OR%20%22randomised%22%5Btiab%5D%20OR%20%22phase%202%22%5Btiab%5D%20OR%20%22phase%20II%22%5Btiab%5D%20OR%20%22phase%203%22%5Btiab%5D%20OR%20%22phase%20III%22%5Btiab%5D%20OR%20%22clinical%20trial%22%5Btiab%5D%20OR%20%22systematic%20review%22%5Btiab%5D%20OR%20%22meta-analysis%22%5Btiab%5D%20OR%20%22guideline%22%5Btiab%5D%29',
     'pubmed_query',
     'GLOBAL_TRIAL',
     false,
-    '{"tier": "1C-Epub", "lane": "epub_ahead_of_print", "reldate_days": 10, "datetype": "edat", "is_supportive_care": true}'::jsonb,
+    false,
+    '{"tier": "1C-Epub", "lane": "epub_ahead_of_print", "reldate": 45, "reldate_days": 45, "datetype": "edat", "is_supportive_care": true}'::jsonb,
+    true
+  ),
+  (
+    'NCBI PMC Open-Access Oncology & Supportive Care',
+    'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi',
+    'pubmed_query',
+    'GLOBAL_TRIAL',
+    false,
+    false,
+    '{"adapter": "pmc_oa_query", "db": "pmc", "reldate": 45, "reldate_days": 45, "datetype": "edat", "retmax": 15, "open_access_only": true, "journals": ["Lancet Oncol", "J Clin Oncol", "JAMA Oncol", "Ann Oncol", "Nat Med", "NEJM Evid", "ESMO Open", "JCO Oncol Pract", "J Immunother Cancer", "Blood Adv", "Support Care Cancer", "J Pain Symptom Manage"]}'::jsonb,
     true
   ),
   (
     'Europe PMC Open Access Oncology API',
-    'https://www.ebi.ac.uk/europepmc/webservices/rest/search',
+    'https://www.ebi.ac.uk/europepmc/webservices/rest/search?synonym=FALSE&query=(TITLE%3A(cancer%20OR%20carcinoma%20OR%20oncology%20OR%20tumor%20OR%20tumour%20OR%20leukemia%20OR%20leukaemia%20OR%20lymphoma%20OR%20myeloma%20OR%20melanoma%20OR%20sarcoma%20OR%20glioma%20OR%20chemotherapy%20OR%20immunotherapy%20OR%20%22supportive%20care%22%20OR%20palliative)%20OR%20JOURNAL%3A(%22Lancet%20Oncol%22%20OR%20%22J%20Clin%20Oncol%22%20OR%20%22JAMA%20Oncol%22%20OR%20%22Ann%20Oncol%22%20OR%20%22Blood%20Adv%22%20OR%20%22ESMO%20Open%22%20OR%20%22J%20Immunother%20Cancer%22%20OR%20%22Support%20Care%20Cancer%22%20OR%20%22J%20Pain%20Symptom%20Manage%22))%20AND%20(PUB_TYPE%3A%22Randomized%20Controlled%20Trial%22%20OR%20PUB_TYPE%3A%22Clinical%20Trial%2C%20Phase%20III%22%20OR%20PUB_TYPE%3A%22Clinical%20Trial%2C%20Phase%20II%22%20OR%20PUB_TYPE%3A%22Clinical%20Trial%22%20OR%20PUB_TYPE%3A%22Practice%20Guideline%22%20OR%20PUB_TYPE%3A%22Guideline%22)%20AND%20SRC%3AMED%20AND%20OPEN_ACCESS%3AY',
     'europe_pmc_query',
     'GLOBAL_TRIAL',
     false,
-    '{"open_access_only": true, "query_filter": "OPEN_ACCESS:Y", "pubmed_fallback": true, "result_type": "core", "page_size": 25}'::jsonb,
+    false,
+    '{"open_access_only": true, "synonym": false, "query_filter": "OPEN_ACCESS:Y", "query": "(TITLE:(cancer OR carcinoma OR oncology OR tumor OR tumour OR leukemia OR leukaemia OR lymphoma OR myeloma OR melanoma OR sarcoma OR glioma OR chemotherapy OR immunotherapy OR \"supportive care\" OR palliative) OR JOURNAL:(\"Lancet Oncol\" OR \"J Clin Oncol\" OR \"JAMA Oncol\" OR \"Ann Oncol\" OR \"Blood Adv\" OR \"ESMO Open\" OR \"J Immunother Cancer\" OR \"Support Care Cancer\" OR \"J Pain Symptom Manage\")) AND (PUB_TYPE:\"Randomized Controlled Trial\" OR PUB_TYPE:\"Clinical Trial, Phase III\" OR PUB_TYPE:\"Clinical Trial, Phase II\" OR PUB_TYPE:\"Clinical Trial\" OR PUB_TYPE:\"Practice Guideline\" OR PUB_TYPE:\"Guideline\") AND SRC:MED AND OPEN_ACCESS:Y", "pubmed_fallback": true, "result_type": "core", "page_size": 25}'::jsonb,
     true
   ),
   (
@@ -122,6 +197,7 @@ insert into public.sources (
     'https://www.fda.gov/drugs/cancer-approvals/oncology-cancerhematologic-malignancies-approval-notifications',
     'html',
     'US_FDA',
+    false,
     false,
     '{"page_type": "fda_oncology_approvals"}'::jsonb,
     true
@@ -132,6 +208,7 @@ insert into public.sources (
     'html',
     'US_FDA',
     false,
+    false,
     '{"page_type": "fda_verified_clinical_benefit", "approval_pathway": "regular"}'::jsonb,
     true
   ),
@@ -140,6 +217,7 @@ insert into public.sources (
     'https://www.fda.gov/drugs/cancer-approvals/withdrawn-cancer-accelerated-approvals',
     'reference',
     'US_FDA',
+    false,
     false,
     '{"consumer": "check-retractions", "approval_pathway": "accelerated", "purpose": "retraction_and_withdrawal_check"}'::jsonb,
     true
@@ -150,6 +228,7 @@ insert into public.sources (
     'rss',
     'US_FDA',
     false,
+    true,
     '{}'::jsonb,
     true
   ),
@@ -159,6 +238,7 @@ insert into public.sources (
     'rss',
     'US_FDA',
     false,
+    true,
     '{}'::jsonb,
     true
   ),
@@ -168,6 +248,7 @@ insert into public.sources (
     'rss',
     'US_FDA',
     false,
+    true,
     '{"safety_alerts": true}'::jsonb,
     true
   ),
@@ -177,6 +258,7 @@ insert into public.sources (
     'api',
     'US_FDA',
     false,
+    true,
     '{"application_prefixes": ["NDA", "BLA"], "submission_types": ["ORIG", "SUPPL"], "submission_status": "AP", "submission_class_codes": ["EFFICACY", "NEW_INDICATION", "TYPE 1", "TYPE 1/4", "TYPE 3", "TYPE 4", "TYPE 5", "TYPE 6"], "exclude_submission_class_codes": ["LABELING", "MANUFACTURING (CMC)", "REMS"], "enrichment_endpoint": "https://api.fda.gov/drug/label.json"}'::jsonb,
     true
   ),
@@ -186,16 +268,18 @@ insert into public.sources (
     'reference',
     'US_FDA',
     false,
+    false,
     '{"consumer": "enrichment", "purpose": "fda_label_indications_and_boxed_warnings"}'::jsonb,
     true
   ),
   (
     'openFDA Drug Shortages API',
-    'https://api.fda.gov/drug/shortages.json',
+    'https://api.fda.gov/drug/shortages.json?sort=update_date:desc&limit=100',
     'api',
     'US_FDA',
     false,
-    '{"is_supportive_care": true, "topic": "drug_shortages"}'::jsonb,
+    false,
+    '{"is_supportive_care": true, "topic": "drug_shortages", "sort": "update_date:desc", "limit": 100}'::jsonb,
     true
   ),
   (
@@ -204,7 +288,18 @@ insert into public.sources (
     'rss',
     'EU_EMA',
     false,
+    true,
     '{"regulator": "EMA"}'::jsonb,
+    true
+  ),
+  (
+    'EMA New Human Medicines (EPAR)',
+    'https://www.ema.europa.eu/en/human-medicine-new.xml',
+    'rss',
+    'EU_EMA',
+    false,
+    true,
+    '{"regulator": "EMA", "feed_type": "epar_new_human_medicines"}'::jsonb,
     true
   ),
   (
@@ -213,7 +308,18 @@ insert into public.sources (
     'api',
     'HEALTH_CANADA',
     false,
-    '{"regulator": "Health Canada"}'::jsonb,
+    false,
+    '{"regulator": "Health Canada", "deactivated_reason": "unpaginated_23mb_dump"}'::jsonb,
+    false
+  ),
+  (
+    'Health Canada Health Product Alerts & Recalls',
+    'https://recalls-rappels.canada.ca/en/feed/health-products-alerts-recalls',
+    'rss',
+    'HEALTH_CANADA',
+    false,
+    true,
+    '{"regulator": "Health Canada", "safety_alerts": true}'::jsonb,
     true
   ),
   (
@@ -222,7 +328,18 @@ insert into public.sources (
     'atom',
     'UK_MHRA',
     false,
+    true,
     '{"regulator": "MHRA", "safety_alerts": true}'::jsonb,
+    true
+  ),
+  (
+    'UK MHRA Oncology & Safety Search API',
+    'https://www.gov.uk/api/search.json?q=cancer+OR+oncology+OR+tumour+OR+leukaemia+OR+lymphoma+OR+myeloma+OR+carcinoma&filter_organisations=medicines-and-healthcare-products-regulatory-agency&order=-public_timestamp&count=15&fields=title,link,description,public_timestamp',
+    'api',
+    'UK_MHRA',
+    false,
+    false,
+    '{"adapter": "gov_uk_search_api", "regulator": "MHRA", "safety_alerts": true}'::jsonb,
     true
   ),
   (
@@ -231,14 +348,16 @@ insert into public.sources (
     'html',
     'UK_MHRA',
     false,
-    '{"regulator": "NICE", "guidance_type": "Technology appraisal guidance"}'::jsonb,
-    true
+    true,
+    '{"regulator": "NICE", "guidance_type": "Technology appraisal guidance", "deactivated_reason": "waf_403_blocked"}'::jsonb,
+    false
   ),
   (
     'ClinicalTrials.gov Completed Phase 3 API',
     'https://clinicaltrials.gov/api/v2/studies',
     'api',
     'GLOBAL_TRIAL',
+    false,
     false,
     '{"active_ingestion": true, "nct_verification": true, "query_params": {"query.cond": "cancer", "filter.advanced": "AREA[Phase]PHASE3 AND AREA[HasResults]true", "sort": "ResultsFirstPostDate:desc", "pageSize": 25}}'::jsonb,
     true
@@ -249,6 +368,7 @@ insert into public.sources (
     'rss',
     'GLOBAL_TRIAL',
     false,
+    false,
     '{}'::jsonb,
     true
   ),
@@ -258,7 +378,18 @@ insert into public.sources (
     'rss',
     'GLOBAL_TRIAL',
     false,
+    false,
     '{}'::jsonb,
+    true
+  ),
+  (
+    'NCI Research & Survivorship Blog Series',
+    'https://www.cancer.gov/PublishedContent/RSS/syndication/rss/blog-series.rss',
+    'rss',
+    'US_FDA',
+    false,
+    false,
+    '{"publisher": "NCI", "is_supportive_care": true}'::jsonb,
     true
   ),
   (
@@ -267,6 +398,7 @@ insert into public.sources (
     'rss',
     'EU_EMA',
     true,
+    false,
     '{"discovery_signal_only": true, "requires_primary_doi": true}'::jsonb,
     true
   ),
@@ -276,6 +408,7 @@ insert into public.sources (
     'rss',
     'GLOBAL_TRIAL',
     true,
+    false,
     '{"discovery_signal_only": true, "requires_primary_doi": true, "is_supportive_care": true}'::jsonb,
     true
   )
@@ -284,6 +417,7 @@ on conflict (feed_url) do update set
   source_kind = excluded.source_kind,
   jurisdiction = excluded.jurisdiction,
   requires_primary_doi = excluded.requires_primary_doi,
+  is_general_feed = excluded.is_general_feed,
   config = excluded.config,
   active = excluded.active;
 
