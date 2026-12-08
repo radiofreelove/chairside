@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Private security, privacy, or urgent retraction report (the Editor)
+    url: mailto:editorial@readchairside.com?subject=Chairside%20Security%20or%20Retraction%20Report
+    about: Email editorial@readchairside.com privately for security, privacy, or urgent clinical-retraction issues. Never send personal medical or health details.
+  - name: Editorial and Clinical Verification Standards
+    url: https://readchairside.com/editorial-standards
+    about: Review Chairside source lanes, numeric verification rules, and correction policy at readchairside.com.

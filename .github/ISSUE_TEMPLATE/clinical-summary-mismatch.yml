@@ -1,0 +1,53 @@
+name: Clinical Summary Mismatch
+description: Report a figure, endpoint, approval-pathway, broken source link, retraction, or style mismatch in a published Chairside summary.
+title: "Clinical summary mismatch: "
+labels: ["clinical-correction", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Privacy Warning:** Never include your name, diagnosis, patient identifiers, lab values, treatment clinic, or any personal medical or health details. Everything submitted in GitHub Issues is public.
+
+        For private security, privacy, or urgent retraction reports, email **editorial@readchairside.com** directly instead of opening a public issue.
+  - type: input
+    id: story_identifier
+    attributes:
+      label: Story headline, badge, or edition date
+      placeholder: e.g. FDA approves darolutamide for metastatic castration-sensitive prostate cancer (2026-12-07)
+    validations:
+      required: true
+  - type: dropdown
+    id: mismatch_type
+    attributes:
+      label: Type of mismatch
+      options:
+        - Clinical figure, percentage, sample size, or duration error
+        - Dose, regimen, or approval-pathway error
+        - Primary endpoint vs secondary/subgroup framing mismatch
+        - Broken, redirected, or misattributed primary source link
+        - Study retraction, withdrawal, or expression of concern
+        - Editorial style or banned-language rule violation
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Observed mismatch against the primary source
+      description: Describe what the published summary states versus what the primary FDA, PubMed, Cochrane, or ClinicalTrials.gov record shows. Do not include personal details.
+      placeholder: Specify the exact field (headline, Why this matters, Layer 2, Study context, or link) and what differs from the primary record.
+    validations:
+      required: true
+  - type: input
+    id: primary_source
+    attributes:
+      label: Primary source URL, DOI, PMID, or NCT identifier
+      placeholder: e.g. https://www.fda.gov/... or NCT04736199 or PMID 31873990
+    validations:
+      required: false
+  - type: checkboxes
+    id: privacy_confirm
+    attributes:
+      label: Zero-PII confirmation
+      options:
+        - label: I confirm this report contains zero personal, diagnostic, or patient-identifying health information.
+          required: true
