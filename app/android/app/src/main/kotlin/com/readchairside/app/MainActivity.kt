@@ -1,4 +1,4 @@
-package ai.chairside.chairside
+package com.readchairside.app
 
 import io.flutter.embedding.android.FlutterActivity
 

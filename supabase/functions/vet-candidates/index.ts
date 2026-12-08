@@ -99,7 +99,7 @@ export async function checkCrossrefIntegrity(
         method: "GET",
         headers: {
           Accept: "application/json",
-          "User-Agent": "ChairsideVet/1.0 (+https://chairside.app)",
+          "User-Agent": "ChairsideVet/1.0 (+https://readchairside.com)",
         },
         signal: AbortSignal.timeout(15000),
       },

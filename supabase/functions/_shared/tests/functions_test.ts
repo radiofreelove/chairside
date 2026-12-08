@@ -221,7 +221,7 @@ Deno.test("ingest-feeds PubMed and Europe PMC adapters enforce query params and 
     {
       fetchImpl: mockFetch,
       ncbiApiKey: "test-ncbi-key",
-      ncbiEmail: "bot@chairside.app",
+      ncbiEmail: "bot@readchairside.com",
       sleepFn: (ms) => {
         sleepCalls.push(ms);
         return Promise.resolve();
@@ -741,7 +741,7 @@ Deno.test("admin-stories enforces JWT + allowlist, edition cap with 2 supportive
         getUser: () =>
           uid
             ? Promise.resolve({
-              data: { user: { id: uid, email: `${uid}@chairside.app` } },
+              data: { user: { id: uid, email: `${uid}@readchairside.com` } },
               error: null,
             })
             : Promise.resolve({
@@ -782,7 +782,7 @@ Deno.test("admin-stories enforces JWT + allowlist, edition cap with 2 supportive
         layer1: "Helped 99% of patients.",
       },
     },
-    { id: "editor-1", email: "editor@chairside.app" },
+    { id: "editor-1", email: "editor@readchairside.com" },
     repo,
     new Date("2026-12-07T12:00:00Z"),
   );
@@ -798,7 +798,7 @@ Deno.test("admin-stories enforces JWT + allowlist, edition cap with 2 supportive
         cancer_tag: "Breast",
       },
     },
-    { id: "editor-1", email: "editor@chairside.app" },
+    { id: "editor-1", email: "editor@readchairside.com" },
     repo,
     new Date("2026-12-07T12:00:00Z"),
   );
@@ -812,7 +812,7 @@ Deno.test("admin-stories enforces JWT + allowlist, edition cap with 2 supportive
       storyId: "story-abc",
       correctionNote: "Clarified oral dosing schedule after label check.",
     },
-    { id: "editor-1", email: "editor@chairside.app" },
+    { id: "editor-1", email: "editor@readchairside.com" },
     repo,
   );
   assertEquals(corrRes.status, 200);
@@ -824,7 +824,7 @@ Deno.test("admin-stories enforces JWT + allowlist, edition cap with 2 supportive
   // archive updates status to archived
   const archRes = await handleAdminAction(
     { action: "archive", storyId: "story-abc" },
-    { id: "editor-1", email: "editor@chairside.app" },
+    { id: "editor-1", email: "editor@readchairside.com" },
     repo,
   );
   assertEquals(archRes.status, 200);

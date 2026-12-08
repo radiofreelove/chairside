@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="color-scheme" content="dark light">
+  <meta name="theme-color" content="#1A1715">
+  <meta name="description" content="Chairside Editorial and Clinical Verification Standards: public regulatory and peer-reviewed sources, numeric verification, and human science-editor sign-off.">
+  <title>Editorial Standards | Chairside</title>
+  <link rel="icon" type="image/png" href="/favicon.png">
+  <link rel="apple-touch-icon" href="/icons/Icon-192.png">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="site-shell">
+    <a href="#main-content" class="skip-link visually-hidden">Skip to main content</a>
+
+    <header class="site-header">
+      <div class="brand-row">
+        <img src="/icons/Icon-192.png" alt="" width="48" height="48" class="brand-mark">
+        <div>
+          <p class="brand-title">Chairside</p>
+          <p class="brand-tagline">Calm, vetted clinical reading for infusion days</p>
+        </div>
+      </div>
+
+      <nav class="primary-nav" aria-label="Primary">
+        <ul>
+          <li><a href="/">Overview</a></li>
+          <li><a href="/editorial-standards" aria-current="page">Editorial Standards</a></li>
+          <li><a href="/privacy">Privacy Policy</a></li>
+        </ul>
+      </nav>
+    </header>
+
+    <main>
+      <h1 id="main-content" tabindex="-1">Editorial &amp; Clinical Verification Standards</h1>
+      <p class="lead">
+        Every story published in Chairside passes an auditable four-stage verification pipeline built to surface real, honestly bounded advances in human oncology and supportive care while filtering out hype, animal-only studies, and unverified claims.
+      </p>
+
+      <section class="card" aria-labelledby="four-lanes">
+        <h2 id="four-lanes">1. Verified 4-lane public source registry</h2>
+        <p>
+          Chairside ingests strictly from public regulatory, peer-reviewed, and major oncology society sources:
+        </p>
+        <ol>
+          <li><strong>Regulatory approvals &amp; safety labels:</strong> U.S. Food and Drug Administration (FDA) Press Releases, FDA Biologics feeds, openFDA Drug Approvals API, and openFDA Drug Label enrichment.</li>
+          <li><strong>Peer-reviewed human clinical &amp; supportive-care journals:</strong> PubMed E-utilities (with Europe PMC REST fallback) scoped to major clinical oncology and supportive-care journals, restricted to human studies, Phase II/III trials, practice guidelines, and systematic reviews.</li>
+          <li><strong>Systematic reviews &amp; trial registries:</strong> Completed Cochrane Oncology &amp; Supportive Care systematic reviews (excluding uncompleted protocols) and ClinicalTrials.gov API v2 study metadata enrichment.</li>
+          <li><strong>Public oncology societies:</strong> National Cancer Institute (NCI) Cancer Currents &amp; News Releases, European Society for Medical Oncology (ESMO) News, and Multinational Association of Supportive Care in Cancer (MASCC) updates.</li>
+        </ol>
+      </section>
+
+      <section class="card" aria-labelledby="hard-exclusions">
+        <h2 id="hard-exclusions">2. Mandatory pre-filters and hard exclusions</h2>
+        <p>
+          Items are automatically quarantined or rejected before reaching editorial review if they match any of these exclusions:
+        </p>
+        <ul>
+          <li>Animal-only (mouse, rat, xenograft) or in-vitro cell-line studies without human clinical patient markers.</li>
+          <li>Commercial press-release wires (such as PR Newswire, Business Wire, GlobeNewswire, or EurekAlert).</li>
+          <li>Paywalled articles where only a promotional teaser is accessible.</li>
+          <li>Single-hospital promotional marketing or unverified alternative-medicine claims.</li>
+          <li>Risk-only or scare headlines with no constructive care or treatment relevance.</li>
+        </ul>
+      </section>
+
+      <section class="card" aria-labelledby="drafting-signoff">
+        <h2 id="drafting-signoff">3. Structured AI drafting, numeric verification, and human sign-off</h2>
+        <ul>
+          <li><strong>Four-part rubric gate:</strong> A structured Science Editor prompt evaluates Evidence Stage, Human Relevance, Readability, and Constructive Hope (0 to 25 each). Candidates must score at least 76 overall, at least 15 on Evidence Stage, and at least 18 on Constructive Hope with zero hard-fail flags.</li>
+          <li><strong>Deterministic numeric &amp; tone validation:</strong> Automated code checks every digit, percentage, and sample size in the draft against the source text, locks the primary source HTTPS URL verbatim from the ingested source record, and rejects exaggeration, martial metaphors, or exclamation marks.</li>
+          <li><strong>Mandatory human editor approval:</strong> No automated output can publish directly. A human editor inspects the source link, trial endpoint, sample size, limitations, and plain-English framing in The Editor review workbench before approving a story into the live edition.</li>
+        </ul>
+      </section>
+
+      <section class="card" aria-labelledby="retractions-corrections">
+        <h2 id="retractions-corrections">4. Retraction monitoring and correction policy</h2>
+        <p>
+          Published stories undergo recurring automated integrity sweeps against Crossref and Retraction Watch metadata (for DOIs) and HTTPS primary-source liveness probes. If a study is retracted, withdrawn, flagged with an expression of concern, or its source link goes dead, Chairside flags the story immediately out of active circulation.
+        </p>
+        <p>
+          When a human editor updates wording or trial context on a published story, Chairside records a transparent dated correction note visible directly inside the expanded reader card. To report an error or request a correction, email <a href="mailto:editorial@readchairside.com">editorial@readchairside.com</a>.
+        </p>
+      </section>
+
+      <aside class="callout" aria-labelledby="standards-disclaimer">
+        <p class="callout-label" id="standards-disclaimer">Medical Disclaimer</p>
+        <p>
+          Chairside is an educational reference and reading companion. It does not replace medical care, provide clinical guidance, or recommend specific treatments. Always review clinical research and treatment decisions with your oncology team.
+        </p>
+      </aside>
+    </main>
+
+    <footer class="site-footer">
+      <p>Chairside &middot; <a href="mailto:editorial@readchairside.com">editorial@readchairside.com</a></p>
+      <ul class="footer-links">
+        <li><a href="/">Overview</a></li>
+        <li><a href="/editorial-standards">Editorial Standards</a></li>
+        <li><a href="/privacy">Privacy Policy</a></li>
+      </ul>
+    </footer>
+  </div>
+</body>
+</html>

@@ -462,7 +462,7 @@ export async function fetchWithTimeout(
       Accept: expected === "json"
         ? "application/json, text/plain;q=0.9"
         : "application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9",
-      "User-Agent": "ChairsideIngest/1.0 (+https://chairside.app)",
+      "User-Agent": "ChairsideIngest/1.0 (+https://readchairside.com)",
     },
     signal: AbortSignal.timeout(15000),
   });
@@ -486,7 +486,7 @@ export async function fetchPubmedQuery(
   const sleepFn = options.sleepFn ?? defaultSleep;
   const apiKey = options.ncbiApiKey ?? readEnv("NCBI_API_KEY");
   const email = options.ncbiEmail ?? readEnv("NCBI_CONTACT_EMAIL") ??
-    "editorial@chairside.app";
+    "editorial@readchairside.com";
 
   const esearchUrl = new URL(source.feed_url);
   esearchUrl.searchParams.set("db", "pubmed");

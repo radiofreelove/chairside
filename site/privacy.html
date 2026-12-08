@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="color-scheme" content="dark light">
+  <meta name="theme-color" content="#1A1715">
+  <meta name="description" content="Chairside Privacy Policy: zero user accounts, zero tracking or analytics SDKs, on-device storage only, and no user data shared with AI models.">
+  <title>Privacy Policy | Chairside</title>
+  <link rel="icon" type="image/png" href="/favicon.png">
+  <link rel="apple-touch-icon" href="/icons/Icon-192.png">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="site-shell">
+    <a href="#main-content" class="skip-link visually-hidden">Skip to main content</a>
+
+    <header class="site-header">
+      <div class="brand-row">
+        <img src="/icons/Icon-192.png" alt="" width="48" height="48" class="brand-mark">
+        <div>
+          <p class="brand-title">Chairside</p>
+          <p class="brand-tagline">Calm, vetted clinical reading for infusion days</p>
+        </div>
+      </div>
+
+      <nav class="primary-nav" aria-label="Primary">
+        <ul>
+          <li><a href="/">Overview</a></li>
+          <li><a href="/editorial-standards">Editorial Standards</a></li>
+          <li><a href="/privacy" aria-current="page">Privacy Policy</a></li>
+        </ul>
+      </nav>
+    </header>
+
+    <main>
+      <h1 id="main-content" tabindex="-1">Privacy Policy</h1>
+      <p class="meta-note">Effective date: December 7, 2026 &middot; Contact: <a href="mailto:editorial@readchairside.com">editorial@readchairside.com</a></p>
+      <p class="lead">
+        Chairside is built so people going through cancer treatment can read vetted clinical science privately without creating an account, sharing health diagnoses, or being tracked across apps and websites.
+      </p>
+
+      <section class="card" aria-labelledby="data-not-collected">
+        <h2 id="data-not-collected">1. No personal data collected</h2>
+        <ul>
+          <li><strong>No user accounts:</strong> Chairside does not require registration, names, email addresses, passwords, or phone numbers.</li>
+          <li><strong>No third-party analytics, ads, or crash trackers:</strong> Chairside includes zero advertising SDKs, zero cross-app tracking identifiers, and zero behavioral analytics libraries (<code>NSPrivacyTracking</code> is set to <code>false</code>).</li>
+          <li><strong>No device fingerprinting:</strong> Chairside never reads your device advertising ID (IDFA/AAID), precise location, contacts, or health-kit records.</li>
+        </ul>
+      </section>
+
+      <section class="card" aria-labelledby="on-device-storage">
+        <h2 id="on-device-storage">2. Strictly on-device preferences and filters</h2>
+        <p>
+          Your comfort display preferences (palette, text scale, left-handed controls), optional cancer-topic reading filters, bookmarked stories, and local list of stories you have nodded to are stored only on your device using platform local storage (iOS <code>UserDefaults</code> under Apple privacy reason <code>CA92.1</code>, and Android <code>SharedPreferences</code>).
+        </p>
+        <p>
+          This local state never leaves your device in background syncs. On Android, Chairside explicitly disables automatic cloud backup and device-to-device data extraction for app preferences (<code>android:allowBackup="false"</code> and <code>data_extraction_rules</code> excluding <code>sharedpref</code>) so your topic filters are never uploaded to cloud backups without your action. Deleting the app removes this local state completely.
+        </p>
+      </section>
+
+      <section class="card" aria-labelledby="quiet-nods">
+        <h2 id="quiet-nods">3. Anonymous Quiet Nod counter</h2>
+        <p>
+          When you tap Quiet Nod on a story, the app sends a single story identifier paired with an opaque one-way salted hash generated locally on your device so the same device cannot increment the public story counter twice. That hash is not tied to your name, account, email, or IP profile, and cannot be reversed to identify you or reconstruct your reading history.
+        </p>
+      </section>
+
+      <section class="card" aria-labelledby="ai-models">
+        <h2 id="ai-models">4. Zero user data shared with AI models</h2>
+        <p>
+          Chairside uses structured language-model drafting offline on our editorial backend solely to draft plain-English summaries of public regulatory notices and published medical journal abstracts before human editor sign-off. Readers never interact directly with an AI chat model, and zero reader activity, filter selections, or device identifiers are ever transmitted to any AI service.
+        </p>
+      </section>
+
+      <section class="card" aria-labelledby="infrastructure-handling">
+        <h2 id="infrastructure-handling">5. Transient infrastructure request handling</h2>
+        <p>
+          To deliver the public edition over HTTPS and protect service availability, our hosting and database infrastructure providers (Cloudflare and Supabase) process standard transient network request metadata (such as TLS connection information and transient security logs). We do not use these network signals to build user profiles, track readers, or sell or share any information with third parties.
+        </p>
+        <p>
+          When you choose to open an external primary source link (such as FDA, PubMed, or a peer-reviewed journal), your device opens that publisher in your system browser under that external site's own privacy policy.
+        </p>
+      </section>
+
+      <section class="card" aria-labelledby="privacy-questions">
+        <h2 id="privacy-questions">6. Children and contact</h2>
+        <p>
+          Chairside is an adult general-audience clinical science reader and does not knowingly collect personal information from anyone, including children under 13. Because Chairside stores no user accounts or personal reading histories on our servers, there is no stored profile to sell or share.
+        </p>
+        <p>
+          If you have any questions about this policy or privacy practices, contact <a href="mailto:editorial@readchairside.com">editorial@readchairside.com</a>.
+        </p>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <p>Chairside &middot; <a href="mailto:editorial@readchairside.com">editorial@readchairside.com</a></p>
+      <ul class="footer-links">
+        <li><a href="/">Overview</a></li>
+        <li><a href="/editorial-standards">Editorial Standards</a></li>
+        <li><a href="/privacy">Privacy Policy</a></li>
+      </ul>
+    </footer>
+  </div>
+</body>
+</html>

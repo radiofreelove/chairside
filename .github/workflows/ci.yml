@@ -1,0 +1,171 @@
+name: Chairside CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Hygiene, Site, Deno, Flutter & 16 KB ELF Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify domain sweep, Cloudflare site build, and brand icons
+        run: |
+          set -euo pipefail
+
+          if [ -d binaries ]; then
+            echo "ERROR: legacy binaries/ directory must not exist." >&2
+            exit 1
+          fi
+
+          if grep -rn "chairside\.ai" app/ admin/ supabase/ site/; then
+            echo "ERROR: legacy chairside.ai reference found." >&2
+            exit 1
+          fi
+
+          if grep -rnE "(\b|@|//)chairside\.app\b" app/ admin/ supabase/ site/; then
+            echo "ERROR: legacy chairside.app reference found." >&2
+            exit 1
+          fi
+
+          python3 - <<'PY'
+          import glob, hashlib, struct, sys
+
+          stock_hashes = {
+              "7770183009e914112de7d8ef1d235a6a30c5834424858e0d2f8253f6b8d31926",
+              "3c34e1f298d0c9ea3455d46db6b7759c8211a49e9ec6e44b635fc5c87dfb4180",
+              "baccb205ae45f0b421be1657259b4943ac40c95094ab877f3bcbe12cd544dcbe",
+              "7ab2525f4b86b65d3e4c70358a17e5a1aaf6f437f99cbcc046dad73d59bb9015",
+          }
+
+          checked_paths = (
+              sorted(glob.glob("app/ios/Runner/Assets.xcassets/AppIcon.appiconset/*.png"))
+              + sorted(glob.glob("app/android/app/src/main/res/mipmap-*/ic_launcher.png"))
+              + ["app/web/favicon.png", "app/web/icons/Icon-192.png", "app/web/icons/Icon-512.png"]
+          )
+          for path in checked_paths:
+              data = open(path, "rb").read()
+              digest = hashlib.sha256(data).hexdigest()
+              if digest in stock_hashes:
+                  sys.exit(f"ERROR: Stock Flutter icon hash found on {path}")
+
+          ios_icons = sorted(glob.glob("app/ios/Runner/Assets.xcassets/AppIcon.appiconset/*.png"))
+          if not ios_icons:
+              sys.exit("ERROR: No iOS app icons found.")
+          for path in ios_icons:
+              data = open(path, "rb").read()
+              if data[:8] != b"\x89PNG\r\n\x1a\n":
+                  sys.exit(f"ERROR: {path} is not a PNG file.")
+              pos = 8
+              ihdr_color_type = None
+              has_trns = False
+              while pos < len(data):
+                  length, chunk_type = struct.unpack(">I4s", data[pos : pos + 8])
+                  chunk_data = data[pos + 8 : pos + 8 + length]
+                  if chunk_type == b"IHDR":
+                      ihdr_color_type = chunk_data[9]
+                  elif chunk_type == b"tRNS":
+                      has_trns = True
+                  pos += 12 + length
+              if ihdr_color_type != 2 or has_trns:
+                  sys.exit(
+                      f"ERROR: iOS icon {path} must be opaque RGB (color_type=2, no tRNS); got color_type={ihdr_color_type}, tRNS={has_trns}"
+                  )
+          print(f"Verified {len(ios_icons)} opaque RGB iOS icons and zero stock hashes.")
+          PY
+
+          bash tools/build_cloudflare_site.sh
+          for f in \
+            dist_site/index.html \
+            dist_site/privacy.html \
+            dist_site/editorial-standards.html \
+            dist_site/styles.css \
+            dist_site/_headers \
+            dist_site/favicon.png \
+            dist_site/admin/index.html; do
+            test -s "$f"
+          done
+
+      - name: Setup Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Run Supabase Edge Function tests
+        run: deno test supabase/functions/
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Flutter 3.50.0
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.50.0"
+          channel: stable
+          cache: true
+
+      - name: Run Flutter pub get, analyze, and test
+        working-directory: app
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test
+
+      - name: Build Android release App Bundle
+        working-directory: app
+        run: |
+          flutter build appbundle --release \
+            --dart-define=SUPABASE_URL=https://example.supabase.co \
+            --dart-define=SUPABASE_ANON_KEY=ci-placeholder
+
+      - name: Verify 16 KB ELF LOAD alignment on all AAB shared libraries
+        run: |
+          set -euo pipefail
+          AAB_PATH="app/build/app/outputs/bundle/release/app-release.aab"
+          test -s "$AAB_PATH"
+          TMP_SO_DIR="$(mktemp -d)"
+          trap 'rm -rf "$TMP_SO_DIR"' EXIT
+          unzip -q "$AAB_PATH" "base/lib/*.so" -d "$TMP_SO_DIR"
+
+          SO_COUNT=0
+          while IFS= read -r -d '' so; do
+            SO_COUNT=$((SO_COUNT + 1))
+            if command -v readelf >/dev/null 2>&1; then
+              ALIGNS="$(readelf -lW "$so" | awk '/LOAD/ {print $NF}')"
+            else
+              ALIGNS="$(llvm-objdump -p "$so" | awk '/LOAD/ {for (i=1;i<=NF;i++) if ($i=="align") print $(i+1)}')"
+            fi
+            if [ -z "$ALIGNS" ]; then
+              echo "ERROR: No LOAD segments found in $so" >&2
+              exit 1
+            fi
+            for align in $ALIGNS; do
+              python3 - "$so" "$align" <<'PY'
+          import sys
+          so_path, align_raw = sys.argv[1], sys.argv[2]
+          val = int(align_raw, 0)
+          if val < 0x4000:
+              sys.exit(f"ERROR: {so_path} has LOAD alignment {align_raw} (< 0x4000 / 16 KB)")
+          print(f"OK {so_path}: LOAD align {align_raw}")
+          PY
+            done
+          done < <(find "$TMP_SO_DIR" -type f -name '*.so' -print0 | sort -z)
+
+          if [ "$SO_COUNT" -eq 0 ]; then
+            echo "ERROR: Expected .so libraries inside $AAB_PATH, found 0." >&2
+            exit 1
+          fi
+          echo "Verified 16 KB ELF alignment across $SO_COUNT shared libraries."

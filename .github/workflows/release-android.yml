@@ -1,0 +1,137 @@
+name: Release Android
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  release-android:
+    name: Build Signed AAB & Upload Release Artifacts
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate required Android release secrets
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          CHAIRSIDE_KEYSTORE_PASSWORD: ${{ secrets.CHAIRSIDE_KEYSTORE_PASSWORD }}
+          CHAIRSIDE_KEY_ALIAS: ${{ secrets.CHAIRSIDE_KEY_ALIAS }}
+          CHAIRSIDE_KEY_PASSWORD: ${{ secrets.CHAIRSIDE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for var in SUPABASE_URL SUPABASE_ANON_KEY ANDROID_KEYSTORE_BASE64 CHAIRSIDE_KEYSTORE_PASSWORD CHAIRSIDE_KEY_ALIAS CHAIRSIDE_KEY_PASSWORD; do
+            if [ -z "${!var:-}" ]; then
+              echo "ERROR: Required GitHub Secret $var is missing." >&2
+              exit 1
+            fi
+          done
+
+      - name: Decode Android upload keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          KEYSTORE_PATH="${{ runner.temp }}/upload-keystore.jks"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          chmod 600 "$KEYSTORE_PATH"
+          echo "CHAIRSIDE_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Flutter 3.50.0
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.50.0"
+          channel: stable
+          cache: true
+
+      - name: Run Flutter pub get, analyze, and test
+        working-directory: app
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test
+
+      - name: Build signed release App Bundle
+        working-directory: app
+        env:
+          ORG_GRADLE_PROJECT_requireReleaseSigning: "true"
+          CHAIRSIDE_KEYSTORE_PASSWORD: ${{ secrets.CHAIRSIDE_KEYSTORE_PASSWORD }}
+          CHAIRSIDE_KEY_ALIAS: ${{ secrets.CHAIRSIDE_KEY_ALIAS }}
+          CHAIRSIDE_KEY_PASSWORD: ${{ secrets.CHAIRSIDE_KEY_PASSWORD }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          set -euo pipefail
+          flutter build appbundle --release \
+            --dart-define=SUPABASE_URL="$SUPABASE_URL" \
+            --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY"
+
+      - name: Verify release signing certificate and 16 KB ELF alignment
+        run: |
+          set -euo pipefail
+          AAB_PATH="app/build/app/outputs/bundle/release/app-release.aab"
+          test -s "$AAB_PATH"
+
+          CERT_INFO="$(keytool -printcert -jarfile "$AAB_PATH")"
+          echo "$CERT_INFO"
+          if printf '%s' "$CERT_INFO" | grep -qi "CN=Android Debug"; then
+            echo "ERROR: AAB is unexpectedly signed with the debug keystore." >&2
+            exit 1
+          fi
+
+          TMP_SO_DIR="$(mktemp -d)"
+          trap 'rm -rf "$TMP_SO_DIR"' EXIT
+          unzip -q "$AAB_PATH" "base/lib/*.so" -d "$TMP_SO_DIR"
+
+          SO_COUNT=0
+          while IFS= read -r -d '' so; do
+            SO_COUNT=$((SO_COUNT + 1))
+            for align in $(readelf -lW "$so" | awk '/LOAD/ {print $NF}'); do
+              python3 - "$so" "$align" <<'PY'
+          import sys
+          so_path, align_raw = sys.argv[1], sys.argv[2]
+          if int(align_raw, 0) < 0x4000:
+              sys.exit(f"ERROR: {so_path} has LOAD alignment {align_raw} (< 0x4000)")
+          PY
+            done
+          done < <(find "$TMP_SO_DIR" -type f -name '*.so' -print0 | sort -z)
+
+          test "$SO_COUNT" -gt 0
+          echo "Verified release signing and 16 KB ELF alignment across $SO_COUNT shared libraries."
+
+      - name: Upload signed AAB, native debug symbols, and mapping artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: chairside-android-release
+          path: |
+            app/build/app/outputs/bundle/release/app-release.aab
+            app/build/app/outputs/native-debug-symbols/release/native-debug-symbols.zip
+            app/build/app/outputs/mapping/release/mapping.txt
+          if-no-files-found: warn
+
+      - name: Upload draft AAB to Google Play internal track (optional)
+        if: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON != '' }}
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: com.readchairside.app
+          releaseFiles: app/build/app/outputs/bundle/release/app-release.aab
+          track: internal
+          status: draft
+
+      - name: Clean up temporary keystore
+        if: always()
+        run: rm -f "${{ runner.temp }}/upload-keystore.jks"
