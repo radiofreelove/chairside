@@ -540,30 +540,39 @@ void main() {
     final dateText = tester.widget<Text>(find.text('\u00B7 Jan 17, 2025'));
     expect(dateText.style?.fontFamily, TypographyScale.monoFamily);
 
-    // Only the calm 48x48dp+ About & safety button may appear in the top 25%;
-    // zero reading/filter/comfort/navigation buttons live in the top quarter.
+    // Zero interactive buttons may appear in the top 25% of the screen.
     final size = tester.view.physicalSize / tester.view.devicePixelRatio;
-    final aboutButtonFinder = find.byKey(
-      const ValueKey<String>('about-safety-header-button'),
+    expect(
+      find.byKey(const ValueKey<String>('about-safety-header-button')),
+      findsNothing,
     );
-    expect(aboutButtonFinder, findsOneWidget);
-    expect(tester.getSize(aboutButtonFinder).width, greaterThanOrEqualTo(48));
-    expect(tester.getSize(aboutButtonFinder).height, greaterThanOrEqualTo(48));
-    final aboutButtonWidget = tester.widget<Widget>(aboutButtonFinder);
-    for (final type in <Type>[IconButton, ElevatedButton, TextButton]) {
+    expect(
+      find.byKey(const ValueKey<String>('edition-refresh-button')),
+      findsNothing,
+    );
+    for (final type in <Type>[
+      IconButton,
+      ElevatedButton,
+      TextButton,
+      OutlinedButton,
+    ]) {
       for (final element in find.byType(type).evaluate()) {
-        if (identical(element.widget, aboutButtonWidget)) continue;
         final box = element.renderObject as RenderBox;
         final top = box.localToGlobal(Offset.zero).dy;
-        if (top < size.height * 0.25) {
-          expect(top, greaterThan(size.height * 0.75),
-              reason: 'no other buttons in the top quarter');
-        }
+        expect(
+          top,
+          greaterThanOrEqualTo(size.height * 0.25),
+          reason: 'zero interactive $type allowed in the top 25% zone',
+        );
       }
     }
 
-    // Bottom thumb bar targets measure at least 56dp.
-    for (final label in <String>['Filter', 'Comfort', 'Next card']) {
+    // Bottom thumb bar targets (including About) measure at least 56x56dp.
+    expect(
+      find.byKey(const ValueKey<String>('about-safety-thumb-button')),
+      findsOneWidget,
+    );
+    for (final label in <String>['Filter', 'Comfort', 'About', 'Next card']) {
       final button = find.ancestor(
         of: find.text(label),
         matching: find.byType(TextButton),
@@ -1832,25 +1841,60 @@ void main() {
     });
 
     testWidgets(
-        'QuietPresenceHeader exposes educational disclaimer and 1-tap About & safety sheet above the fold',
+        'QuietPresenceHeader keeps top 25% free of buttons and thumb-zone About opens AboutSafetySheet',
         (tester) async {
       tester.view.physicalSize = const Size(1179, 2556);
       tester.view.devicePixelRatio = 3.0;
       addTearDown(tester.view.reset);
 
-      await tester.pumpWidget(ChairsideApp(initialStories: sampleStories()));
-      await tester.pumpAndSettle();
+      final handle = tester.ensureSemantics();
+      try {
+        await tester.pumpWidget(ChairsideApp(initialStories: sampleStories()));
+        await tester.pumpAndSettle();
 
-      expect(find.text(AppConfig.headerDisclaimerLine), findsOneWidget);
-      final aboutBtn =
-          find.byKey(const ValueKey<String>('about-safety-header-button'));
-      expect(aboutBtn, findsOneWidget);
-      expect(tester.getSize(aboutBtn).width, greaterThanOrEqualTo(48));
-      expect(tester.getSize(aboutBtn).height, greaterThanOrEqualTo(48));
+        expect(find.text(AppConfig.headerDisclaimerLine), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey<String>('about-safety-header-button')),
+          findsNothing,
+        );
 
-      await tester.tap(aboutBtn);
-      await tester.pumpAndSettle();
-      expect(find.text(AppConfig.medicalDisclaimerVerbatim), findsOneWidget);
+        final size = tester.view.physicalSize / tester.view.devicePixelRatio;
+        for (final type in <Type>[
+          IconButton,
+          ElevatedButton,
+          TextButton,
+          OutlinedButton,
+        ]) {
+          for (final element in find.byType(type).evaluate()) {
+            final box = element.renderObject as RenderBox;
+            expect(
+              box.localToGlobal(Offset.zero).dy,
+              greaterThanOrEqualTo(size.height * 0.25),
+              reason: 'top 25% calm zone must contain zero $type widgets',
+            );
+          }
+        }
+
+        final aboutBtn =
+            find.byKey(const ValueKey<String>('about-safety-thumb-button'));
+        expect(aboutBtn, findsOneWidget);
+        expect(tester.getSize(aboutBtn).width, greaterThanOrEqualTo(56));
+        expect(tester.getSize(aboutBtn).height, greaterThanOrEqualTo(56));
+        expect(
+          tester.getSemantics(aboutBtn),
+          isSemantics(
+            label: 'About, safety and editorial standards',
+            isButton: true,
+          ),
+        );
+
+        await tester.tap(aboutBtn);
+        await tester.pumpAndSettle();
+        expect(find.byType(AboutSafetySheet), findsOneWidget);
+        expect(find.text(AppConfig.medicalDisclaimerVerbatim), findsOneWidget);
+      } finally {
+        handle.dispose();
+      }
     });
 
     testWidgets(
@@ -2238,14 +2282,53 @@ void main() {
       await tester.tap(addStoryQuestionBtn);
       await tester.pumpAndSettle();
 
+      // Verify 3 accessible 1-tap starter question chips (>= 48dp tall).
+      for (int i = 0;
+          i < InlineClinicQuestionEditor.starterQuestions.length;
+          i++) {
+        final chip = find.byKey(ValueKey<String>('starter-question-chip-$i'));
+        expect(chip, findsOneWidget);
+        expect(tester.getSize(chip).height, greaterThanOrEqualTo(48));
+        expect(
+          find.text(InlineClinicQuestionEditor.starterQuestions[i]),
+          findsOneWidget,
+        );
+      }
+
+      // Tapping chip 0 populates an empty field; tapping chip 2 appends with a space.
+      final chip0 = find.byKey(const ValueKey<String>('starter-question-chip-0'));
+      await tester.ensureVisible(chip0);
+      await tester.pumpAndSettle();
+      await tester.tap(chip0);
+      await tester.pumpAndSettle();
+      final questionInputFinder =
+          find.byKey(ValueKey<String>('question-input-${stories.first.id}'));
+      expect(
+        tester.widget<TextField>(questionInputFinder).controller?.text,
+        InlineClinicQuestionEditor.starterQuestions[0],
+      );
+
+      final chip2 = find.byKey(const ValueKey<String>('starter-question-chip-2'));
+      await tester.ensureVisible(chip2);
+      await tester.pumpAndSettle();
+      await tester.tap(chip2);
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(questionInputFinder).controller?.text,
+        '${InlineClinicQuestionEditor.starterQuestions[0]} ${InlineClinicQuestionEditor.starterQuestions[2]}',
+      );
+
       final longQuestion =
           'Ask Dr. Patel about corneal monitoring schedule. ${'x' * 280}';
       await tester.enterText(
-        find.byKey(ValueKey<String>('question-input-${stories.first.id}')),
+        questionInputFinder,
         longQuestion,
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Save note'));
+      final saveNoteBtn = find.text('Save note');
+      await tester.ensureVisible(saveNoteBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(saveNoteBtn);
       await tester.pumpAndSettle();
 
       final prefs = await SharedPreferences.getInstance();
@@ -2267,12 +2350,12 @@ void main() {
 
       // Refresh feed where story 1 is no longer present in the live feed.
       liveStories = stories.skip(1).toList();
-      final refreshBtn = find.byKey(
-        const ValueKey<String>('edition-refresh-button'),
+      final endRefreshBtn = find.byKey(
+        const ValueKey<String>('end-of-feed-refresh-button'),
       );
-      await tester.ensureVisible(refreshBtn);
+      await tester.ensureVisible(endRefreshBtn);
       await tester.pumpAndSettle();
-      await tester.tap(refreshBtn);
+      await tester.tap(endRefreshBtn);
       await tester.pumpAndSettle();
 
       // Switch to Saved view -> story 1 snapshot is retained with warning banner.
@@ -2351,7 +2434,7 @@ void main() {
     });
 
     testWidgets(
-        'offline clinical glossary curates ~30 calm terms and matches Layer 2 case-insensitively',
+        'offline clinical glossary prioritizes oncology terms, caps Layer 2 drawer at 4 terms, and toggles Show all N terms',
         (tester) async {
       final raw = File('assets/glossary/clinical_terms.json').readAsStringSync();
       final glossary = ClinicalGlossary.fromJsonString(raw);
@@ -2377,10 +2460,19 @@ void main() {
       expect(raw.contains('\u2014'), isFalse);
       expect(raw.contains('\u2013'), isFalse);
 
-      final customStory = makeTestStory(
-        id: 'glossary-story',
-        headline: 'RANDOMIZED trial evaluates ANTIBODY-DRUG CONJUGATE',
-      ).copyWith();
+      // Verify priority assignment for general statistical/trial terms vs oncology terms.
+      final byName = <String, GlossaryTerm>{
+        for (final t in glossary.terms) t.term: t,
+      };
+      expect(byName['Antibody-drug conjugate (ADC)']?.priority, 1);
+      expect(byName['Progression-free survival (PFS)']?.priority, 1);
+      expect(byName['Neuropathy']?.priority, 1);
+      expect(byName['Median']?.priority, 2);
+      expect(byName['Randomized controlled trial (RCT)']?.priority, 2);
+      expect(byName['Confidence interval (CI)']?.priority, 2);
+      expect(byName['Statistically significant']?.priority, 2);
+      expect(byName['Phase III trial']?.priority, 2);
+
       const detailedStory = Story(
         id: 'glossary-story-2',
         badge: 'Phase III Trial \u00B7 Breast Cancer',
@@ -2394,14 +2486,21 @@ void main() {
         primarySourceLabel: 'Read study',
         primarySourceUrl: 'https://pubmed.ncbi.nlm.nih.gov/123456/',
       );
-      expect(customStory.id, 'glossary-story');
       final matched = glossary.matchStory(detailedStory);
+      expect(matched.length, greaterThan(4));
+      // Priority 1 terms sort ahead of priority 2 terms, then by first appearance.
+      expect(
+        matched.take(5).map((t) => t.term).toList(),
+        <String>[
+          'Antibody-drug conjugate (ADC)',
+          'Progression-free survival (PFS)',
+          'Hazard ratio (HR)',
+          'Overall survival (OS)',
+          'Neuropathy',
+        ],
+      );
       final matchedNames = matched.map((t) => t.term).toSet();
-      expect(matchedNames, contains('Progression-free survival (PFS)'));
-      expect(matchedNames, contains('Overall survival (OS)'));
-      expect(matchedNames, contains('Hazard ratio (HR)'));
       expect(matchedNames, contains('Double-blind'));
-      expect(matchedNames, contains('Neuropathy'));
       expect(matchedNames, isNot(contains('Biosimilar')));
 
       tester.view.physicalSize = const Size(1179, 2556);
@@ -2432,9 +2531,38 @@ void main() {
       await tester.tap(toggleFinder);
       await tester.pumpAndSettle();
 
+      // Initially capped at top 4 prioritized terms.
+      expect(find.text('Antibody-drug conjugate (ADC)'), findsOneWidget);
       expect(find.text('Progression-free survival (PFS)'), findsOneWidget);
-      expect(find.text('Neuropathy'), findsOneWidget);
+      expect(find.text('Hazard ratio (HR)'), findsOneWidget);
+      expect(find.text('Overall survival (OS)'), findsOneWidget);
+      expect(find.text('Neuropathy'), findsNothing);
+      expect(find.text('Double-blind'), findsNothing);
       expect(find.text('Biosimilar'), findsNothing);
+
+      final showAllBtn = find.byKey(
+        ValueKey<String>('glossary-show-all-${detailedStory.id}'),
+      );
+      expect(showAllBtn, findsOneWidget);
+      expect(find.text('Show all ${matched.length} terms'), findsOneWidget);
+      expect(tester.getSize(showAllBtn).height, greaterThanOrEqualTo(52));
+
+      await tester.ensureVisible(showAllBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(showAllBtn);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Neuropathy'), findsOneWidget);
+      expect(find.text('Double-blind'), findsOneWidget);
+      expect(find.text('Show fewer terms'), findsOneWidget);
+
+      await tester.ensureVisible(showAllBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(showAllBtn);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Neuropathy'), findsNothing);
+      expect(find.text('Show all ${matched.length} terms'), findsOneWidget);
     });
 
     testWidgets(
@@ -2539,7 +2667,7 @@ void main() {
     });
 
     testWidgets(
-        'active-filter strip, edition freshness stamp, and single-tap Refresh work in both live and offline modes',
+        'active-filter strip, compact non-button freshness stamp, and EndOfFeedCard Refresh work in both live and offline modes',
         (tester) async {
       tester.view.physicalSize = const Size(1179, 2556);
       tester.view.devicePixelRatio = 3.0;
@@ -2569,7 +2697,11 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Showing: Breast'), findsOneWidget);
-      expect(find.text('Edition \u00B7 Dec 6, 2026'), findsOneWidget);
+      expect(find.text('Edition: Dec 6, 2026 \u00B7 Breast'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey<String>('edition-refresh-button')),
+        findsNothing,
+      );
 
       final clearFilterBtn = find.byKey(
         const ValueKey<String>('clear-filter-button'),
@@ -2577,34 +2709,30 @@ void main() {
       expect(clearFilterBtn, findsOneWidget);
       expect(tester.getSize(clearFilterBtn).height, greaterThanOrEqualTo(48));
 
-      final topRefreshBtn = find.byKey(
-        const ValueKey<String>('edition-refresh-button'),
-      );
-      expect(topRefreshBtn, findsOneWidget);
-      expect(tester.getSize(topRefreshBtn).height, greaterThanOrEqualTo(48));
-
-      // Single-tap Refresh triggers repository load and updates offline stamp.
-      returnCache = true;
-      await tester.tap(topRefreshBtn);
-      await tester.pumpAndSettle();
-      expect(loadCount, 2);
-      expect(
-        find.text('Offline edition \u00B7 saved Dec 6, 2026'),
-        findsOneWidget,
-      );
-
-      // EndOfFeedCard also exposes a 52dp single-tap Refresh button.
+      // EndOfFeedCard exposes a 52dp single-tap Refresh button.
       final endRefreshBtn = find.byKey(
         const ValueKey<String>('end-of-feed-refresh-button'),
       );
       await tester.ensureVisible(endRefreshBtn);
       await tester.pumpAndSettle();
-      expect(tester.getSize(endRefreshBtn).height, greaterThanOrEqualTo(48));
+      expect(tester.getSize(endRefreshBtn).height, greaterThanOrEqualTo(52));
+
+      returnCache = true;
+      await tester.tap(endRefreshBtn);
+      await tester.pumpAndSettle();
+      expect(loadCount, 2);
+      expect(
+        find.text('Offline edition \u00B7 saved Dec 6, 2026 \u00B7 Breast'),
+        findsOneWidget,
+      );
+
       returnCache = false;
+      await tester.ensureVisible(endRefreshBtn);
+      await tester.pumpAndSettle();
       await tester.tap(endRefreshBtn);
       await tester.pumpAndSettle();
       expect(loadCount, 3);
-      expect(find.text('Edition \u00B7 Dec 6, 2026'), findsOneWidget);
+      expect(find.text('Edition: Dec 6, 2026 \u00B7 Breast'), findsOneWidget);
 
       // Tap Show all clear pill -> resets filter to All Cancer Advances.
       await tester.ensureVisible(clearFilterBtn);
@@ -2615,7 +2743,63 @@ void main() {
         find.byKey(const ValueKey<String>('active-filter-strip')),
         findsNothing,
       );
+      expect(find.text('Edition: Dec 6, 2026'), findsOneWidget);
       expect(find.byType(TwoLayerStoryCard), findsNWidgets(6));
+    });
+
+    testWidgets(
+        'Android AdaptiveSegmentedControl isolates sage border and well fill to the selected segment only',
+        (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      tester.view.physicalSize = const Size(1236, 2745);
+      tester.view.devicePixelRatio = 3.0;
+      addTearDown(() {
+        debugDefaultTargetPlatformOverride = null;
+        tester.view.reset();
+      });
+
+      await tester.pumpWidget(
+        ChairsideApp(
+          initialStories: sampleStories(),
+          platform: TargetPlatform.android,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Comfort'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(SegmentedButton<double>), findsNothing);
+
+      final selectedMaterial = tester.widget<Material>(
+        find
+            .ancestor(
+              of: find.text('1.0x'),
+              matching: find.byType(Material),
+            )
+            .first,
+      );
+      final unselectedMaterial = tester.widget<Material>(
+        find
+            .ancestor(
+              of: find.text('1.2x'),
+              matching: find.byType(Material),
+            )
+            .first,
+      );
+      expect(selectedMaterial.color, CompanionTokens.warmDark.well);
+      expect(unselectedMaterial.color, CompanionTokens.warmDark.card);
+
+      final selectedShape = selectedMaterial.shape as RoundedRectangleBorder;
+      final unselectedShape =
+          unselectedMaterial.shape as RoundedRectangleBorder;
+      expect(selectedShape.side.color, CompanionTokens.warmDark.sage);
+      expect(selectedShape.side.width, 1.5);
+      expect(
+        unselectedShape.side.color,
+        CompanionTokens.warmDark.controlBorder,
+      );
+      expect(unselectedShape.side.width, 1.0);
     });
   });
 }

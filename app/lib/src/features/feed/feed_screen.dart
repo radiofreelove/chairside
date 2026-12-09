@@ -376,8 +376,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                                       child: SingleChildScrollView(
                                         controller: _controller,
                                         physics: _refreshablePhysics(context),
-                                        padding: const EdgeInsets.symmetric(
-                                            vertical: 8),
+                                        padding: const EdgeInsets.fromLTRB(
+                                            0, 2, 0, 8),
                                         child: Center(
                                           child: ConstrainedBox(
                                             constraints: const BoxConstraints(
@@ -409,10 +409,12 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                                                     isOfflineCache:
                                                         feed.isOfflineCache,
                                                     refreshing: feed.loading,
-                                                    onRefresh: () => ref
-                                                        .read(feedProvider
-                                                            .notifier)
-                                                        .refresh(),
+                                                    activeFilterLabel:
+                                                        hasActiveFilter
+                                                            ? (isSavedView
+                                                                ? 'Saved ($savedCount)'
+                                                                : tag)
+                                                            : null,
                                                   ),
                                                 if (feed.isOfflineCache)
                                                   _OfflineCacheBanner(
@@ -681,103 +683,76 @@ class _EditionFreshnessBar extends StatelessWidget {
     required this.cachedAt,
     required this.isOfflineCache,
     required this.refreshing,
-    required this.onRefresh,
+    this.activeFilterLabel,
   });
 
   final String? editionDateLabel;
   final DateTime? cachedAt;
   final bool isOfflineCache;
   final bool refreshing;
-  final VoidCallback onRefresh;
+  final String? activeFilterLabel;
+
+  static String _formatUpdatedAgo(DateTime timestamp) {
+    final diff = DateTime.now().toUtc().difference(timestamp.toUtc());
+    if (diff.isNegative || diff.inMinutes < 1) {
+      return 'Updated just now';
+    }
+    if (diff.inMinutes < 60) {
+      return 'Updated ${diff.inMinutes}m ago';
+    }
+    if (diff.inHours < 24) {
+      return 'Updated ${diff.inHours}h ago';
+    }
+    return 'Updated ${diff.inDays}d ago';
+  }
 
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final effectiveScale = MediaQuery.textScalerOf(context).scale(1.0);
-    final screenWidth = MediaQuery.sizeOf(context).width;
 
-    final String stampText;
-    final String spokenStamp;
+    final String baseText;
+    final String baseSpoken;
     if (isOfflineCache) {
       final savedDate = cachedAt != null
           ? Story.formatCalendarDate(cachedAt!)
           : editionDateLabel;
-      stampText = savedDate != null
+      baseText = savedDate != null
           ? 'Offline edition \u00B7 saved $savedDate'
           : 'Offline edition \u00B7 saved locally';
-      spokenStamp = savedDate != null
+      baseSpoken = savedDate != null
           ? 'Offline edition, saved $savedDate'
           : 'Offline edition, saved locally';
     } else {
       final liveDate = editionDateLabel ?? 'Latest';
-      stampText = 'Edition \u00B7 $liveDate';
-      spokenStamp = 'Edition, $liveDate';
+      final updatedSuffix = refreshing
+          ? 'Updating...'
+          : (cachedAt != null ? _formatUpdatedAgo(cachedAt!) : null);
+      baseText = updatedSuffix != null
+          ? 'Edition: $liveDate \u00B7 $updatedSuffix'
+          : 'Edition: $liveDate';
+      baseSpoken = updatedSuffix != null
+          ? 'Edition, $liveDate, $updatedSuffix'
+          : 'Edition, $liveDate';
     }
 
-    final refreshButton = ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 52, minWidth: 56),
-      child: OutlinedButton(
-        key: const ValueKey<String>('edition-refresh-button'),
-        onPressed: refreshing ? null : onRefresh,
-        style: OutlinedButton.styleFrom(
-          minimumSize: const Size(56, 52),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          side: BorderSide(color: tokens.controlBorder),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-        ).copyWith(
-          side: CompanionTheme.focusAwareSide(tokens, tokens.controlBorder),
-          animationDuration: reduceMotion ? Duration.zero : null,
-        ),
-        child: Text(
-          refreshing ? 'Refreshing...' : 'Refresh',
-          softWrap: true,
-          textAlign: TextAlign.center,
-          style: TypographyScale.uiLabel(tokens).copyWith(
-            color: refreshing ? tokens.secondaryText : tokens.sage,
-            fontSize: 14,
-          ),
-        ),
-      ),
-    );
-
-    final stampWidget = Text(
-      stampText,
-      semanticsLabel: spokenStamp,
-      style: TypographyScale.badge(tokens).copyWith(
-        color: tokens.secondaryText,
-        fontWeight: FontWeight.w400,
-        fontVariations: TypographyScale.weightVariation(FontWeight.w400),
-      ),
-    );
-
-    final stackVertical =
-        effectiveScale > 1.5 || (screenWidth > 0 && screenWidth < 340);
+    final filterLabel = activeFilterLabel?.trim();
+    final hasFilter = filterLabel != null && filterLabel.isNotEmpty;
+    final stampText = hasFilter ? '$baseText \u00B7 $filterLabel' : baseText;
+    final spokenStamp =
+        hasFilter ? '$baseSpoken, filtered by $filterLabel' : baseSpoken;
 
     return Padding(
       key: const ValueKey<String>('edition-freshness-bar'),
-      padding: const EdgeInsets.fromLTRB(20, 4, 16, 6),
-      child: stackVertical
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                stampWidget,
-                const SizedBox(height: 8),
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: refreshButton,
-                ),
-              ],
-            )
-          : Row(
-              children: <Widget>[
-                Expanded(child: stampWidget),
-                const SizedBox(width: 12),
-                refreshButton,
-              ],
-            ),
+      padding: const EdgeInsets.fromLTRB(20, 2, 20, 4),
+      child: Text(
+        stampText,
+        semanticsLabel: spokenStamp,
+        style: TypographyScale.badge(tokens).copyWith(
+          color: tokens.secondaryText,
+          fontWeight: FontWeight.w400,
+          fontVariations: TypographyScale.weightVariation(FontWeight.w400),
+        ),
+      ),
     );
   }
 }

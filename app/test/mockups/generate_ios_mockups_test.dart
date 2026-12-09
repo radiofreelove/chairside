@@ -325,6 +325,40 @@ void main() {
     );
   });
 
+  testWidgets('06 clinic visit prep', (tester) async {
+    final savedStory = stories.first;
+    await pumpIosPhone(
+      tester,
+      ChairsideApp(
+        initialStories: stories,
+        savedStoryIds: <String>{savedStory.id},
+        initialSavedSnapshots: <String, SavedStoryEntry>{
+          savedStory.id: SavedStoryEntry(
+            story: savedStory,
+            question:
+                'Does this apply to my cancer type and stage? Ask about eye surface monitoring.',
+          ),
+        },
+        initialGeneralVisitQuestion:
+            'Which side effects should I call the clinic about right away?',
+        initialPreferences: const ComfortPreferences(
+          cancerTag: ComfortPreferences.savedFilterTag,
+        ),
+        platform: TargetPlatform.iOS,
+      ),
+    );
+    final scrollState = tester.state<ScrollableState>(
+      find.byType(Scrollable).first,
+    );
+    final target = 90.0.clamp(0.0, scrollState.position.maxScrollExtent);
+    scrollState.position.jumpTo(target);
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(Material).first,
+      matchesGoldenFile('../../../docs/mockups/06_ios_clinic_visit_prep.png'),
+    );
+  });
+
   testWidgets('07 android comfort sheet', (tester) async {
     await pumpAndroidPhone(
       tester,

@@ -242,7 +242,8 @@ class AdaptiveSheetHeader extends StatelessWidget {
 /// - On iOS: [CupertinoSlidingSegmentedControl] (or instant zero-animation
 ///   segmented row under reduced motion) styled in [CompanionTokens] with an
 ///   explicit leading checkmark, bold selected label, and sage thumb border.
-/// - On Android: Material 3 [SegmentedButton] with `showSelectedIcon: true`.
+/// - On Android: equal-width Material 3 tonal segment buttons with an 8dp gap
+///   so only the selected segment draws a sage border and well fill.
 /// - Guardrail #2: When `MediaQuery.textScalerOf(context).scale(1.0) > 1.5`,
 ///   automatically switches to a stacked vertical option list so large text
 ///   never clips or overflows up to 3.1x scale.
@@ -324,78 +325,88 @@ class AdaptiveSegmentedControl<T extends Object> extends StatelessWidget {
       );
     }
 
-    return SizedBox(
-      width: double.infinity,
-      child: SegmentedButton<T>(
-        showSelectedIcon: true,
-        selectedIcon: _CheckmarkIcon(color: tokens.sage, size: 15),
-        segments: <ButtonSegment<T>>[
-          for (final entry in segments.entries)
-            ButtonSegment<T>(
-              value: entry.key,
-              label: Text(
-                entry.value,
-                semanticsLabel: segmentSemanticsLabels?[entry.key],
-                maxLines: 1,
-                softWrap: false,
-                overflow: TextOverflow.ellipsis,
-                style: TypographyScale.uiLabel(tokens).copyWith(
-                  color: entry.key == value ? tokens.sage : tokens.primaryText,
-                  fontWeight:
-                      entry.key == value ? FontWeight.w700 : FontWeight.w500,
-                  fontVariations: TypographyScale.weightVariation(
-                    entry.key == value ? FontWeight.w700 : FontWeight.w500,
+    final entries = segments.entries.toList(growable: false);
+    return Row(
+      children: <Widget>[
+        for (int i = 0; i < entries.length; i++) ...<Widget>[
+          if (i > 0) const SizedBox(width: 8),
+          Expanded(
+            child: _buildAndroidSegment(
+              context: context,
+              tokens: tokens,
+              entry: entries[i],
+              isSelected: entries[i].key == value,
+              spokenLabel: segmentSemanticsLabels?[entries[i].key],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildAndroidSegment({
+    required BuildContext context,
+    required CompanionTokens tokens,
+    required MapEntry<T, String> entry,
+    required bool isSelected,
+    required String? spokenLabel,
+  }) {
+    final borderRadius = BorderRadius.circular(12);
+    return Semantics(
+      container: true,
+      inMutuallyExclusiveGroup: true,
+      selected: isSelected,
+      button: true,
+      child: Material(
+        color: isSelected ? tokens.well : tokens.card,
+        shape: RoundedRectangleBorder(
+          borderRadius: borderRadius,
+          side: BorderSide(
+            color: isSelected ? tokens.sage : tokens.controlBorder,
+            width: isSelected ? 1.5 : 1.0,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: _AdaptiveOptionInk(
+          borderRadius: borderRadius,
+          onTap: () {
+            if (!isSelected) {
+              AdaptiveHaptics.selection(context);
+              onChanged(entry.key);
+            }
+          },
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 52),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: <Widget>[
+                  if (isSelected) ...<Widget>[
+                    _CheckmarkIcon(color: tokens.sage, size: 15),
+                    const SizedBox(width: 5),
+                  ],
+                  Flexible(
+                    child: Text(
+                      entry.value,
+                      semanticsLabel: spokenLabel,
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
+                      style: TypographyScale.uiLabel(tokens).copyWith(
+                        color: isSelected ? tokens.sage : tokens.primaryText,
+                        fontWeight:
+                            isSelected ? FontWeight.w700 : FontWeight.w500,
+                        fontVariations: TypographyScale.weightVariation(
+                          isSelected ? FontWeight.w700 : FontWeight.w500,
+                        ),
+                      ),
+                    ),
                   ),
-                ),
+                ],
               ),
             ),
-        ],
-        selected: <T>{value},
-        onSelectionChanged: (Set<T> next) {
-          if (next.isNotEmpty && next.first != value) {
-            AdaptiveHaptics.selection(context);
-            onChanged(next.first);
-          }
-        },
-        style: ButtonStyle(
-          animationDuration: reduceMotion
-              ? Duration.zero
-              : const Duration(milliseconds: 180),
-          minimumSize: WidgetStateProperty.all<Size>(const Size(56, 52)),
-          padding: WidgetStateProperty.all<EdgeInsetsGeometry>(
-            const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-          ),
-          overlayColor: WidgetStateProperty.resolveWith<Color?>(
-            (Set<WidgetState> states) {
-              if (states.contains(WidgetState.focused)) {
-                return tokens.amber.withValues(alpha: 0.22);
-              }
-              if (states.contains(WidgetState.pressed)) {
-                return tokens.sage.withValues(alpha: 0.12);
-              }
-              return null;
-            },
-          ),
-          side: WidgetStateProperty.resolveWith<BorderSide>(
-            (Set<WidgetState> states) {
-              if (states.contains(WidgetState.focused)) {
-                return BorderSide(color: tokens.amber, width: 2.5);
-              }
-              if (states.contains(WidgetState.selected)) {
-                return BorderSide(color: tokens.sage, width: 1.5);
-              }
-              return BorderSide(color: tokens.controlBorder);
-            },
-          ),
-          backgroundColor: WidgetStateProperty.resolveWith<Color>(
-            (Set<WidgetState> states) => states.contains(WidgetState.selected)
-                ? tokens.well
-                : tokens.card,
-          ),
-          foregroundColor: WidgetStateProperty.resolveWith<Color>(
-            (Set<WidgetState> states) => states.contains(WidgetState.selected)
-                ? tokens.sage
-                : tokens.primaryText,
           ),
         ),
       ),

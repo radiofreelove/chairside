@@ -318,6 +318,12 @@ class InlineClinicQuestionEditor extends StatefulWidget {
     this.inputKey,
   });
 
+  static const List<String> starterQuestions = <String>[
+    'Does this apply to my cancer type and stage?',
+    'How do these side effects compare with my current plan?',
+    'Is a related clinical trial open at our center?',
+  ];
+
   final String question;
   final ValueChanged<String> onSave;
   final String title;
@@ -368,6 +374,18 @@ class _InlineClinicQuestionEditorState
         _focusNode.requestFocus();
       }
     });
+  }
+
+  void _applyStarterQuestion(String suggestion) {
+    AdaptiveHaptics.selection(context);
+    final current = _controller.text.trim();
+    final combined = current.isEmpty ? suggestion : '$current $suggestion';
+    final clamped = SavedStoryEntry.clampQuestion(combined);
+    _controller.value = TextEditingValue(
+      text: clamped,
+      selection: TextSelection.collapsed(offset: clamped.length),
+    );
+    setState(() {});
   }
 
   void _save() {
@@ -630,6 +648,54 @@ class _InlineClinicQuestionEditorState
               ),
             ),
           ),
+          const SizedBox(height: 12),
+          Text(
+            'Quick starter questions',
+            style: TypographyScale.secondary(tokens).copyWith(fontSize: 13.5),
+          ),
+          const SizedBox(height: 8),
+          for (int i = 0;
+              i < InlineClinicQuestionEditor.starterQuestions.length;
+              i++) ...<Widget>[
+            if (i > 0) const SizedBox(height: 8),
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48, minWidth: 56),
+              child: OutlinedButton(
+                key: ValueKey<String>('starter-question-chip-$i'),
+                onPressed: () => _applyStarterQuestion(
+                  InlineClinicQuestionEditor.starterQuestions[i],
+                ),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(56, 48),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  alignment: AlignmentDirectional.centerStart,
+                  side: BorderSide(color: tokens.controlBorder),
+                  backgroundColor: tokens.card,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ).copyWith(
+                  side: CompanionTheme.focusAwareSide(
+                    tokens,
+                    tokens.controlBorder,
+                  ),
+                  animationDuration: reduceMotion ? Duration.zero : null,
+                ),
+                child: Text(
+                  InlineClinicQuestionEditor.starterQuestions[i],
+                  softWrap: true,
+                  textAlign: TextAlign.start,
+                  style: TypographyScale.secondary(tokens).copyWith(
+                    color: tokens.primaryText,
+                    fontSize: 14,
+                  ),
+                ),
+              ),
+            ),
+          ],
           const SizedBox(height: 12),
           if (effectiveScale > 1.5)
             Column(
