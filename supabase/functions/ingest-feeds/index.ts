@@ -441,6 +441,67 @@ function isHttpsUrlString(raw: string): boolean {
   }
 }
 
+export function resolveEmaEparAuthorizationDate(input: {
+  url: string;
+  title: string;
+  text: string;
+}): string | null {
+  let isEmaHost = false;
+  try {
+    const hostname = new URL(input.url).hostname.toLowerCase();
+    isEmaHost = hostname === "ema.europa.eu" ||
+      hostname.endsWith(".ema.europa.eu");
+  } catch {
+    isEmaHost = false;
+  }
+
+  const combined = `${input.title} ${input.text}`;
+  const isEmaEpar = isEmaHost ||
+    /European\s+public\s+assessment\s+report\s*\(\s*EPAR\s*\)/i.test(combined);
+  if (!isEmaEpar) return null;
+
+  const match = combined.match(
+    /\bDate\s+of\s+authori[sz]ation\s*:\s*(?:(\d{1,2})\/(\d{1,2})\/(\d{4})|(\d{4})-(\d{2})-(\d{2}))\b/i,
+  );
+  if (!match) return null;
+
+  let year: number;
+  let month: number;
+  let day: number;
+  if (match[1] && match[2] && match[3]) {
+    day = Number.parseInt(match[1], 10);
+    month = Number.parseInt(match[2], 10);
+    year = Number.parseInt(match[3], 10);
+  } else {
+    year = Number.parseInt(match[4], 10);
+    month = Number.parseInt(match[5], 10);
+    day = Number.parseInt(match[6], 10);
+  }
+
+  if (
+    !Number.isFinite(year) ||
+    !Number.isFinite(month) ||
+    !Number.isFinite(day) ||
+    month < 1 ||
+    month > 12 ||
+    day < 1 ||
+    day > 31
+  ) {
+    return null;
+  }
+
+  const dt = new Date(Date.UTC(year, month - 1, day));
+  if (
+    dt.getUTCFullYear() !== year ||
+    dt.getUTCMonth() !== month - 1 ||
+    dt.getUTCDate() !== day
+  ) {
+    return null;
+  }
+
+  return dt.toISOString();
+}
+
 export function parseRssItems(xml: string): FeedItem[] {
   const items: FeedItem[] = [];
   const blocks = xml.split(/<item(?:\s[^>]*)?>/i).slice(1);
@@ -483,11 +544,15 @@ export function parseRssItems(xml: string): FeedItem[] {
     const guid = stripHtml(guidRawValue) || null;
 
     if (title && url) {
+      const itemText = desc || title;
+      const publishedAt =
+        resolveEmaEparAuthorizationDate({ url, title, text: itemText }) ??
+          pubDate;
       items.push({
         title,
         url,
-        text: desc || title,
-        publishedAt: pubDate,
+        text: itemText,
+        publishedAt,
         externalId: guid,
       });
     }
@@ -530,16 +595,20 @@ export function parseAtomEntries(xml: string): FeedItem[] {
     }
 
     const text = stripHtml(extractTagValue(block, ["content", "summary"]));
-    const publishedAt = parseDateToIso(
+    const rawPublishedAt = parseDateToIso(
       extractTagValue(block, ["published", "updated", "dc:date"]),
     );
     const entryId = stripHtml(extractTagValue(block, ["id"])) || null;
 
     if (title && url) {
+      const itemText = text || title;
+      const publishedAt =
+        resolveEmaEparAuthorizationDate({ url, title, text: itemText }) ??
+          rawPublishedAt;
       items.push({
         title,
         url,
-        text: text || title,
+        text: itemText,
         publishedAt,
         externalId: entryId,
       });
@@ -571,15 +640,19 @@ export function parseRdfItems(xml: string): FeedItem[] {
     );
     const combinedText = [description, dcIdentifier].filter(Boolean).join(" ")
       .trim();
-    const publishedAt = parseDateToIso(
+    const rawPublishedAt = parseDateToIso(
       extractTagValue(block, ["dc:date", "prism:publicationDate", "pubDate"]),
     );
 
     if (title && url) {
+      const itemText = combinedText || title;
+      const publishedAt =
+        resolveEmaEparAuthorizationDate({ url, title, text: itemText }) ??
+          rawPublishedAt;
       items.push({
         title,
         url,
-        text: combinedText || title,
+        text: itemText,
         publishedAt,
         externalId: dcIdentifier || url,
       });
@@ -1862,7 +1935,11 @@ export function parseFdaApprovalHtml(
   const seenUrls = new Set<string>();
   const cleanedHtml = html
     .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, " ");
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, " ")
+    .replace(/<header\b[^>]*>[\s\S]*?<\/header>/gi, " ")
+    .replace(/<footer\b[^>]*>[\s\S]*?<\/footer>/gi, " ")
+    .replace(/<nav\b[^>]*>[\s\S]*?<\/nav>/gi, " ")
+    .replace(/<aside\b[^>]*>[\s\S]*?<\/aside>/gi, " ");
 
   const pushCandidate = (
     rawHref: string,
@@ -1874,8 +1951,17 @@ export function parseFdaApprovalHtml(
     try {
       const parsed = new URL(decodeHtmlEntities(rawHref).trim(), baseUrl);
       if (parsed.protocol !== "https:") return;
+      const host = parsed.hostname.toLowerCase();
       if (
-        !parsed.hostname.toLowerCase().endsWith("fda.gov") ||
+        host === "archive-it.org" ||
+        host.endsWith(".archive-it.org") ||
+        host === "web.archive.org" ||
+        host.endsWith(".web.archive.org")
+      ) {
+        return;
+      }
+      if (
+        !host.endsWith("fda.gov") ||
         !parsed.pathname.includes("/drugs/")
       ) {
         return;
@@ -1883,6 +1969,8 @@ export function parseFdaApprovalHtml(
       if (
         parsed.pathname === new URL(baseUrl).pathname ||
         /\/drugs\/(?:cancer-approvals|development-approval-process-drugs)\/?$/i
+          .test(parsed.pathname) ||
+        /\/drugs\/cancer-approvals\/(?:oncology-cancerhematologic-malignancies-approval-notifications|ongoing-cancer-accelerated-approvals|verified-clinical-benefit-cancer-accelerated-approvals|withdrawn-cancer-accelerated-approvals|other-cancer-accelerated-approvals)\/?$/i
           .test(parsed.pathname)
       ) {
         return;
@@ -1895,11 +1983,13 @@ export function parseFdaApprovalHtml(
     if (seenUrls.has(resolvedUrl)) return;
     const title = stripHtml(rawTitle);
     if (!title || title.length < 8) return;
-    seenUrls.add(resolvedUrl);
 
     const contextText = stripHtml(rowContext);
     const publishedAt = parseDateToIso(rawDateHint) ??
       extractDateFromText(contextText);
+    if (!publishedAt) return;
+
+    seenUrls.add(resolvedUrl);
 
     items.push({
       title,
@@ -1942,21 +2032,25 @@ export function parseFdaApprovalHtml(
     pushCandidate(href, anchorText, rowText, dateCell);
   }
 
-  // 2. Fallback: list items / article links pointing to FDA cancer-approvals or approved-drugs pages.
-  for (
-    const itemMatch of cleanedHtml.matchAll(
-      /<li\b[^>]*>([\s\S]*?)<\/li>/gi,
-    )
-  ) {
-    const liHtml = itemMatch[1] ?? "";
-    const anchorMatch = liHtml.match(
-      /<a\b[^>]*\bhref\s*=\s*(?:"([^"]*\/drugs\/(?:cancer-approvals|resources-information-approved-drugs)\/[^"]*)"|'([^']*\/drugs\/(?:cancer-approvals|resources-information-approved-drugs)\/[^']*)')[^>]*>([\s\S]*?)<\/a>/i,
-    );
-    if (!anchorMatch) continue;
-    const href = anchorMatch[1] ?? anchorMatch[2] ?? "";
-    const anchorText = anchorMatch[3] ?? "";
-    const timeText = liHtml.match(/<time[^>]*>([\s\S]*?)<\/time>/i)?.[1] ?? "";
-    pushCandidate(href, anchorText, liHtml, timeText);
+  // 2. Fallback: list items / article links ONLY when zero table rows were extracted.
+  if (items.length === 0) {
+    for (
+      const itemMatch of cleanedHtml.matchAll(
+        /<li\b[^>]*>([\s\S]*?)<\/li>/gi,
+      )
+    ) {
+      const liHtml = itemMatch[1] ?? "";
+      const anchorMatch = liHtml.match(
+        /<a\b[^>]*\bhref\s*=\s*(?:"([^"]*\/drugs\/(?:cancer-approvals|resources-information-approved-drugs)\/[^"]*)"|'([^']*\/drugs\/(?:cancer-approvals|resources-information-approved-drugs)\/[^']*)')[^>]*>([\s\S]*?)<\/a>/i,
+      );
+      if (!anchorMatch) continue;
+      const href = anchorMatch[1] ?? anchorMatch[2] ?? "";
+      const anchorText = anchorMatch[3] ?? "";
+      const timeText =
+        liHtml.match(/<time[^>]*\bdatetime=["']([^"']+)["']/i)?.[1] ??
+          liHtml.match(/<time[^>]*>([\s\S]*?)<\/time>/i)?.[1] ?? "";
+      pushCandidate(href, anchorText, liHtml, timeText);
+    }
   }
 
   return items;
@@ -2875,11 +2969,18 @@ export async function enrichShortTrustedFeedItems(
         }
       }
 
+      const enrichedText = parts.filter(Boolean).join(" ").trim();
+      const resolvedPublishedAt = resolveEmaEparAuthorizationDate({
+        url: baseItem.url,
+        title: baseItem.title,
+        text: enrichedText,
+      }) ?? baseItem.publishedAt;
       const isPublicDomain = baseItem.isPublicDomain ??
         isPublicDomainUrl(baseItem.url);
       enriched.push({
         ...baseItem,
-        text: parts.filter(Boolean).join(" ").trim(),
+        text: enrichedText,
+        publishedAt: resolvedPublishedAt,
         isPublicDomain,
         licenseTier: baseItem.licenseTier ??
           (isPublicDomain ? "public_domain" : "restricted"),
@@ -2962,7 +3063,7 @@ export function parseGovUkSearchResponse(
       sourceId: source.id,
       sourceName: source.name,
       feedUrl: source.feed_url,
-      sourceKind: source.source_kind,
+      sourceKind: "gov_uk_search_api",
       isGeneralFeed: source.is_general_feed ?? false,
       jurisdiction: source.jurisdiction ?? "UK_MHRA",
       isPublicDomain: true,
@@ -3146,6 +3247,8 @@ export async function planIngestion(
       feedUrl: item.feedUrl,
       isGeneralFeed: item.isGeneralFeed,
       publishedAt: item.publishedAt,
+      requirePublishedAt:
+        item.sourceKind === "html" || item.sourceKind === "gov_uk_search_api",
       now: options.now,
       isGuideline: item.isGuideline,
     });

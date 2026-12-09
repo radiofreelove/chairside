@@ -629,6 +629,13 @@ export function validateDraft(
     `${normHeadline} ${normLayer1} ${normLayer2} ${normStudyContext}`;
 
   if (
+    /\b(?:multiple|several|various|numerous)\s+(?:cancer\s+|oncology\s+)?(?:therapies|treatments|drugs|medicines|agents|approvals)\b/i
+      .test(locked.headline)
+  ) {
+    errors.push("omnibus_multi_therapy_headline");
+  }
+
+  if (
     RELATIVE_REDUCTION_RE.test(combinedDraftProse) &&
     !hasAbsoluteMetric(combinedDraftProse)
   ) {

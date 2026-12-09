@@ -33,6 +33,7 @@ import {
   parseScienceEditorOutput,
   passesEditorialGate,
   SCIENCE_EDITOR_JSON_SCHEMA,
+  SCIENCE_EDITOR_SYSTEM_PROMPT,
 } from "../science_editor_prompt.ts";
 import {
   extractPhasesAndNumbers,
@@ -1095,3 +1096,145 @@ Deno.test("post_validator closes relative-risk false negatives, rejects non-effi
     JSON.stringify(withEditorNotes.errors),
   );
 });
+
+Deno.test("prefilter blocks FDA/GOV.UK/archive hubs, CHMP/PRAC digests, institutional posts, and missing dates when required", () => {
+  const now = new Date("2026-12-07T00:00:00Z");
+
+  const blockedUrls = [
+    "https://www.fda.gov/drugs/cancer-approvals/verified-clinical-benefit-cancer-accelerated-approvals",
+    "https://www.fda.gov/drugs/cancer-approvals/ongoing-cancer-accelerated-approvals",
+    "https://www.fda.gov/drugs/cancer-approvals/withdrawn-cancer-accelerated-approvals",
+    "https://www.fda.gov/drugs/cancer-approvals/other-cancer-accelerated-approvals",
+    "https://www.fda.gov/drugs/cancer-approvals/oncology-cancerhematologic-malignancies-approval-notifications",
+    "https://www.gov.uk/government/collections/mhra-oncology-guidance",
+    "https://wayback.archive-it.org/7993/2026/https://www.fda.gov/drugs/cancer-approvals/example",
+    "https://web.archive.org/web/20261201/https://www.fda.gov/drugs/cancer-approvals/example",
+  ];
+
+  for (const blockedUrl of blockedUrls) {
+    const res = prefilter({
+      title: "FDA approves therapy for lung cancer in 500 patients",
+      url: blockedUrl,
+      text: `Phase III randomized study in 500 patients with lung cancer. ${CLINICAL_PADDING}`,
+      publishedAt: "2026-12-05T00:00:00Z",
+      now,
+    });
+    assertEquals(res.keep, false, blockedUrl);
+    assert(
+      res.reasons.includes("blocked_index_or_roundup"),
+      `${blockedUrl}: ${JSON.stringify(res.reasons)}`,
+    );
+  }
+
+  const blockedTitles = [
+    "Meeting highlights from the Committee for Medicinal Products for Human Use (CHMP) 10-13 November 2026",
+    "Meeting highlights from the Pharmacovigilance Risk Assessment Committee (PRAC) 24-27 November 2026",
+    "A Conversation with Dr. Jane Doe on Cancer Survivorship Research",
+    "Reflections on Progress in Pancreatic Cancer Care",
+    "Top Priorities from the Annual Oncology Leadership Forum",
+    "HHS Secretary Swears in New NCI Director",
+    "#MedSafetyWeek highlights importance of reporting medication side effects",
+    "New NCI Funding Opportunity for Translational Oncology Grants",
+    "MHRA launches regulatory sandbox for AI medical devices",
+    "Regulatory work-sharing initiatives across oncology agencies",
+    "Use of real-world data in clinical studies to support regulatory decisions",
+  ];
+
+  for (const title of blockedTitles) {
+    const res = prefilter({
+      title,
+      url: "https://www.cancer.gov/news-events/cancer-currents-blog/2026/example",
+      text: `Phase III oncology cohort in 500 cancer patients. ${CLINICAL_PADDING}`,
+      publishedAt: "2026-12-05T00:00:00Z",
+      now,
+    });
+    assertEquals(res.keep, false, title);
+    assert(
+      res.reasons.includes("blocked_index_or_roundup"),
+      `${title}: ${JSON.stringify(res.reasons)}`,
+    );
+  }
+
+  const missingDateRequired = prefilter({
+    title: "FDA approves oral therapy for lung cancer",
+    url: "https://www.fda.gov/drugs/resources-information-approved-drugs/example-lung",
+    text: `Phase III trial in 500 patients with lung cancer. ${CLINICAL_PADDING}`,
+    publishedAt: null,
+    requirePublishedAt: true,
+    now,
+  });
+  assertEquals(missingDateRequired.keep, false);
+  assert(missingDateRequired.reasons.includes("missing_published_date"));
+
+  const missingDateOptional = prefilter({
+    title: "FDA approves oral therapy for lung cancer",
+    url: "https://www.fda.gov/drugs/resources-information-approved-drugs/example-lung",
+    text: `Phase III trial in 500 patients with lung cancer. ${CLINICAL_PADDING}`,
+    publishedAt: null,
+    now,
+  });
+  assertEquals(missingDateOptional.keep, true);
+});
+
+Deno.test("post_validator flags omnibus multi-therapy headlines while preserving multiple myeloma and prompt carries single-event rules", () => {
+  const omnibus = validateDraft(
+    {
+      badge: "FDA Approval · Oncology",
+      headline:
+        "FDA grants traditional approval to multiple cancer therapies following confirmatory trials",
+      layer1:
+        "Confirmatory studies in 300 patients showed median overall survival of 21.0 months compared with 15.0 months.",
+      layer2:
+        "Treatments are administered according to each approved cancer drug regimen.",
+      study_context:
+        "Study context and limits: Confirmatory data in 300 patients; survival 21.0 vs 15.0 months.",
+      primary_source_url:
+        "https://www.fda.gov/drugs/cancer-approvals/example-conversion",
+    },
+    {
+      title: "FDA accelerated approval conversions",
+      raw_text:
+        "Confirmatory trials evaluated 300 patients across treatment arms with median overall survival of 21.0 months vs 15.0 months.",
+      external_url:
+        "https://www.fda.gov/drugs/cancer-approvals/example-conversion",
+    },
+  );
+  assertEquals(omnibus.valid, false);
+  assert(omnibus.errors.includes("omnibus_multi_therapy_headline"));
+
+  const singleMyeloma = validateDraft(
+    {
+      badge: "FDA Approval · Blood & Marrow",
+      headline:
+        "FDA approves daratumumab regimen for multiple myeloma in Phase 3 study",
+      layer1:
+        "In a Phase 3 study of 450 patients with multiple myeloma, the daratumumab regimen extended median progression-free survival to 38.4 months compared with 24.6 months.",
+      layer2:
+        "Treatment is given intravenously and commonly caused neutropenia and fatigue.",
+      study_context:
+        "Study context and limits: Phase 3 trial in 450 patients; median progression-free survival 38.4 vs 24.6 months (HR 0.62; p < 0.001).",
+      primary_source_url:
+        "https://www.fda.gov/drugs/cancer-approvals/daratumumab-multiple-myeloma",
+    },
+    {
+      title: "Phase III trial of daratumumab regimen in multiple myeloma",
+      raw_text:
+        "Phase III randomized study enrolled 450 patients with newly diagnosed multiple myeloma. Median progression-free survival was 38.4 months vs 24.6 months (HR 0.62; p < 0.001). Common side effects included neutropenia and fatigue.",
+      external_url:
+        "https://www.fda.gov/drugs/cancer-approvals/daratumumab-multiple-myeloma",
+    },
+  );
+  assertEquals(
+    singleMyeloma.valid,
+    true,
+    JSON.stringify(singleMyeloma.errors),
+  );
+
+  assert(SCIENCE_EDITOR_SYSTEM_PROMPT.includes("One discrete event per card:"));
+  assert(
+    SCIENCE_EDITOR_SYSTEM_PROMPT.includes(
+      "Multi-item roundup, cumulative directory or approval ledger",
+    ),
+  );
+});
+

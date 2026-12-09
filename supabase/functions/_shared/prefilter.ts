@@ -14,6 +14,7 @@ export interface PrefilterInput {
   feedUrl?: string;
   isGeneralFeed?: boolean;
   publishedAt?: string | Date | null;
+  requirePublishedAt?: boolean;
   now?: Date;
   isGuideline?: boolean;
 }
@@ -28,6 +29,25 @@ const PRESS_WIRE_HOST_RE =
 
 const PRESS_WIRE_URL_FALLBACK_RE =
   /\b(prnewswire|businesswire|globenewswire|eurekalert|accesswire)\b/i;
+
+const ARCHIVE_HOST_RE = /(?:^|\.)(archive-it\.org|web\.archive\.org)$/i;
+
+const ARCHIVE_URL_FALLBACK_RE = /\b(?:archive-it\.org|web\.archive\.org)\b/i;
+
+const FDA_HUB_PATH_RE =
+  /(?:^|\/)(?:(?:ongoing|verified-clinical-benefit|withdrawn|other)-cancer-accelerated-approvals|oncology-cancerhematologic-malignancies-approval-notifications)\/?$/i;
+
+const GOV_UK_COLLECTIONS_PATH_RE = /\/government\/collections(?:\/|$)/i;
+
+const INDEX_OR_ROUNDUP_TITLE_PATTERNS: RegExp[] = [
+  /\bmeeting\s+highlights\s+from\s+the\b.*\b(?:committee|chmp|prac|cat|comp)\b/i,
+  /\b(?:a\s+conversation\s+with|q\s*&\s*a\s+with|interview\s+with)\b/i,
+  /\b(?:reflections\s+on\s+progress|top\s+priorities\s+from|year\s+in\s+review)\b/i,
+  /\b(?:swears\s+in|sworn\s+in\s+as\s+director|named\s+director\s+of|appointed\s+director)\b/i,
+  /\b(?:funding\s+opportunity|doubles\s+.*\s+research\s+funding|grant\s+awards?\s+announced)\b/i,
+  /#medsafetyweek\b/i,
+  /\b(?:regulatory\s+sandbox\s+for\s+ai|work[-\s]sharing\s+initiatives?|innovative\s+devices\s+access\s+pathway|use\s+of\s+real[-\s]world\s+data\s+in\s+clinical\s+studies\s+to\s+support\s+regulatory\s+decisions)\b/i,
+];
 
 const PAYWALL_STAT_PLUS_RE = /^\s*stat\+\s*:/i;
 
@@ -108,6 +128,25 @@ function isPressWireUrl(rawUrl: string): boolean {
   return PRESS_WIRE_URL_FALLBACK_RE.test(rawUrl);
 }
 
+function isBlockedIndexOrRoundupUrl(rawUrl: string): boolean {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return false;
+  try {
+    const parsed = new URL(trimmed);
+    if (ARCHIVE_HOST_RE.test(parsed.hostname)) return true;
+    const path = parsed.pathname;
+    if (FDA_HUB_PATH_RE.test(path) || GOV_UK_COLLECTIONS_PATH_RE.test(path)) {
+      return true;
+    }
+    return false;
+  } catch {
+    const pathOnly = trimmed.split(/[?#]/)[0] ?? "";
+    return ARCHIVE_URL_FALLBACK_RE.test(trimmed) ||
+      FDA_HUB_PATH_RE.test(pathOnly) ||
+      GOV_UK_COLLECTIONS_PATH_RE.test(pathOnly);
+  }
+}
+
 export function isGeneralFeedItem(input: PrefilterInput): boolean {
   if (input.isGeneralFeed === true) return true;
   if (input.isGeneralFeed === false) return false;
@@ -155,6 +194,13 @@ export function prefilter(input: PrefilterInput): PrefilterResult {
     reasons.push("press_wire");
   }
 
+  if (
+    isBlockedIndexOrRoundupUrl(url) ||
+    hasAnyMatch(title, INDEX_OR_ROUNDUP_TITLE_PATTERNS)
+  ) {
+    reasons.push("blocked_index_or_roundup");
+  }
+
   if (SCARE_HEADLINE_RE.test(title)) {
     reasons.push("epidemiology_scare_headline");
   }
@@ -194,7 +240,9 @@ export function prefilter(input: PrefilterInput): PrefilterResult {
   }
 
   const publishedDate = parseDateValue(input.publishedAt);
-  if (publishedDate) {
+  if (input.requirePublishedAt === true && !publishedDate) {
+    reasons.push("missing_published_date");
+  } else if (publishedDate) {
     const now = input.now ?? new Date();
     const ageDays = (now.getTime() - publishedDate.getTime()) / 86_400_000;
     const isGuideline = input.isGuideline === true ||

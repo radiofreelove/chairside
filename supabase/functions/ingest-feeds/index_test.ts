@@ -25,10 +25,13 @@ import {
   NCBI_MIN_SPACING_NO_KEY_MS,
   NCBI_MIN_SPACING_WITH_KEY_MS,
   parseAtomEntries,
+  parseFdaApprovalHtml,
   parseGovUkSearchResponse,
   parseOpenFdaShortagesResponse,
   parsePmcEfetchXml,
   parseRssItems,
+  planIngestion,
+  resolveEmaEparAuthorizationDate,
   type SourceRecord,
 } from "./index.ts";
 
@@ -1094,4 +1097,186 @@ Deno.test("ingest-feeds fetchPubmedQuery performs one batch Europe PMC lookup to
     assertEquals(item.licenseTier, "restricted");
   }
 });
+
+Deno.test("ingest-feeds parseFdaApprovalHtml ignores nav/aside/header/footer hub links, undated rows, and li fallback when table rows exist", () => {
+  const fdaSource: Pick<
+    SourceRecord,
+    "id" | "name" | "feed_url" | "source_kind" | "jurisdiction"
+  > = {
+    id: "src-fda-html",
+    name: "FDA Oncology / Hematologic Approval Notifications",
+    feed_url:
+      "https://www.fda.gov/drugs/cancer-approvals/oncology-cancerhematologic-malignancies-approval-notifications",
+    source_kind: "html",
+    jurisdiction: "US_FDA",
+  };
+
+  const htmlWithTable = `<!DOCTYPE html>
+  <html>
+    <body>
+      <header>
+        <a href="https://wayback.archive-it.org/7993/2026/https://www.fda.gov/drugs/cancer-approvals/archived">Archived FDA 12/04/2026</a>
+      </header>
+      <nav>
+        <ul>
+          <li><a href="/drugs/cancer-approvals/verified-clinical-benefit-cancer-accelerated-approvals">Verified Clinical Benefit Cancer Accelerated Approvals</a> <time datetime="2026-12-04">12/04/2026</time></li>
+          <li><a href="/drugs/cancer-approvals/ongoing-cancer-accelerated-approvals">Ongoing Cancer Accelerated Approvals</a> 12/04/2026</li>
+        </ul>
+      </nav>
+      <aside>
+        <ul>
+          <li><a href="/drugs/cancer-approvals/withdrawn-cancer-accelerated-approvals">Withdrawn Cancer Accelerated Approvals</a> 12/04/2026</li>
+        </ul>
+      </aside>
+      <main>
+        <table>
+          <tr>
+            <td><a href="/drugs/cancer-approvals/verified-clinical-benefit-cancer-accelerated-approvals">Verified Clinical Benefit Cancer Accelerated Approvals</a></td>
+            <td>Cumulative ledger</td>
+            <td>12/04/2026</td>
+          </tr>
+          <tr>
+            <td><a href="/drugs/resources-information-approved-drugs/fda-approves-undated-therapy">FDA approves undated therapy for breast cancer</a></td>
+            <td>Breast cancer</td>
+            <td>Pending</td>
+          </tr>
+          <tr>
+            <td><a href="/drugs/resources-information-approved-drugs/fda-approves-single-agent-melanoma">FDA approves single-agent targeted therapy for advanced melanoma</a></td>
+            <td>Unresectable or metastatic melanoma in 420 patients</td>
+            <td>12/04/2026</td>
+          </tr>
+        </table>
+        <ul>
+          <li><a href="/drugs/resources-information-approved-drugs/fda-approves-extra-li-drug">FDA approves extra list drug</a> <time datetime="2026-12-04">December 4, 2026</time></li>
+        </ul>
+      </main>
+      <footer>
+        <a href="/drugs/cancer-approvals/other-cancer-accelerated-approvals">Other Cancer Accelerated Approvals</a> 12/04/2026
+      </footer>
+    </body>
+  </html>`;
+
+  const tableItems = parseFdaApprovalHtml(
+    htmlWithTable,
+    fdaSource.feed_url,
+    fdaSource,
+  );
+  assertEquals(tableItems.length, 1);
+  assertEquals(
+    tableItems[0].url,
+    "https://www.fda.gov/drugs/resources-information-approved-drugs/fda-approves-single-agent-melanoma",
+  );
+  assertEquals(tableItems[0].publishedAt, "2026-12-04T00:00:00.000Z");
+
+  // Fallback <li> parsing runs ONLY when zero <tr> rows exist, and still skips undated / hub links.
+  const htmlListOnly = `<!DOCTYPE html>
+  <html>
+    <body>
+      <main>
+        <ul>
+          <li><a href="/drugs/cancer-approvals/verified-clinical-benefit-cancer-accelerated-approvals">Verified Clinical Benefit Cancer Accelerated Approvals</a> <time datetime="2026-12-04">December 4, 2026</time></li>
+          <li><a href="/drugs/resources-information-approved-drugs/fda-approves-undated-list-item">FDA approves undated list therapy</a></li>
+          <li><a href="/drugs/resources-information-approved-drugs/fda-approves-li-fallback-drug">FDA approves fallback targeted therapy for lung cancer</a> <time datetime="2026-12-04">December 4, 2026</time></li>
+        </ul>
+      </main>
+    </body>
+  </html>`;
+
+  const listItems = parseFdaApprovalHtml(
+    htmlListOnly,
+    fdaSource.feed_url,
+    fdaSource,
+  );
+  assertEquals(listItems.length, 1);
+  assertEquals(
+    listItems[0].url,
+    "https://www.fda.gov/drugs/resources-information-approved-drugs/fda-approves-li-fallback-drug",
+  );
+  assertEquals(listItems[0].publishedAt, "2026-12-04T00:00:00.000Z");
+});
+
+Deno.test("ingest-feeds overrides EMA EPAR pubDate with Date of authorisation and requires publishedAt for html and gov_uk_search_api", async () => {
+  assertEquals(
+    resolveEmaEparAuthorizationDate({
+      url: "https://www.ema.europa.eu/en/medicines/human/EPAR/atriance",
+      title: "Atriance",
+      text: "European public assessment report (EPAR). Date of authorisation: 22/08/2007.",
+    }),
+    "2007-08-22T00:00:00.000Z",
+  );
+  assertEquals(
+    resolveEmaEparAuthorizationDate({
+      url: "https://www.ema.europa.eu/en/medicines/human/EPAR/example-new",
+      title: "New Oncology Medicine",
+      text: "European public assessment report (EPAR). Date of authorisation: 2026-12-02.",
+    }),
+    "2026-12-02T00:00:00.000Z",
+  );
+
+  const clinicalProse =
+    "European public assessment report (EPAR) for Atriance (nelarabine) indicated for patients with T-cell acute lymphoblastic leukaemia and T-cell lymphoblastic lymphoma evaluated in clinical trials across multiple European oncology centers with standardized hematologic safety monitoring, response evaluation, quality of life tracking, and supportive care protocols. Date of authorisation: 22/08/2007.";
+
+  const emaRss = `<?xml version="1.0" encoding="UTF-8"?>
+  <rss version="2.0">
+    <channel>
+      <item>
+        <title>Atriance (nelarabine) - European public assessment report (EPAR)</title>
+        <link>https://www.ema.europa.eu/en/medicines/human/EPAR/atriance</link>
+        <description>${clinicalProse}</description>
+        <pubDate>Fri, 04 Dec 2026 10:00:00 GMT</pubDate>
+      </item>
+    </channel>
+  </rss>`;
+
+  const emaItems = parseRssItems(emaRss);
+  assertEquals(emaItems.length, 1);
+  assertEquals(emaItems[0].publishedAt, "2007-08-22T00:00:00.000Z");
+
+  const pf = prefilter({
+    title: emaItems[0].title,
+    url: emaItems[0].url,
+    text: emaItems[0].text,
+    sourceName: "EMA New Human Medicines (EPAR)",
+    isGeneralFeed: true,
+    publishedAt: emaItems[0].publishedAt,
+    now: new Date("2026-12-07T00:00:00Z"),
+  });
+  assertEquals(pf.keep, false);
+  assertEquals(pf.reasons, ["stale_item_over_30d"]);
+
+  const validProse =
+    "In a Phase 3 randomized clinical trial of 450 adult patients with advanced non-small cell lung cancer, median progression-free survival improved to 18.4 months compared with 11.2 months on standard chemotherapy across participating multicenter oncology clinics with routine laboratory safety monitoring, dose adjustments, and patient quality of life follow-up.";
+  const plan = await planIngestion(
+    [
+      {
+        title: "Undated FDA HTML item",
+        url: "https://www.fda.gov/drugs/resources-information-approved-drugs/undated-item",
+        text: validProse,
+        publishedAt: null,
+        sourceKind: "html",
+      },
+      {
+        title: "Undated GOV.UK MHRA oncology update",
+        url: "https://www.gov.uk/drug-safety-update/undated-oncology",
+        text: validProse,
+        publishedAt: null,
+        sourceKind: "gov_uk_search_api",
+      },
+      {
+        title: "Dated GOV.UK MHRA oncology approval",
+        url: "https://www.gov.uk/government/news/dated-oncology-approval",
+        text: validProse,
+        publishedAt: "2026-12-05T00:00:00.000Z",
+        sourceKind: "gov_uk_search_api",
+      },
+    ],
+    { now: new Date("2026-12-07T00:00:00Z") },
+  );
+
+  assertEquals(plan.summary.kept, 1);
+  assertEquals(plan.summary.dropped, 2);
+  assertEquals(plan.summary.dropReasons.missing_published_date, 2);
+  assertEquals(plan.summary.dropReasons.paywall_or_stub_snippet, undefined);
+});
+
 

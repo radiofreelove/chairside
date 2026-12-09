@@ -211,11 +211,11 @@ insert into public.sources (
   (
     'FDA Verified Clinical Benefit Cancer Approvals',
     'https://www.fda.gov/drugs/cancer-approvals/verified-clinical-benefit-cancer-accelerated-approvals',
-    'html',
+    'reference',
     'US_FDA',
     false,
     false,
-    '{"page_type": "fda_verified_clinical_benefit", "approval_pathway": "regular"}'::jsonb,
+    '{"consumer": "reference_ledger", "approval_pathway": "regular", "purpose": "historical_conversion_ledger"}'::jsonb,
     true
   ),
   (

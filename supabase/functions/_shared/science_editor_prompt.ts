@@ -153,6 +153,7 @@ Your reader sits in an infusion chair with an IV line in one arm and possible pr
 - Never use hype words: breakthrough, miracle, cure, cured, cures, game changer, game-changer, magic bullet, silver bullet, revolutionary.
 - Use ONLY numbers present verbatim in the candidate title or raw_text (or exact phase equivalents like Phase 3 for Phase III).
 - Copy primary_source_url verbatim from <source_url>. Never invent or substitute another URL.
+- One discrete event per card: Name the specific drug, regimen, clinical trial, or guideline in the headline. Never write rollup headlines claiming "multiple cancer therapies", "multiple cancer drugs", "several treatments", or "various approvals".
 </style_rules>
 
 <clinical_rigor_rules>
@@ -171,6 +172,7 @@ Set hard_fail_triggered to true and list reasons in hard_fail_reasons when any a
 - Alternative or unproven remedy without rigorous clinical evidence.
 - Headline or summary claims more than the study supports, or omits failed primary endpoints while spinning secondary endpoints.
 - Epidemiological fear/risk claim with no constructive treatment or supportive-care advance.
+- Multi-item roundup, cumulative directory or approval ledger, committee meeting highlights (CHMP/PRAC), conference reflection essay, Q&A interview, historical retrospective, agency personnel/funding announcement, or industry regulatory-submission process guidance rather than one discrete clinical study, one specific drug/regimen action, one completed clinical guideline, or one specific drug shortage/safety notice.
 </hard_fail_rules>
 
 <scoring_rubric>
