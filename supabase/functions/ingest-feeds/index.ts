@@ -200,8 +200,9 @@ const ONCOLOGY_DRUG_OR_SHORTAGE_RE =
   /\b(?:oncology|antineoplastic|cytotoxic|alkylating|platinum|vinca|taxane|anthracycline|antimetabolite|immunomodulat|cisplatin|carboplatin|oxaliplatin|methotrexate|fluorouracil|5-fu|cyclophosphamide|doxorubicin|paclitaxel|docetaxel|vinblastine|vincristine|etoposide|irinotecan|gemcitabine|capecitabine|temozolomide|fludarabine|azacitidine|decitabine|bortezomib|lenalidomide|filgrastim|pegfilgrastim|ondansetron|granisetron|aprepitant|leucovorin|mesna|dexrazoxane|bleomycin|dacarbazine|mitomycin|melphalan|busulfan|rituximab|trastuzumab|pembrolizumab|nivolumab|durvalumab|atezolizumab)\b/i;
 
 const PERMISSIVE_OA_LICENSE_RE =
-  /^(?:cc[ -]?by(?:-sa)?|cc0|public domain)\b/i;
-const RESTRICTIVE_CC_MODIFIER_RE = /\b(?:nc|nd)\b|[- ](?:nc|nd)(?:\b|$)/i;
+  /(?:creativecommons\.org\/licenses\/by(?:-sa)?(?:\/|$)|creativecommons\.org\/publicdomain\/|\bcc[ -]?by(?:-sa)?\b|\bcc[ -]?0\b|\bpublic\s+domain\b)/i;
+const RESTRICTIVE_CC_MODIFIER_RE =
+  /\bby[ -]?(?:nc|nd)\b|\b(?:nc|nd)\b|[-/](?:nc|nd)(?:\b|[-/]|$)|\bnon[ -]?commercial\b|\bno[ -]?deriv(?:ative)?s?\b/i;
 
 export function isPermissiveOpenAccessLicense(
   license: string | null | undefined,
@@ -972,6 +973,70 @@ function parsePmcArticleDate(articleMeta: string): string | null {
   return null;
 }
 
+export function extractPmcLicenseTier(
+  articleMeta: string,
+): { isOpenAccess: boolean; licenseTier: LicenseTier } {
+  const permissionsBlocks = [
+    ...articleMeta.matchAll(
+      /<permissions\b[^>]*>([\s\S]*?)<\/permissions>/gi,
+    ),
+  ].map((m) => m[1] ?? "");
+  const searchRegions = permissionsBlocks.length > 0
+    ? permissionsBlocks
+    : [articleMeta];
+
+  const licenseMatches: Array<{ attrs: string; body: string }> = [];
+  for (const region of searchRegions) {
+    for (
+      const match of region.matchAll(
+        /<license\b([^>]*?)(?:\/>|>([\s\S]*?)<\/license>)/gi,
+      )
+    ) {
+      licenseMatches.push({
+        attrs: match[1] ?? "",
+        body: match[2] ?? "",
+      });
+    }
+  }
+
+  if (licenseMatches.length === 0) {
+    return { isOpenAccess: false, licenseTier: "restricted" };
+  }
+
+  let foundPermissive = false;
+  for (const lic of licenseMatches) {
+    const attrHrefs = [
+      ...lic.attrs.matchAll(
+        /(?:xlink:)?href\s*=\s*(?:"([^"]*)"|'([^']*)')/gi,
+      ),
+    ].map((m) => decodeHtmlEntities(m[1] ?? m[2] ?? "").trim());
+    const innerHrefs = [
+      ...lic.body.matchAll(
+        /(?:xlink:)?href\s*=\s*(?:"([^"]*)"|'([^']*)')/gi,
+      ),
+    ].map((m) => decodeHtmlEntities(m[1] ?? m[2] ?? "").trim());
+    const licenseText = stripHtml(lic.body);
+
+    const signal = [...attrHrefs, ...innerHrefs, licenseText]
+      .filter(Boolean)
+      .join(" ")
+      .replace(/\s+/g, " ")
+      .trim();
+
+    if (!signal) continue;
+    if (RESTRICTIVE_CC_MODIFIER_RE.test(signal)) {
+      return { isOpenAccess: false, licenseTier: "restricted" };
+    }
+    if (isPermissiveOpenAccessLicense(signal)) {
+      foundPermissive = true;
+    }
+  }
+
+  return foundPermissive
+    ? { isOpenAccess: true, licenseTier: "open_access" }
+    : { isOpenAccess: false, licenseTier: "restricted" };
+}
+
 export function parsePmcEfetchXml(xml: string): FeedItem[] {
   const items: FeedItem[] = [];
   const articles = xml.split(/<article(?:\s[^>]*)?>/i).slice(1);
@@ -1046,6 +1111,7 @@ export function parsePmcEfetchXml(xml: string): FeedItem[] {
     const primaryBody = abstractText || truncateSection(bodyPreview, 2000);
     const text = [primaryBody, ...metadataBits].filter(Boolean).join(" ")
       .trim();
+    const license = extractPmcLicenseTier(articleMeta);
 
     items.push({
       title,
@@ -1055,14 +1121,17 @@ export function parsePmcEfetchXml(xml: string): FeedItem[] {
       externalId: pmcid || pmid || doi || null,
       isGuideline: /\bguideline\b/i.test(title),
       isPublicDomain: false,
-      isOpenAccess: true,
-      licenseTier: "open_access",
+      isOpenAccess: license.isOpenAccess,
+      licenseTier: license.licenseTier,
     });
   }
   return items;
 }
 
-function buildDefaultPmcOaTerm(
+const DEFAULT_PMC_OA_LICENSE_FILTER =
+  '("cc by license"[Filter] OR "cc0 license"[Filter])';
+
+export function buildDefaultPmcOaTerm(
   config: Record<string, unknown> | null | undefined,
 ): string {
   if (typeof config?.term === "string" && config.term.trim()) {
@@ -1073,11 +1142,15 @@ function buildDefaultPmcOaTerm(
       .filter((j): j is string => typeof j === "string" && j.trim().length > 0)
       .map((j) => `"${j.trim()}"[Journal]`)
     : [];
+  const licenseFilter = typeof config?.license_filter === "string" &&
+      config.license_filter.trim()
+    ? config.license_filter.trim()
+    : DEFAULT_PMC_OA_LICENSE_FILTER;
   const topicClause =
     '(cancer[Title] OR carcinoma[Title] OR oncology[Title] OR tumor[Title] OR tumour[Title] OR leukemia[Title] OR lymphoma[Title] OR myeloma[Title] OR melanoma[Title] OR chemotherapy[Title] OR immunotherapy[Title] OR "supportive care"[Title] OR palliative[Title]) AND (randomized[Abstract] OR randomised[Abstract] OR "phase 2"[Abstract] OR "phase II"[Abstract] OR "phase 3"[Abstract] OR "phase III"[Abstract] OR "clinical trial"[Abstract] OR guideline[Title])';
   const parts = [
     journals.length > 0 ? `(${journals.join(" OR ")})` : "",
-    '"open access"[filter]',
+    licenseFilter,
     topicClause,
   ].filter(Boolean);
   return parts.join(" AND ");
@@ -1097,8 +1170,12 @@ export async function fetchPmcOaQuery(
   const esearchUrl = new URL(source.feed_url);
   esearchUrl.searchParams.set("db", "pmc");
   esearchUrl.searchParams.set("retmode", "json");
-  if (!esearchUrl.searchParams.has("sort")) {
-    esearchUrl.searchParams.set("sort", "pub_date");
+  if (
+    !esearchUrl.searchParams.has("sort") &&
+    typeof source.config?.sort === "string" &&
+    source.config.sort.trim()
+  ) {
+    esearchUrl.searchParams.set("sort", source.config.sort.trim());
   }
   if (!esearchUrl.searchParams.has("term")) {
     esearchUrl.searchParams.set("term", buildDefaultPmcOaTerm(source.config));
@@ -1141,18 +1218,24 @@ export async function fetchPmcOaQuery(
     sleepFn,
   );
 
-  return parsePmcEfetchXml(efetchXml).map((item) => ({
-    ...item,
-    sourceId: source.id,
-    sourceName: source.name,
-    feedUrl: source.feed_url,
-    sourceKind: source.source_kind,
-    isGeneralFeed: source.is_general_feed ?? false,
-    jurisdiction: source.jurisdiction ?? "GLOBAL_TRIAL",
-    isPublicDomain: false,
-    isOpenAccess: true,
-    licenseTier: "open_access",
-  }));
+  return parsePmcEfetchXml(efetchXml).map((item) => {
+    const licenseTier: LicenseTier = item.licenseTier ??
+      (item.isOpenAccess === true ? "open_access" : "restricted");
+    const isOpenAccess = licenseTier === "open_access" &&
+      item.isOpenAccess === true;
+    return {
+      ...item,
+      sourceId: source.id,
+      sourceName: source.name,
+      feedUrl: source.feed_url,
+      sourceKind: source.source_kind,
+      isGeneralFeed: source.is_general_feed ?? false,
+      jurisdiction: source.jurisdiction ?? "GLOBAL_TRIAL",
+      isPublicDomain: false,
+      isOpenAccess,
+      licenseTier,
+    };
+  });
 }
 
 export async function fetchPubmedQuery(

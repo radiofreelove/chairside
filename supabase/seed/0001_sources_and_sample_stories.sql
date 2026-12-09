@@ -1,8 +1,8 @@
--- Chairside v1.0 / Pass 3 verified global oncology & supportive-care source registry and sample published stories.
+-- Chairside v1.0 / Pass 4 verified global oncology & supportive-care source registry and sample published stories.
 -- Every endpoint below is a verified official or peer-reviewed public feed/API.
 -- Edge Functions and the Science Editor pipeline own live ingestion and vetting.
 
--- Retire deprecated legacy sources and superseded v1.0 PubMed queries (delete when unreferenced, otherwise deactivate).
+-- Retire deprecated legacy sources, HTTP 404 feeds, and superseded v1.0 PubMed queries (delete when unreferenced, otherwise deactivate).
 -- Note: https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi is now owned by the active
 -- NCBI PMC Open-Access Oncology & Supportive Care source (db=pmc) below.
 delete from public.sources s
@@ -19,6 +19,7 @@ where s.feed_url in (
   'https://www.nature.com/nm.rss',
   'https://www.nature.com/subjects/cancer.rss',
   'https://www.cancer.gov/syndication/rss',
+  'https://www.cancer.gov/PublishedContent/RSS/syndication/rss/blog-series.rss',
   'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&retmode=json&sort=pub_date&retmax=25&term=%28%22N%20Engl%20J%20Med%22%5Bta%5D%20OR%20%22Lancet%22%5Bta%5D%20OR%20%22JAMA%22%5Bta%5D%20OR%20%22BMJ%22%5Bta%5D%20OR%20%22Lancet%20Oncol%22%5Bta%5D%20OR%20%22J%20Clin%20Oncol%22%5Bta%5D%20OR%20%22JAMA%20Oncol%22%5Bta%5D%20OR%20%22Ann%20Oncol%22%5Bta%5D%20OR%20%22Blood%22%5Bta%5D%20OR%20%22Lancet%20Haematol%22%5Bta%5D%20OR%20%22Nat%20Med%22%5Bta%5D%29%20AND%20%22Neoplasms%22%5BMeSH%5D%20AND%20%28%22Randomized%20Controlled%20Trial%22%5Bpt%5D%20OR%20%22Clinical%20Trial%2C%20Phase%20II%22%5Bpt%5D%20OR%20%22Clinical%20Trial%2C%20Phase%20III%22%5Bpt%5D%20OR%20%22Practice%20Guideline%22%5Bpt%5D%20OR%20%22Guideline%22%5Bpt%5D%29%20AND%20%22Humans%22%5BMeSH%5D%20NOT%20%28%22Mice%22%5BMeSH%5D%20OR%20%22Rats%22%5BMeSH%5D%20OR%20%22Cell%20Line%2C%20Tumor%22%5BMeSH%5D%29',
   'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&retmode=json&sort=pub_date&retmax=25&term=%28%22Support%20Care%20Cancer%22%5Bta%5D%20OR%20%22J%20Pain%20Symptom%20Manage%22%5Bta%5D%20OR%20%22JCO%20Oncol%20Pract%22%5Bta%5D%20OR%20%22Oncol%20Nurs%20Forum%22%5Bta%5D%20OR%20%22Clin%20J%20Oncol%20Nurs%22%5Bta%5D%20OR%20%22BMJ%20Support%20Palliat%20Care%22%5Bta%5D%29%20AND%20%22Neoplasms%22%5BMeSH%5D%20AND%20%28%22Randomized%20Controlled%20Trial%22%5Bpt%5D%20OR%20%22Clinical%20Trial%22%5Bpt%5D%20OR%20%22Clinical%20Trial%2C%20Phase%20II%22%5Bpt%5D%20OR%20%22Clinical%20Trial%2C%20Phase%20III%22%5Bpt%5D%20OR%20%22Practice%20Guideline%22%5Bpt%5D%20OR%20%22Guideline%22%5Bpt%5D%20OR%20%22Systematic%20Review%22%5Bpt%5D%20OR%20%22Meta-Analysis%22%5Bpt%5D%29%20AND%20%22Humans%22%5BMeSH%5D%20NOT%20%28%22Mice%22%5BMeSH%5D%20OR%20%22Rats%22%5BMeSH%5D%20OR%20%22Cell%20Line%2C%20Tumor%22%5BMeSH%5D%29',
   'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&retmode=json&sort=pub_date&retmax=25&term=%22Cochrane%20Database%20Syst%20Rev%22%5Bta%5D%20AND%20%22Neoplasms%22%5BMeSH%5D%20AND%20%22Humans%22%5BMeSH%5D%20NOT%20%22protocol%22%5Bti%5D'
@@ -44,12 +45,13 @@ where feed_url in (
   'https://www.nature.com/nm.rss',
   'https://www.nature.com/subjects/cancer.rss',
   'https://www.cancer.gov/syndication/rss',
+  'https://www.cancer.gov/PublishedContent/RSS/syndication/rss/blog-series.rss',
   'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&retmode=json&sort=pub_date&retmax=25&term=%28%22N%20Engl%20J%20Med%22%5Bta%5D%20OR%20%22Lancet%22%5Bta%5D%20OR%20%22JAMA%22%5Bta%5D%20OR%20%22BMJ%22%5Bta%5D%20OR%20%22Lancet%20Oncol%22%5Bta%5D%20OR%20%22J%20Clin%20Oncol%22%5Bta%5D%20OR%20%22JAMA%20Oncol%22%5Bta%5D%20OR%20%22Ann%20Oncol%22%5Bta%5D%20OR%20%22Blood%22%5Bta%5D%20OR%20%22Lancet%20Haematol%22%5Bta%5D%20OR%20%22Nat%20Med%22%5Bta%5D%29%20AND%20%22Neoplasms%22%5BMeSH%5D%20AND%20%28%22Randomized%20Controlled%20Trial%22%5Bpt%5D%20OR%20%22Clinical%20Trial%2C%20Phase%20II%22%5Bpt%5D%20OR%20%22Clinical%20Trial%2C%20Phase%20III%22%5Bpt%5D%20OR%20%22Practice%20Guideline%22%5Bpt%5D%20OR%20%22Guideline%22%5Bpt%5D%29%20AND%20%22Humans%22%5BMeSH%5D%20NOT%20%28%22Mice%22%5BMeSH%5D%20OR%20%22Rats%22%5BMeSH%5D%20OR%20%22Cell%20Line%2C%20Tumor%22%5BMeSH%5D%29',
   'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&retmode=json&sort=pub_date&retmax=25&term=%28%22Support%20Care%20Cancer%22%5Bta%5D%20OR%20%22J%20Pain%20Symptom%20Manage%22%5Bta%5D%20OR%20%22JCO%20Oncol%20Pract%22%5Bta%5D%20OR%20%22Oncol%20Nurs%20Forum%22%5Bta%5D%20OR%20%22Clin%20J%20Oncol%20Nurs%22%5Bta%5D%20OR%20%22BMJ%20Support%20Palliat%20Care%22%5Bta%5D%29%20AND%20%22Neoplasms%22%5BMeSH%5D%20AND%20%28%22Randomized%20Controlled%20Trial%22%5Bpt%5D%20OR%20%22Clinical%20Trial%22%5Bpt%5D%20OR%20%22Clinical%20Trial%2C%20Phase%20II%22%5Bpt%5D%20OR%20%22Clinical%20Trial%2C%20Phase%20III%22%5Bpt%5D%20OR%20%22Practice%20Guideline%22%5Bpt%5D%20OR%20%22Guideline%22%5Bpt%5D%20OR%20%22Systematic%20Review%22%5Bpt%5D%20OR%20%22Meta-Analysis%22%5Bpt%5D%29%20AND%20%22Humans%22%5BMeSH%5D%20NOT%20%28%22Mice%22%5BMeSH%5D%20OR%20%22Rats%22%5BMeSH%5D%20OR%20%22Cell%20Line%2C%20Tumor%22%5BMeSH%5D%29',
   'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&retmode=json&sort=pub_date&retmax=25&term=%22Cochrane%20Database%20Syst%20Rev%22%5Bta%5D%20AND%20%22Neoplasms%22%5BMeSH%5D%20AND%20%22Humans%22%5BMeSH%5D%20NOT%20%22protocol%22%5Bti%5D'
 );
 
--- Migrate any pre-Pass-3 URLs in place before upserting so re-seeding stays duplicate-free.
+-- Migrate any pre-Pass-4 URLs in place before upserting so re-seeding stays duplicate-free.
 update public.sources
 set feed_url = 'https://api.fda.gov/drug/shortages.json?sort=update_date:desc&limit=100'
 where feed_url = 'https://api.fda.gov/drug/shortages.json'
@@ -59,11 +61,14 @@ where feed_url = 'https://api.fda.gov/drug/shortages.json'
   );
 
 update public.sources
-set feed_url = 'https://www.ebi.ac.uk/europepmc/webservices/rest/search?synonym=FALSE&query=(TITLE%3A(cancer%20OR%20carcinoma%20OR%20oncology%20OR%20tumor%20OR%20tumour%20OR%20leukemia%20OR%20leukaemia%20OR%20lymphoma%20OR%20myeloma%20OR%20melanoma%20OR%20sarcoma%20OR%20glioma%20OR%20chemotherapy%20OR%20immunotherapy%20OR%20%22supportive%20care%22%20OR%20palliative)%20OR%20JOURNAL%3A(%22Lancet%20Oncol%22%20OR%20%22J%20Clin%20Oncol%22%20OR%20%22JAMA%20Oncol%22%20OR%20%22Ann%20Oncol%22%20OR%20%22Blood%20Adv%22%20OR%20%22ESMO%20Open%22%20OR%20%22J%20Immunother%20Cancer%22%20OR%20%22Support%20Care%20Cancer%22%20OR%20%22J%20Pain%20Symptom%20Manage%22))%20AND%20(PUB_TYPE%3A%22Randomized%20Controlled%20Trial%22%20OR%20PUB_TYPE%3A%22Clinical%20Trial%2C%20Phase%20III%22%20OR%20PUB_TYPE%3A%22Clinical%20Trial%2C%20Phase%20II%22%20OR%20PUB_TYPE%3A%22Clinical%20Trial%22%20OR%20PUB_TYPE%3A%22Practice%20Guideline%22%20OR%20PUB_TYPE%3A%22Guideline%22)%20AND%20SRC%3AMED%20AND%20OPEN_ACCESS%3AY'
-where feed_url = 'https://www.ebi.ac.uk/europepmc/webservices/rest/search'
+set feed_url = 'https://www.ebi.ac.uk/europepmc/webservices/rest/search?synonym=FALSE&query=(SRC%3AMED)%20AND%20(OPEN_ACCESS%3AY)%20AND%20(LICENSE%3A%22cc%20by%22%20OR%20LICENSE%3A%22cc0%22)%20AND%20(PUB_TYPE%3A%22Randomized%20Controlled%20Trial%22%20OR%20PUB_TYPE%3A%22Clinical%20Trial%2C%20Phase%20III%22%20OR%20PUB_TYPE%3A%22Clinical%20Trial%2C%20Phase%20II%22%20OR%20PUB_TYPE%3A%22Clinical%20Trial%22%20OR%20PUB_TYPE%3A%22Practice%20Guideline%22%20OR%20PUB_TYPE%3A%22Guideline%22)%20AND%20(TITLE%3A(cancer%20OR%20carcinoma%20OR%20oncology%20OR%20tumor%20OR%20tumour%20OR%20leukemia%20OR%20leukaemia%20OR%20lymphoma%20OR%20myeloma%20OR%20melanoma%20OR%20sarcoma%20OR%20glioma%20OR%20chemotherapy%20OR%20immunotherapy%20OR%20%22supportive%20care%22%20OR%20palliative))'
+where (
+    feed_url = 'https://www.ebi.ac.uk/europepmc/webservices/rest/search'
+    or feed_url like 'https://www.ebi.ac.uk/europepmc/webservices/rest/search?%'
+  )
   and not exists (
     select 1 from public.sources s2
-    where s2.feed_url = 'https://www.ebi.ac.uk/europepmc/webservices/rest/search?synonym=FALSE&query=(TITLE%3A(cancer%20OR%20carcinoma%20OR%20oncology%20OR%20tumor%20OR%20tumour%20OR%20leukemia%20OR%20leukaemia%20OR%20lymphoma%20OR%20myeloma%20OR%20melanoma%20OR%20sarcoma%20OR%20glioma%20OR%20chemotherapy%20OR%20immunotherapy%20OR%20%22supportive%20care%22%20OR%20palliative)%20OR%20JOURNAL%3A(%22Lancet%20Oncol%22%20OR%20%22J%20Clin%20Oncol%22%20OR%20%22JAMA%20Oncol%22%20OR%20%22Ann%20Oncol%22%20OR%20%22Blood%20Adv%22%20OR%20%22ESMO%20Open%22%20OR%20%22J%20Immunother%20Cancer%22%20OR%20%22Support%20Care%20Cancer%22%20OR%20%22J%20Pain%20Symptom%20Manage%22))%20AND%20(PUB_TYPE%3A%22Randomized%20Controlled%20Trial%22%20OR%20PUB_TYPE%3A%22Clinical%20Trial%2C%20Phase%20III%22%20OR%20PUB_TYPE%3A%22Clinical%20Trial%2C%20Phase%20II%22%20OR%20PUB_TYPE%3A%22Clinical%20Trial%22%20OR%20PUB_TYPE%3A%22Practice%20Guideline%22%20OR%20PUB_TYPE%3A%22Guideline%22)%20AND%20SRC%3AMED%20AND%20OPEN_ACCESS%3AY'
+    where s2.feed_url = 'https://www.ebi.ac.uk/europepmc/webservices/rest/search?synonym=FALSE&query=(SRC%3AMED)%20AND%20(OPEN_ACCESS%3AY)%20AND%20(LICENSE%3A%22cc%20by%22%20OR%20LICENSE%3A%22cc0%22)%20AND%20(PUB_TYPE%3A%22Randomized%20Controlled%20Trial%22%20OR%20PUB_TYPE%3A%22Clinical%20Trial%2C%20Phase%20III%22%20OR%20PUB_TYPE%3A%22Clinical%20Trial%2C%20Phase%20II%22%20OR%20PUB_TYPE%3A%22Clinical%20Trial%22%20OR%20PUB_TYPE%3A%22Practice%20Guideline%22%20OR%20PUB_TYPE%3A%22Guideline%22)%20AND%20(TITLE%3A(cancer%20OR%20carcinoma%20OR%20oncology%20OR%20tumor%20OR%20tumour%20OR%20leukemia%20OR%20leukaemia%20OR%20lymphoma%20OR%20myeloma%20OR%20melanoma%20OR%20sarcoma%20OR%20glioma%20OR%20chemotherapy%20OR%20immunotherapy%20OR%20%22supportive%20care%22%20OR%20palliative))'
   );
 
 update public.sources
@@ -106,12 +111,13 @@ where feed_url = 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=
     where s2.feed_url = 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&retmode=json&sort=pub_date&reldate=45&datetype=edat&retmax=25&term=%28%22Support%20Care%20Cancer%22%5Bta%5D%20OR%20%22J%20Pain%20Symptom%20Manage%22%5Bta%5D%20OR%20%22JCO%20Oncol%20Pract%22%5Bta%5D%20OR%20%22Oncol%20Nurs%20Forum%22%5Bta%5D%20OR%20%22Clin%20J%20Oncol%20Nurs%22%5Bta%5D%20OR%20%22BMJ%20Support%20Palliat%20Care%22%5Bta%5D%20OR%20%22J%20Palliat%20Med%22%5Bta%5D%20OR%20%22Palliat%20Med%22%5Bta%5D%20OR%20%22J%20Cancer%20Surviv%22%5Bta%5D%20OR%20%22Psychooncology%22%5Bta%5D%29%20AND%20%28publisher%5Bsb%5D%20OR%20inprocess%5Bsb%5D%29%20AND%20%28%22cancer%22%5Btiab%5D%20OR%20%22oncology%22%5Btiab%5D%20OR%20%22chemotherapy%22%5Btiab%5D%20OR%20%22radiation%22%5Btiab%5D%20OR%20%22palliative%22%5Btiab%5D%20OR%20%22supportive%20care%22%5Btiab%5D%20OR%20%22survivorship%22%5Btiab%5D%20OR%20%22neutropenia%22%5Btiab%5D%20OR%20%22nausea%22%5Btiab%5D%20OR%20%22neuropathy%22%5Btiab%5D%20OR%20%22pain%22%5Btiab%5D%20OR%20%22fatigue%22%5Btiab%5D%29%20AND%20%28%22randomized%22%5Btiab%5D%20OR%20%22randomised%22%5Btiab%5D%20OR%20%22phase%202%22%5Btiab%5D%20OR%20%22phase%20II%22%5Btiab%5D%20OR%20%22phase%203%22%5Btiab%5D%20OR%20%22phase%20III%22%5Btiab%5D%20OR%20%22clinical%20trial%22%5Btiab%5D%20OR%20%22systematic%20review%22%5Btiab%5D%20OR%20%22meta-analysis%22%5Btiab%5D%20OR%20%22guideline%22%5Btiab%5D%29'
   );
 
--- Structured Pass 3 multi-jurisdiction oncology & supportive-care source registry.
+-- Structured Pass 4 multi-jurisdiction oncology & supportive-care source registry.
 -- Note: All 5 PubMed lanes enforce reldate=45 and datetype=edat; Europe PMC uses
--- a fast sub-second synonym=FALSE query without MESH:"Neoplasms"; NCBI PMC OA
--- (db=pmc), EMA EPAR, UK MHRA Search API, Health Canada Alerts & Recalls, and
--- NCI Research & Survivorship Blog Series are active; NICE HTML (WAF 403) and
--- Health Canada unpaginated NOC dump (23.34 MB) remain explicitly deactivated.
+-- a fast ~1.4s synonym=FALSE CC-BY/CC0 title-scoped query; NCBI PMC OA (db=pmc)
+-- filters CC-BY/CC0 at search time; EMA EPAR, UK MHRA Search API + Drug Safety
+-- Update JSON API, Health Canada Alerts & Recalls, NCI CRCHD, and NCI CGH are
+-- active; HTTP 404 blog-series.rss, NICE HTML (WAF 403), and Health Canada
+-- unpaginated NOC dump (23.34 MB) remain retired/deactivated.
 insert into public.sources (
   name,
   feed_url,
@@ -179,17 +185,17 @@ insert into public.sources (
     'GLOBAL_TRIAL',
     false,
     false,
-    '{"adapter": "pmc_oa_query", "db": "pmc", "reldate": 45, "reldate_days": 45, "datetype": "edat", "retmax": 15, "open_access_only": true, "journals": ["Lancet Oncol", "J Clin Oncol", "JAMA Oncol", "Ann Oncol", "Nat Med", "NEJM Evid", "ESMO Open", "JCO Oncol Pract", "J Immunother Cancer", "Blood Adv", "Support Care Cancer", "J Pain Symptom Manage"]}'::jsonb,
+    '{"adapter": "pmc_oa_query", "db": "pmc", "reldate": 45, "reldate_days": 45, "datetype": "edat", "retmax": 15, "open_access_only": true, "license_filter": "(\"cc by license\"[Filter] OR \"cc0 license\"[Filter])", "journals": ["Lancet Oncol", "J Clin Oncol", "JAMA Oncol", "Ann Oncol", "Nat Med", "NEJM Evid", "ESMO Open", "JCO Oncol Pract", "J Immunother Cancer", "Blood Adv", "Support Care Cancer", "J Pain Symptom Manage"]}'::jsonb,
     true
   ),
   (
     'Europe PMC Open Access Oncology API',
-    'https://www.ebi.ac.uk/europepmc/webservices/rest/search?synonym=FALSE&query=(TITLE%3A(cancer%20OR%20carcinoma%20OR%20oncology%20OR%20tumor%20OR%20tumour%20OR%20leukemia%20OR%20leukaemia%20OR%20lymphoma%20OR%20myeloma%20OR%20melanoma%20OR%20sarcoma%20OR%20glioma%20OR%20chemotherapy%20OR%20immunotherapy%20OR%20%22supportive%20care%22%20OR%20palliative)%20OR%20JOURNAL%3A(%22Lancet%20Oncol%22%20OR%20%22J%20Clin%20Oncol%22%20OR%20%22JAMA%20Oncol%22%20OR%20%22Ann%20Oncol%22%20OR%20%22Blood%20Adv%22%20OR%20%22ESMO%20Open%22%20OR%20%22J%20Immunother%20Cancer%22%20OR%20%22Support%20Care%20Cancer%22%20OR%20%22J%20Pain%20Symptom%20Manage%22))%20AND%20(PUB_TYPE%3A%22Randomized%20Controlled%20Trial%22%20OR%20PUB_TYPE%3A%22Clinical%20Trial%2C%20Phase%20III%22%20OR%20PUB_TYPE%3A%22Clinical%20Trial%2C%20Phase%20II%22%20OR%20PUB_TYPE%3A%22Clinical%20Trial%22%20OR%20PUB_TYPE%3A%22Practice%20Guideline%22%20OR%20PUB_TYPE%3A%22Guideline%22)%20AND%20SRC%3AMED%20AND%20OPEN_ACCESS%3AY',
+    'https://www.ebi.ac.uk/europepmc/webservices/rest/search?synonym=FALSE&query=(SRC%3AMED)%20AND%20(OPEN_ACCESS%3AY)%20AND%20(LICENSE%3A%22cc%20by%22%20OR%20LICENSE%3A%22cc0%22)%20AND%20(PUB_TYPE%3A%22Randomized%20Controlled%20Trial%22%20OR%20PUB_TYPE%3A%22Clinical%20Trial%2C%20Phase%20III%22%20OR%20PUB_TYPE%3A%22Clinical%20Trial%2C%20Phase%20II%22%20OR%20PUB_TYPE%3A%22Clinical%20Trial%22%20OR%20PUB_TYPE%3A%22Practice%20Guideline%22%20OR%20PUB_TYPE%3A%22Guideline%22)%20AND%20(TITLE%3A(cancer%20OR%20carcinoma%20OR%20oncology%20OR%20tumor%20OR%20tumour%20OR%20leukemia%20OR%20leukaemia%20OR%20lymphoma%20OR%20myeloma%20OR%20melanoma%20OR%20sarcoma%20OR%20glioma%20OR%20chemotherapy%20OR%20immunotherapy%20OR%20%22supportive%20care%22%20OR%20palliative))',
     'europe_pmc_query',
     'GLOBAL_TRIAL',
     false,
     false,
-    '{"open_access_only": true, "synonym": false, "query_filter": "OPEN_ACCESS:Y", "query": "(TITLE:(cancer OR carcinoma OR oncology OR tumor OR tumour OR leukemia OR leukaemia OR lymphoma OR myeloma OR melanoma OR sarcoma OR glioma OR chemotherapy OR immunotherapy OR \"supportive care\" OR palliative) OR JOURNAL:(\"Lancet Oncol\" OR \"J Clin Oncol\" OR \"JAMA Oncol\" OR \"Ann Oncol\" OR \"Blood Adv\" OR \"ESMO Open\" OR \"J Immunother Cancer\" OR \"Support Care Cancer\" OR \"J Pain Symptom Manage\")) AND (PUB_TYPE:\"Randomized Controlled Trial\" OR PUB_TYPE:\"Clinical Trial, Phase III\" OR PUB_TYPE:\"Clinical Trial, Phase II\" OR PUB_TYPE:\"Clinical Trial\" OR PUB_TYPE:\"Practice Guideline\" OR PUB_TYPE:\"Guideline\") AND SRC:MED AND OPEN_ACCESS:Y", "pubmed_fallback": true, "result_type": "core", "page_size": 25}'::jsonb,
+    '{"open_access_only": true, "synonym": false, "query_filter": "OPEN_ACCESS:Y", "query": "(SRC:MED) AND (OPEN_ACCESS:Y) AND (LICENSE:\"cc by\" OR LICENSE:\"cc0\") AND (PUB_TYPE:\"Randomized Controlled Trial\" OR PUB_TYPE:\"Clinical Trial, Phase III\" OR PUB_TYPE:\"Clinical Trial, Phase II\" OR PUB_TYPE:\"Clinical Trial\" OR PUB_TYPE:\"Practice Guideline\" OR PUB_TYPE:\"Guideline\") AND (TITLE:(cancer OR carcinoma OR oncology OR tumor OR tumour OR leukemia OR leukaemia OR lymphoma OR myeloma OR melanoma OR sarcoma OR glioma OR chemotherapy OR immunotherapy OR \"supportive care\" OR palliative))", "pubmed_fallback": true, "result_type": "core", "page_size": 25}'::jsonb,
     true
   ),
   (
@@ -343,6 +349,16 @@ insert into public.sources (
     true
   ),
   (
+    'UK MHRA Drug Safety Update JSON API',
+    'https://www.gov.uk/api/search.json?filter_format=drug_safety_update&order=-public_timestamp&count=15&fields=title,link,description,public_timestamp',
+    'gov_uk_search_api',
+    'UK_MHRA',
+    false,
+    true,
+    '{"adapter": "gov_uk_search_api", "regulator": "MHRA", "safety_alerts": true}'::jsonb,
+    true
+  ),
+  (
     'NICE Oncology Technology Appraisals',
     'https://www.nice.org.uk/guidance/published?ngt=Technology%20appraisal%20guidance',
     'html',
@@ -383,13 +399,23 @@ insert into public.sources (
     true
   ),
   (
-    'NCI Research & Survivorship Blog Series',
-    'https://www.cancer.gov/PublishedContent/RSS/syndication/rss/blog-series.rss',
+    'NCI Cancer Health Disparities & Survivorship Blog RSS',
+    'https://www.cancer.gov/PublishedContent/RSS/about-nci/organization/crchd/blog.rss',
     'rss',
     'US_FDA',
     false,
     false,
     '{"publisher": "NCI", "is_supportive_care": true}'::jsonb,
+    true
+  ),
+  (
+    'NCI Center for Global Health Oncology Blog RSS',
+    'https://www.cancer.gov/PublishedContent/RSS/about-nci/organization/cgh/blog.rss',
+    'rss',
+    'GLOBAL_TRIAL',
+    false,
+    false,
+    '{"publisher": "NCI"}'::jsonb,
     true
   ),
   (

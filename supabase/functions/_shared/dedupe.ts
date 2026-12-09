@@ -69,6 +69,8 @@ const NCI_SOCIETY_HOST_SUFFIXES = [
   "gov.uk",
   "nice.org.uk",
   "health-products.canada.ca",
+  "recalls-rappels.canada.ca",
+  "canada.ca",
 ];
 
 function hostMatches(hostname: string, suffixes: string[]): boolean {
