@@ -104,6 +104,7 @@ export interface RawCandidateRow {
   vet_attempts?: number | null;
   last_vet_error?: string | null;
   extracted_ids?: Record<string, unknown> | null;
+  license_tier?: string | null;
 }
 
 export interface StoryRow {
@@ -190,6 +191,9 @@ export interface EditionCapacityCheck {
     cap: number;
     publishedTotal: number;
     publishedSupportiveCare: number;
+    supportiveCareReserveTarget: number;
+    supportiveInReviewCount: number;
+    effectiveSupportiveReserve: number;
     reservedSupportiveRemaining: number;
     generalSlotsRemaining: number;
   };
@@ -355,14 +359,16 @@ export function checkEditionCapacity(params: {
     0,
     SUPPORTIVE_CARE_RESERVE - publishedSupportiveCare,
   );
-  const reservedSupportiveRemaining = Math.min(
+  const supportiveInReviewCount = Math.max(0, params.supportiveInReviewCount);
+  const effectiveSupportiveReserve = Math.min(
     remainingSlots,
     neededSupportive,
-    Math.max(0, params.supportiveInReviewCount),
+    supportiveInReviewCount,
   );
+  const reservedSupportiveRemaining = effectiveSupportiveReserve;
   const generalSlotsRemaining = Math.max(
     0,
-    remainingSlots - reservedSupportiveRemaining,
+    remainingSlots - effectiveSupportiveReserve,
   );
 
   const quota = {
@@ -370,6 +376,9 @@ export function checkEditionCapacity(params: {
     cap: DAILY_EDITION_CAP,
     publishedTotal,
     publishedSupportiveCare,
+    supportiveCareReserveTarget: SUPPORTIVE_CARE_RESERVE,
+    supportiveInReviewCount,
+    effectiveSupportiveReserve,
     reservedSupportiveRemaining,
     generalSlotsRemaining,
   };
@@ -386,13 +395,14 @@ export function checkEditionCapacity(params: {
 
   if (
     !params.isSupportiveCare &&
-    remainingSlots - 1 < reservedSupportiveRemaining
+    remainingSlots <= effectiveSupportiveReserve &&
+    effectiveSupportiveReserve > 0
   ) {
     return {
       allowed: false,
       reason: "supportive_care_slots_reserved",
       message:
-        `Slot reserved for supportive-care story (${reservedSupportiveRemaining} supportive-care slot(s) reserved out of ${remainingSlots} remaining for ${params.editionDate}).`,
+        `Slot reserved for supportive-care story (${effectiveSupportiveReserve} supportive-care slot(s) reserved out of ${remainingSlots} remaining for ${params.editionDate}).`,
       quota,
     };
   }
@@ -599,7 +609,7 @@ export function mapRpcError(rawMessage: string, statusCode = 400): AdminDomainEr
 }
 
 const RAW_CANDIDATE_JOIN =
-  "raw_candidates(id,title,raw_text,external_url,fetched_at,source_published_at,vet_attempts,last_vet_error,extracted_ids)";
+  "raw_candidates(id,title,raw_text,external_url,fetched_at,source_published_at,vet_attempts,last_vet_error,extracted_ids,license_tier)";
 
 export function createSupabaseAdminRepository(
   supabase: SupabaseAdminClient,
@@ -654,7 +664,7 @@ export function createSupabaseAdminRepository(
     async getRawCandidateById(candidateId: string) {
       const rows = await supabase.select<RawCandidateRow>(
         "raw_candidates",
-        `select=id,title,raw_text,external_url,fetched_at,source_published_at,vet_attempts,last_vet_error,extracted_ids&id=eq.${encodeURIComponent(candidateId)}&limit=1`,
+        `select=id,title,raw_text,external_url,fetched_at,source_published_at,vet_attempts,last_vet_error,extracted_ids,license_tier&id=eq.${encodeURIComponent(candidateId)}&limit=1`,
       );
       return rows[0] ?? null;
     },
@@ -1016,6 +1026,7 @@ function serializeStoryForAdmin(
     vet_attempts: rawCandidate?.vet_attempts ?? 0,
     last_vet_error: rawCandidate?.last_vet_error ?? null,
     extracted_ids: rawCandidate?.extracted_ids ?? null,
+    license_tier: rawCandidate?.license_tier ?? null,
     editorial_transitions: transitions.slice(0, 5).map((t) => ({
       editorial_action: t.editorial_action ?? null,
       actor_user_id: t.actor_user_id ?? null,

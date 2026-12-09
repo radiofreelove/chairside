@@ -91,6 +91,7 @@ export interface RetractionSweepOutcome {
   compromised: boolean;
   reasons: string[];
   warnings: string[];
+  diagnosticNotes?: string[];
   resolvedDoi: string | null;
   checkedAt: string;
 }
@@ -211,6 +212,207 @@ function normalizeUrlForComparison(rawUrl: string): string | null {
   }
 }
 
+export const FDA_SHORTAGE_RESOLVED_NOTE =
+  "FDA openFDA now lists this drug shortage as Resolved; review and add a resolution update or archive.";
+
+export interface FdaShortageUrlInfo {
+  isShortageUrl: boolean;
+  genericName: string | null;
+  isActive: boolean;
+  statusCode: string | null;
+}
+
+export interface FdaShortageResolutionResult {
+  checked: boolean;
+  resolved: boolean;
+  genericName: string | null;
+  reasons: string[];
+  warnings: string[];
+  diagnosticNote: string | null;
+}
+
+export function parseFdaShortageUrl(rawUrl: string): FdaShortageUrlInfo {
+  try {
+    const parsed = new URL(rawUrl.trim());
+    const host = parsed.hostname.toLowerCase();
+    const isAccessDataHost = host === "accessdata.fda.gov" ||
+      host === "www.accessdata.fda.gov" ||
+      host.endsWith(".accessdata.fda.gov");
+    const isShortagePath = parsed.pathname.toLowerCase().includes(
+      "/scripts/drugshortages/",
+    );
+    if (!isAccessDataHost || !isShortagePath) {
+      return {
+        isShortageUrl: false,
+        genericName: null,
+        isActive: false,
+        statusCode: null,
+      };
+    }
+
+    const aiParam = parsed.searchParams.get("AI")?.trim() ||
+      parsed.searchParams.get("ai")?.trim() ||
+      null;
+    const stParam = parsed.searchParams.get("st")?.trim().toLowerCase() || null;
+
+    return {
+      isShortageUrl: true,
+      genericName: aiParam && aiParam.length > 0 ? aiParam : null,
+      isActive: stParam === "c",
+      statusCode: stParam,
+    };
+  } catch {
+    return {
+      isShortageUrl: false,
+      genericName: null,
+      isActive: false,
+      statusCode: null,
+    };
+  }
+}
+
+export async function checkFdaShortageResolution(
+  rawUrl: string,
+  fetchImpl: FetchLike = fetch,
+): Promise<FdaShortageResolutionResult> {
+  const parsed = parseFdaShortageUrl(rawUrl);
+  if (!parsed.isShortageUrl || !parsed.isActive || !parsed.genericName) {
+    return {
+      checked: false,
+      resolved: false,
+      genericName: parsed.genericName,
+      reasons: [],
+      warnings: [],
+      diagnosticNote: null,
+    };
+  }
+
+  const cleanDrug = parsed.genericName
+    .replace(/["\\]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!cleanDrug) {
+    return {
+      checked: false,
+      resolved: false,
+      genericName: null,
+      reasons: [],
+      warnings: [],
+      diagnosticNote: null,
+    };
+  }
+
+  const apiUrl =
+    `https://api.fda.gov/drug/shortages.json?search=generic_name:${
+      encodeURIComponent(`"${cleanDrug}"`)
+    }&sort=update_date:desc&limit=5`;
+
+  try {
+    const res = await safeFetch(
+      apiUrl,
+      {
+        method: "GET",
+        headers: {
+          Accept: "application/json",
+          "User-Agent":
+            "ChairsideEditorial/1.0 (https://readchairside.com; mailto:editorial@readchairside.com)",
+        },
+      },
+      { fetchImpl, maxRedirects: 3, timeoutMs: 15000 },
+    );
+
+    if (!res.ok) {
+      await res.body?.cancel?.().catch(() => {});
+      return {
+        checked: true,
+        resolved: false,
+        genericName: cleanDrug,
+        reasons: [],
+        warnings: [`openfda_shortage_http_${res.status}:${cleanDrug}`],
+        diagnosticNote: null,
+      };
+    }
+
+    const json = (await res.json()) as {
+      results?: Array<{
+        status?: string;
+        generic_name?: string;
+        openfda?: { generic_name?: string[] };
+      }>;
+    };
+
+    const allWithStatus = (Array.isArray(json.results) ? json.results : [])
+      .filter((row) =>
+        row && typeof row.status === "string" && row.status.trim().length > 0
+      );
+
+    if (allWithStatus.length === 0) {
+      return {
+        checked: true,
+        resolved: false,
+        genericName: cleanDrug,
+        reasons: [],
+        warnings: [],
+        diagnosticNote: null,
+      };
+    }
+
+    const targetLower = cleanDrug.toLowerCase();
+    const exactIngredientRows = allWithStatus.filter((row) => {
+      const names = [
+        typeof row.generic_name === "string" ? row.generic_name : "",
+        ...(Array.isArray(row.openfda?.generic_name)
+          ? row.openfda.generic_name
+          : []),
+      ].map((n) => n.trim().toLowerCase()).filter(Boolean);
+      return names.some((n) => n === targetLower || n.includes(targetLower));
+    });
+
+    const rowsToEvaluate = exactIngredientRows.length > 0
+      ? exactIngredientRows
+      : allWithStatus;
+
+    const allResolved = rowsToEvaluate.every(
+      (row) => row.status!.trim() === "Resolved",
+    );
+
+    if (allResolved) {
+      return {
+        checked: true,
+        resolved: true,
+        genericName: cleanDrug,
+        reasons: [
+          `fda_shortage_resolved:${cleanDrug}: ${FDA_SHORTAGE_RESOLVED_NOTE}`,
+        ],
+        warnings: [FDA_SHORTAGE_RESOLVED_NOTE],
+        diagnosticNote: FDA_SHORTAGE_RESOLVED_NOTE,
+      };
+    }
+
+    return {
+      checked: true,
+      resolved: false,
+      genericName: cleanDrug,
+      reasons: [],
+      warnings: [],
+      diagnosticNote: null,
+    };
+  } catch (err) {
+    return {
+      checked: true,
+      resolved: false,
+      genericName: cleanDrug,
+      reasons: [],
+      warnings: [
+        `openfda_shortage_lookup_failed:${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      ],
+      diagnosticNote: null,
+    };
+  }
+}
+
 export async function checkUrlHttpsLiveness(
   rawUrl: string,
   fetchImpl: FetchLike = fetch,
@@ -235,12 +437,23 @@ export async function checkUrlHttpsLiveness(
     };
   }
 
-  const doProbe = async (method: "HEAD" | "GET") => {
+  const shortageInfo = parseFdaShortageUrl(rawUrl);
+
+  const doProbe = async (method: "HEAD" | "GET", omitRange = false) => {
+    const headers: Record<string, string> = {};
+    if (method === "GET" && !omitRange) {
+      headers.Range = "bytes=0-1023";
+    }
+    if (shortageInfo.isShortageUrl) {
+      headers.Accept = "text/html,application/xhtml+xml";
+      headers["User-Agent"] =
+        "ChairsideEditorial/1.0 (https://readchairside.com; mailto:editorial@readchairside.com)";
+    }
     const res = await safeFetch(
       rawUrl,
       {
         method,
-        headers: method === "GET" ? { Range: "bytes=0-1023" } : undefined,
+        headers: Object.keys(headers).length > 0 ? headers : undefined,
       },
       { fetchImpl, maxRedirects: 3, timeoutMs: 15000 },
     );
@@ -249,9 +462,16 @@ export async function checkUrlHttpsLiveness(
   };
 
   try {
-    let res = await doProbe("HEAD");
-    if (res.status === 405 || res.status === 403 || res.status === 501) {
-      res = await doProbe("GET");
+    let res: Response;
+    if (shortageInfo.isShortageUrl) {
+      // FDA accessdata ColdFusion (.cfm) shortage pages do not reliably support
+      // HEAD or byte-range probes; issue a plain GET directly.
+      res = await doProbe("GET", true);
+    } else {
+      res = await doProbe("HEAD");
+      if (res.status === 405 || res.status === 403 || res.status === 501) {
+        res = await doProbe("GET");
+      }
     }
 
     if (res.url && !res.url.toLowerCase().startsWith("https://")) {
@@ -793,7 +1013,7 @@ export async function sweepPublishedStory(
     warnings.push(...crossref.warnings);
   }
 
-  // Channel (d): FDA Withdrawn Accelerated Approvals + ClinicalTrials.gov v2 status
+  // Channel (d): FDA Withdrawn Accelerated Approvals + openFDA Drug Shortages + ClinicalTrials.gov v2 status
   if (context.fdaWithdrawn && context.fdaWithdrawn.length > 0) {
     const matchedWithdrawn = matchFdaWithdrawnApproval(
       story,
@@ -804,6 +1024,17 @@ export async function sweepPublishedStory(
         `fda_accelerated_approval_withdrawn:${matchedWithdrawn.drugRaw}`,
       );
     }
+  }
+
+  const diagnosticNotes: string[] = [];
+  const shortageCheck = await checkFdaShortageResolution(
+    story.primary_source_url,
+    fetchImpl,
+  );
+  reasons.push(...shortageCheck.reasons);
+  warnings.push(...shortageCheck.warnings);
+  if (shortageCheck.diagnosticNote) {
+    diagnosticNotes.push(shortageCheck.diagnosticNote);
   }
 
   const nctSet = new Set<string>([
@@ -819,12 +1050,16 @@ export async function sweepPublishedStory(
 
   const dedupedReasons = [...new Set(reasons)];
   const dedupedWarnings = [...new Set(warnings)];
+  const dedupedDiagnostics = [...new Set(diagnosticNotes)];
 
   return {
     storyId: story.id,
     compromised: dedupedReasons.length > 0,
     reasons: dedupedReasons,
     warnings: dedupedWarnings,
+    ...(dedupedDiagnostics.length > 0
+      ? { diagnosticNotes: dedupedDiagnostics }
+      : {}),
     resolvedDoi,
     checkedAt: now.toISOString(),
   };
@@ -1024,6 +1259,12 @@ export async function handleRequest(
               checked_at: outcome.checkedAt,
               reasons: outcome.reasons,
               resolved_doi: outcome.resolvedDoi,
+              ...(outcome.diagnosticNotes && outcome.diagnosticNotes.length > 0
+                ? {
+                  diagnostic_notes: outcome.diagnosticNotes,
+                  reasoning: outcome.diagnosticNotes.join(" "),
+                }
+                : {}),
             },
           },
           { returning: false },

@@ -868,6 +868,58 @@ function buildLabeledInputField(controlId, labelText, type, value, placeholder, 
   return wrap;
 }
 
+function formatEditionQuotaLine(q, prefixLabel) {
+  const cap = typeof q.cap === "number" ? q.cap : 6;
+  const publishedTotal = typeof q.publishedTotal === "number" ? q.publishedTotal : 0;
+  const publishedSupportive = typeof q.publishedSupportiveCare === "number"
+    ? q.publishedSupportiveCare
+    : 0;
+  const reserveTarget = typeof q.supportiveCareReserveTarget === "number"
+    ? q.supportiveCareReserveTarget
+    : 2;
+  const effectiveReserve = typeof q.effectiveSupportiveReserve === "number"
+    ? q.effectiveSupportiveReserve
+    : (typeof q.reservedSupportiveRemaining === "number"
+      ? q.reservedSupportiveRemaining
+      : 0);
+  const inReviewSupportive = typeof q.supportiveInReviewCount === "number"
+    ? q.supportiveInReviewCount
+    : null;
+  const remainingSlots = Math.max(0, cap - publishedTotal);
+
+  const head = (prefixLabel || ("Edition " + q.editionDate)) + ": " +
+    publishedTotal + "/" + cap + " published";
+
+  if (remainingSlots === 0) {
+    return head + " (edition cap reached; Supportive Care: " +
+      publishedSupportive + "/" + reserveTarget + ")";
+  }
+
+  if (effectiveReserve > 0) {
+    const slotWord = effectiveReserve === 1 ? "slot" : "slots";
+    const queueNote = inReviewSupportive !== null
+      ? ", " + inReviewSupportive + " in queue"
+      : "";
+    return head + " (" + effectiveReserve + " " + slotWord +
+      " reserved for queued Supportive Care; Supportive Care: " +
+      publishedSupportive + "/" + reserveTarget + queueNote + ")";
+  }
+
+  if (publishedSupportive >= reserveTarget) {
+    return head + " (Supportive Care target met: " +
+      publishedSupportive + "/" + reserveTarget + ", all remaining slots open)";
+  }
+
+  if (inReviewSupportive !== null) {
+    const draftWord = inReviewSupportive === 1 ? "draft" : "drafts";
+    return head + " (" + inReviewSupportive + " supportive-care " + draftWord +
+      " in queue, all " + cap + " slots open)";
+  }
+
+  return head + " (Supportive Care: " + publishedSupportive + "/" +
+    reserveTarget + ", 0 slots reserved)";
+}
+
 function renderStatusLines(visibleCount) {
   const modeLine = document.getElementById("mode-line");
   const tabLabels = {
@@ -885,21 +937,35 @@ function renderStatusLines(visibleCount) {
 
   const quotaLine = document.getElementById("quota-line");
   if (state.editionQuota) {
-    const q = state.editionQuota;
     quotaLine.hidden = false;
-    quotaLine.textContent =
-      "Edition " + q.editionDate + ": " + q.publishedTotal + "/" + q.cap +
-      " published \u00B7 Supportive care: " + q.publishedSupportiveCare +
-      "/2 (" + q.reservedSupportiveRemaining + " reserved)";
+    quotaLine.textContent = formatEditionQuotaLine(state.editionQuota);
   } else if (IS_DEMO) {
     quotaLine.hidden = false;
     const demoPub = state.stories.filter(
       (s) => s.status === "published" && s.retraction_status === "clear"
     );
-    const demoSupp = demoPub.filter((s) => s.is_supportive_care).length;
-    quotaLine.textContent =
-      "Demo Edition Quota: " + demoPub.length + "/6 clear published \u00B7 Supportive care: " +
-      demoSupp + "/2";
+    const demoSupp = demoPub.filter(
+      (s) => s.is_supportive_care || s.cancer_tag === "Supportive Care"
+    ).length;
+    const demoSuppInReview = state.stories.filter(
+      (s) => s.status === "in_review" && (s.is_supportive_care || s.cancer_tag === "Supportive Care")
+    ).length;
+    const remainingSlots = Math.max(0, 6 - demoPub.length);
+    const neededSupportive = Math.max(0, 2 - demoSupp);
+    const effectiveReserve = Math.min(remainingSlots, neededSupportive, demoSuppInReview);
+    quotaLine.textContent = formatEditionQuotaLine(
+      {
+        editionDate: "Demo",
+        cap: 6,
+        publishedTotal: demoPub.length,
+        publishedSupportiveCare: demoSupp,
+        supportiveCareReserveTarget: 2,
+        supportiveInReviewCount: demoSuppInReview,
+        effectiveSupportiveReserve: effectiveReserve,
+        reservedSupportiveRemaining: effectiveReserve
+      },
+      "Demo Edition"
+    );
   } else {
     quotaLine.hidden = true;
   }
@@ -1038,6 +1104,27 @@ function renderQueue() {
     selectedPill.textContent = "SELECTED";
     badgeGroup.append(badge, selectedPill);
 
+    const hardFails = story.hard_fail_reasons || [];
+    const isFreeTierManualDraft = hardFails.includes(
+      "free_tier_closed_access_manual_draft"
+    );
+
+    if (story.license_tier) {
+      const licPill = document.createElement("span");
+      const tier = String(story.license_tier).toLowerCase();
+      if (tier === "public_domain") {
+        licPill.className = "status-pill is-clear";
+        licPill.textContent = "PUBLIC DOMAIN";
+      } else if (tier === "open_access") {
+        licPill.className = "status-pill is-clear";
+        licPill.textContent = "OPEN ACCESS";
+      } else {
+        licPill.className = "status-pill is-amber";
+        licPill.textContent = "CLOSED ACCESS";
+      }
+      badgeGroup.appendChild(licPill);
+    }
+
     if (story.retraction_status && story.retraction_status !== "clear") {
       const retPill = document.createElement("span");
       retPill.className = "status-pill is-flagged";
@@ -1047,7 +1134,9 @@ function renderQueue() {
     if (story.status === "quarantined_auto") {
       const qPill = document.createElement("span");
       qPill.className = "status-pill is-quarantined";
-      qPill.textContent = "AUTO-QUARANTINED";
+      qPill.textContent = isFreeTierManualDraft
+        ? "MANUAL DRAFT ($0 LICENSE GUARD)"
+        : "AUTO-QUARANTINED";
       badgeGroup.appendChild(qPill);
     }
 
@@ -1066,9 +1155,11 @@ function renderQueue() {
     const scoreEl = document.createElement("span");
     scoreEl.className = "composite-score";
     const comp = compositeScore(story);
-    scoreEl.textContent = comp !== null
-      ? "Science Editor score \u00B7 " + comp + "/100"
-      : "Verified source";
+    scoreEl.textContent = isFreeTierManualDraft
+      ? "Manual draft required ($0 license guard)"
+      : (comp !== null
+        ? "Science Editor score \u00B7 " + comp + "/100"
+        : "Verified source");
     verifyBar.append(
       scoreEl,
       buildSourceLink(story.primary_source_url, story.primary_source_label || story.source_name)
@@ -1103,6 +1194,19 @@ function renderQueue() {
       if (idRow.childNodes.length > 0) card.appendChild(idRow);
     }
 
+    if (isFreeTierManualDraft) {
+      const guardBox = document.createElement("div");
+      guardBox.className = "diagnostic-box";
+      const gTitle = document.createElement("span");
+      gTitle.className = "diagnostic-title";
+      gTitle.textContent = "Free-tier zero-copyright-leakage guard ($0 manual draft)";
+      const gText = document.createElement("span");
+      gText.textContent =
+        "Closed-access publisher text was not sent to the Google AI Studio Free Tier, and no public-domain ClinicalTrials.gov results record was available. Open the linked primary publication above, replace the placeholder fields with verified plain-English copy, and rescue to Pending Review when ready.";
+      guardBox.append(gTitle, gText);
+      card.appendChild(guardBox);
+    }
+
     if (story.reasoning) {
       const reasonBox = document.createElement("div");
       reasonBox.className = "diagnostic-box";
@@ -1115,7 +1219,6 @@ function renderQueue() {
       card.appendChild(reasonBox);
     }
 
-    const hardFails = story.hard_fail_reasons || [];
     if (hardFails.length > 0 || story.last_vet_error) {
       const diagBox = document.createElement("div");
       diagBox.className = "diagnostic-box is-danger";

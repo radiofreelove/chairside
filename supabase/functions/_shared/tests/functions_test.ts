@@ -1120,6 +1120,7 @@ Deno.test("vet-candidates auto-quarantines Crossref retractions and TERMINATED t
       external_url: "https://pubmed.ncbi.nlm.nih.gov/77777777/",
       raw_text:
         "Phase III trial NCT01234567 enrolled 400 patients. Median overall survival was 24.5 months vs 18.2 months (HR 0.72). Oral tablet caused mild fatigue.",
+      license_tier: "open_access",
     },
     {
       fetchImpl: () =>
@@ -1700,6 +1701,7 @@ Deno.test("vet-candidates CT.gov whyStopped spares positive-efficacy termination
       external_url: "https://pubmed.ncbi.nlm.nih.gov/81112222/",
       raw_text:
         `PMID: 81112222. Phase III trial NCT05111222 randomized 480 patients. Median progression-free survival improved from 8.4 to 14.6 months (HR 0.59). Oral regimen caused manageable diarrhea.\n\n## Discussion\nCompared with historical trial NCT04999999 which terminated for toxicity.\n\n<ReferenceList><Ref>NCT04888888</Ref></ReferenceList>`,
+      license_tier: "open_access",
     },
     {
       fetchImpl: (input) => {

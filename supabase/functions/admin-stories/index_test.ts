@@ -359,8 +359,38 @@ Deno.test("checkEditionCapacity clamps reservedSupportiveRemaining when remainin
   assertEquals(nonSuppCheck.reason, "supportive_care_slots_reserved");
   assertEquals(nonSuppCheck.quota.publishedTotal, 5);
   assertEquals(nonSuppCheck.quota.publishedSupportiveCare, 0);
+  assertEquals(nonSuppCheck.quota.supportiveCareReserveTarget, 2);
+  assertEquals(nonSuppCheck.quota.supportiveInReviewCount, 2);
+  assertEquals(nonSuppCheck.quota.effectiveSupportiveReserve, 1);
   assertEquals(nonSuppCheck.quota.reservedSupportiveRemaining, 1);
   assertEquals(nonSuppCheck.quota.generalSlotsRemaining, 0);
+
+  // 4 non-supportive published + 0 supportive in review => effectiveSupportiveReserve = 0, all remaining slots open
+  const zeroQueueCheck = checkEditionCapacity({
+    editionDate: "2026-12-08",
+    storyId: "cand-open-slot",
+    isSupportiveCare: false,
+    publishedToday: publishedToday.slice(0, 4),
+    supportiveInReviewCount: 0,
+  });
+  assertEquals(zeroQueueCheck.allowed, true);
+  assertEquals(zeroQueueCheck.quota.supportiveInReviewCount, 0);
+  assertEquals(zeroQueueCheck.quota.effectiveSupportiveReserve, 0);
+  assertEquals(zeroQueueCheck.quota.reservedSupportiveRemaining, 0);
+  assertEquals(zeroQueueCheck.quota.generalSlotsRemaining, 2);
+
+  // 4 non-supportive published + 1 supportive in review => effectiveSupportiveReserve = 1, 1 general slot still open
+  const oneQueueCheck = checkEditionCapacity({
+    editionDate: "2026-12-08",
+    storyId: "cand-open-slot-2",
+    isSupportiveCare: false,
+    publishedToday: publishedToday.slice(0, 4),
+    supportiveInReviewCount: 1,
+  });
+  assertEquals(oneQueueCheck.allowed, true);
+  assertEquals(oneQueueCheck.quota.supportiveInReviewCount, 1);
+  assertEquals(oneQueueCheck.quota.effectiveSupportiveReserve, 1);
+  assertEquals(oneQueueCheck.quota.generalSlotsRemaining, 1);
 
   // Supportive-care story IS allowed to take that final 6th slot
   const suppCheck = checkEditionCapacity({
@@ -371,6 +401,7 @@ Deno.test("checkEditionCapacity clamps reservedSupportiveRemaining when remainin
     supportiveInReviewCount: 1,
   });
   assertEquals(suppCheck.allowed, true);
+  assertEquals(suppCheck.quota.effectiveSupportiveReserve, 1);
   assertEquals(suppCheck.quota.reservedSupportiveRemaining, 1);
 
   // When 6 clear stories are published, remainingSlots = 0 and reservedSupportiveRemaining = 0
@@ -386,6 +417,7 @@ Deno.test("checkEditionCapacity clamps reservedSupportiveRemaining when remainin
   });
   assertEquals(fullCheck.allowed, false);
   assertEquals(fullCheck.reason, "edition_cap_reached");
+  assertEquals(fullCheck.quota.effectiveSupportiveReserve, 0);
   assertEquals(fullCheck.quota.reservedSupportiveRemaining, 0);
   assertEquals(fullCheck.quota.generalSlotsRemaining, 0);
 });
@@ -600,7 +632,11 @@ Deno.test("admin-stories uses single joined query for list (zero N+1), aggregate
 
   const now = new Date("2026-12-08T12:00:00.000Z");
   const joinedRow = baseStory({
-    raw_candidates: baseCandidate({ vet_attempts: 2, last_vet_error: "prior timeout" }),
+    raw_candidates: baseCandidate({
+      vet_attempts: 2,
+      last_vet_error: "prior timeout",
+      license_tier: "open_access",
+    }),
   });
 
   const mockSupabase = {
@@ -722,6 +758,9 @@ Deno.test("admin-stories uses single joined query for list (zero N+1), aggregate
   assertEquals(listJson.stories[0].editorial_transitions.length, 1);
   assertEquals(listJson.stories[0].vet_attempts, 2);
   assertEquals(listJson.stories[0].last_vet_error, "prior timeout");
+  assertEquals(listJson.stories[0].license_tier, "open_access");
+  assertEquals(listJson.editionQuota.effectiveSupportiveReserve, 0);
+  assertEquals(listJson.editionQuota.supportiveInReviewCount, 0);
 
   // Sources health view
   const healthRes = await handleRequest(

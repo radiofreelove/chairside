@@ -2,9 +2,17 @@ import {
   DEFAULT_BATCH_SIZE,
   DEFAULT_LLM_MODEL,
   DEFAULT_LLM_PACE_DELAY_MS,
+  FREE_TIER_CT_GOV_GROUNDING_NOTE,
+  FREE_TIER_MANUAL_DRAFT_REASON,
   handleRequest,
+  inferCancerTagHeuristic,
+  isLlmPaidZeroRetentionEnabled,
+  MAX_CANDIDATES_PER_RUN,
+  prioritizeCandidatesByLicenseTier,
+  resolveCandidateLicenseTier,
   resolveGeminiEndpointUrl,
   resolvePaceDelayMs,
+  vetCandidate,
   type VetHandlerDeps,
 } from "./index.ts";
 
@@ -33,8 +41,8 @@ interface RecordedUpdate {
 function createMockSupabase(candidates: unknown[]) {
   const selectQueries: string[] = [];
   const updates: RecordedUpdate[] = [];
-  const upserts: unknown[] = [];
-  const inserts: unknown[] = [];
+  const upserts: Array<{ table: string; row: Record<string, unknown> }> = [];
+  const inserts: Array<{ table: string; row: Record<string, unknown> }> = [];
   const rpcs: string[] = [];
 
   const client = {
@@ -56,7 +64,7 @@ function createMockSupabase(candidates: unknown[]) {
       _onConflict: string,
     ): Promise<Array<{ id: string }>> => {
       upserts.push({ table, row });
-      return Promise.resolve([{ id: "story-1" }]);
+      return Promise.resolve([{ id: `story-${upserts.length}` }]);
     },
     insert: (
       table: string,
@@ -74,10 +82,16 @@ function createMockSupabase(candidates: unknown[]) {
   return { client, selectQueries, updates, upserts, inserts, rpcs };
 }
 
-Deno.test("vet-candidates defaults target gemini-3.5-flash-lite, batch_size 4, and test-safe pacing", () => {
+Deno.test("vet-candidates defaults target gemini-3.5-flash-lite, batch_size 4, MAX_CANDIDATES_PER_RUN 12, and test-safe pacing", () => {
   assertEquals(DEFAULT_LLM_MODEL, "gemini-3.5-flash-lite", "default model");
   assertEquals(DEFAULT_BATCH_SIZE, 4, "default batch size");
+  assertEquals(MAX_CANDIDATES_PER_RUN, 12, "max candidates per run");
   assertEquals(DEFAULT_LLM_PACE_DELAY_MS, 12000, "default pace delay");
+  assertEquals(
+    isLlmPaidZeroRetentionEnabled(),
+    false,
+    "LLM_PAID_ZERO_RETENTION defaults to false",
+  );
 
   const resolvedUrl = resolveGeminiEndpointUrl(
     "https://generativelanguage.googleapis.com/v1beta",
@@ -110,6 +124,7 @@ Deno.test("vet-candidates HTTP 429 leaves vet_attempts unchanged and exits batch
       title: "Phase III Trial of Supportive Care Drug",
       external_url: "https://pubmed.ncbi.nlm.nih.gov/12345678/",
       raw_text: "Human Phase III randomized trial with 240 patients.",
+      license_tier: "open_access",
       vet_attempts: 2,
       ingest_status: "pending_vet",
       status: "pending_vet",
@@ -119,6 +134,7 @@ Deno.test("vet-candidates HTTP 429 leaves vet_attempts unchanged and exits batch
       title: "Second Trial",
       external_url: "https://pubmed.ncbi.nlm.nih.gov/23456789/",
       raw_text: "Human Phase II randomized trial with 120 patients.",
+      license_tier: "open_access",
       vet_attempts: 1,
       ingest_status: "pending_vet",
       status: "pending_vet",
@@ -128,6 +144,7 @@ Deno.test("vet-candidates HTTP 429 leaves vet_attempts unchanged and exits batch
       title: "Third Trial",
       external_url: "https://pubmed.ncbi.nlm.nih.gov/34567890/",
       raw_text: "Human Phase II randomized trial with 90 patients.",
+      license_tier: "open_access",
       vet_attempts: 0,
       ingest_status: "pending_vet",
       status: "pending_vet",
@@ -181,8 +198,9 @@ Deno.test("vet-candidates HTTP 429 leaves vet_attempts unchanged and exits batch
   assertEquals(res.status, 200, "HTTP 200 clean exit");
   assert(
     mockDb.selectQueries.length === 1 &&
-      mockDb.selectQueries[0].includes("limit=4"),
-    `expected default limit=4 query, got ${mockDb.selectQueries.join(", ")}`,
+      mockDb.selectQueries[0].includes("limit=4") &&
+      mockDb.selectQueries[0].includes("order=license_tier.asc,fetched_at.asc"),
+    `expected default limit=4 license_tier prioritized query, got ${mockDb.selectQueries.join(", ")}`,
   );
   assertEquals(geminiUrls.length, 1, "only first candidate hits Gemini before breaking");
   assert(
@@ -222,6 +240,7 @@ Deno.test("vet-candidates runs sequentially with 12000ms pacing, penalizes 500s,
       title: "First Candidate",
       external_url: "https://pubmed.ncbi.nlm.nih.gov/11111111/",
       raw_text: "Human Phase III randomized trial with 200 patients.",
+      license_tier: "open_access",
       vet_attempts: 0,
       ingest_status: "pending_vet",
       status: "pending_vet",
@@ -231,6 +250,7 @@ Deno.test("vet-candidates runs sequentially with 12000ms pacing, penalizes 500s,
       title: "Second Candidate",
       external_url: "https://pubmed.ncbi.nlm.nih.gov/22222222/",
       raw_text: "Human Phase III randomized trial with 300 patients.",
+      license_tier: "open_access",
       vet_attempts: 2,
       ingest_status: "pending_vet",
       status: "pending_vet",
@@ -240,6 +260,7 @@ Deno.test("vet-candidates runs sequentially with 12000ms pacing, penalizes 500s,
       title: "Third Candidate",
       external_url: "https://pubmed.ncbi.nlm.nih.gov/33333333/",
       raw_text: "Human Phase III randomized trial with 400 patients.",
+      license_tier: "open_access",
       vet_attempts: 0,
       ingest_status: "pending_vet",
       status: "pending_vet",
@@ -332,3 +353,391 @@ Deno.test("vet-candidates runs sequentially with 12000ms pacing, penalizes 500s,
   );
   assertEquals(results[1].ingestStatus, "pending_vet", "remains pending_vet");
 });
+
+Deno.test("vet-candidates license_tier inference and prioritization place public_domain and open_access ahead of restricted", () => {
+  assertEquals(
+    resolveCandidateLicenseTier({
+      id: "c1",
+      external_url: "https://www.fda.gov/drugs/example",
+      raw_text: "FDA approval",
+    }),
+    "public_domain",
+    "FDA URL infers public_domain",
+  );
+  assertEquals(
+    resolveCandidateLicenseTier({
+      id: "c2",
+      external_url: "https://www.accessdata.fda.gov/scripts/drugshortages/dsp_ActiveIngredientDetails.cfm?AI=Cisplatin&st=c",
+      raw_text: "FDA shortage",
+    }),
+    "public_domain",
+    "accessdata.fda.gov infers public_domain",
+  );
+  assertEquals(
+    resolveCandidateLicenseTier({
+      id: "c3",
+      external_url: "https://pubmed.ncbi.nlm.nih.gov/39991111/",
+      raw_text: "Open access trial",
+      raw_text_purge_after: null,
+    }),
+    "open_access",
+    "raw_text_purge_after === null infers open_access",
+  );
+  assertEquals(
+    resolveCandidateLicenseTier({
+      id: "c4",
+      external_url: "https://pubmed.ncbi.nlm.nih.gov/39992222/",
+      raw_text: "Closed access abstract",
+      raw_text_purge_after: "2026-12-22T00:00:00.000Z",
+    }),
+    "restricted",
+    "PubMed with purge_after infers restricted",
+  );
+  assertEquals(
+    resolveCandidateLicenseTier({
+      id: "c5",
+      external_url: "https://pubmed.ncbi.nlm.nih.gov/39993333/",
+      raw_text: "Explicit restricted",
+      license_tier: "restricted",
+      raw_text_purge_after: null,
+    }),
+    "restricted",
+    "explicit license_tier wins over fallback",
+  );
+
+  const prioritized = prioritizeCandidatesByLicenseTier([
+    {
+      id: "r1",
+      external_url: "https://pubmed.ncbi.nlm.nih.gov/1/",
+      raw_text: "r1",
+      license_tier: "restricted",
+    },
+    {
+      id: "oa1",
+      external_url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC1/",
+      raw_text: "oa1",
+      license_tier: "open_access",
+    },
+    {
+      id: "pd1",
+      external_url: "https://www.fda.gov/drugs/1",
+      raw_text: "pd1",
+      license_tier: "public_domain",
+    },
+    {
+      id: "oa2",
+      external_url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC2/",
+      raw_text: "oa2",
+      license_tier: "open_access",
+    },
+  ]);
+  assertEquals(
+    prioritized.map((c) => c.id),
+    ["pd1", "oa1", "oa2", "r1"],
+    "prioritizes public_domain then open_access then restricted",
+  );
+
+  assertEquals(
+    inferCancerTagHeuristic("Phase III trial in HER2-positive breast cancer").cancerTag,
+    "Breast",
+    "breast tag heuristic",
+  );
+  assertEquals(
+    inferCancerTagHeuristic("Cooling gloves reduce chemotherapy-induced peripheral neuropathy").cancerTag,
+    "Supportive Care",
+    "supportive care heuristic",
+  );
+});
+
+Deno.test("vet-candidates free-tier guard drafts restricted item from public ClinicalTrials.gov v2 outcomes only without transmitting publisher prose", async () => {
+  const copyrightedSentinel = "COPYRIGHTED_NEJM_PROSE_NEVER_TRANSMIT_TO_FREE_TIER";
+  let capturedPromptText = "";
+  let modelCalls = 0;
+
+  const ctStudyResponse = {
+    hasResults: true,
+    protocolSection: {
+      identificationModule: {
+        nctId: "NCT05551234",
+        briefTitle: "Phase 3 Randomized Trial of Oral Targeted Therapy in Advanced Lung Cancer",
+        officialTitle: "A Phase 3 Randomized Study of Oral Inhibitor Versus Standard Chemotherapy in Stage IV Non-Small Cell Lung Cancer",
+      },
+      statusModule: {
+        overallStatus: "COMPLETED",
+        resultsFirstPostDateStruct: { date: "2026-11-20" },
+      },
+      designModule: {
+        phases: ["PHASE3"],
+        enrollmentInfo: { count: 520 },
+      },
+      conditionsModule: {
+        conditions: ["Non-Small Cell Lung Cancer"],
+      },
+      armsInterventionsModule: {
+        interventions: [
+          {
+            type: "DRUG",
+            name: "Oral targeted tablet",
+            description: "Taken once daily by mouth in 28-day treatment cycles",
+          },
+        ],
+      },
+      descriptionModule: {
+        briefSummary:
+          "This randomized Phase 3 clinical trial evaluated a daily oral targeted tablet compared with standard intravenous chemotherapy among 520 adults with advanced non-small cell lung cancer.",
+      },
+      outcomesModule: {
+        primaryOutcomes: [
+          {
+            measure: "Overall Survival",
+            timeFrame: "Up to 36 months",
+            description: "Time from randomization to death from any cause.",
+          },
+        ],
+      },
+    },
+    resultsSection: {
+      outcomeMeasuresModule: {
+        outcomeMeasures: [
+          {
+            type: "PRIMARY",
+            title: "Median Overall Survival",
+            timeFrame: "36 months",
+            unitOfMeasure: "months",
+            groups: [
+              { id: "G1", title: "Oral Targeted Tablet" },
+              { id: "G2", title: "Standard Chemotherapy" },
+            ],
+            classes: [
+              {
+                categories: [
+                  {
+                    measurements: [
+                      { groupId: "G1", value: "24.8" },
+                      { groupId: "G2", value: "17.4" },
+                    ],
+                  },
+                ],
+              },
+            ],
+            analyses: [
+              {
+                paramType: "Hazard Ratio",
+                paramValue: "0.68",
+                ciPctValue: "95",
+                ciLowerLimit: "0.55",
+                ciUpperLimit: "0.84",
+                pValue: "0.0004",
+              },
+            ],
+          },
+        ],
+      },
+      adverseEventsModule: {
+        otherEvents: [
+          { term: "Fatigue" },
+          { term: "Diarrhea" },
+        ],
+      },
+    },
+  };
+
+  const outcome = await vetCandidate(
+    {
+      id: "cand-restricted-ct",
+      title: "Oral targeted therapy improves survival in advanced non-small cell lung cancer",
+      external_url: "https://pubmed.ncbi.nlm.nih.gov/40123456/",
+      raw_text: `Journal: N Engl J Med | NCT05551234. ${copyrightedSentinel} Secret journal prose 99.9%.`,
+      license_tier: "restricted",
+      extracted_ids: { pmid: "40123456", doi: "10.1056/NEJMoa2601234", nct_ids: ["NCT05551234"] },
+      sources: { name: "PubMed Clinical Oncology", config: null },
+    },
+    {
+      llmPaidZeroRetention: false,
+      fetchImpl: (input) => {
+        const url = String(input);
+        if (url.includes("api.crossref.org")) {
+          return Promise.resolve(new Response(JSON.stringify({ message: {} }), { status: 200 }));
+        }
+        if (url.includes("clinicaltrials.gov/api/v2/studies/NCT05551234")) {
+          return Promise.resolve(new Response(JSON.stringify(ctStudyResponse), { status: 200 }));
+        }
+        return Promise.resolve(new Response("Not found", { status: 404 }));
+      },
+      callModel: (_cand, promptInput) => {
+        modelCalls += 1;
+        capturedPromptText = promptInput.raw_text;
+        return Promise.resolve({
+          headline: "Daily oral targeted therapy extended survival in advanced lung cancer trial",
+          badge: "Phase III Trial · Lung Cancer",
+          layer1:
+            "In a Phase 3 study of 520 adults with non-small cell lung cancer, a daily oral tablet extended median overall survival to 24.8 months compared with 17.4 months on standard chemotherapy (HR 0.68).",
+          layer2:
+            "Participants took the oral targeted tablet once daily in 28-day cycles. Posted trial records noted fatigue and diarrhea as common side effects.",
+          study_context:
+            "Study context and limits: Randomized Phase 3 trial NCT05551234 enrolling 520 adults; median overall survival 24.8 vs 17.4 months (HR 0.68, p = 0.0004) over 36 months.",
+          primary_source_url: "https://pubmed.ncbi.nlm.nih.gov/40123456/",
+          cancer_tag: "Lung",
+          evidence_stage: "phase_3_trial",
+          jurisdiction: "GLOBAL_TRIAL",
+          approval_pathway: "not_applicable",
+          is_supportive_care: false,
+          evidence_stage_score: 23,
+          human_relevance_score: 22,
+          readability_score: 21,
+          constructive_hope_score: 22,
+          hard_fail_triggered: false,
+          hard_fail_reasons: [],
+          reasoning: "Drafted strictly from posted ClinicalTrials.gov v2 survival outcomes.",
+        });
+      },
+    },
+  );
+
+  assertEquals(modelCalls, 1, "Gemini called once using public CT.gov record");
+  assert(
+    !capturedPromptText.includes(copyrightedSentinel),
+    "copyrighted publisher raw_text must NEVER appear in Gemini prompt",
+  );
+  assert(
+    !capturedPromptText.includes("99.9%"),
+    "numbers from withheld publisher abstract must NEVER appear in Gemini prompt",
+  );
+  assert(
+    capturedPromptText.includes("NCT05551234") &&
+      capturedPromptText.includes("24.8") &&
+      capturedPromptText.includes("17.4"),
+    "prompt must contain public ClinicalTrials.gov facts",
+  );
+  assertEquals(outcome.status, "in_review", "CT.gov-grounded draft passes to in_review");
+  assertEquals(outcome.usedClinicalTrialsOnlyPrompt, true, "marked CT.gov-only prompt");
+  assertEquals(
+    outcome.editorGroundingNotes,
+    FREE_TIER_CT_GOV_GROUNDING_NOTE,
+    "exact free-tier CT.gov editor_grounding_notes reminder attached",
+  );
+});
+
+Deno.test("vet-candidates free-tier guard quarantines closed-access item without CT.gov results at $0 LLM cost and persists deterministic manual draft", async () => {
+  let modelCalls = 0;
+  const mockDb = createMockSupabase([
+    {
+      id: "cand-closed-no-ct",
+      title: "Phase III trial of adjuvant therapy in triple-negative breast cancer",
+      external_url: "https://pubmed.ncbi.nlm.nih.gov/40998877/",
+      raw_text: "Journal: J Clin Oncol | Closed-access publisher abstract that must never reach Gemini Free Tier. DOI: 10.1200/JCO.2026.998877",
+      license_tier: "restricted",
+      raw_text_purge_after: "2026-12-22T00:00:00.000Z",
+      extracted_ids: { pmid: "40998877", doi: "10.1200/JCO.2026.998877" },
+      sources: { name: "PubMed Clinical Oncology", config: null },
+      fetched_at: "2026-12-08T06:00:00.000Z",
+      source_published_at: "2026-12-06T00:00:00.000Z",
+      vet_attempts: 0,
+    },
+  ]);
+
+  const req = new Request("https://example.supabase.co/functions/v1/vet-candidates", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Chairside-Cron-Secret": "test-secret",
+    },
+    body: JSON.stringify({ batch_size: 20 }),
+  });
+
+  const res = await handleRequest(req, {
+    cronSecret: "test-secret",
+    supabase: mockDb.client,
+    skipExternalIntegrityChecks: true,
+    llmPaidZeroRetention: false,
+    callModel: () => {
+      modelCalls += 1;
+      throw new Error("Gemini must NOT be called for closed-access candidate without CT.gov results");
+    },
+  });
+
+  assertEquals(res.status, 200, "HTTP 200");
+  assertEquals(modelCalls, 0, "zero Gemini API calls spent");
+  assert(
+    mockDb.selectQueries[0].includes(`limit=${MAX_CANDIDATES_PER_RUN}`),
+    `batch_size 20 clamped to MAX_CANDIDATES_PER_RUN (${MAX_CANDIDATES_PER_RUN})`,
+  );
+
+  const payload = await res.json() as Record<string, unknown>;
+  assertEquals(payload.quarantined, 1, "1 story quarantined");
+  assertEquals(payload.inReview, 0, "0 stories in_review");
+
+  assertEquals(mockDb.upserts.length, 1, "deterministic manual draft upserted to stories");
+  const storyRow = mockDb.upserts[0].row;
+  assertEquals(storyRow.status, "quarantined_auto", "story status quarantined_auto");
+  assertEquals(storyRow.cancer_tag, "Breast", "cancer_tag heuristic detected Breast");
+  assertEquals(storyRow.source_name, "J Clin Oncol", "resolved journal source_name");
+  assertEquals(
+    storyRow.primary_source_url,
+    "https://pubmed.ncbi.nlm.nih.gov/40998877/",
+    "primary_source_url preserved",
+  );
+  assert(
+    String(storyRow.why_it_matters).includes("[Manual draft required]"),
+    "placeholder editorial field marked for human drafting",
+  );
+  assert(
+    String(storyRow.study_context).includes("PMID 40998877") &&
+      String(storyRow.study_context).includes("DOI 10.1200/JCO.2026.998877"),
+    "study_context includes extracted PMID and DOI",
+  );
+
+  assertEquals(mockDb.inserts.length, 1, "audit log recorded");
+  const auditRow = mockDb.inserts[0].row;
+  assertEquals(
+    auditRow.hard_fail_reasons,
+    [FREE_TIER_MANUAL_DRAFT_REASON],
+    "exact free_tier_closed_access_manual_draft hard_fail_reason",
+  );
+});
+
+Deno.test("vet-candidates allows restricted raw_text when LLM_PAID_ZERO_RETENTION is true", async () => {
+  let receivedRaw = "";
+  const outcome = await vetCandidate(
+    {
+      id: "cand-paid-zdr",
+      title: "Phase III trial in 300 prostate cancer patients",
+      external_url: "https://pubmed.ncbi.nlm.nih.gov/40555666/",
+      raw_text: "Phase III trial enrolled 300 patients. Median overall survival was 31.2 months vs 24.0 months (HR 0.74). Daily oral pill caused mild fatigue.",
+      license_tier: "restricted",
+    },
+    {
+      skipExternalIntegrityChecks: true,
+      llmPaidZeroRetention: true,
+      callModel: (_cand, promptInput) => {
+        receivedRaw = promptInput.raw_text;
+        return Promise.resolve({
+          headline: "Oral hormone therapy extended survival in advanced prostate cancer study",
+          badge: "Phase III Trial · Prostate Cancer",
+          layer1:
+            "In a Phase 3 study of 300 patients, daily oral therapy extended median overall survival to 31.2 months compared with 24.0 months (HR 0.74).",
+          layer2: "Patients took a daily oral pill. Mild fatigue was the most common side effect.",
+          study_context:
+            "Study context and limits: Phase 3 trial in 300 patients; median overall survival 31.2 vs 24.0 months (HR 0.74).",
+          primary_source_url: "https://pubmed.ncbi.nlm.nih.gov/40555666/",
+          cancer_tag: "Prostate",
+          evidence_stage: "phase_3_trial",
+          jurisdiction: "GLOBAL_TRIAL",
+          approval_pathway: "not_applicable",
+          is_supportive_care: false,
+          evidence_stage_score: 23,
+          human_relevance_score: 22,
+          readability_score: 21,
+          constructive_hope_score: 22,
+          hard_fail_triggered: false,
+          hard_fail_reasons: [],
+          reasoning: "Paid ZDR enabled full abstract vetting.",
+        });
+      },
+    },
+  );
+
+  assert(receivedRaw.includes("31.2 months"), "raw_text passed when paid ZDR is true");
+  assertEquals(outcome.status, "in_review", "passes to in_review under paid ZDR");
+});
+

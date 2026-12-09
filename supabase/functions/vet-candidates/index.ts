@@ -32,7 +32,10 @@ import {
 } from "../_shared/dedupe.ts";
 import {
   buildScienceEditorUserPrompt,
+  type CancerTag,
   type CandidatePromptInput,
+  type EvidenceStage,
+  type Jurisdiction,
   parseScienceEditorOutput,
   SCIENCE_EDITOR_JSON_SCHEMA,
   SCIENCE_EDITOR_SYSTEM_PROMPT,
@@ -68,14 +71,22 @@ export {
   isPositiveEfficacyTermination,
 };
 
+export type LicenseTier = "public_domain" | "open_access" | "restricted";
+
 export const DEFAULT_LLM_MODEL = "gemini-3.5-flash-lite";
 export const DEFAULT_BATCH_SIZE = 4;
+export const MAX_CANDIDATES_PER_RUN = 12;
 export const DEFAULT_LLM_PACE_DELAY_MS = 12000;
 export const MAX_PROMPT_RAW_TEXT_CHARS = 16000;
 export const MAX_VET_ATTEMPTS = 3;
 export const VET_CONCURRENCY = 1;
+export const MIN_CT_GOV_PUBLIC_WORDS = 40;
+export const FREE_TIER_MANUAL_DRAFT_REASON =
+  "free_tier_closed_access_manual_draft";
+export const FREE_TIER_CT_GOV_GROUNDING_NOTE =
+  "Drafted from public ClinicalTrials.gov record only (free-tier license guard); verify against linked journal article before publishing.";
 
-const PUBLIC_OPEN_HOST_SUFFIXES = [
+const PUBLIC_DOMAIN_HOST_SUFFIXES = [
   "fda.gov",
   "cancer.gov",
   "clinicaltrials.gov",
@@ -83,7 +94,12 @@ const PUBLIC_OPEN_HOST_SUFFIXES = [
   "gov.uk",
   "nice.org.uk",
   "canada.ca",
+  "cdc.gov",
   "who.int",
+];
+
+const PUBLIC_OPEN_HOST_SUFFIXES = [
+  ...PUBLIC_DOMAIN_HOST_SUFFIXES,
   "pmc.ncbi.nlm.nih.gov",
 ];
 
@@ -119,6 +135,7 @@ export interface Candidate {
   sources?: JoinedSourceRecord | JoinedSourceRecord[] | null;
   fetched_at?: string;
   source_published_at?: string | null;
+  license_tier?: LicenseTier | string | null;
   raw_text_purge_after?: string | null;
   vet_attempts?: number | null;
   ingest_status?: string | null;
@@ -150,6 +167,9 @@ export interface VetOutcome {
   validatorWarnings: string[];
   output: ScienceEditorOutput | null;
   draft: StoryDraft | null;
+  editorGroundingNotes?: string | null;
+  licenseTier?: LicenseTier;
+  usedClinicalTrialsOnlyPrompt?: boolean;
 }
 
 export async function runWithConcurrency<T, R>(
@@ -277,6 +297,740 @@ export function computeClosedAccessPurgeAfter(
   }
 
   return new Date(now.getTime() + 14 * 24 * 60 * 60 * 1000).toISOString();
+}
+
+export function isLlmPaidZeroRetentionEnabled(override?: boolean): boolean {
+  if (typeof override === "boolean") return override;
+  const raw = readEnv("LLM_PAID_ZERO_RETENTION")?.trim().toLowerCase();
+  return raw === "true" || raw === "1" || raw === "yes";
+}
+
+function isPublicDomainHostname(hostname: string): boolean {
+  const normalized = hostname.toLowerCase().replace(/^www\./, "");
+  if (
+    normalized === "pubmed.ncbi.nlm.nih.gov" ||
+    normalized === "pmc.ncbi.nlm.nih.gov"
+  ) {
+    return false;
+  }
+  if (
+    PUBLIC_DOMAIN_HOST_SUFFIXES.some((suffix) =>
+      normalized === suffix || normalized.endsWith(`.${suffix}`)
+    )
+  ) {
+    return true;
+  }
+  return normalized.endsWith(".gov");
+}
+
+export function resolveCandidateLicenseTier(candidate: Candidate): LicenseTier {
+  const explicit = typeof candidate.license_tier === "string"
+    ? candidate.license_tier.trim().toLowerCase()
+    : "";
+  if (
+    explicit === "public_domain" ||
+    explicit === "open_access" ||
+    explicit === "restricted"
+  ) {
+    return explicit;
+  }
+
+  try {
+    const hostname = new URL(candidate.external_url).hostname.toLowerCase();
+    if (isPublicDomainHostname(hostname)) {
+      return "public_domain";
+    }
+    if (hostname === "pmc.ncbi.nlm.nih.gov") {
+      return "open_access";
+    }
+  } catch {
+    // Non-URL string falls through to metadata / conservative restricted fallback.
+  }
+
+  const joined = getJoinedSource(candidate);
+  if (
+    joined?.config?.open_access_only === true ||
+    candidate.extracted_ids?.is_open_access === true
+  ) {
+    return "open_access";
+  }
+
+  if (candidate.raw_text_purge_after === null) {
+    return "open_access";
+  }
+
+  return "restricted";
+}
+
+const LICENSE_TIER_PRIORITY: Record<LicenseTier, number> = {
+  public_domain: 0,
+  open_access: 1,
+  restricted: 2,
+};
+
+export function prioritizeCandidatesByLicenseTier<T extends Candidate>(
+  candidates: T[],
+): T[] {
+  return candidates
+    .map((candidate, index) => ({
+      candidate,
+      index,
+      rank: LICENSE_TIER_PRIORITY[resolveCandidateLicenseTier(candidate)],
+    }))
+    .sort((a, b) => (a.rank !== b.rank ? a.rank - b.rank : a.index - b.index))
+    .map((entry) => entry.candidate);
+}
+
+export function countSubstantiveWords(text: string): number {
+  const matches = text.match(
+    /(?:\d+(?:\.\d+)?|[A-Za-z]{2,})(?:[/-][A-Za-z0-9]+)*/g,
+  );
+  return matches ? matches.length : 0;
+}
+
+function sanitizeAsciiProse(text: string): string {
+  return text
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201C\u201D]/g, '"')
+    .replace(/[\u2013\u2014]/g, "-")
+    .replace(/!/g, ".")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+interface ClinicalTrialsStudyPayload {
+  hasResults?: boolean;
+  protocolSection?: {
+    identificationModule?: {
+      nctId?: string;
+      briefTitle?: string;
+      officialTitle?: string;
+    };
+    statusModule?: {
+      overallStatus?: string;
+      whyStopped?: string;
+      resultsFirstPostDateStruct?: { date?: string };
+    };
+    descriptionModule?: {
+      briefSummary?: string;
+      detailedDescription?: string;
+    };
+    conditionsModule?: {
+      conditions?: string[];
+    };
+    designModule?: {
+      studyType?: string;
+      phases?: string[];
+      enrollmentInfo?: { count?: number; type?: string };
+    };
+    armsInterventionsModule?: {
+      armGroups?: Array<{
+        label?: string;
+        type?: string;
+        description?: string;
+      }>;
+      interventions?: Array<{
+        type?: string;
+        name?: string;
+        description?: string;
+      }>;
+    };
+    outcomesModule?: {
+      primaryOutcomes?: Array<{
+        measure?: string;
+        description?: string;
+        timeFrame?: string;
+      }>;
+    };
+  };
+  resultsSection?: {
+    participantFlowModule?: {
+      preAssignmentDetails?: string;
+      recruitmentDetails?: string;
+    };
+    outcomeMeasuresModule?: {
+      outcomeMeasures?: Array<{
+        type?: string;
+        title?: string;
+        description?: string;
+        timeFrame?: string;
+        unitOfMeasure?: string;
+        groups?: Array<{ id?: string; title?: string; description?: string }>;
+        classes?: Array<{
+          title?: string;
+          categories?: Array<{
+            title?: string;
+            measurements?: Array<{
+              groupId?: string;
+              value?: string;
+              spread?: string;
+              lowerLimit?: string;
+              upperLimit?: string;
+            }>;
+          }>;
+        }>;
+        analyses?: Array<{
+          paramType?: string;
+          paramValue?: string;
+          ciPctValue?: string;
+          ciLowerLimit?: string;
+          ciUpperLimit?: string;
+          pValue?: string;
+          statisticalMethod?: string;
+        }>;
+      }>;
+    };
+    adverseEventsModule?: {
+      frequencyThreshold?: string;
+      seriousEvents?: Array<{
+        term?: string;
+        organSystem?: string;
+      }>;
+      otherEvents?: Array<{
+        term?: string;
+        organSystem?: string;
+      }>;
+    };
+  };
+}
+
+export interface ClinicalTrialPublicSummary {
+  nctId: string;
+  text: string;
+  hasPostedOutcomes: boolean;
+  substantiveWordCount: number;
+}
+
+export function buildClinicalTrialsPublicDomainSummary(
+  nctId: string,
+  study: ClinicalTrialsStudyPayload,
+): ClinicalTrialPublicSummary {
+  const proto = study.protocolSection;
+  const results = study.resultsSection;
+  const idMod = proto?.identificationModule;
+  const statusMod = proto?.statusModule;
+  const designMod = proto?.designModule;
+  const descMod = proto?.descriptionModule;
+  const condMod = proto?.conditionsModule;
+  const armsMod = proto?.armsInterventionsModule;
+  const outcomesMod = proto?.outcomesModule;
+
+  const outcomeMeasures =
+    results?.outcomeMeasuresModule?.outcomeMeasures ?? [];
+  const hasPostedOutcomes = Boolean(
+    study.hasResults === true ||
+      outcomeMeasures.length > 0 ||
+      results?.adverseEventsModule?.seriousEvents?.length ||
+      results?.adverseEventsModule?.otherEvents?.length ||
+      results?.participantFlowModule?.recruitmentDetails ||
+      results?.participantFlowModule?.preAssignmentDetails,
+  );
+
+  const parts: string[] = [];
+  const briefTitle = sanitizeAsciiProse(idMod?.briefTitle ?? "");
+  const officialTitle = sanitizeAsciiProse(idMod?.officialTitle ?? "");
+  if (briefTitle) {
+    parts.push(`ClinicalTrials.gov record ${nctId}: ${briefTitle}.`);
+  } else if (officialTitle) {
+    parts.push(`ClinicalTrials.gov record ${nctId}: ${officialTitle}.`);
+  }
+  if (officialTitle && officialTitle !== briefTitle) {
+    parts.push(`Official title: ${officialTitle}.`);
+  }
+
+  const phases = (designMod?.phases ?? []).map((p) => sanitizeAsciiProse(p))
+    .filter(Boolean);
+  if (phases.length > 0) {
+    parts.push(`Phase: ${phases.join(", ")}.`);
+  }
+  if (typeof designMod?.enrollmentInfo?.count === "number") {
+    parts.push(`Enrollment: ${designMod.enrollmentInfo.count} participants.`);
+  }
+  if (statusMod?.overallStatus) {
+    parts.push(`Overall status: ${sanitizeAsciiProse(statusMod.overallStatus)}.`);
+  }
+  if (statusMod?.resultsFirstPostDateStruct?.date) {
+    parts.push(
+      `Results first posted: ${sanitizeAsciiProse(statusMod.resultsFirstPostDateStruct.date)}.`,
+    );
+  }
+
+  const conditions = (condMod?.conditions ?? [])
+    .map((c) => sanitizeAsciiProse(c))
+    .filter(Boolean);
+  if (conditions.length > 0) {
+    parts.push(`Conditions: ${conditions.join(", ")}.`);
+  }
+
+  const interventions = (armsMod?.interventions ?? [])
+    .map((i) => {
+      const name = sanitizeAsciiProse(i.name ?? "");
+      const desc = sanitizeAsciiProse(i.description ?? "");
+      if (!name) return "";
+      return desc ? `${name} (${desc.slice(0, 240)})` : name;
+    })
+    .filter(Boolean);
+  if (interventions.length > 0) {
+    parts.push(`Interventions: ${interventions.slice(0, 6).join("; ")}.`);
+  }
+
+  const briefSummary = sanitizeAsciiProse(descMod?.briefSummary ?? "");
+  if (briefSummary) {
+    parts.push(`Study summary: ${briefSummary.slice(0, 1200)}`);
+  }
+
+  const primaryRegistered = (outcomesMod?.primaryOutcomes ?? [])
+    .map((o) =>
+      [
+        sanitizeAsciiProse(o.measure ?? ""),
+        o.timeFrame ? `Time frame: ${sanitizeAsciiProse(o.timeFrame)}` : "",
+        sanitizeAsciiProse(o.description ?? "").slice(0, 240),
+      ].filter(Boolean).join(". ")
+    )
+    .filter(Boolean);
+  if (primaryRegistered.length > 0) {
+    parts.push(
+      `Registered primary outcomes: ${primaryRegistered.slice(0, 4).join(" | ")}.`,
+    );
+  }
+
+  for (const measure of outcomeMeasures.slice(0, 5)) {
+    const mTitle = sanitizeAsciiProse(measure.title ?? "");
+    if (!mTitle) continue;
+    const mType = sanitizeAsciiProse(measure.type ?? "");
+    const mTimeFrame = sanitizeAsciiProse(measure.timeFrame ?? "");
+    const mUnit = sanitizeAsciiProse(measure.unitOfMeasure ?? "");
+    const mDesc = sanitizeAsciiProse(measure.description ?? "").slice(0, 300);
+
+    const groupMap = new Map<string, string>();
+    for (const g of measure.groups ?? []) {
+      if (g.id && g.title) {
+        groupMap.set(g.id, sanitizeAsciiProse(g.title));
+      }
+    }
+
+    const measurements: string[] = [];
+    for (const cls of measure.classes ?? []) {
+      for (const cat of cls.categories ?? []) {
+        const catTitle = sanitizeAsciiProse(cat.title ?? "");
+        for (const meas of cat.measurements ?? []) {
+          if (!meas.value) continue;
+          const gName = (meas.groupId && groupMap.get(meas.groupId)) ||
+            meas.groupId || "Arm";
+          const valParts = [sanitizeAsciiProse(meas.value)];
+          if (mUnit) valParts.push(mUnit);
+          if (meas.lowerLimit && meas.upperLimit) {
+            valParts.push(
+              `(range ${sanitizeAsciiProse(meas.lowerLimit)} to ${sanitizeAsciiProse(meas.upperLimit)})`,
+            );
+          }
+          const prefix = catTitle ? `${gName} [${catTitle}]` : gName;
+          measurements.push(`${prefix}: ${valParts.join(" ")}`);
+        }
+      }
+    }
+
+    const stats: string[] = [];
+    for (const analysis of measure.analyses ?? []) {
+      const statParts: string[] = [];
+      if (analysis.paramType && analysis.paramValue) {
+        statParts.push(
+          `${sanitizeAsciiProse(analysis.paramType)} ${sanitizeAsciiProse(analysis.paramValue)}`,
+        );
+      }
+      if (analysis.ciLowerLimit && analysis.ciUpperLimit) {
+        statParts.push(
+          `${sanitizeAsciiProse(analysis.ciPctValue ?? "95")}% CI ${sanitizeAsciiProse(analysis.ciLowerLimit)} to ${sanitizeAsciiProse(analysis.ciUpperLimit)}`,
+        );
+      }
+      if (analysis.pValue) {
+        statParts.push(`p = ${sanitizeAsciiProse(analysis.pValue)}`);
+      }
+      if (statParts.length > 0) stats.push(statParts.join(", "));
+    }
+
+    const line = [
+      `${mType ? `${mType} ` : ""}Outcome: ${mTitle}${mTimeFrame ? ` (${mTimeFrame})` : ""}`,
+      mDesc,
+      measurements.length > 0 ? `Results: ${measurements.slice(0, 8).join(" vs ")}` : "",
+      stats.length > 0 ? `Statistics: ${stats.slice(0, 4).join("; ")}` : "",
+    ].filter(Boolean).join(". ");
+    parts.push(line);
+  }
+
+  const seriousTerms = (results?.adverseEventsModule?.seriousEvents ?? [])
+    .map((e) => sanitizeAsciiProse(e.term ?? ""))
+    .filter(Boolean)
+    .slice(0, 8);
+  const otherTerms = (results?.adverseEventsModule?.otherEvents ?? [])
+    .map((e) => sanitizeAsciiProse(e.term ?? ""))
+    .filter(Boolean)
+    .slice(0, 8);
+  if (seriousTerms.length > 0) {
+    parts.push(`Posted serious adverse events: ${seriousTerms.join(", ")}.`);
+  }
+  if (otherTerms.length > 0) {
+    parts.push(`Posted other adverse events: ${otherTerms.join(", ")}.`);
+  }
+
+  const flowDetails = [
+    sanitizeAsciiProse(results?.participantFlowModule?.preAssignmentDetails ?? ""),
+    sanitizeAsciiProse(results?.participantFlowModule?.recruitmentDetails ?? ""),
+  ].filter(Boolean).join(" ");
+  if (flowDetails) {
+    parts.push(`Participant flow: ${flowDetails.slice(0, 400)}`);
+  }
+
+  const text = parts.join("\n").trim();
+  return {
+    nctId,
+    text,
+    hasPostedOutcomes,
+    substantiveWordCount: countSubstantiveWords(text),
+  };
+}
+
+interface ClinicalTrialVetResult extends ClinicalTrialCheckResult {
+  publicSummary: ClinicalTrialPublicSummary | null;
+}
+
+async function fetchClinicalTrialStudyAndIntegrity(
+  nctId: string,
+  fetchImpl: FetchLike = fetch,
+): Promise<ClinicalTrialVetResult> {
+  const warnings: string[] = [];
+  const reasons: string[] = [];
+  const primaryOutcomes: string[] = [];
+  let overallStatus: string | null = null;
+  let whyStopped: string | null = null;
+  let positiveEfficacyTermination = false;
+
+  try {
+    const res = await safeFetch(
+      `https://clinicaltrials.gov/api/v2/studies/${encodeURIComponent(nctId)}`,
+      {
+        method: "GET",
+        headers: { Accept: "application/json" },
+      },
+      { fetchImpl, maxRedirects: 3, timeoutMs: 15000 },
+    );
+    if (!res.ok) {
+      await res.body?.cancel?.().catch(() => {});
+      warnings.push(`clinicaltrials_http_${res.status}:${nctId}`);
+      return {
+        nctId,
+        overallStatus,
+        whyStopped,
+        primaryOutcomes,
+        positiveEfficacyTermination,
+        compromised: false,
+        reasons,
+        warnings,
+        publicSummary: null,
+      };
+    }
+
+    const json = (await res.json()) as ClinicalTrialsStudyPayload;
+    overallStatus = json.protocolSection?.statusModule?.overallStatus ?? null;
+    whyStopped = json.protocolSection?.statusModule?.whyStopped?.trim() || null;
+
+    if (overallStatus === "WITHDRAWN") {
+      reasons.push(
+        `clinicaltrials_withdrawn:${nctId}${whyStopped ? ` (${whyStopped})` : ""}`,
+      );
+    } else if (overallStatus === "SUSPENDED") {
+      reasons.push(
+        `clinicaltrials_suspended:${nctId}${whyStopped ? ` (${whyStopped})` : ""}`,
+      );
+    } else if (overallStatus === "TERMINATED") {
+      if (isPositiveEfficacyTermination(whyStopped)) {
+        positiveEfficacyTermination = true;
+        warnings.push(
+          `clinicaltrials_terminated_positive_efficacy:${nctId} (${whyStopped})`,
+        );
+      } else {
+        reasons.push(
+          `clinicaltrials_terminated:${nctId}${whyStopped ? ` (${whyStopped})` : ""}`,
+        );
+      }
+    }
+
+    for (
+      const outcome of json.protocolSection?.outcomesModule?.primaryOutcomes ?? []
+    ) {
+      const line = [
+        outcome.measure?.trim() ?? "",
+        outcome.timeFrame ? `[Time Frame: ${outcome.timeFrame.trim()}]` : "",
+        outcome.description?.trim() ?? "",
+      ]
+        .filter(Boolean)
+        .join(" ");
+      if (line) primaryOutcomes.push(line);
+    }
+
+    const publicSummary = buildClinicalTrialsPublicDomainSummary(nctId, json);
+
+    return {
+      nctId,
+      overallStatus,
+      whyStopped,
+      primaryOutcomes,
+      positiveEfficacyTermination,
+      compromised: reasons.length > 0,
+      reasons,
+      warnings,
+      publicSummary,
+    };
+  } catch (err) {
+    warnings.push(
+      `clinicaltrials_lookup_failed:${
+        err instanceof Error ? err.message : String(err)
+      }`,
+    );
+    return {
+      nctId,
+      overallStatus,
+      whyStopped,
+      primaryOutcomes,
+      positiveEfficacyTermination,
+      compromised: false,
+      reasons,
+      warnings,
+      publicSummary: null,
+    };
+  }
+}
+
+const SUPPORTIVE_CARE_HEURISTIC_RE =
+  /\b(?:supportive\s+care|palliative|symptom\s+management|neuropathy|antiemetic|nausea|vomiting|fatigue|mucositis|neutropenia|febrile\s+neutropenia|pain\s+management|quality\s+of\s+life|survivorship|distress|cardiotoxicity|alopecia|lymphedema|drug\s+shortage|shortage)\b/i;
+
+const CANCER_TAG_RULES: Array<{ tag: CancerTag; pattern: RegExp }> = [
+  {
+    tag: "Breast",
+    pattern:
+      /\b(?:breast|her2[\s-]*(?:positive|negative|low)|triple[\s-]+negative|tnbc|ductal\s+carcinoma|mammary)\b/i,
+  },
+  {
+    tag: "Lung",
+    pattern:
+      /\b(?:lung|nsclc|sclc|non[\s-]+small[\s-]+cell|small[\s-]+cell|mesothelioma|pleural)\b/i,
+  },
+  {
+    tag: "Colorectal & GI",
+    pattern:
+      /\b(?:colorectal|colon|rectal|gastric|stomach|esophageal|oesophageal|pancreatic|pancreas|hepatocellular|liver\s+cancer|biliary|cholangiocarcinoma|gastrointestinal|gi\s+cancer|anal\s+cancer)\b/i,
+  },
+  {
+    tag: "Blood & Marrow",
+    pattern:
+      /\b(?:leukemia|leukaemia|lymphoma|myeloma|myelodysplastic|mds|aml|cll|cml|hodgkin|hematologic|haematologic|bone\s+marrow|stem\s+cell\s+transplant|myelofibrosis)\b/i,
+  },
+  {
+    tag: "Prostate",
+    pattern: /\b(?:prostate|prostatic|mcrpc|castration[\s-]+resistant)\b/i,
+  },
+  {
+    tag: "Gynecologic",
+    pattern:
+      /\b(?:ovarian|ovary|endometrial|uterine|cervical|cervix|vulvar|vaginal|fallopian|gynecologic|gynaecologic)\b/i,
+  },
+  {
+    tag: "Melanoma",
+    pattern: /\b(?:melanoma|merkel\s+cell|cutaneous\s+squamous|basal\s+cell)\b/i,
+  },
+  {
+    tag: "Kidney & Bladder",
+    pattern: /\b(?:kidney|renal\s+cell|rcc|bladder|urothelial|ureteral)\b/i,
+  },
+  {
+    tag: "Brain & CNS",
+    pattern:
+      /\b(?:brain\s+tumor|brain\s+cancer|glioblastoma|gbm|glioma|astrocytoma|meningioma|medulloblastoma|central\s+nervous\s+system|cns\s+tumor)\b/i,
+  },
+  {
+    tag: "Head & Neck",
+    pattern:
+      /\b(?:head\s+and\s+neck|hnscc|nasopharyngeal|oropharyngeal|laryngeal|oral\s+cavity|thyroid|salivary\s+gland)\b/i,
+  },
+  {
+    tag: "Sarcoma",
+    pattern:
+      /\b(?:sarcoma|gist|gastrointestinal\s+stromal|osteosarcoma|liposarcoma|leiomyosarcoma|rhabdomyosarcoma|ewing)\b/i,
+  },
+];
+
+export function inferCancerTagHeuristic(
+  title: string,
+  sourceName = "",
+  isSupportiveSource = false,
+): { cancerTag: CancerTag; isSupportiveCare: boolean } {
+  const combined = `${title} ${sourceName}`;
+  const isSupportive = isSupportiveSource ||
+    SUPPORTIVE_CARE_HEURISTIC_RE.test(combined);
+
+  if (isSupportiveSource) {
+    return { cancerTag: "Supportive Care", isSupportiveCare: true };
+  }
+
+  for (const rule of CANCER_TAG_RULES) {
+    if (rule.pattern.test(combined)) {
+      return { cancerTag: rule.tag, isSupportiveCare: isSupportive };
+    }
+  }
+
+  if (isSupportive) {
+    return { cancerTag: "Supportive Care", isSupportiveCare: true };
+  }
+
+  return { cancerTag: "Other & Multi-Cancer", isSupportiveCare: false };
+}
+
+function inferEvidenceStageHeuristic(
+  title: string,
+  isSupportiveCare: boolean,
+): EvidenceStage {
+  if (/\b(?:fda\s+(?:approves|approved|grants|approval)|accelerated\s+approval)\b/i.test(title)) {
+    return "fda_approval";
+  }
+  if (/\bphase\s+(?:iii|3)\b/i.test(title)) return "phase_3_trial";
+  if (/\bphase\s+(?:ii|2)\b/i.test(title)) return "phase_2_trial";
+  if (/\bphase\s+(?:i|1)\b/i.test(title)) return "phase_1_trial";
+  if (isSupportiveCare || /\bguideline|consensus|recommendation\b/i.test(title)) {
+    return "supportive_care_guideline";
+  }
+  return "real_world_outcomes";
+}
+
+function inferJurisdictionHeuristic(externalUrl: string): Jurisdiction {
+  try {
+    const host = new URL(externalUrl).hostname.toLowerCase();
+    if (host.endsWith("fda.gov") || host.endsWith("cancer.gov")) return "US_FDA";
+    if (host.endsWith("ema.europa.eu")) return "EU_EMA";
+    if (host.endsWith("gov.uk") || host.endsWith("nice.org.uk")) return "UK_MHRA";
+    if (host.endsWith("canada.ca")) return "HEALTH_CANADA";
+  } catch {
+    // Fallback to GLOBAL_TRIAL
+  }
+  return "GLOBAL_TRIAL";
+}
+
+function buildDeterministicHeadline(rawTitle: string): string {
+  const cleaned = sanitizeAsciiProse(rawTitle)
+    .replace(/[.!?]+$/g, "")
+    .replace(/\s*\.\s+/g, ": ")
+    .trim();
+  if (!cleaned) {
+    return "Closed-access citation queued for manual editorial drafting";
+  }
+  const words = cleaned.split(/\s+/).filter(Boolean);
+  if (words.length <= 24) return cleaned;
+  return words.slice(0, 24).join(" ");
+}
+
+export function buildManualDraftQuarantineOutcome(
+  candidate: Candidate,
+  params: {
+    resolvedSourceName: string;
+    doi: string | null;
+    pmid: string | null;
+    nctIds: string[];
+    preWarnings: string[];
+  },
+): VetOutcome {
+  const joined = getJoinedSource(candidate);
+  const isSupportiveSource = joined?.config?.is_supportive_care === true;
+  const { cancerTag, isSupportiveCare } = inferCancerTagHeuristic(
+    candidate.title ?? "",
+    params.resolvedSourceName,
+    isSupportiveSource,
+  );
+  const evidenceStage = inferEvidenceStageHeuristic(
+    candidate.title ?? "",
+    isSupportiveCare,
+  );
+  const jurisdiction = inferJurisdictionHeuristic(candidate.external_url);
+
+  const primaryUrl = /^https:\/\//i.test(candidate.external_url)
+    ? candidate.external_url
+    : params.pmid
+    ? `https://pubmed.ncbi.nlm.nih.gov/${encodeURIComponent(params.pmid)}/`
+    : params.doi
+    ? `https://doi.org/${encodeURIComponent(params.doi).replace(/%2F/g, "/")}`
+    : candidate.external_url;
+
+  const idTokens: string[] = [];
+  if (params.pmid) idTokens.push(`PMID ${params.pmid}`);
+  if (params.doi) idTokens.push(`DOI ${params.doi}`);
+  if (params.nctIds.length > 0) {
+    idTokens.push(`NCT ${params.nctIds.join(", ")}`);
+  }
+
+  const headline = buildDeterministicHeadline(candidate.title ?? "");
+  const badge = `Manual Draft Required · ${cancerTag}`;
+  const layer1 =
+    "[Manual draft required] Closed-access citation held by the free-tier license guard. Review the linked primary publication and draft a plain-English summary with absolute efficacy metrics before rescuing to Pending Review.";
+  const layer2 =
+    "[Manual draft required] Summarize treatment delivery, plain-English mechanism, and common or serious side effects directly from the primary publication.";
+  const studyContext =
+    `Study context and limits: [Manual draft required] Source: ${params.resolvedSourceName}.${
+      idTokens.length > 0 ? ` Identifiers: ${idTokens.join(" | ")}.` : ""
+    } Verify study design, enrollment, primary endpoint, and limits directly from the linked publication.`;
+
+  const groundingNote =
+    `Closed-access source held by free-tier license guard (zero LLM cost). Review linked primary publication${
+      idTokens.length > 0 ? ` (${idTokens.join(", ")})` : ""
+    } and replace placeholder copy before rescuing to review.`;
+
+  const output: ScienceEditorOutput = {
+    headline,
+    badge,
+    layer1,
+    layer2,
+    study_context: studyContext,
+    primary_source_url: primaryUrl,
+    cancer_tag: cancerTag,
+    evidence_stage: evidenceStage,
+    jurisdiction,
+    approval_pathway: "not_applicable",
+    is_supportive_care: isSupportiveCare,
+    evidence_stage_score: 0,
+    human_relevance_score: 0,
+    readability_score: 0,
+    constructive_hope_score: 0,
+    hard_fail_triggered: true,
+    hard_fail_reasons: [FREE_TIER_MANUAL_DRAFT_REASON],
+    reasoning:
+      "Held deterministically at $0 LLM cost by free-tier zero-copyright-leakage guard (license_tier=restricted, LLM_PAID_ZERO_RETENTION=false, no public-domain ClinicalTrials.gov posted outcomes record >= 40 words). Draft manually in /admin from the linked primary publication.",
+  };
+
+  const draft: StoryDraft = {
+    badge,
+    headline,
+    layer1,
+    layer2,
+    study_context: studyContext,
+    primary_source_url: primaryUrl,
+    cancer_tag: cancerTag,
+    evidence_stage: evidenceStage,
+    jurisdiction,
+    approval_pathway: "not_applicable",
+    is_supportive_care: isSupportiveCare,
+  };
+
+  return {
+    candidateId: candidate.id,
+    status: "quarantined_auto",
+    ingestStatus: "vetted_fail",
+    gatePassed: false,
+    hardFailReasons: [FREE_TIER_MANUAL_DRAFT_REASON],
+    validatorErrors: [],
+    validatorWarnings: params.preWarnings,
+    output,
+    draft,
+    editorGroundingNotes: groundingNote,
+    licenseTier: "restricted",
+    usedClinicalTrialsOnlyPrompt: false,
+  };
 }
 
 export function clipRawTextForPrompt(
@@ -646,6 +1400,7 @@ export interface VetDependencies {
   callModel: ModelCaller;
   fetchImpl?: FetchLike;
   skipExternalIntegrityChecks?: boolean;
+  llmPaidZeroRetention?: boolean;
 }
 
 export async function vetCandidate(
@@ -656,6 +1411,12 @@ export async function vetCandidate(
     ? { callModel: depsOrCaller, skipExternalIntegrityChecks: true }
     : depsOrCaller;
   const fetchImpl = deps.fetchImpl ?? fetch;
+  const licenseTier = resolveCandidateLicenseTier(candidate);
+  const paidZeroRetention = isLlmPaidZeroRetentionEnabled(
+    deps.llmPaidZeroRetention,
+  );
+  const isRestrictedFreeTier = !paidZeroRetention &&
+    licenseTier === "restricted";
 
   const primaryStudyText = extractPrimaryStudyTextForNct(
     candidate.title ?? "",
@@ -672,6 +1433,7 @@ export async function vetCandidate(
   const preWarnings: string[] = [];
   const preHardFailReasons: string[] = [];
   const registeredOutcomes: string[] = [];
+  const ctPublicSummaries: ClinicalTrialPublicSummary[] = [];
   let trialStatus: string | null = null;
 
   if (!deps.skipExternalIntegrityChecks) {
@@ -690,14 +1452,35 @@ export async function vetCandidate(
 
     if (preHardFailReasons.length === 0) {
       for (const nctId of nctSet) {
-        const trial = await checkClinicalTrialIntegrity(nctId, fetchImpl);
-        preWarnings.push(...trial.warnings);
-        if (trial.overallStatus && !trialStatus) {
-          trialStatus = trial.overallStatus;
-        }
-        registeredOutcomes.push(...trial.primaryOutcomes);
-        if (trial.compromised) {
-          preHardFailReasons.push(...trial.reasons);
+        if (isRestrictedFreeTier) {
+          const trial = await fetchClinicalTrialStudyAndIntegrity(
+            nctId,
+            fetchImpl,
+          );
+          preWarnings.push(...trial.warnings);
+          if (trial.overallStatus && !trialStatus) {
+            trialStatus = trial.overallStatus;
+          }
+          registeredOutcomes.push(...trial.primaryOutcomes);
+          if (trial.compromised) {
+            preHardFailReasons.push(...trial.reasons);
+          } else if (
+            trial.publicSummary &&
+            trial.publicSummary.hasPostedOutcomes &&
+            trial.publicSummary.substantiveWordCount >= MIN_CT_GOV_PUBLIC_WORDS
+          ) {
+            ctPublicSummaries.push(trial.publicSummary);
+          }
+        } else {
+          const trial = await checkClinicalTrialIntegrity(nctId, fetchImpl);
+          preWarnings.push(...trial.warnings);
+          if (trial.overallStatus && !trialStatus) {
+            trialStatus = trial.overallStatus;
+          }
+          registeredOutcomes.push(...trial.primaryOutcomes);
+          if (trial.compromised) {
+            preHardFailReasons.push(...trial.reasons);
+          }
         }
       }
     }
@@ -714,6 +1497,8 @@ export async function vetCandidate(
       validatorWarnings: preWarnings,
       output: null,
       draft: null,
+      licenseTier,
+      usedClinicalTrialsOnlyPrompt: false,
     };
   }
 
@@ -721,12 +1506,50 @@ export async function vetCandidate(
   const resolvedPublishedAt =
     candidate.source_published_at ?? candidate.fetched_at ?? null;
 
+  let promptRawText = clipRawTextForPrompt(candidate.raw_text);
+  let groundingRawText = candidate.raw_text;
+  let editorGroundingNotes: string | null = null;
+  let usedClinicalTrialsOnlyPrompt = false;
+
+  if (isRestrictedFreeTier) {
+    if (ctPublicSummaries.length === 0) {
+      return buildManualDraftQuarantineOutcome(candidate, {
+        resolvedSourceName,
+        doi,
+        pmid,
+        nctIds: [...nctSet],
+        preWarnings,
+      });
+    }
+
+    const idParts: string[] = [];
+    if (pmid) idParts.push(`PMID: ${pmid}`);
+    if (doi) idParts.push(`DOI: ${doi}`);
+    if (nctSet.size > 0) idParts.push(`NCT: ${[...nctSet].join(", ")}`);
+
+    const ctOnlyBody = [
+      "Bibliographic metadata (publisher abstract withheld by free-tier license guard):",
+      `Title: ${sanitizeAsciiProse(candidate.title ?? "")}`,
+      `Journal / Source: ${resolvedSourceName}`,
+      `Published: ${resolvedPublishedAt ?? "unknown"}`,
+      idParts.length > 0 ? `Identifiers: ${idParts.join(" | ")}` : "",
+      "",
+      "Public-domain ClinicalTrials.gov v2 trial record and posted outcomes:",
+      ...ctPublicSummaries.map((s) => s.text),
+    ].filter((line) => line !== undefined).join("\n");
+
+    promptRawText = clipRawTextForPrompt(ctOnlyBody);
+    groundingRawText = ctOnlyBody;
+    editorGroundingNotes = FREE_TIER_CT_GOV_GROUNDING_NOTE;
+    usedClinicalTrialsOnlyPrompt = true;
+  }
+
   const promptInput: CandidatePromptInput = {
     title: candidate.title ?? "",
     source_name: resolvedSourceName,
     source_url: candidate.external_url,
     published_at: resolvedPublishedAt,
-    raw_text: clipRawTextForPrompt(candidate.raw_text),
+    raw_text: promptRawText,
     registered_primary_outcomes: registeredOutcomes,
     trial_status: trialStatus,
   };
@@ -736,7 +1559,7 @@ export async function vetCandidate(
 
   const validation = validateDraft(output, {
     title: candidate.title,
-    raw_text: candidate.raw_text,
+    raw_text: groundingRawText,
     external_url: candidate.external_url,
     registered_primary_outcomes: registeredOutcomes,
   });
@@ -765,6 +1588,9 @@ export async function vetCandidate(
     validatorWarnings: combinedWarnings,
     output: outputWithReasoning,
     draft: passed ? validation.draft : null,
+    editorGroundingNotes,
+    licenseTier,
+    usedClinicalTrialsOnlyPrompt,
   };
 }
 
@@ -775,6 +1601,7 @@ export interface VetHandlerDeps {
   callModel?: ModelCaller;
   llmConfig?: LlmConfig | null;
   skipExternalIntegrityChecks?: boolean;
+  llmPaidZeroRetention?: boolean;
   now?: Date;
   paceDelayMs?: number;
   sleepImpl?: (ms: number) => Promise<void>;
@@ -822,10 +1649,13 @@ export async function handleRequest(
     defaultBatchSize;
   const batchSize = Math.min(
     Math.max(Number(requestedBatchSize) || defaultBatchSize, 1),
-    20,
+    MAX_CANDIDATES_PER_RUN,
   );
   const dryRun = body.dry_run === true;
   const now = deps.now ?? new Date();
+  const paidZeroRetention = isLlmPaidZeroRetentionEnabled(
+    deps.llmPaidZeroRetention,
+  );
 
   const supabase = deps.supabase ?? (() => {
     const cfg = getSupabaseConfigFromEnv();
@@ -864,9 +1694,17 @@ export async function handleRequest(
     return await modelCaller(candidate, promptInput);
   };
 
-  const candidates = await supabase.select<Candidate>(
+  // PostgREST ascending sort on license_tier ('open_access' < 'public_domain' <
+  // 'restricted') ensures public-domain and open-access items are selected ahead
+  // of restricted items within the bounded batchSize, and the stable in-memory
+  // sort orders public_domain -> open_access -> restricted.
+  const rawCandidates = await supabase.select<Candidate>(
     "raw_candidates",
-    `select=id,source_id,title,external_url,raw_text,fetched_at,source_published_at,extracted_ids,raw_text_purge_after,vet_attempts,ingest_status,status,sources(name,config)&ingest_status=eq.pending_vet&vet_attempts=lt.${MAX_VET_ATTEMPTS}&order=fetched_at.asc&limit=${batchSize}`,
+    `select=id,source_id,title,external_url,raw_text,fetched_at,source_published_at,extracted_ids,license_tier,raw_text_purge_after,vet_attempts,ingest_status,status,sources(name,config)&ingest_status=eq.pending_vet&vet_attempts=lt.${MAX_VET_ATTEMPTS}&order=license_tier.asc,fetched_at.asc&limit=${batchSize}`,
+  );
+  const candidates = prioritizeCandidatesByLicenseTier(rawCandidates).slice(
+    0,
+    batchSize,
   );
 
   const results: Array<{
@@ -883,6 +1721,7 @@ export async function handleRequest(
         callModel: pacedModelCaller,
         fetchImpl: deps.fetchImpl,
         skipExternalIntegrityChecks: deps.skipExternalIntegrityChecks,
+        llmPaidZeroRetention: paidZeroRetention,
       });
 
       const resolvedSourceName = resolveSourceName(candidate);
@@ -891,7 +1730,10 @@ export async function handleRequest(
 
       if (!dryRun) {
         let storyId: string | null = null;
-        if (outcome.output && /^https:\/\//i.test(candidate.external_url)) {
+        const storyPrimaryUrl = outcome.draft?.primary_source_url ??
+          outcome.output?.primary_source_url ??
+          candidate.external_url;
+        if (outcome.output && /^https:\/\//i.test(storyPrimaryUrl)) {
           const upserted = await supabase.upsert<{ id: string }>(
             "stories",
             {
@@ -903,7 +1745,7 @@ export async function handleRequest(
               layer_two_body: outcome.draft?.layer2 ?? outcome.output.layer2,
               study_context:
                 outcome.draft?.study_context ?? outcome.output.study_context,
-              primary_source_url: candidate.external_url,
+              primary_source_url: storyPrimaryUrl,
               evidence_stage: outcome.output.evidence_stage,
               status: outcome.status,
               source_name: resolvedSourceName,
@@ -912,6 +1754,9 @@ export async function handleRequest(
               approval_pathway: outcome.output.approval_pathway,
               is_supportive_care: outcome.output.is_supportive_care,
               retraction_status: "clear",
+              ...(outcome.editorGroundingNotes
+                ? { editor_grounding_notes: outcome.editorGroundingNotes }
+                : {}),
             },
             "raw_candidate_id",
           );
