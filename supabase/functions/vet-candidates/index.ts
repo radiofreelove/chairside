@@ -275,6 +275,13 @@ export function computeClosedAccessPurgeAfter(
     return undefined;
   }
 
+  const explicitTier = typeof candidate.license_tier === "string"
+    ? candidate.license_tier.trim().toLowerCase()
+    : "";
+  if (explicitTier === "open_access" || explicitTier === "public_domain") {
+    return null;
+  }
+
   const joined = getJoinedSource(candidate);
   if (
     joined?.config?.open_access_only === true ||
@@ -1413,6 +1420,33 @@ export interface VetDependencies {
   llmPaidZeroRetention?: boolean;
 }
 
+function normalizeLlmProseField(value: string): string {
+  return value
+    .replace(/\u00A0/g, " ")
+    .replace(/[\u2018\u2019\u2032]/g, "'")
+    .replace(/[\u201C\u201D\u2033]/g, '"')
+    .replace(/\s*\u2014\s*/g, " - ")
+    .replace(/[\u2013\u2212]/g, "-")
+    .replace(/([.?])!+/g, "$1")
+    .replace(/!+([.?])/g, "$1")
+    .replace(/!+/g, ".")
+    .replace(/[ \t]{2,}/g, " ")
+    .trim();
+}
+
+export function normalizeLlmDraftTypography(
+  output: ScienceEditorOutput,
+): ScienceEditorOutput {
+  return {
+    ...output,
+    headline: normalizeLlmProseField(output.headline),
+    badge: normalizeLlmProseField(output.badge),
+    layer1: normalizeLlmProseField(output.layer1),
+    layer2: normalizeLlmProseField(output.layer2),
+    study_context: normalizeLlmProseField(output.study_context),
+  };
+}
+
 export async function vetCandidate(
   candidate: Candidate,
   depsOrCaller: VetDependencies | ModelCaller,
@@ -1564,13 +1598,15 @@ export async function vetCandidate(
     trial_status: trialStatus,
   };
 
-  const output = await deps.callModel(candidate, promptInput);
+  const rawOutput = await deps.callModel(candidate, promptInput);
+  const output = normalizeLlmDraftTypography(rawOutput);
   const gatePassed = passesEditorialGate(output);
 
   const validation = validateDraft(output, {
     title: candidate.title,
     raw_text: groundingRawText,
     external_url: candidate.external_url,
+    published_at: resolvedPublishedAt,
     registered_primary_outcomes: registeredOutcomes,
   });
 
@@ -1766,7 +1802,16 @@ export async function handleRequest(
         const storyPrimaryUrl = outcome.draft?.primary_source_url ??
           outcome.output?.primary_source_url ??
           candidate.external_url;
-        if (outcome.output && /^https:\/\//i.test(storyPrimaryUrl)) {
+        const shouldUpsertStory = Boolean(
+          outcome.output &&
+            /^https:\/\//i.test(storyPrimaryUrl) &&
+            (outcome.status === "in_review" ||
+              (outcome.gatePassed === true &&
+                !outcome.hardFailReasons.includes(
+                  FREE_TIER_MANUAL_DRAFT_REASON,
+                ))),
+        );
+        if (shouldUpsertStory && outcome.output) {
           const upserted = await supabase.upsert<{ id: string }>(
             "stories",
             {

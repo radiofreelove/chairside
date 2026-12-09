@@ -62,7 +62,8 @@ export type AdminAction =
   | "add_correction"
   | "rescue_quarantine"
   | "confirm_retraction"
-  | "clear_retraction_flag";
+  | "clear_retraction_flag"
+  | "dismiss_all_quarantined";
 
 const READ_ONLY_ACTIONS = new Set<string>([
   "list",
@@ -503,6 +504,10 @@ export interface AdminRepository {
     expectedUpdatedAt?: string,
   ): Promise<StoryRow>;
   transitionStory?(params: TransitionStoryParams): Promise<StoryRow>;
+  dismissAllQuarantined?(params: {
+    actorUserId: string;
+    reviewedAt: string;
+  }): Promise<{ dismissedCount: number; storyIds: string[] }>;
   insertAuditLog?(entry: Record<string, unknown>): Promise<void>;
   listSourcesHealth?(now?: Date): Promise<SourceHealthItem[]>;
 }
@@ -835,6 +840,25 @@ export function createSupabaseAdminRepository(
         );
       }
       return row as StoryRow;
+    },
+
+    async dismissAllQuarantined(params: {
+      actorUserId: string;
+      reviewedAt: string;
+    }) {
+      const rows = await supabase.update<StoryRow>(
+        "stories",
+        "status=eq.quarantined_auto",
+        {
+          status: "rejected_human",
+          reviewed_by: params.actorUserId,
+          reviewed_at: params.reviewedAt,
+        },
+      );
+      return {
+        dismissedCount: rows.length,
+        storyIds: rows.map((r) => r.id).filter(Boolean),
+      };
     },
 
     async insertAuditLog(entry: Record<string, unknown>) {
@@ -1382,6 +1406,30 @@ export async function handleAdminAction(
       );
     }
 
+    if (statusFilter.canonical === "pending_review") {
+      enriched.sort((a, b) => {
+        const scoreA = typeof a.composite_score === "number" &&
+            Number.isFinite(a.composite_score)
+          ? a.composite_score
+          : null;
+        const scoreB = typeof b.composite_score === "number" &&
+            Number.isFinite(b.composite_score)
+          ? b.composite_score
+          : null;
+        if (scoreA !== null && scoreB !== null) {
+          if (scoreB !== scoreA) return scoreB - scoreA;
+        } else if (scoreA !== null) {
+          return -1;
+        } else if (scoreB !== null) {
+          return 1;
+        }
+        const createdA = a.created_at ?? "";
+        const createdB = b.created_at ?? "";
+        if (createdA !== createdB) return createdB.localeCompare(createdA);
+        return 0;
+      });
+    }
+
     const publishedToday = await repo.listPublishedForEdition(editionDate);
     const supportiveInReviewCount = await repo.countSupportiveInReview();
     const capacity = checkEditionCapacity({
@@ -1421,6 +1469,74 @@ export async function handleAdminAction(
           "Two-factor authentication (TOTP aal2) is required for editorial write actions.",
         auth_status: authStatus,
       },
+    };
+  }
+
+  if (action === "dismiss_all_quarantined") {
+    const nowIso = now.toISOString();
+    const auditNote = resolveAuditNote(body);
+    let dismissedCount = 0;
+    let storyIds: string[] = [];
+
+    if (repo.dismissAllQuarantined) {
+      const dismissed = await repo.dismissAllQuarantined({
+        actorUserId: user.id,
+        reviewedAt: nowIso,
+      });
+      dismissedCount = dismissed.dismissedCount;
+      storyIds = dismissed.storyIds;
+    } else {
+      const listRes = await repo.listStories("quarantined_auto", {
+        limit: MAX_LIST_LIMIT,
+        offset: 0,
+      });
+      const rows = Array.isArray(listRes) ? listRes : listRes.stories;
+      for (const row of rows) {
+        await repo.updateStory(
+          row.id,
+          {
+            status: "rejected_human",
+            reviewed_by: user.id,
+            reviewed_at: nowIso,
+          },
+          row.updated_at ?? undefined,
+        );
+        storyIds.push(row.id);
+      }
+      dismissedCount = storyIds.length;
+    }
+
+    if (repo.insertAuditLog) {
+      await repo.insertAuditLog({
+        raw_candidate_id: null,
+        story_id: storyIds.length === 1 ? storyIds[0] : null,
+        evidence_stage_score: 0,
+        human_relevance_score: 0,
+        readability_score: 0,
+        constructive_hope_score: 0,
+        hard_fail_triggered: false,
+        hard_fail_reasons: [],
+        validator_warnings: [],
+        raw_llm_json: {
+          action: "dismiss_all_quarantined",
+          actor_user_id: user.id,
+          dismissed_count: dismissedCount,
+          dismissed_story_ids: storyIds,
+          audit_note: auditNote,
+        },
+        event_type: "editorial_transition",
+        editorial_action: "dismiss_all_quarantined",
+        actor_user_id: user.id,
+        audit_note: auditNote ??
+          `Bulk rejected ${dismissedCount} auto-quarantined stories.`,
+        previous_status: "quarantined_auto",
+        new_status: "rejected_human",
+      });
+    }
+
+    return {
+      status: 200,
+      payload: { dismissedCount },
     };
   }
 
@@ -1983,6 +2099,10 @@ async function validateAndBuildStoryPatch(
         title: rawCandidate.title,
         raw_text: isPurgedCandidate ? persistedStoryBaseline : rawCandidateText,
         external_url: story.primary_source_url,
+        published_at: sourcePublishedCheck.value ??
+          rawCandidate.source_published_at ??
+          rawCandidate.fetched_at ??
+          null,
       }
       : persistedStoryBaseline,
     story.primary_source_url,
@@ -2219,6 +2339,13 @@ export async function handleRequest(
       if (READ_ONLY_ACTIONS.has(String(patchAction))) {
         return jsonResponse(
           { error: "PATCH cannot be used for read-only actions." },
+          405,
+          { ...cors, Allow: "GET, POST, PATCH, OPTIONS" },
+        );
+      }
+      if (patchAction === "dismiss_all_quarantined") {
+        return jsonResponse(
+          { error: "POST required for dismiss_all_quarantined." },
           405,
           { ...cors, Allow: "GET, POST, PATCH, OPTIONS" },
         );

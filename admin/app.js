@@ -58,9 +58,9 @@ const APPROVAL_PATHWAYS = [
 const DEFAULT_FIELD_LIMITS = {
   badge: { maxWords: 12 },
   headline: { maxWords: 24, maxSentences: 1 },
-  layer1: { maxWords: 100, maxSentences: 3 },
-  layer2: { maxWords: 160, maxSentences: 5 },
-  study_context: { maxWords: 140, maxSentences: 4 }
+  layer1: { maxWords: 100, maxSentences: 4 },
+  layer2: { maxWords: 160, maxSentences: 6 },
+  study_context: { maxWords: 140, maxSentences: 5 }
 };
 
 const PAGE_LIMIT = 50;
@@ -725,7 +725,22 @@ function autoGrow(textarea) {
 function getVisibleStories() {
   if (IS_DEMO) {
     if (state.tab === "pending_review") {
-      return state.stories.filter((s) => s.status === "in_review");
+      return state.stories
+        .filter((s) => s.status === "in_review")
+        .sort((a, b) => {
+          const scoreA = compositeScore(a);
+          const scoreB = compositeScore(b);
+          if (typeof scoreA === "number" && typeof scoreB === "number") {
+            if (scoreB !== scoreA) return scoreB - scoreA;
+          } else if (typeof scoreA === "number") {
+            return -1;
+          } else if (typeof scoreB === "number") {
+            return 1;
+          }
+          const dateA = a.created_at || a.updated_at || "";
+          const dateB = b.created_at || b.updated_at || "";
+          return dateB.localeCompare(dateA);
+        });
     }
     if (state.tab === "quarantined_auto") {
       return state.stories.filter((s) => s.status === "quarantined_auto");
@@ -788,6 +803,10 @@ function updateSelectedBarAndButtons() {
 
   document.getElementById("btn-rescue-quarantine").disabled = !hasSelection;
   document.getElementById("btn-reject-quarantine").disabled = !hasSelection;
+  document.getElementById("btn-dismiss-all-quarantine").disabled =
+    state.tab !== "quarantined_auto" ||
+    getVisibleStories().length === 0 ||
+    state.busy;
 
   document.getElementById("btn-confirm-retraction").disabled = !hasSelection;
   document.getElementById("btn-clear-retraction").disabled = !hasSelection;
@@ -1818,6 +1837,38 @@ function buildEditsPayload(story) {
 }
 
 function openConfirmDialog(actionType) {
+  if (actionType === "dismiss_all_quarantined") {
+    const visible = getVisibleStories();
+    if (visible.length === 0) return;
+
+    state.pendingConfirm = { actionType: "dismiss_all_quarantined", storyId: null };
+    document.getElementById("confirm-action-line").textContent =
+      "Reject all auto-quarantined stories (moves entire quarantine queue to Rejected status)";
+    document.getElementById("confirm-story-meta").textContent =
+      "Quarantined (Auto) | Bulk action";
+    document.getElementById("confirm-story-headline").textContent = state.hasMore
+      ? ("All auto-quarantined stories (" + visible.length + "+ currently queued)")
+      : ("All " + visible.length + " auto-quarantined " + (visible.length === 1 ? "story" : "stories") + " in this queue");
+
+    const warningEl = document.getElementById("confirm-warning");
+    warningEl.hidden = true;
+    warningEl.textContent = "";
+
+    document.getElementById("confirm-retraction-outcome-group").hidden = true;
+    document.getElementById("confirm-audit-note-group").hidden = true;
+    document.getElementById("confirm-audit-note").value = "";
+    const errorEl = document.getElementById("confirm-error");
+    errorEl.hidden = true;
+    errorEl.textContent = "";
+
+    document.getElementById("confirm-submit-btn").className = "danger-btn";
+
+    const dialog = document.getElementById("confirm-dialog");
+    dialog.returnValue = "";
+    dialog.showModal();
+    return;
+  }
+
   const story = getSelectedStory();
   if (!story) return;
 
@@ -1949,6 +2000,55 @@ async function executeConfirmedDecision(dialogOptions = {}) {
   const pending = state.pendingConfirm;
   state.pendingConfirm = null;
   if (!pending) return;
+
+  if (pending.actionType === "dismiss_all_quarantined") {
+    if (IS_DEMO) {
+      let dismissedCount = 0;
+      for (const s of state.stories) {
+        if (s.status === "quarantined_auto") {
+          s.status = "rejected_human";
+          state.editedIds.delete(s.id);
+          dismissedCount += 1;
+        }
+      }
+      state.offset = 0;
+      state.selectedId = null;
+      showNotice(
+        "Demo Mode: rejected " + dismissedCount + " quarantined " + (dismissedCount === 1 ? "story" : "stories") + " (not saved).",
+        "success"
+      );
+      renderQueue();
+      return;
+    }
+
+    state.busy = true;
+    updateSelectedBarAndButtons();
+    try {
+      const res = await callAdminStories({
+        method: "POST",
+        payload: { action: "dismiss_all_quarantined" }
+      });
+      const count = typeof res.dismissedCount === "number" ? res.dismissedCount : 0;
+      for (const s of state.stories) {
+        if (s.status === "quarantined_auto") {
+          state.editedIds.delete(s.id);
+        }
+      }
+      state.offset = 0;
+      state.selectedId = null;
+      showNotice(
+        "Rejected " + count + " auto-quarantined " + (count === 1 ? "story" : "stories") + ".",
+        "success"
+      );
+      await loadLiveStories({ preserveNotice: true });
+    } catch (err) {
+      handleActionError(err);
+    } finally {
+      state.busy = false;
+      updateSelectedBarAndButtons();
+    }
+    return;
+  }
 
   const story = state.stories.find((s) => s.id === pending.storyId);
   if (!story) return;
@@ -2146,6 +2246,7 @@ function wireEvents() {
   document.getElementById("btn-reject").addEventListener("click", () => openConfirmDialog("reject"));
   document.getElementById("btn-rescue-quarantine").addEventListener("click", () => openConfirmDialog("rescue_quarantine"));
   document.getElementById("btn-reject-quarantine").addEventListener("click", () => openConfirmDialog("reject"));
+  document.getElementById("btn-dismiss-all-quarantine").addEventListener("click", () => openConfirmDialog("dismiss_all_quarantined"));
   document.getElementById("btn-confirm-retraction").addEventListener("click", () => openConfirmDialog("confirm_retraction"));
   document.getElementById("btn-clear-retraction").addEventListener("click", () => openConfirmDialog("clear_retraction_flag"));
   document.getElementById("btn-save-correction").addEventListener("click", () => openConfirmDialog("add_correction"));

@@ -1238,6 +1238,54 @@ export async function fetchPmcOaQuery(
   });
 }
 
+export async function lookupPermissiveOpenAccessPmids(
+  pmids: string[],
+  fetchImpl: FetchLike = fetch,
+): Promise<Set<string>> {
+  const cleanPmids = Array.from(
+    new Set(
+      pmids
+        .map((id) => id.trim())
+        .filter((id) => /^\d+$/.test(id)),
+    ),
+  ).slice(0, 25);
+  const openAccessPmids = new Set<string>();
+  if (cleanPmids.length === 0) return openAccessPmids;
+
+  const query = `SRC:MED AND (${
+    cleanPmids.map((id) => `EXT_ID:${id}`).join(" OR ")
+  })`;
+  const url =
+    `https://www.ebi.ac.uk/europepmc/webservices/rest/search?synonym=FALSE&format=json&resultType=core&pageSize=25&query=${
+      encodeURIComponent(query)
+    }`;
+
+  try {
+    const raw = await fetchWithTimeout(url, "json", fetchImpl);
+    const parsed = JSON.parse(raw) as {
+      resultList?: {
+        result?: Array<{
+          pmid?: string;
+          id?: string;
+          source?: string;
+          license?: string;
+        }>;
+      };
+    };
+    for (const rec of parsed.resultList?.result ?? []) {
+      const recPmid = (
+        rec.pmid ?? (rec.source === "MED" ? rec.id : "") ?? ""
+      ).trim();
+      if (recPmid && isPermissiveOpenAccessLicense(rec.license)) {
+        openAccessPmids.add(recPmid);
+      }
+    }
+  } catch {
+    // Non-fatal: PubMed ingestion must proceed even if Europe PMC lookup fails or times out.
+  }
+  return openAccessPmids;
+}
+
 export async function fetchPubmedQuery(
   source: SourceRecord,
   options: AdapterOptions = {},
@@ -1303,18 +1351,31 @@ export async function fetchPubmedQuery(
       () => fetchWithTimeout(efetchUrl.toString(), "xml", fetchImpl),
       sleepFn,
     );
-    return parsePubmedEfetchXml(efetchXml).map((item) => ({
-      ...item,
-      sourceId: source.id,
-      sourceName: source.name,
-      feedUrl: source.feed_url,
-      sourceKind: source.source_kind,
-      isGeneralFeed: source.is_general_feed ?? false,
-      jurisdiction: source.jurisdiction ?? "GLOBAL_TRIAL",
-      isPublicDomain: false,
-      isOpenAccess: false,
-      licenseTier: "restricted",
-    }));
+    const parsedItems = parsePubmedEfetchXml(efetchXml);
+    if (parsedItems.length === 0) return [];
+
+    const openAccessPmids = await lookupPermissiveOpenAccessPmids(
+      parsedItems.map((item) => item.externalId ?? ""),
+      fetchImpl,
+    );
+
+    return parsedItems.map((item) => {
+      const isPermissiveOa = Boolean(
+        item.externalId && openAccessPmids.has(item.externalId),
+      );
+      return {
+        ...item,
+        sourceId: source.id,
+        sourceName: source.name,
+        feedUrl: source.feed_url,
+        sourceKind: source.source_kind,
+        isGeneralFeed: source.is_general_feed ?? false,
+        jurisdiction: source.jurisdiction ?? "GLOBAL_TRIAL",
+        isPublicDomain: false,
+        isOpenAccess: isPermissiveOa,
+        licenseTier: isPermissiveOa ? "open_access" : "restricted",
+      };
+    });
   } catch (err) {
     if (
       err instanceof HttpStatusError &&

@@ -57,6 +57,7 @@ export interface CandidateSource {
   title?: string;
   raw_text: string | null;
   external_url: string;
+  published_at?: string | null;
   registered_primary_outcomes?: string[];
   editor_grounding_notes?: string;
 }
@@ -107,9 +108,9 @@ export const FIELD_LIMITS: Record<
 > = {
   badge: { maxWords: 12 },
   headline: { maxWords: 24, maxSentences: 1 },
-  layer1: { maxWords: 100, maxSentences: 3 },
-  layer2: { maxWords: 160, maxSentences: 5 },
-  study_context: { maxWords: 140, maxSentences: 4 },
+  layer1: { maxWords: 100, maxSentences: 4 },
+  layer2: { maxWords: 160, maxSentences: 6 },
+  study_context: { maxWords: 140, maxSentences: 5 },
 };
 
 const ROMAN_TO_ARABIC_NUMERAL: Record<string, string> = {
@@ -171,9 +172,75 @@ function normalizeClinicalNumeralToken(part: string, sub?: string): string {
   return sub ? `${base}${sub.toLowerCase()}` : base;
 }
 
+export interface ExtractNumbersOptions {
+  expandSubLabels?: boolean;
+  expandNumberWords?: boolean;
+  expandRoundedDecimals?: boolean;
+}
+
+const NUMBER_WORD_EQUIVALENTS: Record<string, string[]> = {
+  one: ["1"],
+  once: ["1"],
+  single: ["1"],
+  two: ["2"],
+  twice: ["2"],
+  double: ["2"],
+  dual: ["2"],
+  three: ["3"],
+  thrice: ["3"],
+  triple: ["3"],
+  four: ["4"],
+  quadruple: ["4"],
+  five: ["5"],
+  six: ["6"],
+  seven: ["7"],
+  eight: ["8"],
+  nine: ["9"],
+  ten: ["10"],
+  eleven: ["11"],
+  twelve: ["12"],
+  thirteen: ["13"],
+  fourteen: ["14"],
+  fifteen: ["15"],
+  sixteen: ["16"],
+  seventeen: ["17"],
+  eighteen: ["18"],
+  nineteen: ["19"],
+  twenty: ["20"],
+  "twenty-one": ["21"],
+  "twenty-four": ["24"],
+  "twenty-eight": ["28"],
+  thirty: ["30"],
+  forty: ["40"],
+  fifty: ["50"],
+  sixty: ["60"],
+  seventy: ["70"],
+  eighty: ["80"],
+  ninety: ["90"],
+  hundred: ["100"],
+  half: ["0.5", "50"],
+};
+
+const NUMBER_WORD_RE = new RegExp(
+  `\\b(${
+    Object.keys(NUMBER_WORD_EQUIVALENTS)
+      .sort((a, b) => b.length - a.length)
+      .join("|")
+  })\\b`,
+  "gi",
+);
+
+function roundDecimalFixed(val: number, decimals: 1 | 2): string {
+  const shifted = Number(`${val}e${decimals}`);
+  if (Number.isFinite(shifted)) {
+    return Number(`${Math.round(shifted)}e-${decimals}`).toFixed(decimals);
+  }
+  return val.toFixed(decimals);
+}
+
 export function extractPhasesAndNumbers(
   text: string,
-  options: { expandSubLabels?: boolean } = {},
+  options: ExtractNumbersOptions = {},
 ): {
   phases: Set<string>;
   numbers: Set<string>;
@@ -244,7 +311,38 @@ export function extractPhasesAndNumbers(
   const rawMatches = stageStripped.match(/\d+(?:,\d{3})*(?:\.\d+)?/g) ?? [];
   for (const raw of rawMatches) {
     numbers.add(canonicalizeNumberToken(raw));
+    if (options.expandRoundedDecimals && raw.includes(".")) {
+      const val = Number.parseFloat(raw.replace(/,/g, ""));
+      if (Number.isFinite(val)) {
+        if (val > 0) {
+          const fixed1 = canonicalizeNumberToken(roundDecimalFixed(val, 1));
+          const rawFixed1 = canonicalizeNumberToken(val.toFixed(1));
+          if (fixed1 !== "0") numbers.add(fixed1);
+          if (rawFixed1 !== "0") numbers.add(rawFixed1);
+
+          const fixed2 = canonicalizeNumberToken(roundDecimalFixed(val, 2));
+          const rawFixed2 = canonicalizeNumberToken(val.toFixed(2));
+          if (fixed2 !== "0") numbers.add(fixed2);
+          if (rawFixed2 !== "0") numbers.add(rawFixed2);
+        }
+        if (val >= 10) {
+          numbers.add(String(Math.round(val)));
+        }
+      }
+    }
   }
+
+  if (options.expandNumberWords) {
+    for (const match of stageStripped.matchAll(NUMBER_WORD_RE)) {
+      const equivalents = NUMBER_WORD_EQUIVALENTS[match[1].toLowerCase()];
+      if (equivalents) {
+        for (const token of equivalents) {
+          numbers.add(token);
+        }
+      }
+    }
+  }
+
   return { phases, numbers };
 }
 
@@ -374,6 +472,9 @@ export function validateDraft(
 
   const extraGroundingParts: string[] = [];
   if (typeof source !== "string") {
+    if (source.published_at) {
+      extraGroundingParts.push(source.published_at);
+    }
     if (
       Array.isArray(source.registered_primary_outcomes) &&
       source.registered_primary_outcomes.length > 0
@@ -463,6 +564,8 @@ export function validateDraft(
 
   const sourceExtracted = extractPhasesAndNumbers(combinedSourceText, {
     expandSubLabels: true,
+    expandNumberWords: true,
+    expandRoundedDecimals: true,
   });
   addHrComplementNumbers(combinedSourceText, sourceExtracted.numbers);
 

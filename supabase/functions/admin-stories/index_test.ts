@@ -952,3 +952,154 @@ Deno.test("admin-stories blocks rescue_quarantine on unedited [Manual draft requ
     assertEquals(groundedNewNumber.status, 200);
   }
 });
+
+Deno.test("admin-stories sorts pending_review by composite_score descending (nulls last, created_at desc) and handles dismiss_all_quarantined with MFA aal2", async () => {
+  const aal1Jwt = makeJwt({ sub: "editor-1", aal: "aal1" });
+  const aal2Jwt = makeJwt({ sub: "editor-1", aal: "aal2" });
+  const now = new Date("2026-12-08T14:00:00.000Z");
+
+  // 1. pending_review sorting: score 92 -> 84 (newer created_at) -> 84 (older created_at) -> null
+  const pendingStories: StoryRow[] = [
+    baseStory({ id: "s-null", created_at: "2026-12-08T12:00:00.000Z" }),
+    baseStory({ id: "s-84-old", created_at: "2026-12-08T08:00:00.000Z" }),
+    baseStory({ id: "s-92", created_at: "2026-12-08T06:00:00.000Z" }),
+    baseStory({ id: "s-84-new", created_at: "2026-12-08T11:00:00.000Z" }),
+  ];
+  const sortRepo = makeMockRepo({
+    listStories: () => Promise.resolve({ stories: pendingStories, hasMore: false }),
+    listAuditLogsForStoryIds: () =>
+      Promise.resolve([
+        {
+          story_id: "s-84-old",
+          raw_candidate_id: null,
+          evidence_stage_score: 21,
+          human_relevance_score: 21,
+          readability_score: 21,
+          constructive_hope_score: 21,
+          hard_fail_triggered: false,
+          hard_fail_reasons: [],
+          validator_warnings: [],
+          event_type: "ai_vet",
+        },
+        {
+          story_id: "s-92",
+          raw_candidate_id: null,
+          evidence_stage_score: 24,
+          human_relevance_score: 23,
+          readability_score: 23,
+          constructive_hope_score: 22,
+          hard_fail_triggered: false,
+          hard_fail_reasons: [],
+          validator_warnings: [],
+          event_type: "ai_vet",
+        },
+        {
+          story_id: "s-84-new",
+          raw_candidate_id: null,
+          evidence_stage_score: 22,
+          human_relevance_score: 21,
+          readability_score: 21,
+          constructive_hope_score: 20,
+          hard_fail_triggered: false,
+          hard_fail_reasons: [],
+          validator_warnings: [],
+          event_type: "ai_vet",
+        },
+      ]),
+  });
+
+  const sortedRes = await handleRequest(
+    new Request("https://fn.local/admin-stories?status=pending_review", {
+      method: "GET",
+      headers: { Authorization: `Bearer ${aal1Jwt}` },
+    }),
+    { supabase: makeMockSupabase(), repo: sortRepo, now, allowedOrigin: null },
+  );
+  assertEquals(sortedRes.status, 200);
+  const sortedJson = await sortedRes.json() as {
+    stories: Array<{ id: string; composite_score: number | null }>;
+  };
+  assertEquals(
+    sortedJson.stories.map((s) => s.id),
+    ["s-92", "s-84-new", "s-84-old", "s-null"],
+  );
+  assertEquals(sortedJson.stories.map((s) => s.composite_score), [92, 84, 84, null]);
+
+  // 2. dismiss_all_quarantined enforces aal2, rejects PATCH with 405, and updates all quarantined_auto rows
+  const updates: Array<{ table: string; query: string; patch: Record<string, unknown> }> = [];
+  const auditInserts: Array<{ table: string; row: Record<string, unknown> }> = [];
+  const liveMockSupabase = {
+    auth: makeMockSupabase().auth,
+    select: (table: string) => {
+      if (table === "editor_allowlist") {
+        return Promise.resolve([{ user_id: "editor-1" }]);
+      }
+      return Promise.resolve([]);
+    },
+    update: (table: string, query: string, patch: Record<string, unknown>) => {
+      updates.push({ table, query, patch });
+      return Promise.resolve([
+        baseStory({ id: "q-1", status: "rejected_human" }),
+        baseStory({ id: "q-2", status: "rejected_human" }),
+        baseStory({ id: "q-3", status: "rejected_human" }),
+      ]);
+    },
+    insert: (table: string, row: Record<string, unknown>) => {
+      auditInserts.push({ table, row });
+      return Promise.resolve([]);
+    },
+  } as unknown as SupabaseAdminClient;
+
+  const liveRepo = createSupabaseAdminRepository(liveMockSupabase);
+
+  const aal1Dismiss = await handleRequest(
+    new Request("https://fn.local/admin-stories", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${aal1Jwt}` },
+      body: JSON.stringify({ action: "dismiss_all_quarantined" }),
+    }),
+    { supabase: liveMockSupabase, repo: liveRepo, now, allowedOrigin: null },
+  );
+  assertEquals(aal1Dismiss.status, 403);
+  assertEquals((await aal1Dismiss.json()).code, "mfa_aal2_required");
+
+  const patchDismiss = await handleRequest(
+    new Request("https://fn.local/admin-stories", {
+      method: "PATCH",
+      headers: { Authorization: `Bearer ${aal2Jwt}` },
+      body: JSON.stringify({ action: "dismiss_all_quarantined" }),
+    }),
+    { supabase: liveMockSupabase, repo: liveRepo, now, allowedOrigin: null },
+  );
+  assertEquals(patchDismiss.status, 405);
+  assertEquals(updates.length, 0);
+
+  const aal2Dismiss = await handleRequest(
+    new Request("https://fn.local/admin-stories", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${aal2Jwt}` },
+      body: JSON.stringify({ action: "dismiss_all_quarantined" }),
+    }),
+    { supabase: liveMockSupabase, repo: liveRepo, now, allowedOrigin: null },
+  );
+  assertEquals(aal2Dismiss.status, 200);
+  assertEquals((await aal2Dismiss.json()).dismissedCount, 3);
+
+  assertEquals(updates.length, 1);
+  assertEquals(updates[0].table, "stories");
+  assertEquals(updates[0].query, "status=eq.quarantined_auto");
+  assertEquals(updates[0].patch, {
+    status: "rejected_human",
+    reviewed_by: "editor-1",
+    reviewed_at: "2026-12-08T14:00:00.000Z",
+  });
+
+  assertEquals(auditInserts.length, 1);
+  assertEquals(auditInserts[0].table, "curation_audit_logs");
+  assertEquals(auditInserts[0].row.event_type, "editorial_transition");
+  assertEquals(auditInserts[0].row.editorial_action, "dismiss_all_quarantined");
+  assertEquals(auditInserts[0].row.actor_user_id, "editor-1");
+  assertEquals(auditInserts[0].row.previous_status, "quarantined_auto");
+  assertEquals(auditInserts[0].row.new_status, "rejected_human");
+});
+

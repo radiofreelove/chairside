@@ -8,6 +8,7 @@ import {
   inferCancerTagHeuristic,
   isLlmPaidZeroRetentionEnabled,
   MAX_CANDIDATES_PER_RUN,
+  normalizeLlmDraftTypography,
   prioritizeCandidatesByLicenseTier,
   resolveCandidateLicenseTier,
   resolveGeminiEndpointUrl,
@@ -689,32 +690,42 @@ Deno.test("vet-candidates free-tier guard quarantines closed-access item without
   assertEquals(payload.quarantined, 1, "1 story quarantined");
   assertEquals(payload.inReview, 0, "0 stories in_review");
 
-  assertEquals(mockDb.upserts.length, 1, "deterministic manual draft upserted to stories");
-  const storyRow = mockDb.upserts[0].row;
-  assertEquals(storyRow.status, "quarantined_auto", "story status quarantined_auto");
-  assertEquals(storyRow.cancer_tag, "Breast", "cancer_tag heuristic detected Breast");
-  assertEquals(storyRow.source_name, "J Clin Oncol", "resolved journal source_name");
   assertEquals(
-    storyRow.primary_source_url,
-    "https://pubmed.ncbi.nlm.nih.gov/40998877/",
-    "primary_source_url preserved",
-  );
-  assert(
-    String(storyRow.why_it_matters).includes("[Manual draft required]"),
-    "placeholder editorial field marked for human drafting",
-  );
-  assert(
-    String(storyRow.study_context).includes("PMID 40998877") &&
-      String(storyRow.study_context).includes("DOI 10.1200/JCO.2026.998877"),
-    "study_context includes extracted PMID and DOI",
+    mockDb.upserts.length,
+    0,
+    "closed-access manual draft must NOT pollute public.stories",
   );
 
   assertEquals(mockDb.inserts.length, 1, "audit log recorded");
   const auditRow = mockDb.inserts[0].row;
+  assertEquals(auditRow.story_id, null, "audit log story_id is null");
   assertEquals(
     auditRow.hard_fail_reasons,
     [FREE_TIER_MANUAL_DRAFT_REASON],
     "exact free_tier_closed_access_manual_draft hard_fail_reason",
+  );
+  const rawAuditOut = auditRow.raw_llm_json as Record<string, unknown>;
+  assertEquals(rawAuditOut.cancer_tag, "Breast", "heuristic cancer_tag preserved in audit log");
+  assert(
+    String(rawAuditOut.layer1).includes("[Manual draft required]"),
+    "placeholder note recorded in audit log",
+  );
+  assert(
+    String(rawAuditOut.study_context).includes("PMID 40998877") &&
+      String(rawAuditOut.study_context).includes("DOI 10.1200/JCO.2026.998877"),
+    "study_context metadata preserved in audit log",
+  );
+
+  assertEquals(mockDb.updates.length, 1, "raw_candidates marked processed");
+  assertEquals(
+    mockDb.updates[0].patch.ingest_status,
+    "vetted_fail",
+    "raw_candidates ingest_status vetted_fail",
+  );
+  assertEquals(
+    mockDb.updates[0].patch.status,
+    "quarantined_auto",
+    "raw_candidates status quarantined_auto",
   );
 });
 
@@ -911,4 +922,297 @@ Deno.test("vet-candidates prioritizes public_domain FDA items ahead of open_acce
     "unvetted open_access items left untouched in pending_vet",
   );
 });
+
+Deno.test("vet-candidates normalizeLlmDraftTypography + published_at grounding pass clean LLM drafts to in_review", async () => {
+  const normalized = normalizeLlmDraftTypography({
+    headline: "Oral therapy\u2014tested in 2026\u2014slowed lung cancer\u2019s growth!",
+    badge: "Phase\u00A0III Trial \u00B7 Lung\u2013Cancer",
+    layer1: "\u201CPatients lived longer,\u201D researchers noted! Survival reached 24.5\u201326.0 months.",
+    layer2: "Taken once\u2032 daily\u2033 with \u22122 grade toxicity.! Follow-up continued.",
+    study_context: "Study context and limits: Published in 2026.! HR 0.68.",
+    primary_source_url: "https://pubmed.ncbi.nlm.nih.gov/45000001/",
+    cancer_tag: "Lung",
+    evidence_stage: "phase_3_trial",
+    jurisdiction: "GLOBAL_TRIAL",
+    approval_pathway: "not_applicable",
+    is_supportive_care: false,
+    evidence_stage_score: 22,
+    human_relevance_score: 21,
+    readability_score: 21,
+    constructive_hope_score: 21,
+    hard_fail_triggered: false,
+    hard_fail_reasons: [],
+    reasoning: "Strong trial.",
+  });
+
+  assertEquals(
+    normalized.headline,
+    "Oral therapy - tested in 2026 - slowed lung cancer's growth.",
+    "em dashes, curly apostrophe, and exclamation normalized in headline",
+  );
+  assertEquals(
+    normalized.badge,
+    "Phase III Trial \u00B7 Lung-Cancer",
+    "NBSP and en dash normalized in badge",
+  );
+  assertEquals(
+    normalized.layer1,
+    '"Patients lived longer," researchers noted. Survival reached 24.5-26.0 months.',
+    "curly quotes, exclamation, and en dash normalized in layer1",
+  );
+  assertEquals(
+    normalized.layer2,
+    "Taken once' daily\" with -2 grade toxicity. Follow-up continued.",
+    "prime, double-prime, minus sign, and .! normalized in layer2",
+  );
+  assertEquals(
+    normalized.study_context,
+    "Study context and limits: Published in 2026. HR 0.68.",
+    ".! normalized in study_context",
+  );
+
+  const outcome = await vetCandidate(
+    {
+      id: "cand-typo-year",
+      title: "Phase III trial in lung cancer",
+      external_url: "https://pubmed.ncbi.nlm.nih.gov/45000002/",
+      raw_text:
+        "Randomized Phase III study enrolled 400 patients. Median overall survival was 24.0 months vs 16.0 months (HR 0.68). Oral tablet caused fatigue.",
+      license_tier: "open_access",
+      source_published_at: "2026-12-03T00:00:00.000Z",
+    },
+    {
+      skipExternalIntegrityChecks: true,
+      callModel: () =>
+        Promise.resolve({
+          headline:
+            "Oral therapy\u2014reported in 2026\u2014extended lung cancer survival!",
+          badge: "Phase\u00A0III Trial \u00B7 Lung Cancer",
+          layer1:
+            "\u201CIn 400 patients,\u201D median survival reached 24.0\u201324.0 months compared with 16.0 months (HR 0.68)!",
+          layer2:
+            "Patients took daily tablets\u2019 once each day. Fatigue was the main side effect.",
+          study_context:
+            "Study context and limits: Published in 2026; Phase 3 trial in 400 patients (24.0 vs 16.0 months, HR 0.68).",
+          primary_source_url: "https://pubmed.ncbi.nlm.nih.gov/45000002/",
+          cancer_tag: "Lung",
+          evidence_stage: "phase_3_trial",
+          jurisdiction: "GLOBAL_TRIAL",
+          approval_pathway: "not_applicable",
+          is_supportive_care: false,
+          evidence_stage_score: 23,
+          human_relevance_score: 22,
+          readability_score: 21,
+          constructive_hope_score: 21,
+          hard_fail_triggered: false,
+          hard_fail_reasons: [],
+          reasoning: "Strong overall survival gain.",
+        }),
+    },
+  );
+
+  assertEquals(
+    outcome.status,
+    "in_review",
+    `Expected in_review after typography normalization & 2026 grounding, got errors: ${outcome.validatorErrors.join(", ")}`,
+  );
+  assertEquals(outcome.validatorErrors.length, 0, "no validator errors");
+});
+
+Deno.test("vet-candidates upserts high-score post_validator quarantines to stories while keeping low-score/hard-fail/pre-LLM rejects out of stories", async () => {
+  const candidates = [
+    {
+      id: "cand-high-score-validator-quar",
+      title: "High-score Phase III trial in lung cancer",
+      external_url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC8800001/",
+      raw_text: "Phase III trial in 400 patients. Median OS 24.0 vs 16.0 months.",
+      license_tier: "open_access",
+      raw_text_purge_after: null,
+      fetched_at: "2026-12-08T01:00:00.000Z",
+      vet_attempts: 0,
+    },
+    {
+      id: "cand-low-score-reject",
+      title: "Low-score Phase I case series",
+      external_url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC8800002/",
+      raw_text: "Small Phase I series in 12 patients.",
+      license_tier: "open_access",
+      raw_text_purge_after: null,
+      fetched_at: "2026-12-08T02:00:00.000Z",
+      vet_attempts: 0,
+    },
+    {
+      id: "cand-llm-hard-fail",
+      title: "Preclinical mouse study",
+      external_url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC8800003/",
+      raw_text: "Xenograft mouse model study.",
+      license_tier: "open_access",
+      raw_text_purge_after: null,
+      fetched_at: "2026-12-08T03:00:00.000Z",
+      vet_attempts: 0,
+    },
+    {
+      id: "cand-prellm-retracted",
+      title: "Retracted Phase III study",
+      external_url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC8800004/",
+      raw_text: "DOI: 10.1000/retracted.paper Phase III trial in 300 patients.",
+      license_tier: "open_access",
+      raw_text_purge_after: null,
+      extracted_ids: { doi: "10.1000/retracted.paper" },
+      fetched_at: "2026-12-08T04:00:00.000Z",
+      vet_attempts: 0,
+    },
+  ];
+
+  const mockDb = createMockSupabase(candidates);
+
+  const req = new Request("https://example.supabase.co/functions/v1/vet-candidates", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Chairside-Cron-Secret": "test-secret",
+    },
+    body: JSON.stringify({ batch_size: 4 }),
+  });
+
+  const res = await handleRequest(req, {
+    cronSecret: "test-secret",
+    supabase: mockDb.client,
+    skipExternalIntegrityChecks: false,
+    fetchImpl: (input) => {
+      const u = String(input);
+      if (u.includes("api.crossref.org/works/10.1000%2Fretracted.paper")) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              message: {
+                "updated-by": [{ type: "retraction", DOI: "10.1000/retract" }],
+              },
+            }),
+            { status: 200 },
+          ),
+        );
+      }
+      return Promise.resolve(new Response(JSON.stringify({ message: {} }), { status: 200 }));
+    },
+    callModel: (cand) => {
+      if (cand.id === "cand-high-score-validator-quar") {
+        // Passes rubric (>= 76, 15/18, hard_fail_triggered=false) but fails post_validator (ungrounded 99%)
+        return Promise.resolve({
+          headline: "High-score therapy with minor ungrounded percentage",
+          badge: "Phase III Trial \u00B7 Lung Cancer",
+          layer1: "In 400 patients, response rate reached 99% and OS was 24.0 vs 16.0 months.",
+          layer2: "Given as a daily oral tablet.",
+          study_context: "Study context and limits: Phase 3 study in 400 patients.",
+          primary_source_url: cand.external_url,
+          cancer_tag: "Lung",
+          evidence_stage: "phase_3_trial",
+          jurisdiction: "GLOBAL_TRIAL",
+          approval_pathway: "not_applicable",
+          is_supportive_care: false,
+          evidence_stage_score: 22,
+          human_relevance_score: 20,
+          readability_score: 20,
+          constructive_hope_score: 20,
+          hard_fail_triggered: false,
+          hard_fail_reasons: [],
+          reasoning: "Strong trial but cited 99% from supplement.",
+        });
+      }
+      if (cand.id === "cand-low-score-reject") {
+        return Promise.resolve({
+          headline: "Early phase case series",
+          badge: "Phase I Trial \u00B7 Other & Multi-Cancer",
+          layer1: "Observed 12 patients.",
+          layer2: "Experimental infusion.",
+          study_context: "Study context and limits: 12 patients.",
+          primary_source_url: cand.external_url,
+          cancer_tag: "Other & Multi-Cancer",
+          evidence_stage: "phase_1_trial",
+          jurisdiction: "GLOBAL_TRIAL",
+          approval_pathway: "not_applicable",
+          is_supportive_care: false,
+          evidence_stage_score: 10,
+          human_relevance_score: 12,
+          readability_score: 18,
+          constructive_hope_score: 12,
+          hard_fail_triggered: false,
+          hard_fail_reasons: [],
+          reasoning: "Too early and small.",
+        });
+      }
+      return Promise.resolve({
+        headline: "Preclinical mouse xenograft model",
+        badge: "Other",
+        layer1: "Tested in mice.",
+        layer2: "Not tested in humans.",
+        study_context: "Study context and limits: Preclinical.",
+        primary_source_url: cand.external_url,
+        cancer_tag: "Other & Multi-Cancer",
+        evidence_stage: "phase_1_trial",
+        jurisdiction: "GLOBAL_TRIAL",
+        approval_pathway: "not_applicable",
+        is_supportive_care: false,
+        evidence_stage_score: 5,
+        human_relevance_score: 5,
+        readability_score: 18,
+        constructive_hope_score: 5,
+        hard_fail_triggered: true,
+        hard_fail_reasons: ["preclinical_animal_study"],
+        reasoning: "Preclinical xenograft work.",
+      });
+    },
+  });
+
+  assertEquals(res.status, 200, "HTTP 200");
+  const body = await res.json() as { processed: number; quarantined: number };
+  assertEquals(body.processed, 4, "all 4 candidates processed");
+  assertEquals(body.quarantined, 4, "all 4 quarantined");
+
+  // ONLY the high-score gatePassed=true candidate is upserted into public.stories!
+  assertEquals(mockDb.upserts.length, 1, "only 1 high-score candidate upserted to stories");
+  assertEquals(
+    mockDb.upserts[0].row.raw_candidate_id,
+    "cand-high-score-validator-quar",
+    "high-score validator-quarantined candidate persisted for editor rescue",
+  );
+  assertEquals(
+    mockDb.upserts[0].row.status,
+    "quarantined_auto",
+    "high-score validator-quarantined story keeps quarantined_auto status",
+  );
+
+  // All 4 still get audit logs and raw_candidates marked vetted_fail/quarantined_auto
+  assertEquals(mockDb.inserts.length, 4, "4 audit logs inserted");
+  const auditByCand = new Map(
+    mockDb.inserts.map((i) => [String(i.row.raw_candidate_id), i.row]),
+  );
+  assertEquals(
+    auditByCand.get("cand-high-score-validator-quar")?.story_id,
+    "story-1",
+    "high-score candidate audit links to upserted story",
+  );
+  assertEquals(
+    auditByCand.get("cand-low-score-reject")?.story_id,
+    null,
+    "low-score reject has story_id=null",
+  );
+  assertEquals(
+    auditByCand.get("cand-llm-hard-fail")?.story_id,
+    null,
+    "LLM hard-fail has story_id=null",
+  );
+  assertEquals(
+    auditByCand.get("cand-prellm-retracted")?.story_id,
+    null,
+    "pre-LLM retraction hard-fail has story_id=null",
+  );
+
+  assertEquals(mockDb.updates.length, 4, "all 4 raw_candidates marked processed");
+  for (const upd of mockDb.updates) {
+    assertEquals(upd.patch.ingest_status, "vetted_fail", `${upd.filter} vetted_fail`);
+    assertEquals(upd.patch.status, "quarantined_auto", `${upd.filter} quarantined_auto`);
+  }
+});
+
 

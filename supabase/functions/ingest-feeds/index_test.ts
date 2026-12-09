@@ -929,3 +929,169 @@ Deno.test("ingest-feeds handleRequest persists license_tier for public_domain, o
   assertEquals(restrictedRow.license_tier, "restricted");
   assertEquals(restrictedRow.raw_text_purge_after, "2026-12-21T00:00:00.000Z");
 });
+
+Deno.test("ingest-feeds fetchPubmedQuery performs one batch Europe PMC lookup to upgrade CC-BY/CC0 PMIDs and degrades non-fatally on lookup failure", async () => {
+  const pubmedSource: SourceRecord = {
+    id: "src-pubmed-oa-upgrade",
+    name: "PubMed Clinical Oncology",
+    feed_url:
+      "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?term=Neoplasms",
+    source_kind: "pubmed_query",
+    jurisdiction: "GLOBAL_TRIAL",
+  };
+
+  const efetchXml = `<PubmedArticleSet>
+    <PubmedArticle>
+      <MedlineCitation>
+        <PMID>44000001</PMID>
+        <Article>
+          <Journal><ISOAbbreviation>Lancet Oncol</ISOAbbreviation></Journal>
+          <ArticleTitle>CC BY Phase 3 trial in 500 breast cancer patients</ArticleTitle>
+          <Abstract><AbstractText>Randomized Phase 3 study of 500 patients.</AbstractText></Abstract>
+          <ArticleDate><Year>2026</Year><Month>12</Month><Day>04</Day></ArticleDate>
+        </Article>
+      </MedlineCitation>
+    </PubmedArticle>
+    <PubmedArticle>
+      <MedlineCitation>
+        <PMID>44000002</PMID>
+        <Article>
+          <Journal><ISOAbbreviation>ESMO Open</ISOAbbreviation></Journal>
+          <ArticleTitle>CC0 public domain Phase 2 trial in 200 lung cancer patients</ArticleTitle>
+          <Abstract><AbstractText>Phase 2 trial of 200 patients.</AbstractText></Abstract>
+          <ArticleDate><Year>2026</Year><Month>12</Month><Day>04</Day></ArticleDate>
+        </Article>
+      </MedlineCitation>
+    </PubmedArticle>
+    <PubmedArticle>
+      <MedlineCitation>
+        <PMID>44000003</PMID>
+        <Article>
+          <Journal><ISOAbbreviation>Ann Oncol</ISOAbbreviation></Journal>
+          <ArticleTitle>CC BY-NC restricted Phase 3 trial in 400 melanoma patients</ArticleTitle>
+          <Abstract><AbstractText>Randomized Phase 3 study of 400 patients.</AbstractText></Abstract>
+          <ArticleDate><Year>2026</Year><Month>12</Month><Day>03</Day></ArticleDate>
+        </Article>
+      </MedlineCitation>
+    </PubmedArticle>
+    <PubmedArticle>
+      <MedlineCitation>
+        <PMID>44000004</PMID>
+        <Article>
+          <Journal><ISOAbbreviation>N Engl J Med</ISOAbbreviation></Journal>
+          <ArticleTitle>Unmatched closed-access Phase 3 trial in 600 prostate cancer patients</ArticleTitle>
+          <Abstract><AbstractText>Randomized Phase 3 study of 600 patients.</AbstractText></Abstract>
+          <ArticleDate><Year>2026</Year><Month>12</Month><Day>02</Day></ArticleDate>
+        </Article>
+      </MedlineCitation>
+    </PubmedArticle>
+  </PubmedArticleSet>`;
+
+  let epmcUrls: string[] = [];
+  const upgradedItems = await fetchPubmedQuery(pubmedSource, {
+    ncbiRateLimiter: createNcbiRateLimiter(),
+    sleepFn: () => Promise.resolve(),
+    fetchImpl: (input) => {
+      const u = String(input);
+      if (u.includes("esearch.fcgi")) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              esearchresult: {
+                idlist: ["44000001", "44000002", "44000003", "44000004"],
+              },
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          ),
+        );
+      }
+      if (u.includes("efetch.fcgi")) {
+        return Promise.resolve(
+          new Response(efetchXml, {
+            status: 200,
+            headers: { "content-type": "text/xml" },
+          }),
+        );
+      }
+      if (u.includes("ebi.ac.uk/europepmc/webservices/rest/search")) {
+        epmcUrls.push(u);
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              resultList: {
+                result: [
+                  { pmid: "44000001", license: "cc by" },
+                  { id: "44000002", source: "MED", license: "cc0" },
+                  { pmid: "44000003", license: "cc by-nc" },
+                ],
+              },
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          ),
+        );
+      }
+      return Promise.resolve(new Response("Not Found", { status: 404 }));
+    },
+  });
+
+  assertEquals(epmcUrls.length, 1);
+  const parsedEpmcUrl = new URL(epmcUrls[0]);
+  assertEquals(parsedEpmcUrl.searchParams.get("synonym"), "FALSE");
+  assertEquals(parsedEpmcUrl.searchParams.get("format"), "json");
+  assertEquals(parsedEpmcUrl.searchParams.get("resultType"), "core");
+  assertEquals(parsedEpmcUrl.searchParams.get("pageSize"), "25");
+  const epmcQ = parsedEpmcUrl.searchParams.get("query") ?? "";
+  assert(epmcQ.includes("SRC:MED"));
+  assert(epmcQ.includes("EXT_ID:44000001"));
+  assert(epmcQ.includes("EXT_ID:44000004"));
+
+  assertEquals(upgradedItems.length, 4);
+  const byId = new Map(upgradedItems.map((item) => [item.externalId, item]));
+  assertEquals(byId.get("44000001")?.isOpenAccess, true);
+  assertEquals(byId.get("44000001")?.licenseTier, "open_access");
+  assertEquals(byId.get("44000002")?.isOpenAccess, true);
+  assertEquals(byId.get("44000002")?.licenseTier, "open_access");
+  assertEquals(byId.get("44000003")?.isOpenAccess, false);
+  assertEquals(byId.get("44000003")?.licenseTier, "restricted");
+  assertEquals(byId.get("44000004")?.isOpenAccess, false);
+  assertEquals(byId.get("44000004")?.licenseTier, "restricted");
+
+  // Non-fatal fallback when Europe PMC fails or times out
+  epmcUrls = [];
+  const resilientItems = await fetchPubmedQuery(pubmedSource, {
+    ncbiRateLimiter: createNcbiRateLimiter(),
+    sleepFn: () => Promise.resolve(),
+    fetchImpl: (input) => {
+      const u = String(input);
+      if (u.includes("esearch.fcgi")) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({ esearchresult: { idlist: ["44000001"] } }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          ),
+        );
+      }
+      if (u.includes("efetch.fcgi")) {
+        return Promise.resolve(
+          new Response(efetchXml, {
+            status: 200,
+            headers: { "content-type": "text/xml" },
+          }),
+        );
+      }
+      if (u.includes("ebi.ac.uk/europepmc")) {
+        epmcUrls.push(u);
+        return Promise.reject(new Error("Simulated Europe PMC timeout"));
+      }
+      return Promise.resolve(new Response("Not Found", { status: 404 }));
+    },
+  });
+
+  assertEquals(epmcUrls.length, 1);
+  assertEquals(resilientItems.length, 4);
+  for (const item of resilientItems) {
+    assertEquals(item.isOpenAccess, false);
+    assertEquals(item.licenseTier, "restricted");
+  }
+});
+

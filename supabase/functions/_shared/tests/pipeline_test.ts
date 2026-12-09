@@ -733,7 +733,7 @@ Deno.test("post_validator enforces straight quotes, HTTPS URL, limits, banned st
         "This game changer is a breakthrough for patients fighting the war on cancer. Every warrior will not lose the battle. It lowered risk by 40%!",
       layer2: " ",
       study_context:
-        "One. Two. Three. Four. Five sentences exceeds limit\u2014plus curly\u2019s.",
+        "One. Two. Three. Four. Five. Six sentences exceeds limit\u2014plus curly\u2019s.",
       primary_source_url: "http://insecure.example.com/x",
     },
     {
@@ -759,7 +759,7 @@ Deno.test("post_validator enforces straight quotes, HTTPS URL, limits, banned st
   assert(badDraft.errors.includes("layer1:banned_word:lose_the_battle"));
   assert(badDraft.errors.includes("layer2:empty_required_field"));
   assert(badDraft.errors.includes("study_context:em_or_en_dash"));
-  assert(badDraft.errors.includes("study_context:sentence_limit_exceeded:5_gt_4"));
+  assert(badDraft.errors.includes("study_context:sentence_limit_exceeded:6_gt_5"));
   assert(badDraft.errors.includes("missing_absolute_metric_for_relative_reduction"));
 
   assert(validateCorrectionNote("").length > 0);

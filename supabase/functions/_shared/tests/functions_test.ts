@@ -60,7 +60,11 @@ import {
   type StoryRow,
 } from "../../admin-stories/index.ts";
 import type { SupabaseAdminClient } from "../supabase_client.ts";
-import { validateDraft } from "../post_validator.ts";
+import {
+  extractPhasesAndNumbers,
+  FIELD_LIMITS,
+  validateDraft,
+} from "../post_validator.ts";
 
 const CLINICAL_TEXT_PADDING =
   "Eligible adult patients were randomized across multicenter academic oncology clinics and evaluated prospectively for overall survival, progression-free survival, objective response rate, health-related quality of life measures, dose reductions, laboratory safety monitoring, and graded treatment-emergent adverse events throughout longitudinal clinical follow-up.";
@@ -459,7 +463,9 @@ Deno.test("ingest-feeds PubMed and Europe PMC adapters enforce query params and 
   assertEquals(epmcItems.map((i) => i.externalId), ["10000002", "10000001"]);
   assertEquals(epmcItems[0].isOpenAccess, true);
   assertEquals(epmcItems[0].licenseTier, "open_access");
-  const epmcUrl = new URL(requestedUrls[2]);
+  assert(requestedUrls[2].includes("europepmc/webservices/rest/search"));
+  assert(requestedUrls[2].includes("EXT_ID%3A40111222"));
+  const epmcUrl = new URL(requestedUrls[3]);
   const epmcQuery = epmcUrl.searchParams.get("query") ?? "";
   assertEquals(epmcUrl.searchParams.get("synonym"), "FALSE");
   assert(epmcQuery.includes("SRC:MED"));
@@ -2017,6 +2023,7 @@ Deno.test("vet-candidates handleRequest uses real source_name/journal/source_pub
   assertEquals(liveBody.purgedExpiredTexts, true);
   assertEquals(rpcCalls, ["purge_expired_raw_candidate_texts"]);
 
+  assertEquals(storyUpserts.length, 1);
   const okStory = storyUpserts.find((s) =>
     s.raw_candidate_id === "cand-journal-ok"
   )!;
@@ -2026,6 +2033,7 @@ Deno.test("vet-candidates handleRequest uses real source_name/journal/source_pub
   const quarantinedAudit = auditInserts.find((a) =>
     a.raw_candidate_id === "cand-quarantined-defects"
   )!;
+  assertEquals(quarantinedAudit.story_id, null);
   const quarantinedReasoning = String(
     (quarantinedAudit.raw_llm_json as { reasoning?: string }).reasoning ?? "",
   );
@@ -2478,3 +2486,89 @@ Deno.test("post_validator rejects manual draft placeholders and handles null raw
     purgedUngrounded.errors.includes("layer1:ungrounded_number:29.5"),
   );
 });
+
+Deno.test("post_validator relaxes sentence counts to 4/6/5, grounds published_at years, and expands source number-words & rounded decimals", () => {
+  assertEquals(FIELD_LIMITS.layer1.maxSentences, 4);
+  assertEquals(FIELD_LIMITS.layer2.maxSentences, 6);
+  assertEquals(FIELD_LIMITS.study_context.maxSentences, 5);
+
+  const srcExpanded = extractPhasesAndNumbers(
+    "Single dose once daily, twice weekly, double blind, triple therapy, quadruple regimen, half of patients, twenty-one to twenty-eight day cycle, hundred participants; 31.48% and 0.628.",
+    {
+      expandSubLabels: true,
+      expandNumberWords: true,
+      expandRoundedDecimals: true,
+    },
+  );
+  for (
+    const tok of [
+      "1",
+      "2",
+      "3",
+      "4",
+      "21",
+      "28",
+      "100",
+      "0.5",
+      "50",
+      "31.48",
+      "31.5",
+      "31",
+      "0.628",
+      "0.63",
+      "0.6",
+    ]
+  ) {
+    assert(
+      srcExpanded.numbers.has(tok),
+      `Expected expanded token ${tok} in ${[...srcExpanded.numbers].join(",")}`,
+    );
+  }
+  assertEquals(srcExpanded.numbers.has("20"), false);
+
+  const validDraft = validateDraft(
+    {
+      badge: "Phase 3 Trial \u00B7 Melanoma",
+      headline: "Targeted regimen tested in advanced melanoma in 2026",
+      layer1:
+        "Sentence one covers 31.5% tumor shrinkage compared with 15.2% on placebo (rounded from 31.48%). Sentence two notes half (50%) needed 1 daily pill or 2 doses per week. Sentence three explains HR 0.63 (from 0.628) over a 21-to-28 day cycle. Sentence four stays within the four-sentence cap.",
+      layer2:
+        "First sentence explains mechanism. Second covers oral dosing 1 time daily and 2 times weekly. Third notes 3 supportive drugs and 4-drug regimen. Fourth lists 24-hour monitoring. Fifth lists 100 patients evaluated in safety. Sixth stays within six sentences.",
+      study_context:
+        "Study context and limits: Published in 2026. Second sentence gives 31% vs 15.2% response rate. Third notes HR 0.6. Fourth covers follow-up. Fifth notes limits.",
+      primary_source_url: "https://pubmed.ncbi.nlm.nih.gov/41000999/",
+      cancer_tag: "Melanoma",
+      evidence_stage: "phase_3_trial",
+      jurisdiction: "GLOBAL_TRIAL",
+      approval_pathway: "not_applicable",
+    },
+    {
+      title: "Phase III trial in advanced melanoma",
+      raw_text:
+        "Single daily dose or twice weekly schedule with triple or quadruple combination across a twenty-one to twenty-eight day cycle and twenty-four hour observation in one hundred patients. Response occurred in half of patients (31.48% vs 15.2%; HR 0.628).",
+      external_url: "https://pubmed.ncbi.nlm.nih.gov/41000999/",
+      published_at: "2026-12-04T00:00:00.000Z",
+    },
+  );
+  assertEquals(validDraft.valid, true, JSON.stringify(validDraft.errors));
+
+  // Source 0.628 (< 10) must NOT round to integer "1"; "1" is not in source text here.
+  const noSubTenRound = validateDraft(
+    {
+      badge: "Phase 3 Trial \u00B7 Melanoma",
+      headline: "Targeted regimen tested in melanoma",
+      layer1: "Response rate was 1% across the cohort.",
+      layer2: "Oral tablet taken daily.",
+      study_context: "Study context and limits: Phase 3 trial.",
+      primary_source_url: "https://pubmed.ncbi.nlm.nih.gov/41000999/",
+    },
+    {
+      title: "Phase III melanoma study",
+      raw_text: "Hazard ratio was 0.628 in the melanoma study.",
+      external_url: "https://pubmed.ncbi.nlm.nih.gov/41000999/",
+    },
+  );
+  assertEquals(noSubTenRound.valid, false);
+  assert(noSubTenRound.errors.includes("layer1:ungrounded_number:1"));
+});
+
