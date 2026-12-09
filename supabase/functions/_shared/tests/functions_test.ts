@@ -60,6 +60,7 @@ import {
   type StoryRow,
 } from "../../admin-stories/index.ts";
 import type { SupabaseAdminClient } from "../supabase_client.ts";
+import { validateDraft } from "../post_validator.ts";
 
 const CLINICAL_TEXT_PADDING =
   "Eligible adult patients were randomized across multicenter academic oncology clinics and evaluated prospectively for overall survival, progression-free survival, objective response rate, health-related quality of life measures, dose reductions, laboratory safety monitoring, and graded treatment-emergent adverse events throughout longitudinal clinical follow-up.";
@@ -2382,4 +2383,98 @@ Deno.test("check-retractions defaults to batchSize 400, sweeps PubMed DOI-less r
   );
   assertEquals(fdaFail.entries.length, 0);
   assertEquals(fdaFail.warnings, ["fda_withdrawn_table_http_503"]);
+});
+
+Deno.test("post_validator rejects manual draft placeholders and handles null raw_text safely", () => {
+  const placeholderResult = validateDraft(
+    {
+      badge: "Manual Draft Required \u00B7 Breast",
+      headline: "Phase III trial of adjuvant therapy in triple-negative breast cancer",
+      layer1:
+        "[Manual draft required] Closed-access citation held by the free-tier license guard.",
+      layer2:
+        "[TBD] Summarize treatment delivery and side effects from the primary publication.",
+      study_context:
+        "Study context and limits: [insert enrollment count] patients in multicenter trial.",
+      primary_source_url: "https://pubmed.ncbi.nlm.nih.gov/40998877/",
+      cancer_tag: "Breast",
+      evidence_stage: "phase_3_trial",
+      jurisdiction: "GLOBAL_TRIAL",
+      approval_pathway: "not_applicable",
+    },
+    {
+      title: "Phase III trial of adjuvant therapy in triple-negative breast cancer",
+      raw_text: "Phase III trial in breast cancer patients.",
+      external_url: "https://pubmed.ncbi.nlm.nih.gov/40998877/",
+    },
+  );
+  assertEquals(placeholderResult.valid, false);
+  assert(
+    placeholderResult.errors.includes("badge:unreplaced_manual_draft_placeholder"),
+  );
+  assert(
+    placeholderResult.errors.includes("layer1:unreplaced_manual_draft_placeholder"),
+  );
+  assert(
+    placeholderResult.errors.includes("layer2:unreplaced_manual_draft_placeholder"),
+  );
+  assert(
+    placeholderResult.errors.includes(
+      "study_context:unreplaced_manual_draft_placeholder",
+    ),
+  );
+
+  // Null raw_text after 14-day TDM purge must never throw or interpolate literal "null"
+  const purgedOk = validateDraft(
+    {
+      badge: "Phase III Trial \u00B7 Lung Cancer",
+      headline: "Oral therapy improved progression-free survival in lung cancer study",
+      layer1:
+        "In a Phase 3 study of 420 patients, oral therapy extended median progression-free survival to 18.2 months compared with 11.4 months.",
+      layer2:
+        "Participants took a daily oral tablet with routine blood tests. Fatigue and mild nausea were the most common side effects.",
+      study_context:
+        "Study context and limits: Randomized Phase 3 trial in 420 adults; median progression-free survival 18.2 vs 11.4 months.",
+      primary_source_url: "https://pubmed.ncbi.nlm.nih.gov/40111222/",
+      cancer_tag: "Lung",
+      evidence_stage: "phase_3_trial",
+      jurisdiction: "GLOBAL_TRIAL",
+      approval_pathway: "not_applicable",
+    },
+    {
+      title: "Phase III oral therapy in 420 lung cancer patients",
+      raw_text: null as unknown as string,
+      external_url: "https://pubmed.ncbi.nlm.nih.gov/40111222/",
+      editor_grounding_notes:
+        "Median PFS 18.2 months vs 11.4 months in 420 patients.",
+    },
+  );
+  assertEquals(purgedOk.valid, true, JSON.stringify(purgedOk.errors));
+
+  const purgedUngrounded = validateDraft(
+    {
+      badge: "Phase III Trial \u00B7 Lung Cancer",
+      headline: "Oral therapy improved progression-free survival in lung cancer study",
+      layer1:
+        "In a Phase 3 study of 420 patients, median progression-free survival reached 29.5 months compared with 11.4 months.",
+      layer2:
+        "Participants took a daily oral tablet with routine blood tests.",
+      study_context:
+        "Study context and limits: Phase 3 trial in 420 patients.",
+      primary_source_url: "https://pubmed.ncbi.nlm.nih.gov/40111222/",
+      cancer_tag: "Lung",
+      evidence_stage: "phase_3_trial",
+      jurisdiction: "GLOBAL_TRIAL",
+      approval_pathway: "not_applicable",
+    },
+    {
+      title: "Phase III oral therapy in 420 lung cancer patients",
+      raw_text: null as unknown as string,
+      external_url: "https://pubmed.ncbi.nlm.nih.gov/40111222/",
+    },
+  );
+  assertEquals(purgedUngrounded.valid, false);
+  assert(
+    purgedUngrounded.errors.includes("layer1:ungrounded_number:29.5"),
+  );
 });

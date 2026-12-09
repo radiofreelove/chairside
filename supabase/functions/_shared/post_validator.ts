@@ -55,7 +55,7 @@ export interface StoryDraftInput {
 
 export interface CandidateSource {
   title?: string;
-  raw_text: string;
+  raw_text: string | null;
   external_url: string;
   registered_primary_outcomes?: string[];
   editor_grounding_notes?: string;
@@ -316,6 +316,10 @@ export function isValidHttpsUrl(rawUrl: string): boolean {
   }
 }
 
+const UNREPLACED_MANUAL_DRAFT_RE = /\bmanual\s+draft\s+required\b/i;
+const BRACKETED_PLACEHOLDER_RE =
+  /\[(?:manual\s+draft[^\]]*|tbd|todo|placeholder|insert\s+[^\]]*)\]/i;
+
 export function checkStyleAndBannedStems(
   fieldName: string,
   value: string,
@@ -329,6 +333,12 @@ export function checkStyleAndBannedStems(
   }
   if (/[\u2018\u2019\u201C\u201D]/.test(value)) {
     errors.push(`${fieldName}:curly_quotes`);
+  }
+  if (
+    UNREPLACED_MANUAL_DRAFT_RE.test(value) ||
+    BRACKETED_PLACEHOLDER_RE.test(value)
+  ) {
+    errors.push(`${fieldName}:unreplaced_manual_draft_placeholder`);
   }
   for (const rule of BANNED_STEM_RULES) {
     if (rule.pattern.test(value)) {
@@ -381,9 +391,10 @@ export function validateDraft(
     extraGroundingParts.push(editorGroundingNotes);
   }
 
+  const rawText = typeof source === "string" ? source : (source.raw_text ?? "");
   const baseSourceText = typeof source === "string"
-    ? source
-    : `${source.title ?? ""} ${source.raw_text}`.trim();
+    ? rawText
+    : `${source.title ?? ""} ${rawText}`.trim();
   const combinedSourceText = [baseSourceText, ...extraGroundingParts]
     .filter((part) => part && part.trim().length > 0)
     .join(" ");

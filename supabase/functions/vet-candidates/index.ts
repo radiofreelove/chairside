@@ -335,16 +335,26 @@ export function resolveCandidateLicenseTier(candidate: Candidate): LicenseTier {
     return explicit;
   }
 
+  const hasPurgeAfter = typeof candidate.raw_text_purge_after === "string" &&
+    candidate.raw_text_purge_after.trim().length > 0;
+
   try {
     const hostname = new URL(candidate.external_url).hostname.toLowerCase();
     if (isPublicDomainHostname(hostname)) {
       return "public_domain";
     }
     if (hostname === "pmc.ncbi.nlm.nih.gov") {
+      if (hasPurgeAfter || candidate.extracted_ids?.is_open_access === false) {
+        return "restricted";
+      }
       return "open_access";
     }
   } catch {
     // Non-URL string falls through to metadata / conservative restricted fallback.
+  }
+
+  if (hasPurgeAfter || candidate.extracted_ids?.is_open_access === false) {
+    return "restricted";
   }
 
   const joined = getJoinedSource(candidate);
@@ -1682,11 +1692,21 @@ export async function handleRequest(
       callScienceEditorLlm(promptInput, llmConfig, deps.fetchImpl);
   }
 
+  class LlmBatchBudgetReachedError extends Error {
+    constructor() {
+      super("LLM batch budget reached");
+      this.name = "LlmBatchBudgetReachedError";
+    }
+  }
+
   const paceDelayMs = resolvePaceDelayMs(deps);
   const sleepImpl = deps.sleepImpl ??
     ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   let llmCallsAttempted = 0;
   const pacedModelCaller: ModelCaller = async (candidate, promptInput) => {
+    if (llmCallsAttempted >= batchSize) {
+      throw new LlmBatchBudgetReachedError();
+    }
     if (llmCallsAttempted > 0 && paceDelayMs > 0) {
       await sleepImpl(paceDelayMs);
     }
@@ -1694,18 +1714,17 @@ export async function handleRequest(
     return await modelCaller(candidate, promptInput);
   };
 
-  // PostgREST ascending sort on license_tier ('open_access' < 'public_domain' <
-  // 'restricted') ensures public-domain and open-access items are selected ahead
-  // of restricted items within the bounded batchSize, and the stable in-memory
-  // sort orders public_domain -> open_access -> restricted.
+  // Fetch a wider FIFO window ordered by fetched_at.asc (avoiding alphabetical
+  // license_tier.asc where 'open_access' sorts before 'public_domain' and
+  // starves FDA/NCI/EMA/MHRA candidates), then prioritize in memory:
+  // public_domain -> open_access -> restricted.
+  const fetchWindow = Math.min(Math.max(batchSize * 10, 48), 60);
   const rawCandidates = await supabase.select<Candidate>(
     "raw_candidates",
-    `select=id,source_id,title,external_url,raw_text,fetched_at,source_published_at,extracted_ids,license_tier,raw_text_purge_after,vet_attempts,ingest_status,status,sources(name,config)&ingest_status=eq.pending_vet&vet_attempts=lt.${MAX_VET_ATTEMPTS}&order=license_tier.asc,fetched_at.asc&limit=${batchSize}`,
+    `select=id,source_id,title,external_url,raw_text,fetched_at,source_published_at,extracted_ids,license_tier,raw_text_purge_after,vet_attempts,ingest_status,status,sources(name,config)&ingest_status=eq.pending_vet&vet_attempts=lt.${MAX_VET_ATTEMPTS}&order=fetched_at.asc&limit=${fetchWindow}`,
   );
-  const candidates = prioritizeCandidatesByLicenseTier(rawCandidates).slice(
-    0,
-    batchSize,
-  );
+  const candidates = prioritizeCandidatesByLicenseTier(rawCandidates);
+  const maxTotalProcessed = Math.max(batchSize * 3, 12);
 
   const results: Array<{
     candidateId: string;
@@ -1713,9 +1732,23 @@ export async function handleRequest(
     ingestStatus: string;
     errors: string[];
   }> = [];
+  let totalProcessed = 0;
   let rateLimited = false;
 
   for (const candidate of candidates) {
+    if (totalProcessed >= maxTotalProcessed) {
+      break;
+    }
+    const candidateTier = resolveCandidateLicenseTier(candidate);
+    if (llmCallsAttempted >= batchSize) {
+      if (paidZeroRetention) {
+        break;
+      }
+      if (candidateTier !== "restricted") {
+        continue;
+      }
+    }
+
     try {
       const outcome = await vetCandidate(candidate, {
         callModel: pacedModelCaller,
@@ -1809,7 +1842,12 @@ export async function handleRequest(
         ingestStatus: outcome.ingestStatus,
         errors: [...outcome.hardFailReasons, ...outcome.validatorErrors],
       });
+      totalProcessed += 1;
     } catch (err) {
+      if (err instanceof LlmBatchBudgetReachedError) {
+        continue;
+      }
+
       const errorMessage = err instanceof Error ? err.message : String(err);
 
       if (isLlmRateLimitError(err)) {
@@ -1848,6 +1886,7 @@ export async function handleRequest(
         ingestStatus: isPoisonPill ? "vetted_fail" : "pending_vet",
         errors: [errorMessage],
       });
+      totalProcessed += 1;
     }
   }
 

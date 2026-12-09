@@ -447,7 +447,7 @@ Deno.test("ingest-feeds GOV.UK /api/search.json parses results, sets public_doma
   assertEquals(pf.keep, true, JSON.stringify(pf.reasons));
 });
 
-Deno.test("ingest-feeds db=pmc open-access ingestion emits canonical PMC/PubMed URLs, open_access tier, and study IDs", async () => {
+Deno.test("ingest-feeds db=pmc open-access ingestion emits canonical PMC/PubMed URLs, classifies CC BY vs CC BY-NC-ND, omits sort=pub_date, and filters by permissive license", async () => {
   const pmcSource: SourceRecord = {
     id: "src-pmc-oa",
     name: "NCBI PMC Open-Access Oncology & Supportive Care",
@@ -481,6 +481,11 @@ Deno.test("ingest-feeds db=pmc open-access ingestion emits canonical PMC/PubMed 
             <article-title>Phase III randomized trial of supportive antiemetic care in breast cancer</article-title>
           </title-group>
           <pub-date pub-type="epub"><day>02</day><month>12</month><year>2026</year></pub-date>
+          <permissions>
+            <license license-type="open-access" xlink:href="https://creativecommons.org/licenses/by/4.0/">
+              <license-p>This is an open-access article distributed under the Creative Commons Attribution 4.0 International License (CC BY 4.0).</license-p>
+            </license>
+          </permissions>
           <abstract>
             <p>A multicenter Phase 3 randomized clinical trial (NCT05777888) enrolled 420 adult patients receiving chemotherapy for breast cancer and evaluated complete antiemetic response, fatigue, and quality of life over four treatment cycles across outpatient oncology clinics with standardized adverse event grading.</p>
           </abstract>
@@ -493,10 +498,34 @@ Deno.test("ingest-feeds db=pmc open-access ingestion emits canonical PMC/PubMed 
         </ref-list>
       </back>
     </article>
+    <article article-type="research-article">
+      <front>
+        <journal-meta>
+          <journal-title-group><journal-title>Support Care Cancer</journal-title></journal-title-group>
+        </journal-meta>
+        <article-meta>
+          <article-id pub-id-type="pmid">41555222</article-id>
+          <article-id pub-id-type="pmc">11666888</article-id>
+          <article-id pub-id-type="doi">10.1007/s00520-026-00002-x</article-id>
+          <title-group>
+            <article-title>Phase III supportive neuropathy intervention under CC BY-NC-ND license</article-title>
+          </title-group>
+          <pub-date pub-type="epub"><day>03</day><month>12</month><year>2026</year></pub-date>
+          <permissions>
+            <license license-type="open-access" xlink:href="https://creativecommons.org/licenses/by-nc-nd/4.0/">
+              <license-p>Distributed under Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International License (CC BY-NC-ND 4.0).</license-p>
+            </license>
+          </permissions>
+          <abstract>
+            <p>A randomized Phase 3 study enrolled 310 adult oncology patients evaluating peripheral neuropathy prevention during taxane chemotherapy.</p>
+          </abstract>
+        </article-meta>
+      </front>
+    </article>
   </pmc-articleset>`;
 
   const parsedDirect = parsePmcEfetchXml(pmcXml);
-  assertEquals(parsedDirect.length, 1);
+  assertEquals(parsedDirect.length, 2);
   assertEquals(
     parsedDirect[0].url,
     "https://pmc.ncbi.nlm.nih.gov/articles/PMC11666777/",
@@ -509,6 +538,13 @@ Deno.test("ingest-feeds db=pmc open-access ingestion emits canonical PMC/PubMed 
   assert(!parsedDirect[0].text.includes("NCT01000001"));
   assert(!parsedDirect[0].text.includes("10.9999/old-ref"));
 
+  assertEquals(
+    parsedDirect[1].url,
+    "https://pmc.ncbi.nlm.nih.gov/articles/PMC11666888/",
+  );
+  assertEquals(parsedDirect[1].isOpenAccess, false);
+  assertEquals(parsedDirect[1].licenseTier, "restricted");
+
   const capturedUrls: string[] = [];
   const items = await fetchPmcOaQuery(pmcSource, {
     ncbiRateLimiter: createNcbiRateLimiter(),
@@ -519,7 +555,7 @@ Deno.test("ingest-feeds db=pmc open-access ingestion emits canonical PMC/PubMed 
       if (u.includes("esearch.fcgi")) {
         return Promise.resolve(
           new Response(
-            JSON.stringify({ esearchresult: { idlist: ["11666777"] } }),
+            JSON.stringify({ esearchresult: { idlist: ["11666777", "11666888"] } }),
             { status: 200, headers: { "content-type": "application/json" } },
           ),
         );
@@ -542,16 +578,21 @@ Deno.test("ingest-feeds db=pmc open-access ingestion emits canonical PMC/PubMed 
   assertEquals(esearchUrl.searchParams.get("reldate"), "45");
   assertEquals(esearchUrl.searchParams.get("datetype"), "edat");
   assertEquals(esearchUrl.searchParams.get("retmax"), "15");
-  assert((esearchUrl.searchParams.get("term") ?? "").includes('"ESMO Open"[Journal]'));
+  assertEquals(esearchUrl.searchParams.has("sort"), false);
+  const esearchTerm = esearchUrl.searchParams.get("term") ?? "";
+  assert(esearchTerm.includes('"ESMO Open"[Journal]'));
+  assert(esearchTerm.includes('("cc by license"[Filter] OR "cc0 license"[Filter])'));
 
   const efetchUrl = new URL(capturedUrls[1]);
   assertEquals(efetchUrl.searchParams.get("db"), "pmc");
-  assertEquals(efetchUrl.searchParams.get("id"), "11666777");
+  assertEquals(efetchUrl.searchParams.get("id"), "11666777,11666888");
 
-  assertEquals(items.length, 1);
+  assertEquals(items.length, 2);
   assertEquals(items[0].isOpenAccess, true);
   assertEquals(items[0].licenseTier, "open_access");
   assertEquals(items[0].publishedAt, "2026-12-02T00:00:00.000Z");
+  assertEquals(items[1].isOpenAccess, false);
+  assertEquals(items[1].licenseTier, "restricted");
 });
 
 Deno.test("ingest-feeds Europe PMC sets synonym=FALSE and classifies cc by/cc0 vs cc by-nc/cc by-nd/missing licenses", async () => {

@@ -198,9 +198,10 @@ Deno.test("vet-candidates HTTP 429 leaves vet_attempts unchanged and exits batch
   assertEquals(res.status, 200, "HTTP 200 clean exit");
   assert(
     mockDb.selectQueries.length === 1 &&
-      mockDb.selectQueries[0].includes("limit=4") &&
-      mockDb.selectQueries[0].includes("order=license_tier.asc,fetched_at.asc"),
-    `expected default limit=4 license_tier prioritized query, got ${mockDb.selectQueries.join(", ")}`,
+      mockDb.selectQueries[0].includes("limit=48") &&
+      mockDb.selectQueries[0].includes("order=fetched_at.asc") &&
+      !mockDb.selectQueries[0].includes("order=license_tier.asc"),
+    `expected fetchWindow limit=48 ordered by fetched_at.asc, got ${mockDb.selectQueries.join(", ")}`,
   );
   assertEquals(geminiUrls.length, 1, "only first candidate hits Gemini before breaking");
   assert(
@@ -323,8 +324,8 @@ Deno.test("vet-candidates runs sequentially with 12000ms pacing, penalizes 500s,
   assertEquals(res.status, 200, "HTTP 200 status");
   assert(
     mockDb.selectQueries.length === 1 &&
-      mockDb.selectQueries[0].includes("limit=4"),
-    `expected limit=4 query, got ${mockDb.selectQueries.join(", ")}`,
+      mockDb.selectQueries[0].includes("limit=48"),
+    `expected fetchWindow limit=48 query, got ${mockDb.selectQueries.join(", ")}`,
   );
   assertEquals(geminiCalls, 2, "sequential stop after 429 on 2nd candidate");
   assertEquals(sleepCalls, [12000], "12000ms sleep only between Gemini calls");
@@ -403,6 +404,26 @@ Deno.test("vet-candidates license_tier inference and prioritization place public
     }),
     "restricted",
     "explicit license_tier wins over fallback",
+  );
+  assertEquals(
+    resolveCandidateLicenseTier({
+      id: "c6",
+      external_url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC11666888/",
+      raw_text: "CC BY-NC-ND PMC article",
+      raw_text_purge_after: "2026-12-22T00:00:00.000Z",
+    }),
+    "restricted",
+    "PMC URL with non-null raw_text_purge_after must resolve to restricted",
+  );
+  assertEquals(
+    resolveCandidateLicenseTier({
+      id: "c7",
+      external_url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC11666777/",
+      raw_text: "CC BY PMC article",
+      raw_text_purge_after: null,
+    }),
+    "open_access",
+    "PMC URL with null raw_text_purge_after resolves to open_access",
   );
 
   const prioritized = prioritizeCandidatesByLicenseTier([
@@ -659,8 +680,9 @@ Deno.test("vet-candidates free-tier guard quarantines closed-access item without
   assertEquals(res.status, 200, "HTTP 200");
   assertEquals(modelCalls, 0, "zero Gemini API calls spent");
   assert(
-    mockDb.selectQueries[0].includes(`limit=${MAX_CANDIDATES_PER_RUN}`),
-    `batch_size 20 clamped to MAX_CANDIDATES_PER_RUN (${MAX_CANDIDATES_PER_RUN})`,
+    mockDb.selectQueries[0].includes("limit=60") &&
+      mockDb.selectQueries[0].includes("order=fetched_at.asc"),
+    `batch_size 20 clamped to MAX_CANDIDATES_PER_RUN (${MAX_CANDIDATES_PER_RUN}) yields fetchWindow limit=60, got ${mockDb.selectQueries[0]}`,
   );
 
   const payload = await res.json() as Record<string, unknown>;
@@ -739,5 +761,154 @@ Deno.test("vet-candidates allows restricted raw_text when LLM_PAID_ZERO_RETENTIO
 
   assert(receivedRaw.includes("31.2 months"), "raw_text passed when paid ZDR is true");
   assertEquals(outcome.status, "in_review", "passes to in_review under paid ZDR");
+});
+
+Deno.test("vet-candidates prioritizes public_domain FDA items ahead of open_access without SQL limit starvation and keeps $0 manual drafts off the LLM budget", async () => {
+  const pendingCandidates = [
+    // 5 earlier open_access items
+    ...Array.from({ length: 5 }, (_, idx) => ({
+      id: `oa-${idx + 1}`,
+      title: `Open access Phase III lung cancer study ${idx + 1}`,
+      external_url: `https://pmc.ncbi.nlm.nih.gov/articles/PMC99000${idx + 1}/`,
+      raw_text:
+        "Phase III randomized trial enrolled 400 patients. Median overall survival was 24.0 months vs 16.0 months (HR 0.68). Daily oral pill caused mild fatigue.",
+      license_tier: "open_access",
+      raw_text_purge_after: null,
+      fetched_at: `2026-12-08T01:0${idx}:00.000Z`,
+      vet_attempts: 0,
+      ingest_status: "pending_vet",
+      status: "pending_vet",
+    })),
+    // 4 restricted items without NCT outcomes ($0 deterministic manual-draft fast path)
+    ...Array.from({ length: 4 }, (_, idx) => ({
+      id: `restricted-${idx + 1}`,
+      title: `Closed-access breast cancer trial ${idx + 1}`,
+      external_url: `https://pubmed.ncbi.nlm.nih.gov/4100000${idx + 1}/`,
+      raw_text: "Journal: J Clin Oncol | Closed-access publisher abstract.",
+      license_tier: "restricted",
+      raw_text_purge_after: "2026-12-22T00:00:00.000Z",
+      fetched_at: `2026-12-08T02:0${idx}:00.000Z`,
+      vet_attempts: 0,
+      ingest_status: "pending_vet",
+      status: "pending_vet",
+    })),
+    // 2 later public_domain FDA items (must be vetted FIRST ahead of open_access!)
+    {
+      id: "fda-1",
+      title: "FDA approves targeted therapy alpha for lung cancer",
+      external_url: "https://www.fda.gov/drugs/cancer-approvals/alpha-lung",
+      raw_text:
+        "Phase III randomized trial enrolled 400 patients. Median overall survival was 24.0 months vs 16.0 months (HR 0.68). Daily oral pill caused mild fatigue.",
+      license_tier: "public_domain",
+      raw_text_purge_after: null,
+      fetched_at: "2026-12-08T03:00:00.000Z",
+      vet_attempts: 0,
+      ingest_status: "pending_vet",
+      status: "pending_vet",
+    },
+    {
+      id: "fda-2",
+      title: "FDA approves targeted therapy beta for lung cancer",
+      external_url: "https://www.fda.gov/drugs/cancer-approvals/beta-lung",
+      raw_text:
+        "Phase III randomized trial enrolled 400 patients. Median overall survival was 24.0 months vs 16.0 months (HR 0.68). Daily oral pill caused mild fatigue.",
+      license_tier: "public_domain",
+      raw_text_purge_after: null,
+      fetched_at: "2026-12-08T03:05:00.000Z",
+      vet_attempts: 0,
+      ingest_status: "pending_vet",
+      status: "pending_vet",
+    },
+  ];
+
+  const mockDb = createMockSupabase(pendingCandidates);
+  const llmCalledIds: string[] = [];
+
+  const req = new Request("https://example.supabase.co/functions/v1/vet-candidates", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Chairside-Cron-Secret": "test-secret",
+    },
+    body: JSON.stringify({ batch_size: 4 }),
+  });
+
+  const res = await handleRequest(req, {
+    cronSecret: "test-secret",
+    supabase: mockDb.client,
+    skipExternalIntegrityChecks: true,
+    llmPaidZeroRetention: false,
+    callModel: (cand) => {
+      llmCalledIds.push(cand.id);
+      return Promise.resolve({
+        headline: "Daily oral targeted therapy extended survival in lung cancer study",
+        badge: "Phase III Trial \u00B7 Lung Cancer",
+        layer1:
+          "In a Phase 3 study of 400 patients, daily oral therapy extended median overall survival to 24.0 months compared with 16.0 months (HR 0.68).",
+        layer2: "Patients took a daily oral pill. Mild fatigue was the most common side effect.",
+        study_context:
+          "Study context and limits: Phase 3 trial in 400 patients; median overall survival 24.0 vs 16.0 months (HR 0.68).",
+        primary_source_url: cand.external_url,
+        cancer_tag: "Lung",
+        evidence_stage: "phase_3_trial",
+        jurisdiction: cand.id.startsWith("fda-") ? "US_FDA" : "GLOBAL_TRIAL",
+        approval_pathway: cand.id.startsWith("fda-") ? "regular" : "not_applicable",
+        is_supportive_care: false,
+        evidence_stage_score: 23,
+        human_relevance_score: 22,
+        readability_score: 21,
+        constructive_hope_score: 22,
+        hard_fail_triggered: false,
+        hard_fail_reasons: [],
+        reasoning: "Clinically meaningful survival gain.",
+      });
+    },
+  });
+
+  assertEquals(res.status, 200, "HTTP 200");
+  assert(
+    mockDb.selectQueries[0].includes("order=fetched_at.asc&limit=48") &&
+      !mockDb.selectQueries[0].includes("order=license_tier.asc"),
+    `expected wider fetchWindow ordered by fetched_at.asc, got ${mockDb.selectQueries[0]}`,
+  );
+
+  // 2 public_domain FDA items vetted FIRST, then first 2 open_access items (exact 4 LLM calls)
+  assertEquals(
+    llmCalledIds,
+    ["fda-1", "fda-2", "oa-1", "oa-2"],
+    "FDA public_domain items vetted ahead of open_access and LLM calls capped at batch_size=4",
+  );
+
+  const payload = await res.json() as {
+    processed: number;
+    inReview: number;
+    quarantined: number;
+    results: Array<{ candidateId: string; status: string }>;
+  };
+  // 4 LLM-vetted (in_review) + 4 $0 deterministic manual drafts (quarantined_auto) = 8 processed
+  assertEquals(payload.inReview, 4, "all 4 LLM budget slots produced in_review stories");
+  assertEquals(payload.quarantined, 4, "all 4 $0 manual-draft items processed without consuming LLM budget");
+  assertEquals(payload.processed, 8, "8 total candidates processed within maxTotalProcessed=12");
+  assertEquals(
+    payload.results.map((r) => r.candidateId),
+    [
+      "fda-1",
+      "fda-2",
+      "oa-1",
+      "oa-2",
+      "restricted-1",
+      "restricted-2",
+      "restricted-3",
+      "restricted-4",
+    ],
+    "remaining 3 open_access items (oa-3..oa-5) skipped cleanly without DB updates",
+  );
+  assertEquals(
+    mockDb.updates.some((u) =>
+      u.filter.includes("oa-3") || u.filter.includes("oa-4") || u.filter.includes("oa-5")
+    ),
+    false,
+    "unvetted open_access items left untouched in pending_vet",
+  );
 });
 

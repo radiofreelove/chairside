@@ -97,7 +97,7 @@ export interface AdminAuthStatus {
 export interface RawCandidateRow {
   id: string;
   title: string;
-  raw_text: string;
+  raw_text: string | null;
   external_url: string;
   fetched_at?: string | null;
   source_published_at?: string | null;
@@ -714,7 +714,7 @@ export function createSupabaseAdminRepository(
     async countSupportiveInReview(excludeStoryId?: string) {
       const rows = await supabase.select<{ id: string }>(
         "stories",
-        "select=id&status=eq.in_review&is_supportive_care=eq.true",
+        "select=id&status=eq.in_review&retraction_status=eq.clear&or=(is_supportive_care.eq.true,cancer_tag.eq.Supportive%20Care)",
       );
       return rows.filter((r) => r.id !== excludeStoryId).length;
     },
@@ -1505,7 +1505,7 @@ export async function handleAdminAction(
     let currentUpdatedAt = story.updated_at ?? effectiveUpdatedAt;
     let warnings: string[] = [];
 
-    if (action === "rescue_quarantine" && edits && Object.keys(edits).length > 0) {
+    if (action === "rescue_quarantine") {
       const prepared = await validateAndBuildStoryPatch(
         repo,
         story,
@@ -1517,19 +1517,21 @@ export async function handleAdminAction(
         return { status: prepared.status, payload: prepared.payload };
       }
       warnings = prepared.warnings;
-      const saved = await repo.updateStory(
-        story.id,
-        prepared.patch,
-        expectedUpdatedAt ?? story.updated_at ?? undefined,
-      );
-      currentUpdatedAt = saved.updated_at ?? currentUpdatedAt;
-      await recordEditorialAudit(repo, story, saved, prepared.aiAudit, {
-        action: "edit",
-        actorUserId: user.id,
-        auditNote: auditNote ?? "Edited while rescuing from auto-quarantine",
-        warnings,
-        expectedUpdatedAt: story.updated_at ?? effectiveUpdatedAt,
-      });
+      if (edits && Object.keys(edits).length > 0) {
+        const saved = await repo.updateStory(
+          story.id,
+          prepared.patch,
+          expectedUpdatedAt ?? story.updated_at ?? undefined,
+        );
+        currentUpdatedAt = saved.updated_at ?? currentUpdatedAt;
+        await recordEditorialAudit(repo, story, saved, prepared.aiAudit, {
+          action: "edit",
+          actorUserId: user.id,
+          auditNote: auditNote ?? "Edited while rescuing from auto-quarantine",
+          warnings,
+          expectedUpdatedAt: story.updated_at ?? effectiveUpdatedAt,
+        });
+      }
     }
 
     if (repo.transitionStory) {
@@ -1959,15 +1961,30 @@ async function validateAndBuildStoryPatch(
     is_supportive_care: edits.is_supportive_care ?? story.is_supportive_care,
   };
 
+  const rawCandidateText = (rawCandidate?.raw_text ?? "").trim();
+  const isPurgedCandidate = rawCandidate !== null && (
+    rawCandidateText.length === 0 ||
+    /^\[purged\b/i.test(rawCandidateText)
+  );
+  const persistedStoryBaseline = [
+    story.badge,
+    story.headline,
+    story.why_it_matters,
+    story.layer_two_body,
+    story.study_context,
+  ]
+    .filter((part) => typeof part === "string" && part.trim().length > 0)
+    .join(" ");
+
   const validation = validateDraft(
     merged,
     rawCandidate
       ? {
         title: rawCandidate.title,
-        raw_text: rawCandidate.raw_text,
+        raw_text: isPurgedCandidate ? persistedStoryBaseline : rawCandidateText,
         external_url: story.primary_source_url,
       }
-      : "",
+      : persistedStoryBaseline,
     story.primary_source_url,
     {
       skipNumberGrounding: rawCandidate === null,

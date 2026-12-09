@@ -648,7 +648,7 @@ Deno.test("admin-stories uses single joined query for list (zero N+1), aggregate
       }
       if (table === "stories") {
         if (query.includes("edition_date=eq.")) return Promise.resolve([]);
-        if (query.includes("is_supportive_care=eq.true")) return Promise.resolve([]);
+        if (query.includes("is_supportive_care.eq.true")) return Promise.resolve([]);
         return Promise.resolve([joinedRow]);
       }
       if (table === "curation_audit_logs") {
@@ -749,6 +749,15 @@ Deno.test("admin-stories uses single joined query for list (zero N+1), aggregate
   assertStringIncludes(storiesQuery.query, "status=eq.in_review");
   assertStringIncludes(storiesQuery.query, "limit=26&offset=10");
 
+  const supportiveCountQuery = selectQueries.find(
+    (q) => q.table === "stories" && q.query.includes("is_supportive_care.eq.true"),
+  );
+  assertExists(supportiveCountQuery);
+  assertEquals(
+    supportiveCountQuery.query,
+    "select=id&status=eq.in_review&retraction_status=eq.clear&or=(is_supportive_care.eq.true,cancer_tag.eq.Supportive%20Care)",
+  );
+
   // AI vet log preserved despite newer editorial_transition audit log
   assertEquals(listJson.stories[0].composite_score, 83);
   assertEquals(
@@ -786,4 +795,160 @@ Deno.test("admin-stories uses single joined query for list (zero N+1), aggregate
   assertEquals(mapRpcError("RETRACTION_FLAGGED: needs note").status, 409);
   assertEquals(mapRpcError("NOT_FOUND: missing").status, 404);
   assertEquals(mapRpcError("VALIDATION_ERROR: empty").status, 422);
+});
+
+Deno.test("admin-stories blocks rescue_quarantine on unedited [Manual draft required] cards and supports post-purge corrections with strict new-number grounding", async () => {
+  const aal2Jwt = makeJwt({ sub: "editor-1", aal: "aal2" });
+  const supabase = makeMockSupabase();
+
+  // 1. rescue_quarantine with empty/omitted edits rejects unedited [Manual draft required] story with 422
+  let transitionCalls = 0;
+  let updateCalls = 0;
+  const manualDraftStory = baseStory({
+    status: "quarantined_auto",
+    badge: "Manual Draft Required \u00B7 Breast",
+    why_it_matters:
+      "[Manual draft required] Closed-access citation held by the free-tier license guard.",
+    layer_two_body:
+      "[Manual draft required] Summarize treatment delivery and side effects from the primary publication.",
+    study_context:
+      "Study context and limits: [Manual draft required] Source: J Clin Oncol.",
+  });
+  const manualDraftRepo = makeMockRepo({
+    getStoryById: () => Promise.resolve(manualDraftStory),
+    getRawCandidateById: () => Promise.resolve(baseCandidate()),
+    updateStory: () => {
+      updateCalls += 1;
+      return Promise.resolve(manualDraftStory);
+    },
+    transitionStory: () => {
+      transitionCalls += 1;
+      return Promise.resolve(baseStory({ status: "in_review" }));
+    },
+  });
+
+  const rescueEmptyEdits = await handleRequest(
+    new Request("https://fn.local/admin-stories", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${aal2Jwt}` },
+      body: JSON.stringify({
+        action: "rescue_quarantine",
+        storyId: "story-1",
+        expected_updated_at: "2026-12-08T09:00:00.000Z",
+        edits: {},
+      }),
+    }),
+    { supabase, repo: manualDraftRepo, allowedOrigin: null },
+  );
+  assertEquals(rescueEmptyEdits.status, 422);
+  const rescueEmptyJson = await rescueEmptyEdits.json() as {
+    error: string;
+    errors: string[];
+  };
+  assertEquals(rescueEmptyJson.error, "Editorial validation failed.");
+  assertEquals(
+    rescueEmptyJson.errors.includes("badge:unreplaced_manual_draft_placeholder"),
+    true,
+  );
+  assertEquals(
+    rescueEmptyJson.errors.includes("layer1:unreplaced_manual_draft_placeholder"),
+    true,
+  );
+  assertEquals(transitionCalls, 0);
+  assertEquals(updateCalls, 0);
+
+  // Also rejects when edits is omitted completely
+  const rescueOmittedEdits = await handleRequest(
+    new Request("https://fn.local/admin-stories", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${aal2Jwt}` },
+      body: JSON.stringify({
+        action: "rescue_quarantine",
+        storyId: "story-1",
+        expected_updated_at: "2026-12-08T09:00:00.000Z",
+      }),
+    }),
+    { supabase, repo: manualDraftRepo, allowedOrigin: null },
+  );
+  assertEquals(rescueOmittedEdits.status, 422);
+  assertEquals(transitionCalls, 0);
+
+  // 2. Post-14-day purged raw_candidates.raw_text ("" and null): add_correction succeeds without failing existing numbers,
+  //    while rejecting brand-new ungrounded numbers unless documented in editor_grounding_notes.
+  for (const purgedRawText of ["", null, "[purged post-editorial-decision per TDM retention policy]"]) {
+    const publishedStory = baseStory({
+      status: "published",
+      published_at: "2026-11-15T12:00:00.000Z",
+      raw_candidates: baseCandidate({ raw_text: purgedRawText }),
+    });
+    const purgedRepo = makeMockRepo({
+      getStoryById: () => Promise.resolve(publishedStory),
+      getRawCandidateById: () =>
+        Promise.resolve(baseCandidate({ raw_text: purgedRawText })),
+    });
+
+    const correctionOk = await handleRequest(
+      new Request("https://fn.local/admin-stories", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${aal2Jwt}` },
+        body: JSON.stringify({
+          action: "add_correction",
+          storyId: "story-1",
+          expected_updated_at: "2026-12-08T09:00:00.000Z",
+          correctionNote: "Clarified dosing schedule per publisher erratum.",
+        }),
+      }),
+      { supabase, repo: purgedRepo, allowedOrigin: null },
+    );
+    assertEquals(correctionOk.status, 200);
+
+    // Introducing a brand-new number (19.5 months) without editor_grounding_notes must fail 422
+    const ungroundedNewNumber = await handleRequest(
+      new Request("https://fn.local/admin-stories", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${aal2Jwt}` },
+        body: JSON.stringify({
+          action: "add_correction",
+          storyId: "story-1",
+          expected_updated_at: "2026-12-08T09:00:00.000Z",
+          correctionNote: "Updated survival figure per erratum.",
+          edits: {
+            layer1:
+              "In a Phase III study of 320 patients, oral therapy lowered progression risk by 30% and extended median progression-free survival to 19.5 months compared with 5.2 months.",
+          },
+        }),
+      }),
+      { supabase, repo: purgedRepo, allowedOrigin: null },
+    );
+    assertEquals(ungroundedNewNumber.status, 422);
+    const ungroundedJson = await ungroundedNewNumber.json() as {
+      errors: string[];
+    };
+    assertEquals(
+      ungroundedJson.errors.includes("layer1:ungrounded_number:19.5"),
+      true,
+    );
+
+    // Same new number succeeds when explicitly grounded in editor_grounding_notes
+    const groundedNewNumber = await handleRequest(
+      new Request("https://fn.local/admin-stories", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${aal2Jwt}` },
+        body: JSON.stringify({
+          action: "add_correction",
+          storyId: "story-1",
+          expected_updated_at: "2026-12-08T09:00:00.000Z",
+          correctionNote: "Updated median PFS per publisher erratum.",
+          edits: {
+            layer1:
+              "In a Phase III study of 320 patients, oral therapy lowered progression risk by 30% and extended median progression-free survival to 19.5 months compared with 5.2 months.",
+            editor_grounding_notes:
+              "Publisher erratum corrected median PFS to 19.5 months.",
+          },
+        }),
+      }),
+      { supabase, repo: purgedRepo, allowedOrigin: null },
+    );
+    assertEquals(groundedNewNumber.status, 200);
+  }
 });
