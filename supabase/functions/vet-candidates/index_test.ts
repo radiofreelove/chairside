@@ -83,11 +83,11 @@ function createMockSupabase(candidates: unknown[]) {
   return { client, selectQueries, updates, upserts, inserts, rpcs };
 }
 
-Deno.test("vet-candidates defaults target gemini-3.5-flash-lite, batch_size 4, MAX_CANDIDATES_PER_RUN 12, and test-safe pacing", () => {
+Deno.test("vet-candidates defaults target gemini-3.5-flash-lite, batch_size 10, MAX_CANDIDATES_PER_RUN 25, and test-safe pacing", () => {
   assertEquals(DEFAULT_LLM_MODEL, "gemini-3.5-flash-lite", "default model");
-  assertEquals(DEFAULT_BATCH_SIZE, 4, "default batch size");
-  assertEquals(MAX_CANDIDATES_PER_RUN, 12, "max candidates per run");
-  assertEquals(DEFAULT_LLM_PACE_DELAY_MS, 12000, "default pace delay");
+  assertEquals(DEFAULT_BATCH_SIZE, 10, "default batch size");
+  assertEquals(MAX_CANDIDATES_PER_RUN, 25, "max candidates per run");
+  assertEquals(DEFAULT_LLM_PACE_DELAY_MS, 4000, "default pace delay");
   assertEquals(
     isLlmPaidZeroRetentionEnabled(),
     false,
@@ -104,7 +104,7 @@ Deno.test("vet-candidates defaults target gemini-3.5-flash-lite, batch_size 4, M
     "resolved Gemini endpoint URL",
   );
 
-  assertEquals(resolvePaceDelayMs({}, true), 12000, "prod main delay");
+  assertEquals(resolvePaceDelayMs({}, true), 4000, "prod main delay");
   assertEquals(
     resolvePaceDelayMs({ paceDelayMs: 0 }, true),
     0,
@@ -112,8 +112,8 @@ Deno.test("vet-candidates defaults target gemini-3.5-flash-lite, batch_size 4, M
   );
   assertEquals(resolvePaceDelayMs({}, false), 0, "non-main test default");
   assertEquals(
-    resolvePaceDelayMs({ paceDelayMs: 12000 }, false),
-    12000,
+    resolvePaceDelayMs({ paceDelayMs: 4000 }, false),
+    4000,
     "explicit test override",
   );
 });
@@ -199,10 +199,10 @@ Deno.test("vet-candidates HTTP 429 leaves vet_attempts unchanged and exits batch
   assertEquals(res.status, 200, "HTTP 200 clean exit");
   assert(
     mockDb.selectQueries.length === 1 &&
-      mockDb.selectQueries[0].includes("limit=48") &&
-      mockDb.selectQueries[0].includes("order=fetched_at.asc") &&
+      mockDb.selectQueries[0].includes("limit=150") &&
+      mockDb.selectQueries[0].includes("order=source_published_at.desc.nullslast,fetched_at.desc") &&
       !mockDb.selectQueries[0].includes("order=license_tier.asc"),
-    `expected fetchWindow limit=48 ordered by fetched_at.asc, got ${mockDb.selectQueries.join(", ")}`,
+    `expected fetchWindow limit=150 ordered newest-first, got ${mockDb.selectQueries.join(", ")}`,
   );
   assertEquals(geminiUrls.length, 1, "only first candidate hits Gemini before breaking");
   assert(
@@ -235,7 +235,7 @@ Deno.test("vet-candidates HTTP 429 leaves vet_attempts unchanged and exits batch
   assertEquals(results[0].ingestStatus, "pending_vet", "remains pending_vet");
 });
 
-Deno.test("vet-candidates runs sequentially with 12000ms pacing, penalizes 500s, and defers mid-batch 429 cleanly", async () => {
+Deno.test("vet-candidates runs sequentially with pacing, defers 500s without strike, and defers mid-batch 429 cleanly", async () => {
   const candidates = [
     {
       id: "cand-a",
@@ -315,7 +315,7 @@ Deno.test("vet-candidates runs sequentially with 12000ms pacing, penalizes 500s,
       model: DEFAULT_LLM_MODEL,
     },
     skipExternalIntegrityChecks: true,
-    paceDelayMs: 12000,
+    paceDelayMs: 4000,
     sleepImpl: (ms: number) => {
       sleepCalls.push(ms);
       return Promise.resolve();
@@ -325,29 +325,35 @@ Deno.test("vet-candidates runs sequentially with 12000ms pacing, penalizes 500s,
   assertEquals(res.status, 200, "HTTP 200 status");
   assert(
     mockDb.selectQueries.length === 1 &&
-      mockDb.selectQueries[0].includes("limit=48"),
-    `expected fetchWindow limit=48 query, got ${mockDb.selectQueries.join(", ")}`,
+      mockDb.selectQueries[0].includes("limit=150"),
+    `expected fetchWindow limit=150 query, got ${mockDb.selectQueries.join(", ")}`,
   );
   assertEquals(geminiCalls, 2, "sequential stop after 429 on 2nd candidate");
-  assertEquals(sleepCalls, [12000], "12000ms sleep only between Gemini calls");
-  assertEquals(mockDb.updates.length, 1, "only non-429 failure updated DB");
+  assertEquals(sleepCalls, [4000], "4000ms sleep only between Gemini calls");
+  assertEquals(mockDb.updates.length, 1, "only non-429 upstream error recorded last_vet_error");
   assertEquals(mockDb.updates[0].filter, "id=eq.cand-a", "only cand-a updated");
   assertEquals(
     mockDb.updates[0].patch.vet_attempts,
-    1,
-    "cand-a vet_attempts incremented to 1",
+    undefined,
+    "cand-a vet_attempts must NOT be incremented on HTTP 500 upstream error",
+  );
+  assert(
+    String(mockDb.updates[0].patch.last_vet_error).startsWith("deferred_upstream:"),
+    "records deferred_upstream diagnostic without strike",
   );
 
   const payload = await res.json() as Record<string, unknown>;
   assertEquals(payload.status, "rate_limited_429_deferred", "summary status");
   assertEquals(payload.rateLimitedDeferred, 1, "deferred count");
+  assertEquals(payload.upstreamDeferred, 1, "upstreamDeferred count");
   assertEquals(payload.vetFailed, 0, "vetFailed count");
-  assertEquals(payload.processed, 1, "one candidate processed before 429");
+  assertEquals(payload.processed, 0, "zero candidates finished vetting");
   assertEquals(payload.deferredRemaining, 1, "one remaining candidate untouched");
 
   const results = payload.results as Array<Record<string, unknown>>;
   assertEquals(results.length, 2, "two results recorded");
-  assertEquals(results[0].status, "error", "first candidate non-429 error");
+  assertEquals(results[0].status, "upstream_error_deferred", "first candidate deferred without strike");
+  assertEquals(results[0].ingestStatus, "pending_vet", "first candidate remains pending_vet");
   assertEquals(
     results[1].status,
     "rate_limited_429_deferred",
@@ -681,9 +687,9 @@ Deno.test("vet-candidates free-tier guard quarantines closed-access item without
   assertEquals(res.status, 200, "HTTP 200");
   assertEquals(modelCalls, 0, "zero Gemini API calls spent");
   assert(
-    mockDb.selectQueries[0].includes("limit=60") &&
-      mockDb.selectQueries[0].includes("order=fetched_at.asc"),
-    `batch_size 20 clamped to MAX_CANDIDATES_PER_RUN (${MAX_CANDIDATES_PER_RUN}) yields fetchWindow limit=60, got ${mockDb.selectQueries[0]}`,
+    mockDb.selectQueries[0].includes("limit=250") &&
+      mockDb.selectQueries[0].includes("order=source_published_at.desc.nullslast,fetched_at.desc"),
+    `batch_size 20 yields fetchWindow limit=250, got ${mockDb.selectQueries[0]}`,
   );
 
   const payload = await res.json() as Record<string, unknown>;
@@ -849,6 +855,7 @@ Deno.test("vet-candidates prioritizes public_domain FDA items ahead of open_acce
     supabase: mockDb.client,
     skipExternalIntegrityChecks: true,
     llmPaidZeroRetention: false,
+    now: new Date("2026-12-08T12:00:00Z"),
     callModel: (cand) => {
       llmCalledIds.push(cand.id);
       return Promise.resolve({
@@ -878,9 +885,9 @@ Deno.test("vet-candidates prioritizes public_domain FDA items ahead of open_acce
 
   assertEquals(res.status, 200, "HTTP 200");
   assert(
-    mockDb.selectQueries[0].includes("order=fetched_at.asc&limit=48") &&
+    mockDb.selectQueries[0].includes("order=source_published_at.desc.nullslast,fetched_at.desc&limit=150") &&
       !mockDb.selectQueries[0].includes("order=license_tier.asc"),
-    `expected wider fetchWindow ordered by fetched_at.asc, got ${mockDb.selectQueries[0]}`,
+    `expected wider fetchWindow ordered newest-first, got ${mockDb.selectQueries[0]}`,
   );
 
   // 2 public_domain FDA items vetted FIRST, then first 2 open_access items (exact 4 LLM calls)
@@ -1214,5 +1221,453 @@ Deno.test("vet-candidates upserts high-score post_validator quarantines to stori
     assertEquals(upd.patch.status, "quarantined_auto", `${upd.filter} quarantined_auto`);
   }
 });
+
+Deno.test("vet-candidates Item #1 enforces deterministic hard fails, stage downgrades, marginal surrogate caps, and dual score logging", async () => {
+  const candidates = [
+    {
+      id: "cand-inflated-preclinical",
+      title: "Novel inhibitor shrinks pancreatic tumors in mouse xenograft models",
+      external_url: "https://pubmed.ncbi.nlm.nih.gov/49100001/",
+      raw_text:
+        "In murine xenograft models (n = 24 mice), daily inhibitor treatment reduced tumor volume by 65% compared with vehicle control.",
+      license_tier: "open_access",
+      source_published_at: "2026-12-06T00:00:00Z",
+      fetched_at: "2026-12-07T00:00:00Z",
+      vet_attempts: 0,
+      ingest_status: "pending_vet",
+      status: "quarantined_auto",
+    },
+    {
+      id: "cand-inflated-phase1",
+      title: "First-in-human Phase 1 dose-escalation study of XYZ-101 in advanced solid tumors",
+      external_url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC4910002/",
+      raw_text:
+        "In a Phase 1 dose-escalation study enrolling 18 patients with refractory solid tumors, pharmacokinetic profiles were linear and maximum tolerated dose was established. Two of 18 patients (11%) had partial responses.",
+      license_tier: "open_access",
+      source_published_at: "2026-12-06T00:00:00Z",
+      fetched_at: "2026-12-07T00:00:00Z",
+      vet_attempts: 0,
+      ingest_status: "pending_vet",
+      status: "quarantined_auto",
+    },
+    {
+      id: "cand-marginal-surrogate",
+      title: "Randomized Phase 3 trial of agent B in refractory sarcoma",
+      external_url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC4910003/",
+      raw_text:
+        "In 310 patients with refractory sarcoma, median progression-free survival was 4.1 months versus 3.5 months on placebo (HR 0.85; p = 0.04). Overall survival did not improve (10.2 vs 10.1 months).",
+      license_tier: "open_access",
+      source_published_at: "2026-12-06T00:00:00Z",
+      fetched_at: "2026-12-07T00:00:00Z",
+      vet_attempts: 0,
+      ingest_status: "pending_vet",
+      status: "quarantined_auto",
+    },
+    {
+      id: "cand-negative-primary",
+      title: "Phase 3 randomized study of agent C in ovarian cancer",
+      external_url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC4910004/",
+      raw_text:
+        "In 540 patients with ovarian cancer, this randomized Phase 3 study did not meet its primary endpoint of overall survival (16.4 vs 16.0 months, HR 0.96, p = 0.61).",
+      license_tier: "open_access",
+      source_published_at: "2026-12-06T00:00:00Z",
+      fetched_at: "2026-12-07T00:00:00Z",
+      vet_attempts: 0,
+      ingest_status: "pending_vet",
+      status: "quarantined_auto",
+    },
+  ];
+  const mockDb = createMockSupabase(candidates);
+
+  const req = new Request("https://example.supabase.co/functions/v1/vet-candidates", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Chairside-Cron-Secret": "test-secret",
+    },
+    body: JSON.stringify({ batch_size: 10 }),
+  });
+
+  const res = await handleRequest(req, {
+    cronSecret: "test-secret",
+    supabase: mockDb.client,
+    skipExternalIntegrityChecks: true,
+    now: new Date("2026-12-08T12:00:00Z"),
+    callModel: (cand) => {
+      if (cand.id === "cand-inflated-preclinical") {
+        return Promise.resolve({
+          headline: "Experimental inhibitor reduced tumor size in research study",
+          badge: "Research · Pancreatic Cancer",
+          layer1: "In a study of 24 subjects, tumor volume fell by 65%.",
+          layer2: "Daily doses were administered over several weeks.",
+          study_context: "Study context and limits: Experimental study.",
+          primary_source_url: cand.external_url,
+          cancer_tag: "Colorectal & GI",
+          evidence_stage: "phase_2_trial",
+          jurisdiction: "GLOBAL_TRIAL",
+          approval_pathway: "not_applicable",
+          is_supportive_care: false,
+          evidence_stage_score: 24,
+          human_relevance_score: 24,
+          readability_score: 24,
+          constructive_hope_score: 24,
+          hard_fail_triggered: false,
+          hard_fail_reasons: [],
+          reasoning: "Self-inflated scores on mouse study.",
+        });
+      }
+      if (cand.id === "cand-inflated-phase1") {
+        return Promise.resolve({
+          headline: "Early study evaluated dosing of XYZ-101 in solid tumors",
+          badge: "Phase I Trial · Solid Tumors",
+          layer1: "In 18 patients with solid tumors, 11% had partial responses.",
+          layer2: "Patients took oral doses during dose escalation.",
+          study_context: "Study context and limits: Phase 1 study in 18 patients.",
+          primary_source_url: cand.external_url,
+          cancer_tag: "Other & Multi-Cancer",
+          evidence_stage: "phase_2_trial",
+          jurisdiction: "GLOBAL_TRIAL",
+          approval_pathway: "not_applicable",
+          is_supportive_care: false,
+          evidence_stage_score: 23,
+          human_relevance_score: 23,
+          readability_score: 23,
+          constructive_hope_score: 23,
+          hard_fail_triggered: false,
+          hard_fail_reasons: [],
+          reasoning: "Self-inflated scores on n=18 Phase 1.",
+        });
+      }
+      if (cand.id === "cand-marginal-surrogate") {
+        return Promise.resolve({
+          headline: "Agent B slowed tumor growth slightly in refractory sarcoma trial",
+          badge: "Phase III Trial · Sarcoma",
+          layer1: "In 310 patients, median progression-free survival was 4.1 months vs 3.5 months (HR 0.85).",
+          layer2: "Overall survival was 10.2 vs 10.1 months with oral capsules.",
+          study_context: "Study context and limits: Phase 3 trial in 310 patients.",
+          primary_source_url: cand.external_url,
+          cancer_tag: "Sarcoma",
+          evidence_stage: "phase_3_trial",
+          jurisdiction: "GLOBAL_TRIAL",
+          approval_pathway: "not_applicable",
+          is_supportive_care: false,
+          evidence_stage_score: 24,
+          human_relevance_score: 24,
+          readability_score: 24,
+          constructive_hope_score: 24,
+          hard_fail_triggered: false,
+          hard_fail_reasons: [],
+          reasoning: "Self-inflated hope score on 0.6-month surrogate.",
+        });
+      }
+      return Promise.resolve({
+        headline: "Phase 3 study reported survival results for agent C in ovarian cancer",
+        badge: "Phase III Trial · Gynecologic",
+        layer1: "In 540 patients, median overall survival was 16.4 vs 16.0 months (HR 0.96).",
+        layer2: "Patients received standard chemotherapy or investigational therapy.",
+        study_context: "Study context and limits: Phase 3 trial in 540 patients.",
+        primary_source_url: cand.external_url,
+        cancer_tag: "Gynecologic",
+        evidence_stage: "phase_3_trial",
+        jurisdiction: "GLOBAL_TRIAL",
+        approval_pathway: "not_applicable",
+        is_supportive_care: false,
+        evidence_stage_score: 23,
+        human_relevance_score: 23,
+        readability_score: 23,
+        constructive_hope_score: 23,
+        hard_fail_triggered: false,
+        hard_fail_reasons: [],
+        reasoning: "Self-inflated negative trial.",
+      });
+    },
+  });
+
+  assertEquals(res.status, 200, "Item #1 run should return HTTP 200");
+  const payload = await res.json() as { inReview: number; quarantined: number };
+  assertEquals(payload.inReview, 0, "none of the 4 weak/negative/preclinical stories pass");
+  assertEquals(payload.quarantined, 4, "all 4 clamped or hard-failed deterministically");
+  assertEquals(mockDb.upserts.length, 0, "none enter stories table");
+
+  const auditsByCand = new Map<string, Record<string, unknown>>(
+    mockDb.inserts.map((i) => [String(i.row.raw_candidate_id), i.row]),
+  );
+
+  const preclinAudit = auditsByCand.get("cand-inflated-preclinical")!;
+  assertEquals(preclinAudit.hard_fail_triggered, true, "preclinical title must trigger hard fail");
+  assert(
+    (preclinAudit.hard_fail_reasons as string[]).includes("deterministic:preclinical_title"),
+    "preclinical hard fail reason must include deterministic:preclinical_title",
+  );
+
+  const phase1Audit = auditsByCand.get("cand-inflated-phase1")!;
+  assert(
+    Number(phase1Audit.evidence_stage_score) < 15,
+    `Expected Phase 1 score < 15, got ${phase1Audit.evidence_stage_score}`,
+  );
+  const phase1Raw = phase1Audit.raw_llm_json as {
+    evidence_stage: string;
+    model_self_scores: { evidence_stage_score: number };
+    code_scores: { evidence_stage_score: number };
+  };
+  assertEquals(phase1Raw.evidence_stage, "phase_1_trial", "phase 1 stage must be clamped to phase_1_trial");
+  assertEquals(phase1Raw.model_self_scores.evidence_stage_score, 23, "model self score should be preserved in audit log");
+  assert(phase1Raw.code_scores.evidence_stage_score < 15, "code evidence score must stay below gate threshold 15");
+
+  const marginalAudit = auditsByCand.get("cand-marginal-surrogate")!;
+  assertEquals(
+    Number(marginalAudit.constructive_hope_score) <= 14,
+    true,
+    `Expected capped hope <= 14, got ${marginalAudit.constructive_hope_score}`,
+  );
+
+  const negAudit = auditsByCand.get("cand-negative-primary")!;
+  assert(
+    (negAudit.hard_fail_reasons as string[]).includes("deterministic:negative_primary_endpoint_in_source"),
+    "negative primary endpoint must record deterministic hard-fail reason",
+  );
+});
+
+Deno.test("vet-candidates Item #2 grounds draft strictly against clipped prompt text rather than clipped-out middle", async () => {
+  const head = "Phase 3 randomized study enrolled 400 adults with breast cancer. " +
+    "Patients received oral tablets or placebo daily across multicenter clinics. ".repeat(145);
+  const clippedMiddleOnly = " Isolated subgroup analysis showed 73.4% objective response rate in exploratory biomarker cohort. ";
+  const tail = "Median overall survival reached 28.0 months compared with 19.0 months on placebo (HR 0.64). Common side effects were fatigue and mild nausea. ".repeat(85);
+  const longText = `${head}${clippedMiddleOnly}${tail}`;
+  assert(longText.length > 20000, "test fixture text should exceed prompt clip window");
+
+  let promptSaw734 = true;
+  const outcome = await vetCandidate(
+    {
+      id: "cand-clipped-middle",
+      title: "Phase III trial in advanced breast cancer",
+      external_url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC4920001/",
+      raw_text: longText,
+      license_tier: "open_access",
+      source_published_at: "2026-12-06T00:00:00Z",
+    },
+    {
+      skipExternalIntegrityChecks: true,
+      callModel: (cand, promptInput) => {
+        promptSaw734 = promptInput.raw_text.includes("73.4");
+        return Promise.resolve({
+          headline: "Oral therapy improved breast cancer survival in Phase 3 study",
+          badge: "Phase III Trial · Breast Cancer",
+          layer1:
+            "In 400 patients with breast cancer, 73.4% had objective tumor responses and overall survival reached 28.0 months vs 19.0 months (HR 0.64).",
+          layer2: "Patients took oral tablets daily; fatigue and mild nausea were common.",
+          study_context: "Study context and limits: Phase 3 trial in 400 patients.",
+          primary_source_url: cand.external_url,
+          cancer_tag: "Breast",
+          evidence_stage: "phase_3_trial",
+          jurisdiction: "GLOBAL_TRIAL",
+          approval_pathway: "not_applicable",
+          is_supportive_care: false,
+          evidence_stage_score: 23,
+          human_relevance_score: 22,
+          readability_score: 22,
+          constructive_hope_score: 22,
+          hard_fail_triggered: false,
+          hard_fail_reasons: [],
+          reasoning: "Draft cited figure from middle.",
+        });
+      },
+    },
+  );
+
+  assertEquals(promptSaw734, false, "73.4% was clipped out of the prompt");
+  assertEquals(outcome.status, "quarantined_auto", "clipped-middle figure should quarantine draft");
+  assert(
+    outcome.validatorErrors.some((e) => e.includes("73.4")),
+    `Validator must reject 73.4 from clipped middle: ${JSON.stringify(outcome.validatorErrors)}`,
+  );
+});
+
+Deno.test("vet-candidates Item #6 returns HTTP 502 with 0 strikes on 404, defers 503/JSON without strikes, and burns strikes on RECITATION blocks", async () => {
+  const baseCand = (id: string, vetAttempts = 0) => ({
+    id,
+    title: "Phase III trial in 300 lung cancer patients",
+    external_url: `https://pubmed.ncbi.nlm.nih.gov/4930000${vetAttempts}/`,
+    raw_text: "Phase III randomized study in 300 patients with lung cancer.",
+    license_tier: "open_access",
+    source_published_at: "2026-12-06T00:00:00Z",
+    fetched_at: "2026-12-07T00:00:00Z",
+    vet_attempts: vetAttempts,
+    ingest_status: "pending_vet",
+    status: "quarantined_auto",
+  });
+
+  // 1) HTTP 404 model not found -> HTTP 502 llm_config_error, 0 DB strikes
+  const db404 = createMockSupabase([baseCand("cand-404", 0)]);
+  const res404 = await handleRequest(
+    new Request("https://example.supabase.co/functions/v1/vet-candidates", {
+      method: "POST",
+      headers: { "X-Chairside-Cron-Secret": "test-secret" },
+    }),
+    {
+      cronSecret: "test-secret",
+      supabase: db404.client,
+      skipExternalIntegrityChecks: true,
+      now: new Date("2026-12-08T12:00:00Z"),
+      llmConfig: {
+        apiUrl: "https://generativelanguage.googleapis.com/v1beta",
+        apiKey: "test-key",
+        model: "retired-model",
+      },
+      fetchImpl: () =>
+        Promise.resolve(
+          new Response(
+            JSON.stringify({ error: { code: 404, status: "NOT_FOUND", message: "models/retired-model is not found" } }),
+            { status: 404 },
+          ),
+        ),
+    },
+  );
+  assertEquals(res404.status, 502, "404 model config error must return HTTP 502");
+  const body404 = await res404.json() as { status: string; vetFailed: number };
+  assertEquals(body404.status, "llm_config_error", "404 config error must report llm_config_error");
+  assertEquals(body404.vetFailed, 0, "404 config error must not mark any candidate vet_failed");
+  assertEquals(db404.updates.length, 0, "404 config error must burn zero strikes");
+
+  // 2) JSON SyntaxError & MAX_TOKENS defer with 0 vet_attempts increment
+  const dbJson = createMockSupabase([baseCand("cand-json", 1), baseCand("cand-recite", 2)]);
+  let jsonTurn = 0;
+  const resJson = await handleRequest(
+    new Request("https://example.supabase.co/functions/v1/vet-candidates", {
+      method: "POST",
+      headers: { "X-Chairside-Cron-Secret": "test-secret" },
+    }),
+    {
+      cronSecret: "test-secret",
+      supabase: dbJson.client,
+      skipExternalIntegrityChecks: true,
+      now: new Date("2026-12-08T12:00:00Z"),
+      llmConfig: {
+        apiUrl: "https://generativelanguage.googleapis.com/v1beta",
+        apiKey: "test-key",
+        model: DEFAULT_LLM_MODEL,
+      },
+      fetchImpl: () => {
+        jsonTurn += 1;
+        if (jsonTurn === 1) {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                candidates: [{ finishReason: "STOP", content: { parts: [{ text: "{bad json" }] } }],
+              }),
+              { status: 200 },
+            ),
+          );
+        }
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              candidates: [{ finishReason: "RECITATION", content: { parts: [] } }],
+            }),
+            { status: 200 },
+          ),
+        );
+      },
+    },
+  );
+  assertEquals(resJson.status, 200, "JSON/RECITATION batch should return HTTP 200");
+  const bodyJson = await resJson.json() as { transientOutputDeferred: number; vetFailed: number };
+  assertEquals(bodyJson.transientOutputDeferred, 1, "malformed JSON must be deferred without penalty");
+  assertEquals(bodyJson.vetFailed, 1, "RECITATION on attempt 2 must trigger 3rd strike vet_failed");
+  const updJson = dbJson.updates.find((u) => u.filter.includes("cand-json"))!;
+  assertEquals(updJson.patch.vet_attempts, undefined, "JSON error must not increment vet_attempts");
+  const updRecite = dbJson.updates.find((u) => u.filter.includes("cand-recite"))!;
+  assertEquals(updRecite.patch.vet_attempts, 3, "RECITATION must increment vet_attempts to 3");
+  assertEquals(updRecite.patch.status, "vet_failed", "RECITATION at 3 attempts must set status vet_failed");
+  assertEquals(updRecite.patch.ingest_status, "vetted_fail", "RECITATION at 3 attempts must set ingest_status vetted_fail");
+});
+
+Deno.test("vet-candidates Item #8 expires stale pending_vet backlog at $0 LLM cost without spending LLM budget", async () => {
+  const candidates = [
+    {
+      id: "cand-stale-trial",
+      title: "Phase III trial in 300 patients",
+      external_url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC4940001/",
+      raw_text: "Phase III study in 300 patients.",
+      license_tier: "open_access",
+      source_published_at: "2026-10-15T00:00:00Z", // 54d old -> >30d stale
+      fetched_at: "2026-10-16T00:00:00Z",
+      vet_attempts: 0,
+      ingest_status: "pending_vet",
+      status: "quarantined_auto",
+    },
+    {
+      id: "cand-stale-guideline",
+      title: "ASCO Clinical Practice Guideline update on NSCLC",
+      external_url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC4940002/",
+      raw_text: "Updated clinical practice guideline recommendations for adult patients.",
+      license_tier: "open_access",
+      source_published_at: "2026-08-01T00:00:00Z", // 129d old -> >90d stale guideline
+      fetched_at: "2026-08-02T00:00:00Z",
+      vet_attempts: 0,
+      ingest_status: "pending_vet",
+      status: "quarantined_auto",
+    },
+    {
+      id: "cand-fresh-trial",
+      title: "Phase III randomized trial improved survival in melanoma",
+      external_url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC4940003/",
+      raw_text: "In 400 adults with melanoma, median overall survival reached 26.0 months vs 18.0 months (HR 0.65). Fatigue occurred.",
+      license_tier: "open_access",
+      source_published_at: "2026-12-06T00:00:00Z",
+      fetched_at: "2026-12-07T00:00:00Z",
+      vet_attempts: 0,
+      ingest_status: "pending_vet",
+      status: "quarantined_auto",
+    },
+  ];
+  const mockDb = createMockSupabase(candidates);
+  const calledIds: string[] = [];
+
+  const res = await handleRequest(
+    new Request("https://example.supabase.co/functions/v1/vet-candidates", {
+      method: "POST",
+      headers: { "X-Chairside-Cron-Secret": "test-secret" },
+      body: JSON.stringify({ batch_size: 1 }),
+    }),
+    {
+      cronSecret: "test-secret",
+      supabase: mockDb.client,
+      skipExternalIntegrityChecks: true,
+      now: new Date("2026-12-08T12:00:00Z"),
+      callModel: (cand) => {
+        calledIds.push(cand.id);
+        return Promise.resolve({
+          headline: "Oral therapy improved melanoma survival in Phase 3 trial",
+          badge: "Phase III Trial · Melanoma",
+          layer1: "In 400 patients with melanoma, median overall survival reached 26.0 months vs 18.0 months (HR 0.65).",
+          layer2: "Patients took oral tablets daily; fatigue was common.",
+          study_context: "Study context and limits: Phase 3 trial in 400 patients.",
+          primary_source_url: cand.external_url,
+          cancer_tag: "Melanoma",
+          evidence_stage: "phase_3_trial",
+          jurisdiction: "GLOBAL_TRIAL",
+          approval_pathway: "not_applicable",
+          is_supportive_care: false,
+          evidence_stage_score: 23,
+          human_relevance_score: 22,
+          readability_score: 22,
+          constructive_hope_score: 22,
+          hard_fail_triggered: false,
+          hard_fail_reasons: [],
+          reasoning: "Fresh trial.",
+        });
+      },
+    },
+  );
+
+  assertEquals(res.status, 200, "stale expiry run should return HTTP 200");
+  const body = await res.json() as { expiredStale: number; inReview: number; processed: number };
+  assertEquals(calledIds, ["cand-fresh-trial"], "Only the fresh trial used the single LLM slot");
+  assertEquals(body.expiredStale, 2, "both stale trial and stale guideline should expire before LLM call");
+  assertEquals(body.inReview, 1, "single fresh trial should enter review");
+  assertEquals(body.processed, 3, "processed count should include 2 expired + 1 LLM vetted");
+});
+
 
 

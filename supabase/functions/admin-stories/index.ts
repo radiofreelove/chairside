@@ -63,7 +63,8 @@ export type AdminAction =
   | "rescue_quarantine"
   | "confirm_retraction"
   | "clear_retraction_flag"
-  | "dismiss_all_quarantined";
+  | "dismiss_all_quarantined"
+  | "requeue_vet_failed";
 
 const READ_ONLY_ACTIONS = new Set<string>([
   "list",
@@ -180,6 +181,10 @@ export interface SourceHealthItem {
   vet_failed_count: number;
   error_count: number;
   last_fetched_at: string | null;
+  last_attempted_at: string | null;
+  last_fetch_status: string | null;
+  last_fetch_error: string | null;
+  consecutive_failures: number;
   last_vet_error: string | null;
 }
 
@@ -440,6 +445,8 @@ export interface AdminActionBody {
   offset?: number;
   storyId?: string;
   editionDate?: string;
+  maxAgeDays?: number;
+  max_age_days?: number;
   expected_updated_at?: string;
   expectedUpdatedAt?: string;
   edits?: AdminStoryEdits;
@@ -508,6 +515,10 @@ export interface AdminRepository {
     actorUserId: string;
     reviewedAt: string;
   }): Promise<{ dismissedCount: number; storyIds: string[] }>;
+  requeueVetFailed?(params: {
+    maxAgeDays: number;
+    now: Date;
+  }): Promise<{ requeuedCount: number; candidateIds: string[] }>;
   insertAuditLog?(entry: Record<string, unknown>): Promise<void>;
   listSourcesHealth?(now?: Date): Promise<SourceHealthItem[]>;
 }
@@ -861,6 +872,29 @@ export function createSupabaseAdminRepository(
       };
     },
 
+    async requeueVetFailed(params: {
+      maxAgeDays: number;
+      now: Date;
+    }) {
+      const days = Math.min(Math.max(Math.round(params.maxAgeDays), 1), 90);
+      const cutoffIso = new Date(params.now.getTime() - days * 86_400_000)
+        .toISOString();
+      const rows = await supabase.update<{ id?: string }>(
+        "raw_candidates",
+        `or=(status.eq.vet_failed,ingest_status.eq.vet_failed,and(ingest_status.eq.vetted_fail,vet_attempts.gte.3))&source_published_at=gte.${encodeURIComponent(cutoffIso)}`,
+        {
+          ingest_status: "pending_vet",
+          status: "quarantined_auto",
+          vet_attempts: 0,
+          last_vet_error: null,
+        },
+      );
+      return {
+        requeuedCount: rows.length,
+        candidateIds: rows.map((r) => String(r.id ?? "")).filter(Boolean),
+      };
+    },
+
     async insertAuditLog(entry: Record<string, unknown>) {
       await supabase.insert("curation_audit_logs", entry);
     },
@@ -878,7 +912,7 @@ export function createSupabaseAdminRepository(
         ),
         supabase.select<Record<string, unknown>>(
           "raw_candidates",
-          `select=source_id,ingest_status,fetched_at,vet_attempts,last_vet_error&fetched_at=gte.${encodeURIComponent(since30d)}&order=fetched_at.desc&limit=1000`,
+          `select=source_id,ingest_status,status,fetched_at,vet_attempts,last_vet_error&fetched_at=gte.${encodeURIComponent(since30d)}&order=fetched_at.desc&limit=1000`,
         ),
       ]);
 
@@ -930,20 +964,28 @@ export function createSupabaseAdminRepository(
           }
         }
 
-        const status = typeof c.ingest_status === "string"
+        const ingestStatus = typeof c.ingest_status === "string"
           ? c.ingest_status
           : "";
-        if (status === "pending_vet") bucket.pendingVet += 1;
-        else if (status === "vetted_pass" || status === "vetted") {
+        const editorialStatus = typeof c.status === "string" ? c.status : "";
+        const isVetFailed = ingestStatus === "vet_failed" ||
+          editorialStatus === "vet_failed" ||
+          (ingestStatus === "vetted_fail" && Number(c.vet_attempts ?? 0) >= 3);
+
+        if (ingestStatus === "pending_vet") bucket.pendingVet += 1;
+        else if (ingestStatus === "vetted_pass" || ingestStatus === "vetted") {
           bucket.vettedPass += 1;
-        } else if (status === "vetted_fail") bucket.vettedFail += 1;
-        else if (status === "vet_failed") bucket.vetFailed += 1;
+        } else if (isVetFailed) {
+          bucket.vetFailed += 1;
+        } else if (ingestStatus === "vetted_fail") {
+          bucket.vettedFail += 1;
+        }
 
         const err = typeof c.last_vet_error === "string" &&
             c.last_vet_error.trim().length > 0
           ? c.last_vet_error.trim()
           : null;
-        if (err || status === "vet_failed") {
+        if (err || isVetFailed) {
           bucket.errorCount += 1;
         }
         if (err && !bucket.lastVetError) {
@@ -951,7 +993,7 @@ export function createSupabaseAdminRepository(
         }
       }
 
-      return sources.map((src) => {
+      const items: SourceHealthItem[] = sources.map((src) => {
         const id = String(src.id ?? "");
         const bucket = aggBySource.get(id);
         const sourceLastFetched = typeof src.last_fetched_at === "string"
@@ -962,6 +1004,22 @@ export function createSupabaseAdminRepository(
             ? bucket.lastFetchedAt
             : sourceLastFetched)
           : (bucket?.lastFetchedAt ?? sourceLastFetched ?? null);
+
+        const lastAttemptedAt = typeof src.last_attempted_at === "string"
+          ? src.last_attempted_at
+          : null;
+        const lastFetchStatus = typeof src.last_fetch_status === "string"
+          ? src.last_fetch_status
+          : null;
+        const lastFetchError = typeof src.last_fetch_error === "string" &&
+            src.last_fetch_error.trim().length > 0
+          ? src.last_fetch_error.trim()
+          : null;
+        const consecutiveFailures =
+          typeof src.consecutive_failures === "number" &&
+            Number.isFinite(src.consecutive_failures)
+            ? src.consecutive_failures
+            : 0;
 
         return {
           id,
@@ -985,9 +1043,28 @@ export function createSupabaseAdminRepository(
           vet_failed_count: bucket?.vetFailed ?? 0,
           error_count: bucket?.errorCount ?? 0,
           last_fetched_at: bestFetched,
+          last_attempted_at: lastAttemptedAt,
+          last_fetch_status: lastFetchStatus,
+          last_fetch_error: lastFetchError,
+          consecutive_failures: consecutiveFailures,
           last_vet_error: bucket?.lastVetError ?? null,
         };
       });
+
+      items.sort((a, b) => {
+        const aFailing = a.is_active &&
+          (a.consecutive_failures > 0 || a.last_fetch_status === "error");
+        const bFailing = b.is_active &&
+          (b.consecutive_failures > 0 || b.last_fetch_status === "error");
+        if (aFailing !== bFailing) return aFailing ? -1 : 1;
+        if (aFailing && bFailing && a.consecutive_failures !== b.consecutive_failures) {
+          return b.consecutive_failures - a.consecutive_failures;
+        }
+        if (a.is_active !== b.is_active) return a.is_active ? -1 : 1;
+        return a.name.localeCompare(b.name);
+      });
+
+      return items;
     },
   };
 }
@@ -1537,6 +1614,65 @@ export async function handleAdminAction(
     return {
       status: 200,
       payload: { dismissedCount },
+    };
+  }
+
+  if (action === "requeue_vet_failed") {
+    if (!repo.requeueVetFailed) {
+      throw new AdminDomainError(
+        500,
+        "missing_rpc",
+        "requeueVetFailed is not configured on repository.",
+      );
+    }
+    const maxAgeDays = Math.min(
+      Math.max(
+        Number(body.maxAgeDays ?? body.max_age_days) || 30,
+        1,
+      ),
+      90,
+    );
+    const auditNote = resolveAuditNote(body);
+    const requeued = await repo.requeueVetFailed({ maxAgeDays, now });
+
+    if (repo.insertAuditLog) {
+      await repo.insertAuditLog({
+        raw_candidate_id: requeued.candidateIds.length === 1
+          ? requeued.candidateIds[0]
+          : null,
+        story_id: null,
+        evidence_stage_score: 0,
+        human_relevance_score: 0,
+        readability_score: 0,
+        constructive_hope_score: 0,
+        hard_fail_triggered: false,
+        hard_fail_reasons: [],
+        validator_warnings: [],
+        raw_llm_json: {
+          action: "requeue_vet_failed",
+          actor_user_id: user.id,
+          requeued_count: requeued.requeuedCount,
+          candidate_ids: requeued.candidateIds,
+          max_age_days: maxAgeDays,
+          audit_note: auditNote,
+        },
+        event_type: "editorial_transition",
+        editorial_action: "requeue_vet_failed",
+        actor_user_id: user.id,
+        audit_note: auditNote ??
+          `Requeued ${requeued.requeuedCount} vet_failed candidate(s) within ${maxAgeDays}d.`,
+        previous_status: "quarantined_auto",
+        new_status: "quarantined_auto",
+      });
+    }
+
+    return {
+      status: 200,
+      payload: {
+        ok: true,
+        requeuedCount: requeued.requeuedCount,
+        candidateIds: requeued.candidateIds,
+      },
     };
   }
 
@@ -2343,9 +2479,12 @@ export async function handleRequest(
           { ...cors, Allow: "GET, POST, PATCH, OPTIONS" },
         );
       }
-      if (patchAction === "dismiss_all_quarantined") {
+      if (
+        patchAction === "dismiss_all_quarantined" ||
+        patchAction === "requeue_vet_failed"
+      ) {
         return jsonResponse(
-          { error: "POST required for dismiss_all_quarantined." },
+          { error: `POST required for ${patchAction}.` },
           405,
           { ...cors, Allow: "GET, POST, PATCH, OPTIONS" },
         );

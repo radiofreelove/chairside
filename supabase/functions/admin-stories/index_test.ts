@@ -1103,3 +1103,138 @@ Deno.test("admin-stories sorts pending_review by composite_score descending (nul
   assertEquals(auditInserts[0].row.new_status, "rejected_human");
 });
 
+Deno.test("admin-stories requeue_vet_failed enforces MFA aal2 and POST, resets failed backlog, and sorts failing sources first in sources_health", async () => {
+  const aal1Jwt = makeJwt({ sub: "editor-1", aal: "aal1" });
+  const aal2Jwt = makeJwt({ sub: "editor-1", aal: "aal2" });
+  const now = new Date("2026-12-08T14:00:00.000Z");
+
+  const updates: Array<{ table: string; query: string; patch: Record<string, unknown> }> = [];
+  const auditInserts: Array<{ table: string; row: Record<string, unknown> }> = [];
+
+  const mockSupabase = {
+    auth: makeMockSupabase().auth,
+    select: (table: string) => {
+      if (table === "editor_allowlist") {
+        return Promise.resolve([{ user_id: "editor-1" }]);
+      }
+      if (table === "sources") {
+        return Promise.resolve([
+          {
+            id: "src-healthy",
+            name: "AAA Healthy Source",
+            feed_url: "https://www.fda.gov/rss/ok.xml",
+            source_kind: "rss",
+            active: true,
+            last_fetched_at: "2026-12-08T06:00:00.000Z",
+            last_attempted_at: "2026-12-08T06:00:00.000Z",
+            last_fetch_status: "ok",
+            last_fetch_error: null,
+            consecutive_failures: 0,
+          },
+          {
+            id: "src-failing",
+            name: "ZZZ Failing Source",
+            feed_url: "https://www.ebi.ac.uk/europepmc/webservices/rest/search",
+            source_kind: "europe_pmc_query",
+            active: true,
+            last_fetched_at: "2026-12-06T06:00:00.000Z",
+            last_attempted_at: "2026-12-08T06:00:00.000Z",
+            last_fetch_status: "error",
+            last_fetch_error: "Europe PMC timed out (TimeoutError)",
+            consecutive_failures: 3,
+          },
+        ]);
+      }
+      if (table === "raw_candidates") {
+        return Promise.resolve([]);
+      }
+      return Promise.resolve([]);
+    },
+    update: (table: string, query: string, patch: Record<string, unknown>) => {
+      updates.push({ table, query, patch });
+      return Promise.resolve([{ id: "cand-fail-1" }, { id: "cand-fail-2" }]);
+    },
+    insert: (table: string, row: Record<string, unknown>) => {
+      auditInserts.push({ table, row });
+      return Promise.resolve([]);
+    },
+  } as unknown as SupabaseAdminClient;
+
+  const repo = createSupabaseAdminRepository(mockSupabase);
+
+  // 1. sources_health puts failing active source first and exposes last_fetch_error
+  const healthRes = await handleRequest(
+    new Request("https://fn.local/admin-stories?view=sources_health", {
+      method: "GET",
+      headers: { Authorization: `Bearer ${aal1Jwt}` },
+    }),
+    { supabase: mockSupabase, repo, now, allowedOrigin: null },
+  );
+  assertEquals(healthRes.status, 200);
+  const healthJson = await healthRes.json() as {
+    sources: Array<{
+      id: string;
+      last_fetch_status: string | null;
+      last_fetch_error: string | null;
+      consecutive_failures: number;
+    }>;
+  };
+  assertEquals(healthJson.sources[0].id, "src-failing");
+  assertEquals(healthJson.sources[0].last_fetch_status, "error");
+  assertEquals(healthJson.sources[0].consecutive_failures, 3);
+  assertEquals(
+    healthJson.sources[0].last_fetch_error,
+    "Europe PMC timed out (TimeoutError)",
+  );
+
+  // 2. requeue_vet_failed requires aal2 and rejects PATCH
+  const aal1Res = await handleRequest(
+    new Request("https://fn.local/admin-stories", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${aal1Jwt}` },
+      body: JSON.stringify({ action: "requeue_vet_failed", maxAgeDays: 30 }),
+    }),
+    { supabase: mockSupabase, repo, now, allowedOrigin: null },
+  );
+  assertEquals(aal1Res.status, 403);
+
+  const patchRes = await handleRequest(
+    new Request("https://fn.local/admin-stories", {
+      method: "PATCH",
+      headers: { Authorization: `Bearer ${aal2Jwt}` },
+      body: JSON.stringify({ action: "requeue_vet_failed" }),
+    }),
+    { supabase: mockSupabase, repo, now, allowedOrigin: null },
+  );
+  assertEquals(patchRes.status, 405);
+
+  const aal2Res = await handleRequest(
+    new Request("https://fn.local/admin-stories", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${aal2Jwt}` },
+      body: JSON.stringify({ action: "requeue_vet_failed", maxAgeDays: 30 }),
+    }),
+    { supabase: mockSupabase, repo, now, allowedOrigin: null },
+  );
+  assertEquals(aal2Res.status, 200);
+  const requeueJson = await aal2Res.json() as {
+    ok: boolean;
+    requeuedCount: number;
+    candidateIds: string[];
+  };
+  assertEquals(requeueJson.ok, true);
+  assertEquals(requeueJson.requeuedCount, 2);
+  assertEquals(requeueJson.candidateIds, ["cand-fail-1", "cand-fail-2"]);
+  assertEquals(updates.length, 1);
+  assertEquals(updates[0].table, "raw_candidates");
+  assertEquals(updates[0].patch, {
+    ingest_status: "pending_vet",
+    status: "quarantined_auto",
+    vet_attempts: 0,
+    last_vet_error: null,
+  });
+  assertEquals(auditInserts.length, 1);
+  assertEquals(auditInserts[0].row.editorial_action, "requeue_vet_failed");
+});
+
+

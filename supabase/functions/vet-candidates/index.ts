@@ -29,11 +29,13 @@ import {
   extractDoi,
   extractPmid,
   type ExtractedStudyIds,
+  stripNonPrimarySections,
 } from "../_shared/dedupe.ts";
 import {
   buildScienceEditorUserPrompt,
   type CancerTag,
   type CandidatePromptInput,
+  EVIDENCE_STAGES,
   type EvidenceStage,
   type Jurisdiction,
   parseScienceEditorOutput,
@@ -41,6 +43,10 @@ import {
   SCIENCE_EDITOR_SYSTEM_PROMPT,
   type ScienceEditorOutput,
 } from "../_shared/science_editor_prompt.ts";
+import {
+  type EditorialSubscores,
+  evaluateCandidateDeterministically,
+} from "../_shared/editorial_scorer.ts";
 import {
   passesEditorialGate,
   type StoryDraft,
@@ -74,9 +80,11 @@ export {
 export type LicenseTier = "public_domain" | "open_access" | "restricted";
 
 export const DEFAULT_LLM_MODEL = "gemini-3.5-flash-lite";
-export const DEFAULT_BATCH_SIZE = 4;
-export const MAX_CANDIDATES_PER_RUN = 12;
-export const DEFAULT_LLM_PACE_DELAY_MS = 12000;
+export const DEFAULT_BATCH_SIZE = 10;
+export const MAX_CANDIDATES_PER_RUN = 25;
+export const MAX_DETERMINISTIC_PER_RUN = 150;
+export const DEFAULT_LLM_PACE_DELAY_MS = 4000;
+export const MAX_VET_WALL_CLOCK_MS = 120_000;
 export const MAX_PROMPT_RAW_TEXT_CHARS = 16000;
 export const MAX_VET_ATTEMPTS = 3;
 export const VET_CONCURRENCY = 1;
@@ -170,6 +178,8 @@ export interface VetOutcome {
   editorGroundingNotes?: string | null;
   licenseTier?: LicenseTier;
   usedClinicalTrialsOnlyPrompt?: boolean;
+  codeScores?: EditorialSubscores;
+  modelSelfScores?: EditorialSubscores;
 }
 
 export async function runWithConcurrency<T, R>(
@@ -1050,12 +1060,21 @@ export function buildManualDraftQuarantineOutcome(
   };
 }
 
+const PROMPT_TRUNCATION_MARKER =
+  "\n\n[... middle text truncated for token budget ...]\n\n";
+
+export function stripPromptTruncationMarker(clipped: string): string {
+  return clipped.includes(PROMPT_TRUNCATION_MARKER)
+    ? clipped.replace(PROMPT_TRUNCATION_MARKER, "\n\n")
+    : clipped;
+}
+
 export function clipRawTextForPrompt(
   rawText: string,
   maxChars = MAX_PROMPT_RAW_TEXT_CHARS,
 ): string {
   if (rawText.length <= maxChars) return rawText;
-  const separator = "\n\n[... middle text truncated for token budget ...]\n\n";
+  const separator = PROMPT_TRUNCATION_MARKER;
   const budget = maxChars - separator.length;
   if (budget <= 200) return rawText.slice(0, maxChars);
 
@@ -1083,20 +1102,7 @@ export function extractPrimaryStudyTextForNct(
   rawText: string,
   externalUrl: string,
 ): string {
-  let cleaned = rawText
-    .replace(
-      /<(?:ref-list|ReferenceList|Ref|back)\b[^>]*>[\s\S]*?<\/(?:ref-list|ReferenceList|Ref|back)>/gi,
-      " ",
-    );
-
-  const sectionStopRe =
-    /(?:\r?\n)\s*(?:#{1,6}\s*)?(?:Discussion|References|Bibliography|Acknowledgements|Acknowledgments|Supplementary(?:\s+Material)?|Related\s+Trials)\s*(?:\r?\n|:)/gi;
-  for (const match of cleaned.matchAll(sectionStopRe)) {
-    if ((match.index ?? 0) >= 40) {
-      cleaned = cleaned.slice(0, match.index);
-      break;
-    }
-  }
+  const cleaned = stripNonPrimarySections(rawText);
 
   const registrationLines: string[] = [];
   for (
@@ -1244,18 +1250,58 @@ export class LlmRateLimitError extends Error {
   }
 }
 
-export function isLlmRateLimitError(err: unknown): boolean {
-  if (err instanceof LlmRateLimitError) return true;
+export class LlmConfigError extends Error {
+  readonly status: number;
+
+  constructor(message: string, status = 404) {
+    super(message);
+    this.name = "LlmConfigError";
+    this.status = status;
+  }
+}
+
+export class LlmUpstreamError extends Error {
+  readonly status: number | null;
+
+  constructor(message: string, status: number | null = null) {
+    super(message);
+    this.name = "LlmUpstreamError";
+    this.status = status;
+  }
+}
+
+export class LlmTransientOutputError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "LlmTransientOutputError";
+  }
+}
+
+export class LlmContentBlockError extends Error {
+  readonly blockReason: string;
+
+  constructor(message: string, blockReason = "SAFETY") {
+    super(message);
+    this.name = "LlmContentBlockError";
+    this.blockReason = blockReason;
+  }
+}
+
+function readNumericErrorStatus(err: unknown): number | null {
   if (err && typeof err === "object") {
-    const rec = err as {
-      status?: unknown;
-      statusCode?: unknown;
-      code?: unknown;
-    };
-    if (rec.status === 429 || rec.statusCode === 429 || rec.code === 429) {
-      return true;
+    const rec = err as { status?: unknown; statusCode?: unknown; code?: unknown };
+    for (const candidate of [rec.status, rec.statusCode, rec.code]) {
+      if (typeof candidate === "number" && Number.isFinite(candidate)) {
+        return candidate;
+      }
     }
   }
+  return null;
+}
+
+export function isLlmRateLimitError(err: unknown): boolean {
+  if (err instanceof LlmRateLimitError) return true;
+  if (readNumericErrorStatus(err) === 429) return true;
   const msg = err instanceof Error ? err.message : String(err);
   return (
     /\bRESOURCE_EXHAUSTED\b/i.test(msg) ||
@@ -1263,6 +1309,79 @@ export function isLlmRateLimitError(err: unknown): boolean {
       .test(msg)
   );
 }
+
+export function isLlmConfigError(err: unknown): boolean {
+  if (err instanceof LlmConfigError) return true;
+  const status = readNumericErrorStatus(err);
+  if (status === 401 || status === 403 || status === 404) return true;
+  const msg = err instanceof Error ? err.message : String(err);
+  if (
+    /\b(?:HTTP\s*(?:401|403|404)|status\s*(?:code\s*)?(?:401|403|404)|\((?:401|403|404)\))\b/i
+      .test(msg)
+  ) {
+    return true;
+  }
+  return /\b(?:API_KEY_INVALID|PERMISSION_DENIED|UNAUTHENTICATED|NOT_FOUND)\b|models\/[^\s]+\s+is\s+not\s+found|model\s+not\s+found/i
+    .test(msg);
+}
+
+export function isLlmUpstreamError(err: unknown): boolean {
+  if (err instanceof LlmUpstreamError) return true;
+  const status = readNumericErrorStatus(err);
+  if (status !== null && status >= 500 && status <= 599) return true;
+  if (err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError")) {
+    return true;
+  }
+  const msg = err instanceof Error ? err.message : String(err);
+  return (
+    /\b(?:HTTP\s*50[0-9]|status\s*(?:code\s*)?50[0-9]|\(50[0-9]\))\b/i.test(msg) ||
+    /\b(?:UNAVAILABLE|DEADLINE_EXCEEDED|INTERNAL|ECONNRESET|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|network\s+error|fetch\s+failed|timed\s*out|service\s+unavailable|bad\s+gateway)\b/i
+      .test(msg)
+  );
+}
+
+export function isLlmTransientOutputError(err: unknown): boolean {
+  if (err instanceof LlmTransientOutputError) return true;
+  if (err instanceof SyntaxError) return true;
+  const msg = err instanceof Error ? err.message : String(err);
+  return (
+    /\b(?:finishReason=(?:MAX_TOKENS|LENGTH|OTHER|STOP_SEQUENCE|UNSPECIFIED)|finish_reason=(?:length|content_filter)|Unexpected\s+token|JSON|non-thought\s+JSON|no\s+message\s+content|Invalid\s+science\s+editor)\b/i
+      .test(msg) ||
+    /returned no candidates \(retryable\)(?!: blockReason=)/i.test(msg)
+  );
+}
+
+export function isLlmContentBlockError(err: unknown): boolean {
+  if (err instanceof LlmContentBlockError) return true;
+  const msg = err instanceof Error ? err.message : String(err);
+  return /\b(?:blockReason=|finishReason=(?:SAFETY|RECITATION|PROHIBITED_CONTENT|BLOCKLIST|SPII|IMAGE_SAFETY))\b/i
+    .test(msg);
+}
+
+export type ClassifiedLlmErrorKind =
+  | "rate_limit"
+  | "config_error"
+  | "upstream_error"
+  | "transient_output"
+  | "candidate_block";
+
+export function classifyModelError(err: unknown): ClassifiedLlmErrorKind {
+  if (isLlmRateLimitError(err)) return "rate_limit";
+  if (isLlmConfigError(err)) return "config_error";
+  if (isLlmContentBlockError(err)) return "candidate_block";
+  if (isLlmUpstreamError(err)) return "upstream_error";
+  if (isLlmTransientOutputError(err)) return "transient_output";
+  return "candidate_block";
+}
+
+const PERMANENT_CONTENT_FINISH_REASONS = new Set([
+  "SAFETY",
+  "RECITATION",
+  "PROHIBITED_CONTENT",
+  "BLOCKLIST",
+  "SPII",
+  "IMAGE_SAFETY",
+]);
 
 export async function callScienceEditorLlm(
   promptInput: CandidatePromptInput,
@@ -1325,12 +1444,20 @@ export async function callScienceEditorLlm(
     };
   }
 
-  const res = await fetchImpl(targetUrl, {
-    method: "POST",
-    headers,
-    body: JSON.stringify(requestBody),
-    signal: AbortSignal.timeout(30000),
-  });
+  let res: Response;
+  try {
+    res = await fetchImpl(targetUrl, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(requestBody),
+      signal: AbortSignal.timeout(30000),
+    });
+  } catch (networkErr) {
+    const msg = networkErr instanceof Error
+      ? networkErr.message
+      : String(networkErr);
+    throw new LlmUpstreamError(`LLM network/timeout error: ${msg}`);
+  }
 
   const rawText = await res.text();
   if (!res.ok) {
@@ -1346,12 +1473,32 @@ export async function callScienceEditorLlm(
         Number.isFinite(parsedRetryAfter) ? parsedRetryAfter : null,
       );
     }
-    throw new Error(
-      `LLM request failed (${res.status}): ${snippet}`,
+    if (
+      res.status === 401 ||
+      res.status === 403 ||
+      res.status === 404 ||
+      (res.status === 400 &&
+        /\b(?:API_KEY_INVALID|NOT_FOUND|PERMISSION_DENIED|UNAUTHENTICATED)\b|model/i
+          .test(rawText))
+    ) {
+      throw new LlmConfigError(
+        `LLM config/model error (${res.status}): ${snippet}`,
+        res.status,
+      );
+    }
+    if (res.status >= 500 || /\b(?:UNAVAILABLE|DEADLINE_EXCEEDED|INTERNAL)\b/i.test(rawText)) {
+      throw new LlmUpstreamError(
+        `LLM upstream error (${res.status}): ${snippet}`,
+        res.status,
+      );
+    }
+    throw new LlmConfigError(
+      `LLM request rejected (${res.status}): ${snippet}`,
+      res.status,
     );
   }
 
-  const payload = JSON.parse(rawText) as {
+  let payload: {
     promptFeedback?: { blockReason?: string };
     choices?: Array<{
       finish_reason?: string;
@@ -1364,23 +1511,40 @@ export async function callScienceEditorLlm(
       };
     }>;
   };
+  try {
+    payload = JSON.parse(rawText);
+  } catch (parseErr) {
+    const msg = parseErr instanceof Error ? parseErr.message : String(parseErr);
+    throw new LlmTransientOutputError(
+      `LLM outer JSON parse error: ${msg}`,
+    );
+  }
 
   let jsonContent: unknown = payload;
   if (isGeminiEndpoint || Array.isArray(payload.candidates)) {
     const candidate = payload.candidates?.[0];
     if (!candidate) {
       const blockReason = payload.promptFeedback?.blockReason;
-      throw new Error(
-        `Gemini returned no candidates (retryable)${
-          blockReason ? `: blockReason=${blockReason}` : ""
-        }`,
+      if (blockReason) {
+        throw new LlmContentBlockError(
+          `Gemini blocked candidate: blockReason=${blockReason}`,
+          blockReason,
+        );
+      }
+      throw new LlmTransientOutputError(
+        "Gemini returned no candidates (retryable)",
       );
     }
-    if (candidate.finishReason !== "STOP") {
-      throw new Error(
-        `Gemini candidate did not finish cleanly (retryable): finishReason=${
-          candidate.finishReason ?? "MISSING"
-        }`,
+    const finishReason = candidate.finishReason ?? "MISSING";
+    if (finishReason !== "STOP") {
+      if (PERMANENT_CONTENT_FINISH_REASONS.has(finishReason)) {
+        throw new LlmContentBlockError(
+          `Gemini candidate blocked: finishReason=${finishReason}`,
+          finishReason,
+        );
+      }
+      throw new LlmTransientOutputError(
+        `Gemini candidate did not finish cleanly (retryable): finishReason=${finishReason}`,
       );
     }
     const parts = Array.isArray(candidate.content?.parts)
@@ -1392,25 +1556,50 @@ export async function callScienceEditorLlm(
       ) ??
       parts.find((p) => !p.thought && typeof p.text === "string");
     if (!textPart || typeof textPart.text !== "string") {
-      throw new Error(
+      throw new LlmTransientOutputError(
         "Gemini candidate contained no non-thought JSON text part (retryable).",
       );
     }
-    jsonContent = JSON.parse(textPart.text);
+    try {
+      jsonContent = JSON.parse(textPart.text);
+    } catch (innerErr) {
+      const msg = innerErr instanceof Error ? innerErr.message : String(innerErr);
+      throw new LlmTransientOutputError(`Gemini output JSON parse error: ${msg}`);
+    }
   } else if (Array.isArray(payload.choices)) {
     const choice = payload.choices[0];
     if (choice?.finish_reason && choice.finish_reason !== "stop") {
-      throw new Error(
+      if (choice.finish_reason === "content_filter") {
+        throw new LlmContentBlockError(
+          `LLM choice blocked: finish_reason=${choice.finish_reason}`,
+          choice.finish_reason,
+        );
+      }
+      throw new LlmTransientOutputError(
         `LLM choice did not finish cleanly (retryable): finish_reason=${choice.finish_reason}`,
       );
     }
     if (!choice?.message?.content) {
-      throw new Error("LLM response contained no message content (retryable).");
+      throw new LlmTransientOutputError(
+        "LLM response contained no message content (retryable).",
+      );
     }
-    jsonContent = JSON.parse(choice.message.content);
+    try {
+      jsonContent = JSON.parse(choice.message.content);
+    } catch (innerErr) {
+      const msg = innerErr instanceof Error ? innerErr.message : String(innerErr);
+      throw new LlmTransientOutputError(`LLM output JSON parse error: ${msg}`);
+    }
   }
 
-  return parseScienceEditorOutput(jsonContent);
+  try {
+    return parseScienceEditorOutput(jsonContent);
+  } catch (schemaErr) {
+    const msg = schemaErr instanceof Error
+      ? schemaErr.message
+      : String(schemaErr);
+    throw new LlmTransientOutputError(msg);
+  }
 }
 
 export interface VetDependencies {
@@ -1551,7 +1740,7 @@ export async function vetCandidate(
     candidate.source_published_at ?? candidate.fetched_at ?? null;
 
   let promptRawText = clipRawTextForPrompt(candidate.raw_text);
-  let groundingRawText = candidate.raw_text;
+  let groundingRawText = stripPromptTruncationMarker(promptRawText);
   let editorGroundingNotes: string | null = null;
   let usedClinicalTrialsOnlyPrompt = false;
 
@@ -1583,7 +1772,7 @@ export async function vetCandidate(
     ].filter((line) => line !== undefined).join("\n");
 
     promptRawText = clipRawTextForPrompt(ctOnlyBody);
-    groundingRawText = ctOnlyBody;
+    groundingRawText = stripPromptTruncationMarker(promptRawText);
     editorGroundingNotes = FREE_TIER_CT_GOV_GROUNDING_NOTE;
     usedClinicalTrialsOnlyPrompt = true;
   }
@@ -1600,9 +1789,36 @@ export async function vetCandidate(
 
   const rawOutput = await deps.callModel(candidate, promptInput);
   const output = normalizeLlmDraftTypography(rawOutput);
-  const gatePassed = passesEditorialGate(output);
 
-  const validation = validateDraft(output, {
+  const rawStageHint = getJoinedSource(candidate)?.config?.evidence_stage_hint;
+  const evidenceStageHint = typeof rawStageHint === "string" &&
+      (EVIDENCE_STAGES as readonly string[]).includes(rawStageHint)
+    ? rawStageHint as EvidenceStage
+    : null;
+
+  const det = evaluateCandidateDeterministically({
+    title: candidate.title ?? "",
+    rawText: groundingRawText,
+    externalUrl: candidate.external_url,
+    modelOutput: output,
+    evidenceStageHint,
+    registeredPrimaryOutcomes: registeredOutcomes,
+  });
+
+  const scoredOutput: ScienceEditorOutput = {
+    ...output,
+    evidence_stage: det.evidenceStage,
+    evidence_stage_score: det.evidenceStageScore,
+    human_relevance_score: det.humanRelevanceScore,
+    readability_score: det.readabilityScore,
+    constructive_hope_score: det.constructiveHopeScore,
+    hard_fail_triggered: det.hardFailTriggered,
+    hard_fail_reasons: det.hardFailReasons,
+  };
+
+  const gatePassed = passesEditorialGate(scoredOutput);
+
+  const validation = validateDraft(scoredOutput, {
     title: candidate.title,
     raw_text: groundingRawText,
     external_url: candidate.external_url,
@@ -1612,16 +1828,20 @@ export async function vetCandidate(
 
   const outputWithReasoning: ScienceEditorOutput = validation.errors.length > 0
     ? {
-      ...output,
-      reasoning: output.reasoning
-        ? `${output.reasoning} [Post-validator defects: ${
+      ...scoredOutput,
+      reasoning: scoredOutput.reasoning
+        ? `${scoredOutput.reasoning} [Post-validator defects: ${
           validation.errors.join("; ")
         }]`
         : `[Post-validator defects: ${validation.errors.join("; ")}]`,
     }
-    : output;
+    : scoredOutput;
 
-  const combinedWarnings = [...preWarnings, ...validation.warnings];
+  const combinedWarnings = [
+    ...preWarnings,
+    ...det.warnings,
+    ...validation.warnings,
+  ];
   const passed = gatePassed && validation.valid;
 
   return {
@@ -1637,7 +1857,41 @@ export async function vetCandidate(
     editorGroundingNotes,
     licenseTier,
     usedClinicalTrialsOnlyPrompt,
+    codeScores: det.codeScores,
+    modelSelfScores: det.modelSelfScores,
   };
+}
+
+const GUIDELINE_FRESHNESS_RE =
+  /\b(?:guideline|guidelines|practice\s+guideline|consensus\s+statement|cochrane\s+(?:review|database)|systematic\s+review)\b/i;
+
+export function checkCandidateFreshnessForVet(
+  candidate: Pick<Candidate, "title" | "raw_text" | "external_url" | "source_published_at" | "fetched_at">,
+  now: Date,
+): { fresh: boolean; reason: string | null } {
+  const rawDate = candidate.source_published_at ?? candidate.fetched_at ?? null;
+  if (!rawDate) {
+    return { fresh: true, reason: null };
+  }
+  const parsed = new Date(rawDate);
+  if (Number.isNaN(parsed.getTime())) {
+    return { fresh: false, reason: "missing_or_invalid_published_date" };
+  }
+  const ageDays = (now.getTime() - parsed.getTime()) / 86_400_000;
+  if (ageDays < -60) {
+    return { fresh: false, reason: "invalid_future_published_date" };
+  }
+  const isGuideline = GUIDELINE_FRESHNESS_RE.test(
+    `${candidate.title ?? ""} ${candidate.raw_text ?? ""}`,
+  );
+  const maxAgeDays = isGuideline ? 90 : 30;
+  if (ageDays > maxAgeDays) {
+    return {
+      fresh: false,
+      reason: isGuideline ? "stale_guideline_over_90d" : "stale_item_over_30d",
+    };
+  }
+  return { fresh: true, reason: null };
 }
 
 export interface VetHandlerDeps {
@@ -1651,6 +1905,7 @@ export interface VetHandlerDeps {
   now?: Date;
   paceDelayMs?: number;
   sleepImpl?: (ms: number) => Promise<void>;
+  maxWallClockMs?: number;
 }
 
 export function resolvePaceDelayMs(
@@ -1675,6 +1930,10 @@ export function resolvePaceDelayMs(
   if (!isMainModule || hasInjectedTestDeps) {
     return 0;
   }
+  const envPace = Number(readEnv("LLM_PACE_DELAY_MS"));
+  if (Number.isFinite(envPace) && envPace >= 0) {
+    return envPace;
+  }
   return DEFAULT_LLM_PACE_DELAY_MS;
 }
 
@@ -1682,6 +1941,7 @@ export async function handleRequest(
   req: Request,
   deps: VetHandlerDeps = {},
 ): Promise<Response> {
+  const startedAtMs = Date.now();
   const auth = verifyCronRequest(req, deps.cronSecret);
   if (!auth.ok) return auth.response;
 
@@ -1689,6 +1949,8 @@ export async function handleRequest(
     batchSize?: number;
     batch_size?: number;
     dry_run?: boolean;
+    requeue_vet_failed?: boolean;
+    requeue_max_age_days?: number;
   };
   const defaultBatchSize = DEFAULT_BATCH_SIZE;
   const requestedBatchSize = body.batch_size ?? body.batchSize ??
@@ -1699,6 +1961,7 @@ export async function handleRequest(
   );
   const dryRun = body.dry_run === true;
   const now = deps.now ?? new Date();
+  const maxWallClockMs = deps.maxWallClockMs ?? MAX_VET_WALL_CLOCK_MS;
   const paidZeroRetention = isLlmPaidZeroRetentionEnabled(
     deps.llmPaidZeroRetention,
   );
@@ -1728,6 +1991,94 @@ export async function handleRequest(
       callScienceEditorLlm(promptInput, llmConfig, deps.fetchImpl);
   }
 
+  const maybeRpc = (
+    supabase as unknown as {
+      rpc?: (
+        fn: string,
+        args?: Record<string, unknown>,
+      ) => Promise<unknown>;
+    }
+  ).rpc;
+
+  const invokeOptionalRpc = async (
+    fnName: string,
+    args: Record<string, unknown>,
+  ): Promise<{ invoked: boolean; data: unknown }> => {
+    try {
+      if (typeof maybeRpc === "function") {
+        const data = await maybeRpc.call(supabase, fnName, args);
+        return { invoked: true, data };
+      }
+      if (!deps.supabase) {
+        const supaUrl = readEnv("SUPABASE_URL");
+        const serviceKey = readEnv("SUPABASE_SERVICE_ROLE_KEY");
+        if (supaUrl && serviceKey) {
+          const rpcFetch = deps.fetchImpl ?? fetch;
+          const rpcRes = await rpcFetch(
+            `${supaUrl.replace(/\/+$/, "")}/rest/v1/rpc/${fnName}`,
+            {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                apikey: serviceKey,
+                Authorization: `Bearer ${serviceKey}`,
+              },
+              body: JSON.stringify(args),
+              signal: AbortSignal.timeout(15000),
+            },
+          );
+          if (rpcRes.ok) {
+            const data = await rpcRes.json().catch(() => null);
+            return { invoked: true, data };
+          }
+          await rpcRes.body?.cancel?.().catch(() => {});
+        }
+      }
+    } catch {
+      // Non-fatal if helper RPC is not present yet.
+    }
+    return { invoked: false, data: null };
+  };
+
+  let requeuedVetFailed = 0;
+  if (body.requeue_vet_failed === true && !dryRun) {
+    const maxAgeDays = Math.min(
+      Math.max(Number(body.requeue_max_age_days) || 30, 1),
+      90,
+    );
+    const rpcRes = await invokeOptionalRpc("requeue_vet_failed_candidates", {
+      p_max_age_days: maxAgeDays,
+    });
+    if (rpcRes.invoked && typeof rpcRes.data === "number") {
+      requeuedVetFailed = rpcRes.data;
+    } else if (!rpcRes.invoked) {
+      const cutoffIso = new Date(now.getTime() - maxAgeDays * 86_400_000)
+        .toISOString();
+      const updated = await supabase.update<{ id: string }>(
+        "raw_candidates",
+        `or=(status.eq.vet_failed,and(ingest_status.eq.vetted_fail,vet_attempts.gte.${MAX_VET_ATTEMPTS}))&source_published_at=gte.${encodeURIComponent(cutoffIso)}`,
+        {
+          ingest_status: "pending_vet",
+          status: "quarantined_auto",
+          vet_attempts: 0,
+          last_vet_error: null,
+        },
+      ).catch(() => []);
+      requeuedVetFailed = Array.isArray(updated) ? updated.length : 0;
+    }
+  }
+
+  let bulkExpiredStale = 0;
+  if (!dryRun) {
+    const staleSweep = await invokeOptionalRpc(
+      "expire_stale_pending_candidates",
+      { p_now: now.toISOString() },
+    );
+    if (staleSweep.invoked && typeof staleSweep.data === "number") {
+      bulkExpiredStale = staleSweep.data;
+    }
+  }
+
   class LlmBatchBudgetReachedError extends Error {
     constructor() {
       super("LLM batch budget reached");
@@ -1750,17 +2101,18 @@ export async function handleRequest(
     return await modelCaller(candidate, promptInput);
   };
 
-  // Fetch a wider FIFO window ordered by fetched_at.asc (avoiding alphabetical
-  // license_tier.asc where 'open_access' sorts before 'public_domain' and
-  // starves FDA/NCI/EMA/MHRA candidates), then prioritize in memory:
-  // public_domain -> open_access -> restricted.
-  const fetchWindow = Math.min(Math.max(batchSize * 10, 48), 60);
+  // Query newest candidates first so current news is never stranded behind older
+  // backlog, then prioritize in memory: public_domain -> open_access -> restricted.
+  const fetchWindow = Math.min(Math.max(batchSize * 15, 150), 250);
   const rawCandidates = await supabase.select<Candidate>(
     "raw_candidates",
-    `select=id,source_id,title,external_url,raw_text,fetched_at,source_published_at,extracted_ids,license_tier,raw_text_purge_after,vet_attempts,ingest_status,status,sources(name,config)&ingest_status=eq.pending_vet&vet_attempts=lt.${MAX_VET_ATTEMPTS}&order=fetched_at.asc&limit=${fetchWindow}`,
+    `select=id,source_id,title,external_url,raw_text,fetched_at,source_published_at,extracted_ids,license_tier,raw_text_purge_after,vet_attempts,ingest_status,status,sources(name,config)&ingest_status=eq.pending_vet&vet_attempts=lt.${MAX_VET_ATTEMPTS}&order=source_published_at.desc.nullslast,fetched_at.desc&limit=${fetchWindow}`,
   );
   const candidates = prioritizeCandidatesByLicenseTier(rawCandidates);
-  const maxTotalProcessed = Math.max(batchSize * 3, 12);
+  const maxTotalProcessed = Math.min(
+    Math.max(batchSize * 6, 60),
+    MAX_DETERMINISTIC_PER_RUN,
+  );
 
   const results: Array<{
     candidateId: string;
@@ -1770,11 +2122,42 @@ export async function handleRequest(
   }> = [];
   let totalProcessed = 0;
   let rateLimited = false;
+  let configError: string | null = null;
+  let wallClockReached = false;
+  let consecutiveUpstreamErrors = 0;
 
   for (const candidate of candidates) {
     if (totalProcessed >= maxTotalProcessed) {
       break;
     }
+    if (Date.now() - startedAtMs >= maxWallClockMs) {
+      wallClockReached = true;
+      break;
+    }
+
+    const freshness = checkCandidateFreshnessForVet(candidate, now);
+    if (!freshness.fresh && freshness.reason) {
+      if (!dryRun) {
+        await supabase.update(
+          "raw_candidates",
+          `id=eq.${encodeURIComponent(candidate.id)}`,
+          {
+            ingest_status: "rejected_prefilter",
+            status: "quarantined_auto",
+            last_vet_error: `expired_before_vet:${freshness.reason}`,
+          },
+        ).catch(() => {});
+      }
+      results.push({
+        candidateId: candidate.id,
+        status: "expired_stale",
+        ingestStatus: "rejected_prefilter",
+        errors: [freshness.reason],
+      });
+      totalProcessed += 1;
+      continue;
+    }
+
     const candidateTier = resolveCandidateLicenseTier(candidate);
     if (llmCallsAttempted >= batchSize) {
       if (paidZeroRetention) {
@@ -1792,6 +2175,7 @@ export async function handleRequest(
         skipExternalIntegrityChecks: deps.skipExternalIntegrityChecks,
         llmPaidZeroRetention: paidZeroRetention,
       });
+      consecutiveUpstreamErrors = 0;
 
       const resolvedSourceName = resolveSourceName(candidate);
       const resolvedPublishedAt =
@@ -1860,7 +2244,15 @@ export async function handleRequest(
             ],
             validator_warnings: outcome.validatorWarnings,
             raw_llm_json: out
-              ? { ...out }
+              ? {
+                ...out,
+                ...(outcome.modelSelfScores
+                  ? { model_self_scores: outcome.modelSelfScores }
+                  : {}),
+                ...(outcome.codeScores
+                  ? { code_scores: outcome.codeScores }
+                  : {}),
+              }
               : { auto_quarantine_reasons: outcome.hardFailReasons },
           },
           { returning: false },
@@ -1894,8 +2286,9 @@ export async function handleRequest(
       }
 
       const errorMessage = err instanceof Error ? err.message : String(err);
+      const errorKind = classifyModelError(err);
 
-      if (isLlmRateLimitError(err)) {
+      if (errorKind === "rate_limit") {
         // Defer without strike penalty: leave raw_candidates in pending_vet
         // with vet_attempts unchanged and break out cleanly for the next cron run.
         rateLimited = true;
@@ -1908,6 +2301,64 @@ export async function handleRequest(
         break;
       }
 
+      if (errorKind === "config_error") {
+        // Model 404 / auth error is systemic: burn zero candidate strikes and fail HTTP 502.
+        configError = errorMessage;
+        results.push({
+          candidateId: candidate.id,
+          status: "llm_config_error",
+          ingestStatus: "pending_vet",
+          errors: [errorMessage],
+        });
+        break;
+      }
+
+      if (errorKind === "upstream_error") {
+        consecutiveUpstreamErrors += 1;
+        if (!dryRun) {
+          await supabase.update(
+            "raw_candidates",
+            `id=eq.${encodeURIComponent(candidate.id)}`,
+            {
+              last_vet_error: `deferred_upstream:${errorMessage.slice(0, 950)}`,
+            },
+          ).catch(() => {});
+        }
+        results.push({
+          candidateId: candidate.id,
+          status: "upstream_error_deferred",
+          ingestStatus: "pending_vet",
+          errors: [errorMessage],
+        });
+        if (consecutiveUpstreamErrors >= 2) {
+          break;
+        }
+        continue;
+      }
+
+      if (errorKind === "transient_output") {
+        consecutiveUpstreamErrors = 0;
+        if (!dryRun) {
+          await supabase.update(
+            "raw_candidates",
+            `id=eq.${encodeURIComponent(candidate.id)}`,
+            {
+              last_vet_error: `deferred_output:${errorMessage.slice(0, 950)}`,
+            },
+          ).catch(() => {});
+        }
+        results.push({
+          candidateId: candidate.id,
+          status: "transient_output_deferred",
+          ingestStatus: "pending_vet",
+          errors: [errorMessage],
+        });
+        totalProcessed += 1;
+        continue;
+      }
+
+      // Only candidate-specific blocks (SAFETY / RECITATION / etc.) consume a strike.
+      consecutiveUpstreamErrors = 0;
       const nextAttempts = (candidate.vet_attempts ?? 0) + 1;
       const isPoisonPill = nextAttempts >= MAX_VET_ATTEMPTS;
 
@@ -1937,68 +2388,65 @@ export async function handleRequest(
 
   let purgedExpiredTexts = false;
   if (!dryRun) {
-    try {
-      const maybeRpc = (
-        supabase as unknown as {
-          rpc?: (
-            fn: string,
-            args?: Record<string, unknown>,
-          ) => Promise<unknown>;
-        }
-      ).rpc;
-      if (typeof maybeRpc === "function") {
-        await maybeRpc.call(supabase, "purge_expired_raw_candidate_texts", {});
-        purgedExpiredTexts = true;
-      } else if (!deps.supabase) {
-        const supaUrl = readEnv("SUPABASE_URL");
-        const serviceKey = readEnv("SUPABASE_SERVICE_ROLE_KEY");
-        if (supaUrl && serviceKey) {
-          const rpcFetch = deps.fetchImpl ?? fetch;
-          const rpcRes = await rpcFetch(
-            `${supaUrl.replace(/\/+$/, "")}/rest/v1/rpc/purge_expired_raw_candidate_texts`,
-            {
-              method: "POST",
-              headers: {
-                "Content-Type": "application/json",
-                apikey: serviceKey,
-                Authorization: `Bearer ${serviceKey}`,
-              },
-              body: "{}",
-              signal: AbortSignal.timeout(15000),
-            },
-          );
-          await rpcRes.body?.cancel?.().catch(() => {});
-          purgedExpiredTexts = rpcRes.ok;
-        }
-      }
-    } catch {
-      purgedExpiredTexts = false;
-    }
+    const purgeRes = await invokeOptionalRpc(
+      "purge_expired_raw_candidate_texts",
+      {},
+    );
+    purgedExpiredTexts = purgeRes.invoked;
   }
 
   const rateLimitedDeferred = results.filter(
     (r) => r.status === "rate_limited_429_deferred",
   ).length;
+  const upstreamDeferred = results.filter(
+    (r) => r.status === "upstream_error_deferred",
+  ).length;
+  const transientOutputDeferred = results.filter(
+    (r) => r.status === "transient_output_deferred",
+  ).length;
+  const expiredStale = results.filter(
+    (r) => r.status === "expired_stale",
+  ).length;
   const processedCount = results.filter(
-    (r) => r.status !== "rate_limited_429_deferred",
+    (r) =>
+      r.status !== "rate_limited_429_deferred" &&
+      r.status !== "llm_config_error" &&
+      r.status !== "upstream_error_deferred" &&
+      r.status !== "transient_output_deferred",
   ).length;
 
+  const responseStatus = configError
+    ? "llm_config_error"
+    : rateLimited
+    ? "rate_limited_429_deferred"
+    : upstreamDeferred > 0
+    ? "upstream_error_deferred"
+    : wallClockReached
+    ? "wall_clock_partial"
+    : "ok";
+
   return jsonResponse({
+    status: responseStatus,
+    ...(configError ? { error: configError } : {}),
     dryRun,
     processed: processedCount,
     inReview: results.filter((r) => r.status === "in_review").length,
     quarantined: results.filter((r) => r.status === "quarantined_auto").length,
+    expiredStale: expiredStale + bulkExpiredStale,
     vetFailed: results.filter((r) => r.status === "vet_failed").length,
+    requeuedVetFailed,
     rateLimitedDeferred,
-    ...(rateLimited
+    upstreamDeferred,
+    transientOutputDeferred,
+    wallClockReached,
+    ...((rateLimited || configError || upstreamDeferred > 0)
       ? {
-        status: "rate_limited_429_deferred",
         deferredRemaining: Math.max(0, candidates.length - results.length),
       }
       : {}),
     purgedExpiredTexts,
     results,
-  }, 200);
+  }, configError ? 502 : 200);
 }
 
 if (import.meta.main) {

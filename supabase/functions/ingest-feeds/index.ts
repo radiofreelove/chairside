@@ -16,8 +16,10 @@ import {
   classifySourceAuthority,
   dedupeForCandidate,
   type ExtractedStudyIds,
+  extractPrimaryStudyIds,
   extractStudyIds,
   resolveClusterWinner,
+  stripNonPrimarySections,
 } from "../_shared/dedupe.ts";
 import {
   countSubstantiveWords,
@@ -54,6 +56,11 @@ export interface SourceRecord {
   is_guideline?: boolean;
   jurisdiction?: string | null;
   requires_primary_doi?: boolean | null;
+  last_fetched_at?: string | null;
+  last_attempted_at?: string | null;
+  last_fetch_status?: string | null;
+  last_fetch_error?: string | null;
+  consecutive_failures?: number | null;
   config?: Record<string, unknown> | null;
 }
 
@@ -73,6 +80,7 @@ export interface FeedItem {
   isPublicDomain?: boolean;
   isOpenAccess?: boolean;
   licenseTier?: LicenseTier;
+  extractedIds?: Partial<ExtractedStudyIds>;
 }
 
 export interface KeptCandidate extends FeedItem {
@@ -1606,7 +1614,27 @@ export async function fetchEuropePmcQuery(
     url.searchParams.set("pageSize", pageSize);
   }
 
-  const raw = await fetchWithTimeout(url.toString(), "json", fetchImpl);
+  let raw = "";
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      raw = await fetchWithTimeout(url.toString(), "json", fetchImpl);
+      break;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      const isRetryable = attempt === 0 &&
+        !(err instanceof UnsafeUrlError) &&
+        ((err instanceof Error &&
+          (err.name === "TimeoutError" || err.name === "AbortError")) ||
+          /\b(?:timed\s*out|HTTP\s*5\d\d|ECONNRESET|ETIMEDOUT|fetch\s+failed)\b/i
+            .test(msg));
+      if (!isRetryable) throw err;
+      if (options.sleepFn) {
+        await options.sleepFn(500);
+      } else if (!options.fetchImpl) {
+        await new Promise((r) => setTimeout(r, 250));
+      }
+    }
+  }
   return parseEuropePmcResponse(raw).map((item) => ({
     ...item,
     sourceId: source.id,
@@ -2724,9 +2752,21 @@ export interface ExtractedDetailPage {
   prose: string;
   ids: ExtractedStudyIds;
   pageTitle: string | null;
+  publishedAt: string | null;
 }
 
-export function extractDetailPageContent(html: string): ExtractedDetailPage {
+function parseDetailDateCandidate(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const parsed = new Date(trimmed);
+  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+}
+
+export function extractDetailPageContent(
+  html: string,
+  options: { allowProseDoiPmid?: boolean } = {},
+): ExtractedDetailPage {
   const withoutScriptsAndStyles = html
     .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, " ")
     .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, " ")
@@ -2755,6 +2795,30 @@ export function extractDetailPageContent(html: string): ExtractedDetailPage {
     .replace(/<aside\b[^>]*>[\s\S]*?<\/aside>/gi, " ")
     .replace(/<form\b[^>]*>[\s\S]*?<\/form>/gi, " ");
 
+  let publishedAt: string | null = null;
+  for (
+    const dateMetaMatch of withoutScriptsAndStyles.matchAll(
+      /<meta\b[^>]*\b(?:name|property|itemprop)\s*=\s*["'](?:article:published_time|og:published_time|dc\.date(?:\.issued)?|dcterms\.issued|dcterms\.created|datepublished|pubdate|publish-date|date|citation_publication_date|citation_online_date)["'][^>]*>/gi,
+    )
+  ) {
+    const parsedDate = parseDetailDateCandidate(
+      extractAttr(dateMetaMatch[0], "content"),
+    );
+    if (parsedDate) {
+      publishedAt = parsedDate;
+      break;
+    }
+  }
+  if (!publishedAt) {
+    const timeMatch = cleanedRegion.match(/<time\b[^>]*>/i) ??
+      withoutScriptsAndStyles.match(/<time\b[^>]*>/i);
+    if (timeMatch) {
+      publishedAt = parseDetailDateCandidate(
+        extractAttr(timeMatch[0], "datetime") ?? stripHtml(timeMatch[0]),
+      );
+    }
+  }
+
   const metaTagValues = [
     ...withoutScriptsAndStyles.matchAll(
       /<meta\b[^>]*\b(?:name|property)\s*=\s*["'](?:citation_doi|dc\.identifier|prism\.doi|citation_pmid)["'][^>]*>/gi,
@@ -2764,8 +2828,37 @@ export function extractDetailPageContent(html: string): ExtractedDetailPage {
     .filter(Boolean)
     .join(" ");
 
-  const decodedRegionForIds = decodeHtmlEntities(cleanedRegion);
-  const ids = extractStudyIds(`${metaTagValues} ${decodedRegionForIds}`);
+  const decodedRegionForIds = stripNonPrimarySections(
+    decodeHtmlEntities(cleanedRegion),
+  );
+  if (!publishedAt) {
+    const visibleDateMatch = stripHtml(cleanedRegion).match(
+      /\b(?:Published(?:\s+online)?|Date\s+of\s+issue|Content\s+current\s+as\s+of|Release\s+Date)\s*:?\s*(\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4}|[A-Za-z]{3,9}\s+\d{1,2},\s*\d{4}|\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}\/\d{4})\b/i,
+    );
+    if (visibleDateMatch) {
+      publishedAt = parseDetailDateCandidate(visibleDateMatch[1]);
+    }
+  }
+
+  const metaIds = extractPrimaryStudyIds({
+    url: "",
+    title: "",
+    text: metaTagValues,
+  });
+  const proseIds = extractPrimaryStudyIds({
+    url: "",
+    title: "",
+    text: decodedRegionForIds,
+  });
+  const allowProseDoiPmid = options.allowProseDoiPmid === true;
+  const nctMerged = [
+    ...new Set([...metaIds.nct_ids, ...proseIds.nct_ids]),
+  ];
+  const ids: ExtractedStudyIds = {
+    doi: metaIds.doi ?? (allowProseDoiPmid ? proseIds.doi : null),
+    pmid: metaIds.pmid ?? (allowProseDoiPmid ? proseIds.pmid : null),
+    nct_ids: nctMerged,
+  };
 
   const h1Raw = cleanedRegion.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i)?.[1] ?? "";
   const titleRaw =
@@ -2778,6 +2871,7 @@ export function extractDetailPageContent(html: string): ExtractedDetailPage {
     prose,
     ids,
     pageTitle,
+    publishedAt,
   };
 }
 
@@ -2881,11 +2975,15 @@ export async function enrichShortTrustedFeedItems(
     }
 
     const wordCount = countSubstantiveWords(baseItem.text);
-    const existingIds = extractStudyIds(haystack);
+    const existingIds = extractStudyIds(stripNonPrimarySections(haystack));
     const needsWordEnrichment = wordCount < 65;
     const needsPrimaryDoi = isSocietySource && existingIds.doi === null;
+    const needsDateEnrichment = !baseItem.publishedAt;
 
-    if ((!needsWordEnrichment && !needsPrimaryDoi) || detailFetches >= maxFetches) {
+    if (
+      (!needsWordEnrichment && !needsPrimaryDoi && !needsDateEnrichment) ||
+      detailFetches >= maxFetches
+    ) {
       enriched.push(baseItem);
       continue;
     }
@@ -2898,7 +2996,9 @@ export async function enrichShortTrustedFeedItems(
         continue;
       }
 
-      const extracted = extractDetailPageContent(html);
+      const extracted = extractDetailPageContent(html, {
+        allowProseDoiPmid: isSocietySource,
+      });
 
       if (isSocietySource) {
         // Copyright guard: for society feeds (ESMO, MASCC), use fetched HTML
@@ -2938,9 +3038,11 @@ export async function enrichShortTrustedFeedItems(
         enriched.push({
           ...baseItem,
           text: [baseItem.text, ...metaBits].filter(Boolean).join(" ").trim(),
+          publishedAt: baseItem.publishedAt ?? extracted.publishedAt ?? null,
           isPublicDomain: false,
           isOpenAccess: false,
           licenseTier: "restricted",
+          extractedIds: extracted.ids,
         });
         continue;
       }
@@ -2974,7 +3076,7 @@ export async function enrichShortTrustedFeedItems(
         url: baseItem.url,
         title: baseItem.title,
         text: enrichedText,
-      }) ?? baseItem.publishedAt;
+      }) ?? baseItem.publishedAt ?? extracted.publishedAt ?? null;
       const isPublicDomain = baseItem.isPublicDomain ??
         isPublicDomainUrl(baseItem.url);
       enriched.push({
@@ -2984,6 +3086,13 @@ export async function enrichShortTrustedFeedItems(
         isPublicDomain,
         licenseTier: baseItem.licenseTier ??
           (isPublicDomain ? "public_domain" : "restricted"),
+        extractedIds: {
+          doi: existingIds.doi ?? extracted.ids.doi,
+          pmid: existingIds.pmid ?? extracted.ids.pmid,
+          nct_ids: [
+            ...new Set([...existingIds.nct_ids, ...extracted.ids.nct_ids]),
+          ],
+        },
       });
     } catch (err) {
       if (err instanceof UnsafeUrlError) throw err;
@@ -3234,6 +3343,7 @@ export async function planIngestion(
   const preKept: Array<{
     item: FeedItem;
     dedupe: Awaited<ReturnType<typeof dedupeForCandidate>>;
+    licenseTier: LicenseTier;
   }> = [];
   const dropReasons: Record<string, number> = {};
   let dropped = 0;
@@ -3247,8 +3357,7 @@ export async function planIngestion(
       feedUrl: item.feedUrl,
       isGeneralFeed: item.isGeneralFeed,
       publishedAt: item.publishedAt,
-      requirePublishedAt:
-        item.sourceKind === "html" || item.sourceKind === "gov_uk_search_api",
+      requirePublishedAt: true,
       now: options.now,
       isGuideline: item.isGuideline,
     });
@@ -3267,25 +3376,34 @@ export async function planIngestion(
       sourceName: item.sourceName,
       sourceKind: item.sourceKind,
     });
-    preKept.push({ item, dedupe });
+    const licenseTier = computeLicenseTier({
+      ...item,
+      url: dedupe.normalizedUrl,
+    });
+    preKept.push({ item, dedupe, licenseTier });
   }
 
-  // Group by storyClusterKey and promote highest-authority source so secondary
-  // summaries never suppress US_FDA or peer-reviewed primary sources.
-  const bestRankByCluster = new Map<string, number>();
-  const bestDedupeKeyByCluster = new Map<string, string>();
+  // Group by storyClusterKey and promote highest-authority source (breaking ties
+  // by public_domain > open_access > restricted) so secondary summaries never
+  // suppress US_FDA or peer-reviewed primary sources.
+  const bestWinnerByCluster = new Map<
+    string,
+    { rank: number; licenseTier: LicenseTier; dedupeKey: string }
+  >();
   for (const entry of preKept) {
-    const currentBest = bestRankByCluster.get(entry.dedupe.storyClusterKey) ??
-      -1;
-    if (entry.dedupe.authorityRank > currentBest) {
-      bestRankByCluster.set(
-        entry.dedupe.storyClusterKey,
-        entry.dedupe.authorityRank,
-      );
-      bestDedupeKeyByCluster.set(
-        entry.dedupe.storyClusterKey,
-        entry.dedupe.dedupeKey,
-      );
+    const existing = bestWinnerByCluster.get(entry.dedupe.storyClusterKey);
+    if (
+      !existing ||
+      resolveClusterWinner(existing.rank, entry.dedupe.authorityRank, {
+        existingLicenseTier: existing.licenseTier,
+        incomingLicenseTier: entry.licenseTier,
+      }) === "promote_incoming"
+    ) {
+      bestWinnerByCluster.set(entry.dedupe.storyClusterKey, {
+        rank: entry.dedupe.authorityRank,
+        licenseTier: entry.licenseTier,
+        dedupeKey: entry.dedupe.dedupeKey,
+      });
     }
   }
 
@@ -3293,24 +3411,20 @@ export async function planIngestion(
   const kept: KeptCandidate[] = [];
   let suppressedDuplicates = 0;
 
-  for (const { item, dedupe } of preKept) {
+  for (const { item, dedupe, licenseTier } of preKept) {
     if (seenDedupeKeys.has(dedupe.dedupeKey)) {
       suppressedDuplicates += 1;
       continue;
     }
     seenDedupeKeys.add(dedupe.dedupeKey);
 
-    const winnerKey = bestDedupeKeyByCluster.get(dedupe.storyClusterKey);
+    const winnerKey = bestWinnerByCluster.get(dedupe.storyClusterKey)
+      ?.dedupeKey;
     const suppressedByCluster = winnerKey !== undefined &&
       winnerKey !== dedupe.dedupeKey;
     if (suppressedByCluster) {
       suppressedDuplicates += 1;
     }
-
-    const licenseTier = computeLicenseTier({
-      ...item,
-      url: dedupe.normalizedUrl,
-    });
 
     kept.push({
       ...item,
@@ -3371,6 +3485,26 @@ export async function runWithConcurrency<T, R>(
   return results;
 }
 
+export const MAX_INGEST_WALL_CLOCK_MS = 105_000;
+export const INGEST_QUERY_CHUNK_SIZE = 80;
+export const INGEST_INSERT_BATCH_SIZE = 50;
+
+function chunkArray<T>(items: T[], size: number): T[][] {
+  if (items.length === 0) return [];
+  const chunks: T[][] = [];
+  for (let i = 0; i < items.length; i += size) {
+    chunks.push(items.slice(i, i + size));
+  }
+  return chunks;
+}
+
+export function buildPostgrestInFilter(values: string[]): string {
+  const quoted = values.map((v) =>
+    `"${v.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`
+  );
+  return `in.(${quoted.join(",")})`;
+}
+
 export interface IngestDeps {
   cronSecret?: string | null;
   supabase?: SupabaseAdminClient;
@@ -3378,12 +3512,14 @@ export interface IngestDeps {
   sleepFn?: (ms: number) => Promise<void>;
   ncbiRateLimiter?: NcbiRateLimiter;
   now?: Date;
+  maxWallClockMs?: number;
 }
 
 export async function handleRequest(
   req: Request,
   deps: IngestDeps = {},
 ): Promise<Response> {
+  const startedAtMs = Date.now();
   const auth = verifyCronRequest(req, deps.cronSecret);
   if (!auth.ok) return auth.response;
 
@@ -3391,8 +3527,10 @@ export async function handleRequest(
     items?: FeedItem[];
     dryRun?: boolean;
     dry_run?: boolean;
+    strict_source_health?: boolean;
   };
   const isDryRun = body.dry_run === true || body.dryRun === true;
+  const maxWallClockMs = deps.maxWallClockMs ?? MAX_INGEST_WALL_CLOCK_MS;
 
   if (Array.isArray(body.items)) {
     const planned = await planIngestion(body.items, { now: deps.now });
@@ -3417,6 +3555,7 @@ export async function handleRequest(
   );
 
   const fetchedAtDate = deps.now ?? new Date();
+  const nowIso = fetchedAtDate.toISOString();
   const ncbiRateLimiter = deps.ncbiRateLimiter ?? defaultNcbiRateLimiter;
   const allItems: FeedItem[] = [];
   const sourceErrors: Array<{
@@ -3424,6 +3563,8 @@ export async function handleRequest(
     sourceName: string;
     error: string;
   }> = [];
+  const succeededSources: SourceRecord[] = [];
+  const failedSources: Array<{ source: SourceRecord; error: string }> = [];
 
   const settledSources = await runWithConcurrency(
     sources,
@@ -3435,13 +3576,6 @@ export async function handleRequest(
         ncbiRateLimiter,
         now: fetchedAtDate,
       });
-      if (!isDryRun) {
-        await supabase.update(
-          "sources",
-          `id=eq.${encodeURIComponent(source.id)}`,
-          { last_fetched_at: fetchedAtDate.toISOString() },
-        );
-      }
       return { source, items };
     },
   );
@@ -3451,58 +3585,124 @@ export async function handleRequest(
     const source = sources[i];
     if (outcome.status === "fulfilled") {
       allItems.push(...outcome.value.items);
+      succeededSources.push(source);
     } else {
+      const errMsg = outcome.reason instanceof Error
+        ? outcome.reason.message
+        : String(outcome.reason);
       sourceErrors.push({
         sourceId: source.id,
         sourceName: source.name,
-        error: outcome.reason instanceof Error
-          ? outcome.reason.message
-          : String(outcome.reason),
+        error: errMsg,
       });
+      failedSources.push({ source, error: errMsg });
     }
   }
 
   const planned = await planIngestion(allItems, { now: fetchedAtDate });
   let persisted = 0;
+  let attempted = 0;
+  let skippedExisting = 0;
   let promotedClusterWinners = 0;
+  let haltedByWallClock = false;
 
-  if (!isDryRun) {
-    for (const candidate of planned.kept) {
-      const existingByUrl = await supabase.select<{ id: string }>(
+  if (!isDryRun && planned.kept.length > 0) {
+    // 1. Batch lookup existing dedupe_keys
+    const existingDedupeKeys = new Set<string>();
+    const allDedupeKeys = [...new Set(planned.kept.map((k) => k.dedupeKey))];
+    for (const chunk of chunkArray(allDedupeKeys, INGEST_QUERY_CHUNK_SIZE)) {
+      const existingRows = await supabase.select<{
+        id: string;
+        dedupe_key?: string;
+      }>(
         "raw_candidates",
-        `select=id&dedupe_key=eq.${encodeURIComponent(candidate.dedupeKey)}`,
+        `select=id,dedupe_key&dedupe_key=${encodeURIComponent(buildPostgrestInFilter(chunk))}`,
       );
-      if (existingByUrl.length > 0) continue;
+      for (const row of existingRows) {
+        if (typeof row.dedupe_key === "string" && row.dedupe_key) {
+          existingDedupeKeys.add(row.dedupe_key);
+        }
+      }
+    }
 
+    const newCandidates = planned.kept.filter((c) =>
+      !existingDedupeKeys.has(c.dedupeKey)
+    );
+    skippedExisting = planned.kept.length - newCandidates.length;
+
+    // 2. Batch lookup existing non-URL cluster peers
+    const clusterKeysToCheck = [
+      ...new Set(
+        newCandidates
+          .filter((c) =>
+            !c.suppressedByCluster &&
+            !c.storyClusterKey.startsWith("cluster:url:") &&
+            !c.storyClusterKey.startsWith("url:")
+          )
+          .map((c) => c.storyClusterKey),
+      ),
+    ];
+    const peersByCluster = new Map<
+      string,
+      Array<{
+        id: string;
+        external_url: string;
+        story_cluster_key?: string;
+        ingest_status: string;
+        status?: string | null;
+        license_tier?: string | null;
+      }>
+    >();
+
+    for (const chunk of chunkArray(clusterKeysToCheck, INGEST_QUERY_CHUNK_SIZE)) {
+      const peerRows = await supabase.select<{
+        id: string;
+        external_url: string;
+        story_cluster_key?: string;
+        ingest_status: string;
+        status?: string | null;
+        license_tier?: string | null;
+      }>(
+        "raw_candidates",
+        `select=id,external_url,story_cluster_key,ingest_status,status,license_tier&story_cluster_key=${encodeURIComponent(buildPostgrestInFilter(chunk))}`,
+      );
+      for (const peer of peerRows) {
+        if (typeof peer.story_cluster_key === "string" && peer.story_cluster_key) {
+          const list = peersByCluster.get(peer.story_cluster_key) ?? [];
+          list.push(peer);
+          peersByCluster.set(peer.story_cluster_key, list);
+        }
+      }
+    }
+
+    // 3. Resolve cluster winners vs existing DB peers and prepare chunked rows
+    const peerIdsToDemote = new Set<string>();
+    const rowsToInsert: Record<string, unknown>[] = [];
+
+    for (const candidate of newCandidates) {
       let ingestStatus: "pending_vet" | "skipped_duplicate" =
         candidate.suppressedByCluster ? "skipped_duplicate" : "pending_vet";
 
       if (ingestStatus === "pending_vet") {
-        const existingClusterPeers = await supabase.select<{
-          id: string;
-          external_url: string;
-          ingest_status: string;
-        }>(
-          "raw_candidates",
-          `select=id,external_url,ingest_status&story_cluster_key=eq.${encodeURIComponent(candidate.storyClusterKey)}`,
-        );
-
-        for (const peer of existingClusterPeers) {
-          if (peer.ingest_status === "skipped_duplicate") continue;
+        const peers = peersByCluster.get(candidate.storyClusterKey) ?? [];
+        for (const peer of peers) {
           const peerRank = classifySourceAuthority({ url: peer.external_url })
             .rank;
+          const effectiveIngestStatus = peer.status === "vet_failed"
+            ? "vet_failed"
+            : peer.ingest_status;
           const decision = resolveClusterWinner(
             peerRank,
             candidate.authorityRank,
+            {
+              existingIngestStatus: effectiveIngestStatus,
+              existingLicenseTier: peer.license_tier ?? null,
+              incomingLicenseTier: candidate.licenseTier,
+            },
           );
           if (decision === "promote_incoming") {
-            if (peer.ingest_status === "pending_vet") {
-              await supabase.update(
-                "raw_candidates",
-                `id=eq.${encodeURIComponent(peer.id)}`,
-                { ingest_status: "skipped_duplicate" },
-              );
-              promotedClusterWinners += 1;
+            if (peer.ingest_status === "pending_vet" && peer.id) {
+              peerIdsToDemote.add(peer.id);
             }
           } else {
             ingestStatus = "skipped_duplicate";
@@ -3512,7 +3712,7 @@ export async function handleRequest(
       }
 
       const licenseTier = computeLicenseTier(candidate);
-      await supabase.insert("raw_candidates", {
+      rowsToInsert.push({
         source_id: candidate.sourceId ?? null,
         external_url: candidate.url,
         external_id: candidate.externalId ?? null,
@@ -3523,26 +3723,124 @@ export async function handleRequest(
         extracted_ids: candidate.extractedIds,
         ingest_status: ingestStatus,
         status: "quarantined_auto",
-        fetched_at: fetchedAtDate.toISOString(),
+        fetched_at: nowIso,
         source_published_at: candidate.publishedAt ?? null,
         license_tier: licenseTier,
         raw_text_purge_after: computeRawTextPurgeAfter(
           { ...candidate, licenseTier },
           fetchedAtDate,
         ),
-      }, { returning: false });
-      persisted += 1;
+      });
+    }
+
+    // 4. Batch demote displaced pending_vet cluster peers
+    for (
+      const idChunk of chunkArray([...peerIdsToDemote], INGEST_QUERY_CHUNK_SIZE)
+    ) {
+      await supabase.update(
+        "raw_candidates",
+        `id=${encodeURIComponent(buildPostgrestInFilter(idChunk))}&ingest_status=eq.pending_vet`,
+        { ingest_status: "skipped_duplicate" },
+      );
+      promotedClusterWinners += idChunk.length;
+    }
+
+    // 5. Batch insert new raw_candidates with ignore-duplicates & wall-clock guard
+    for (const batchRows of chunkArray(rowsToInsert, INGEST_INSERT_BATCH_SIZE)) {
+      if (Date.now() - startedAtMs >= maxWallClockMs) {
+        haltedByWallClock = true;
+        break;
+      }
+      attempted += batchRows.length;
+      await supabase.insert("raw_candidates", batchRows, {
+        returning: false,
+        onConflict: "dedupe_key",
+        ignoreDuplicates: true,
+      });
+      persisted += batchRows.length;
     }
   }
 
+  // Update public.sources health telemetry AFTER persistence completes so
+  // failed or truncated runs never advance last_fetched_at.
+  if (!isDryRun) {
+    if (!haltedByWallClock) {
+      for (const source of succeededSources) {
+        await supabase.update(
+          "sources",
+          `id=eq.${encodeURIComponent(source.id)}`,
+          {
+            last_fetched_at: nowIso,
+            last_attempted_at: nowIso,
+            last_fetch_status: "ok",
+            last_fetch_error: null,
+            consecutive_failures: 0,
+          },
+        ).catch(() =>
+          supabase.update(
+            "sources",
+            `id=eq.${encodeURIComponent(source.id)}`,
+            { last_fetched_at: nowIso },
+          ).catch(() => [])
+        );
+      }
+    }
+
+    for (const failed of failedSources) {
+      const nextFailures =
+        (typeof failed.source.consecutive_failures === "number" &&
+            Number.isFinite(failed.source.consecutive_failures)
+          ? failed.source.consecutive_failures
+          : 0) + 1;
+      await supabase.update(
+        "sources",
+        `id=eq.${encodeURIComponent(failed.source.id)}`,
+        {
+          last_attempted_at: nowIso,
+          last_fetch_status: "error",
+          last_fetch_error: failed.error.slice(0, 1000),
+          consecutive_failures: nextFailures,
+        },
+      ).catch(() => []);
+    }
+  }
+
+  const persistenceProgress = {
+    totalKept: planned.kept.length,
+    attempted: isDryRun ? 0 : attempted,
+    persisted,
+    skippedExisting,
+    completed: isDryRun || !haltedByWallClock,
+    haltedByWallClock,
+  };
+  const allSourcesFailed = sources.length > 0 &&
+    sourceErrors.length === sources.length;
+  const runStatus = allSourcesFailed
+    ? "all_sources_failed"
+    : !persistenceProgress.completed
+    ? "incomplete_persistence"
+    : sourceErrors.length > 0
+    ? "partial_source_errors"
+    : "ok";
+  const httpStatus = (
+    allSourcesFailed ||
+    !persistenceProgress.completed ||
+    (body.strict_source_health === true && sourceErrors.length > 0)
+  )
+    ? 502
+    : 200;
+
   return jsonResponse({
+    status: runStatus,
+    sourceErrorCount: sourceErrors.length,
+    sourceErrors,
+    persistenceProgress,
     dryRun: isDryRun,
     sourcesProcessed: sources.length,
-    sourceErrors,
     persisted,
     promotedClusterWinners,
     summary: planned.summary,
-  }, 200);
+  }, httpStatus);
 }
 
 if (import.meta.main) {

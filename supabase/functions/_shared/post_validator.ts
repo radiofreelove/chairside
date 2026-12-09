@@ -238,6 +238,9 @@ function roundDecimalFixed(val: number, decimals: 1 | 2): string {
   return val.toFixed(decimals);
 }
 
+const NON_QUANTITY_HALF_SUFFIX_RE =
+  /^-(?:life|lives|way|time|hearted|baked|measure)\b/i;
+
 export function extractPhasesAndNumbers(
   text: string,
   options: ExtractNumbersOptions = {},
@@ -334,7 +337,14 @@ export function extractPhasesAndNumbers(
 
   if (options.expandNumberWords) {
     for (const match of stageStripped.matchAll(NUMBER_WORD_RE)) {
-      const equivalents = NUMBER_WORD_EQUIVALENTS[match[1].toLowerCase()];
+      const word = match[1].toLowerCase();
+      if (word === "half") {
+        const after = stageStripped.slice((match.index ?? 0) + match[0].length);
+        if (NON_QUANTITY_HALF_SUFFIX_RE.test(after)) {
+          continue;
+        }
+      }
+      const equivalents = NUMBER_WORD_EQUIVALENTS[word];
       if (equivalents) {
         for (const token of equivalents) {
           numbers.add(token);
@@ -456,6 +466,408 @@ export function validateCorrectionNote(note: string): string[] {
   return errors;
 }
 
+type EndpointFamily = "OS" | "PFS" | "EFS" | "RESPONSE" | "SAFETY_AE";
+
+const ENDPOINT_TRIGGER_RULES: Array<{
+  family: EndpointFamily;
+  pattern: RegExp;
+}> = [
+  {
+    family: "OS",
+    pattern: /\b(?:overall\s+survival|OS|lived\s+longer)\b/gi,
+  },
+  {
+    family: "PFS",
+    pattern:
+      /\b(?:(?:radiographic\s+)?progression[-\s]free\s+survival|r?PFS|progression[-\s]free|time\s+without\s+(?:cancer\s+|tumor\s+|scan[-\s]detected\s+)?growth|slowed\s+(?:cancer\s+|tumor\s+)?growth|free\s+of\s+scan[-\s]confirmed\s+progression)\b/gi,
+  },
+  {
+    family: "EFS",
+    pattern:
+      /\b(?:(?:event|disease|recurrence|relapse)[-\s]free\s+survival|EFS|DFS|RFS)\b/gi,
+  },
+  {
+    family: "RESPONSE",
+    pattern:
+      /\b(?:(?:overall|objective|confirmed|complete|partial|delayed(?:[-\s]phase)?(?:\s+antiemetic)?|antiemetic|symptom)\s+(?:pathologic(?:al)?\s+)?(?:complete\s+)?response(?:\s+rate)?|complete\s+pathologic(?:al)?\s+response|pathologic(?:al)?\s+complete\s+response|response\s+rate|ORR|pCR|tumor\s+shrinkage)\b/gi,
+  },
+  {
+    family: "SAFETY_AE",
+    pattern:
+      /\b(?:adverse\s+(?:events?|reactions?)|side\s+effects?|treatment[-\s]emergent\s+adverse|grade\s+[1-5](?:\s*-\s*[1-5])?\s+[a-z]|dose\s+reductions?|discontinuations?\s+due\s+to)\b/gi,
+  },
+];
+
+const PATIENT_HALF_PHRASE_RE =
+  /\bhalf\s+(?:of\s+)?(?:the\s+)?(?:patients|participants|adults|people|responders|cohort|arm|group|men|women|children|subjects)\b/i;
+
+const YEAR_TOKEN_RE = /\b((?:19|20)\d{2})\b/;
+
+const CONFIDENCE_INTERVAL_95_RE = /\b95\s*%\s*(?:CI|confidence\s+interval)\b/gi;
+
+function extractPublishedYearToken(
+  publishedAt: string | null | undefined,
+): string | null {
+  if (!publishedAt) return null;
+  const match = publishedAt.trim().match(YEAR_TOKEN_RE);
+  return match ? match[1] : null;
+}
+
+function addExpandedUnitToken(
+  target: Set<string>,
+  rawToken: string,
+  allowRounding: boolean,
+): void {
+  const canon = canonicalizeNumberToken(rawToken);
+  target.add(canon);
+  if (allowRounding && rawToken.includes(".")) {
+    const val = Number.parseFloat(rawToken.replace(/,/g, ""));
+    if (Number.isFinite(val)) {
+      if (val > 0) {
+        const fixed1 = canonicalizeNumberToken(roundDecimalFixed(val, 1));
+        const rawFixed1 = canonicalizeNumberToken(val.toFixed(1));
+        if (fixed1 !== "0") target.add(fixed1);
+        if (rawFixed1 !== "0") target.add(rawFixed1);
+
+        const fixed2 = canonicalizeNumberToken(roundDecimalFixed(val, 2));
+        const rawFixed2 = canonicalizeNumberToken(val.toFixed(2));
+        if (fixed2 !== "0") target.add(fixed2);
+        if (rawFixed2 !== "0") target.add(rawFixed2);
+      }
+      if (val >= 10) {
+        target.add(String(Math.round(val)));
+      }
+    }
+  }
+}
+
+function canonicalizeDurationUnit(rawUnit: string): string {
+  const lower = rawUnit.toLowerCase();
+  if (lower.startsWith("month")) return "month";
+  if (lower.startsWith("week")) return "week";
+  if (lower.startsWith("year")) return "year";
+  if (lower.startsWith("day")) return "day";
+  if (lower.startsWith("hour")) return "hour";
+  if (lower.startsWith("minute")) return "minute";
+  if (lower.startsWith("cycle")) return "cycle";
+  return lower;
+}
+
+interface ExtractedUnitMentions {
+  percentages: Array<{ token: string; index: number }>;
+  hrs: Array<{ token: string; index: number }>;
+  durations: Array<{ token: string; unit: string; index: number }>;
+}
+
+function extractUnitMentions(
+  text: string,
+  options: { expandRounded?: boolean; expandWords?: boolean } = {},
+): {
+  mentions: ExtractedUnitMentions;
+  pctSet: Set<string>;
+  hrSet: Set<string>;
+  durationSets: Map<string, Set<string>>;
+} {
+  const norm = normalizeLeadingDecimals(text);
+  const pctSet = new Set<string>();
+  const hrSet = new Set<string>();
+  const durationSets = new Map<string, Set<string>>();
+
+  const mentions: ExtractedUnitMentions = {
+    percentages: [],
+    hrs: [],
+    durations: [],
+  };
+
+  const addDur = (rawToken: string, unit: string, index: number) => {
+    const canon = canonicalizeNumberToken(rawToken);
+    mentions.durations.push({ token: canon, unit, index });
+    let set = durationSets.get(unit);
+    if (!set) {
+      set = new Set<string>();
+      durationSets.set(unit, set);
+    }
+    addExpandedUnitToken(set, rawToken, Boolean(options.expandRounded));
+  };
+
+  // Mask "95% CI" / "95% confidence interval" before collecting percentages so
+  // statistical CI levels never falsely ground clinical response/toxicity rates.
+  const maskedForPct = norm.replace(
+    CONFIDENCE_INTERVAL_95_RE,
+    (m) => " ".repeat(m.length),
+  );
+
+  for (
+    const match of maskedForPct.matchAll(
+      /(\d+(?:,\d{3})*(?:\.\d+)?)\s*(?:%|percent\b)/gi,
+    )
+  ) {
+    const idx = match.index ?? 0;
+    const rawTok = match[1];
+    const canon = canonicalizeNumberToken(rawTok);
+    mentions.percentages.push({ token: canon, index: idx });
+    addExpandedUnitToken(pctSet, rawTok, Boolean(options.expandRounded));
+  }
+
+  for (
+    const match of maskedForPct.matchAll(
+      /(\d+(?:,\d{3})*(?:\.\d+)?)\s*(?:%|percent\b)?\s*(?:to|vs\.?|versus|compared\s+(?:with|to)|-|and|or)\s*(\d+(?:,\d{3})*(?:\.\d+)?)\s*(?:%|percent\b)/gi,
+    )
+  ) {
+    const idx = match.index ?? 0;
+    const rawTok = match[1];
+    const canon = canonicalizeNumberToken(rawTok);
+    if (!mentions.percentages.some((p) => p.index === idx && p.token === canon)) {
+      mentions.percentages.push({ token: canon, index: idx });
+    }
+    addExpandedUnitToken(pctSet, rawTok, Boolean(options.expandRounded));
+  }
+
+  if (options.expandWords && PATIENT_HALF_PHRASE_RE.test(norm)) {
+    pctSet.add("50");
+  }
+
+  for (
+    const match of norm.matchAll(
+      /\b(?:HR|hazard\s+ratio)\s*(?:of\s+|was\s+|=|:|\s|,|\()\s*(\d+(?:\.\d+)?)\b/gi,
+    )
+  ) {
+    const idx = match.index ?? 0;
+    const rawTok = match[1];
+    const canon = canonicalizeNumberToken(rawTok);
+    mentions.hrs.push({ token: canon, index: idx });
+    addExpandedUnitToken(hrSet, rawTok, Boolean(options.expandRounded));
+  }
+
+  if (options.expandRounded) {
+    const pctReductionMatches = [
+      ...norm.matchAll(
+        /(\d{1,2}(?:\.\d+)?)\s*(?:%|percent)\s+(?:lower\s+risk|risk\s+reduction|reduction\s+in\s+(?:the\s+)?risk)/gi,
+      ),
+      ...norm.matchAll(
+        /(?:lowered|reduced|cut|decreased)\s+(?:the\s+)?(?:relative\s+)?risk[^.]{0,60}?\bby\s+(\d{1,2}(?:\.\d+)?)\s*(?:%|percent)/gi,
+      ),
+    ];
+    for (const match of pctReductionMatches) {
+      const pct = Number.parseFloat(match[1]);
+      if (Number.isFinite(pct) && pct > 0 && pct < 100) {
+        const hr = canonicalizeNumberToken(((100 - pct) / 100).toFixed(2));
+        addExpandedUnitToken(hrSet, hr, true);
+      }
+    }
+  }
+
+  for (
+    const match of norm.matchAll(
+      /(\d+(?:,\d{3})*(?:\.\d+)?)(?:\s*(?:to|vs\.?|versus|compared\s+(?:with|to)|-|through|and|or)\s*(\d+(?:,\d{3})*(?:\.\d+)?))?[\s-]+(months?|weeks?|years?|days?|hours?|minutes?|cycles?)\b/gi,
+    )
+  ) {
+    const idx = match.index ?? 0;
+    const unit = canonicalizeDurationUnit(match[3]);
+    addDur(match[1], unit, idx);
+    if (match[2]) {
+      addDur(match[2], unit, idx);
+    }
+  }
+
+  for (
+    const match of norm.matchAll(
+      /\b(days?|cycles?)[\s-]+(\d+(?:,\d{3})*(?:\.\d+)?)(?:\s*(?:to|through|-|and)\s*(\d+(?:,\d{3})*(?:\.\d+)?))?\b/gi,
+    )
+  ) {
+    const idx = match.index ?? 0;
+    const unit = canonicalizeDurationUnit(match[1]);
+    addDur(match[2], unit, idx);
+    if (match[3]) {
+      addDur(match[3], unit, idx);
+    }
+  }
+
+  if (options.expandWords) {
+    const wordKeys = Object.keys(NUMBER_WORD_EQUIVALENTS)
+      .sort((a, b) => b.length - a.length)
+      .join("|");
+    const wordDurRe = new RegExp(
+      `\\b(${wordKeys})(?:\\s+(?:to|or|and|-)\\s+(${wordKeys}))?[\\s-]+(months?|weeks?|years?|days?|hours?|minutes?|cycles?)\\b`,
+      "gi",
+    );
+    for (const match of norm.matchAll(wordDurRe)) {
+      const unit = canonicalizeDurationUnit(match[3]);
+      for (const word of [match[1], match[2]].filter(Boolean)) {
+        const equivs = NUMBER_WORD_EQUIVALENTS[word.toLowerCase()];
+        if (equivs) {
+          for (const tok of equivs) {
+            addDur(tok, unit, match.index ?? 0);
+          }
+        }
+      }
+    }
+  }
+
+  return { mentions, pctSet, hrSet, durationSets };
+}
+
+function splitClinicalSentences(text: string): string[] {
+  const norm = normalizeLeadingDecimals(text).trim();
+  if (!norm) return [];
+  const masked = norm
+    .replace(/https?:\/\/\S+/gi, (m) => "U".repeat(m.length))
+    .replace(/\b(?:U\.S\.|U\.K\.|Dr\.|Mr\.|Ms\.|vs\.|e\.g\.|i\.e\.|et\s+al\.)/gi, (m) => "A".repeat(m.length))
+    .replace(/(\d)\.(\d)/g, "$1D$2");
+
+  const sentences: string[] = [];
+  let start = 0;
+  for (const match of masked.matchAll(/(?:[.!?;]+(?:\s+|$)|\r?\n+)/g)) {
+    const end = (match.index ?? 0) + match[0].length;
+    const slice = norm.slice(start, end).trim();
+    if (slice) sentences.push(slice);
+    start = end;
+  }
+  const tail = norm.slice(start).trim();
+  if (tail) sentences.push(tail);
+  return sentences;
+}
+
+function collectEndpointTriggersInSentence(
+  sentence: string,
+): Array<{ index: number; family: EndpointFamily }> {
+  const triggers: Array<{ index: number; family: EndpointFamily }> = [];
+  for (const rule of ENDPOINT_TRIGGER_RULES) {
+    for (const match of sentence.matchAll(rule.pattern)) {
+      triggers.push({
+        index: match.index ?? 0,
+        family: rule.family,
+      });
+    }
+  }
+  triggers.sort((a, b) => a.index - b.index);
+  return triggers;
+}
+
+function resolveEndpointAtOffset(
+  triggers: Array<{ index: number; family: EndpointFamily }>,
+  offset: number,
+): EndpointFamily | "NEUTRAL" {
+  if (triggers.length === 0) return "NEUTRAL";
+  let preceding: EndpointFamily | null = null;
+  for (const trig of triggers) {
+    if (trig.index <= offset) {
+      preceding = trig.family;
+    } else {
+      break;
+    }
+  }
+  if (preceding) return preceding;
+  if (triggers.length === 1) return triggers[0].family;
+  return "NEUTRAL";
+}
+
+function buildSourceEndpointIndex(
+  sourceSegments: Array<{ text: string; isEditorNote: boolean }>,
+): {
+  tokenEndpoints: Map<string, Set<EndpointFamily | "NEUTRAL" | "WILDCARD">>;
+  sentenceTokenSets: Array<Set<string>>;
+  editorTokens: Set<string>;
+} {
+  const tokenEndpoints = new Map<
+    string,
+    Set<EndpointFamily | "NEUTRAL" | "WILDCARD">
+  >();
+  const sentenceTokenSets: Array<Set<string>> = [];
+  const editorTokens = new Set<string>();
+
+  const registerEndpoint = (
+    token: string,
+    ep: EndpointFamily | "NEUTRAL" | "WILDCARD",
+  ) => {
+    let set = tokenEndpoints.get(token);
+    if (!set) {
+      set = new Set();
+      tokenEndpoints.set(token, set);
+    }
+    set.add(ep);
+  };
+
+  for (const segment of sourceSegments) {
+    const sentences = splitClinicalSentences(segment.text);
+    for (const sentence of sentences) {
+      const extracted = extractPhasesAndNumbers(sentence, {
+        expandNumberWords: true,
+        expandRoundedDecimals: true,
+      });
+      addHrComplementNumbers(sentence, extracted.numbers);
+      sentenceTokenSets.push(extracted.numbers);
+      if (segment.isEditorNote) {
+        for (const tok of extracted.numbers) editorTokens.add(tok);
+      }
+
+      const triggers = collectEndpointTriggersInSentence(sentence);
+      const unitInfo = extractUnitMentions(sentence, {
+        expandRounded: true,
+        expandWords: true,
+      });
+
+      const registerExpanded = (
+        rawTok: string,
+        ep: EndpointFamily | "NEUTRAL" | "WILDCARD",
+      ) => {
+        const tmp = new Set<string>();
+        addExpandedUnitToken(tmp, rawTok, true);
+        for (const t of tmp) registerEndpoint(t, ep);
+      };
+
+      for (const p of unitInfo.mentions.percentages) {
+        const ep = segment.isEditorNote && triggers.length === 0
+          ? "WILDCARD"
+          : resolveEndpointAtOffset(triggers, p.index);
+        registerExpanded(p.token, ep);
+      }
+      for (const h of unitInfo.mentions.hrs) {
+        const ep = segment.isEditorNote && triggers.length === 0
+          ? "WILDCARD"
+          : resolveEndpointAtOffset(triggers, h.index);
+        registerExpanded(h.token, ep);
+
+        const hrVal = Number.parseFloat(h.token);
+        if (Number.isFinite(hrVal) && hrVal > 0 && hrVal < 1) {
+          const compExact = canonicalizeNumberToken(
+            String(Number(((1 - hrVal) * 100).toFixed(1))),
+          );
+          const compRounded = String(Math.round((1 - hrVal) * 100));
+          registerEndpoint(compExact, ep);
+          registerEndpoint(compRounded, ep);
+        }
+      }
+      for (const d of unitInfo.mentions.durations) {
+        if (d.unit === "month" || d.unit === "week" || d.unit === "year") {
+          const ep = segment.isEditorNote && triggers.length === 0
+            ? "WILDCARD"
+            : resolveEndpointAtOffset(triggers, d.index);
+          registerExpanded(d.token, ep);
+        }
+      }
+    }
+  }
+
+  return { tokenEndpoints, sentenceTokenSets, editorTokens };
+}
+
+function checkSentenceHasRelativeRiskFraming(sentence: string): boolean {
+  const norm = normalizeLeadingDecimals(sentence);
+  return (
+    RELATIVE_REDUCTION_RE.test(norm) ||
+    /\b(?:HR|hazard\s+ratio)\b/i.test(norm) ||
+    /\b(?:lowered|reduced|decreased|fell|dropped|cut|slashed|lower|less|fewer)\b[^.]{0,70}\b(?:risk|hazard|death|mortality|progression|recurrence|relapse)\b/i
+      .test(norm)
+  );
+}
+
+const COMPARATOR_PAIR_RE =
+  /\b(\d+(?:,\d{3})*(?:\.\d+)?)\s*(?:%|percent|months?|weeks?|years?)?\s+(?:vs\.?|versus|compared\s+(?:with|to))\s+(\d+(?:,\d{3})*(?:\.\d+)?)\s*(%|percent|months?|weeks?|years?)\b/gi;
+
+const COMPARATOR_PAIR_LEFT_UNIT_RE =
+  /\b(\d+(?:,\d{3})*(?:\.\d+)?)\s*(%|percent|months?|weeks?|years?)\s+(?:vs\.?|versus|compared\s+(?:with|to))\s+(\d+(?:,\d{3})*(?:\.\d+)?)\b/gi;
+
 export function validateDraft(
   draftInput: StoryDraftInput,
   source: CandidateSource | string,
@@ -470,33 +882,37 @@ export function validateDraft(
     ? (rawCandidateUrl ?? draftInput.primary_source_url ?? "").trim()
     : source.external_url.trim();
 
-  const extraGroundingParts: string[] = [];
-  if (typeof source !== "string") {
-    if (source.published_at) {
-      extraGroundingParts.push(source.published_at);
-    }
-    if (
-      Array.isArray(source.registered_primary_outcomes) &&
-      source.registered_primary_outcomes.length > 0
-    ) {
-      extraGroundingParts.push(...source.registered_primary_outcomes);
-    }
-    if (source.editor_grounding_notes) {
-      extraGroundingParts.push(source.editor_grounding_notes);
-    }
-  }
-  if (options.editorGroundingNotes) {
-    extraGroundingParts.push(options.editorGroundingNotes);
-  }
-  if (editorGroundingNotes) {
-    extraGroundingParts.push(editorGroundingNotes);
-  }
+  const publishedAt = typeof source !== "string" ? source.published_at : null;
+  const publishedYear = extractPublishedYearToken(publishedAt);
+
+  const primarySourceSegments: string[] = [];
+  const editorNoteSegments: string[] = [];
 
   const rawText = typeof source === "string" ? source : (source.raw_text ?? "");
   const baseSourceText = typeof source === "string"
     ? rawText
     : `${source.title ?? ""} ${rawText}`.trim();
-  const combinedSourceText = [baseSourceText, ...extraGroundingParts]
+  if (baseSourceText) primarySourceSegments.push(baseSourceText);
+
+  if (typeof source !== "string") {
+    if (
+      Array.isArray(source.registered_primary_outcomes) &&
+      source.registered_primary_outcomes.length > 0
+    ) {
+      primarySourceSegments.push(...source.registered_primary_outcomes);
+    }
+    if (source.editor_grounding_notes?.trim()) {
+      editorNoteSegments.push(source.editor_grounding_notes.trim());
+    }
+  }
+  if (options.editorGroundingNotes?.trim()) {
+    editorNoteSegments.push(options.editorGroundingNotes.trim());
+  }
+  if (editorGroundingNotes?.trim()) {
+    editorNoteSegments.push(editorGroundingNotes.trim());
+  }
+
+  const combinedSourceText = [...primarySourceSegments, ...editorNoteSegments]
     .filter((part) => part && part.trim().length > 0)
     .join(" ");
 
@@ -562,12 +978,49 @@ export function validateDraft(
     errors.push(`approval_pathway:invalid_enum:${locked.approval_pathway}`);
   }
 
-  const sourceExtracted = extractPhasesAndNumbers(combinedSourceText, {
+  const sourceWithoutHalfExpansion = extractPhasesAndNumbers(combinedSourceText, {
     expandSubLabels: true,
     expandNumberWords: true,
     expandRoundedDecimals: true,
   });
-  addHrComplementNumbers(combinedSourceText, sourceExtracted.numbers);
+  const baseSourceNumbers = new Set(sourceWithoutHalfExpansion.numbers);
+
+  // Admit "50" / "0.5" from "half" ONLY when "half" describes a patient/cohort
+  // proportion (not "half-life" or unrelated prose).
+  const sourceNoWords = extractPhasesAndNumbers(combinedSourceText, {
+    expandSubLabels: true,
+    expandNumberWords: false,
+    expandRoundedDecimals: true,
+  });
+  if (
+    /\bhalf\b/i.test(combinedSourceText) &&
+    !PATIENT_HALF_PHRASE_RE.test(combinedSourceText)
+  ) {
+    if (!sourceNoWords.numbers.has("50")) {
+      baseSourceNumbers.delete("50");
+    }
+    if (!sourceNoWords.numbers.has("0.5")) {
+      baseSourceNumbers.delete("0.5");
+    }
+  }
+
+  const allSourceNumbers = new Set(baseSourceNumbers);
+  addHrComplementNumbers(combinedSourceText, allSourceNumbers);
+  const hrComplementOnlyNumbers = new Set<string>();
+  for (const tok of allSourceNumbers) {
+    if (!baseSourceNumbers.has(tok)) {
+      hrComplementOnlyNumbers.add(tok);
+    }
+  }
+
+  const sourceUnitInfo = extractUnitMentions(combinedSourceText, {
+    expandRounded: true,
+    expandWords: true,
+  });
+  const sourceEndpointIndex = buildSourceEndpointIndex([
+    ...primarySourceSegments.map((text) => ({ text, isEditorNote: false })),
+    ...editorNoteSegments.map((text) => ({ text, isEditorNote: true })),
+  ]);
 
   const fields: Array<
     [
@@ -609,13 +1062,205 @@ export function validateDraft(
     if (!options.skipNumberGrounding) {
       const draftExtracted = extractPhasesAndNumbers(value);
       for (const phase of draftExtracted.phases) {
-        if (!sourceExtracted.phases.has(phase)) {
+        if (!sourceWithoutHalfExpansion.phases.has(phase)) {
           errors.push(`${name}:ungrounded_number:${phase}`);
         }
       }
+
+      const publishedYearOnlyToken =
+        publishedYear && !allSourceNumbers.has(publishedYear)
+          ? publishedYear
+          : null;
+
       for (const token of draftExtracted.numbers) {
-        if (!sourceExtracted.numbers.has(token)) {
+        if (publishedYearOnlyToken && token === publishedYearOnlyToken) {
+          continue;
+        }
+        if (!allSourceNumbers.has(token)) {
           errors.push(`${name}:ungrounded_number:${token}`);
+        }
+      }
+
+      // Contextual per-sentence checks:
+      // 1) publishedYearOnlyToken cannot be used as a quantity (%, months, patients, HR).
+      // 2) hrComplementOnlyNumbers require relative-risk / HR framing in the same sentence.
+      // 3) Unit-bound tokens (%, HR, durations) must match the same unit in source.
+      // 4) Endpoint-attributed outcome tokens cannot swap endpoints (e.g. PFS -> OS).
+      // 5) Outcome comparator pairs X vs Y must co-occur and respect superiority direction.
+      const fieldSentences = splitClinicalSentences(value);
+      for (const sentence of fieldSentences) {
+        const normSentence = normalizeLeadingDecimals(sentence);
+        const sentenceHasRelative = checkSentenceHasRelativeRiskFraming(
+          normSentence,
+        );
+
+        if (publishedYearOnlyToken) {
+          const yearAsUnitRe = new RegExp(
+            `(?:\\b(?:HR|hazard\\s+ratio)\\s*(?:of\\s+|was\\s+|=|:|\\s|\\()\\s*${publishedYearOnlyToken}\\b|\\b${publishedYearOnlyToken}\\s*(?:%|percent|patients?|participants?|months?|weeks?|years?|days?|hours?)\\b)`,
+            "i",
+          );
+          if (yearAsUnitRe.test(normSentence)) {
+            errors.push(`${name}:ungrounded_number:${publishedYearOnlyToken}`);
+          }
+        }
+
+        const sentExtracted = extractPhasesAndNumbers(normSentence);
+        for (const tok of sentExtracted.numbers) {
+          if (hrComplementOnlyNumbers.has(tok) && !sentenceHasRelative) {
+            errors.push(`${name}:ungrounded_number:${tok}`);
+          }
+        }
+
+        const draftUnits = extractUnitMentions(normSentence, {
+          expandRounded: false,
+          expandWords: false,
+        });
+        const triggers = collectEndpointTriggersInSentence(normSentence);
+
+        for (const pct of draftUnits.mentions.percentages) {
+          const isValidPct =
+            sourceUnitInfo.pctSet.has(pct.token) ||
+            (hrComplementOnlyNumbers.has(pct.token) && sentenceHasRelative);
+          if (!isValidPct) {
+            errors.push(`${name}:ungrounded_percentage:${pct.token}`);
+            continue;
+          }
+
+          const draftEp = resolveEndpointAtOffset(triggers, pct.index);
+          if (draftEp !== "NEUTRAL") {
+            const allowedEps = sourceEndpointIndex.tokenEndpoints.get(pct.token);
+            if (
+              allowedEps &&
+              allowedEps.size > 0 &&
+              !allowedEps.has(draftEp) &&
+              !allowedEps.has("NEUTRAL") &&
+              !allowedEps.has("WILDCARD")
+            ) {
+              errors.push(
+                `${name}:endpoint_number_mismatch:${draftEp.toLowerCase()}:${pct.token}`,
+              );
+            }
+          }
+        }
+
+        for (const hr of draftUnits.mentions.hrs) {
+          if (!sourceUnitInfo.hrSet.has(hr.token)) {
+            errors.push(`${name}:ungrounded_hazard_ratio:${hr.token}`);
+            continue;
+          }
+          const draftEp = resolveEndpointAtOffset(triggers, hr.index);
+          if (draftEp !== "NEUTRAL") {
+            const allowedEps = sourceEndpointIndex.tokenEndpoints.get(hr.token);
+            if (
+              allowedEps &&
+              allowedEps.size > 0 &&
+              !allowedEps.has(draftEp) &&
+              !allowedEps.has("NEUTRAL") &&
+              !allowedEps.has("WILDCARD")
+            ) {
+              errors.push(
+                `${name}:endpoint_number_mismatch:${draftEp.toLowerCase()}:${hr.token}`,
+              );
+            }
+          }
+        }
+
+        for (const dur of draftUnits.mentions.durations) {
+          const allowedForUnit = sourceUnitInfo.durationSets.get(dur.unit);
+          if (!allowedForUnit || !allowedForUnit.has(dur.token)) {
+            errors.push(
+              `${name}:ungrounded_duration:${dur.token}_${dur.unit}`,
+            );
+            continue;
+          }
+          if (
+            dur.unit === "month" ||
+            dur.unit === "week" ||
+            dur.unit === "year"
+          ) {
+            const draftEp = resolveEndpointAtOffset(triggers, dur.index);
+            if (draftEp !== "NEUTRAL") {
+              const allowedEps = sourceEndpointIndex.tokenEndpoints.get(
+                dur.token,
+              );
+              if (
+                allowedEps &&
+                allowedEps.size > 0 &&
+                !allowedEps.has(draftEp) &&
+                !allowedEps.has("NEUTRAL") &&
+                !allowedEps.has("WILDCARD")
+              ) {
+                errors.push(
+                  `${name}:endpoint_number_mismatch:${draftEp.toLowerCase()}:${dur.token}`,
+                );
+              }
+            }
+          }
+        }
+
+        // Comparator pair co-occurrence & direction check
+        const seenPairs = new Set<string>();
+        const comparatorMatches = [
+          ...[...normSentence.matchAll(COMPARATOR_PAIR_RE)].map((m) => ({
+            rawX: m[1],
+            rawY: m[2],
+            index: m.index ?? 0,
+          })),
+          ...[...normSentence.matchAll(COMPARATOR_PAIR_LEFT_UNIT_RE)].map(
+            (m) => ({
+              rawX: m[1],
+              rawY: m[3],
+              index: m.index ?? 0,
+            }),
+          ),
+        ];
+
+        for (const comp of comparatorMatches) {
+          const x = canonicalizeNumberToken(comp.rawX);
+          const y = canonicalizeNumberToken(comp.rawY);
+          const pairKey = `${x}_vs_${y}`;
+          if (seenPairs.has(pairKey)) continue;
+          seenPairs.add(pairKey);
+
+          const inEditorNotes = sourceEndpointIndex.editorTokens.has(x) ||
+            sourceEndpointIndex.editorTokens.has(y);
+          if (!inEditorNotes && sourceEndpointIndex.sentenceTokenSets.length > 0) {
+            let coOccurs = false;
+            for (
+              let idx = 0;
+              idx < sourceEndpointIndex.sentenceTokenSets.length;
+              idx += 1
+            ) {
+              const cur = sourceEndpointIndex.sentenceTokenSets[idx];
+              const next = sourceEndpointIndex.sentenceTokenSets[idx + 1];
+              if (cur.has(x) && cur.has(y)) {
+                coOccurs = true;
+                break;
+              }
+              if (
+                next &&
+                ((cur.has(x) && next.has(y)) || (cur.has(y) && next.has(x)))
+              ) {
+                coOccurs = true;
+                break;
+              }
+            }
+            if (!coOccurs) {
+              errors.push(`${name}:unpaired_comparator_numbers:${pairKey}`);
+            }
+          }
+
+          const prefix = normSentence.slice(0, comp.index);
+          if (
+            /\b(?:extended|prolonged|lengthened|increased|improved|raised)\b[^.,;]{0,80}?\bto\s*$/i
+              .test(prefix)
+          ) {
+            const xVal = Number.parseFloat(x);
+            const yVal = Number.parseFloat(y);
+            if (Number.isFinite(xVal) && Number.isFinite(yVal) && xVal < yVal) {
+              errors.push(`${name}:inverted_comparator_direction:${x}_lt_${y}`);
+            }
+          }
         }
       }
     }

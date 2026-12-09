@@ -889,14 +889,16 @@ Deno.test("ingest-feeds isolates per-source errors, enforces auth, persists TDM 
       url: "https://www.statnews.com/2026/12/lung-trial",
       text: `Phase III trial NCT05555555 enrolled 600 lung cancer patients. ${CLINICAL_TEXT_PADDING}`,
       sourceName: "STAT News",
+      publishedAt: "2026-12-06T00:00:00Z",
     },
     {
       title: "FDA approves therapy from NCT05555555 for lung cancer",
       url: "https://www.fda.gov/drugs/cancer-approvals/lung-therapy",
       text: `FDA approval based on Phase III trial NCT05555555 in 600 patients. ${CLINICAL_TEXT_PADDING}`,
       sourceName: "FDA Press Releases RSS",
+      publishedAt: "2026-12-06T00:00:00Z",
     },
-  ]);
+  ], { now: fetchedAt });
   assertEquals(plan.summary.kept, 1);
   assertEquals(plan.summary.suppressedDuplicates, 1);
   assertEquals(plan.kept[0].suppressedByCluster, false);
@@ -940,7 +942,8 @@ Deno.test("ingest-feeds isolates per-source errors, enforces auth, persists TDM 
       return Promise.resolve([] as T[]);
     },
     insert<T>(_table: string, rows: unknown) {
-      insertedRows.push(rows as Record<string, unknown>);
+      const list = Array.isArray(rows) ? rows : [rows];
+      insertedRows.push(...(list as Record<string, unknown>[]));
       return Promise.resolve([] as T[]);
     },
     upsert: <T>() => Promise.resolve([] as T[]),
@@ -1271,6 +1274,14 @@ Deno.test("check-retractions flags dead URLs and Crossref retractions, handles H
       supabase: mockSupabase,
       fetchImpl: (input, init) => {
         const url = String(input);
+        if (url.includes("withdrawn-cancer-accelerated-approvals")) {
+          return Promise.resolve(
+            new Response(
+              "<table><tr><td>Melphalan flufenamide</td><td>Multiple myeloma</td><td>02/26/2021</td><td>02/23/2024</td></tr></table>",
+              { status: 200, headers: { "content-type": "text/html" } },
+            ),
+          );
+        }
         if (url.includes("deleted-page")) {
           return Promise.resolve(new Response(null, { status: 410 }));
         }
@@ -2021,7 +2032,10 @@ Deno.test("vet-candidates handleRequest uses real source_name/journal/source_pub
   assertEquals(liveBody.quarantined, 1);
   assertEquals(liveBody.vetFailed, 1);
   assertEquals(liveBody.purgedExpiredTexts, true);
-  assertEquals(rpcCalls, ["purge_expired_raw_candidate_texts"]);
+  assertEquals(rpcCalls, [
+    "expire_stale_pending_candidates",
+    "purge_expired_raw_candidate_texts",
+  ]);
 
   assertEquals(storyUpserts.length, 1);
   const okStory = storyUpserts.find((s) =>

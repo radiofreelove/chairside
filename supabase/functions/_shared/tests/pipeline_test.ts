@@ -185,6 +185,8 @@ Deno.test("prefilter does not falsely block Dr. Petri or words like rate/radiati
     url: "https://pubmed.ncbi.nlm.nih.gov/99999999/",
     text:
       `In 420 patients enrolled in this randomized trial, local control rate improved with moderate hypofractionated radiation. ${CLINICAL_PADDING}`,
+    publishedAt: "2026-12-06T00:00:00Z",
+    now: new Date("2026-12-07T00:00:00Z"),
   });
   assertEquals(result.keep, true);
   assertEquals(result.reasons, []);
@@ -264,10 +266,14 @@ Deno.test("prefilter enforces 30-day trial/approval and 90-day guideline recency
 });
 
 Deno.test("prefilter allows completed trials citing 'per the study protocol', matches histology suffixes, and rejects paywall stubs & hospital marketing", () => {
+  const testNow = new Date("2026-12-07T00:00:00Z");
+  const recentPublishedAt = "2026-12-05T00:00:00Z";
   const completedPerProtocol = prefilter({
     title: "Phase III trial of adjuvant therapy in resected cholangiocarcinoma",
     url: "https://pubmed.ncbi.nlm.nih.gov/39990001/",
     isGeneralFeed: true,
+    publishedAt: recentPublishedAt,
+    now: testNow,
     text:
       "In this Phase III study of 450 patients treated per the study protocol and assessed according to the study protocol, median overall survival reached 26.4 months versus 19.2 months (HR 0.68; p < 0.001). Dose reductions occurred in 12% of participants across participating academic oncology centers during scheduled clinical visits.",
   });
@@ -280,6 +286,8 @@ Deno.test("prefilter allows completed trials citing 'per the study protocol', ma
   const protocolOnlyPaper = prefilter({
     title: "Randomized evaluation of targeted therapy in advanced disease",
     url: "https://pubmed.ncbi.nlm.nih.gov/39990002/",
+    publishedAt: recentPublishedAt,
+    now: testNow,
     text:
       "This article describes the study protocol for a randomized Phase III multicenter clinical investigation planned to enroll 600 adult participants across oncology centers in North America and Europe over three years.",
   });
@@ -303,6 +311,8 @@ Deno.test("prefilter allows completed trials citing 'per the study protocol', ma
       title: `Phase III randomized trial in ${term}`,
       url: "https://www.fda.gov/drugs/news-events/example",
       isGeneralFeed: true,
+      publishedAt: recentPublishedAt,
+      now: testNow,
       text:
         `A randomized multicenter Phase III study enrolled 320 adult patients with ${term} and evaluated overall survival and progression-free survival across standard clinic follow-up intervals, response assessments, quality of life questionnaires, and safety endpoints. ${CLINICAL_PADDING}`,
     });
@@ -1155,25 +1165,25 @@ Deno.test("prefilter blocks FDA/GOV.UK/archive hubs, CHMP/PRAC digests, institut
     );
   }
 
-  const missingDateRequired = prefilter({
+  const missingDateDefault = prefilter({
     title: "FDA approves oral therapy for lung cancer",
     url: "https://www.fda.gov/drugs/resources-information-approved-drugs/example-lung",
     text: `Phase III trial in 500 patients with lung cancer. ${CLINICAL_PADDING}`,
     publishedAt: null,
-    requirePublishedAt: true,
     now,
   });
-  assertEquals(missingDateRequired.keep, false);
-  assert(missingDateRequired.reasons.includes("missing_published_date"));
+  assertEquals(missingDateDefault.keep, false);
+  assert(missingDateDefault.reasons.includes("missing_published_date"));
 
-  const missingDateOptional = prefilter({
+  const missingDateExplicitOptOut = prefilter({
     title: "FDA approves oral therapy for lung cancer",
     url: "https://www.fda.gov/drugs/resources-information-approved-drugs/example-lung",
     text: `Phase III trial in 500 patients with lung cancer. ${CLINICAL_PADDING}`,
     publishedAt: null,
+    requirePublishedAt: false,
     now,
   });
-  assertEquals(missingDateOptional.keep, true);
+  assertEquals(missingDateExplicitOptOut.keep, true);
 });
 
 Deno.test("post_validator flags omnibus multi-therapy headlines while preserving multiple myeloma and prompt carries single-event rules", () => {
@@ -1237,4 +1247,174 @@ Deno.test("post_validator flags omnibus multi-therapy headlines while preserving
     ),
   );
 });
+
+Deno.test("post_validator Item #2 rejects endpoint swaps, inverted/unpaired comparators, half-life false grounding, and timestamp digits", () => {
+  const sourceBase = {
+    title: "Phase III trial of targeted agent in advanced colorectal cancer",
+    raw_text:
+      "In a Phase III trial of 400 patients, overall response rate was 42% and median progression-free survival was 14.2 months vs 9.6 months (HR 0.65). Median overall survival was 24.8 months vs 17.4 months (HR 0.72). Grade 3 diarrhea occurred in 18% of patients. Half-life was 14 hours.",
+    external_url: "https://pubmed.ncbi.nlm.nih.gov/49000001/",
+    published_at: "2026-12-08T14:49:00Z",
+  };
+  const baseDraft = {
+    badge: "Phase III Trial · Colorectal & GI",
+    headline: "Oral therapy improved outcomes in advanced colorectal cancer trial",
+    layer1:
+      "In a Phase III study of 400 patients, oral therapy extended median overall survival to 24.8 months compared with 17.4 months (HR 0.72).",
+    layer2:
+      "Patients took oral tablets daily; Grade 3 diarrhea occurred in 18% of participants.",
+    study_context:
+      "Study context and limits: Phase III trial in 400 patients; median progression-free survival 14.2 months vs 9.6 months (HR 0.65).",
+    primary_source_url: "https://pubmed.ncbi.nlm.nih.gov/49000001/",
+    cancer_tag: "Colorectal & GI",
+    evidence_stage: "phase_3_trial",
+  };
+
+  // Control: accurate attribution passes cleanly
+  const cleanRes = validateDraft(baseDraft, sourceBase);
+  assertEquals(cleanRes.valid, true, JSON.stringify(cleanRes.errors));
+
+  // Endpoint swap: attributing 42% (ORR) to OS
+  const swappedEp = validateDraft(
+    {
+      ...baseDraft,
+      layer1:
+        "In a Phase III study of 400 patients, overall survival rate reached 42% compared with standard chemotherapy (HR 0.72).",
+    },
+    sourceBase,
+  );
+  assertEquals(swappedEp.valid, false);
+  assert(
+    swappedEp.errors.some((e) => e.includes("endpoint_number_mismatch")),
+    `Expected endpoint_number_mismatch, got ${JSON.stringify(swappedEp.errors)}`,
+  );
+
+  // Inverted comparator direction ("extended ... to 17.4 months compared with 24.8 months")
+  const invertedComp = validateDraft(
+    {
+      ...baseDraft,
+      layer1:
+        "In a Phase III study of 400 patients, oral therapy extended median overall survival to 17.4 months compared with 24.8 months (HR 0.72).",
+    },
+    sourceBase,
+  );
+  assertEquals(invertedComp.valid, false);
+  assert(
+    invertedComp.errors.some((e) => e.includes("inverted_comparator_direction")),
+    `Expected inverted_comparator_direction, got ${JSON.stringify(invertedComp.errors)}`,
+  );
+
+  // Unpaired numbers from separate outcomes paired via versus (42% vs 18%)
+  const unpairedComp = validateDraft(
+    {
+      ...baseDraft,
+      layer1:
+        "In a Phase III study of 400 patients, outcomes reached 42% vs 18% on standard chemotherapy (HR 0.72).",
+    },
+    sourceBase,
+  );
+  assertEquals(unpairedComp.valid, false);
+  assert(
+    unpairedComp.errors.some((e) => e.includes("unpaired_comparator_numbers")),
+    `Expected unpaired_comparator_numbers, got ${JSON.stringify(unpairedComp.errors)}`,
+  );
+
+  // "Half-life was 14 hours" must NOT ground "50% of patients"
+  const halfLifeCheck = validateDraft(
+    {
+      ...baseDraft,
+      layer2:
+        "Half of patients (50%) tolerated the daily tablet schedule well over 14 hours.",
+    },
+    sourceBase,
+  );
+  assertEquals(halfLifeCheck.valid, false);
+  assert(
+    halfLifeCheck.errors.some((e) => e.includes("ungrounded_percentage:50") || e.includes("ungrounded_number:50")),
+    `Expected ungrounded 50, got ${JSON.stringify(halfLifeCheck.errors)}`,
+  );
+
+  // ISO timestamp hour/minute (14:49) must NOT ground 49 patients
+  const timestampDigits = validateDraft(
+    {
+      ...baseDraft,
+      layer1:
+        "In a Phase III study of 49 patients in 2026, median overall survival was 24.8 months vs 17.4 months (HR 0.72).",
+    },
+    sourceBase,
+  );
+  assertEquals(timestampDigits.valid, false);
+  assert(
+    timestampDigits.errors.some((e) => e.includes("ungrounded_number:49")),
+    `Expected ungrounded_number:49, got ${JSON.stringify(timestampDigits.errors)}`,
+  );
+});
+
+Deno.test("dedupe Item #4 strips References/Discussion before clustering, ignores failed peers, and breaks equal ties by license_tier", async () => {
+  const articleA = await dedupeForCandidate({
+    url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC1111111/",
+    title: "Novel PARP maintenance in ovarian cancer (PRIMA-2)",
+    text:
+      "Primary trial evaluated maintenance therapy in 380 patients.\n\nReferences\n1. Prior study NCT03123456 doi:10.1056/NEJMoa1900001.",
+    sourceKind: "pmc_oa_query",
+  });
+  const articleB = await dedupeForCandidate({
+    url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC2222222/",
+    title: "Neoadjuvant immunotherapy regimen in bladder carcinoma",
+    text:
+      "Multicenter Phase II bladder study enrolled 190 adults.\n\nDiscussion\nUnlike prior melanoma findings (NCT03123456, 10.1056/NEJMoa1900001), toxicity remained manageable.",
+    sourceKind: "pmc_oa_query",
+  });
+
+  assert(
+    articleA.storyClusterKey !== articleB.storyClusterKey,
+    `Two articles citing same study in References/Discussion must not share cluster key: ${articleA.storyClusterKey} vs ${articleB.storyClusterKey}`,
+  );
+  assertEquals(articleA.extractedIds.doi, null);
+  assertEquals(articleB.extractedIds.doi, null);
+
+  // Dead/failed peer must never suppress incoming valid article
+  assertEquals(
+    resolveClusterWinner(100, 10, {
+      existingIngestStatus: "vetted_fail",
+    }),
+    "promote_incoming",
+  );
+  assertEquals(
+    resolveClusterWinner(100, 10, {
+      existingIngestStatus: "rejected_prefilter",
+    }),
+    "promote_incoming",
+  );
+  assertEquals(
+    resolveClusterWinner(100, 10, {
+      existingIngestStatus: "vet_failed",
+    }),
+    "promote_incoming",
+  );
+
+  // Equal authority ties prefer public_domain > open_access > restricted
+  assertEquals(
+    resolveClusterWinner(80, 80, {
+      existingLicenseTier: "restricted",
+      incomingLicenseTier: "open_access",
+    }),
+    "promote_incoming",
+  );
+  assertEquals(
+    resolveClusterWinner(80, 80, {
+      existingLicenseTier: "open_access",
+      incomingLicenseTier: "public_domain",
+    }),
+    "promote_incoming",
+  );
+  assertEquals(
+    resolveClusterWinner(80, 80, {
+      existingLicenseTier: "public_domain",
+      incomingLicenseTier: "restricted",
+    }),
+    "keep_existing",
+  );
+});
+
 

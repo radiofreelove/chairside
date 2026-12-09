@@ -32,13 +32,14 @@ import {
   isPublicHttpsUrl,
   safeFetch,
   UnsafeUrlError,
+  validatePublicHttpsUrl,
 } from "../_shared/url_guard.ts";
 
 export const DEFAULT_RETRACTION_BATCH_SIZE = 400;
 export const MAX_RETRACTION_BATCH_SIZE = 500;
 export const RETRACTION_CONCURRENCY = 8;
 export const FDA_WITHDRAWN_ACCELERATED_APPROVALS_URL =
-  "https://www.fda.gov/drugs/resources-information-approved-drugs/withdrawn-cancer-accelerated-approvals";
+  "https://www.fda.gov/drugs/cancer-approvals/withdrawn-cancer-accelerated-approvals";
 
 export interface StoryExtractedIds {
   doi?: string | null;
@@ -196,9 +197,19 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+function unwrapArchiveUrl(rawUrl: string): string {
+  const trimmed = rawUrl.trim();
+  const archiveMatch = trimmed.match(
+    /^https?:\/\/(?:wayback\.archive-it\.org\/[^/]+\/[^/]+|web\.archive\.org\/web\/[^/]+)\/(https?:\/{1,2}[^\s"'<>]+)$/i,
+  );
+  if (!archiveMatch) return trimmed;
+  return archiveMatch[1].replace(/^(https?):\/([^/])/i, "$1://$2");
+}
+
 function normalizeUrlForComparison(rawUrl: string): string | null {
   try {
-    const parsed = new URL(rawUrl.trim(), "https://www.fda.gov");
+    const unwrapped = unwrapArchiveUrl(rawUrl);
+    const parsed = new URL(unwrapped, "https://www.fda.gov");
     if (
       parsed.protocol === "http:" &&
       parsed.hostname.toLowerCase().endsWith("fda.gov")
@@ -820,10 +831,14 @@ export function parseFdaWithdrawnApprovalsHtml(
       if (norm) urls.push(norm);
     }
 
-    const dateCandidate = cellTexts
+    const dateMatches = cellTexts
       .slice(2)
-      .find((t) => /\b(?:\d{1,2}\/\d{1,2}\/\d{2,4}|\d{4}-\d{2}-\d{2})\b/.test(t)) ??
-      null;
+      .filter((t) =>
+        /\b(?:\d{1,2}\/\d{1,2}\/\d{2,4}|\d{4}-\d{2}-\d{2})\b/.test(t)
+      );
+    const dateCandidate = dateMatches.length > 0
+      ? dateMatches[dateMatches.length - 1]
+      : null;
 
     if (drugTokensSet.size === 0 && urls.length === 0) continue;
 
@@ -840,42 +855,118 @@ export function parseFdaWithdrawnApprovalsHtml(
   return entries;
 }
 
+const FDA_CHALLENGE_PAGE_RE =
+  /\b(?:abuse-detection-apology|Access\s+Denied|Request\s+Rejected|Please\s+enable\s+cookies)\b/i;
+
+function isTrustedFdaHost(hostname: string): boolean {
+  const lower = hostname.toLowerCase();
+  return lower === "fda.gov" || lower.endsWith(".fda.gov");
+}
+
+async function fetchTrustedFdaHtml(
+  initialUrl: string,
+  fetchImpl: FetchLike = fetch,
+): Promise<Response> {
+  let currentUrl = initialUrl;
+  const maxRedirects = 5;
+
+  for (let hop = 0; hop <= maxRedirects; hop += 1) {
+    const validated = validatePublicHttpsUrl(currentUrl);
+    if (!isTrustedFdaHost(validated.hostname)) {
+      throw new UnsafeUrlError(
+        `FDA withdrawn approvals fetch left fda.gov host: ${validated.hostname}`,
+      );
+    }
+
+    const res = await fetchImpl(validated.toString(), {
+      method: "GET",
+      redirect: "manual",
+      headers: {
+        Accept:
+          "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "User-Agent":
+          "ChairsideRetractionAuditor/1.0 (+https://readchairside.com; mailto:editorial@readchairside.com)",
+      },
+      signal: AbortSignal.timeout(15000),
+    });
+
+    if (res.status >= 300 && res.status < 400) {
+      const location = res.headers?.get?.("location");
+      await res.body?.cancel?.().catch(() => {});
+      if (!location) {
+        throw new Error(`Redirect (${res.status}) missing Location header`);
+      }
+      const nextUrl = new URL(location, validated);
+      if (nextUrl.protocol === "http:" && isTrustedFdaHost(nextUrl.hostname)) {
+        nextUrl.protocol = "https:";
+      }
+      currentUrl = nextUrl.toString();
+      continue;
+    }
+
+    return res;
+  }
+
+  throw new UnsafeUrlError(`Too many redirects fetching ${initialUrl}`);
+}
+
 export async function fetchFdaWithdrawnApprovals(
   fetchImpl: FetchLike = fetch,
-): Promise<{ entries: WithdrawnFdaApproval[]; warnings: string[] }> {
+): Promise<{
+  ok: boolean;
+  error: string | null;
+  entries: WithdrawnFdaApproval[];
+  warnings: string[];
+}> {
   try {
-    const res = await safeFetch(
+    const res = await fetchTrustedFdaHtml(
       FDA_WITHDRAWN_ACCELERATED_APPROVALS_URL,
-      {
-        method: "GET",
-        headers: {
-          Accept: "text/html,application/xhtml+xml",
-          "User-Agent":
-            "ChairsideEditorial/1.0 (https://readchairside.com; mailto:editorial@readchairside.com)",
-        },
-      },
-      { fetchImpl, maxRedirects: 3, timeoutMs: 15000 },
+      fetchImpl,
     );
 
     if (!res.ok) {
       await res.body?.cancel?.().catch(() => {});
+      const code = `fda_withdrawn_table_http_${res.status}`;
       return {
+        ok: false,
+        error: code,
         entries: [],
-        warnings: [`fda_withdrawn_table_http_${res.status}`],
+        warnings: [code],
       };
     }
 
     const html = await res.text();
+    if (FDA_CHALLENGE_PAGE_RE.test(html) && !/<table\b/i.test(html)) {
+      const code = "fda_withdrawn_table_blocked_by_waf";
+      return {
+        ok: false,
+        error: code,
+        entries: [],
+        warnings: [code],
+      };
+    }
+
     const entries = parseFdaWithdrawnApprovalsHtml(html);
-    return { entries, warnings: [] };
+    if (entries.length === 0) {
+      const code = "fda_withdrawn_table_zero_rows_parsed";
+      return {
+        ok: false,
+        error: code,
+        entries: [],
+        warnings: [code],
+      };
+    }
+
+    return { ok: true, error: null, entries, warnings: [] };
   } catch (err) {
+    const code = `fda_withdrawn_table_failed:${
+      err instanceof Error ? err.message : String(err)
+    }`;
     return {
+      ok: false,
+      error: code,
       entries: [],
-      warnings: [
-        `fda_withdrawn_table_failed:${
-          err instanceof Error ? err.message : String(err)
-        }`,
-      ],
+      warnings: [code],
     };
   }
 }
@@ -1171,6 +1262,10 @@ export async function handleRequest(
 
   // Fetch FDA Withdrawn Cancer Accelerated Approvals table once per invocation
   const fdaResult = await fetchFdaWithdrawnApprovals(deps.fetchImpl);
+  const channelFailures: string[] = [];
+  if (!fdaResult.ok) {
+    channelFailures.push(fdaResult.error ?? "fda_withdrawn_approvals_unavailable");
+  }
 
   const outcomes: RetractionSweepOutcome[] = [];
   for (let i = 0; i < enrichedStories.length; i += RETRACTION_CONCURRENCY) {
@@ -1210,6 +1305,7 @@ export async function handleRequest(
 
   let flaggedCount = 0;
   let clearCount = 0;
+  let skippedUncheckedCount = 0;
   let backfilledDois = 0;
 
   for (let i = 0; i < enrichedStories.length; i += 1) {
@@ -1271,29 +1367,44 @@ export async function handleRequest(
         );
       }
     } else {
-      clearCount += 1;
-      if (!dryRun) {
-        await supabase.update(
-          "stories",
-          `id=eq.${encodeURIComponent(story.id)}`,
-          {
-            retraction_checked_at: outcome.checkedAt,
-          },
-        );
+      const storyRequiresFdaWithdrawnChannel =
+        story.approval_pathway === "accelerated" ||
+        ((story.jurisdiction === "US_FDA" ||
+          /fda\.gov/i.test(story.primary_source_url)) &&
+          (!story.approval_pathway || story.approval_pathway === "accelerated"));
+
+      if (!fdaResult.ok && storyRequiresFdaWithdrawnChannel) {
+        skippedUncheckedCount += 1;
+      } else {
+        clearCount += 1;
+        if (!dryRun) {
+          await supabase.update(
+            "stories",
+            `id=eq.${encodeURIComponent(story.id)}`,
+            {
+              retraction_checked_at: outcome.checkedAt,
+            },
+          );
+        }
       }
     }
   }
 
+  const degraded = channelFailures.length > 0;
   return jsonResponse({
+    status: degraded ? "degraded" : "ok",
+    degraded,
+    channelFailures,
+    fdaWithdrawnCount: fdaResult.entries.length,
+    fdaWarnings: fdaResult.warnings,
     dryRun,
     swept: stories.length,
     flagged: flaggedCount,
     clear: clearCount,
+    skippedUnchecked: skippedUncheckedCount,
     backfilledDois,
-    fdaWithdrawnCount: fdaResult.entries.length,
-    fdaWarnings: fdaResult.warnings,
     outcomes,
-  }, 200);
+  }, degraded ? 502 : 200);
 }
 
 if (import.meta.main) {

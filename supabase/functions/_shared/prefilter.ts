@@ -239,8 +239,9 @@ export function prefilter(input: PrefilterInput): PrefilterResult {
     reasons.push("preclinical_no_human_markers");
   }
 
+  const requirePublishedAt = input.requirePublishedAt ?? true;
   const publishedDate = parseDateValue(input.publishedAt);
-  if (input.requirePublishedAt === true && !publishedDate) {
+  if (requirePublishedAt && !publishedDate) {
     reasons.push("missing_published_date");
   } else if (publishedDate) {
     const now = input.now ?? new Date();
@@ -248,7 +249,9 @@ export function prefilter(input: PrefilterInput): PrefilterResult {
     const isGuideline = input.isGuideline === true ||
       GUIDELINE_RE.test(haystack);
     const maxAgeDays = isGuideline ? 90 : 30;
-    if (ageDays > maxAgeDays) {
+    if (ageDays < -60) {
+      reasons.push("invalid_future_published_date");
+    } else if (ageDays > maxAgeDays) {
       reasons.push(
         isGuideline ? "stale_guideline_over_90d" : "stale_item_over_30d",
       );

@@ -271,6 +271,10 @@ const DEMO_SOURCES_HEALTH = [
     vet_failed_count: 0,
     error_count: 0,
     last_fetched_at: "2026-12-08T06:15:00.000Z",
+    last_attempted_at: "2026-12-08T06:15:00.000Z",
+    last_fetch_status: "ok",
+    last_fetch_error: null,
+    consecutive_failures: 0,
     last_vet_error: null
   },
   {
@@ -289,6 +293,10 @@ const DEMO_SOURCES_HEALTH = [
     vet_failed_count: 1,
     error_count: 1,
     last_fetched_at: "2026-12-08T06:12:00.000Z",
+    last_attempted_at: "2026-12-08T06:12:00.000Z",
+    last_fetch_status: "ok",
+    last_fetch_error: null,
+    consecutive_failures: 0,
     last_vet_error: "Transient HTTP 429 on abstract enrichment (retried via Europe PMC)"
   }
 ];
@@ -1071,6 +1079,55 @@ function renderSourcesHealth() {
   }
 
   emptyEl.hidden = true;
+
+  const failingActiveCount = sources.filter(
+    (s) => s.is_active && ((s.consecutive_failures ?? 0) > 0 || s.last_fetch_status === "error")
+  ).length;
+  const totalVetFailedCount = sources.reduce(
+    (acc, s) => acc + Number(s.vet_failed_count ?? 0),
+    0
+  );
+
+  const toolbar = document.createElement("div");
+  toolbar.className = "sources-toolbar";
+  const summaryLine = document.createElement("p");
+  summaryLine.className = "sources-toolbar-summary" +
+    (failingActiveCount > 0 ? " is-degraded" : "");
+  summaryLine.textContent = failingActiveCount > 0
+    ? failingActiveCount + " active source(s) failing fetch · " + totalVetFailedCount + " vet_failed in last 30d"
+    : "All active sources healthy · " + totalVetFailedCount + " vet_failed in last 30d";
+  toolbar.appendChild(summaryLine);
+
+  const requeueBtn = document.createElement("button");
+  requeueBtn.type = "button";
+  requeueBtn.className = "secondary-btn";
+  requeueBtn.textContent = "Requeue failed vet candidates (30d)";
+  requeueBtn.disabled = state.busy;
+  requeueBtn.addEventListener("click", async () => {
+    if (IS_DEMO) {
+      showNotice("Demo mode: requeue_vet_failed requires a live Supabase session.", "error");
+      return;
+    }
+    state.busy = true;
+    requeueBtn.disabled = true;
+    try {
+      const res = await callAdminStories({
+        method: "POST",
+        body: { action: "requeue_vet_failed", maxAgeDays: 30 }
+      });
+      const count = Number(res.requeuedCount ?? 0);
+      showNotice("Requeued " + count + " failed vet candidate(s) for fresh vetting.", "success");
+      await loadSourcesHealth({ preserveNotice: true });
+    } catch (err) {
+      showNotice("Could not requeue failed candidates: " + err.message, "error");
+    } finally {
+      state.busy = false;
+      updateSelectedBarAndButtons();
+    }
+  });
+  toolbar.appendChild(requeueBtn);
+  healthEl.appendChild(toolbar);
+
   const grid = document.createElement("div");
   grid.className = "sources-grid";
 
@@ -1082,10 +1139,24 @@ function renderSourcesHealth() {
     head.className = "source-card-head";
     const title = document.createElement("h2");
     title.textContent = src.name || "Unnamed source";
+    const badgeWrap = document.createElement("div");
+    badgeWrap.className = "badge-group";
+
     const activePill = document.createElement("span");
     activePill.className = "status-pill " + (src.is_active ? "is-active" : "is-danger");
     activePill.textContent = src.is_active ? "ACTIVE" : "INACTIVE";
-    head.append(title, activePill);
+    badgeWrap.appendChild(activePill);
+
+    const hasFetchError = src.is_active &&
+      ((src.consecutive_failures ?? 0) > 0 || src.last_fetch_status === "error");
+    if (hasFetchError) {
+      const fetchErrPill = document.createElement("span");
+      fetchErrPill.className = "status-pill is-danger";
+      fetchErrPill.textContent = "FETCH ERROR (" + (src.consecutive_failures || 1) + "x)";
+      badgeWrap.appendChild(fetchErrPill);
+    }
+
+    head.append(title, badgeWrap);
     card.appendChild(head);
 
     const meta = document.createElement("p");
@@ -1128,10 +1199,25 @@ function renderSourcesHealth() {
       (src.last_fetched_at ? src.last_fetched_at.replace("T", " ").slice(0, 19) + " UTC" : "Never");
     card.appendChild(lastFetch);
 
+    if (src.last_attempted_at && src.last_attempted_at !== src.last_fetched_at) {
+      const lastAttempt = document.createElement("p");
+      lastAttempt.className = "sub";
+      lastAttempt.textContent = "Last attempted: " +
+        src.last_attempted_at.replace("T", " ").slice(0, 19) + " UTC";
+      card.appendChild(lastAttempt);
+    }
+
+    if (src.last_fetch_error) {
+      const fetchErrBox = document.createElement("p");
+      fetchErrBox.className = "source-error";
+      fetchErrBox.textContent = "Ingest fetch error: " + src.last_fetch_error;
+      card.appendChild(fetchErrBox);
+    }
+
     if (src.last_vet_error) {
       const errBox = document.createElement("p");
       errBox.className = "source-error";
-      errBox.textContent = "Latest error: " + src.last_vet_error;
+      errBox.textContent = "Latest vet error: " + src.last_vet_error;
       card.appendChild(errBox);
     }
 

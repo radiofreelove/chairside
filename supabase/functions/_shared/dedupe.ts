@@ -141,6 +141,16 @@ export function extractDoi(text: string): string | null {
     .replace(/[.,;:)\]}>"']+$/, "");
 }
 
+export function extractAllDois(text: string): string[] {
+  const matches = text.match(/10\.\d{4,9}\/[-._;()/:A-Za-z0-9]+/g) ?? [];
+  const unique = new Set<string>();
+  for (const raw of matches) {
+    const cleaned = raw.toLowerCase().replace(/[.,;:)\]}>"']+$/, "");
+    if (cleaned) unique.add(cleaned);
+  }
+  return [...unique];
+}
+
 export function extractAllNctIds(text: string): string[] {
   const matches = text.match(/\bNCT\d{8}\b/gi) ?? [];
   const unique = new Set(matches.map((m) => m.toUpperCase()));
@@ -165,11 +175,104 @@ export function extractPmid(text: string): string | null {
   return labelMatch ? labelMatch[1] : null;
 }
 
+export function stripNonPrimarySections(text: string): string {
+  if (!text) return "";
+  let cleaned = text
+    .replace(
+      /<(?:ref-list|ReferenceList|Ref|back|bibliography)\b[^>]*>[\s\S]*?<\/(?:ref-list|ReferenceList|Ref|back|bibliography)>/gi,
+      " ",
+    )
+    .replace(
+      /<(?:section|div|aside)\b[^>]*\b(?:id|class)\s*=\s*["'][^"']*\b(?:references|bibliography|footnotes|related-articles|related-trials|citation-list)\b[^"']*["'][^>]*>[\s\S]*?<\/(?:section|div|aside)>/gi,
+      " ",
+    );
+
+  const sectionStopRe =
+    /(?:(?:\r?\n)\s*(?:#{1,6}\s*)?(?:Discussion|References|Bibliography|Selected\s+References|Further\s+Reading|Acknowledgements?|Supplementary(?:\s+Material)?|Related\s+(?:Trials|Articles|Resources|Links)|Footnotes)\b\s*(?:\r?\n|:|$)|<h[1-6]\b[^>]*>\s*(?:Discussion|References|Bibliography|Selected\s+References|Further\s+Reading|Acknowledgements?|Supplementary(?:\s+Material)?|Related\s+(?:Trials|Articles|Resources|Links)|Footnotes)\b[\s\S]{0,40}?<\/h[1-6]>|(?:\.\s+|\s)(?:Selected\s+References|References|Bibliography|Further\s+Reading|Related\s+(?:Trials|Articles|Resources|Links)|Footnotes)\s*:)/gi;
+
+  for (const match of cleaned.matchAll(sectionStopRe)) {
+    if ((match.index ?? 0) >= 40) {
+      cleaned = cleaned.slice(0, match.index);
+      break;
+    }
+  }
+
+  return cleaned;
+}
+
+const STRUCTURED_METADATA_LINE_RE =
+  /(?:^|[\r\n|]|\.\s+)(?:Primary\s+DOI|DOI|PMID|PMCID|Trial\s+Registration|ClinicalTrials\.gov(?:\s+Identifier)?|Registry)\s*:\s*([^\r\n|]+?)(?=\.\s+[A-Za-z]|\.\s*$|\r?\n|\||$)/gi;
+
+const COMPARATIVE_CITATION_CLAUSE_RE =
+  /\b(?:building\s+on|unlike|prior\s+to|previously\s+(?:reported|shown)\s+in|in\s+an?\s+(?:earlier|previous|prior|historical)|following\s+(?:the\s+)?(?:earlier|previous|prior)|compared\s+with\s+(?:the\s+)?(?:historical|earlier|previous|prior))\s+[^.;\n]{0,160}/gi;
+
 export function extractStudyIds(text: string): ExtractedStudyIds {
   return {
     doi: extractDoi(text),
     pmid: extractPmid(text),
     nct_ids: extractAllNctIds(text),
+  };
+}
+
+export interface PrimaryStudyIdsResult extends ExtractedStudyIds {
+  ambiguousMultiNctProse: boolean;
+}
+
+export function extractPrimaryStudyIds(input: {
+  url: string;
+  title: string;
+  text: string;
+  sourceKind?: string;
+}): PrimaryStudyIdsResult {
+  const strippedText = stripNonPrimarySections(input.text ?? "");
+  const structuredParts: string[] = [];
+  for (const match of strippedText.matchAll(STRUCTURED_METADATA_LINE_RE)) {
+    if (match[0]) {
+      structuredParts.push(match[0].trim());
+    }
+  }
+
+  const structuredContext = [
+    input.url ?? "",
+    input.title ?? "",
+    ...structuredParts,
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  const leadText = strippedText
+    .slice(0, 2500)
+    .replace(COMPARATIVE_CITATION_CLAUSE_RE, " ");
+
+  const structuredDois = extractAllDois(structuredContext);
+  let doi: string | null = null;
+  if (structuredDois.length > 0) {
+    doi = structuredDois[0];
+  } else {
+    const leadDois = extractAllDois(leadText);
+    if (leadDois.length === 1) {
+      doi = leadDois[0];
+    }
+  }
+
+  const pmid = extractPmid(structuredContext) ?? extractPmid(leadText);
+
+  const structuredNcts = extractAllNctIds(structuredContext);
+  let nctIds = structuredNcts;
+  let ambiguousMultiNctProse = false;
+  if (nctIds.length === 0) {
+    const leadNcts = extractAllNctIds(leadText);
+    nctIds = leadNcts;
+    if (leadNcts.length >= 2) {
+      ambiguousMultiNctProse = true;
+    }
+  }
+
+  return {
+    doi,
+    pmid,
+    nct_ids: nctIds,
+    ambiguousMultiNctProse,
   };
 }
 
@@ -201,6 +304,7 @@ export function classifySourceAuthority(input: {
   if (
     sourceKind === "pubmed_query" ||
     sourceKind === "europe_pmc_query" ||
+    sourceKind === "pmc_oa_query" ||
     hostMatches(hostname, PEER_REVIEWED_HOST_SUFFIXES) ||
     /\b(pubmed|europe\s*pmc|cochrane|nejm|lancet|jama|bmj|nature|annals\s+of\s+oncology|journal\s+of\s+clinical\s+oncology)\b/i
       .test(sourceName)
@@ -222,11 +326,47 @@ export function classifySourceAuthority(input: {
   return { tier: "secondary", rank: AUTHORITY_RANK.secondary };
 }
 
+const LICENSE_TIER_RANK: Record<string, number> = {
+  public_domain: 3,
+  open_access: 2,
+  restricted: 1,
+};
+
+const NON_SUPPRESSING_PEER_INGEST_STATUSES = new Set([
+  "vetted_fail",
+  "vet_failed",
+  "rejected_prefilter",
+  "skipped_duplicate",
+]);
+
+export interface ResolveClusterWinnerOptions {
+  existingIngestStatus?: string | null;
+  existingLicenseTier?: string | null;
+  incomingLicenseTier?: string | null;
+}
+
 export function resolveClusterWinner(
   existingRank: number,
   incomingRank: number,
+  options?: ResolveClusterWinnerOptions,
 ): "promote_incoming" | "keep_existing" {
-  return incomingRank > existingRank ? "promote_incoming" : "keep_existing";
+  if (
+    options?.existingIngestStatus &&
+    NON_SUPPRESSING_PEER_INGEST_STATUSES.has(options.existingIngestStatus)
+  ) {
+    return "promote_incoming";
+  }
+  if (incomingRank > existingRank) {
+    return "promote_incoming";
+  }
+  if (incomingRank === existingRank && options) {
+    const existingLic = LICENSE_TIER_RANK[options.existingLicenseTier ?? ""] ?? 0;
+    const incomingLic = LICENSE_TIER_RANK[options.incomingLicenseTier ?? ""] ?? 0;
+    if (incomingLic > existingLic) {
+      return "promote_incoming";
+    }
+  }
+  return "keep_existing";
 }
 
 export async function dedupeForCandidate(input: {
@@ -241,8 +381,23 @@ export async function dedupeForCandidate(input: {
   const urlHash = await sha256Hex(dedupeTarget);
   const dedupeKey = `url:${urlHash}`;
 
-  const haystack = `${input.url} ${input.title} ${input.text}`;
-  const extractedIds = extractStudyIds(haystack);
+  const primary = extractPrimaryStudyIds({
+    url: input.url,
+    title: input.title,
+    text: input.text,
+    sourceKind: input.sourceKind,
+  });
+  const extractedIds: ExtractedStudyIds = {
+    doi: primary.doi,
+    pmid: primary.pmid,
+    nct_ids: primary.nct_ids,
+  };
+
+  const authority = classifySourceAuthority({
+    url: input.url,
+    sourceName: input.sourceName,
+    sourceKind: input.sourceKind,
+  });
 
   let storyClusterKey = `cluster:url:${urlHash}`;
   let identifierKind: DedupeResult["identifierKind"] = "url";
@@ -250,19 +405,17 @@ export async function dedupeForCandidate(input: {
   if (extractedIds.doi) {
     storyClusterKey = `cluster:doi:${extractedIds.doi}`;
     identifierKind = "doi";
-  } else if (extractedIds.nct_ids.length > 0) {
+  } else if (
+    extractedIds.nct_ids.length > 0 &&
+    !(primary.ambiguousMultiNctProse &&
+      (authority.tier === "secondary" || authority.tier === "nci_society"))
+  ) {
     storyClusterKey = `cluster:nct:${extractedIds.nct_ids[0]}`;
     identifierKind = "nct";
   } else if (extractedIds.pmid) {
     storyClusterKey = `cluster:pmid:${extractedIds.pmid}`;
     identifierKind = "pmid";
   }
-
-  const authority = classifySourceAuthority({
-    url: input.url,
-    sourceName: input.sourceName,
-    sourceKind: input.sourceKind,
-  });
 
   return {
     dedupeKey,

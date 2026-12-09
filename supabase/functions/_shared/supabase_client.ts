@@ -31,7 +31,11 @@ export interface SupabaseAdminClient {
   insert<T>(
     table: string,
     rows: unknown | unknown[],
-    options?: { returning?: boolean },
+    options?: {
+      returning?: boolean;
+      onConflict?: string;
+      ignoreDuplicates?: boolean;
+    },
   ): Promise<T[]>;
   upsert<T>(
     table: string,
@@ -135,13 +139,24 @@ export function createSupabaseAdminClient(
     async insert<T>(
       table: string,
       rows: unknown | unknown[],
-      options: { returning?: boolean } = {},
+      options: {
+        returning?: boolean;
+        onConflict?: string;
+        ignoreDuplicates?: boolean;
+      } = {},
     ): Promise<T[]> {
       const returning = options.returning ?? true;
-      return await requestJson<T[]>(`/rest/v1/${table}`, {
+      const onConflictQuery = options.onConflict
+        ? `?on_conflict=${encodeURIComponent(options.onConflict)}`
+        : "";
+      const preferParts = [
+        options.ignoreDuplicates ? "resolution=ignore-duplicates" : null,
+        returning ? "return=representation" : "return=minimal",
+      ].filter(Boolean);
+      return await requestJson<T[]>(`/rest/v1/${table}${onConflictQuery}`, {
         method: "POST",
         headers: serviceHeaders({
-          Prefer: returning ? "return=representation" : "return=minimal",
+          Prefer: preferParts.join(","),
         }),
         body: JSON.stringify(rows),
       });

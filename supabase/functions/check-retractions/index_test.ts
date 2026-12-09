@@ -8,8 +8,11 @@ import {
   checkFdaShortageResolution,
   checkUrlHttpsLiveness,
   FDA_SHORTAGE_RESOLVED_NOTE,
+  FDA_WITHDRAWN_ACCELERATED_APPROVALS_URL,
+  fetchFdaWithdrawnApprovals,
   handleRequest,
   parseFdaShortageUrl,
+  parseFdaWithdrawnApprovalsHtml,
   sweepPublishedStory,
 } from "./index.ts";
 
@@ -69,7 +72,12 @@ Deno.test("check-retractions flags active accessdata.fda.gov shortage when openF
     const url = String(input);
     queriedUrls.push(url);
     if (url.includes("withdrawn-cancer-accelerated-approvals")) {
-      return Promise.resolve(new Response("<table></table>", { status: 200 }));
+      return Promise.resolve(
+        new Response(
+          "<table><tr><td>Melphalan flufenamide</td><td>Multiple myeloma</td><td>02/26/2021</td><td>02/23/2024</td></tr></table>",
+          { status: 200, headers: { "Content-Type": "text/html" } },
+        ),
+      );
     }
     if (url.includes("api.fda.gov/drug/shortages.json")) {
       const parsed = new URL(url);
@@ -232,3 +240,130 @@ Deno.test("check-retractions flags active accessdata.fda.gov shortage when openF
   assertEquals(single.compromised, true);
   assertEquals(single.diagnosticNotes, [FDA_SHORTAGE_RESOLVED_NOTE]);
 });
+
+Deno.test("check-retractions Item #3 fixes FDA URL, upgrades fda.gov http->https redirect, parses col-4 withdrawal date & archive links, and fails loudly HTTP 502 without advancing checked_at", async () => {
+  assertEquals(
+    FDA_WITHDRAWN_ACCELERATED_APPROVALS_URL,
+    "https://www.fda.gov/drugs/cancer-approvals/withdrawn-cancer-accelerated-approvals",
+  );
+
+  const sample4ColHtml = `
+    <table>
+      <tr>
+        <th>Drug Name</th>
+        <th>Accelerated Approval (AA) Indication</th>
+        <th>Accelerated Approval Date</th>
+        <th>Withdrawal Date</th>
+      </tr>
+      <tr>
+        <td>Tazemetostat (Tazverik)</td>
+        <td>Relapsed follicular lymphoma</td>
+        <td>01/23/2020</td>
+        <td><a href="https://wayback.archive-it.org/7993/202501/https:/www.fda.gov/drugs/resources-information-approved-drugs/fda-grants-accelerated-approval-tazemetostat">07/15/2024</a></td>
+      </tr>
+    </table>
+  `;
+
+  // 1) Parse column 4 Withdrawal Date (not column 3) and unwrap archive-it URL
+  const parsed = parseFdaWithdrawnApprovalsHtml(sample4ColHtml);
+  assertEquals(parsed.length, 1);
+  assertEquals(parsed[0].withdrawnDate, "07/15/2024");
+  assert(
+    parsed[0].urls.includes(
+      "https://www.fda.gov/drugs/resources-information-approved-drugs/fda-grants-accelerated-approval-tazemetostat",
+    ),
+  );
+
+  // 2) Same-host http://www.fda.gov redirect upgrade succeeds for withdrawn table
+  let redirectHop = 0;
+  const fdaFetch = await fetchFdaWithdrawnApprovals((input) => {
+    const u = String(input);
+    redirectHop += 1;
+    if (redirectHop === 1) {
+      assertEquals(u, FDA_WITHDRAWN_ACCELERATED_APPROVALS_URL);
+      return Promise.resolve(
+        new Response(null, {
+          status: 302,
+          headers: {
+            Location: "http://www.fda.gov/drugs/cancer-approvals/withdrawn-cancer-accelerated-approvals-live",
+          },
+        }),
+      );
+    }
+    assert(u.startsWith("https://www.fda.gov/"));
+    return Promise.resolve(
+      new Response(sample4ColHtml, { status: 200, headers: { "Content-Type": "text/html" } }),
+    );
+  });
+  assertEquals(fdaFetch.ok, true);
+  assertEquals(fdaFetch.entries.length, 1);
+
+  // 3) Empty/broken FDA table returns HTTP 502 degraded & spares retraction_checked_at on accelerated FDA stories
+  const storyUpdates: Array<{ query: string; patch: Record<string, unknown> }> = [];
+  const mockSupabase = {
+    auth: { getUser: () => Promise.resolve({ data: { user: null }, error: null }) },
+    select: <T>(table: string) => {
+      if (table === "stories") {
+        return Promise.resolve([
+          {
+            id: "fda-accel-story",
+            headline: "FDA grants accelerated approval to therapy for myeloma",
+            primary_source_url: "https://www.fda.gov/drugs/cancer-approvals/example-accel",
+            jurisdiction: "US_FDA",
+            approval_pathway: "accelerated",
+            retraction_status: "clear",
+          },
+          {
+            id: "pubmed-global-story",
+            headline: "Phase III trial improves lung cancer survival",
+            primary_source_url: "https://pubmed.ncbi.nlm.nih.gov/48000001/",
+            jurisdiction: "GLOBAL_TRIAL",
+            approval_pathway: "not_applicable",
+            retraction_status: "clear",
+          },
+        ] as unknown as T[]);
+      }
+      return Promise.resolve([] as T[]);
+    },
+    update: <T>(_table: string, query: string, patch: Record<string, unknown>) => {
+      storyUpdates.push({ query, patch });
+      return Promise.resolve([] as T[]);
+    },
+    insert: <T>() => Promise.resolve([] as T[]),
+    upsert: <T>() => Promise.resolve([] as T[]),
+  } as unknown as SupabaseAdminClient;
+
+  const degradedRes = await handleRequest(
+    new Request("https://edge.local/check-retractions", {
+      method: "POST",
+      headers: { "X-Chairside-Cron-Secret": "cron-secret" },
+    }),
+    {
+      cronSecret: "cron-secret",
+      supabase: mockSupabase,
+      fetchImpl: (input) => {
+        const u = String(input);
+        if (u.includes("withdrawn-cancer-accelerated-approvals")) {
+          return Promise.resolve(new Response("Not found", { status: 404 }));
+        }
+        return Promise.resolve(new Response("ok", { status: 200 }));
+      },
+    },
+  );
+  assertEquals(degradedRes.status, 502);
+  const body = await degradedRes.json() as {
+    status: string;
+    degraded: boolean;
+    channelFailures: string[];
+    skippedUnchecked: number;
+    clear: number;
+  };
+  assertEquals(body.status, "degraded");
+  assertEquals(body.degraded, true);
+  assertEquals(body.skippedUnchecked, 1, "accelerated US_FDA story left unchecked");
+  assertEquals(body.clear, 1, "unrelated PubMed story marked checked");
+  assert(body.channelFailures.some((f) => f.includes("404")));
+  assertEquals(storyUpdates.length, 1);
+  assert(storyUpdates[0].query.includes("pubmed-global-story"));
+});
+

@@ -5,13 +5,17 @@ import {
   assert,
   assertEquals,
 } from "https://deno.land/std@0.224.0/assert/mod.ts";
-import { classifySourceAuthority } from "../_shared/dedupe.ts";
+import {
+  classifySourceAuthority,
+  resolveClusterWinner,
+} from "../_shared/dedupe.ts";
 import { countSubstantiveWords, prefilter } from "../_shared/prefilter.ts";
 import type { SupabaseAdminClient } from "../_shared/supabase_client.ts";
 import {
   createNcbiRateLimiter,
   DETAIL_ENRICHABLE_HOSTS,
   enrichShortTrustedFeedItems,
+  extractDetailPageContent,
   fetchEuropePmcQuery,
   fetchFeedItems,
   fetchGovUkSearchApi,
@@ -836,7 +840,8 @@ Deno.test("ingest-feeds handleRequest persists license_tier for public_domain, o
       return Promise.resolve([] as T[]);
     },
     insert<T>(_table: string, row: unknown) {
-      insertedRows.push(row as Record<string, unknown>);
+      const list = Array.isArray(row) ? row : [row];
+      insertedRows.push(...(list as Record<string, unknown>[]));
       return Promise.resolve([] as T[]);
     },
     upsert: <T>() => Promise.resolve([] as T[]),
@@ -1278,5 +1283,276 @@ Deno.test("ingest-feeds overrides EMA EPAR pubDate with Date of authorisation an
   assertEquals(plan.summary.dropReasons.missing_published_date, 2);
   assertEquals(plan.summary.dropReasons.paywall_or_stub_snippet, undefined);
 });
+
+Deno.test("ingest-feeds Items #4 & #5 require publishedAt on all sources, backfill detail HTML dates, avoid non-society prose DOIs, and respect cluster winner rules", async () => {
+  const clinicalPadding =
+    "Eligible adult patients were randomized across multicenter academic oncology clinics and followed prospectively for progression-free survival, overall survival, confirmed objective response rates, quality of life, laboratory safety monitoring, and graded adverse events throughout clinic follow-up.";
+  const now = new Date("2026-12-08T12:00:00Z");
+
+  // 1) Non-society regulatory detail page ignores cited background DOI in body while extracting meta publishedAt
+  const detail = extractDetailPageContent(
+    `<html>
+      <head>
+        <meta property="article:published_time" content="2026-12-06T09:00:00Z">
+      </head>
+      <body>
+        <article>
+          <h1>FDA approves oral therapy for advanced breast cancer</h1>
+          <p>Approval based on DESTINY trial (NCT05999111). Background prior work appeared at doi:10.1056/NEJMoa1800000.</p>
+        </article>
+      </body>
+    </html>`,
+    { allowProseDoiPmid: false },
+  );
+  assertEquals(detail.publishedAt, "2026-12-06T09:00:00.000Z");
+  assertEquals(detail.ids.doi, null, "regulatory detail page must not scrape prose DOIs");
+  assertEquals(detail.ids.nct_ids, ["NCT05999111"]);
+
+  // 2) Enrich undated regulatory RSS item via detail HTML meta date, then verify undated/far-future RSS/API items are dropped in planIngestion
+  const enriched = await enrichShortTrustedFeedItems(
+    [
+      {
+        title: "FDA approves oral therapy for breast cancer",
+        url: "https://www.fda.gov/drugs/news-events-human-drugs/fda-approves-oral-breast",
+        text: "FDA granted approval based on a randomized study.",
+        publishedAt: null,
+        sourceKind: "rss",
+      },
+    ],
+    {
+      id: "src-fda",
+      name: "U.S. FDA",
+      feed_url: "https://www.fda.gov/rss.xml",
+      source_kind: "rss",
+    },
+    {
+      fetchImpl: () =>
+        Promise.resolve(
+          new Response(
+            `<html><head><meta property="article:published_time" content="2026-12-06T09:00:00Z"></head><body><article><p>${clinicalPadding}</p></article></body></html>`,
+            { status: 200, headers: { "Content-Type": "text/html" } },
+          ),
+        ),
+    },
+  );
+  assertEquals(enriched[0].publishedAt, "2026-12-06T09:00:00.000Z");
+
+  const planned = await planIngestion(
+    [
+      ...enriched,
+      {
+        title: "Undated RSS study in 400 lung cancer patients",
+        url: "https://pubmed.ncbi.nlm.nih.gov/49500001/",
+        text: `Phase III trial in 400 lung cancer patients. ${clinicalPadding}`,
+        publishedAt: null,
+        sourceKind: "rss",
+      },
+      {
+        title: "Far-future API item in 400 lung cancer patients",
+        url: "https://pubmed.ncbi.nlm.nih.gov/49500002/",
+        text: `Phase III trial in 400 lung cancer patients. ${clinicalPadding}`,
+        publishedAt: "2028-06-01T00:00:00Z",
+        sourceKind: "api",
+      },
+    ],
+    { now },
+  );
+  assertEquals(planned.summary.kept, 1);
+  assertEquals(planned.summary.dropped, 2);
+  assertEquals(planned.summary.dropReasons.missing_published_date, 1);
+  assertEquals(planned.summary.dropReasons.invalid_future_published_date, 1);
+
+  assertEquals(
+    resolveClusterWinner(100, 50, { existingIngestStatus: "vetted_fail" }),
+    "promote_incoming",
+  );
+});
+
+Deno.test("ingest-feeds Items #7 & #9 retry Europe PMC timeouts, update source health columns, surface top-level errors, and batch 65 inserts", async () => {
+  const clinicalPadding =
+    "Eligible adult patients were randomized across multicenter academic oncology clinics and followed prospectively for progression-free survival, overall survival, confirmed objective response rates, quality of life, laboratory safety monitoring, and graded adverse events throughout clinic follow-up.";
+  const now = new Date("2026-12-08T12:00:00Z");
+
+  // 1) Europe PMC retries once on TimeoutError
+  let epmcAttempts = 0;
+  const epmcItems = await fetchEuropePmcQuery(
+    {
+      id: "src-epmc",
+      name: "Europe PMC",
+      feed_url: "https://www.ebi.ac.uk/europepmc/webservices/rest/search?synonym=FALSE",
+      source_kind: "europe_pmc_query",
+    },
+    {
+      now,
+      sleepFn: () => Promise.resolve(),
+      fetchImpl: () => {
+        epmcAttempts += 1;
+        if (epmcAttempts === 1) {
+          const err = new Error("Request timed out");
+          err.name = "TimeoutError";
+          return Promise.reject(err);
+        }
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              resultList: {
+                result: [
+                  {
+                    pmid: "49600001",
+                    title: "Phase 3 study in 300 lung cancer patients",
+                    abstractText: `Randomized Phase 3 study in 300 patients. ${clinicalPadding}`,
+                    firstPublicationDate: "2026-12-06",
+                    isOpenAccess: "Y",
+                    license: "cc by",
+                  },
+                ],
+              },
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          ),
+        );
+      },
+    },
+  );
+  assertEquals(epmcAttempts, 2);
+  assertEquals(epmcItems.length, 1);
+
+  // 2) Batched DB persistence for 65 candidates + source health updates (bad source never advances last_fetched_at)
+  const rssItemsXml = Array.from({ length: 65 }, (_, i) => `
+    <item>
+      <title>Phase 3 trial ${i + 1} improves outcomes in 400 breast cancer patients</title>
+      <link>https://www.fda.gov/drugs/news-events-human-drugs/trial-${i + 1}</link>
+      <description>Phase III randomized clinical trial ${i + 1} in 400 patients. ${clinicalPadding}</description>
+      <pubDate>Sun, 06 Dec 2026 12:00:00 GMT</pubDate>
+    </item>`).join("\n");
+
+  let selectCount = 0;
+  let insertCallCount = 0;
+  const insertedBatchSizes: number[] = [];
+  const sourceUpdates: Array<{ query: string; patch: Record<string, unknown> }> = [];
+
+  const mockSupabase = {
+    auth: { getUser: () => Promise.resolve({ data: { user: null }, error: null }) },
+    select<T>(table: string) {
+      selectCount += 1;
+      if (table === "sources") {
+        return Promise.resolve([
+          {
+            id: "src-good",
+            name: "FDA Feed",
+            feed_url: "https://www.fda.gov/rss/good.xml",
+            source_kind: "rss",
+            consecutive_failures: 2,
+          },
+          {
+            id: "src-bad",
+            name: "Broken NCI Feed",
+            feed_url: "https://www.cancer.gov/rss/broken.xml",
+            source_kind: "rss",
+            consecutive_failures: 1,
+          },
+        ] as unknown as T[]);
+      }
+      return Promise.resolve([] as T[]);
+    },
+    insert<T>(_table: string, rows: unknown) {
+      insertCallCount += 1;
+      insertedBatchSizes.push(Array.isArray(rows) ? rows.length : 1);
+      return Promise.resolve([] as T[]);
+    },
+    upsert: <T>() => Promise.resolve([] as T[]),
+    update<T>(_table: string, query: string, patch: Record<string, unknown>) {
+      if (query.includes("src-good") || query.includes("src-bad")) {
+        sourceUpdates.push({ query, patch });
+      }
+      return Promise.resolve([] as T[]);
+    },
+  } as unknown as SupabaseAdminClient;
+
+  const batchRes = await handleRequest(
+    new Request("https://edge.local/ingest-feeds", {
+      method: "POST",
+      headers: { "X-Chairside-Cron-Secret": "cron-secret" },
+    }),
+    {
+      cronSecret: "cron-secret",
+      supabase: mockSupabase,
+      now,
+      sleepFn: () => Promise.resolve(),
+      fetchImpl: (input) => {
+        const u = String(input);
+        if (u.includes("broken.xml")) {
+          return Promise.resolve(new Response("Not Found", { status: 404 }));
+        }
+        return Promise.resolve(
+          new Response(`<rss><channel>${rssItemsXml}</channel></rss>`, {
+            status: 200,
+            headers: { "Content-Type": "application/rss+xml" },
+          }),
+        );
+      },
+    },
+  );
+  assertEquals(batchRes.status, 200);
+  const rawJsonText = await batchRes.text();
+  const body = JSON.parse(rawJsonText);
+  // Status + sourceErrors appear right at top of JSON before summary
+  const topKeys = Object.keys(body).slice(0, 4);
+  assertEquals(topKeys, ["status", "sourceErrorCount", "sourceErrors", "persistenceProgress"]);
+  assertEquals(body.status, "partial_source_errors");
+  assertEquals(body.sourceErrorCount, 1);
+  assertEquals(body.persisted, 65);
+  assertEquals(body.persistenceProgress.completed, true);
+  assertEquals(insertCallCount, 2, "65 rows inserted in 2 chunks (50 + 15)");
+  assertEquals(insertedBatchSizes, [50, 15]);
+  assert(selectCount <= 4, `Expected <= 4 select queries total (1 sources + 1 dedupe batch), got ${selectCount}`);
+
+  const goodUpd = sourceUpdates.find((u) => u.query.includes("src-good"))!;
+  assertEquals(goodUpd.patch.last_fetch_status, "ok");
+  assertEquals(goodUpd.patch.consecutive_failures, 0);
+  assertEquals(goodUpd.patch.last_fetched_at, now.toISOString());
+
+  const badUpd = sourceUpdates.find((u) => u.query.includes("src-bad"))!;
+  assertEquals(badUpd.patch.last_fetch_status, "error");
+  assertEquals(badUpd.patch.consecutive_failures, 2);
+  assertEquals(badUpd.patch.last_fetched_at, undefined, "failing source must NOT advance last_fetched_at");
+  assert(String(badUpd.patch.last_fetch_error).includes("404"));
+
+  // 3) Wall-clock cutoff halts inserts cleanly, returns 502, and does NOT advance last_fetched_at
+  const cutoffUpdates: Array<{ patch: Record<string, unknown> }> = [];
+  const wallRes = await handleRequest(
+    new Request("https://edge.local/ingest-feeds", {
+      method: "POST",
+      headers: { "X-Chairside-Cron-Secret": "cron-secret" },
+    }),
+    {
+      cronSecret: "cron-secret",
+      maxWallClockMs: 0,
+      now,
+      sleepFn: () => Promise.resolve(),
+      supabase: {
+        ...mockSupabase,
+        update: <T>(_t: string, _q: string, patch: Record<string, unknown>) => {
+          cutoffUpdates.push({ patch });
+          return Promise.resolve([] as T[]);
+        },
+      } as unknown as SupabaseAdminClient,
+      fetchImpl: () =>
+        Promise.resolve(
+          new Response(`<rss><channel>${rssItemsXml}</channel></rss>`, {
+            status: 200,
+            headers: { "Content-Type": "application/rss+xml" },
+          }),
+        ),
+    },
+  );
+  assertEquals(wallRes.status, 502);
+  const wallBody = await wallRes.json();
+  assertEquals(wallBody.status, "incomplete_persistence");
+  assertEquals(wallBody.persistenceProgress.completed, false);
+  assertEquals(wallBody.persistenceProgress.haltedByWallClock, true);
+  assertEquals(cutoffUpdates.length, 0, "incomplete persistence must not advance last_fetched_at");
+});
+
 
 

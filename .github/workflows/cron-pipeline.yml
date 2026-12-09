@@ -4,8 +4,8 @@ on:
   schedule:
     # ingest-feeds every 6 hours
     - cron: "0 */6 * * *"
-    # vet-candidates every 2 hours (20 minutes past every even UTC hour; up to 48 candidates/day at batch_size 4)
-    - cron: "20 */2 * * *"
+    # vet-candidates hourly (20 minutes past every UTC hour; up to 288 candidates/day at batch_size 12)
+    - cron: "20 * * * *"
     # check-retractions weekly on Sundays at 04:00 UTC
     - cron: "0 4 * * 0"
   workflow_dispatch:
@@ -80,7 +80,7 @@ jobs:
           BODY_FILE="$(mktemp)"
           trap 'rm -f "$BODY_FILE"' EXIT
 
-          HTTP_STATUS=$(curl -sS -m 120 -o "$BODY_FILE" -w "%{http_code}" \
+          HTTP_STATUS=$(curl -sS -m 150 -o "$BODY_FILE" -w "%{http_code}" \
             -X POST \
             -H "Content-Type: application/json" \
             -H "X-Chairside-Cron-Secret: ${CHAIRSIDE_CRON_SECRET}" \
@@ -90,18 +90,41 @@ jobs:
               exit 1
             }
 
-          BODY_SUMMARY=$(tr '\r\n' '  ' < "$BODY_FILE" | cut -c1-500)
-          echo "ingest-feeds HTTP ${HTTP_STATUS}: ${BODY_SUMMARY}"
+          echo "ingest-feeds HTTP ${HTTP_STATUS}"
+          if jq -e . "$BODY_FILE" >/dev/null 2>&1; then
+            jq '{status, dryRun, sourcesProcessed, sourceErrorCount, persisted, promotedClusterWinners, persistenceProgress, sourceErrors, summary}' "$BODY_FILE"
+            {
+              echo "### ingest-feeds (HTTP ${HTTP_STATUS})"
+              echo '```json'
+              jq '{status, sourceErrorCount, persisted, persistenceProgress, sourceErrors, summary}' "$BODY_FILE"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+
+            SOURCE_ERR_COUNT=$(jq -r '.sourceErrorCount // (.sourceErrors | length // 0)' "$BODY_FILE")
+            PERSIST_COMPLETE=$(jq -r 'if .persistenceProgress == null then true else .persistenceProgress.completed end' "$BODY_FILE")
+
+            if [ "$SOURCE_ERR_COUNT" -gt 0 ]; then
+              jq -r '.sourceErrors[]? | "::error::ingest source failure [\(.sourceName)]: \(.error)"' "$BODY_FILE"
+              exit 1
+            fi
+            if [ "$PERSIST_COMPLETE" != "true" ]; then
+              echo "::error::ingest-feeds persistence incomplete before wall-clock cutoff"
+              exit 1
+            fi
+          else
+            cat "$BODY_FILE"
+          fi
 
           if [ "$HTTP_STATUS" -lt 200 ] || [ "$HTTP_STATUS" -ge 300 ]; then
-            echo "::error::ingest-feeds returned HTTP ${HTTP_STATUS}: ${BODY_SUMMARY}"
+            echo "::error::ingest-feeds returned HTTP ${HTTP_STATUS}"
             exit 1
           fi
 
       - name: Invoke vet-candidates
         if: >-
+          always() &&
           steps.preflight.outputs.configured == 'true' && (
-            (github.event_name == 'schedule' && github.event.schedule == '20 */2 * * *') ||
+            (github.event_name == 'schedule' && github.event.schedule == '20 * * * *') ||
             (github.event_name == 'workflow_dispatch' && (inputs.target == 'all' || inputs.target == 'vet'))
           )
         env:
@@ -110,7 +133,7 @@ jobs:
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
         run: |
           BASE_URL="${SUPABASE_URL%/}"
-          PAYLOAD="{\"batch_size\":4,\"dry_run\":${DRY_RUN}}"
+          PAYLOAD="{\"batch_size\":12,\"dry_run\":${DRY_RUN}}"
           BODY_FILE="$(mktemp)"
           trap 'rm -f "$BODY_FILE"' EXIT
 
@@ -124,16 +147,35 @@ jobs:
               exit 1
             }
 
-          BODY_SUMMARY=$(tr '\r\n' '  ' < "$BODY_FILE" | cut -c1-500)
-          echo "vet-candidates HTTP ${HTTP_STATUS}: ${BODY_SUMMARY}"
+          echo "vet-candidates HTTP ${HTTP_STATUS}"
+          if jq -e . "$BODY_FILE" >/dev/null 2>&1; then
+            jq '{status, error, dryRun, processed, inReview, quarantined, expiredStale, vetFailed, requeuedVetFailed, rateLimitedDeferred, upstreamDeferred, transientOutputDeferred, wallClockReached, deferredRemaining}' "$BODY_FILE"
+            jq -r '.results[]? | select(.status != "in_review") | "::notice::vet [\(.candidateId)] \(.status): \((.errors // []) | join("; "))"' "$BODY_FILE"
+            {
+              echo "### vet-candidates (HTTP ${HTTP_STATUS})"
+              echo '```json'
+              jq '{status, error, processed, inReview, quarantined, expiredStale, vetFailed, rateLimitedDeferred, upstreamDeferred, transientOutputDeferred, wallClockReached}' "$BODY_FILE"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+
+            VET_STATUS=$(jq -r '.status // "ok"' "$BODY_FILE")
+            if [ "$VET_STATUS" = "llm_config_error" ]; then
+              VET_ERR=$(jq -r '.error // "LLM config error"' "$BODY_FILE")
+              echo "::error::vet-candidates LLM configuration failure: ${VET_ERR}"
+              exit 1
+            fi
+          else
+            cat "$BODY_FILE"
+          fi
 
           if [ "$HTTP_STATUS" -lt 200 ] || [ "$HTTP_STATUS" -ge 300 ]; then
-            echo "::error::vet-candidates returned HTTP ${HTTP_STATUS}: ${BODY_SUMMARY}"
+            echo "::error::vet-candidates returned HTTP ${HTTP_STATUS}"
             exit 1
           fi
 
       - name: Invoke check-retractions
         if: >-
+          always() &&
           steps.preflight.outputs.configured == 'true' && (
             (github.event_name == 'schedule' && github.event.schedule == '0 4 * * 0') ||
             (github.event_name == 'workflow_dispatch' && (inputs.target == 'all' || inputs.target == 'retractions'))
@@ -158,10 +200,28 @@ jobs:
               exit 1
             }
 
-          BODY_SUMMARY=$(tr '\r\n' '  ' < "$BODY_FILE" | cut -c1-500)
-          echo "check-retractions HTTP ${HTTP_STATUS}: ${BODY_SUMMARY}"
+          echo "check-retractions HTTP ${HTTP_STATUS}"
+          if jq -e . "$BODY_FILE" >/dev/null 2>&1; then
+            jq '{status, degraded, channelFailures, fdaWithdrawnCount, fdaWarnings, swept, flagged, clear, skippedUnchecked, backfilledDois}' "$BODY_FILE"
+            {
+              echo "### check-retractions (HTTP ${HTTP_STATUS})"
+              echo '```json'
+              jq '{status, degraded, channelFailures, fdaWithdrawnCount, fdaWarnings, swept, flagged, clear, skippedUnchecked, backfilledDois}' "$BODY_FILE"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+
+            IS_DEGRADED=$(jq -r '.degraded // false' "$BODY_FILE")
+            FDA_WARN_COUNT=$(jq -r '(.fdaWarnings // []) | length' "$BODY_FILE")
+            FDA_ROW_COUNT=$(jq -r '.fdaWithdrawnCount // 0' "$BODY_FILE")
+            if [ "$IS_DEGRADED" = "true" ] || [ "$FDA_WARN_COUNT" -gt 0 ] || [ "$FDA_ROW_COUNT" -le 0 ]; then
+              jq -r '.channelFailures[]?, .fdaWarnings[]? | "::error::check-retractions degraded: \(.)"' "$BODY_FILE"
+              exit 1
+            fi
+          else
+            cat "$BODY_FILE"
+          fi
 
           if [ "$HTTP_STATUS" -lt 200 ] || [ "$HTTP_STATUS" -ge 300 ]; then
-            echo "::error::check-retractions returned HTTP ${HTTP_STATUS}: ${BODY_SUMMARY}"
+            echo "::error::check-retractions returned HTTP ${HTTP_STATUS}"
             exit 1
           fi
