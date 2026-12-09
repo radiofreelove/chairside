@@ -343,6 +343,65 @@ function saveSupabaseConfig(url, anonKey) {
   if (anonKey) window.sessionStorage.setItem("chairside_supabase_anon_key", anonKey);
 }
 
+const EDITOR_SESSION_STORAGE_KEY = "chairside_editor_session_v1";
+
+function saveStoredEditorSession(session) {
+  if (IS_DEMO || !session || !session.access_token) return;
+  try {
+    window.sessionStorage.setItem(
+      EDITOR_SESSION_STORAGE_KEY,
+      JSON.stringify({
+        access_token: session.access_token,
+        refresh_token: session.refresh_token || null,
+        expires_at: session.expires_at || null,
+        aal: session.aal || "aal1"
+      })
+    );
+  } catch {
+    // Ignore sessionStorage errors.
+  }
+}
+
+function clearStoredEditorSession() {
+  try {
+    window.sessionStorage.removeItem(EDITOR_SESSION_STORAGE_KEY);
+  } catch {
+    // Ignore sessionStorage errors.
+  }
+}
+
+function loadStoredEditorSession() {
+  try {
+    const raw = window.sessionStorage.getItem(EDITOR_SESSION_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (
+      !parsed ||
+      typeof parsed !== "object" ||
+      typeof parsed.access_token !== "string" ||
+      !parsed.access_token
+    ) {
+      clearStoredEditorSession();
+      return null;
+    }
+    return {
+      access_token: parsed.access_token,
+      refresh_token:
+        typeof parsed.refresh_token === "string" && parsed.refresh_token
+          ? parsed.refresh_token
+          : null,
+      expires_at:
+        typeof parsed.expires_at === "number" && Number.isFinite(parsed.expires_at)
+          ? parsed.expires_at
+          : null,
+      aal: parsed.aal === "aal2" ? "aal2" : "aal1"
+    };
+  } catch {
+    clearStoredEditorSession();
+    return null;
+  }
+}
+
 function safeHttpsUrl(rawUrl) {
   if (!rawUrl || typeof rawUrl !== "string") return null;
   try {
@@ -389,13 +448,15 @@ function normalizeSession(raw, previousSession) {
     ? "aal2"
     : (raw?.aal === "aal2" ? "aal2" : "aal1");
 
-  return {
+  const session = {
     access_token: accessToken,
     refresh_token: raw?.refresh_token || previousSession?.refresh_token || null,
     expires_at: expMs,
     aal,
     user: raw?.user || previousSession?.user || null
   };
+  saveStoredEditorSession(session);
+  return session;
 }
 
 function clearRefreshTimer() {
@@ -435,6 +496,7 @@ async function refreshAccessToken() {
       body: JSON.stringify({ refresh_token: state.session.refresh_token })
     });
     state.session = normalizeSession(data, state.session);
+    saveStoredEditorSession(state.session);
     scheduleTokenRefresh();
     return state.session;
   })();
@@ -1456,7 +1518,11 @@ async function supabaseAuthRequest(path, options) {
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(data.error_description || data.msg || data.error || ("Auth HTTP " + res.status));
+    const err = new Error(
+      data.error_description || data.msg || data.error || ("Auth HTTP " + res.status)
+    );
+    err.status = res.status;
+    throw err;
   }
   return data;
 }
@@ -1550,6 +1616,24 @@ async function loadLiveStories({ preserveNotice = false } = {}) {
   }
 }
 
+function revealAuthShell(modeText) {
+  document.getElementById("auth-panel").hidden = false;
+  document.getElementById("workbench-tabs").hidden = true;
+  document.getElementById("list-controls").hidden = true;
+  document.getElementById("workbench").hidden = true;
+  document.getElementById("action-bar").hidden = true;
+  document.getElementById("mode-line").textContent = modeText;
+
+  const cfg = getSupabaseConfig();
+  const urlInput = document.getElementById("supabase-url");
+  const keyInput = document.getElementById("supabase-anon-key");
+  if (cfg.url && !urlInput.value) urlInput.value = cfg.url;
+  if (cfg.anonKey && !keyInput.value) keyInput.value = cfg.anonKey;
+  if (!cfg.url || !cfg.anonKey) {
+    document.getElementById("supabase-config-drawer").open = true;
+  }
+}
+
 function showLoginFormOnly() {
   document.getElementById("login-form").hidden = false;
   document.getElementById("email-otp-form").hidden = false;
@@ -1558,6 +1642,7 @@ function showLoginFormOnly() {
 }
 
 async function startTotpChallenge(factorId, accessToken) {
+  revealAuthShell("Live Mode \u00B7 Two-factor verification required");
   const challenge = await supabaseAuthRequest(
     "/auth/v1/factors/" + encodeURIComponent(factorId) + "/challenge",
     {
@@ -1577,6 +1662,7 @@ async function startTotpChallenge(factorId, accessToken) {
 }
 
 async function startTotpEnrollment(accessToken) {
+  revealAuthShell("Live Mode \u00B7 Two-factor verification required");
   const enrollRes = await supabaseAuthRequest("/auth/v1/factors", {
     method: "POST",
     headers: { Authorization: "Bearer " + accessToken },
@@ -1599,14 +1685,29 @@ async function startTotpEnrollment(accessToken) {
 
 async function checkMfaOrEnterWorkbench(authData) {
   state.session = normalizeSession(authData, state.session);
+  saveStoredEditorSession(state.session);
   scheduleTokenRefresh();
 
   try {
-    const user = await supabaseAuthRequest("/auth/v1/user", {
-      method: "GET",
-      headers: { Authorization: "Bearer " + state.session.access_token }
-    });
+    let user;
+    try {
+      user = await supabaseAuthRequest("/auth/v1/user", {
+        method: "GET",
+        headers: { Authorization: "Bearer " + state.session.access_token }
+      });
+    } catch (userErr) {
+      if (userErr.status === 401 && state.session?.refresh_token) {
+        await refreshAccessToken();
+        user = await supabaseAuthRequest("/auth/v1/user", {
+          method: "GET",
+          headers: { Authorization: "Bearer " + state.session.access_token }
+        });
+      } else {
+        throw userErr;
+      }
+    }
     state.session = normalizeSession({ ...state.session, user }, state.session);
+    saveStoredEditorSession(state.session);
 
     const statusRes = await callAdminStories({ method: "GET", query: "?view=auth_status" });
     state.authStatus = statusRes.auth_status || null;
@@ -1632,6 +1733,8 @@ async function checkMfaOrEnterWorkbench(authData) {
     }
 
     if (state.authStatus && !state.authStatus.can_write) {
+      revealAuthShell("Live Mode \u00B7 Sign-in required");
+      showLoginFormOnly();
       setAuthStatus("Multi-factor verification (aal2) is required to access editor controls.");
       return;
     }
@@ -1640,10 +1743,16 @@ async function checkMfaOrEnterWorkbench(authData) {
   } catch (err) {
     if (err.status === 403 || err.status === 401) {
       clearRefreshTimer();
+      clearStoredEditorSession();
       state.session = null;
       state.authStatus = null;
-      showLoginFormOnly();
+      document.getElementById("session-controls").hidden = true;
+      document.getElementById("session-aal-pill").hidden = true;
     }
+    state.mfaChallenge = null;
+    state.mfaEnrollFactorId = null;
+    revealAuthShell("Live Mode \u00B7 Sign-in required");
+    showLoginFormOnly();
     setAuthStatus("Authentication check failed: " + err.message);
   }
 }
@@ -1669,19 +1778,15 @@ function enterLiveWorkbench() {
 
 function showAuthPanel(statusMsg) {
   clearRefreshTimer();
+  clearStoredEditorSession();
   state.session = null;
   state.authStatus = null;
   state.mfaChallenge = null;
   state.mfaEnrollFactorId = null;
-  document.getElementById("auth-panel").hidden = false;
+  revealAuthShell("Live Mode \u00B7 Sign-in required");
   showLoginFormOnly();
   document.getElementById("session-controls").hidden = true;
   document.getElementById("session-aal-pill").hidden = true;
-  document.getElementById("workbench-tabs").hidden = true;
-  document.getElementById("list-controls").hidden = true;
-  document.getElementById("workbench").hidden = true;
-  document.getElementById("action-bar").hidden = true;
-  document.getElementById("mode-line").textContent = "Live Mode \u00B7 Sign-in required";
   setAuthStatus(statusMsg || "");
 
   const cfg = getSupabaseConfig();
@@ -2325,6 +2430,27 @@ async function init() {
         showAuthPanel("Magic link sign-in failed: " + err.message);
         return;
       }
+    }
+  }
+
+  const stored = loadStoredEditorSession();
+  if (stored) {
+    try {
+      let sessionToRestore = stored;
+      if (stored.expires_at && Date.now() >= stored.expires_at - 60000) {
+        if (stored.refresh_token) {
+          state.session = normalizeSession(stored, null);
+          sessionToRestore = await refreshAccessToken();
+        } else if (Date.now() >= stored.expires_at) {
+          showAuthPanel("Session expired. Please sign in again.");
+          return;
+        }
+      }
+      await checkMfaOrEnterWorkbench(sessionToRestore);
+      return;
+    } catch (err) {
+      showAuthPanel("Session expired. Please sign in again.");
+      return;
     }
   }
 
