@@ -112,7 +112,7 @@ MEDICAL DISCLAIMER
 Chairside is not a medical device and does not diagnose, treat, cure, or prevent any medical condition. Chairside shares plain-language summaries of published cancer research for informational reading only. Always discuss treatments, clinical trials, and side effects with your oncologist or care team before making any care decisions.
 ```
 
-#### Keywords (100 chars max — omit `medical news` / `news`)
+#### Keywords (100 chars max - omit `medical news` / `news`)
 
 ```text
 oncology,clinical trials,cancer research,supportive care,patient reader,infusion,caregiver
@@ -143,7 +143,7 @@ oncology,clinical trials,cancer research,supportive care,patient reader,infusion
 - **100% On-Device Local State**: Comfort preferences and diagnosis filters (`chairside_comfort_preferences_v1`), local Quiet Nod acknowledgments (`chairside_nodded_ids_v1`), saved bookmarks ("Save for my oncologist", `chairside_saved_ids_v1`), saved story snapshots (`chairside_saved_snapshots_v1`), clinic visit notes (`chairside_visit_note_v1`), and the temporary offline edition cache file (`chairside_cached_edition_v2.json` in the app temporary/cache directory) stay strictly on-device with zero telemetry and zero RPC transmission.
 - **Required Reason API (`PrivacyInfo.xcprivacy`)**:
   - Category: `NSPrivacyAccessedAPICategoryUserDefaults`
-  - Reason: `CA92.1` (accessing UserDefaults exclusively to persist on-device reading preferences, comfort theme, text scale, cancer topic filters, bookmarks, local Quiet Nods, and cached edition metadata).
+  - Reason: `CA92.1` (accessing UserDefaults exclusively to persist on-device reading preferences, comfort theme, text scale, cancer topic filters, bookmarks, local Quiet Nods, saved story snapshots, and clinic visit notes (while the temporary offline edition cache is stored separately as chairside_cached_edition_v2.json in the app cache directory)).
 
 ### App Store Age Rating (2026 Questionnaire: `13+`)
 
@@ -165,7 +165,7 @@ Apple's updated 2026 age-rating scale replaced `12+` with **`13+`** (4+, 9+, 13+
 Verify all declared Accessibility features against the live build before ticking boxes in App Store Connect:
 
 - [x] **VoiceOver**: Full `Semantics` annotations (`header`, `toggled`, `selected`, `expanded`, unmerged card buttons, clear labels on `BottomThumbBar`, `QuietNodButton`, `SaveForOncologistButton`, and `AboutSafetySheet`).
-- [x] **Larger Text**: Scales cleanly with iOS Dynamic Type up to **`3.1x`** at `320x568` with zero text clipping or overflow, plus in-app `1.0x`–`1.4x` comfort text scale.
+- [x] **Larger Text**: Scales cleanly with iOS Dynamic Type up to **`3.1x`** at `320x568` with zero text clipping or overflow, plus in-app `1.0x` to `1.4x` comfort text scale.
 - [x] **Dark Interface**: Warm Dark charcoal palette (`#1A1715`) default to eliminate hospital room glare, plus Warm Paper light option (`#EFE8DC`).
 - [x] **Sufficient Contrast**: `primaryText >= 7.0:1` across canvas/card/well surfaces, `secondaryText >= 6.5:1` on canvas, and `controlBorder >= 3.0:1` (WCAG 1.4.11) in both Warm Dark and Warm Paper.
 - [x] **Reduced Motion**: Respects `MediaQuery.disableAnimationsOf` (clamps expandable transitions and scroll animations).

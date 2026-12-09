@@ -5,10 +5,11 @@ import '../../design_system/adaptive_controls.dart';
 import '../../design_system/companion_theme.dart';
 import '../../design_system/companion_tokens.dart';
 import '../../design_system/typography_scale.dart';
+import '../feed/feed_notifier.dart';
 import 'about_safety_sheet.dart';
 import 'comfort_preferences.dart';
 
-/// Comfort settings sheet: palette, text size, thumb bar side, and safety info.
+/// Comfort settings sheet: palette, text size, thumb bar side, refresh, and safety info.
 ///
 /// Uses Cupertino sliding segmented controls on iOS and Material 3
 /// SegmentedButtons on Android with compact labels, automatically switching to
@@ -21,6 +22,7 @@ class ComfortSettingsSheet extends ConsumerWidget {
     final tokens = context.tokens;
     final prefs = ref.watch(comfortPreferencesProvider);
     final notifier = ref.read(comfortPreferencesProvider.notifier);
+    final isLoading = ref.watch(feedProvider.select((s) => s.loading));
     final screenHeight = MediaQuery.sizeOf(context).height;
     final effectiveScale = MediaQuery.textScalerOf(context).scale(1.0);
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
@@ -86,6 +88,39 @@ class ComfortSettingsSheet extends ConsumerWidget {
         const SizedBox(height: 20),
         Divider(height: 1, thickness: 1, color: tokens.border),
         const SizedBox(height: 16),
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 52, minWidth: 56),
+          child: OutlinedButton(
+            key: const ValueKey<String>('comfort-refresh-edition-button'),
+            onPressed: isLoading
+                ? null
+                : () {
+                    AdaptiveHaptics.selection(context);
+                    ref.read(feedProvider.notifier).refresh();
+                    Navigator.of(context).pop();
+                  },
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size(56, 52),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              side: BorderSide(color: tokens.controlBorder),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ).copyWith(
+              side: CompanionTheme.focusAwareSide(tokens, tokens.controlBorder),
+              animationDuration: reduceMotion ? Duration.zero : null,
+            ),
+            child: Text(
+              isLoading ? 'Checking for updates...' : 'Check for updated edition',
+              softWrap: true,
+              textAlign: TextAlign.center,
+              style: TypographyScale.uiLabel(tokens).copyWith(
+                color: isLoading ? tokens.secondaryText : tokens.sage,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
         ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 52, minWidth: 56),
           child: OutlinedButton(

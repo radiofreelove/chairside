@@ -2801,6 +2801,116 @@ void main() {
       );
       expect(unselectedShape.side.width, 1.0);
     });
+
+    testWidgets(
+        'ComfortSettingsSheet Check for updated edition refreshes feed, closes sheet, disables while loading, and stays overflow-free at 3.1x',
+        (tester) async {
+      tester.view.physicalSize = const Size(1179, 2556);
+      tester.view.devicePixelRatio = 3.0;
+      addTearDown(() {
+        debugDefaultTargetPlatformOverride = null;
+        tester.view.reset();
+      });
+
+      final stories = sampleStories();
+      var loadCount = 0;
+      Completer<EditionPayload>? pendingRefresh;
+      final repo = _DeferredTestRepository(() async {
+        loadCount++;
+        if (pendingRefresh != null) {
+          return pendingRefresh.future;
+        }
+        return EditionPayload(
+          editionDate: '2026-12-06',
+          stories: stories,
+        );
+      });
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [feedRepositoryProvider.overrideWithValue(repo)],
+          child: const ChairsideApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(loadCount, 1);
+
+      // Open Comfort sheet and verify 52dp refresh control.
+      await tester.tap(find.text('Comfort'));
+      await tester.pumpAndSettle();
+      expect(find.text('Comfort settings'), findsOneWidget);
+
+      final refreshBtn = find.byKey(
+        const ValueKey<String>('comfort-refresh-edition-button'),
+      );
+      expect(refreshBtn, findsOneWidget);
+      expect(find.text('Check for updated edition'), findsOneWidget);
+      expect(tester.getSize(refreshBtn).height, greaterThanOrEqualTo(52));
+
+      // Tapping refreshes the feed and closes ComfortSettingsSheet.
+      await tester.tap(refreshBtn);
+      await tester.pumpAndSettle();
+      expect(find.text('Comfort settings'), findsNothing);
+      expect(loadCount, 2);
+
+      // While a refresh is in flight, button shows Checking for updates... and is disabled.
+      pendingRefresh = Completer<EditionPayload>();
+      await tester.tap(find.text('Comfort'));
+      await tester.pumpAndSettle();
+      await tester.tap(refreshBtn);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(loadCount, 3);
+      expect(find.text('Comfort settings'), findsNothing);
+
+      await tester.tap(find.text('Comfort'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.text('Checking for updates...'), findsOneWidget);
+      final disabledButton = tester.widget<OutlinedButton>(refreshBtn);
+      expect(disabledButton.onPressed, isNull);
+
+      pendingRefresh.complete(
+        EditionPayload(editionDate: '2026-12-06', stories: stories),
+      );
+      pendingRefresh = null;
+      await tester.pumpAndSettle();
+
+      // Verify 3.1x Dynamic Type on 320x568 remains overflow-free on iOS and Android.
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1.0;
+
+      for (final platform in <TargetPlatform>[
+        TargetPlatform.iOS,
+        TargetPlatform.android,
+      ]) {
+        debugDefaultTargetPlatformOverride = platform;
+        await tester.pumpWidget(
+          MediaQuery(
+            data: MediaQueryData.fromView(tester.view).copyWith(
+              textScaler: const TextScaler.linear(3.1),
+            ),
+            child: ChairsideApp(
+              key: ValueKey<String>('comfort-refresh-31x-${platform.name}'),
+              initialStories: stories,
+              platform: platform,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+
+        await tester.tap(find.text('Comfort'));
+        await tester.pumpAndSettle();
+        expect(find.text('Comfort settings'), findsOneWidget);
+        await tester.ensureVisible(refreshBtn);
+        await tester.pumpAndSettle();
+        expect(find.text('Check for updated edition'), findsOneWidget);
+        expect(tester.getSize(refreshBtn).height, greaterThanOrEqualTo(52));
+        expect(tester.takeException(), isNull);
+      }
+      debugDefaultTargetPlatformOverride = null;
+    });
   });
 }
 
