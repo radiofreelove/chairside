@@ -1,4 +1,10 @@
 import {
+  evaluateCandidateDeterministically,
+  hasVerifiedSurvivalBenefit,
+} from "../_shared/editorial_scorer.ts";
+import { passesEditorialGate } from "../_shared/post_validator.ts";
+import {
+  callScienceEditorLlm,
   DEFAULT_BATCH_SIZE,
   DEFAULT_LLM_MODEL,
   DEFAULT_LLM_PACE_DELAY_MS,
@@ -7,6 +13,7 @@ import {
   handleRequest,
   inferCancerTagHeuristic,
   isLlmPaidZeroRetentionEnabled,
+  LlmUpstreamError,
   MAX_CANDIDATES_PER_RUN,
   normalizeLlmDraftTypography,
   prioritizeCandidatesByLicenseTier,
@@ -1667,6 +1674,417 @@ Deno.test("vet-candidates Item #8 expires stale pending_vet backlog at $0 LLM co
   assertEquals(body.expiredStale, 2, "both stale trial and stale guideline should expire before LLM call");
   assertEquals(body.inReview, 1, "single fresh trial should enter review");
   assertEquals(body.processed, 3, "processed count should include 2 expired + 1 LLM vetted");
+});
+
+Deno.test("vet-candidates Pass 6 tightens survival detection (rejects immature/secondary/per-os/CT.gov-registered OS), drops Phase 3 zero-cohort bonus, and appends [Deterministic audit: ...] only when clamped", async () => {
+  const marginalTitle = "Phase 3 randomized trial of therapy X in advanced gastric cancer";
+  const marginalRaw =
+    "Randomized Phase 3 trial enrolled 380 adults with advanced gastric cancer receiving capsules administered per os. Median progression-free survival was 5.5 vs 4.2 months (HR 0.82; p = 0.04). Secondary endpoints included overall survival. Overall survival data were at 24% maturity and follow-up for overall survival is ongoing.";
+
+  assertEquals(
+    hasVerifiedSurvivalBenefit(`${marginalTitle}\n${marginalRaw}`),
+    false,
+    "immature/secondary/per-os OS must not set hasVerifiedSurvivalBenefit",
+  );
+
+  const inflatedMarginalModel = {
+    headline: "Oral capsule X extended progression-free survival slightly in gastric cancer",
+    badge: "Phase III Trial \u00B7 Colorectal & GI",
+    layer1:
+      "In 380 patients with gastric cancer, median progression-free survival was 5.5 vs 4.2 months (HR 0.82).",
+    layer2: "Capsules were taken daily by mouth; fatigue was common.",
+    study_context: "Study context and limits: Phase 3 trial in 380 patients.",
+    primary_source_url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC4950001/",
+    cancer_tag: "Colorectal & GI" as const,
+    evidence_stage: "fda_approval" as const,
+    jurisdiction: "GLOBAL_TRIAL" as const,
+    approval_pathway: "not_applicable" as const,
+    is_supportive_care: false,
+    evidence_stage_score: 23,
+    human_relevance_score: 23,
+    readability_score: 22,
+    constructive_hope_score: 22,
+    hard_fail_triggered: false,
+    hard_fail_reasons: [],
+    reasoning: "Model claimed approval and high hope score.",
+  };
+
+  const marginalDet = evaluateCandidateDeterministically({
+    title: marginalTitle,
+    rawText: marginalRaw,
+    externalUrl: "https://pmc.ncbi.nlm.nih.gov/articles/PMC4950001/",
+    modelOutput: inflatedMarginalModel,
+    registeredPrimaryOutcomes: ["Overall Survival [Time Frame: 60 months]"],
+  });
+
+  assert(
+    marginalDet.warnings.includes("marginal_surrogate_magnitude_cap"),
+    `Expected marginal_surrogate_magnitude_cap, got ${JSON.stringify(marginalDet.warnings)}`,
+  );
+  assert(
+    marginalDet.constructiveHopeScore <= 14,
+    `Expected clamped hope <= 14, got ${marginalDet.constructiveHopeScore}`,
+  );
+  assertEquals(
+    passesEditorialGate({
+      evidence_stage_score: marginalDet.evidenceStageScore,
+      human_relevance_score: marginalDet.humanRelevanceScore,
+      readability_score: marginalDet.readabilityScore,
+      constructive_hope_score: marginalDet.constructiveHopeScore,
+      hard_fail_triggered: marginalDet.hardFailTriggered,
+    }),
+    false,
+    "marginal 1.3-month PFS gain with immature OS must fail editorial gate",
+  );
+
+  const clampedOutcome = await vetCandidate(
+    {
+      id: "cand-pass6-marginal",
+      title: marginalTitle,
+      external_url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC4950001/",
+      raw_text: marginalRaw,
+      license_tier: "open_access",
+      source_published_at: "2026-12-06T00:00:00Z",
+    },
+    {
+      skipExternalIntegrityChecks: true,
+      callModel: () => Promise.resolve(inflatedMarginalModel),
+    },
+  );
+  assertEquals(clampedOutcome.status, "quarantined_auto", "clamped marginal candidate must quarantine");
+  assert(
+    clampedOutcome.output!.reasoning.includes("[Deterministic audit:"),
+    `Expected [Deterministic audit: ...] suffix, got ${clampedOutcome.output!.reasoning}`,
+  );
+  assert(
+    clampedOutcome.output!.reasoning.includes("stage fda_approval -> phase_3_trial"),
+    "audit suffix must record stage downgrade",
+  );
+  assert(
+    clampedOutcome.output!.reasoning.includes("marginal_surrogate_magnitude_cap"),
+    "audit suffix must record marginal surrogate cap reason",
+  );
+
+  // Positive reported OS continues to earn hasVerifiedSurvivalBenefit=true and clean reasoning stays unmodified
+  const positiveOsTitle = "Randomized Phase 3 trial in 350 adults with lung cancer";
+  const positiveOsRaw =
+    "Randomized Phase 3 study enrolled 350 patients with advanced lung cancer. Secondary endpoints included progression-free survival. Median OS 24.0 vs 16.0 months (HR 0.66). Oral tablets caused mild fatigue.";
+  assertEquals(
+    hasVerifiedSurvivalBenefit(`${positiveOsTitle}\n${positiveOsRaw}`),
+    true,
+    "reported Median OS 24.0 vs 16.0 months (HR 0.66) must qualify",
+  );
+
+  const cleanOutcome = await vetCandidate(
+    {
+      id: "cand-pass6-clean-os",
+      title: positiveOsTitle,
+      external_url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC4950002/",
+      raw_text: positiveOsRaw,
+      license_tier: "open_access",
+      source_published_at: "2026-12-06T00:00:00Z",
+    },
+    {
+      skipExternalIntegrityChecks: true,
+      callModel: (cand) =>
+        Promise.resolve({
+          headline: "Oral therapy improved lung cancer survival in Phase 3 study",
+          badge: "Phase III Trial \u00B7 Lung Cancer",
+          layer1:
+            "In 350 patients with lung cancer, median OS was 24.0 vs 16.0 months (HR 0.66).",
+          layer2:
+            "Patients took oral tablets once daily during outpatient follow-up, and mild fatigue was the most common side effect.",
+          study_context: "Study context and limits: Phase 3 trial in 350 patients.",
+          primary_source_url: cand.external_url,
+          cancer_tag: "Lung",
+          evidence_stage: "phase_3_trial",
+          jurisdiction: "GLOBAL_TRIAL",
+          approval_pathway: "not_applicable",
+          is_supportive_care: false,
+          evidence_stage_score: 25,
+          human_relevance_score: 22,
+          readability_score: 24,
+          constructive_hope_score: 22,
+          hard_fail_triggered: false,
+          hard_fail_reasons: [],
+          reasoning: "Meaningful overall survival benefit.",
+        }),
+    },
+  );
+  assertEquals(cleanOutcome.status, "in_review", `Clean OS should pass, got ${JSON.stringify(cleanOutcome.validatorErrors)}`);
+  assertEquals(
+    cleanOutcome.output!.reasoning,
+    "Meaningful overall survival benefit.",
+    "clean reasoning must remain unchanged when no clamp or defect occurred",
+  );
+
+  // Phase 3 omitting sample size (cohortSize === 0) must NOT earn the >=200-patient +2 bonus (19 + 2 randomized + 2 clinical efficacy = 23)
+  const zeroCohortDet = evaluateCandidateDeterministically({
+    title: "Randomized Phase 3 study of oral drug Y in melanoma",
+    rawText:
+      "Randomized Phase 3 trial evaluated progression-free survival with oral tablets (14.2 vs 8.6 months, HR 0.62).",
+    externalUrl: "https://pmc.ncbi.nlm.nih.gov/articles/PMC4950003/",
+    modelOutput: {
+      ...inflatedMarginalModel,
+      evidence_stage: "phase_3_trial",
+      cancer_tag: "Melanoma",
+      primary_source_url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC4950003/",
+    },
+  });
+  assertEquals(
+    zeroCohortDet.codeScores.evidence_stage_score,
+    23,
+    "Phase 3 omitting enrollment size must score 23 instead of 25",
+  );
+});
+
+Deno.test("vet-candidates Pass 6 retries callScienceEditorLlm once on 503/timeout and stores ct_gov_grounding_text only for CT.gov-only drafts", async () => {
+  const validEditorJson = {
+    headline: "Daily oral targeted therapy extended survival in advanced lung cancer trial",
+    badge: "Phase III Trial \u00B7 Lung Cancer",
+    layer1:
+      "In 520 adults with lung cancer, median overall survival reached 24.8 vs 17.4 months (HR 0.68).",
+    layer2: "Participants took an oral tablet once daily; fatigue and diarrhea occurred.",
+    study_context: "Study context and limits: Phase 3 trial NCT05551234 in 520 adults over 36 months.",
+    primary_source_url: "https://pubmed.ncbi.nlm.nih.gov/49600001/",
+    cancer_tag: "Lung" as const,
+    evidence_stage: "phase_3_trial" as const,
+    jurisdiction: "GLOBAL_TRIAL" as const,
+    approval_pathway: "not_applicable" as const,
+    is_supportive_care: false,
+    evidence_stage_score: 25,
+    human_relevance_score: 22,
+    readability_score: 24,
+    constructive_hope_score: 22,
+    hard_fail_triggered: false,
+    hard_fail_reasons: [] as string[],
+    reasoning: "Clinically meaningful overall survival gain.",
+  };
+
+  let attempts503 = 0;
+  const out503 = await callScienceEditorLlm(
+    {
+      title: "Phase 3 lung cancer trial",
+      source_name: "PubMed",
+      source_url: "https://pubmed.ncbi.nlm.nih.gov/49600001/",
+      raw_text: "Phase 3 trial in 520 adults; median OS 24.8 vs 17.4 months.",
+    },
+    {
+      apiUrl: "https://generativelanguage.googleapis.com/v1beta",
+      apiKey: "test-key",
+      model: DEFAULT_LLM_MODEL,
+    },
+    () => {
+      attempts503 += 1;
+      if (attempts503 === 1) {
+        return Promise.resolve(new Response("Service Unavailable", { status: 503 }));
+      }
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            candidates: [{ finishReason: "STOP", content: { parts: [{ text: JSON.stringify(validEditorJson) }] } }],
+          }),
+          { status: 200 },
+        ),
+      );
+    },
+  );
+  assertEquals(attempts503, 2, "callScienceEditorLlm retries once on 503");
+  assertEquals(out503.cancer_tag, "Lung", "retry succeeds cleanly");
+
+  let attemptsTimeout = 0;
+  const outTimeout = await callScienceEditorLlm(
+    {
+      title: "Phase 3 lung cancer trial",
+      source_name: "PubMed",
+      source_url: "https://pubmed.ncbi.nlm.nih.gov/49600001/",
+      raw_text: "Phase 3 trial in 520 adults; median OS 24.8 vs 17.4 months.",
+    },
+    {
+      apiUrl: "https://generativelanguage.googleapis.com/v1beta",
+      apiKey: "test-key",
+      model: DEFAULT_LLM_MODEL,
+    },
+    () => {
+      attemptsTimeout += 1;
+      if (attemptsTimeout === 1) {
+        const err = new Error("Request timed out");
+        err.name = "TimeoutError";
+        return Promise.reject(err);
+      }
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            candidates: [{ finishReason: "STOP", content: { parts: [{ text: JSON.stringify(validEditorJson) }] } }],
+          }),
+          { status: 200 },
+        ),
+      );
+    },
+  );
+  assertEquals(attemptsTimeout, 2, "callScienceEditorLlm retries once on network/timeout error");
+  assertEquals(outTimeout.cancer_tag, "Lung", "timeout retry succeeds cleanly");
+
+  let double503Err: unknown = null;
+  try {
+    await callScienceEditorLlm(
+      {
+        title: "Test",
+        source_name: "PubMed",
+        source_url: "https://pubmed.ncbi.nlm.nih.gov/49600002/",
+        raw_text: "Phase 3 trial in 520 adults.",
+      },
+      {
+        apiUrl: "https://generativelanguage.googleapis.com/v1beta",
+        apiKey: "test-key",
+        model: DEFAULT_LLM_MODEL,
+      },
+      () => Promise.resolve(new Response("Bad Gateway", { status: 502 })),
+    );
+  } catch (err) {
+    double503Err = err;
+  }
+  assert(double503Err instanceof LlmUpstreamError, "double 502 must throw LlmUpstreamError");
+
+  // Full handleRequest run: CT.gov-only free-tier stores ct_gov_grounding_text & registered_primary_outcomes;
+  // normal open_access candidate NEVER stores ct_gov_grounding_text.
+  const restrictedCtCand = {
+    id: "cand-ct-audit",
+    title: "Oral targeted therapy improves survival in advanced lung cancer",
+    external_url: "https://pubmed.ncbi.nlm.nih.gov/49600001/",
+    raw_text: "Journal: N Engl J Med | COPYRIGHTED_PUBLISHER_PROSE NCT05551234",
+    license_tier: "restricted",
+    extracted_ids: { pmid: "49600001", doi: "10.1056/NEJMoa2609999", nct_ids: ["NCT05551234"] },
+    source_published_at: "2026-12-06T00:00:00Z",
+    fetched_at: "2026-12-07T00:00:00Z",
+    vet_attempts: 0,
+  };
+  const openAccessCand = {
+    id: "cand-oa-audit",
+    title: "Phase 3 trial in 520 adults with lung cancer",
+    external_url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC4960002/",
+    raw_text:
+      "Phase 3 randomized study in 520 adults with lung cancer. Median overall survival 24.8 vs 17.4 months (HR 0.68). Oral tablet caused fatigue and diarrhea.",
+    license_tier: "open_access",
+    source_published_at: "2026-12-06T00:00:00Z",
+    fetched_at: "2026-12-07T00:00:00Z",
+    vet_attempts: 0,
+  };
+
+  const mockDb = createMockSupabase([restrictedCtCand, openAccessCand]);
+  const ctPayload = {
+    hasResults: true,
+    protocolSection: {
+      identificationModule: {
+        nctId: "NCT05551234",
+        briefTitle: "Phase 3 Randomized Trial in Advanced Lung Cancer",
+      },
+      statusModule: { overallStatus: "COMPLETED" },
+      designModule: { phases: ["PHASE3"], enrollmentInfo: { count: 520 } },
+      conditionsModule: { conditions: ["Non-Small Cell Lung Cancer"] },
+      armsInterventionsModule: {
+        interventions: [{ type: "DRUG", name: "Oral tablet", description: "Taken once daily" }],
+      },
+      descriptionModule: {
+        briefSummary:
+          "Phase 3 randomized clinical trial comparing daily oral tablet with chemotherapy in 520 adults with lung cancer across international centers.",
+      },
+      outcomesModule: {
+        primaryOutcomes: [{ measure: "Overall Survival", timeFrame: "36 months" }],
+      },
+    },
+    resultsSection: {
+      outcomeMeasuresModule: {
+        outcomeMeasures: [
+          {
+            type: "PRIMARY",
+            title: "Median Overall Survival",
+            timeFrame: "36 months",
+            unitOfMeasure: "months",
+            groups: [
+              { id: "G1", title: "Oral Tablet" },
+              { id: "G2", title: "Chemotherapy" },
+            ],
+            classes: [
+              {
+                categories: [
+                  {
+                    measurements: [
+                      { groupId: "G1", value: "24.8" },
+                      { groupId: "G2", value: "17.4" },
+                    ],
+                  },
+                ],
+              },
+            ],
+            analyses: [{ paramType: "Hazard Ratio", paramValue: "0.68", pValue: "0.0004" }],
+          },
+        ],
+      },
+      adverseEventsModule: { otherEvents: [{ term: "Fatigue" }, { term: "Diarrhea" }] },
+    },
+  };
+
+  const res = await handleRequest(
+    new Request("https://example.supabase.co/functions/v1/vet-candidates", {
+      method: "POST",
+      headers: { "X-Chairside-Cron-Secret": "test-secret" },
+      body: JSON.stringify({ batch_size: 4 }),
+    }),
+    {
+      cronSecret: "test-secret",
+      supabase: mockDb.client,
+      llmPaidZeroRetention: false,
+      now: new Date("2026-12-08T12:00:00Z"),
+      fetchImpl: (input) => {
+        const u = String(input);
+        if (u.includes("api.crossref.org")) {
+          return Promise.resolve(new Response(JSON.stringify({ message: {} }), { status: 200 }));
+        }
+        if (u.includes("clinicaltrials.gov/api/v2/studies/NCT05551234")) {
+          return Promise.resolve(new Response(JSON.stringify(ctPayload), { status: 200 }));
+        }
+        return Promise.resolve(new Response("Not found", { status: 404 }));
+      },
+      callModel: (cand) =>
+        Promise.resolve({
+          ...validEditorJson,
+          primary_source_url: cand.external_url,
+          reasoning: "Clean clinical pass.",
+        }),
+    },
+  );
+  assertEquals(res.status, 200, "handleRequest returns 200");
+  assertEquals(mockDb.upserts.length, 2, "both stories enter review");
+
+  const ctStoryUpsert = mockDb.upserts.find((u) => u.row.raw_candidate_id === "cand-ct-audit")!;
+  assertEquals(
+    ctStoryUpsert.row.editor_grounding_notes,
+    FREE_TIER_CT_GOV_GROUNDING_NOTE,
+    "CT.gov story preserves human-facing editor_grounding_notes",
+  );
+
+  const ctAudit = mockDb.inserts.find((i) => i.row.raw_candidate_id === "cand-ct-audit")!;
+  const ctRawLlm = ctAudit.row.raw_llm_json as Record<string, unknown>;
+  assert(
+    typeof ctRawLlm.ct_gov_grounding_text === "string" &&
+      ctRawLlm.ct_gov_grounding_text.includes("24.8") &&
+      !ctRawLlm.ct_gov_grounding_text.includes("COPYRIGHTED_PUBLISHER_PROSE"),
+    "CT.gov audit persists public grounding corpus without publisher text",
+  );
+  assert(
+    Array.isArray(ctRawLlm.registered_primary_outcomes) &&
+      ctRawLlm.registered_primary_outcomes.some((o) => String(o).includes("36 months")),
+    "CT.gov audit persists registered_primary_outcomes",
+  );
+
+  const oaAudit = mockDb.inserts.find((i) => i.row.raw_candidate_id === "cand-oa-audit")!;
+  const oaRawLlm = oaAudit.row.raw_llm_json as Record<string, unknown>;
+  assertEquals(
+    oaRawLlm.ct_gov_grounding_text,
+    undefined,
+    "non-CT.gov-only draft must never store raw_text in ct_gov_grounding_text",
+  );
 });
 
 

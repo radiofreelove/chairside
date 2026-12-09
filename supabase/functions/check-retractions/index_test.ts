@@ -367,3 +367,81 @@ Deno.test("check-retractions Item #3 fixes FDA URL, upgrades fda.gov http->https
   assert(storyUpdates[0].query.includes("pubmed-global-story"));
 });
 
+Deno.test("check-retractions Pass 6 sends updated FDA headers, retries once on HTTP 401 and succeeds, and returns 502 degraded on double 401", async () => {
+  const sampleHtml = `
+    <table>
+      <tr><th>Drug Name</th><th>Indication</th><th>AA Date</th><th>Withdrawal Date</th></tr>
+      <tr>
+        <td>Belantamab mafodotin</td>
+        <td>Relapsed multiple myeloma</td>
+        <td>08/05/2020</td>
+        <td><a href="https://www.fda.gov/drugs/resources-information-approved-drugs/blenrep">02/06/2023</a></td>
+      </tr>
+    </table>
+  `;
+
+  let attempts = 0;
+  const capturedHeaders: Array<{ acceptLang: string | null; cacheCtrl: string | null; ua: string | null }> = [];
+  const retryOk = await fetchFdaWithdrawnApprovals((_input, init) => {
+    attempts += 1;
+    const h = new Headers(init?.headers);
+    capturedHeaders.push({
+      acceptLang: h.get("accept-language"),
+      cacheCtrl: h.get("cache-control"),
+      ua: h.get("user-agent"),
+    });
+    if (attempts === 1) {
+      return Promise.resolve(new Response("Access Denied", { status: 401 }));
+    }
+    return Promise.resolve(
+      new Response(sampleHtml, { status: 200, headers: { "Content-Type": "text/html" } }),
+    );
+  });
+
+  assertEquals(attempts, 2);
+  assertEquals(retryOk.ok, true);
+  assertEquals(retryOk.entries.length, 1);
+  assertEquals(capturedHeaders[0].acceptLang, "en-US,en;q=0.9");
+  assertEquals(capturedHeaders[0].cacheCtrl, "no-cache");
+  assertStringIncludes(capturedHeaders[0].ua ?? "", "Mozilla/5.0 (compatible; ChairsideEditorial/1.0");
+
+  // Double 401 must still fail with fda_withdrawn_table_http_401 and HTTP 502 degraded
+  let failAttempts = 0;
+  const double401 = await fetchFdaWithdrawnApprovals(() => {
+    failAttempts += 1;
+    return Promise.resolve(new Response("Unauthorized", { status: 401 }));
+  });
+  assertEquals(failAttempts, 2);
+  assertEquals(double401.ok, false);
+  assertEquals(double401.error, "fda_withdrawn_table_http_401");
+
+  const mockSupabase = {
+    auth: { getUser: () => Promise.resolve({ data: { user: null }, error: null }) },
+    select: <T>() => Promise.resolve([] as T[]),
+    update: <T>() => Promise.resolve([] as T[]),
+    insert: <T>() => Promise.resolve([] as T[]),
+    upsert: <T>() => Promise.resolve([] as T[]),
+  } as unknown as SupabaseAdminClient;
+
+  const degradedRes = await handleRequest(
+    new Request("https://edge.local/check-retractions", {
+      method: "POST",
+      headers: { "X-Chairside-Cron-Secret": "cron-secret" },
+    }),
+    {
+      cronSecret: "cron-secret",
+      supabase: mockSupabase,
+      fetchImpl: () => Promise.resolve(new Response("Unauthorized", { status: 401 })),
+    },
+  );
+  assertEquals(degradedRes.status, 502);
+  const body = await degradedRes.json() as {
+    status: string;
+    degraded: boolean;
+    channelFailures: string[];
+  };
+  assertEquals(body.status, "degraded");
+  assertEquals(body.degraded, true);
+  assert(body.channelFailures.includes("fda_withdrawn_table_http_401"));
+});
+

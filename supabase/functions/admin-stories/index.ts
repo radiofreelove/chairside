@@ -32,7 +32,9 @@ import {
   type Jurisdiction,
 } from "../_shared/science_editor_prompt.ts";
 import {
+  clipRawTextForPrompt,
   FIELD_LIMITS,
+  stripPromptTruncationMarker,
   validateCorrectionNote,
   validateDraft,
 } from "../_shared/post_validator.ts";
@@ -879,9 +881,10 @@ export function createSupabaseAdminRepository(
       const days = Math.min(Math.max(Math.round(params.maxAgeDays), 1), 90);
       const cutoffIso = new Date(params.now.getTime() - days * 86_400_000)
         .toISOString();
+      const encodedCutoff = encodeURIComponent(cutoffIso);
       const rows = await supabase.update<{ id?: string }>(
         "raw_candidates",
-        `or=(status.eq.vet_failed,ingest_status.eq.vet_failed,and(ingest_status.eq.vetted_fail,vet_attempts.gte.3))&source_published_at=gte.${encodeURIComponent(cutoffIso)}`,
+        `and=(or(status.eq.vet_failed,ingest_status.eq.vet_failed,and(ingest_status.eq.vetted_fail,vet_attempts.gte.3)),or(source_published_at.gte.${encodedCutoff},and(source_published_at.is.null,fetched_at.gte.${encodedCutoff})))`,
         {
           ingest_status: "pending_vet",
           status: "quarantined_auto",
@@ -1100,9 +1103,24 @@ function serializeStoryForAdmin(
         aiAudit.constructive_hope_score))
     : null;
 
-  const llmJson = aiAudit?.raw_llm_json && typeof aiAudit.raw_llm_json === "object"
-    ? (aiAudit.raw_llm_json as { reasoning?: unknown })
-    : null;
+  const llmJson =
+    aiAudit?.raw_llm_json &&
+      typeof aiAudit.raw_llm_json === "object" &&
+      !Array.isArray(aiAudit.raw_llm_json)
+      ? (aiAudit.raw_llm_json as Record<string, unknown>)
+      : null;
+  const codeScores =
+    llmJson?.code_scores &&
+      typeof llmJson.code_scores === "object" &&
+      !Array.isArray(llmJson.code_scores)
+      ? llmJson.code_scores
+      : null;
+  const modelSelfScores =
+    llmJson?.model_self_scores &&
+      typeof llmJson.model_self_scores === "object" &&
+      !Array.isArray(llmJson.model_self_scores)
+      ? llmJson.model_self_scores
+      : null;
 
   return {
     ...storyBase,
@@ -1113,6 +1131,8 @@ function serializeStoryForAdmin(
     layer2: story.layer_two_body,
     scores,
     composite_score: compositeScore,
+    code_scores: codeScores,
+    model_self_scores: modelSelfScores,
     hard_fail_triggered: aiAudit?.hard_fail_triggered ?? false,
     hard_fail_reasons: aiAudit?.hard_fail_reasons ?? [],
     validator_warnings: aiAudit?.validator_warnings ?? [],
@@ -2228,22 +2248,52 @@ async function validateAndBuildStoryPatch(
     .filter((part) => typeof part === "string" && part.trim().length > 0)
     .join(" ");
 
+  const rawLlmObj =
+    aiAudit?.raw_llm_json &&
+      typeof aiAudit.raw_llm_json === "object" &&
+      !Array.isArray(aiAudit.raw_llm_json)
+      ? (aiAudit.raw_llm_json as Record<string, unknown>)
+      : null;
+  const ctGovGroundingText =
+    typeof rawLlmObj?.ct_gov_grounding_text === "string" &&
+      rawLlmObj.ct_gov_grounding_text.trim().length > 0
+      ? rawLlmObj.ct_gov_grounding_text.trim()
+      : null;
+  const registeredPrimaryOutcomes = Array.isArray(
+    rawLlmObj?.registered_primary_outcomes,
+  )
+    ? rawLlmObj.registered_primary_outcomes.filter(
+      (v): v is string => typeof v === "string" && v.trim().length > 0,
+    )
+    : undefined;
+
+  const effectiveSourceRawText = ctGovGroundingText !== null
+    ? ctGovGroundingText
+    : isPurgedCandidate
+    ? persistedStoryBaseline
+    : stripPromptTruncationMarker(clipRawTextForPrompt(rawCandidateText));
+
+  const hasSourceCorpus = rawCandidate !== null || ctGovGroundingText !== null;
   const validation = validateDraft(
     merged,
-    rawCandidate
+    hasSourceCorpus
       ? {
-        title: rawCandidate.title,
-        raw_text: isPurgedCandidate ? persistedStoryBaseline : rawCandidateText,
+        title: rawCandidate?.title ?? story.headline,
+        raw_text: effectiveSourceRawText,
         external_url: story.primary_source_url,
         published_at: sourcePublishedCheck.value ??
-          rawCandidate.source_published_at ??
-          rawCandidate.fetched_at ??
+          rawCandidate?.source_published_at ??
+          rawCandidate?.fetched_at ??
+          story.source_published_at ??
           null,
+        ...(registeredPrimaryOutcomes && registeredPrimaryOutcomes.length > 0
+          ? { registered_primary_outcomes: registeredPrimaryOutcomes }
+          : {}),
       }
       : persistedStoryBaseline,
     story.primary_source_url,
     {
-      skipNumberGrounding: rawCandidate === null,
+      skipNumberGrounding: !hasSourceCorpus,
       editorGroundingNotes: editorGroundingNotes ?? undefined,
     },
   );

@@ -44,12 +44,16 @@ import {
   type ScienceEditorOutput,
 } from "../_shared/science_editor_prompt.ts";
 import {
+  type DeterministicEvaluationResult,
   type EditorialSubscores,
   evaluateCandidateDeterministically,
 } from "../_shared/editorial_scorer.ts";
 import {
+  clipRawTextForPrompt,
+  MAX_PROMPT_RAW_TEXT_CHARS,
   passesEditorialGate,
   type StoryDraft,
+  stripPromptTruncationMarker,
   validateDraft,
 } from "../_shared/post_validator.ts";
 import {
@@ -73,8 +77,11 @@ export {
   checkClinicalTrialIntegrity,
   checkCrossrefIntegrity,
   type ClinicalTrialCheckResult,
+  clipRawTextForPrompt,
   type IntegrityCheckResult,
   isPositiveEfficacyTermination,
+  MAX_PROMPT_RAW_TEXT_CHARS,
+  stripPromptTruncationMarker,
 };
 
 export type LicenseTier = "public_domain" | "open_access" | "restricted";
@@ -85,7 +92,6 @@ export const MAX_CANDIDATES_PER_RUN = 25;
 export const MAX_DETERMINISTIC_PER_RUN = 150;
 export const DEFAULT_LLM_PACE_DELAY_MS = 4000;
 export const MAX_VET_WALL_CLOCK_MS = 120_000;
-export const MAX_PROMPT_RAW_TEXT_CHARS = 16000;
 export const MAX_VET_ATTEMPTS = 3;
 export const VET_CONCURRENCY = 1;
 export const MIN_CT_GOV_PUBLIC_WORDS = 40;
@@ -178,6 +184,8 @@ export interface VetOutcome {
   editorGroundingNotes?: string | null;
   licenseTier?: LicenseTier;
   usedClinicalTrialsOnlyPrompt?: boolean;
+  publicGroundingCorpus?: string | null;
+  registeredPrimaryOutcomes?: string[];
   codeScores?: EditorialSubscores;
   modelSelfScores?: EditorialSubscores;
 }
@@ -1060,43 +1068,6 @@ export function buildManualDraftQuarantineOutcome(
   };
 }
 
-const PROMPT_TRUNCATION_MARKER =
-  "\n\n[... middle text truncated for token budget ...]\n\n";
-
-export function stripPromptTruncationMarker(clipped: string): string {
-  return clipped.includes(PROMPT_TRUNCATION_MARKER)
-    ? clipped.replace(PROMPT_TRUNCATION_MARKER, "\n\n")
-    : clipped;
-}
-
-export function clipRawTextForPrompt(
-  rawText: string,
-  maxChars = MAX_PROMPT_RAW_TEXT_CHARS,
-): string {
-  if (rawText.length <= maxChars) return rawText;
-  const separator = PROMPT_TRUNCATION_MARKER;
-  const budget = maxChars - separator.length;
-  if (budget <= 200) return rawText.slice(0, maxChars);
-
-  let headLen = Math.floor(budget * 0.65);
-  let tailLen = budget - headLen;
-
-  const headSnap = rawText.lastIndexOf(" ", headLen);
-  if (headSnap > headLen - 60 && headSnap > 0) {
-    headLen = headSnap;
-  }
-  const tailStartCandidate = rawText.length - tailLen;
-  const tailSnap = rawText.indexOf(" ", tailStartCandidate);
-  let tailStart = tailStartCandidate;
-  if (tailSnap !== -1 && tailSnap - tailStartCandidate < 60) {
-    tailStart = tailSnap + 1;
-  }
-
-  const clipped =
-    `${rawText.slice(0, headLen).trimEnd()}${separator}${rawText.slice(tailStart).trimStart()}`;
-  return clipped.length <= maxChars ? clipped : clipped.slice(0, maxChars);
-}
-
 export function extractPrimaryStudyTextForNct(
   title: string,
   rawText: string,
@@ -1444,58 +1415,84 @@ export async function callScienceEditorLlm(
     };
   }
 
-  let res: Response;
-  try {
-    res = await fetchImpl(targetUrl, {
-      method: "POST",
-      headers,
-      body: JSON.stringify(requestBody),
-      signal: AbortSignal.timeout(30000),
-    });
-  } catch (networkErr) {
-    const msg = networkErr instanceof Error
-      ? networkErr.message
-      : String(networkErr);
-    throw new LlmUpstreamError(`LLM network/timeout error: ${msg}`);
-  }
+  const retryDelayMs = fetchImpl === fetch ? 2000 : 0;
+  let rawText = "";
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    let res: Response;
+    try {
+      res = await fetchImpl(targetUrl, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(requestBody),
+        signal: AbortSignal.timeout(30000),
+      });
+    } catch (networkErr) {
+      if (attempt === 0) {
+        if (retryDelayMs > 0) {
+          await new Promise<void>((r) => setTimeout(r, retryDelayMs));
+        }
+        continue;
+      }
+      const msg = networkErr instanceof Error
+        ? networkErr.message
+        : String(networkErr);
+      throw new LlmUpstreamError(`LLM network/timeout error: ${msg}`);
+    }
 
-  const rawText = await res.text();
-  if (!res.ok) {
-    const snippet = rawText.slice(0, 300);
-    if (res.status === 429 || /\bRESOURCE_EXHAUSTED\b/i.test(rawText)) {
-      const retryAfterHeader = res.headers?.get?.("retry-after");
-      const parsedRetryAfter = retryAfterHeader
-        ? Number(retryAfterHeader)
-        : NaN;
-      throw new LlmRateLimitError(
-        `LLM rate limited (${res.status}): ${snippet}`,
-        res.status,
-        Number.isFinite(parsedRetryAfter) ? parsedRetryAfter : null,
-      );
-    }
     if (
-      res.status === 401 ||
-      res.status === 403 ||
-      res.status === 404 ||
-      (res.status === 400 &&
-        /\b(?:API_KEY_INVALID|NOT_FOUND|PERMISSION_DENIED|UNAUTHENTICATED)\b|model/i
-          .test(rawText))
+      !res.ok &&
+      attempt === 0 &&
+      (res.status === 502 || res.status === 503 || res.status === 504)
     ) {
+      await res.body?.cancel?.().catch(() => {});
+      if (retryDelayMs > 0) {
+        await new Promise<void>((r) => setTimeout(r, retryDelayMs));
+      }
+      continue;
+    }
+
+    rawText = await res.text();
+    if (!res.ok) {
+      const snippet = rawText.slice(0, 300);
+      if (res.status === 429 || /\bRESOURCE_EXHAUSTED\b/i.test(rawText)) {
+        const retryAfterHeader = res.headers?.get?.("retry-after");
+        const parsedRetryAfter = retryAfterHeader
+          ? Number(retryAfterHeader)
+          : NaN;
+        throw new LlmRateLimitError(
+          `LLM rate limited (${res.status}): ${snippet}`,
+          res.status,
+          Number.isFinite(parsedRetryAfter) ? parsedRetryAfter : null,
+        );
+      }
+      if (
+        res.status === 401 ||
+        res.status === 403 ||
+        res.status === 404 ||
+        (res.status === 400 &&
+          /\b(?:API_KEY_INVALID|NOT_FOUND|PERMISSION_DENIED|UNAUTHENTICATED)\b|model/i
+            .test(rawText))
+      ) {
+        throw new LlmConfigError(
+          `LLM config/model error (${res.status}): ${snippet}`,
+          res.status,
+        );
+      }
+      if (
+        res.status >= 500 ||
+        /\b(?:UNAVAILABLE|DEADLINE_EXCEEDED|INTERNAL)\b/i.test(rawText)
+      ) {
+        throw new LlmUpstreamError(
+          `LLM upstream error (${res.status}): ${snippet}`,
+          res.status,
+        );
+      }
       throw new LlmConfigError(
-        `LLM config/model error (${res.status}): ${snippet}`,
+        `LLM request rejected (${res.status}): ${snippet}`,
         res.status,
       );
     }
-    if (res.status >= 500 || /\b(?:UNAVAILABLE|DEADLINE_EXCEEDED|INTERNAL)\b/i.test(rawText)) {
-      throw new LlmUpstreamError(
-        `LLM upstream error (${res.status}): ${snippet}`,
-        res.status,
-      );
-    }
-    throw new LlmConfigError(
-      `LLM request rejected (${res.status}): ${snippet}`,
-      res.status,
-    );
+    break;
   }
 
   let payload: {
@@ -1621,6 +1618,61 @@ function normalizeLlmProseField(value: string): string {
     .replace(/!+/g, ".")
     .replace(/[ \t]{2,}/g, " ")
     .trim();
+}
+
+export function formatDeterministicAuditNote(
+  output: ScienceEditorOutput,
+  det: DeterministicEvaluationResult,
+): string | null {
+  const parts: string[] = [];
+  if (det.evidenceStage !== output.evidence_stage) {
+    parts.push(`stage ${output.evidence_stage} -> ${det.evidenceStage}`);
+  }
+  if (det.compositeScore < det.modelSelfScores.composite_score) {
+    const subClamps: string[] = [];
+    if (det.evidenceStageScore < det.modelSelfScores.evidence_stage_score) {
+      subClamps.push(
+        `evidence ${det.modelSelfScores.evidence_stage_score} -> ${det.evidenceStageScore}`,
+      );
+    }
+    if (det.humanRelevanceScore < det.modelSelfScores.human_relevance_score) {
+      subClamps.push(
+        `relevance ${det.modelSelfScores.human_relevance_score} -> ${det.humanRelevanceScore}`,
+      );
+    }
+    if (det.readabilityScore < det.modelSelfScores.readability_score) {
+      subClamps.push(
+        `readability ${det.modelSelfScores.readability_score} -> ${det.readabilityScore}`,
+      );
+    }
+    if (det.constructiveHopeScore < det.modelSelfScores.constructive_hope_score) {
+      const hopeCapReason = det.warnings.find((w) =>
+        w === "marginal_surrogate_magnitude_cap" ||
+        w === "early_small_cohort_hope_cap"
+      );
+      subClamps.push(
+        `hope ${det.modelSelfScores.constructive_hope_score} -> ${det.constructiveHopeScore}${
+          hopeCapReason ? `: ${hopeCapReason}` : ""
+        }`,
+      );
+    }
+    parts.push(
+      subClamps.length > 0
+        ? `scores clamped ${det.modelSelfScores.composite_score} -> ${det.compositeScore} (${
+          subClamps.join(", ")
+        })`
+        : `scores clamped ${det.modelSelfScores.composite_score} -> ${det.compositeScore}`,
+    );
+  }
+  const detHardFails = det.hardFailReasons.filter((r) =>
+    r.startsWith("deterministic:")
+  );
+  if (detHardFails.length > 0) {
+    parts.push(`hard-fail ${detHardFails.join(", ")}`);
+  }
+  return parts.length > 0
+    ? `[Deterministic audit: ${parts.join("; ")}]`
+    : null;
 }
 
 export function normalizeLlmDraftTypography(
@@ -1826,14 +1878,21 @@ export async function vetCandidate(
     registered_primary_outcomes: registeredOutcomes,
   });
 
-  const outputWithReasoning: ScienceEditorOutput = validation.errors.length > 0
+  const detAuditSuffix = formatDeterministicAuditNote(output, det);
+  const validatorDefectSuffix = validation.errors.length > 0
+    ? `[Post-validator defects: ${validation.errors.join("; ")}]`
+    : null;
+  const auditSuffixes = [detAuditSuffix, validatorDefectSuffix].filter(
+    (s): s is string => typeof s === "string" && s.length > 0,
+  );
+  const combinedReasoning = auditSuffixes.length > 0
+    ? [scoredOutput.reasoning, ...auditSuffixes].filter(Boolean).join(" ")
+    : scoredOutput.reasoning;
+
+  const outputWithReasoning: ScienceEditorOutput = auditSuffixes.length > 0
     ? {
       ...scoredOutput,
-      reasoning: scoredOutput.reasoning
-        ? `${scoredOutput.reasoning} [Post-validator defects: ${
-          validation.errors.join("; ")
-        }]`
-        : `[Post-validator defects: ${validation.errors.join("; ")}]`,
+      reasoning: combinedReasoning,
     }
     : scoredOutput;
 
@@ -1857,6 +1916,10 @@ export async function vetCandidate(
     editorGroundingNotes,
     licenseTier,
     usedClinicalTrialsOnlyPrompt,
+    publicGroundingCorpus: usedClinicalTrialsOnlyPrompt ? groundingRawText : null,
+    ...(registeredOutcomes.length > 0
+      ? { registeredPrimaryOutcomes: registeredOutcomes }
+      : {}),
     codeScores: det.codeScores,
     modelSelfScores: det.modelSelfScores,
   };
@@ -2054,9 +2117,10 @@ export async function handleRequest(
     } else if (!rpcRes.invoked) {
       const cutoffIso = new Date(now.getTime() - maxAgeDays * 86_400_000)
         .toISOString();
+      const encodedCutoff = encodeURIComponent(cutoffIso);
       const updated = await supabase.update<{ id: string }>(
         "raw_candidates",
-        `or=(status.eq.vet_failed,and(ingest_status.eq.vetted_fail,vet_attempts.gte.${MAX_VET_ATTEMPTS}))&source_published_at=gte.${encodeURIComponent(cutoffIso)}`,
+        `and=(or(status.eq.vet_failed,ingest_status.eq.vet_failed,and(ingest_status.eq.vetted_fail,vet_attempts.gte.${MAX_VET_ATTEMPTS})),or(source_published_at.gte.${encodedCutoff},and(source_published_at.is.null,fetched_at.gte.${encodedCutoff})))`,
         {
           ingest_status: "pending_vet",
           status: "quarantined_auto",
@@ -2251,6 +2315,17 @@ export async function handleRequest(
                   : {}),
                 ...(outcome.codeScores
                   ? { code_scores: outcome.codeScores }
+                  : {}),
+                ...(outcome.usedClinicalTrialsOnlyPrompt &&
+                    outcome.publicGroundingCorpus
+                  ? { ct_gov_grounding_text: outcome.publicGroundingCorpus }
+                  : {}),
+                ...(outcome.registeredPrimaryOutcomes &&
+                    outcome.registeredPrimaryOutcomes.length > 0
+                  ? {
+                    registered_primary_outcomes:
+                      outcome.registeredPrimaryOutcomes,
+                  }
                   : {}),
               }
               : { auto_quarantine_reasons: outcome.hardFailReasons },

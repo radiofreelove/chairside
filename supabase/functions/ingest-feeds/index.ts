@@ -939,6 +939,7 @@ export async function fetchWithTimeout(
   url: string,
   expected: "xml" | "json" | "html",
   fetchImpl: FetchLike = fetch,
+  timeoutMs = 15000,
 ): Promise<string> {
   const acceptHeader = expected === "json"
     ? "application/json, text/plain;q=0.9"
@@ -955,7 +956,7 @@ export async function fetchWithTimeout(
         "User-Agent": "ChairsideIngest/1.0 (+https://readchairside.com)",
       },
     },
-    { fetchImpl, maxRedirects: 3, timeoutMs: 15000 },
+    { fetchImpl, maxRedirects: 3, timeoutMs },
   );
 
   if (!res.ok) {
@@ -1617,7 +1618,7 @@ export async function fetchEuropePmcQuery(
   let raw = "";
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
-      raw = await fetchWithTimeout(url.toString(), "json", fetchImpl);
+      raw = await fetchWithTimeout(url.toString(), "json", fetchImpl, 22000);
       break;
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -1629,9 +1630,9 @@ export async function fetchEuropePmcQuery(
             .test(msg));
       if (!isRetryable) throw err;
       if (options.sleepFn) {
-        await options.sleepFn(500);
+        await options.sleepFn(1200);
       } else if (!options.fetchImpl) {
-        await new Promise((r) => setTimeout(r, 250));
+        await new Promise((r) => setTimeout(r, 1200));
       }
     }
   }
@@ -2115,6 +2116,13 @@ export async function fetchFdaHtmlApprovals(
       item.text.split(/\s+/).length < 45
     ) {
       detailFetches += 1;
+      if (detailFetches > 1) {
+        if (options.sleepFn) {
+          await options.sleepFn(300);
+        } else if (!options.fetchImpl) {
+          await new Promise((r) => setTimeout(r, 300));
+        }
+      }
       try {
         const detailHtml = await fetchWithTimeout(item.url, "html", fetchImpl);
         const detailText = extractHtmlMainText(detailHtml);
@@ -3562,6 +3570,7 @@ export async function handleRequest(
     sourceId: string;
     sourceName: string;
     error: string;
+    consecutiveFailures: number;
   }> = [];
   const succeededSources: SourceRecord[] = [];
   const failedSources: Array<{ source: SourceRecord; error: string }> = [];
@@ -3590,10 +3599,16 @@ export async function handleRequest(
       const errMsg = outcome.reason instanceof Error
         ? outcome.reason.message
         : String(outcome.reason);
+      const nextFailures =
+        (typeof source.consecutive_failures === "number" &&
+            Number.isFinite(source.consecutive_failures)
+          ? source.consecutive_failures
+          : 0) + 1;
       sourceErrors.push({
         sourceId: source.id,
         sourceName: source.name,
         error: errMsg,
+        consecutiveFailures: nextFailures,
       });
       failedSources.push({ source, error: errMsg });
     }
@@ -3830,11 +3845,17 @@ export async function handleRequest(
     ? 502
     : 200;
 
+  const maxConsecutiveSourceFailures = sourceErrors.reduce(
+    (maxVal, err) => Math.max(maxVal, err.consecutiveFailures),
+    0,
+  );
+
   return jsonResponse({
     status: runStatus,
     sourceErrorCount: sourceErrors.length,
     sourceErrors,
     persistenceProgress,
+    maxConsecutiveSourceFailures,
     dryRun: isDryRun,
     sourcesProcessed: sources.length,
     persisted,

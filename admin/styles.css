@@ -486,6 +486,12 @@ body {
   color: var(--danger);
 }
 
+.diagnostic-clamp-note {
+  margin: 0 0 6px;
+  font-weight: 600;
+  color: var(--amber);
+}
+
 .meta-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));

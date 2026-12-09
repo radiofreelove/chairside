@@ -1113,7 +1113,7 @@ function renderSourcesHealth() {
     try {
       const res = await callAdminStories({
         method: "POST",
-        body: { action: "requeue_vet_failed", maxAgeDays: 30 }
+        payload: { action: "requeue_vet_failed", maxAgeDays: 30 }
       });
       const count = Number(res.requeuedCount ?? 0);
       showNotice("Requeued " + count + " failed vet candidate(s) for fresh vetting.", "success");
@@ -1374,15 +1374,37 @@ function renderQueue() {
       card.appendChild(guardBox);
     }
 
-    if (story.reasoning) {
+    const selfComposite =
+      story.model_self_scores &&
+        typeof story.model_self_scores.composite_score === "number"
+        ? story.model_self_scores.composite_score
+        : null;
+    const hasCeilingNote =
+      selfComposite !== null && comp !== null && selfComposite !== comp;
+
+    if (story.reasoning || hasCeilingNote) {
       const reasonBox = document.createElement("div");
       reasonBox.className = "diagnostic-box";
       const rTitle = document.createElement("span");
       rTitle.className = "diagnostic-title";
-      rTitle.textContent = "Science Editor AI reasoning";
-      const rText = document.createElement("span");
-      rText.textContent = story.reasoning;
-      reasonBox.append(rTitle, rText);
+      rTitle.textContent = "Science Editor rationale & deterministic audit";
+      reasonBox.appendChild(rTitle);
+      if (hasCeilingNote) {
+        const clampNote = document.createElement("p");
+        clampNote.className = "diagnostic-clamp-note";
+        clampNote.textContent =
+          "Deterministic ceiling applied: AI self-score " +
+          selfComposite +
+          "/100 -> Final " +
+          comp +
+          "/100";
+        reasonBox.appendChild(clampNote);
+      }
+      if (story.reasoning) {
+        const rText = document.createElement("span");
+        rText.textContent = story.reasoning;
+        reasonBox.appendChild(rText);
+      }
       card.appendChild(reasonBox);
     }
 
@@ -1632,7 +1654,8 @@ async function supabaseAuthRequest(path, options) {
   return data;
 }
 
-async function callAdminStories({ method = "POST", query = "", payload = null }, allowRetry = true) {
+async function callAdminStories({ method = "POST", query = "", payload = null, body = null }, allowRetry = true) {
+  const requestPayload = payload !== null ? payload : body;
   const cfg = getSupabaseConfig();
   if (!safeHttpsUrl(cfg.url) || !cfg.anonKey) {
     throw new Error("Missing valid HTTPS Supabase URL or anon key.");
@@ -1644,15 +1667,15 @@ async function callAdminStories({ method = "POST", query = "", payload = null },
     Authorization: "Bearer " + state.session.access_token
   };
   const fetchOptions = { method, headers };
-  if (payload !== null && method !== "GET") {
+  if (requestPayload !== null && method !== "GET") {
     headers["Content-Type"] = "application/json";
-    fetchOptions.body = JSON.stringify(payload);
+    fetchOptions.body = JSON.stringify(requestPayload);
   }
 
   const res = await fetch(cfg.url + "/functions/v1/admin-stories" + query, fetchOptions);
   if (res.status === 401 && allowRetry && state.session?.refresh_token) {
     await refreshAccessToken();
-    return await callAdminStories({ method, query, payload }, false);
+    return await callAdminStories({ method, query, payload: requestPayload }, false);
   }
 
   const data = await res.json().catch(() => ({}));

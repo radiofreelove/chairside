@@ -4,6 +4,7 @@ import {
   assertStringIncludes,
 } from "https://deno.land/std@0.224.0/assert/mod.ts";
 import type { SupabaseAdminClient } from "../_shared/supabase_client.ts";
+import { FREE_TIER_CT_GOV_GROUNDING_NOTE } from "../vet-candidates/index.ts";
 import {
   type AdminRepository,
   type AuditLogRow,
@@ -1235,6 +1236,219 @@ Deno.test("admin-stories requeue_vet_failed enforces MFA aal2 and POST, resets f
   });
   assertEquals(auditInserts.length, 1);
   assertEquals(auditInserts[0].row.editorial_action, "requeue_vet_failed");
+});
+
+Deno.test("admin-stories Pass 6 exposes code_scores/model_self_scores, approves CT.gov-grounded stories before & after purge + registered outcomes, and uses null-date fallback in requeue_vet_failed", async () => {
+  const aal1Jwt = makeJwt({ sub: "editor-1", aal: "aal1" });
+  const aal2Jwt = makeJwt({ sub: "editor-1", aal: "aal2" });
+  const now = new Date("2026-12-08T14:00:00.000Z");
+
+  const ctGroundingText = [
+    "ClinicalTrials.gov record NCT05551234: Phase 3 Trial in Advanced Lung Cancer.",
+    "Enrollment: 520 participants.",
+    "PRIMARY Outcome: Median Overall Survival (36 months). Results: Oral Tablet: 24.8 months vs Chemotherapy: 17.4 months. Statistics: Hazard Ratio 0.68, p = 0.0004.",
+  ].join("\n");
+
+  const ctStory = baseStory({
+    id: "story-ct-1",
+    raw_candidate_id: "cand-ct-1",
+    headline: "Oral targeted therapy extended survival in advanced lung cancer trial",
+    badge: "Phase III Trial \u00B7 Lung Cancer",
+    why_it_matters:
+      "In 520 adults with lung cancer, median overall survival reached 24.8 months vs 17.4 months (HR 0.68).",
+    layer_two_body:
+      "Participants took an oral tablet once daily with 36 months of primary follow-up.",
+    study_context:
+      "Study context and limits: Phase 3 trial in 520 adults; overall survival 24.8 vs 17.4 months (HR 0.68).",
+    primary_source_url: "https://pubmed.ncbi.nlm.nih.gov/49600001/",
+    cancer_tag: "Lung",
+    editor_grounding_notes: FREE_TIER_CT_GOV_GROUNDING_NOTE,
+    raw_candidates: baseCandidate({
+      id: "cand-ct-1",
+      raw_text: "Journal: N Engl J Med | Closed-access publisher abstract withheld.",
+      external_url: "https://pubmed.ncbi.nlm.nih.gov/49600001/",
+    }),
+  });
+
+  const ctAudit: AuditLogRow = {
+    story_id: "story-ct-1",
+    raw_candidate_id: "cand-ct-1",
+    evidence_stage_score: 25,
+    human_relevance_score: 22,
+    readability_score: 24,
+    constructive_hope_score: 14,
+    hard_fail_triggered: false,
+    hard_fail_reasons: [],
+    validator_warnings: ["marginal_surrogate_magnitude_cap"],
+    event_type: "ai_vet",
+    raw_llm_json: {
+      reasoning: "Model scored 90. [Deterministic audit: scores clamped 90 -> 85]",
+      code_scores: {
+        evidence_stage_score: 25,
+        human_relevance_score: 22,
+        readability_score: 24,
+        constructive_hope_score: 14,
+        composite_score: 85,
+      },
+      model_self_scores: {
+        evidence_stage_score: 25,
+        human_relevance_score: 22,
+        readability_score: 24,
+        constructive_hope_score: 19,
+        composite_score: 90,
+      },
+      ct_gov_grounding_text: ctGroundingText,
+      registered_primary_outcomes: ["Overall Survival [Time Frame: 60 months]"],
+    },
+  };
+
+  const savedPatches: Array<Record<string, unknown>> = [];
+  let candidateRawText =
+    "Journal: N Engl J Med | Closed-access publisher abstract withheld.";
+
+  const ctRepo = makeMockRepo({
+    listStories: () => Promise.resolve({ stories: [ctStory], hasMore: false }),
+    getStoryById: () => Promise.resolve(ctStory),
+    getRawCandidateById: () =>
+      Promise.resolve(
+        baseCandidate({
+          id: "cand-ct-1",
+          raw_text: candidateRawText,
+          external_url: "https://pubmed.ncbi.nlm.nih.gov/49600001/",
+        }),
+      ),
+    listAuditLogsForStoryIds: () => Promise.resolve([ctAudit]),
+    updateStory: (_id, patch) => {
+      savedPatches.push(patch);
+      return Promise.resolve(
+        baseStory({
+          ...ctStory,
+          ...(patch as Partial<StoryRow>),
+          updated_at: "2026-12-08T10:00:00.000Z",
+        }),
+      );
+    },
+  });
+
+  // 1) list exposes code_scores and model_self_scores
+  const listRes = await handleRequest(
+    new Request("https://fn.local/admin-stories?status=in_review", {
+      method: "GET",
+      headers: { Authorization: `Bearer ${aal1Jwt}` },
+    }),
+    { supabase: makeMockSupabase(), repo: ctRepo, now, allowedOrigin: null },
+  );
+  assertEquals(listRes.status, 200);
+  const listJson = await listRes.json() as {
+    stories: Array<{
+      code_scores: { composite_score: number } | null;
+      model_self_scores: { composite_score: number } | null;
+    }>;
+  };
+  assertEquals(listJson.stories[0].code_scores?.composite_score, 85);
+  assertEquals(listJson.stories[0].model_self_scores?.composite_score, 90);
+
+  // 2) approve succeeds against ct_gov_grounding_text even though raw_candidates.raw_text lacks posted numbers
+  const approveRes = await handleRequest(
+    new Request("https://fn.local/admin-stories", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${aal2Jwt}` },
+      body: JSON.stringify({
+        action: "approve",
+        storyId: "story-ct-1",
+        expected_updated_at: "2026-12-08T09:00:00.000Z",
+      }),
+    }),
+    { supabase: makeMockSupabase(), repo: ctRepo, now, allowedOrigin: null },
+  );
+  assertEquals(approveRes.status, 200);
+
+  // 3) edit_and_approve after 14-day purge citing registered_primary_outcomes timeframe (60 months) succeeds & preserves editor_grounding_notes
+  candidateRawText = "[purged after 14 days]";
+  ctStory.raw_candidates = baseCandidate({
+    id: "cand-ct-1",
+    raw_text: candidateRawText,
+    external_url: "https://pubmed.ncbi.nlm.nih.gov/49600001/",
+  });
+  const editApproveRes = await handleRequest(
+    new Request("https://fn.local/admin-stories", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${aal2Jwt}` },
+      body: JSON.stringify({
+        action: "edit_and_approve",
+        storyId: "story-ct-1",
+        expected_updated_at: "2026-12-08T09:00:00.000Z",
+        edits: {
+          study_context:
+            "Study context and limits: Phase 3 trial in 520 adults; primary outcome tracked up to 60 months (24.8 vs 17.4 months, HR 0.68).",
+        },
+      }),
+    }),
+    { supabase: makeMockSupabase(), repo: ctRepo, now, allowedOrigin: null },
+  );
+  assertEquals(editApproveRes.status, 200);
+  assertEquals(
+    savedPatches[0].editor_grounding_notes,
+    FREE_TIER_CT_GOV_GROUNDING_NOTE,
+  );
+
+  // 4) Unfounded number (99.5%) still fails 422
+  const badEditRes = await handleRequest(
+    new Request("https://fn.local/admin-stories", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${aal2Jwt}` },
+      body: JSON.stringify({
+        action: "edit_and_approve",
+        storyId: "story-ct-1",
+        expected_updated_at: "2026-12-08T09:00:00.000Z",
+        edits: {
+          layer2: "Oral tablets achieved 99.5% adherence.",
+        },
+      }),
+    }),
+    { supabase: makeMockSupabase(), repo: ctRepo, now, allowedOrigin: null },
+  );
+  assertEquals(badEditRes.status, 422);
+
+  // 5) requeue_vet_failed uses null-published-date fallback PostgREST filter
+  const reqUpdates: Array<{ query: string }> = [];
+  const reqSupabase = {
+    auth: makeMockSupabase().auth,
+    select: (table: string) =>
+      table === "editor_allowlist"
+        ? Promise.resolve([{ user_id: "editor-1" }])
+        : Promise.resolve([]),
+    update: (_table: string, query: string) => {
+      reqUpdates.push({ query });
+      return Promise.resolve([{ id: "cand-null-date" }]);
+    },
+    insert: () => Promise.resolve([]),
+  } as unknown as SupabaseAdminClient;
+
+  const reqRepo = createSupabaseAdminRepository(reqSupabase);
+  const reqRes = await handleRequest(
+    new Request("https://fn.local/admin-stories", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${aal2Jwt}` },
+      body: JSON.stringify({ action: "requeue_vet_failed", maxAgeDays: 30 }),
+    }),
+    { supabase: reqSupabase, repo: reqRepo, now, allowedOrigin: null },
+  );
+  assertEquals(reqRes.status, 200);
+  assertEquals(reqUpdates.length, 1);
+  assertEquals(reqUpdates[0].query.startsWith("and=("), true);
+  assertStringIncludes(
+    reqUpdates[0].query,
+    "or(source_published_at.gte.",
+  );
+  assertStringIncludes(
+    reqUpdates[0].query,
+    ",and(source_published_at.is.null,fetched_at.gte.",
+  );
+  assertStringIncludes(
+    reqUpdates[0].query,
+    "ingest_status.eq.vet_failed",
+  );
 });
 
 

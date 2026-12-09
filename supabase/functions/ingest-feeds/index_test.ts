@@ -17,6 +17,7 @@ import {
   enrichShortTrustedFeedItems,
   extractDetailPageContent,
   fetchEuropePmcQuery,
+  fetchFdaHtmlApprovals,
   fetchFeedItems,
   fetchGovUkSearchApi,
   fetchOpenFdaShortages,
@@ -1552,6 +1553,123 @@ Deno.test("ingest-feeds Items #7 & #9 retry Europe PMC timeouts, update source h
   assertEquals(wallBody.persistenceProgress.completed, false);
   assertEquals(wallBody.persistenceProgress.haltedByWallClock, true);
   assertEquals(cutoffUpdates.length, 0, "incomplete persistence must not advance last_fetched_at");
+});
+
+Deno.test("ingest-feeds Pass 6 reports consecutiveFailures & maxConsecutiveSourceFailures and spaces FDA detail HTML fetches", async () => {
+  const now = new Date("2026-12-08T12:00:00Z");
+
+  // 1) Single failing source populates consecutiveFailures and maxConsecutiveSourceFailures
+  const mockSupabase = {
+    auth: { getUser: () => Promise.resolve({ data: { user: null }, error: null }) },
+    select<T>(table: string) {
+      if (table === "sources") {
+        return Promise.resolve([
+          {
+            id: "src-ok",
+            name: "Healthy FDA Feed",
+            feed_url: "https://www.fda.gov/rss/ok.xml",
+            source_kind: "rss",
+            consecutive_failures: 0,
+          },
+          {
+            id: "src-slow",
+            name: "Europe PMC Slow Feed",
+            feed_url: "https://www.ebi.ac.uk/europepmc/webservices/rest/search?synonym=FALSE",
+            source_kind: "europe_pmc_query",
+            consecutive_failures: 2,
+          },
+        ] as unknown as T[]);
+      }
+      return Promise.resolve([] as T[]);
+    },
+    insert: <T>() => Promise.resolve([] as T[]),
+    upsert: <T>() => Promise.resolve([] as T[]),
+    update: <T>() => Promise.resolve([] as T[]),
+  } as unknown as SupabaseAdminClient;
+
+  const res = await handleRequest(
+    new Request("https://edge.local/ingest-feeds", {
+      method: "POST",
+      headers: { "X-Chairside-Cron-Secret": "cron-secret" },
+    }),
+    {
+      cronSecret: "cron-secret",
+      supabase: mockSupabase,
+      now,
+      sleepFn: () => Promise.resolve(),
+      fetchImpl: (input) => {
+        const u = String(input);
+        if (u.includes("ebi.ac.uk")) {
+          const err = new Error("Request timed out");
+          err.name = "TimeoutError";
+          return Promise.reject(err);
+        }
+        return Promise.resolve(
+          new Response("<rss><channel></channel></rss>", {
+            status: 200,
+            headers: { "Content-Type": "application/rss+xml" },
+          }),
+        );
+      },
+    },
+  );
+  assertEquals(res.status, 200);
+  const body = await res.json() as {
+    sourceErrorCount: number;
+    maxConsecutiveSourceFailures: number;
+    sourceErrors: Array<{ sourceId: string; consecutiveFailures: number }>;
+  };
+  assertEquals(body.sourceErrorCount, 1);
+  assertEquals(body.maxConsecutiveSourceFailures, 3);
+  assertEquals(body.sourceErrors[0].sourceId, "src-slow");
+  assertEquals(body.sourceErrors[0].consecutiveFailures, 3);
+
+  // 2) fetchFdaHtmlApprovals spaces detail-page fetches (300ms after first)
+  const listHtml = `
+    <table>
+      <tr><th>Drug</th><th>Summary</th><th>Date</th></tr>
+      <tr>
+        <td><a href="/drugs/cancer-approvals/drug-one-approval">FDA approves Drug One</a></td>
+        <td>Oncology approval.</td>
+        <td>12/05/2026</td>
+      </tr>
+      <tr>
+        <td><a href="/drugs/cancer-approvals/drug-two-approval">FDA approves Drug Two</a></td>
+        <td>Oncology approval.</td>
+        <td>12/06/2026</td>
+      </tr>
+    </table>
+  `;
+  const sleepCalls: number[] = [];
+  const fdaItems = await fetchFdaHtmlApprovals(
+    {
+      id: "src-fda-html",
+      name: "FDA Oncology Approvals",
+      feed_url: "https://www.fda.gov/drugs/cancer-approvals/oncology-cancerhematologic-malignancies-approval-notifications",
+      source_kind: "html",
+      jurisdiction: "US_FDA",
+    },
+    {
+      sleepFn: (ms) => {
+        sleepCalls.push(ms);
+        return Promise.resolve();
+      },
+      fetchImpl: (input) => {
+        const u = String(input);
+        if (u.includes("oncology-cancerhematologic")) {
+          return Promise.resolve(new Response(listHtml, { status: 200, headers: { "Content-Type": "text/html" } }));
+        }
+        return Promise.resolve(
+          new Response(
+            "<main>FDA approved treatment based on randomized Phase 3 trial enrolling 320 adult patients with median overall survival 22.0 vs 15.0 months.</main>",
+            { status: 200, headers: { "Content-Type": "text/html" } },
+          ),
+        );
+      },
+    },
+  );
+  assertEquals(fdaItems.length, 2);
+  assertEquals(sleepCalls, [300]);
 });
 
 

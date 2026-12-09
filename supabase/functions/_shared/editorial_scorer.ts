@@ -58,8 +58,20 @@ const PREFILTER_HARD_FAIL_REASONS = new Set([
 const EXPLICIT_PAYWALL_PHRASE_RE =
   /\b(?:purchase\s+access|subscribe\s+to\s+read\s+full|subscribe\s+to\s+continue\s+reading|buy\s+this\s+article|institutional\s+access\s+required)\b/i;
 
-const NEGATED_SURVIVAL_RE =
-  /\b(?:(?:overall\s+|median\s+)?survival\s+(?:did\s+not|was\s+not|failed\s+to)\s+(?:significantly\s+)?(?:improve|differ|prolong(?:ed)?|extend(?:ed)?)|did\s+not\s+(?:significantly\s+)?(?:improve|prolong|extend)\s+(?:overall\s+|median\s+)?survival|no\s+(?:statistically\s+)?significant\s+(?:difference|improvement|benefit)\s+in\s+(?:overall\s+|median\s+)?survival|(?:overall|median)\s+survival\s+was\s+(?:similar|comparable|not\s+reached|immature))\b/i;
+const NEGATED_OR_IMMATURE_SURVIVAL_PATTERNS: RegExp[] = [
+  /\b(?:(?:overall\s+|median\s+)?survival|\bOS\b)\s+(?:data\s+|results\s+|analysis\s+|outcomes?\s+)?(?:did\s+not|was\s+not|were\s+not|failed\s+to)\s+(?:statistically\s+)?(?:significantly\s+)?(?:improve|differ|prolong(?:ed)?|extend(?:ed)?|reach(?:ed)?)/i,
+  /\b(?:did\s+not|failed\s+to)\s+(?:statistically\s+)?(?:significantly\s+)?(?:improve|prolong|extend|meet\s+(?:the\s+|its\s+)?(?:primary\s+|coprimary\s+|secondary\s+)?(?:end\s*point|outcome)\s+of)\s+(?:overall\s+|median\s+)?(?:survival|\bOS\b)/i,
+  /\bno\s+(?:statistically\s+)?significant\s+(?:difference|improvement|benefit|advantage|gain)\s+in\s+(?:overall\s+|median\s+)?(?:survival|\bOS\b)/i,
+  /\b(?:(?:overall|median)\s+survival|\bOS\b)\s*(?:data|results|analysis|outcomes?)?\s*(?:were|was|are|is|remained|remains)\s*(?:similar|comparable|not\s+reached|not\s+yet\s+reached|not\s+(?:statistically\s+)?significant(?:ly)?(?:\s+(?:different|improved|prolonged|extended))?|immature|not\s+mature|not\s+yet\s+mature|ongoing|pending|underpowered|at\s+\d+(?:\.\d+)?\s*%\s*maturity)/i,
+  /\b(?:overall\s+survival|\bOS\b)[^;\n]{0,45}\b(?:\d+(?:\.\d+)?\s*%\s*maturity|immature|not\s+yet\s+mature)\b/i,
+  /\bfollow[-\s]?up\s+for\s+(?:overall\s+survival|\bOS\b)\s+(?:is|was|remains)\s+ongoing\b/i,
+  /\b(?:overall\s+survival|\bOS\b)\s+follow[-\s]?up\s+(?:is|was|remains)\s+ongoing\b/i,
+  /\b(?:primary|secondary|exploratory|key\s+secondary)\s+(?:end\s*points?|outcomes?|objectives?)\s+(?:included|were|was|are|is)\s+[^.;\n]{0,100}\b(?:overall\s+survival|\bOS\b)\b/i,
+  /\b(?:overall\s+survival|\bOS\b)\s+(?:was|is)\s+a\s+(?:secondary|exploratory|key\s+secondary)\s+(?:end\s*point|outcome)\b/i,
+  /\b(?:HR|hazard\s+ratio)\s*(?:of\s+|was\s+|=|:|\s|\()\s*(?:[1-9]\d*(?:\.\d+)?|0\.9[5-9]\d*)\b/i,
+  /\bp\s*(?:=|>|>=)\s*(?:0\.(?:0[5-9]|[1-9]\d*)|[1-9]\d*(?:\.\d+)?)\b/i,
+  /\b(?:HR|hazard\s+ratio)\b[^.;\n]{0,40}?\bCI\b[^);\n]{0,30}?(?:\bto\b|-)\s*\b[1-9]\d*(?:\.\d+)?\b(?!(?:\s*(?:months?|weeks?|years?|days?)))/i,
+];
 
 const REGULATORY_APPROVAL_RE =
   /\b(?:(?:FDA|U\.S\.\s+FDA|MHRA|EMA|European\s+Commission|CHMP|Health\s+Canada|NICE)\b[^.]{0,90}\b(?:approv(?:es|ed|al)|grant(?:s|ed)\s+(?:accelerated|traditional|regular)\s+approval|authori[sz](?:es|ed|ation)|recommend(?:s|ed)\s+(?:for\s+use|routine\s+commissioning|marketing))|(?:accelerated|traditional|regular)\s+approval\b|marketing\s+authori[sz]ation\b)/i;
@@ -88,8 +100,123 @@ const SUPPORTIVE_CARE_RE =
 const RANDOMIZED_RE =
   /\b(?:randomi[sz]ed|double[-\s]blind|placebo[-\s]controlled|versus\s+(?:standard|chemotherapy|placebo|control|observation)|compared\s+with\s+(?:standard|chemotherapy|placebo|control))\b/i;
 
-const SURVIVAL_ENDPOINT_RE =
-  /\b(?:overall\s+survival|OS|median\s+survival|death\s+from\s+any\s+cause)\b/i;
+function splitClinicalSurvivalUnits(text: string): string[] {
+  const units: string[] = [];
+  for (const rawLine of text.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    if (/^\s*Registered\s+primary\s+outcomes\s*:/i.test(line)) {
+      continue;
+    }
+    if (/^\s*(?:[A-Z_]+\s+)?Outcome:\s*/.test(line)) {
+      units.push(line);
+      continue;
+    }
+    const parts = line
+      .split(/(?<!\bvs)(?<!\d)\.(?=\s+|$)|;(?![^()]*\))/)
+      .map((p) => p.trim())
+      .filter(Boolean);
+    units.push(...parts);
+  }
+  return units;
+}
+
+function normalizeSurvivalUnit(rawUnit: string): string {
+  return rawUnit
+    .replace(/\bper\s+os\b/gi, "by mouth")
+    .replace(/\b(?!OS\b)[Oo][Ss]\b/g, "");
+}
+
+function isNegatedOrImmatureSurvivalUnit(unit: string): boolean {
+  return NEGATED_OR_IMMATURE_SURVIVAL_PATTERNS.some((re) => re.test(unit));
+}
+
+export function hasVerifiedSurvivalBenefit(primaryClinicalText: string): boolean {
+  const units = splitClinicalSurvivalUnits(primaryClinicalText);
+  for (const rawUnit of units) {
+    const unit = normalizeSurvivalUnit(rawUnit);
+    if (!/\b(?:overall\s+survival|median\s+survival|OS|death|mortality)\b/i.test(unit)) {
+      continue;
+    }
+    if (isNegatedOrImmatureSurvivalUnit(unit)) {
+      continue;
+    }
+
+    if (
+      /\b(?:improved|improves|prolonged|prolongs|extended|extends|increased|increases|lengthened|lengthens|longer|superior)\s+(?:median\s+)?(?:overall\s+survival|\bOS\b)\b/i
+        .test(unit) ||
+      /\b(?:overall\s+survival|\bOS\b)\s+(?:was\s+|were\s+)?(?:statistically\s+)?(?:significantly\s+)?(?:longer|improved|prolonged|extended|higher|increased|favored|superior)\b/i
+        .test(unit)
+    ) {
+      return true;
+    }
+
+    const medianVsMatch = unit.match(
+      /\bmedian\s+(?:overall\s+survival|\bOS\b)\b[^;\n]{0,90}?\b(\d+(?:\.\d+)?)\s*(?:months?|years?)?\s*(?:vs\.?|versus|compared\s+(?:with|to))\s*(\d+(?:\.\d+)?)\b/i,
+    );
+    if (medianVsMatch) {
+      const first = Number.parseFloat(medianVsMatch[1]);
+      const second = Number.parseFloat(medianVsMatch[2]);
+      if (Number.isFinite(first) && Number.isFinite(second) && first > second) {
+        return true;
+      }
+    }
+
+    const medianFromToMatch = unit.match(
+      /\bmedian\s+(?:overall\s+survival|\bOS\b)\b[^;\n]{0,60}?\bfrom\s+(\d+(?:\.\d+)?)\s*(?:months?|years?)?\s+to\s+(\d+(?:\.\d+)?)\b/i,
+    );
+    if (medianFromToMatch) {
+      const fromVal = Number.parseFloat(medianFromToMatch[1]);
+      const toVal = Number.parseFloat(medianFromToMatch[2]);
+      if (Number.isFinite(fromVal) && Number.isFinite(toVal) && toVal > fromVal) {
+        return true;
+      }
+    }
+
+    const hrAfterMatch = unit.match(
+      /\b(?:overall\s+survival|\bOS\b|risk\s+of\s+death|mortality)\b[^;\n]{0,160}?\b(?:HR|hazard\s+ratio)\s*(?:for\s+death\s*)?(?:of\s+|was\s+|=|:|\s|\()\s*(0\.\d+)\b/i,
+    );
+    if (hrAfterMatch) {
+      const hr = Number.parseFloat(hrAfterMatch[1]);
+      if (Number.isFinite(hr) && hr > 0 && hr < 0.95) {
+        return true;
+      }
+    }
+
+    const hrBeforeMatch = unit.match(
+      /\b(?:HR|hazard\s+ratio)\s+(?:for\s+)?(?:death|overall\s+survival|\bOS\b|mortality)\b[^;\n]{0,40}?\b(0\.\d+)\b/i,
+    );
+    if (hrBeforeMatch) {
+      const hr = Number.parseFloat(hrBeforeMatch[1]);
+      if (Number.isFinite(hr) && hr > 0 && hr < 0.95) {
+        return true;
+      }
+    }
+
+    const ctOutcomeMatch = unit.match(
+      /\bOutcome:\s*[^\n]*?\b(?:overall\s+survival|\bOS\b)\b[^\n]*?\bResults:\s*[^:\n]+:\s*(\d+(?:\.\d+)?)\s*(?:months?|years?)\s+vs\s+[^:\n]+:\s*(\d+(?:\.\d+)?)\s*(?:months?|years?)/i,
+    );
+    if (ctOutcomeMatch) {
+      const first = Number.parseFloat(ctOutcomeMatch[1]);
+      const second = Number.parseFloat(ctOutcomeMatch[2]);
+      if (Number.isFinite(first) && Number.isFinite(second) && first > second) {
+        return true;
+      }
+    }
+
+    const pctRateMatch = unit.match(
+      /\b(?:overall\s+survival|\bOS\b)\b[^;\n]{0,60}?\b(\d+(?:\.\d+)?)\s*%\s*(?:vs\.?|versus|compared\s+(?:with|to))\s*(\d+(?:\.\d+)?)\s*%/i,
+    );
+    if (pctRateMatch) {
+      const first = Number.parseFloat(pctRateMatch[1]);
+      const second = Number.parseFloat(pctRateMatch[2]);
+      if (Number.isFinite(first) && Number.isFinite(second) && first > second) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
 
 const CLINICAL_EFFICACY_ENDPOINT_RE =
   /\b(?:overall\s+survival|progression[-\s]free\s+survival|disease[-\s]free\s+survival|event[-\s]free\s+survival|recurrence[-\s]free\s+survival|relapse[-\s]free\s+survival|objective\s+response\s+rate|overall\s+response\s+rate|complete\s+response|pathologic(?:al)?\s+complete\s+response|quality\s+of\s+life|antiemetic\s+response|symptom\s+(?:score|relief|control))\b/i;
@@ -432,13 +559,13 @@ export function evaluateCandidateDeterministically(
     );
   }
 
+  const primaryClinicalText = `${title}\n${rawText}`.trim();
   const cohortSize = extractLargestCohortSize(sourceText);
   const { hasPair: hasMedianGap, maxGapMonths } =
     extractMaxMedianDurationGapMonths(sourceText);
   const { maxPct, maxGainPts } = extractMaxPercentageOrGain(sourceText);
   const bestHr = extractBestHazardRatio(sourceText);
-  const hasSurvivalBenefit = SURVIVAL_ENDPOINT_RE.test(sourceText) &&
-    !NEGATED_SURVIVAL_RE.test(sourceText);
+  const hasSurvivalBenefit = hasVerifiedSurvivalBenefit(primaryClinicalText);
   const hasClinicalEfficacy = CLINICAL_EFFICACY_ENDPOINT_RE.test(sourceText);
 
   // 1. Deterministic evidence_stage_score (0-25)
@@ -486,7 +613,7 @@ export function evaluateCandidateDeterministically(
     case "phase_3_trial": {
       codeStageScore = 19;
       if (flags.isRandomized) codeStageScore += 2;
-      if (cohortSize >= 200 || cohortSize === 0) codeStageScore += 2;
+      if (cohortSize >= 200) codeStageScore += 2;
       if (hasSurvivalBenefit || hasClinicalEfficacy) codeStageScore += 2;
       break;
     }

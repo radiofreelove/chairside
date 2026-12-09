@@ -884,8 +884,10 @@ async function fetchTrustedFdaHtml(
       headers: {
         Accept:
           "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "Accept-Language": "en-US,en;q=0.9",
+        "Cache-Control": "no-cache",
         "User-Agent":
-          "ChairsideRetractionAuditor/1.0 (+https://readchairside.com; mailto:editorial@readchairside.com)",
+          "Mozilla/5.0 (compatible; ChairsideEditorial/1.0; +https://readchairside.com)",
       },
       signal: AbortSignal.timeout(15000),
     });
@@ -918,46 +920,74 @@ export async function fetchFdaWithdrawnApprovals(
   entries: WithdrawnFdaApproval[];
   warnings: string[];
 }> {
+  const retryDelayMs = fetchImpl === fetch ? 1500 : 0;
   try {
-    const res = await fetchTrustedFdaHtml(
-      FDA_WITHDRAWN_ACCELERATED_APPROVALS_URL,
-      fetchImpl,
-    );
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const res = await fetchTrustedFdaHtml(
+        FDA_WITHDRAWN_ACCELERATED_APPROVALS_URL,
+        fetchImpl,
+      );
 
-    if (!res.ok) {
-      await res.body?.cancel?.().catch(() => {});
-      const code = `fda_withdrawn_table_http_${res.status}`;
-      return {
-        ok: false,
-        error: code,
-        entries: [],
-        warnings: [code],
-      };
+      if (!res.ok) {
+        await res.body?.cancel?.().catch(() => {});
+        const retryableStatus =
+          res.status === 401 ||
+          res.status === 403 ||
+          res.status === 429 ||
+          res.status >= 500;
+        if (attempt === 0 && retryableStatus) {
+          if (retryDelayMs > 0) {
+            await new Promise<void>((r) => setTimeout(r, retryDelayMs));
+          }
+          continue;
+        }
+        const code = `fda_withdrawn_table_http_${res.status}`;
+        return {
+          ok: false,
+          error: code,
+          entries: [],
+          warnings: [code],
+        };
+      }
+
+      const html = await res.text();
+      if (FDA_CHALLENGE_PAGE_RE.test(html) && !/<table\b/i.test(html)) {
+        if (attempt === 0) {
+          if (retryDelayMs > 0) {
+            await new Promise<void>((r) => setTimeout(r, retryDelayMs));
+          }
+          continue;
+        }
+        const code = "fda_withdrawn_table_blocked_by_waf";
+        return {
+          ok: false,
+          error: code,
+          entries: [],
+          warnings: [code],
+        };
+      }
+
+      const entries = parseFdaWithdrawnApprovalsHtml(html);
+      if (entries.length === 0) {
+        const code = "fda_withdrawn_table_zero_rows_parsed";
+        return {
+          ok: false,
+          error: code,
+          entries: [],
+          warnings: [code],
+        };
+      }
+
+      return { ok: true, error: null, entries, warnings: [] };
     }
 
-    const html = await res.text();
-    if (FDA_CHALLENGE_PAGE_RE.test(html) && !/<table\b/i.test(html)) {
-      const code = "fda_withdrawn_table_blocked_by_waf";
-      return {
-        ok: false,
-        error: code,
-        entries: [],
-        warnings: [code],
-      };
-    }
-
-    const entries = parseFdaWithdrawnApprovalsHtml(html);
-    if (entries.length === 0) {
-      const code = "fda_withdrawn_table_zero_rows_parsed";
-      return {
-        ok: false,
-        error: code,
-        entries: [],
-        warnings: [code],
-      };
-    }
-
-    return { ok: true, error: null, entries, warnings: [] };
+    const fallbackCode = "fda_withdrawn_table_failed:exhausted_retries";
+    return {
+      ok: false,
+      error: fallbackCode,
+      entries: [],
+      warnings: [fallbackCode],
+    };
   } catch (err) {
     const code = `fda_withdrawn_table_failed:${
       err instanceof Error ? err.message : String(err)

@@ -1297,3 +1297,42 @@ export function validateDraft(
 
   return { valid: errors.length === 0, errors, warnings, draft: locked };
 }
+
+export const MAX_PROMPT_RAW_TEXT_CHARS = 16000;
+
+const PROMPT_TRUNCATION_MARKER =
+  "\n\n[... middle text truncated for token budget ...]\n\n";
+
+export function stripPromptTruncationMarker(clipped: string): string {
+  return clipped.includes(PROMPT_TRUNCATION_MARKER)
+    ? clipped.replace(PROMPT_TRUNCATION_MARKER, "\n\n")
+    : clipped;
+}
+
+export function clipRawTextForPrompt(
+  rawText: string,
+  maxChars = MAX_PROMPT_RAW_TEXT_CHARS,
+): string {
+  if (rawText.length <= maxChars) return rawText;
+  const separator = PROMPT_TRUNCATION_MARKER;
+  const budget = maxChars - separator.length;
+  if (budget <= 200) return rawText.slice(0, maxChars);
+
+  let headLen = Math.floor(budget * 0.65);
+  const tailLen = budget - headLen;
+
+  const headSnap = rawText.lastIndexOf(" ", headLen);
+  if (headSnap > headLen - 60 && headSnap > 0) {
+    headLen = headSnap;
+  }
+  const tailStartCandidate = rawText.length - tailLen;
+  const tailSnap = rawText.indexOf(" ", tailStartCandidate);
+  let tailStart = tailStartCandidate;
+  if (tailSnap !== -1 && tailSnap - tailStartCandidate < 60) {
+    tailStart = tailSnap + 1;
+  }
+
+  const clipped =
+    `${rawText.slice(0, headLen).trimEnd()}${separator}${rawText.slice(tailStart).trimStart()}`;
+  return clipped.length <= maxChars ? clipped : clipped.slice(0, maxChars);
+}
