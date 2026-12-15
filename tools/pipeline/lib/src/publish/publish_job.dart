@@ -26,6 +26,7 @@ import 'package:chairside_rules/chairside_rules.dart';
 import 'package:http/http.dart' as http;
 
 import '../desk/desk.dart';
+import '../integrity/recheck.dart';
 import '../sources/source_config.dart';
 import 'edition_build.dart';
 import 'publish_desk.dart';
@@ -148,6 +149,7 @@ final class PublishJob {
     this.keys = trustedEditionKeys,
     DateTime Function()? now,
     Future<void> Function(Duration)? sleep,
+    this.rechecker,
     this.githubRunId,
     void Function(String)? log,
   }) : _now = now ?? DateTime.now,
@@ -159,6 +161,10 @@ final class PublishJob {
 
   /// The keys the app trusts. The job signs only with one of them.
   final Map<String, String> keys;
+
+  /// Looks at each story's source again (Crossref and ClinicalTrials.gov)
+  /// just before signing. Null skips the look, for tests only.
+  final SourceRechecker? rechecker;
   final String? githubRunId;
   final DateTime Function() _now;
   final Future<void> Function(Duration) _sleep;
@@ -238,6 +244,13 @@ final class PublishJob {
           'The edition was not published: '
           '${count == 1 ? 'one check failed' : '$count checks failed'}.\n'
           '${build.problems.join('\n')}',
+        );
+      }
+      final rechecked = await recheckSources(stories, rechecker, _log);
+      if (rechecked.isNotEmpty) {
+        throw PublishFailure(
+          'The edition was not published: a source changed since it was '
+          'drafted.\n${rechecked.join('\n')}',
         );
       }
       final built = build.edition!;
@@ -406,3 +419,46 @@ bool _same(List<int> a, List<int> b) {
 bool _listEquals(List<String> a, List<String> b) =>
     a.length == b.length &&
     [for (var i = 0; i < a.length; i++) a[i] == b[i]].every((x) => x);
+
+/// Looks at each story's source again just before signing, and returns
+/// every reason to stop.
+///
+/// A retraction, withdrawal, expression of concern, or a trial that
+/// stopped or disappeared stops the edition. A service that cannot be
+/// reached stops it only if intake could not check that service either, so
+/// nothing reaches readers unchecked, while a short outage does not block a
+/// story that was checked when it was drafted (the weekly sweep looks
+/// again).
+Future<List<String>> recheckSources(
+  List<StoryForPublish> stories,
+  SourceRechecker? rechecker,
+  void Function(String) log,
+) async {
+  if (rechecker == null) return const [];
+  final problems = <String>[];
+  for (final story in stories) {
+    final candidate = story.candidate;
+    final label = storyLabel(story.id, story.headline);
+    final result = await rechecker.check(
+      doi: candidate.doi,
+      nct: candidate.nct,
+    );
+    for (final reason in result.reasons) {
+      problems.add('$label: $reason');
+    }
+    for (final service in result.unavailable) {
+      final checkedAtIntake = service.startsWith('Crossref')
+          ? story.integrity['crossref'] is Map
+          : story.integrity['registry'] is Map;
+      if (checkedAtIntake) {
+        log('$label: could not check again ($service); it passed at intake.');
+      } else {
+        problems.add(
+          '$label: $service could not be reached, and this source was never '
+          'checked there. Queue the edition again later.',
+        );
+      }
+    }
+  }
+  return problems;
+}

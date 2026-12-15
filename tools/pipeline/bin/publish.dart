@@ -155,9 +155,17 @@ Future<void> main(List<String> arguments) async {
     return;
   }
 
+  final fetcher = SafeFetcher(
+    policy: FetchPolicy(userAgent: sources.contact.userAgent),
+    transport: const IoTransport(),
+  );
   final job = PublishJob(
     desk: desk,
     sources: sources,
+    rechecker: SourceRechecker(
+      crossref: CrossrefClient(fetcher, mailto: sources.contact.email),
+      trials: ClinicalTrialsLookup(fetcher),
+    ),
     githubRunId: Platform.environment['GITHUB_RUN_ID'],
     log: stdout.writeln,
   );

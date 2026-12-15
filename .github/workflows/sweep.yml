@@ -1,0 +1,65 @@
+name: Retraction sweep
+
+# Mondays at 09:23 UTC: looks at the sources of the last year's published
+# stories again (Crossref for retractions, withdrawals and expressions of
+# concern; ClinicalTrials.gov for trials that stopped) and flags any story
+# whose source changed. A flag only asks the editor to look: the editor
+# retracts the story or clears the flag in the Editor, and the next edition
+# carries a retraction to readers. See docs/operations.md.
+#
+# Needs the DESK_DATABASE_URL repository secret (the pipeline role). Until it
+# is set every run skips cleanly. Sends nothing to Gemini.
+
+on:
+  schedule:
+    - cron: '23 9 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sweep
+  cancel-in-progress: false
+
+jobs:
+  sweep:
+    name: Check published sources again
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check the secret
+        id: plan
+        env:
+          DESK_DATABASE_URL: ${{ secrets.DESK_DATABASE_URL }}
+        run: |
+          if [ -z "$DESK_DATABASE_URL" ]; then
+            echo "::notice title=Sweep skipped::The DESK_DATABASE_URL secret is not set (docs/setup/accounts.md)."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check out
+        if: steps.plan.outputs.ready == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Flutter 3.50.3 (Dart 3.14.3)
+        if: steps.plan.outputs.ready == 'true'
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          channel: stable
+          flutter-version: 3.50.3
+          cache: true
+
+      - name: Get packages
+        if: steps.plan.outputs.ready == 'true'
+        run: dart pub get
+
+      - name: Run the sweep
+        if: steps.plan.outputs.ready == 'true'
+        env:
+          DESK_DATABASE_URL: ${{ secrets.DESK_DATABASE_URL }}
+        run: dart run chairside_pipeline:pipeline sweep

@@ -66,10 +66,22 @@ Future<void> main(List<String> arguments) async {
       negatable: false,
       help: 'Development only, as for intake.',
     );
+  final sweep = ArgParser()
+    ..addOption(
+      'days',
+      help: 'How many days of published stories to look at again.',
+      defaultsTo: '${defaultSweepWindow.inDays}',
+    )
+    ..addFlag(
+      'via-proxy',
+      negatable: false,
+      help: 'Development only, as for intake.',
+    );
   parser
     ..addCommand('sources')
     ..addCommand('intake', intake)
-    ..addCommand('nightly', nightly);
+    ..addCommand('nightly', nightly)
+    ..addCommand('sweep', sweep);
 
   final ArgResults args;
   try {
@@ -95,6 +107,11 @@ Future<void> main(List<String> arguments) async {
         'checks, written to the desk. Needs DESK_DATABASE_URL and '
         'GEMINI_API_KEY.',
       )
+      ..writeln(
+        '  sweep     The weekly retraction sweep: looks at published '
+        'stories\' sources again and flags any retracted or stopped. '
+        'Needs DESK_DATABASE_URL.',
+      )
       ..writeln()
       ..writeln(parser.usage)
       ..writeln()
@@ -102,7 +119,10 @@ Future<void> main(List<String> arguments) async {
       ..writeln(intake.usage)
       ..writeln()
       ..writeln('nightly options:')
-      ..writeln(nightly.usage);
+      ..writeln(nightly.usage)
+      ..writeln()
+      ..writeln('sweep options:')
+      ..writeln(sweep.usage);
     return;
   }
 
@@ -126,6 +146,63 @@ Future<void> main(List<String> arguments) async {
       await _intake(sources, command);
     case 'nightly':
       await _nightly(sources, command);
+    case 'sweep':
+      await _sweep(sources, command);
+  }
+}
+
+Future<void> _sweep(SourceList sources, ArgResults options) async {
+  final env = Platform.environment;
+  final deskUrl = env['DESK_DATABASE_URL'] ?? '';
+  final days = int.tryParse(options.option('days')!);
+  if (days == null || days < 1 || days > 3650) {
+    stderr.writeln('--days must be a whole number from 1 to 3650.');
+    exitCode = 64;
+    return;
+  }
+  if (deskUrl.trim().isEmpty) {
+    stderr.writeln(
+      'The sweep needs DESK_DATABASE_URL (docs/setup/accounts.md).',
+    );
+    exitCode = 78;
+    return;
+  }
+  final PostgresDesk desk;
+  try {
+    desk = await PostgresDesk.open(deskUrl);
+  } on DeskUrlException catch (error) {
+    stderr.writeln(error.message);
+    exitCode = 78;
+    return;
+  } on Object catch (error) {
+    stderr.writeln('Cannot reach the desk: ${_scrub('$error', deskUrl)}');
+    exitCode = 69;
+    return;
+  }
+  final fetcher = _fetcher(sources, viaProxy: options.flag('via-proxy'));
+  try {
+    final report = await RetractionSweep(
+      desk: desk,
+      rechecker: SourceRechecker(
+        crossref: CrossrefClient(fetcher, mailto: sources.contact.email),
+        trials: ClinicalTrialsLookup(fetcher),
+      ),
+      window: Duration(days: days),
+      githubRunId: env['GITHUB_RUN_ID'],
+      log: stdout.writeln,
+    ).run();
+    if (report.flagged.isNotEmpty && env['GITHUB_ACTIONS'] == 'true') {
+      stdout.writeln(
+        '::warning title=Stories flagged::${report.flagged.length} published '
+        '${report.flagged.length == 1 ? 'story was' : 'stories were'} '
+        'flagged for the editor to confirm or clear in the Editor.',
+      );
+    }
+  } on Object catch (error) {
+    stderr.writeln('The sweep failed: ${_scrub('$error', deskUrl)}');
+    exitCode = 1;
+  } finally {
+    await desk.close();
   }
 }
 

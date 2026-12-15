@@ -19,6 +19,7 @@ import '../desk_enums.dart';
 import '../intake.dart';
 import '../screen/screener.dart';
 import '../sources/source_config.dart';
+import '../sweep.dart';
 import 'desk.dart';
 
 /// The connection string is unusable. The message never repeats it, since
@@ -75,7 +76,7 @@ const deskCandidateColumns = '''
   c.registry_metadata, c.triage::text as triage, c.editor_note''';
 
 /// The desk in Supabase Postgres.
-final class PostgresDesk implements Desk {
+final class PostgresDesk implements Desk, SweepDesk {
   PostgresDesk(this._db);
 
   /// Opens a connection from a connection string (see [checkedDeskUrl]).
@@ -107,6 +108,63 @@ final class PostgresDesk implements Desk {
       {'github': githubRunId},
     );
     return rows.single[0]! as int;
+  }
+
+  @override
+  Future<int> startSweepRun({String? githubRunId}) async {
+    await _run('''
+      update public.pipeline_runs
+      set status = 'failed', finished_at = now(),
+        stop_reason = 'The run did not finish'
+      where job = 'sweep' and status = 'running'
+        and started_at < now() - interval '2 hours'
+    ''');
+    final rows = await _run(
+      '''
+      insert into public.pipeline_runs (job, github_run_id)
+      values ('sweep', @github:text)
+      returning id
+      ''',
+      {'github': githubRunId},
+    );
+    return rows.single[0]! as int;
+  }
+
+  @override
+  Future<List<SweepStory>> storiesToSweep(DateTime since) async {
+    final rows = await _run(
+      '''
+      select d.id::text as id, d.headline, d.published_at, c.doi, c.nct
+      from public.drafts d
+      join public.candidates c on c.id = d.candidate_id
+      where d.status in ('published', 'archived')
+        and d.retraction_status = 'clear'
+        and d.published_at >= @since:timestamptz
+      order by d.published_at, d.id
+      ''',
+      {'since': since.toUtc()},
+    );
+    return [
+      for (final row in rows)
+        switch (row.toColumnMap()) {
+          final map => SweepStory(
+            id: map['id']! as String,
+            headline: map['headline']! as String,
+            publishedAt: (map['published_at']! as DateTime).toUtc(),
+            doi: map['doi'] as String?,
+            nct: map['nct'] as String?,
+          ),
+        },
+    ];
+  }
+
+  @override
+  Future<bool> flagStory(String draftId, String reason) async {
+    final rows = await _run(
+      'select public.flag_story(cast(@id:text as uuid), @reason:text)',
+      {'id': draftId, 'reason': reason},
+    );
+    return rows.single[0]! as bool;
   }
 
   @override

@@ -62,6 +62,7 @@ final class StoryForPublish {
     required this.textChangedAt,
     required this.candidate,
     required this.fetchedAt,
+    this.integrity = const {},
   });
 
   final String id;
@@ -103,6 +104,9 @@ final class StoryForPublish {
 
   /// When the source (and any trial record added to it) was read.
   final DateTime fetchedAt;
+
+  /// What the integrity checks found at intake (`candidates.integrity`).
+  final Map<String, Object?> integrity;
 }
 
 /// What the publish job records once the edition is live and verified.
@@ -223,7 +227,7 @@ final class PostgresPublishDesk implements PublishDesk {
           select max(x.created_at) from public.decisions x
           where x.draft_id = d.id and x.action in ('edit', 'correct')
         )) as text_changed_at,
-        c.fetched_at,
+        c.fetched_at, c.integrity::text as integrity,
         $deskCandidateColumns
       from public.drafts d
       join public.candidates c on c.id = d.candidate_id
@@ -265,6 +269,8 @@ final class PostgresPublishDesk implements PublishDesk {
       textChangedAt: (row['text_changed_at']! as DateTime).toUtc(),
       candidate: deskCandidateFromColumns(row),
       fetchedAt: (row['fetched_at']! as DateTime).toUtc(),
+      integrity:
+          jsonDecode(row['integrity']! as String) as Map<String, Object?>,
     );
   }
 

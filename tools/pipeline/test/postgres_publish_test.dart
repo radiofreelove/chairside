@@ -23,7 +23,10 @@ const _requester = '00000000-0000-4000-8000-0000000000aa';
 void main() {
   group(
     'PostgresPublishDesk',
-    skip: _publisherUrl == null || _adminUrl == null
+    skip:
+        _publisherUrl == null ||
+            _adminUrl == null ||
+            Platform.environment['DESK_TEST_DATABASE_URL'] == null
         ? 'Set the desk test URLs (supabase/tool/test.sh -- <command>)'
         : false,
     () {
@@ -192,6 +195,17 @@ void main() {
           ),
           retractedAt: '2020-01-01T00:00:00Z',
         );
+        await seed(
+          goodStory(
+            307,
+            status: EditorialStatus.published,
+            editionDate: today.addDays(-2),
+          ),
+        );
+        await rows(
+          "update public.candidates set doi = '10.5555/x' where id = @id::uuid",
+          {'id': uuid(1307)},
+        );
       });
 
       tearDownAll(() async {
@@ -350,6 +364,60 @@ void main() {
             reason: statement,
           );
         }
+      });
+
+      test('the sweep, as the pipeline role, reads and flags', () async {
+        final sweepDesk = await PostgresDesk.open(
+          Platform.environment['DESK_TEST_DATABASE_URL']!,
+        );
+        addTearDown(sweepDesk.close);
+        final stories = await sweepDesk.storiesToSweep(
+          DateTime.now().toUtc().subtract(const Duration(days: 30)),
+        );
+        final ids = [for (final s in stories) s.id];
+        expect(ids, contains(uuid(307)));
+        expect(ids, isNot(contains(uuid(305))), reason: 'already retracted');
+        expect(ids, isNot(contains(uuid(303))), reason: 'not published');
+        expect(stories.firstWhere((s) => s.id == uuid(307)).doi, '10.5555/x');
+
+        expect(
+          await sweepDesk.flagStory(uuid(307), 'Weekly sweep: x.'),
+          isTrue,
+        );
+        expect(
+          await sweepDesk.flagStory(uuid(307), 'Weekly sweep: x.'),
+          isFalse,
+        );
+        final flagged = (await rows(
+          'select retraction_status::text as r, retraction_note, '
+          'flagged_at is not null as at, status::text as status '
+          'from public.drafts where id = @id::uuid',
+          {'id': uuid(307)},
+        )).single;
+        expect(flagged['r'], 'flagged');
+        expect(flagged['retraction_note'], 'Weekly sweep: x.');
+        expect(flagged['at'], isTrue);
+        expect(flagged['status'], 'published', reason: 'only a flag');
+        await expectLater(
+          sweepDesk.flagStory(uuid(303), 'Weekly sweep: x.'),
+          throwsA(isA<ServerException>()),
+          reason: 'only published stories are flagged',
+        );
+
+        final runId = await sweepDesk.startSweepRun(githubRunId: '42');
+        await sweepDesk.finishRun(
+          runId,
+          status: RunStatus.succeeded,
+          counts: const {'checked': 1, 'flagged': 1},
+        );
+        final run = (await rows(
+          'select job, status, github_run_id from public.pipeline_runs '
+          'where id = @id:int8',
+          {'id': runId},
+        )).single;
+        expect(run['job'], 'sweep');
+        expect(run['status'], 'succeeded');
+        expect(run['github_run_id'], '42');
       });
     },
   );
