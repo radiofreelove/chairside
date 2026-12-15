@@ -3,6 +3,7 @@
 | File | Read by | Purpose |
 | --- | --- | --- |
 | `gemini_models.json` | `packages/chairside_gemini` | Which Gemini model does each job, list prices per million tokens, the batch discount, and the monthly spend limits |
+| `edition_keys.json` | `chairside_model` (a test keeps `trustedEditionKeys` equal to it) and the publish job | The public Ed25519 keys the reader app trusts for signed editions, by key ID. Public keys only; see [docs/edition-format.md](../docs/edition-format.md#keys-and-signing) |
 | `sources.json` | `tools/pipeline` | Every source the pipeline may read, with its terms of use, authority, license tier and query |
 
 Change these files only through a reviewed pull request. Update [docs/gemini-and-budget.md](../docs/gemini-and-budget.md) with any change to `gemini_models.json`, and [docs/editorial-pipeline.md](../docs/editorial-pipeline.md#sources) with any change to `sources.json`. When prices are confirmed on Google's pricing page, set `"verified": true` and update `"checked_on"`.
@@ -29,8 +30,9 @@ The top level has `checked_on` (the day the list was last reviewed), `contact` (
 | `fetch_item_pages` | No, default false | Fetch each item's own page for its full text. Not allowed for `abstract_only` sources |
 | `require_oncology_terms` | No, default false | Drop items that mention no cancer words, for feeds that cover all of medicine |
 | `jurisdiction` | No | For a regulator that acts in one place: `us`, `eu`, `uk` or `canada`. Code sets each story's jurisdiction from it instead of asking the model |
+| `credit` | When the terms ask for attribution | Plain ASCII text of at most 300 characters, printed under the source link of every story from this source. Loading fails when `terms_summary` mentions attribution, acknowledgement or credit and this is missing. ClinicalTrials.gov stories get a credit naming the record and the date it was read instead (see [docs/editorial-pipeline.md](../docs/editorial-pipeline.md)) |
 | `query` | Depends on the adapter | `term` for `pubmed` and `europe_pmc`; `condition` (and optional `phases`) for `clinical_trials`; `organisation` (and optional `term`) for `govuk_search`; optional `days` (1 to 120) for how far back to look |
 
 `cd tools/pipeline && dart test` parses the real file and fails on any rule above. `dart run chairside_pipeline:pipeline sources` prints the list.
 
-Before enabling a new source, read its terms page yourself, quote what it allows in `terms_summary`, and set `terms_checked_on`. If the terms cannot be read, the source stays disabled or `abstract_only`.
+Before enabling a new source, read its terms page yourself, quote what it allows in `terms_summary`, set `terms_checked_on`, and write the `credit` its terms ask for. If the terms cannot be read, the source stays disabled or `abstract_only`.

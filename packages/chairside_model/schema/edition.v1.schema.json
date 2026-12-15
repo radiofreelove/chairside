@@ -133,7 +133,8 @@
                 "nct": { "type": "string", "pattern": "^NCT[0-9]{8}$" },
                 "pmid": { "type": "string", "pattern": "^[1-9][0-9]{0,8}$" }
               }
-            }
+            },
+            "credit": { "type": "string", "pattern": "\\S", "maxLength": 400 }
           }
         },
         "correction_note": {

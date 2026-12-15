@@ -51,6 +51,20 @@ final class JsonObjectReader {
     return value;
   }
 
+  /// Like [text], but the field may be absent. Null is not allowed:
+  /// optional fields are omitted rather than null.
+  String? optionalText(String key, {int? maxLength}) {
+    if (!map.containsKey(key)) return null;
+    final value = text(key);
+    if (maxLength != null && value.runes.length > maxLength) {
+      throw EditionFormatException(
+        _at(key),
+        'must be at most $maxLength characters',
+      );
+    }
+    return value;
+  }
+
   /// Like [matching], but the field may be absent. Null is not allowed:
   /// optional fields are omitted rather than null.
   String? optionalMatching(String key, RegExp pattern, String description) {

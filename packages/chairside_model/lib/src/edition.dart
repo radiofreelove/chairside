@@ -30,6 +30,10 @@ final nctPattern = RegExp(r'^NCT\d{8}$');
 /// A PubMed ID.
 final pmidPattern = RegExp(r'^[1-9]\d{0,8}$');
 
+/// The longest story credit, in characters (Unicode code points, as JSON
+/// Schema counts them).
+const int maxCreditLength = 400;
+
 /// An absolute `https` URL with a host and no spaces.
 final httpsUrlPattern = RegExp(r'^https://[^\s/?#]+(?:[/?#]\S*)?$');
 
@@ -321,9 +325,18 @@ final class PrimarySource {
     required this.url,
     required this.publishedOn,
     this.identifiers = const StudyIdentifiers(),
+    this.credit,
   }) {
     if (title.trim().isEmpty || publisher.trim().isEmpty) {
       throw ArgumentError('A primary source needs a title and a publisher');
+    }
+    if (credit case final text?
+        when text.trim().isEmpty || text.runes.length > maxCreditLength) {
+      throw ArgumentError.value(
+        credit,
+        'credit',
+        'must be null or 1 to $maxCreditLength characters of text',
+      );
     }
     if (!httpsUrlPattern.hasMatch(url)) {
       throw ArgumentError.value(url, 'url', 'must be an https URL');
@@ -336,6 +349,7 @@ final class PrimarySource {
     url: reader.matching('url', httpsUrlPattern, 'an https URL'),
     publishedOn: reader.date('published_on'),
     identifiers: StudyIdentifiers._fromJson(reader.object('identifiers')),
+    credit: reader.optionalText('credit', maxLength: maxCreditLength),
   );
 
   final String title;
@@ -346,12 +360,19 @@ final class PrimarySource {
   final CalendarDate publishedOn;
   final StudyIdentifiers identifiers;
 
+  /// The credit a source's terms ask for, shown under the source link, such
+  /// as naming the agency, the licence, or when a trial record was read.
+  /// Added within version 1; absent from JSON when there is none, so earlier
+  /// editions and earlier apps are unaffected.
+  final String? credit;
+
   Map<String, Object?> toJson() => {
     'title': title,
     'publisher': publisher,
     'url': url,
     'published_on': publishedOn.toString(),
     'identifiers': identifiers.toJson(),
+    'credit': ?credit,
   };
 }
 

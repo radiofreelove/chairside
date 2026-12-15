@@ -21,7 +21,11 @@ Map<String, Object?> _identifiers(Map<String, Object?> edition) =>
 
 void main() {
   group('golden files', () {
-    for (final name in ['edition_full.json', 'edition_empty.json']) {
+    for (final name in [
+      'edition_full.json',
+      'edition_empty.json',
+      'edition_credits.json',
+    ]) {
       test('$name follows the schema', () {
         expect(editionSchema.validate(decodeGolden(name)), isEmpty);
       });
@@ -49,6 +53,40 @@ void main() {
       expect(first.doi, isNotNull);
       expect(first.nct, isNotNull);
       expect(first.pmid, isNotNull);
+    });
+
+    test('the credits golden adds only credits to the full golden', () {
+      final credits = Edition.fromJsonText(readGolden('edition_credits.json'));
+      final credited = [
+        for (final story in credits.stories)
+          if (story.primarySource.credit != null) story.id,
+      ];
+      expect(credited, hasLength(2));
+      final full = _full();
+      for (final story in full['stories']! as List<Object?>) {
+        final map = story! as Map<String, Object?>;
+        if (credited.contains(map['id'])) {
+          final source = map['primary_source']! as Map<String, Object?>;
+          source['credit'] = credits.stories
+              .firstWhere((s) => s.id == map['id'])
+              .primarySource
+              .credit;
+        }
+      }
+      expect(Edition.fromJson(full).toPrettyJson(), credits.toPrettyJson());
+    });
+
+    test('editions from before credits read with no credit', () {
+      final edition = Edition.fromJsonText(readGolden('edition_full.json'));
+      expect(
+        edition.stories.map((s) => s.primarySource.credit),
+        everyElement(isNull),
+      );
+      expect(
+        edition.toPrettyJson(),
+        isNot(contains('"credit"')),
+        reason: 'a story without a credit writes no credit field',
+      );
     });
 
     test('the empty golden has no stories', () {
@@ -103,6 +141,8 @@ void main() {
       'an empty glossary': (e) => _story(e, 0)['glossary'] = <Object?>[],
       'a correction note': (e) => _story(e, 0)['correction_note'] = 'Fixed.',
       'no stories': (e) => e['stories'] = <Object?>[],
+      'a credit': (e) => _source(e)['credit'] = 'Source: Example Agency.',
+      'a credit of 400 characters': (e) => _source(e)['credit'] = 'a' * 400,
     };
     for (final MapEntry(key: name, value: mutate) in accepted.entries) {
       test(name, () {
@@ -278,6 +318,21 @@ void main() {
       'a missing correction note field': (
         (e) => _story(e, 0).remove('correction_note'),
         r'$.stories[0].correction_note',
+        schema: true,
+      ),
+      'a null credit (omitted when absent)': (
+        (e) => _source(e)['credit'] = null,
+        r'$.stories[0].primary_source.credit',
+        schema: true,
+      ),
+      'a blank credit': (
+        (e) => _source(e)['credit'] = '  ',
+        r'$.stories[0].primary_source.credit',
+        schema: true,
+      ),
+      'a credit of 401 characters': (
+        (e) => _source(e)['credit'] = 'a' * 401,
+        r'$.stories[0].primary_source.credit',
         schema: true,
       ),
       'an empty correction note': (

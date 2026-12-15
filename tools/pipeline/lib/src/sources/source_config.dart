@@ -69,6 +69,7 @@ final class SourceConfig {
     this.requireOncologyTerms = false,
     this.jurisdiction,
     this.query = const {},
+    this.credit,
   });
 
   /// Stable slug, also the desk's `sources.id`.
@@ -112,6 +113,11 @@ final class SourceConfig {
 
   /// Adapter settings, such as a PubMed search term.
   final Map<String, Object?> query;
+
+  /// The credit the source's terms ask for, printed under the source link
+  /// of every story drawn from it. Required when [termsSummary] mentions
+  /// attribution, acknowledgement or credit.
+  final String? credit;
 
   /// A string setting from [query].
   String? queryString(String key) {
@@ -219,6 +225,12 @@ final class SourceList {
 
   static final _id = RegExp(r'^[a-z0-9]+(?:_[a-z0-9]+)*$');
 
+  /// Terms that ask to be named when their text is reused.
+  static final _asksForCredit = RegExp(
+    r'attribut|acknowledg|credit',
+    caseSensitive: false,
+  );
+
   static SourceConfig _source(Map<String, Object?> json) {
     final id = _string(json, 'id', 'a source');
     if (!_id.hasMatch(id)) {
@@ -289,6 +301,19 @@ final class SourceList {
     if (query is! Map<String, Object?>) {
       throw SourceConfigException('$where: query must be an object');
     }
+    final credit = json['credit'];
+    if (credit != null &&
+        (credit is! String || credit.trim().isEmpty || credit.length > 300)) {
+      throw SourceConfigException(
+        '$where: credit must be text of at most 300 characters',
+      );
+    }
+    final termsSummary = _string(json, 'terms_summary', where);
+    if (credit == null && _asksForCredit.hasMatch(termsSummary)) {
+      throw SourceConfigException(
+        '$where: the terms ask for attribution, so the source needs a credit',
+      );
+    }
     final source = SourceConfig(
       id: id,
       name: _string(json, 'name', where),
@@ -298,7 +323,7 @@ final class SourceList {
       adapter: adapter,
       url: url,
       termsUrl: termsUrl,
-      termsSummary: _string(json, 'terms_summary', where),
+      termsSummary: termsSummary,
       termsCheckedOn: _date(json, 'terms_checked_on', where),
       enabled: enabled,
       disabledReason: reason is String ? reason : null,
@@ -307,6 +332,7 @@ final class SourceList {
       requireOncologyTerms: requireTerms,
       jurisdiction: jurisdiction,
       query: Map.unmodifiable(query),
+      credit: credit is String ? credit : null,
     );
     _checkQuery(source, where);
     return source;

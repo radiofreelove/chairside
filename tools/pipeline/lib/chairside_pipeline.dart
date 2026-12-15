@@ -33,6 +33,7 @@ export 'src/net/address_policy.dart';
 export 'src/net/io_transport.dart';
 export 'src/net/safe_fetch.dart';
 export 'src/nightly.dart';
+export 'src/publish/credits.dart';
 export 'src/registry/ct_study.dart';
 export 'src/screen/oncology_terms.dart';
 export 'src/screen/screener.dart';

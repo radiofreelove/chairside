@@ -75,6 +75,34 @@ void main() {
       expect(list.byId('pubmed_major_journals')!.jurisdiction, isNull);
     });
 
+    test('credits every source whose terms ask for it, in plain ASCII', () {
+      for (final source in list.sources) {
+        final credit = source.credit;
+        if (credit == null) continue;
+        expect(
+          credit.codeUnits.every((c) => c >= 0x20 && c < 0x7f),
+          isTrue,
+          reason: source.id,
+        );
+      }
+      expect(
+        list.byId('nci_news_releases')!.credit,
+        contains('National Cancer Institute'),
+      );
+      expect(
+        list.byId('ema_news')!.credit,
+        contains('European Medicines Agency'),
+      );
+      final mhra = list.byId('mhra_cancer')!.credit!;
+      expect(
+        mhra,
+        contains('Medicines and Healthcare products Regulatory Agency'),
+      );
+      expect(mhra, contains('Open Government Licence v3.0'));
+      expect(list.byId('fda_oncology_approvals')!.credit, isNull);
+      expect(list.byId('pubmed_major_journals')!.credit, isNull);
+    });
+
     test('covers every lane among enabled sources', () {
       expect(
         list.enabled.map((s) => s.lane).toSet(),
@@ -115,6 +143,12 @@ void main() {
         'https URL',
       ),
       'a missing terms summary': ({'terms_summary': ' '}, 'terms_summary'),
+      'terms that ask for attribution but no credit': (
+        {'terms_summary': 'Reuse allowed with attribution.'},
+        'needs a credit',
+      ),
+      'a blank credit': ({'credit': ' '}, 'credit must be text'),
+      'a credit that is not text': ({'credit': 3}, 'credit must be text'),
       'a bad terms date': ({'terms_checked_on': '15/12/2026'}, 'YYYY-MM-DD'),
       'enabled as text': ({'enabled': 'yes'}, 'true or false'),
       'a disabled source without a reason': (

@@ -71,10 +71,10 @@ Studies that ESMO and MASCC cover still reach the desk through PubMed and the jo
 | Source | What the terms page says (read 15 December 2026) | What the pipeline does |
 | --- | --- | --- |
 | FDA | Website content is not copyrighted unless noted and is in the public domain | Full public text, page by page |
-| NCI | Text is free of copyright unless noted; NCI asks to be credited | Full public text; story credits name NCI (Phase 4) |
-| ClinicalTrials.gov | Free to all; attribute it, keep data current, show when it was processed and state changes; copyright applies outside the United States | Full record text; the time each record was fetched is kept with the candidate. Story credits that name ClinicalTrials.gov and show that date come with the publish step in Phase 4 |
-| EMA | Content may be reproduced commercially with acknowledgement; third-party content excluded | Full public text; story credits name EMA (Phase 4) |
-| GOV.UK (MHRA) | Open Government Licence v3.0, which allows commercial use with attribution | Full public text; story credits name MHRA and the licence (Phase 4) |
+| NCI | Text is free of copyright unless noted; NCI asks to be credited | Full public text; the story credit reads "Based on material from the National Cancer Institute." |
+| ClinicalTrials.gov | Free to all; attribute it, keep data current, show when it was processed and state changes; copyright applies outside the United States | Full record text; the time each record was fetched is kept with the candidate. Any story that draws on a trial record, from the registry itself or from registry details added to a journal or agency item, gets the credit "Trial details from ClinicalTrials.gov record NCT..., read on [UTC date], summarized by Chairside." |
+| EMA | Content may be reproduced commercially with acknowledgement; third-party content excluded | Full public text; the story credit reads "Source: European Medicines Agency." |
+| GOV.UK (MHRA) | Open Government Licence v3.0, which allows commercial use with attribution | Full public text; the story credit names MHRA and adds the licence's attribution statement, "Contains public sector information licensed under the Open Government Licence v3.0." |
 | PubMed (NLM) | NLM does not claim copyright on abstracts but publishers or authors may; no more than 3 requests a second; send `tool` and `email`; run large jobs between 9 p.m. and 5 a.m. Eastern | Title and abstract only; 400 ms between requests; the project address as `email`; the nightly run starts at 3:17 a.m. Eastern |
 | Europe PMC | The copyright page sits behind a browser challenge and could not be read | Treated like PubMed: title and abstract only |
 | Crossref | The REST API asks callers to identify themselves with `mailto` for the polite pool | Sends the project address |

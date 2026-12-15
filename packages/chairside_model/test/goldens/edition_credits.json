@@ -1,0 +1,194 @@
+{
+  "format": "chairside.edition",
+  "version": 1,
+  "edition_date": "2026-12-15",
+  "published_at": "2026-12-15T14:02:11Z",
+  "stories": [
+    {
+      "id": "f0c88600-cc13-43f4-abf1-e728a6125607",
+      "cancer_tag": "Supportive Care",
+      "evidence_stage": "phase3_trial",
+      "jurisdiction": "us",
+      "approval_pathway": "none",
+      "is_supportive_care": true,
+      "badge": "Phase 3 trial, nausea prevention",
+      "headline": "An added medicine reduced nausea after chemotherapy in a large trial.",
+      "why_it_matters": "In this trial, 68 percent of people who took the added medicine had no vomiting in the five days after chemotherapy, compared with 52 percent of people who took the usual medicines alone. If nausea has been hard for you, it may be worth asking your care team about your options.",
+      "layer_two_body": "The trial enrolled 640 adults starting chemotherapy known to cause nausea. Half took the usual anti-nausea medicines plus the added medicine, and half took the usual medicines with a placebo. The main measure was no vomiting and no need for rescue medicine over five days. Drowsiness was more common with the added medicine.",
+      "study_context": "This was a randomized, double-blind phase 3 trial at 48 centers in the United States. The results were published in a peer-reviewed journal.",
+      "glossary": [
+        {
+          "term": "Phase 3 trial",
+          "definition": "A large study that compares a new treatment with the usual one, often in hundreds or thousands of people."
+        },
+        {
+          "term": "Placebo",
+          "definition": "A look-alike pill or shot with no active medicine, used so results can be compared fairly."
+        }
+      ],
+      "primary_source": {
+        "title": "Added medicine for chemotherapy nausea: a randomized trial",
+        "publisher": "Example Journal of Supportive Oncology",
+        "url": "https://example.org/journals/supportive/2026/nausea-trial",
+        "published_on": "2026-12-01",
+        "identifiers": {
+          "doi": "10.5555/example.2026.0101",
+          "nct": "NCT09999901",
+          "pmid": "99999901"
+        }
+      },
+      "correction_note": null,
+      "updated_at": "2026-12-15T14:02:11Z"
+    },
+    {
+      "id": "744b0f90-bcf2-4baf-be19-098cccdebb0a",
+      "cancer_tag": "Breast",
+      "evidence_stage": "regulatory_decision",
+      "jurisdiction": "us",
+      "approval_pathway": "regular",
+      "is_supportive_care": false,
+      "badge": "Regulatory approval, early breast cancer",
+      "headline": "A pill to take after surgery was approved for some early breast cancers.",
+      "why_it_matters": "The approval covers people with hormone receptor positive early breast cancer at higher risk of the cancer coming back. In the trial behind it, 89 percent of people taking the pill with hormone therapy were alive without the cancer returning at three years, compared with 85 percent with hormone therapy alone.",
+      "layer_two_body": "The decision is based on a phase 3 trial of 5,100 people. The pill is taken for two years alongside standard hormone therapy. Common side effects included low white blood cell counts, diarrhea and tiredness. Whether the pill helps people live longer is not yet known.",
+      "study_context": "Regular approval is granted when a trial shows a clear benefit. This approval applies in the United States.",
+      "glossary": [
+        {
+          "term": "Hormone receptor positive",
+          "definition": "Cancer cells that use the hormones estrogen or progesterone to grow."
+        }
+      ],
+      "primary_source": {
+        "title": "Approval of an added pill for early breast cancer",
+        "publisher": "Example Medicines Agency",
+        "url": "https://example.org/agency/news/2026/early-breast-cancer-pill",
+        "published_on": "2026-12-10",
+        "identifiers": {
+          "nct": "NCT09999902"
+        },
+        "credit": "Trial details from ClinicalTrials.gov record NCT09999902, read on 14 December 2026. Summary by Chairside."
+      },
+      "correction_note": null,
+      "updated_at": "2026-12-15T14:02:11Z"
+    },
+    {
+      "id": "5a847497-7f30-4567-a9be-c54c40740541",
+      "cancer_tag": "Lung",
+      "evidence_stage": "phase3_trial",
+      "jurisdiction": "international",
+      "approval_pathway": "none",
+      "is_supportive_care": false,
+      "badge": "Phase 3 trial, lung cancer",
+      "headline": "Adding radiation to drug treatment slowed lung cancer growth in a phase 3 trial.",
+      "why_it_matters": "People with lung cancer that had spread to a few places lived a median of 14.2 months without their cancer growing when radiation was added, compared with 9.8 months with drug treatment alone. The trial has not yet shown whether people live longer.",
+      "layer_two_body": "The trial enrolled 420 adults with non-small cell lung cancer that had spread to no more than five places. All received standard drug treatment. Half also received focused radiation to each site. Serious side effects were similar in the two groups.",
+      "study_context": "This was a randomized phase 3 trial at 60 hospitals in 9 countries. Overall survival results are expected in 2028.",
+      "glossary": [
+        {
+          "term": "Median",
+          "definition": "The middle value: half of people had a result above it and half below."
+        },
+        {
+          "term": "Non-small cell lung cancer",
+          "definition": "The most common type of lung cancer."
+        }
+      ],
+      "primary_source": {
+        "title": "Radiation added to drug treatment for lung cancer with limited spread",
+        "publisher": "Example Journal of Clinical Oncology",
+        "url": "https://example.org/journals/clinical/2026/limited-spread-radiation",
+        "published_on": "2026-11-28",
+        "identifiers": {
+          "doi": "10.5555/example.2026.0303"
+        }
+      },
+      "correction_note": "An earlier version of this story gave the number of hospitals as 50. The correct number is 60.",
+      "updated_at": "2026-12-15T16:40:05Z"
+    },
+    {
+      "id": "5d97c775-7636-4a58-9e4e-85e1091c357d",
+      "cancer_tag": "Blood & Marrow",
+      "evidence_stage": "clinical_guideline",
+      "jurisdiction": "international",
+      "approval_pathway": "none",
+      "is_supportive_care": false,
+      "badge": "Updated guideline, lymphoma",
+      "headline": "An international guideline now recommends a shorter treatment course for some lymphomas.",
+      "why_it_matters": "For some people with early stage lymphoma, the updated guideline recommends three cycles of treatment instead of six when a scan after treatment shows no remaining cancer. This can mean fewer side effects with similar results.",
+      "layer_two_body": "The panel reviewed 12 trials. In the largest, people who had three cycles and a clear scan did as well as those who had six. The guideline asks doctors to discuss the choice with each person.",
+      "study_context": "Guidelines are written by expert panels who review the published evidence. This one applies in many countries.",
+      "glossary": [],
+      "primary_source": {
+        "title": "Guideline update: treatment length for early stage lymphoma",
+        "publisher": "Example Society of Hematology",
+        "url": "https://example.org/society/guidelines/2026/early-lymphoma",
+        "published_on": "2026-12-03",
+        "identifiers": {
+          "pmid": "99999904"
+        }
+      },
+      "correction_note": null,
+      "updated_at": "2026-12-15T14:02:11Z"
+    },
+    {
+      "id": "9b1ff601-ee57-4670-9f65-50567b07b3ac",
+      "cancer_tag": "Supportive Care",
+      "evidence_stage": "systematic_review",
+      "jurisdiction": "international",
+      "approval_pathway": "none",
+      "is_supportive_care": true,
+      "badge": "Research review, tiredness during treatment",
+      "headline": "A review of 48 studies found that gentle exercise eased tiredness during cancer treatment.",
+      "why_it_matters": "Across 48 studies with 4,300 people, those who did light to moderate exercise during treatment reported less tiredness than those who did not. Walking was the most common activity. If you are thinking about being more active, your care team can help you plan what is safe for you.",
+      "layer_two_body": "The studies included people having chemotherapy, radiation or both. Most programs lasted 8 to 12 weeks. Benefits were seen with as little as 30 minutes of walking three times a week. The studies did not find more injuries in the exercise groups.",
+      "study_context": "A systematic review gathers and weighs all the studies on one question. The authors judged the overall evidence to be of moderate quality.",
+      "glossary": [
+        {
+          "term": "Systematic review",
+          "definition": "A study of studies that gathers and weighs all the research on one question."
+        }
+      ],
+      "primary_source": {
+        "title": "Exercise for tiredness during cancer treatment: a systematic review",
+        "publisher": "Example Review Library",
+        "url": "https://example.org/reviews/2026/exercise-tiredness",
+        "published_on": "2026-11-20",
+        "identifiers": {}
+      },
+      "correction_note": null,
+      "updated_at": "2026-12-15T14:02:11Z"
+    },
+    {
+      "id": "5a7df05b-55d2-415a-913e-b171f88320da",
+      "cancer_tag": "Prostate",
+      "evidence_stage": "safety_notice",
+      "jurisdiction": "us",
+      "approval_pathway": "none",
+      "is_supportive_care": false,
+      "badge": "Safety notice, prostate cancer medicine",
+      "headline": "Regulators warned that one prostate cancer medicine can rarely affect the heart rhythm.",
+      "why_it_matters": "The notice asks doctors to check heart rhythm before and during treatment in people with heart conditions. If you take this medicine, do not stop it on your own. Ask your care team whether you need a heart test.",
+      "layer_two_body": "The warning follows 31 reports of serious heart rhythm problems among about 90,000 people treated. Most occurred in people with existing heart disease. The medicine remains approved.",
+      "study_context": "Safety notices share new information about known medicines. This one applies in the United States.",
+      "glossary": [
+        {
+          "term": "Heart rhythm",
+          "definition": "The steady pattern of your heartbeat."
+        }
+      ],
+      "primary_source": {
+        "title": "Safety notice: heart rhythm checks for a prostate cancer medicine",
+        "publisher": "Example Medicines Agency",
+        "url": "https://example.org/agency/safety/2026/prostate-heart-rhythm",
+        "published_on": "2026-12-12",
+        "identifiers": {},
+        "credit": "Source: Example Medicines Agency."
+      },
+      "correction_note": null,
+      "updated_at": "2026-12-15T14:02:11Z"
+    }
+  ],
+  "retracted_ids": [
+    "cb929f22-1953-415e-aa3d-328ecda30b67"
+  ]
+}

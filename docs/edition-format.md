@@ -14,6 +14,7 @@ Version 1 was frozen on 15 December 2026. The code in `packages/chairside_model`
 | `packages/chairside_model/schema/edition.v1.schema.json` | JSON Schema (draft 2020-12) for the payload |
 | `packages/chairside_model/test/goldens/edition_full.json` | A full edition: 6 invented stories, 2 of them supportive care, a correction note, every identifier variant and a retracted ID |
 | `packages/chairside_model/test/goldens/edition_empty.json` | An edition with no stories |
+| `packages/chairside_model/test/goldens/edition_credits.json` | The full edition with two story credits, the first optional field added within version 1 (15 December 2026) |
 | `packages/chairside_model/test/goldens/signed_edition.json` | The full edition signed with a test key |
 | `packages/chairside_model/test/goldens/test_public_key.json` | The test key's public half; the private half was deleted after signing |
 
@@ -102,6 +103,7 @@ The example text is illustrative only.
 | `glossary` | Required; may be empty. Each entry has a non-blank `term` and `definition` |
 | `primary_source.url` | `https` only, with a host and no spaces |
 | `primary_source.published_on` | A real calendar date, `YYYY-MM-DD` |
+| `primary_source.credit` | Optional; omitted when there is none, never null. 1 to 400 characters of text, shown under the source link. Added within version 1 on 15 December 2026; editions written before it have no credits and still read |
 | `identifiers` | Required object; each key optional and omitted rather than null. `doi` matches `10.` then 4 to 9 digits, `/` and the rest; `nct` is `NCT` and 8 digits; `pmid` is 1 to 9 digits with no leading zero |
 | `correction_note` | Required key. Null, or text of at most 80 words |
 | `retracted_ids` | Lowercase UUIDs of stories retracted in the last 90 days, so apps can mark saved copies. No ID twice, and none that is also in `stories` |
