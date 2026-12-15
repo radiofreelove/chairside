@@ -33,7 +33,7 @@ Speech, sharing, printing and signature verification use a small Swift bridge in
 - The masthead fills the top quarter of the screen and holds nothing tappable: "Chairside", the presence line "Curated for quiet company in the chair", and the disclaimer "Curated oncology research summaries · Educational only, not medical advice".
 - The edition date, written out ("Tuesday, 15 December").
 - At most six story cards, one at a time in reading order, filtered on the device.
-- The end card: "You're all caught up for today. Rest easy." with a reminder to bring questions to the care team.
+- The end card: "You're all caught up for today. Rest easy." with the reminder "Bring any questions to your care team."
 
 ### Story card
 
@@ -75,7 +75,7 @@ GET https://readchairside.com/edition/v1/latest.json
 | Situation | What the reader sees |
 | --- | --- |
 | No network, cached edition exists | The cached edition, with its date and "You're offline. This is the latest edition you have." |
-| No network, nothing cached | A calm offline card with a Try again button |
+| No network, nothing cached | A calm offline card: "You're offline, and no edition has been saved on this device yet." with a Try again button |
 | Signature fails or the file is malformed | The cached edition if there is one; otherwise "Today's edition couldn't be checked. Please try again later." The bad file is never shown. |
 | Cached edition is more than 36 hours old | The edition with "Today's edition isn't ready yet. Here is the latest one." |
 

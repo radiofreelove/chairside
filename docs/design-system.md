@@ -1,6 +1,6 @@
 # Design system
 
-This page is the complete visual and verbal specification for Chairside. In Phase 2 it becomes code in `packages/chairside_model` (palettes, tokens, copy), with tests that enforce the numbers below. Until then, this page is the source of truth.
+This page is the complete visual and verbal specification for Chairside. The app's part of it is also code in `packages/chairside_model`: palettes in `lib/src/palettes.dart`, type, scaling and layout tokens in `lib/src/tokens.dart`, and fixed words in `lib/src/copy.dart`. The package's tests hold the code to the numbers and strings below, so a change needs this page and the code to change together.
 
 ## Principles
 
@@ -69,7 +69,7 @@ There are four palettes. Warm Dark is the default. Readers choose Warm Dark or W
 
 ### Measured values
 
-Computed on 15 December 2026 with the WCAG 2.x relative luminance formula. The lowest value across the required surfaces is shown. Phase 2 turns these into tests.
+Computed on 15 December 2026 with the WCAG 2.x relative luminance formula. The lowest value across the required surfaces is shown. `packages/chairside_model/test/palettes_test.dart` recomputes every value in this table and checks every palette rule above, and also checks that the rules reject made-up palettes that break each one.
 
 | Palette | Primary text (min) | Secondary on canvas | Control border (min) |
 | --- | --- | --- | --- |
@@ -93,11 +93,11 @@ All three families are bundled (see [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTI
 | Labels and buttons | Atkinson Hyperlegible Next | 15 | 600 |
 | Badges and dates | Atkinson Hyperlegible Mono | 13.5 | 400 |
 
-Line height is 1.45 for body text and 1.25 for headlines (proposed; confirmed in Phase 2). Paragraph measure is limited by the 680 pt content width.
+Line height is 1.45 for body text, labels and badges, and 1.25 for the masthead and headlines. Paragraph measure is limited by the 680 pt content width.
 
 ### Text scaling
 
-The effective text scale is iOS Dynamic Type multiplied by the in-app comfort scale (1.0, 1.2 or 1.4), clamped to the range 0.85 to 3.1. Above 1.5, every row of buttons stacks vertically so labels never truncate.
+The effective text scale is iOS Dynamic Type multiplied by the in-app comfort scale, clamped to the range 0.85 to 3.1. The comfort scales are Standard (1.0), Larger (1.2) and Largest (1.4). Above 1.5, every row of buttons stacks vertically so labels never truncate.
 
 ## Layout and ergonomics
 
@@ -109,8 +109,8 @@ The effective text scale is iOS Dynamic Type multiplied by the in-app comfort sc
 | Thumb bar height | 72 pt |
 | Thumb bar target size | At least 56 by 56 pt |
 | Thumb bar alignment | Left or right hand, chosen in Comfort settings |
-| Spacing scale | 4, 8, 12, 16, 24, 32 pt (proposed; confirmed in Phase 2) |
-| Corner radius | 12 pt for pills and fields, 18 pt for cards, 24 pt for sheets (proposed; confirmed in Phase 2) |
+| Spacing scale | 4, 8, 12, 16, 24, 32 pt |
+| Corner radius | 12 pt for pills and fields, 18 pt for cards, 24 pt for sheets |
 | Minimum supported screen | 320 by 568 pt, with text at 3.1 times |
 
 ## Motion
@@ -119,7 +119,7 @@ Motion is minimal: sheet presentation and a short fade between cards (proposed; 
 
 ## App copy
 
-These strings are fixed. Changing them needs an edit here first.
+These strings are fixed. Changing them needs an edit here first, then in `AppCopy`. `packages/chairside_model/test/copy_test.dart` fails if any string in `AppCopy` does not appear word for word on this page, or breaks the house style (straight quotes, no long dashes, no exclamation marks, no emoji).
 
 | Where | Text |
 | --- | --- |
@@ -127,6 +127,7 @@ These strings are fixed. Changing them needs an edit here first.
 | Masthead presence line | Curated for quiet company in the chair |
 | Masthead disclaimer | Curated oncology research summaries · Educational only, not medical advice |
 | End card | You're all caught up for today. Rest easy. |
+| End card reminder | Bring any questions to your care team. |
 | Card action | Leave a quiet nod |
 | Card action | Save for my oncologist |
 | Card action | Listen |
@@ -134,8 +135,15 @@ These strings are fixed. Changing them needs an edit here first.
 | Card field | Question for my oncologist (up to 280 characters, private) |
 | Thumb bar | Filter, Comfort, Visit prep, About, Next card (Back to top at the end) |
 | Filter sheet | Diagnosis filter: All Cancer Advances, the 13 cancer tags, Saved |
+| Comfort sheet | Comfort settings: Palette (Warm Dark, Warm Paper), Text size (Standard, Larger, Largest), Thumb bar (Right hand, Left hand) |
 | Visit sheet | Clinic Visit Prep, with Share visit list and Print visit list |
 | About sheet | About, safety & editorial standards |
+| Offline, edition saved | You're offline. This is the latest edition you have. |
+| Offline, nothing saved | You're offline, and no edition has been saved on this device yet. |
+| Edition failed its check | Today's edition couldn't be checked. Please try again later. |
+| Edition more than 36 hours old | Today's edition isn't ready yet. Here is the latest one. |
+| Retry button | Try again |
+| Edition date | Weekday, day and month, for example "Tuesday, 15 December" |
 
 The app's home-screen name is "Chairside", with no medical words, so the app is discreet on a shared device.
 

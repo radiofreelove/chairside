@@ -6,7 +6,20 @@ The edition is the only thing the reader app downloads. It is a static JSON file
 https://readchairside.com/edition/v1/latest.json
 ```
 
-This page is the draft specification. Phase 2 freezes it as version 1 in `packages/chairside_model`, with a JSON Schema and golden test files. After that, any incompatible change needs a new path (`/edition/v2/`) and an app update that reads both.
+Version 1 was frozen on 15 December 2026. The code in `packages/chairside_model` is the reference reader and writer, and these files pin the format down:
+
+| File | What it is |
+| --- | --- |
+| `packages/chairside_model/schema/signed-edition.v1.schema.json` | JSON Schema (draft 2020-12) for the envelope |
+| `packages/chairside_model/schema/edition.v1.schema.json` | JSON Schema (draft 2020-12) for the payload |
+| `packages/chairside_model/test/goldens/edition_full.json` | A full edition: 6 invented stories, 2 of them supportive care, a correction note, every identifier variant and a retracted ID |
+| `packages/chairside_model/test/goldens/edition_empty.json` | An edition with no stories |
+| `packages/chairside_model/test/goldens/signed_edition.json` | The full edition signed with a test key |
+| `packages/chairside_model/test/goldens/test_public_key.json` | The test key's public half; the private half was deleted after signing |
+
+The tests check that the code and both schemas accept every golden file and reject a shared list of broken variants, that the code also rejects what a schema cannot express (such as a story ID repeated, or listed in `retracted_ids` too), that every golden file reads and writes back byte for byte, and that the golden signature verifies with OpenSSL and fails when one payload byte changes. The schemas use only core keywords (types, `const`, `enum`, `pattern`, lengths, `required` and local `$ref`), so any JSON Schema validator can check an edition.
+
+Any incompatible change needs a new path (`/edition/v2/`) and an app update that reads both. Within version 1, the golden files change only to show a new optional field, and the app must still read every earlier one.
 
 ## Envelope
 
@@ -26,9 +39,9 @@ The file at the URL is an envelope. The edition itself travels as base64-encoded
 | --- | --- |
 | `format` | Exactly `chairside.signed-edition` |
 | `version` | Exactly `1` |
-| `key_id` | Names one of the public keys compiled into the app |
-| `payload` | Standard base64 of UTF-8 JSON, at most 512 KB decoded |
-| `signature` | Standard base64 of an Ed25519 signature over the decoded payload bytes |
+| `key_id` | `YYYY-MM`, naming one of the public keys compiled into the app |
+| `payload` | Standard base64 with padding (no line breaks, no URL-safe alphabet) of UTF-8 JSON, 1 byte to 512 KB (524,288 bytes) decoded |
+| `signature` | Standard base64 with padding of the 64-byte Ed25519 signature over the decoded payload bytes (88 characters) |
 
 The app checks the envelope fields, looks up the key by `key_id`, verifies the signature, and only then parses the payload. Any failure rejects the whole file.
 
@@ -77,24 +90,29 @@ The example text is illustrative only.
 
 | Field | Rule |
 | --- | --- |
-| `edition_date` | ISO date. The app never replaces a cached edition with one whose date is earlier |
-| `published_at` | ISO date-time in UTC |
-| `stories` | 0 to 6 items, in reading order |
-| `id` | UUID, stable across corrections |
+| `edition_date` | A real calendar date, `YYYY-MM-DD`. The app never replaces a cached edition with one whose date is earlier |
+| `published_at`, `updated_at` | UTC, written exactly `YYYY-MM-DDTHH:MM:SSZ` (no fractions, no offsets) |
+| `stories` | 0 to 6 items, in reading order; no ID twice |
+| `id` | Lowercase UUID, stable across corrections |
 | `cancer_tag`, `evidence_stage`, `jurisdiction`, `approval_pathway` | One of the values in [editorial-rules.md](editorial-rules.md#fixed-vocabularies) |
-| Text fields | Already passed every rule in [editorial-rules.md](editorial-rules.md); the app re-checks lengths defensively and drops a story that fails |
-| `primary_source.url` | `https` only |
-| `identifiers` | Each key optional; omitted rather than null |
-| `correction_note` | Null, or text of at most 80 words |
-| `retracted_ids` | IDs of stories retracted in the last 90 days, so apps can mark saved copies |
+| `is_supportive_care` | `true` or `false` |
+| Text fields | At least one character that is not a space. Already passed every rule in [editorial-rules.md](editorial-rules.md); the app re-checks lengths defensively and drops a story that fails |
+| `glossary` | Required; may be empty. Each entry has a non-blank `term` and `definition` |
+| `primary_source.url` | `https` only, with a host and no spaces |
+| `primary_source.published_on` | A real calendar date, `YYYY-MM-DD` |
+| `identifiers` | Required object; each key optional and omitted rather than null. `doi` matches `10.` then 4 to 9 digits, `/` and the rest; `nct` is `NCT` and 8 digits; `pmid` is 1 to 9 digits with no leading zero |
+| `correction_note` | Required key. Null, or text of at most 80 words |
+| `retracted_ids` | Lowercase UUIDs of stories retracted in the last 90 days, so apps can mark saved copies. No ID twice, and none that is also in `stories` |
 
-Unknown fields are ignored, so new optional fields can be added within version 1.
+Every field shown is required unless the table says otherwise. Unknown fields are ignored when reading and dropped when writing, so new optional fields can be added within version 1 and old apps keep working.
+
+The payload bytes are compact UTF-8 JSON as written by `Edition.toPayloadBytes`. The golden files are the same JSON pretty-printed with a 2-space indent and a final newline, for review.
 
 ## Keys and signing
 
 - The signing key is an Ed25519 private key held only as a GitHub Actions secret used by the publish job.
 - The app compiles in the current public key and the next one, so a rotation needs no emergency release. The rotation procedure is in [operations.md](operations.md#rotating-the-signing-key).
-- `key_id` values are the year and month the key was created, for example `2026-12`.
+- `key_id` values are the year and month the key was created, for example `2026-12`. The test key uses `2000-01`, a month no real key can have, so a test signature can never be mistaken for a real one.
 
 ## Serving
 

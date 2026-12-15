@@ -49,9 +49,11 @@ The website comes first because it is public and depends on nothing else. The ap
 
 **Gate:**
 
-- [ ] Every rule in [editorial-rules.md](editorial-rules.md) has passing and failing test cases.
-- [ ] Every palette passes the contrast and blue-ceiling tests.
-- [ ] The edition format is frozen as v1 with a JSON Schema and golden files.
+- [x] Every rule in [editorial-rules.md](editorial-rules.md) has passing and failing test cases. `packages/chairside_rules/test/rule_coverage_test.dart` holds both for each of the 34 rule IDs and fails if a rule lacks either; 337 tests in all.
+- [x] Every palette passes the contrast and blue-ceiling tests. `packages/chairside_model/test/palettes_test.dart` recomputes the measured values in [design-system.md](design-system.md#measured-values) and checks every palette rule, and made-up palettes that break each rule are rejected.
+- [x] The edition format is frozen as v1 with a JSON Schema and golden files: `packages/chairside_model/schema/` and `test/goldens/`, frozen 15 December 2026 (see [edition-format.md](edition-format.md)). 163 model tests, including a signed golden verified with OpenSSL.
+
+**Status:** in progress. Both packages, their tests and the `dependency_rules` repository check are built and pass locally; CI has not yet run on them.
 
 ## Phase 3: Desk and pipeline in shadow mode
 
@@ -100,6 +102,7 @@ The website comes first because it is public and depends on nothing else. The ap
 
 | Date | Change |
 | --- | --- |
+| 2026-12-15 | Phase 2 started: `chairside_model` and `chairside_rules` built; edition format v1 frozen; editorial rules, design system and edition format pages updated to match the code. The Pages project `chairside-site`, its Access login and the "Chairside Editors Only" Access rule deleted with the owner's yes. |
 | 2026-12-15 | One-click deploys from GitHub working, with the deploy token cut down to Workers Scripts Write and an expiry of 15 December 2027. The Worker and `/admin/` Access login left from before the switch removed with the owner's yes. Accessibility checks moved to Playwright 1.66.0. |
 | 2026-12-15 | Phase 1 gate met. readchairside.com moved to the new site with the owner's approval; the earlier Worker is kept, with no hostname, for rollback. |
 | 2026-12-15 | Home page: the static phone picture replaced by a working, script-free app preview with two real sample studies (see [website.md](website.md#app-preview)). |
