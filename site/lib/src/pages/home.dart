@@ -1,3 +1,4 @@
+import 'package:chairside_model/chairside_model.dart';
 import 'package:jaspr/jaspr.dart';
 
 import '../contact.dart';
@@ -186,11 +187,7 @@ Component _finite() => section([
           ),
         ],
       ),
-      el(
-        'p',
-        cls: 'endcard',
-        children: [t("You're all caught up for today. Rest easy.")],
-      ),
+      el('p', cls: 'endcard', children: [t(AppCopy.endCardTitle)]),
     ],
   ),
 ], labelledBy: 'finite-title');

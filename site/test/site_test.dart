@@ -1,6 +1,8 @@
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:chairside_model/chairside_model.dart';
+import 'package:chairside_rules/chairside_rules.dart';
 import 'package:chairside_site/chairside_site.dart';
 import 'package:chairside_site/src/pages/app_preview.dart';
 import 'package:html/dom.dart' as dom;
@@ -389,51 +391,56 @@ void main() {
   });
 
   group('app preview sample stories', () {
-    int words(String text) =>
-        text.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).length;
-    int sentences(String text) =>
-        text.trim().split(RegExp(r'(?<=[.?])\s+(?=[A-Z0-9])')).length;
-
     test(
       'the filter lists All Cancer Advances, the 13 cancer tags and Saved',
       () {
         expect(previewFilters.map((f) => f.$2), [
-          'All Cancer Advances',
-          'Breast',
-          'Lung',
-          'Colorectal & GI',
-          'Blood & Marrow',
-          'Prostate',
-          'Gynecologic',
-          'Melanoma',
-          'Kidney & Bladder',
-          'Brain & CNS',
-          'Head & Neck',
-          'Sarcoma',
-          'Other & Multi-Cancer',
-          'Supportive Care',
-          'Saved',
+          for (final filter in FeedFilter.choices) filter.label,
         ]);
       },
     );
 
+    test('the preview shows the app copy word for word', () {
+      final preview = _pages['index.html']!.querySelector('.device');
+      expect(preview, isNotNull);
+      final text = preview!.text.replaceAll(RegExp(r'\s+'), ' ');
+      // Network states never appear in a preview with sample stories.
+      const notShown = {
+        'offlineWithCache',
+        'offlineNoCache',
+        'editionCheckFailed',
+        'editionStale',
+        'tryAgain',
+      };
+      for (final MapEntry(key: name, value: copy) in AppCopy.all.entries) {
+        if (notShown.contains(name)) continue;
+        expect(text, contains(copy), reason: name);
+      }
+    });
+
     for (final story in sampleStories) {
-      test(
-        'story ${story.key} keeps the published word and sentence limits',
-        () {
-          expect(words(story.badge), lessThanOrEqualTo(12));
-          expect(words(story.headline), lessThanOrEqualTo(24));
-          expect(sentences(story.headline), 1);
-          expect(words(story.whyItMatters), lessThanOrEqualTo(100));
-          expect(sentences(story.whyItMatters), lessThanOrEqualTo(4));
-          expect(words(story.studyNotes), lessThanOrEqualTo(160));
-          expect(sentences(story.studyNotes), lessThanOrEqualTo(6));
-          expect(words(story.studyContext), lessThanOrEqualTo(140));
-          expect(sentences(story.studyContext), lessThanOrEqualTo(5));
-          expect(story.sourceUrl, startsWith('https://doi.org/10.'));
-          expect(previewFilters.map((f) => f.$1), contains(story.filterId));
-        },
-      );
+      test('story ${story.key} passes the editorial limits and language', () {
+        final fields = {
+          DraftField.badge: story.badge,
+          DraftField.headline: story.headline,
+          DraftField.whyItMatters: story.whyItMatters,
+          DraftField.layerTwoBody: story.studyNotes,
+          DraftField.studyContext: story.studyContext,
+        };
+        for (final MapEntry(key: field, value: text) in fields.entries) {
+          expect(
+            [
+              ...checkFieldLimits(field, text),
+              ...checkLanguage(field.wire, text),
+            ],
+            isEmpty,
+            reason: field.wire,
+          );
+        }
+        expect(checkOmnibusHeadline(story.headline), isEmpty);
+        expect(story.sourceUrl, startsWith('https://doi.org/10.'));
+        expect(previewFilters.map((f) => f.$1), contains(story.filterId));
+      });
     }
   });
 

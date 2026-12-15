@@ -1,3 +1,4 @@
+import 'package:chairside_model/chairside_model.dart';
 import 'package:jaspr/jaspr.dart';
 
 import '../html.dart';
@@ -728,15 +729,8 @@ Component appPreview() => el(
                   'div',
                   cls: 'app-card card-end',
                   children: [
-                    p(
-                      "You're all caught up for today. Rest easy.",
-                      cls: 'end-title',
-                    ),
-                    p(
-                      'Bring any questions to your care team. A new edition '
-                      'arrives tomorrow.',
-                      cls: 'app-body',
-                    ),
+                    p(AppCopy.endCardTitle, cls: 'end-title'),
+                    p(AppCopy.endCardReminder, cls: 'app-body'),
                   ],
                 ),
               ],

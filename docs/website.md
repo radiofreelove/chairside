@@ -37,7 +37,7 @@ The palettes, text scale and 52 px action targets match [design-system.md](desig
 
 ### Sample stories
 
-The preview's sample edition reports two real, published studies. Every number comes from the study's abstract in PubMed, read through NCBI's E-utilities service on 15 December 2026, and each story keeps to the word limits and language rules in [editorial-rules.md](editorial-rules.md) (the site tests check the limits).
+The preview's sample edition reports two real, published studies. Every number comes from the study's abstract in PubMed, read through NCBI's E-utilities service on 15 December 2026, and each story keeps to the word limits and language rules in [editorial-rules.md](editorial-rules.md) (the site tests run the real rules from `chairside_rules` on them). The preview's fixed words, including the end card, come from `AppCopy` in `chairside_model`, so they always match the app.
 
 | Card | Study | Source link | Filter |
 | --- | --- | --- | --- |
@@ -150,7 +150,8 @@ No analytics, tag managers, embedded media, third-party fonts, cookie banners (t
 | One security policy that forbids scripts; the other security headers; noindex only on the preview hostname | `site/test/site_test.dart` and the CI build step | CI |
 | Visible text: no exclamation marks, no en or em dashes, no curly quotes, no banned hype words (the editorial standards page is exempt from the word list because it lists the words) | `site/test/site_test.dart` | CI |
 | Website palette contrast, no pure white, nothing past the blue ceiling | `site/test/site_test.dart` | CI |
-| Sample stories: word and sentence limits, a DOI source link, and a filter that exists | `site/test/site_test.dart` | CI |
+| Sample stories: the editorial word, sentence, language and headline rules from `chairside_rules`, a DOI source link, and a filter that exists | `site/test/site_test.dart` | CI |
+| The app preview shows every fixed app string from `AppCopy` word for word (except the network messages, which a preview never needs), and its filter matches `FeedFilter.choices` | `site/test/site_test.dart` | CI |
 | axe-core accessibility rules on every page, at 1280 and 320 px wide; on the home page it also clicks through the app preview (comfort settings, study notes and card actions, next card and the end card, each sheet, Saved and an empty topic), checks what shows and hides at each step, and runs axe again; no horizontal overflow | `tools/site_a11y` | CI |
 | Headers, status codes, no scripts and no cookies on a deployed hostname; noindex on the preview hostname and nowhere else | `site/tool/check_live.sh` | After each deploy |
 
