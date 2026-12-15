@@ -64,6 +64,24 @@ jobs:
       - name: Repository checks
         run: dart run tools/repo_check/bin/repo_check.dart
 
+  database:
+    name: Desk database migrations and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Show PostgreSQL
+        run: |
+          ls /usr/lib/postgresql
+          psql --version
+
+      - name: Apply the migrations and run the database tests
+        run: bash supabase/tool/test.sh
+
   website:
     name: Website build, safety and accessibility checks
     runs-on: ubuntu-latest

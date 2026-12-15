@@ -1,0 +1,51 @@
+# supabase
+
+The editorial desk's database: Postgres on a Supabase free project. Readers never touch it. See [docs/editor-desk.md](../docs/editor-desk.md) for what it holds and who can reach it.
+
+## What is here
+
+| Path | Purpose |
+| --- | --- |
+| `migrations/20261215090000_desk_tables.sql` | Enum types (matching `chairside_model`) and the tables |
+| `migrations/20261215090100_desk_security.sql` | The `chairside_pipeline` role, grants and row-level security |
+| `migrations/20261215090200_desk_functions.sql` | `updated_at` and audit triggers, append-only guards, `transition_draft`, `rate_draft`, `purge_expired_source_text`, `ai_spend_month_to_date_micros` |
+| `tests/*.sql` | Database tests, one transaction each, rolled back at the end |
+| `tests/support/supabase_shim.sql` | Just enough of Supabase (API roles, `auth.uid()`, `auth.jwt()`, its default grants) to run everything on plain Postgres. Never applied to the hosted project |
+| `tests/support/helpers.sql` | `tests.expect_error`, sign-in helpers and seed data |
+| `tool/test.sh` | Starts a throwaway Postgres, applies the stand-in, the migrations and the helpers, and runs every test |
+
+## Running the tests
+
+```sh
+bash supabase/tool/test.sh
+```
+
+It needs PostgreSQL 15 or later server binaries (`initdb`, `pg_ctl`, `postgres`) and `psql`. It looks under `/usr/lib/postgresql`; set `PG_BINDIR` otherwise. CI runs it on every push in the "Desk database migrations and tests" job. The hosted project runs Postgres 17; the tests also pass on 16.
+
+The tests check that:
+
+- no table, view or function is reachable without signing in, and every table has row-level security;
+- only an active editor on the allow list whose session has the second factor (`aal2`) can read the desk, and even an editor changes it only through the desk functions;
+- the pipeline role can write only sources, candidates, drafts that wait for review, the ledger and its runs;
+- every decision checks the move, the reason and `expected_updated_at`, and writes a decision row and the audit log;
+- the audit log, decisions and the ledger are append-only, even for the database owner;
+- source text is purged after its date unless it is public domain, and never copied into the audit log;
+- month-to-date spend follows the UTC calendar month.
+
+## Error codes
+
+Desk functions raise these SQLSTATE codes, so the Editor can show a plain message:
+
+| Code | Meaning |
+| --- | --- |
+| `CH401` | Not an editor with a second factor |
+| `CH403` | The record is append-only |
+| `CH404` | No such draft |
+| `CH409` | The draft changed since it was opened |
+| `CH422` | That move is not allowed (wrong status, missing reason, failed gate) |
+
+Postgres's own `42501` means a role has no privilege, and `23514` a failed check.
+
+## Applying to the hosted project
+
+Migrations are applied to the hosted desk in filename order, by a maintainer with the owner's approval, and never edited once applied: a change is a new migration. The owner then turns on the pipeline's login in the SQL editor (see [docs/setup/accounts.md](../docs/setup/accounts.md#phase-3-desk-and-pipeline)).
