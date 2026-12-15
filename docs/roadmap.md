@@ -41,7 +41,7 @@ The website comes first because it is public and depends on nothing else. The ap
 - [x] The owner signs off on the look at the preview address. On 15 December 2026 the owner approved everything except the home page's phone preview and asked for a working app preview in its place; after it was built and deployed, the owner approved putting the site live.
 - [x] The owner approves the domain switch (15 December 2026).
 
-**Status:** done. The site, its tests, the accessibility checks and the deploy workflow are built, and CI is green (60 site tests; axe-core clean, including a click-through of the app preview). Headers were also checked locally against `wrangler dev`. The preview is live at https://preview.readchairside.com (deployed 15 December 2026; live header checks passed; search engines are told not to index it). On 15 December 2026, with the owner's approval, readchairside.com moved to the new site; the live checks passed on both hostnames, and the earlier Worker is kept for rollback. Phase 1 is done. How the site is built and served: [website.md](website.md) and [decision 0010](decisions/0010-workers-static-assets-hosting.md).
+**Status:** done. The site, its tests, the accessibility checks and the deploy workflow are built, and CI is green (60 site tests; axe-core clean, including a click-through of the app preview). Headers were also checked locally against `wrangler dev`. The preview is live at https://preview.readchairside.com (deployed 15 December 2026; live header checks passed; search engines are told not to index it). On 15 December 2026, with the owner's approval, readchairside.com moved to the new site, and the live checks passed on both hostnames. Deploys now run from the "Website deploy" workflow with a single-permission token. Phase 1 is done. How the site is built and served: [website.md](website.md) and [decision 0010](decisions/0010-workers-static-assets-hosting.md).
 
 ## Phase 2: Shared core
 
@@ -100,6 +100,7 @@ The website comes first because it is public and depends on nothing else. The ap
 
 | Date | Change |
 | --- | --- |
+| 2026-12-15 | One-click deploys from GitHub working, with the deploy token cut down to Workers Scripts Write and an expiry of 15 December 2027. The Worker and `/admin/` Access login left from before the switch removed with the owner's yes. Accessibility checks moved to Playwright 1.66.0. |
 | 2026-12-15 | Phase 1 gate met. readchairside.com moved to the new site with the owner's approval; the earlier Worker is kept, with no hostname, for rollback. |
 | 2026-12-15 | Home page: the static phone picture replaced by a working, script-free app preview with two real sample studies (see [website.md](website.md#app-preview)). |
 | 2026-12-15 | Website preview deployed to preview.readchairside.com. |

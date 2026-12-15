@@ -77,8 +77,7 @@ The site is a Cloudflare Worker named `chairside-site` with static assets only: 
 - **Hostnames.** The Worker answers only on hostnames attached as custom domains in `edge/wrangler.jsonc`. The account's `workers.dev` address and preview URLs are turned off.
 - **readchairside.com.** The public site. The owner approved moving it to `chairside-site` on 15 December 2026, and it was moved the same day (see the deploy history below).
 - **`preview.readchairside.com`.** Serves the same build, and also sends `X-Robots-Tag: noindex, nofollow` so search engines skip it. Every deploy updates both hostnames at once.
-- **The earlier Worker.** The Worker named `readchairside`, which served the apex before the switch, is kept with no hostname so the switch can be undone (see [operations.md](operations.md#going-back-to-the-earlier-site)). Deleting it needs the owner's yes.
-- **`/admin/`.** A Cloudflare Access application from the earlier site still asks for a login on `readchairside.com/admin/`. Behind it the new site has no such page and answers 404. It can be removed, with the owner's yes, or reused for the Editor in Phase 4.
+- **One Worker.** `chairside-site` is the only Worker on the account. The Worker that served the apex before the switch, and the Cloudflare Access login it had on `/admin/` and `/api/admin/`, were removed on 15 December 2026 with the owner's yes. Those paths now get the site's 404 page. The Editor gets its own Access setup in Phase 4.
 - **`www`.** A zone redirect rule ("Canonical non-www redirect") sends `www.readchairside.com` to the same path on the apex with a 301, keeping the query string. It stays as it is.
 - **Zone settings that must stay off.** Email address obfuscation, Rocket Loader and Web Analytics automatic setup all inject scripts, which the security policy blocks. All three were off on 15 December 2026.
 
@@ -88,7 +87,7 @@ There are two ways to deploy. Both build from a clean checkout of `main`, use th
 
 **From GitHub Actions.** Once the owner has added the `CLOUDFLARE_API_TOKEN` secret (see [setup/accounts.md](setup/accounts.md#phase-1-website)), run the "Website deploy" workflow from the Actions tab. It tests and builds the site, installs Wrangler from `edge/package-lock.json`, deploys, and checks the live headers on both hostnames. A deploy changes the public site at once.
 
-**From a maintainer's machine or session.** Create an account-owned token with only Workers Scripts Write on the account and Workers Routes Write on the readchairside.com zone, set to expire within a few hours. Keep it in a file readable only by you, never in the repository. Then:
+**From a maintainer's machine or session.** Create an account-owned token with only Workers Scripts Write on the account, set to expire within a few hours. Keep it in a file readable only by you, never in the repository. Then:
 
 ```sh
 dart run chairside_site:build
@@ -100,7 +99,7 @@ bash site/tool/check_live.sh https://preview.readchairside.com
 
 Delete the token file afterwards and let the token expire.
 
-To roll back, redeploy an earlier commit the same way, or roll back the Worker's deployment in the Cloudflare dashboard.
+To roll back, redeploy an earlier commit the same way, or roll back the Worker's deployment in the Cloudflare dashboard. The site has no other copy to switch back to.
 
 ### Deploy history
 
@@ -109,6 +108,9 @@ To roll back, redeploy an earlier commit the same way, or roll back the Worker's
 | 2026-12-15 | preview.readchairside.com | `f856c0fa-c86c-4119-88be-d3a3329a11cb` (commit `adb6f06`) | First deploy, from a maintainer session with a three-hour token. `check_live.sh` passed: one security policy, all headers, noindex, no scripts, no cookies, 404 for unknown paths. In Chromium all three fonts loaded with no console errors. |
 | 2026-12-15 | preview.readchairside.com | `7cdd27cc-07a8-40a5-9b91-c20166b174e2` (commit `d46ccfa`) | The working app preview. Same token as the first deploy, with its secret rolled first and the file deleted after. `check_live.sh` passed. In Chromium on the live hostname, with its real security policy, the preview worked through study notes, save, Filter, Clinic Visit Prep and the end card, with all three fonts loaded and no console errors or failed requests. |
 | 2026-12-15 | readchairside.com | `7cdd27cc-07a8-40a5-9b91-c20166b174e2` (same build) | The switch, approved by the owner. The apex custom domain was moved from the earlier Worker to `chairside-site` in one API call (`override_existing_origin`), keeping its certificate, with no deploy. `check_live.sh` passed on both hostnames, including no `X-Robots-Tag` on the apex; `www` still redirects with a 301; in Chromium the home page and app preview worked with no console errors. |
+| 2026-12-15 | Both | none | First run of the "Website deploy" workflow (run 49467332572). Failed at Wrangler's first request, before any change, because the repository secret held a token without Workers permissions. The owner replaced it. |
+| 2026-12-15 | Both | `5fe5cdab-299e-4a8a-b340-7d50cded3f75` (commit `7b450c0`) | First deploy from GitHub Actions (run 49468540301), with the owner's `chairside-site-deploy` token. Live checks passed on both hostnames. |
+| 2026-12-15 | Both | `fff1295c-1a02-49c7-824d-279dec62d936` (commit `9a40ca5`) | Run 49554976034, after the deploy token was cut down to Workers Scripts Write alone with an expiry of 15 December 2027. Proves that permission is enough: the deploy, both custom domains and the live checks on both hostnames passed. |
 
 To try the production headers locally: `cd edge && npm ci && npx wrangler dev --config wrangler.jsonc --local`, then open `http://127.0.0.1:8787`. Restart it after each build, because it keeps the list of files it saw at start.
 
