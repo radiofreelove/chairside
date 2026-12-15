@@ -16,14 +16,14 @@ The account's `workers.dev` subdomain carries a personal name, so nothing should
 - Use clean URLs (`html_handling: auto-trailing-slash`), so `/privacy` serves `privacy.html` and `/privacy.html` redirects to `/privacy`. Unknown paths get `404.html` with status 404.
 - Turn off `workers_dev` and `preview_urls`. The Worker answers only on readchairside.com hostnames attached as custom domains.
 - Deploy first to `preview.readchairside.com`, which sends `X-Robots-Tag: noindex, nofollow`. The apex moves to this Worker only with the owner's approval, as a reviewed change to `edge/wrangler.jsonc`.
-- Deploy from GitHub Actions (`site-deploy.yml`, run by hand) with an account-owned API token limited to Workers Scripts Write and the zone's Workers Routes Write. The deploy tool is pinned by version and lockfile in `edge/package.json`.
+- Deploy from GitHub Actions (`site-deploy.yml`, run by hand) with an account-owned API token limited to Workers Scripts Write and the zone's Workers Routes Write, or from a maintainer's machine with a token of the same scope that expires within hours. The deploy tool is pinned by version and lockfile in `edge/package.json`.
 - Keep the existing zone redirect rule that sends `www.readchairside.com` to the apex with a 301.
 
 ## Consequences
 
 - No server code means nothing to patch and no runtime cost: static asset requests on Workers are free and do not count toward the Free plan's request limit (unverified for future pricing changes).
 - Header behavior is testable before deploy: the `site` tests read the built `_headers`, and `site/tool/check_live.sh` checks a deployed hostname over HTTPS.
-- Zone settings that inject scripts (email obfuscation, Rocket Loader, Web Analytics auto-injection) must stay off, or the pages break their own policy. They were confirmed off on 15 December 2026; [operations.md](../operations.md) lists them for each review.
+- Zone settings that inject scripts (email obfuscation, Rocket Loader, Web Analytics auto-injection) must stay off, or the pages break their own policy. They were confirmed off on 15 December 2026; the website playbook in [operations.md](../operations.md) checks them.
 - The old Worker stays untouched until the owner approves the switch; removing it afterwards is a separate owner-approved step.
 
 ## Alternatives considered

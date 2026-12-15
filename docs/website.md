@@ -55,9 +55,28 @@ The site is a Cloudflare Worker named `chairside-site` with static assets only: 
 
 ### Deploying
 
-1. The owner creates the `CLOUDFLARE_API_TOKEN` secret (see [setup/accounts.md](setup/accounts.md#phase-1-website)).
-2. Run the "Website deploy (preview)" workflow from the Actions tab. It tests and builds the site, installs the pinned Wrangler from `edge/package-lock.json`, deploys, and runs `site/tool/check_live.sh` against the preview hostname.
-3. To roll back, redeploy an earlier commit with the same workflow, or roll back the Worker's deployment in the Cloudflare dashboard.
+There are two ways to deploy. Both build from a clean checkout of `main`, use the same pinned Wrangler and finish with `site/tool/check_live.sh`.
+
+**From GitHub Actions.** Once the owner has added the `CLOUDFLARE_API_TOKEN` secret (see [setup/accounts.md](setup/accounts.md#phase-1-website)), run the "Website deploy (preview)" workflow from the Actions tab. It tests and builds the site, installs Wrangler from `edge/package-lock.json`, deploys, and checks the live headers.
+
+**From a maintainer's machine or session.** Create an account-owned token with only Workers Scripts Write on the account and Workers Routes Write on the readchairside.com zone, set to expire within a few hours. Keep it in a file readable only by you, never in the repository. Then:
+
+```sh
+dart run chairside_site:build
+cd edge && npm ci
+CLOUDFLARE_API_TOKEN="$(cat /path/to/token-file)" WRANGLER_SEND_METRICS=false npx wrangler deploy --config wrangler.jsonc
+cd .. && bash site/tool/check_live.sh https://preview.readchairside.com
+```
+
+Delete the token file afterwards and let the token expire.
+
+To roll back, redeploy an earlier commit the same way, or roll back the Worker's deployment in the Cloudflare dashboard.
+
+### Deploy history
+
+| Date | Hostname | Worker version | Result |
+| --- | --- | --- | --- |
+| 2026-12-15 | preview.readchairside.com | `f856c0fa-c86c-4119-88be-d3a3329a11cb` (commit `adb6f06`) | First deploy, from a maintainer session with a three-hour token. `check_live.sh` passed: one security policy, all headers, noindex, no scripts, no cookies, 404 for unknown paths. In Chromium all three fonts loaded with no console errors. |
 
 To try the production headers locally: `cd edge && npm ci && npx wrangler dev --config wrangler.jsonc --local`, then open `http://127.0.0.1:8787`. Restart it after each build, because it keeps the list of files it saw at start.
 
