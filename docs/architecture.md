@@ -79,7 +79,7 @@ sequenceDiagram
 
 | Boundary | Credential | Control |
 | --- | --- | --- |
-| Sources to pipeline | None | HTTPS only; private-address and redirect checks on every hop; size and time limits |
+| Sources to pipeline | None | HTTPS on port 443 only; every resolved address must be public, checked on every redirect hop and pinned for the connection; size, time and retry limits; per-host pacing |
 | Pipeline to Gemini | API key in a GitHub secret | Public text only; spend guard before every call; output limits |
 | Pipeline to desk | Dedicated database role | Insert and update on draft tables only |
 | Editor to desk | Email code plus TOTP | Cloudflare Access in front; row-level security requires the second factor for writes |
@@ -105,6 +105,7 @@ chairside/
   assets/fonts/              Bundled fonts, fonts.json manifest with checksums
   config/
     gemini_models.json       Model roles, prices, spend limits
+    sources.json             Reviewed sources, their terms, authority, license tier and queries
   docs/                      This documentation
   packages/
     chairside_gemini/        Gemini REST client, pricing, spend guard
@@ -117,10 +118,10 @@ chairside/
   tools/
     repo_check/              Repository checks run in CI
     site_a11y/               axe-core accessibility checks for the built site (Node, CI only)
-    pipeline/                (Phase 3) ingest, triage, draft, check, publish, sweep
+    pipeline/                safe fetch, source adapters, screening, integrity checks; later triage, draft, check, publish, sweep
   site/                      Jaspr static site: pages, styles, web fonts, build, tests
   edge/                      Cloudflare Worker config, _headers, pinned deploy tool
-  supabase/                  (Phase 3) migrations, row-level security, database tests
+  supabase/                  desk migrations, row-level security, database tests
   .github/workflows/         ci, gemini-smoke, site-deploy; later nightly, publish, sweep, ios-release
 ```
 

@@ -57,6 +57,10 @@ jobs:
         working-directory: packages/chairside_rules
         run: dart test
 
+      - name: Test the pipeline (sources, safe fetch, adapters, screening, integrity, schema parity)
+        working-directory: tools/pipeline
+        run: dart test
+
       - name: Test repo_check
         working-directory: tools/repo_check
         run: dart test

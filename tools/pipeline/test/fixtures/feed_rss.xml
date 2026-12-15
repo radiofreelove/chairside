@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/">
+  <channel>
+    <title>Example agency press announcements</title>
+    <link>http://www.example.gov/</link>
+    <item>
+      <title>Agency approves a new medicine for advanced lung cancer</title>
+      <link>http://www.example.gov/news/approves-lung-cancer-medicine</link>
+      <description>&lt;p&gt;The agency approved a medicine for adults with advanced lung cancer.&lt;/p&gt;</description>
+      <pubDate>Thu, 10 Dec 2026 11:11:03 EST</pubDate>
+    </item>
+    <item>
+      <title>Agency warns about a counterfeit device</title>
+      <link>https://www.example.gov/safety/counterfeit-device</link>
+      <description>A counterfeit device is being sold online.</description>
+      <pubDate>Mon, 14 Dec 2026 00:00:00 EST</pubDate>
+    </item>
+    <item>
+      <title>A story on someone else's site</title>
+      <link>http://news.example.com/story</link>
+      <pubDate>Mon, 14 Dec 2026 00:00:00 EST</pubDate>
+    </item>
+    <item>
+      <title></title>
+      <link>https://www.example.gov/untitled</link>
+    </item>
+    <item>
+      <title><![CDATA[Older notice about chemotherapy shortages]]></title>
+      <guid isPermaLink="true">https://www.example.gov/news/older-notice</guid>
+      <pubDate>Tue, 03 Nov 2026 09:00:00 +0000</pubDate>
+    </item>
+  </channel>
+</rss>

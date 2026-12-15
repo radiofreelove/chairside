@@ -1,0 +1,272 @@
+{
+  "checked_on": "2026-12-15",
+  "contact": {
+    "tool": "chairside",
+    "email": "editorial@readchairside.com",
+    "user_agent": "chairside-pipeline/1.0 (+https://readchairside.com; editorial@readchairside.com)"
+  },
+  "sources": [
+    {
+      "id": "fda_oncology_approvals",
+      "name": "FDA oncology and hematologic malignancy approval notifications",
+      "lane": "regulators",
+      "authority": "us_fda",
+      "license_tier": "public_domain",
+      "adapter": "fda_approvals_table",
+      "url": "https://www.fda.gov/drugs/cancer-approvals/oncology-cancerhematologic-malignancies-approval-notifications",
+      "terms_url": "https://www.fda.gov/about-fda/about-website/website-policies",
+      "terms_summary": "FDA website content is not copyrighted unless otherwise noted; it is in the public domain and may be reused freely.",
+      "terms_checked_on": "2026-12-15",
+      "enabled": true,
+      "max_items": 15,
+      "fetch_item_pages": true
+    },
+    {
+      "id": "fda_press_releases",
+      "name": "FDA press announcements",
+      "lane": "regulators",
+      "authority": "us_fda",
+      "license_tier": "public_domain",
+      "adapter": "feed",
+      "url": "https://www.fda.gov/about-fda/contact-fda/stay-informed/rss-feeds/press-releases/rss.xml",
+      "terms_url": "https://www.fda.gov/about-fda/about-website/website-policies",
+      "terms_summary": "FDA website content is not copyrighted unless otherwise noted; it is in the public domain and may be reused freely.",
+      "terms_checked_on": "2026-12-15",
+      "enabled": true,
+      "max_items": 20,
+      "fetch_item_pages": true,
+      "require_oncology_terms": true
+    },
+    {
+      "id": "fda_medwatch",
+      "name": "FDA MedWatch safety alerts",
+      "lane": "regulators",
+      "authority": "us_fda",
+      "license_tier": "public_domain",
+      "adapter": "feed",
+      "url": "https://www.fda.gov/about-fda/contact-fda/stay-informed/rss-feeds/medwatch/rss.xml",
+      "terms_url": "https://www.fda.gov/about-fda/about-website/website-policies",
+      "terms_summary": "FDA website content is not copyrighted unless otherwise noted; it is in the public domain and may be reused freely.",
+      "terms_checked_on": "2026-12-15",
+      "enabled": true,
+      "max_items": 25,
+      "fetch_item_pages": true,
+      "require_oncology_terms": true
+    },
+    {
+      "id": "ema_news",
+      "name": "European Medicines Agency news",
+      "lane": "regulators",
+      "authority": "nci_society",
+      "license_tier": "open_access",
+      "adapter": "feed",
+      "url": "https://www.ema.europa.eu/en/news.xml",
+      "terms_url": "https://www.ema.europa.eu/en/about-us/about-website/legal-notice",
+      "terms_summary": "EMA content may be reproduced for commercial and non-commercial purposes provided EMA is acknowledged as the source; third-party content is excluded.",
+      "terms_checked_on": "2026-12-15",
+      "enabled": true,
+      "max_items": 20,
+      "fetch_item_pages": true,
+      "require_oncology_terms": true
+    },
+    {
+      "id": "ema_new_medicines",
+      "name": "European Medicines Agency assessment reports",
+      "lane": "regulators",
+      "authority": "nci_society",
+      "license_tier": "open_access",
+      "adapter": "feed",
+      "url": "https://www.ema.europa.eu/en/human-medicine-new.xml",
+      "terms_url": "https://www.ema.europa.eu/en/about-us/about-website/legal-notice",
+      "terms_summary": "EMA content may be reproduced for commercial and non-commercial purposes provided EMA is acknowledged as the source; third-party content is excluded.",
+      "terms_checked_on": "2026-12-15",
+      "enabled": false,
+      "disabled_reason": "Lists every revision of every assessment report (189 items on 15 Dec 2026) with no therapeutic area, so it cannot be screened cheaply; new cancer medicines reach the EMA news feed through committee highlights."
+    },
+    {
+      "id": "mhra_cancer",
+      "name": "MHRA pages about cancer on GOV.UK",
+      "lane": "regulators",
+      "authority": "nci_society",
+      "license_tier": "open_access",
+      "adapter": "govuk_search",
+      "url": "https://www.gov.uk/api/search.json",
+      "terms_url": "https://www.gov.uk/help/terms-conditions",
+      "terms_summary": "Most GOV.UK content is Crown copyright under the Open Government Licence v3.0, which allows copying, adapting and commercial use with attribution.",
+      "terms_checked_on": "2026-12-15",
+      "enabled": true,
+      "max_items": 15,
+      "fetch_item_pages": true,
+      "require_oncology_terms": true,
+      "query": {
+        "organisation": "medicines-and-healthcare-products-regulatory-agency",
+        "term": "cancer"
+      }
+    },
+    {
+      "id": "pubmed_major_journals",
+      "name": "PubMed: major general and oncology journals",
+      "lane": "literature",
+      "authority": "peer_reviewed_journal",
+      "license_tier": "abstract_only",
+      "adapter": "pubmed",
+      "url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/",
+      "terms_url": "https://www.ncbi.nlm.nih.gov/home/about/policies/",
+      "terms_summary": "NLM does not claim copyright in PubMed abstracts, but publishers or authors may. Scripts must make no more than 3 requests a second, send tool and email, and run long jobs at night. Abstracts only.",
+      "terms_checked_on": "2026-12-15",
+      "enabled": true,
+      "max_items": 40,
+      "query": {
+        "days": 10,
+        "term": "(\"N Engl J Med\"[ta] OR \"Lancet\"[ta] OR \"JAMA\"[ta] OR \"BMJ\"[ta] OR \"Lancet Oncol\"[ta] OR \"J Clin Oncol\"[ta] OR \"JAMA Oncol\"[ta] OR \"Ann Oncol\"[ta] OR \"Blood\"[ta] OR \"Nat Med\"[ta] OR \"J Natl Cancer Inst\"[ta] OR \"Eur J Cancer\"[ta] OR \"Lancet Haematol\"[ta] OR \"NEJM Evid\"[ta] OR \"J Thorac Oncol\"[ta] OR \"Neuro Oncol\"[ta] OR \"Clin Cancer Res\"[ta] OR \"Cancer\"[ta]) AND (cancer[tiab] OR cancers[tiab] OR carcinoma[tiab] OR tumor[tiab] OR tumour[tiab] OR leukemia[tiab] OR leukaemia[tiab] OR lymphoma[tiab] OR myeloma[tiab] OR melanoma[tiab] OR sarcoma[tiab] OR glioma[tiab] OR oncology[tiab] OR neoplasms[mh]) AND (randomized[tiab] OR randomised[tiab] OR \"phase 3\"[tiab] OR \"phase III\"[tiab] OR \"phase 2\"[tiab] OR \"phase II\"[tiab] OR guideline[ti] OR \"Randomized Controlled Trial\"[pt] OR \"Practice Guideline\"[pt]) NOT (mice[tiab] OR rats[tiab] OR \"cell line\"[tiab] OR \"study protocol\"[ti] OR \"trial protocol\"[ti] OR erratum[pt] OR comment[pt] OR editorial[pt] OR letter[pt])"
+      }
+    },
+    {
+      "id": "pubmed_supportive_care",
+      "name": "PubMed: supportive and palliative care journals",
+      "lane": "literature",
+      "authority": "peer_reviewed_journal",
+      "license_tier": "abstract_only",
+      "adapter": "pubmed",
+      "url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/",
+      "terms_url": "https://www.ncbi.nlm.nih.gov/home/about/policies/",
+      "terms_summary": "NLM does not claim copyright in PubMed abstracts, but publishers or authors may. Scripts must make no more than 3 requests a second, send tool and email, and run long jobs at night. Abstracts only.",
+      "terms_checked_on": "2026-12-15",
+      "enabled": true,
+      "max_items": 25,
+      "query": {
+        "days": 10,
+        "term": "(\"Support Care Cancer\"[ta] OR \"J Pain Symptom Manage\"[ta] OR \"JCO Oncol Pract\"[ta] OR \"Psychooncology\"[ta] OR \"J Cancer Surviv\"[ta] OR \"BMJ Support Palliat Care\"[ta] OR \"Oncol Nurs Forum\"[ta] OR \"J Palliat Med\"[ta] OR \"Cancer Nurs\"[ta]) AND (cancer[tiab] OR cancers[tiab] OR carcinoma[tiab] OR tumor[tiab] OR tumour[tiab] OR leukemia[tiab] OR leukaemia[tiab] OR lymphoma[tiab] OR myeloma[tiab] OR melanoma[tiab] OR sarcoma[tiab] OR glioma[tiab] OR oncology[tiab] OR neoplasms[mh]) AND (randomized[tiab] OR randomised[tiab] OR \"phase 3\"[tiab] OR \"phase III\"[tiab] OR \"systematic review\"[tiab] OR \"meta-analysis\"[tiab] OR guideline[ti] OR \"Randomized Controlled Trial\"[pt] OR \"Practice Guideline\"[pt]) NOT (mice[tiab] OR rats[tiab] OR \"cell line\"[tiab] OR \"study protocol\"[ti] OR \"trial protocol\"[ti] OR erratum[pt] OR comment[pt] OR editorial[pt] OR letter[pt])"
+      }
+    },
+    {
+      "id": "pubmed_cochrane",
+      "name": "PubMed: Cochrane reviews about cancer",
+      "lane": "literature",
+      "authority": "peer_reviewed_journal",
+      "license_tier": "abstract_only",
+      "adapter": "pubmed",
+      "url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/",
+      "terms_url": "https://www.ncbi.nlm.nih.gov/home/about/policies/",
+      "terms_summary": "NLM does not claim copyright in PubMed abstracts, but publishers or authors may. Scripts must make no more than 3 requests a second, send tool and email, and run long jobs at night. Abstracts only.",
+      "terms_checked_on": "2026-12-15",
+      "enabled": true,
+      "max_items": 10,
+      "query": {
+        "days": 30,
+        "term": "\"Cochrane Database Syst Rev\"[ta] AND (cancer[tiab] OR cancers[tiab] OR carcinoma[tiab] OR tumor[tiab] OR tumour[tiab] OR leukemia[tiab] OR leukaemia[tiab] OR lymphoma[tiab] OR myeloma[tiab] OR melanoma[tiab] OR sarcoma[tiab] OR glioma[tiab] OR oncology[tiab] OR neoplasms[mh]) NOT protocol[ti] NOT withdrawn[ti]"
+      }
+    },
+    {
+      "id": "europe_pmc_open_access",
+      "name": "Europe PMC: open-access cancer trials and guidelines",
+      "lane": "literature",
+      "authority": "peer_reviewed_journal",
+      "license_tier": "abstract_only",
+      "adapter": "europe_pmc",
+      "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/search",
+      "terms_url": "https://europepmc.org/Copyright",
+      "terms_summary": "The copyright page could not be read from the build environment (it sits behind a browser challenge), so only titles and abstracts are used, as for PubMed.",
+      "terms_checked_on": "2026-12-15",
+      "enabled": true,
+      "max_items": 25,
+      "query": {
+        "days": 10,
+        "term": "OPEN_ACCESS:y AND SRC:MED AND (PUB_TYPE:\"Randomized Controlled Trial\" OR PUB_TYPE:\"Clinical Trial, Phase III\" OR PUB_TYPE:\"Practice Guideline\") AND (TITLE:(cancer OR cancers OR oncology OR carcinoma OR lymphoma OR leukemia OR leukaemia OR myeloma OR melanoma OR sarcoma OR tumor OR tumour OR chemotherapy) OR ABSTRACT:(cancer OR cancers OR oncology OR carcinoma OR lymphoma OR leukemia OR leukaemia OR myeloma OR melanoma OR sarcoma OR tumor OR tumour OR chemotherapy)) NOT TITLE:protocol"
+      }
+    },
+    {
+      "id": "clinicaltrials_phase3_results",
+      "name": "ClinicalTrials.gov: phase 3 cancer trials with newly posted results",
+      "lane": "trial_registry",
+      "authority": "secondary",
+      "license_tier": "public_domain",
+      "adapter": "clinical_trials",
+      "url": "https://clinicaltrials.gov/api/v2/studies",
+      "terms_url": "https://clinicaltrials.gov/about-site/terms-conditions",
+      "terms_summary": "A U.S. Government database, free to all; users should attribute ClinicalTrials.gov, keep data current, show when it was processed and state any changes. Copyright applies outside the United States.",
+      "terms_checked_on": "2026-12-15",
+      "enabled": true,
+      "max_items": 20,
+      "query": {
+        "days": 10,
+        "condition": "cancer OR neoplasm OR tumor OR leukemia OR lymphoma OR myeloma",
+        "phases": [
+          "PHASE3"
+        ]
+      }
+    },
+    {
+      "id": "nci_news_releases",
+      "name": "National Cancer Institute news releases",
+      "lane": "institutes",
+      "authority": "nci_society",
+      "license_tier": "public_domain",
+      "adapter": "feed",
+      "url": "https://www.cancer.gov/publishedcontent/rss/syndication/rss/ncinewsreleases.rss",
+      "terms_url": "https://www.cancer.gov/policies/copyright-reuse",
+      "terms_summary": "Unless otherwise indicated, text in NCI products is free of copyright and may be reused; NCI asks to be credited and linked.",
+      "terms_checked_on": "2026-12-15",
+      "enabled": true,
+      "max_items": 15,
+      "fetch_item_pages": true
+    },
+    {
+      "id": "nci_cancer_currents",
+      "name": "National Cancer Institute Cancer Currents blog",
+      "lane": "institutes",
+      "authority": "nci_society",
+      "license_tier": "public_domain",
+      "adapter": "feed",
+      "url": "https://www.cancer.gov/publishedcontent/rss/news-events/cancer-currents-blog.rss",
+      "terms_url": "https://www.cancer.gov/policies/copyright-reuse",
+      "terms_summary": "Unless otherwise indicated, text in NCI products is free of copyright and may be reused; NCI asks to be credited and linked.",
+      "terms_checked_on": "2026-12-15",
+      "enabled": true,
+      "max_items": 15,
+      "fetch_item_pages": true
+    },
+    {
+      "id": "esmo_news",
+      "name": "ESMO news",
+      "lane": "institutes",
+      "authority": "nci_society",
+      "license_tier": "abstract_only",
+      "adapter": "feed",
+      "url": "https://www.esmo.org/rss/feed/esmo-news",
+      "terms_url": "https://www.esmo.org/terms-of-use",
+      "terms_summary": "Pages state all rights reserved worldwide; the terms of use page loads its text by script and could not be read.",
+      "terms_checked_on": "2026-12-15",
+      "enabled": false,
+      "disabled_reason": "All rights reserved and the terms could not be read, so its text cannot be sent to a model. Studies it covers reach the pipeline through PubMed."
+    },
+    {
+      "id": "mascc_news",
+      "name": "MASCC news",
+      "lane": "institutes",
+      "authority": "nci_society",
+      "license_tier": "abstract_only",
+      "adapter": "feed",
+      "url": "https://mascc.org/feed/",
+      "terms_url": "https://mascc.org/terms-of-use/",
+      "terms_summary": "Not reviewed: the feed carries association news rather than research.",
+      "terms_checked_on": "2026-12-15",
+      "enabled": false,
+      "disabled_reason": "The feed carries association news (meetings, grand rounds, memorials) rather than research; supportive care studies reach the pipeline through PubMed."
+    },
+    {
+      "id": "health_canada_recalls",
+      "name": "Health Canada health product recalls and alerts",
+      "lane": "regulators",
+      "authority": "nci_society",
+      "license_tier": "open_access",
+      "adapter": "feed",
+      "url": "https://recalls-rappels.canada.ca/en/feed/health-products-alerts-recalls",
+      "terms_url": "https://www.canada.ca/en/transparency/terms.html",
+      "terms_summary": "Non-commercial reproduction is allowed with attribution; commercial reproduction is not allowed without written permission.",
+      "terms_checked_on": "2026-12-15",
+      "enabled": false,
+      "disabled_reason": "Canada.ca terms do not allow commercial reproduction without permission, and the app is offered in the United States only."
+    }
+  ]
+}

@@ -1,0 +1,198 @@
+{
+ "studies": [
+  {
+   "protocolSection": {
+    "identificationModule": {
+     "nctId": "NCT05450692",
+     "briefTitle": "Medicine D versus docetaxel in lung cancer",
+     "officialTitle": "Medicine D versus docetaxel in lung cancer (official)"
+    },
+    "statusModule": {
+     "overallStatus": "COMPLETED",
+     "resultsFirstPostDateStruct": {
+      "date": "2026-12-11",
+      "type": "ACTUAL"
+     },
+     "lastUpdatePostDateStruct": {
+      "date": "2026-12"
+     }
+    },
+    "descriptionModule": {
+     "briefSummary": "This study compares medicine D with docetaxel in adults with previously treated lung cancer."
+    },
+    "conditionsModule": {
+     "conditions": [
+      "Non-small Cell Lung Cancer"
+     ]
+    },
+    "designModule": {
+     "phases": [
+      "PHASE3"
+     ],
+     "enrollmentInfo": {
+      "count": 594,
+      "type": "ACTUAL"
+     }
+    },
+    "outcomesModule": {
+     "primaryOutcomes": [
+      {
+       "measure": "Overall survival",
+       "timeFrame": "Up to 5 years"
+      }
+     ]
+    }
+   },
+   "resultsSection": {
+    "outcomeMeasuresModule": {
+     "outcomeMeasures": [
+      {
+       "type": "PRIMARY",
+       "title": "Overall Survival (OS)",
+       "paramType": "MEDIAN",
+       "unitOfMeasure": "months",
+       "timeFrame": "Up to 5 years",
+       "groups": [
+        {
+         "id": "OG000",
+         "title": "Medicine D"
+        },
+        {
+         "id": "OG001",
+         "title": "Docetaxel"
+        }
+       ],
+       "classes": [
+        {
+         "categories": [
+          {
+           "measurements": [
+            {
+             "groupId": "OG000",
+             "value": "10.5",
+             "lowerLimit": "9.1",
+             "upperLimit": "12.0"
+            },
+            {
+             "groupId": "OG001",
+             "value": "9.4",
+             "lowerLimit": "8.0",
+             "upperLimit": "10.9"
+            }
+           ]
+          }
+         ]
+        }
+       ],
+       "analyses": [
+        {
+         "paramType": "Hazard Ratio (HR)",
+         "paramValue": "0.88",
+         "ciPctValue": "95",
+         "ciLowerLimit": "0.74",
+         "ciUpperLimit": "1.05",
+         "pValue": "0.16"
+        }
+       ]
+      },
+      {
+       "type": "SECONDARY",
+       "title": "Progression-free survival",
+       "classes": []
+      }
+     ]
+    }
+   }
+  },
+  {
+   "protocolSection": {
+    "identificationModule": {
+     "nctId": "NCT0000000X",
+     "briefTitle": "Bad number",
+     "officialTitle": "Bad number (official)"
+    },
+    "statusModule": {
+     "overallStatus": "COMPLETED",
+     "resultsFirstPostDateStruct": {
+      "date": "2026-12-11",
+      "type": "ACTUAL"
+     },
+     "lastUpdatePostDateStruct": {
+      "date": "2026-12"
+     }
+    },
+    "descriptionModule": {
+     "briefSummary": "This study compares medicine D with docetaxel in adults with previously treated lung cancer."
+    },
+    "conditionsModule": {
+     "conditions": [
+      "Non-small Cell Lung Cancer"
+     ]
+    },
+    "designModule": {
+     "phases": [
+      "PHASE3"
+     ],
+     "enrollmentInfo": {
+      "count": 594,
+      "type": "ACTUAL"
+     }
+    },
+    "outcomesModule": {
+     "primaryOutcomes": [
+      {
+       "measure": "Overall survival",
+       "timeFrame": "Up to 5 years"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "protocolSection": {
+    "identificationModule": {
+     "nctId": "NCT05130866",
+     "briefTitle": "A stopped study",
+     "officialTitle": "A stopped study (official)"
+    },
+    "statusModule": {
+     "overallStatus": "TERMINATED",
+     "resultsFirstPostDateStruct": {
+      "date": "2026-12-09",
+      "type": "ACTUAL"
+     },
+     "lastUpdatePostDateStruct": {
+      "date": "2026-12"
+     }
+    },
+    "descriptionModule": {
+     "briefSummary": "This study compares medicine D with docetaxel in adults with previously treated lung cancer."
+    },
+    "conditionsModule": {
+     "conditions": [
+      "Non-small Cell Lung Cancer"
+     ]
+    },
+    "designModule": {
+     "phases": [
+      "PHASE2",
+      "PHASE3"
+     ],
+     "enrollmentInfo": {
+      "count": 594,
+      "type": "ACTUAL"
+     }
+    },
+    "outcomesModule": {
+     "primaryOutcomes": [
+      {
+       "measure": "Overall survival",
+       "timeFrame": "Up to 5 years"
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "nextPageToken": "abc"
+}

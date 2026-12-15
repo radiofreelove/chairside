@@ -1,0 +1,45 @@
+{
+ "protocolSection": {
+  "identificationModule": {
+   "nctId": "NCT01234567",
+   "briefTitle": "Added medicine for nausea",
+   "officialTitle": "Added medicine for nausea (official)"
+  },
+  "statusModule": {
+   "overallStatus": "TERMINATED",
+   "resultsFirstPostDateStruct": {
+    "date": "2026-12-11",
+    "type": "ACTUAL"
+   },
+   "lastUpdatePostDateStruct": {
+    "date": "2026-12"
+   },
+   "whyStopped": "Slow accrual"
+  },
+  "descriptionModule": {
+   "briefSummary": "This study compares medicine D with docetaxel in adults with previously treated lung cancer."
+  },
+  "conditionsModule": {
+   "conditions": [
+    "Non-small Cell Lung Cancer"
+   ]
+  },
+  "designModule": {
+   "phases": [
+    "PHASE3"
+   ],
+   "enrollmentInfo": {
+    "count": 594,
+    "type": "ACTUAL"
+   }
+  },
+  "outcomesModule": {
+   "primaryOutcomes": [
+    {
+     "measure": "Overall survival",
+     "timeFrame": "Up to 5 years"
+    }
+   ]
+  }
+ }
+}

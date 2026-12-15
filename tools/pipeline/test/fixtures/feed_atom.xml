@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Example safety updates</title>
+  <entry>
+    <title>Medicine X: new advice on liver monitoring</title>
+    <link rel="alternate" type="text/html" href="https://www.example.gov/safety/medicine-x"/>
+    <summary>Check liver function before each cycle.</summary>
+    <updated>2026-12-07T12:00:11+00:00</updated>
+  </entry>
+  <entry>
+    <title>Second update</title>
+    <link rel="self" href="/safety/second"/>
+    <published>2026-12-12</published>
+  </entry>
+</feed>

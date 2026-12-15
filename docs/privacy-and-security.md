@@ -31,7 +31,7 @@ readchairside.com sets no cookies, runs no JavaScript, loads nothing from third 
 | Desk | Account takeover | Cloudflare Access, then email code plus TOTP; row-level security requires `aal2` and allow-list membership |
 | Desk | Pipeline credential misuse | Dedicated database role limited to inserting and updating draft tables |
 | Budget | Runaway Gemini spend or a stolen key | Spend guard at $25 and $30, Google-side cap at $40, budget alerts, key restricted to one API and one project |
-| Pipeline host | Server-side request forgery through source URLs | HTTPS only; private and local address checks on every hop, redirects included |
+| Pipeline host | Server-side request forgery through source URLs | HTTPS on port 443 to host names only; every resolved address must be public, on every redirect hop, and the connection goes to the address that was checked; 5 MiB and 30 second limits; see [editorial-pipeline.md](editorial-pipeline.md#fetch-safety) |
 | Repository | Committed secrets | `tools/repo_check` secret patterns in CI; `.gitignore` for key and signing files |
 | Supply chain | A compromised action or package | Actions pinned by commit SHA; Dependabot updates reviewed; the reader app limited to Flutter-team packages |
 | Readers | Exposure on a shared device | Discreet home-screen name; nothing sensitive in notifications (there are none) |

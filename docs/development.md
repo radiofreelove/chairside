@@ -37,6 +37,7 @@ Run from the repository root unless noted.
 | Test the shared model | `cd packages/chairside_model && dart test` (the signature tests need `openssl`, which CI has) |
 | Test the editorial rules | `cd packages/chairside_rules && dart test` |
 | Remake the signed golden edition | `cd packages/chairside_model && dart run tool/make_signed_golden.dart` (needs `openssl`; makes a throwaway key and deletes it) |
+| Test the pipeline | `cd tools/pipeline && dart test` (all network calls are faked; nothing is fetched) |
 | Test the repository checks | `cd tools/repo_check && dart test` |
 | Test the website | `cd site && dart test` |
 | Test the desk database | `bash supabase/tool/test.sh` (needs PostgreSQL 15 or later server binaries; CI has them) |

@@ -67,7 +67,7 @@ The website comes first because it is public and depends on nothing else. The ap
 
 ## Phase 4: The Editor and publishing
 
-**Delivers:** the Flutter web desk behind Cloudflare Access with email code and TOTP: queue, side-by-side source and draft, live checks, approve, reject, retract, and an edition builder. The publish job re-checks, signs and deploys. The weekly retraction sweep.
+**Delivers:** the Flutter web desk behind Cloudflare Access with email code and TOTP: queue, side-by-side source and draft, live checks, approve, reject, retract, and an edition builder. The publish job re-checks, signs and deploys. Story credits that meet each source's terms (naming NCI, EMA, MHRA and the Open Government Licence, and the date a ClinicalTrials.gov record was read). The weekly retraction sweep.
 
 **Gate:**
 

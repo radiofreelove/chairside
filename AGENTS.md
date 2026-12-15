@@ -97,6 +97,7 @@ dart analyze --fatal-infos
 (cd packages/chairside_gemini && dart test)
 (cd packages/chairside_model && dart test)
 (cd packages/chairside_rules && dart test)
+(cd tools/pipeline && dart test)
 (cd tools/repo_check && dart test)
 (cd site && dart test)
 bash supabase/tool/test.sh

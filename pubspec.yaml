@@ -9,6 +9,7 @@ workspace:
   - packages/chairside_gemini
   - packages/chairside_model
   - packages/chairside_rules
+  - tools/pipeline
   - tools/repo_check
   - site
 dev_dependencies:
