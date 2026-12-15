@@ -1,0 +1,23 @@
+# Third-party notices
+
+Chairside bundles or depends on the following third-party work. Each keeps its own license.
+
+## Fonts
+
+All three font families are licensed under the SIL Open Font License, Version 1.1. The full license text for each is stored beside the font file, and `assets/fonts/fonts.json` records each file's SHA-256 checksum, source URL and retrieval date. CI fails if a font file changes or an unlisted font appears.
+
+| Family | File | License text | Upstream project |
+| --- | --- | --- | --- |
+| Source Serif 4 | `assets/fonts/source-serif-4/SourceSerif4-Variable.ttf` | [OFL.txt](assets/fonts/source-serif-4/OFL.txt) | https://github.com/adobe-fonts/source-serif |
+| Atkinson Hyperlegible Next | `assets/fonts/atkinson-hyperlegible-next/AtkinsonHyperlegibleNext-Variable.ttf` | [OFL.txt](assets/fonts/atkinson-hyperlegible-next/OFL.txt) | https://github.com/googlefonts/atkinson-hyperlegible-next |
+| Atkinson Hyperlegible Mono | `assets/fonts/atkinson-hyperlegible-mono/AtkinsonHyperlegibleMono-Variable.ttf` | [OFL.txt](assets/fonts/atkinson-hyperlegible-mono/OFL.txt) | https://github.com/googlefonts/atkinson-hyperlegible-next-mono |
+
+The files were retrieved on 15 December 2026 from the Google Fonts repository (`github.com/google/fonts`, `ofl/` directory) and renamed to drop the axis tags from their file names. Their contents are unchanged.
+
+The OFL permits bundling the fonts with software. It does not permit selling the fonts by themselves, and modified versions may not use the reserved font names. See each license file for the exact terms.
+
+## Dart and Flutter packages
+
+Dart packages are fetched by `dart pub get` and are not stored in this repository. The exact versions are recorded in `pubspec.lock`. The packages used in Phase 0 (`args`, `crypto`, `http`, `path`, `lints`, `test` and their dependencies) are published by the Dart team under BSD-style licenses.
+
+When the reader app ships, its About sheet will show every bundled license through Flutter's license registry, so the full notices travel with the app.

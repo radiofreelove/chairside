@@ -1,0 +1,12 @@
+name: chairside_workspace
+description: Workspace root for the Chairside reader app, editorial desk, pipeline, website and shared packages.
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+
+workspace:
+  - packages/chairside_gemini
+  - tools/repo_check
+dev_dependencies:
+  lints: ^6.1.0

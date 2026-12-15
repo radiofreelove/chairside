@@ -1,0 +1,68 @@
+name: Gemini smoke test
+
+# Run by hand from the Actions tab. Makes one small Gemini call (a fraction of
+# a cent) to prove that the GEMINI_API_KEY secret, billing and the configured
+# model work. See docs/gemini-and-budget.md.
+
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: Model ID. Leave blank to use the smoke role in config/gemini_models.json.
+        required: false
+        default: ''
+      month_to_date_usd:
+        description: Gemini spend so far this month, in US dollars, for the spend guard.
+        required: false
+        default: '0'
+      list_models:
+        description: Also list the models this key can use (free).
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gemini-smoke
+  cancel-in-progress: false
+
+jobs:
+  smoke:
+    name: One Gemini call
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Flutter 3.50.3 (Dart 3.14.3)
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          channel: stable
+          flutter-version: 3.50.3
+          cache: true
+
+      - name: Get packages
+        run: dart pub get
+
+      - name: List models
+        if: ${{ inputs.list_models }}
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: dart run chairside_gemini:gemini_smoke --list-models
+
+      - name: Smoke test
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          MODEL: ${{ inputs.model }}
+          MONTH_TO_DATE_USD: ${{ inputs.month_to_date_usd }}
+        run: |
+          args=(--month-to-date-usd "$MONTH_TO_DATE_USD")
+          if [ -n "$MODEL" ]; then
+            args+=(--model "$MODEL")
+          fi
+          dart run chairside_gemini:gemini_smoke "${args[@]}"

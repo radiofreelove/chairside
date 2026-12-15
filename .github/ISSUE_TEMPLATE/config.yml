@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security problem
+    url: https://readchairside.com/editorial-standards
+    about: Please do not open a public issue. Email editorial@readchairside.com with "Security" at the start of the subject line, as described in SECURITY.md.
+  - name: Error in a published story
+    url: https://readchairside.com/editorial-standards
+    about: Email editorial@readchairside.com so the editor can review and publish a correction.

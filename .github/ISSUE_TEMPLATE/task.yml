@@ -1,0 +1,21 @@
+name: Task
+description: Planned work, usually part of a roadmap phase.
+labels: [task]
+body:
+  - type: input
+    id: phase
+    attributes:
+      label: Roadmap phase
+      placeholder: Phase 1, Website
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+      description: What will be true when this is done.
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: Done when
+      description: Checks that prove it, including docs to update.

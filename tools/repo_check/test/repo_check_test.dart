@@ -1,0 +1,294 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:crypto/crypto.dart';
+import 'package:path/path.dart' as p;
+import 'package:repo_check/repo_check.dart';
+import 'package:test/test.dart';
+
+import '../bin/repo_check.dart' as cli;
+
+// Characters and secrets are built at runtime so this file passes the
+// checks it tests.
+final _emDash = String.fromCharCode(0x2014);
+final _curlyQuote = String.fromCharCode(0x201C);
+final _googleKey =
+    'AI'
+    'za'
+    '${'A' * 35}';
+final _pemHeader =
+    '-----BEGIN '
+    'PRIVATE KEY-----';
+
+void main() {
+  late Directory temp;
+
+  setUp(() => temp = Directory.systemTemp.createTempSync('repo_check_test'));
+  tearDown(() => temp.deleteSync(recursive: true));
+
+  void write(String relative, Object contents) {
+    final file = File(p.join(temp.path, relative))
+      ..parent.createSync(recursive: true);
+    if (contents is List<int>) {
+      file.writeAsBytesSync(contents);
+    } else {
+      file.writeAsStringSync(contents as String);
+    }
+  }
+
+  List<Finding> check(Check check) => check.run(Repo.scan(temp.path));
+
+  group('Repo.scan', () {
+    test('skips generated folders and sorts paths', () {
+      write('b.md', 'b');
+      write('a/c.md', 'c');
+      write('.dart_tool/x.md', 'x');
+      write('build/y.md', 'y');
+      final repo = Repo.scan(temp.path);
+      expect(repo.files, ['a/c.md', 'b.md']);
+      expect(repo.directories, ['a']);
+    });
+
+    test('treats NUL bytes and font files as binary', () {
+      write('data.bin', [65, 0, 66]);
+      write('font.ttf', 'not really a font');
+      write('note.txt', 'hello');
+      final repo = Repo.scan(temp.path);
+      expect(repo.textFiles, ['note.txt']);
+    });
+  });
+
+  test('required_files reports what is missing', () {
+    write('README.md', '# Hi');
+    final findings = check(
+      RequiredFilesCheck(required: ['README.md', 'AGENTS.md']),
+    );
+    expect(findings.map((f) => f.path), ['AGENTS.md']);
+  });
+
+  group('fonts', () {
+    String hash(String text) => sha256.convert(utf8.encode(text)).toString();
+
+    void manifest({required String fontHash, String license = 'OFL-1.1'}) {
+      write(
+        'assets/fonts/fonts.json',
+        jsonEncode({
+          'fonts': [
+            {
+              'family': 'Test Sans',
+              'file': 'assets/fonts/test/Test.ttf',
+              'sha256': fontHash,
+              'license': license,
+              'license_file': 'assets/fonts/test/OFL.txt',
+              'license_sha256': hash('license'),
+              'source_url': 'https://example.org/Test.ttf',
+              'upstream': 'https://example.org',
+              'retrieved': '2026-12-15',
+            },
+          ],
+        }),
+      );
+    }
+
+    setUp(() {
+      write('assets/fonts/test/Test.ttf', 'font bytes');
+      write('assets/fonts/test/OFL.txt', 'license');
+    });
+
+    test('passes when checksums match', () {
+      manifest(fontHash: hash('font bytes'));
+      expect(check(FontsCheck()), isEmpty);
+    });
+
+    test('catches a changed file, a bad license and an unlisted font', () {
+      manifest(fontHash: hash('other bytes'), license: 'Proprietary');
+      write('apps/reader/fonts/Extra.otf', 'extra');
+      final messages = check(FontsCheck()).map((f) => f.message).join('\n');
+      expect(messages, contains('sha256 is'));
+      expect(messages, contains('has license Proprietary'));
+      expect(messages, contains('not listed'));
+    });
+
+    test('catches a missing manifest', () {
+      final findings = check(FontsCheck());
+      expect(findings.single.message, contains('fonts.json is missing'));
+    });
+  });
+
+  group('markdown_links', () {
+    test('accepts good links and ignores code and external links', () {
+      write('docs/a.md', '# A');
+      write('docs/img/x.png', [0]);
+      write(
+        'README.md',
+        [
+          '[a](docs/a.md) [anchor](docs/a.md#top) ![x](docs/img/x.png)',
+          '[site](https://readchairside.com) [mail](mailto:x@example.org) [top](#top)',
+          '`[code](missing.md)`',
+          '```',
+          '[fenced](missing.md)',
+          '```',
+          '[ref]: docs/a.md',
+        ].join('\n'),
+      );
+      expect(check(MarkdownLinksCheck()), isEmpty);
+    });
+
+    test('reports broken and escaping links with line numbers', () {
+      write('docs/b.md', 'Intro\n\n[gone](missing.md)\n[out](../../x.md)');
+      final findings = check(MarkdownLinksCheck());
+      expect(findings.map((f) => (f.line, f.message.split(':').first)), [
+        (3, 'Broken link'),
+        (4, 'Link leaves the repository'),
+      ]);
+    });
+
+    test('resolves root-relative and encoded paths', () {
+      expect(
+        MarkdownLinksCheck.resolve('docs/a.md', '/README.md'),
+        'README.md',
+      );
+      expect(
+        MarkdownLinksCheck.resolve('docs/a.md', 'my%20file.md'),
+        'docs/my file.md',
+      );
+      expect(MarkdownLinksCheck.resolve('docs/a.md', '#x'), isNull);
+    });
+  });
+
+  test('docs_index finds unlisted pages', () {
+    write('docs/README.md', '[One](one.md)\n[Decision](decisions/0001-x.md)');
+    write('docs/one.md', '# One');
+    write('docs/decisions/0001-x.md', '# X');
+    write('docs/two.md', '# Two');
+    expect(check(DocsIndexCheck()).map((f) => f.path), ['docs/two.md']);
+  });
+
+  group('house_style', () {
+    test('flags dashes, curly quotes, emoji and replacement framing', () {
+      write(
+        'docs/a.md',
+        [
+          'Fine line',
+          'A dash $_emDash here',
+          'A ${_curlyQuote}quote',
+          'An emoji ${String.fromCharCode(0x2705)}',
+          'We will re'
+              'build it',
+        ].join('\n'),
+      );
+      final lines = check(HouseStyleCheck()).map((f) => f.line).toList();
+      expect(lines, [2, 3, 4, 5]);
+    });
+
+    test('leaves font licenses alone', () {
+      write('assets/fonts/x/OFL.txt', 'Copyright $_emDash someone');
+      expect(check(HouseStyleCheck()), isEmpty);
+    });
+  });
+
+  group('secrets', () {
+    test('flags keys in text and signing files by name', () {
+      write('config/a.json', '{"key": "$_googleKey"}');
+      write('notes.md', 'x\n$_pemHeader\n');
+      write('AuthKey_ABC.p8', 'x');
+      write('.env', 'X=1');
+      write('.env.example', 'X=');
+      final findings = check(SecretsCheck());
+      expect(findings.map((f) => '${f.path}:${f.line}'), {
+        'config/a.json:1',
+        'notes.md:2',
+        'AuthKey_ABC.p8:null',
+        '.env:null',
+      });
+    });
+
+    test('passes clean files', () {
+      write('README.md', 'Set GEMINI_API_KEY as a repository secret.');
+      expect(check(SecretsCheck()), isEmpty);
+    });
+  });
+
+  test('platform_scope flags Android, desktop and Firebase files', () {
+    write('apps/reader/android/app/build.gradle', '');
+    write('apps/reader/ios/Runner/GoogleService-Info.plist', '');
+    write('apps/reader/ios/Runner/Info.plist', '');
+    final paths = check(PlatformScopeCheck()).map((f) => f.path).toSet();
+    expect(paths, {
+      'apps/reader/android',
+      'apps/reader/android/app/build.gradle',
+      'apps/reader/ios/Runner/GoogleService-Info.plist',
+    });
+  });
+
+  group('tracking_sdks', () {
+    test('flags analytics anywhere and AI clients in the reader', () {
+      write(
+        'apps/reader/pubspec.yaml',
+        'dependencies:\n  http: ^1.0.0\n  firebase_analytics: ^1.0.0\n  chairside_gemini: any\n',
+      );
+      write(
+        'tools/pipeline/pubspec.yaml',
+        'dependencies:\n  chairside_gemini: any\n',
+      );
+      final findings = check(TrackingSdksCheck());
+      expect(findings.map((f) => '${f.path}:${f.line}'), [
+        'apps/reader/pubspec.yaml:3',
+        'apps/reader/pubspec.yaml:4',
+      ]);
+    });
+  });
+
+  group('cli', () {
+    test('exits 1 with annotations in GitHub Actions', () {
+      write('README.md', 'x $_emDash y');
+      final out = StringBuffer();
+      final code = cli.run(
+        ['--root', temp.path, '--only', 'house_style'],
+        {'GITHUB_ACTIONS': 'true'},
+        out: out,
+        err: StringBuffer(),
+      );
+      expect(code, 1);
+      expect(
+        out.toString(),
+        contains(
+          '::error file=README.md,line=1,title=repo_check house_style::',
+        ),
+      );
+    });
+
+    test('exits 0 when clean and 2 on a bad option', () {
+      write('README.md', 'clean');
+      final out = StringBuffer();
+      expect(
+        cli.run(
+          ['--root', temp.path, '--only', 'house_style'],
+          {},
+          out: out,
+          err: StringBuffer(),
+        ),
+        0,
+      );
+      expect(out.toString(), contains('1 checks passed'));
+      expect(
+        cli.run(
+          ['--only', 'nope'],
+          {},
+          out: StringBuffer(),
+          err: StringBuffer(),
+        ),
+        2,
+      );
+      expect(
+        cli.run(
+          ['--root', p.join(temp.path, 'missing')],
+          {},
+          out: StringBuffer(),
+          err: StringBuffer(),
+        ),
+        2,
+      );
+    });
+  });
+}

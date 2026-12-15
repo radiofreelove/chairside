@@ -1,0 +1,101 @@
+# Roadmap
+
+Chairside is delivered in eight phases. Each ends at a gate that the owner can check without reading code. A phase is done only when its gate evidence is recorded here.
+
+The website comes first because it is public and depends on nothing else. The app and the pipeline both build on the shared packages from Phase 2. The app does not go to App Review until seven editions have been published end to end.
+
+## Summary
+
+| Phase | Name | Who | Status |
+| --- | --- | --- | --- |
+| 0 | Groundwork | Owner and maintainers | In progress |
+| 1 | Website | Maintainers; owner signs off | Not started |
+| 2 | Shared core | Maintainers | Not started |
+| 3 | Desk and pipeline in shadow mode | Maintainers; owner rates drafts | Not started |
+| 4 | The Editor and publishing | Maintainers; owner uses it | Not started |
+| 5 | iPhone and iPad app | Maintainers; owner tests | Not started |
+| 6 | App Store submission | Maintainers prepare; owner submits | Not started |
+| 7 | Operate | Owner and maintainers | Not started |
+
+## Phase 0: Groundwork
+
+**Delivers:** this repository as a Dart pub workspace; shared analyzer settings; CI for formatting, analysis, tests and repository checks; the bundled fonts with checksums and licenses; the Gemini REST client with cost estimates and the spend guard; a manual Gemini smoke-test workflow; and this documentation.
+
+**Owner actions:** the accounts and keys in [setup/accounts.md](setup/accounts.md), at least the Google Cloud project, its $40 spend cap and budget alerts, and the `GEMINI_API_KEY` repository secret.
+
+**Gate:**
+
+- [ ] CI is green on `main`.
+- [ ] The "Gemini smoke test" workflow succeeds, its job summary shows the call's tokens and estimated cost, and the same call appears in Google AI Studio's usage view.
+
+**Evidence:** (record the CI run link and smoke-test run link here)
+
+## Phase 1: Website
+
+**Delivers:** readchairside.com as a Jaspr static site with the daylight design: home, privacy, editorial standards, support and a 404 page. Zero JavaScript and strict security headers. Deployed to a preview address first; the domain is pointed at it only with the owner's approval, and `www` redirects to the apex.
+
+**Gate:**
+
+- [ ] CI proves there is no `<script>` tag on any page and that every page sends the security headers.
+- [ ] Automated accessibility checks pass on every page.
+- [ ] The owner signs off on the look at the preview address.
+- [ ] The owner approves the domain switch.
+
+## Phase 2: Shared core
+
+**Delivers:** `chairside_model` (edition format v1, enums, palettes, layout tokens, copy) and `chairside_rules` (prefilter, validator, scorer, gate, edition assembly rules), with contrast and blue-ceiling tests for all four palettes.
+
+**Gate:**
+
+- [ ] Every rule in [editorial-rules.md](editorial-rules.md) has passing and failing test cases.
+- [ ] Every palette passes the contrast and blue-ceiling tests.
+- [ ] The edition format is frozen as v1 with a JSON Schema and golden files.
+
+## Phase 3: Desk and pipeline in shadow mode
+
+**Delivers:** the Supabase schema with row-level security, transition functions and database tests; the nightly pipeline with source adapters, integrity checks, Gemini batches and the cost ledger. Drafts land in the desk; nothing publishes. Prices in `config/gemini_models.json` are checked against Google's pricing page and marked verified.
+
+**Gate:**
+
+- [ ] 14 consecutive nightly runs complete.
+- [ ] The owner rates a sample of drafts and the ratings are recorded.
+- [ ] Spend stays inside the ledger limits and matches Cloud Billing within a few cents.
+
+## Phase 4: The Editor and publishing
+
+**Delivers:** the Flutter web desk behind Cloudflare Access with email code and TOTP: queue, side-by-side source and draft, live checks, approve, reject, retract, and an edition builder. The publish job re-checks, signs and deploys. The weekly retraction sweep.
+
+**Gate:**
+
+- [ ] The owner publishes 7 editions end to end.
+- [ ] A tampered edition is rejected by the app's verification code in tests.
+
+## Phase 5: iPhone and iPad app
+
+**Delivers:** every screen on `cupertino_ui`, on-device storage, the offline edition, signature verification, on-device read-aloud, share and print, the privacy manifest, and no analytics or third-party SDKs.
+
+**Gate:**
+
+- [ ] Automated tests show zero overflow across 4 palettes, text up to 3.1 times, and a 320 by 568 pt screen, on iPhone and iPad sizes.
+- [ ] The owner passes a VoiceOver walkthrough on a TestFlight build.
+
+## Phase 6: App Store submission
+
+**Delivers:** listing text, screenshots captured automatically from the app, review notes explaining the editorial method, the privacy label, age rating answers and export compliance. See [app-store.md](app-store.md).
+
+**Gate:**
+
+- [ ] The app is approved.
+- [ ] The owner starts a phased release.
+
+## Phase 7: Operate
+
+**Delivers:** daily editions, the weekly retraction sweep, a monthly cost and dependency check, and a quarterly Flutter upgrade. See [operations.md](operations.md).
+
+**Gate:** each routine runs on schedule for 30 days, and every change to live infrastructure happens only with the owner's yes.
+
+## Change log
+
+| Date | Change |
+| --- | --- |
+| 2026-12-15 | Repository created; Phase 0 started. Owner decisions recorded: repository name `chairside`; iPhone and iPad; United States only; Gemini's medical-use clause accepted; Ultra plan credits to be checked against the project's billing account. |

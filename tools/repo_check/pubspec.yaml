@@ -1,0 +1,17 @@
+name: repo_check
+description: Repository invariant checks run in CI (fonts, links, house style, secrets, platform scope).
+publish_to: none
+resolution: workspace
+
+environment:
+  sdk: ^3.14.0
+
+executables:
+  repo_check:
+dependencies:
+  args: ^2.7.0
+  crypto: ^3.0.8
+  path: ^1.9.1
+dev_dependencies:
+  lints: ^6.1.0
+  test: ^1.34.0

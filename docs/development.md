@@ -1,0 +1,97 @@
+# Development
+
+## Toolchain
+
+| Tool | Version | Notes |
+| --- | --- | --- |
+| Flutter | 3.50.3 (stable) | Includes Dart 3.14.3. Pinned in CI |
+| Dart | 3.14.3 | SDK constraint `^3.14.0` in every pubspec |
+| Xcode | 26.x | Phase 5 and later, for iOS builds; required for App Store uploads |
+| Supabase CLI | Latest | Phase 3 and later, for local database tests |
+
+Phase 0 needs only Flutter (or the Dart SDK alone). No Mac is needed until Phase 5, and even then CI builds on GitHub's macOS runners.
+
+Turn off tool analytics once per machine if you prefer: `flutter config --no-analytics` and `dart --disable-analytics`.
+
+## First run
+
+```sh
+git clone https://github.com/radiofreelove/chairside.git
+cd chairside
+dart pub get
+```
+
+The root `pubspec.yaml` is a [pub workspace](https://dart.dev/tools/pub/workspaces): one `dart pub get` at the root resolves every package together, and there is one `pubspec.lock`.
+
+## Everyday commands
+
+Run from the repository root unless noted.
+
+| Task | Command |
+| --- | --- |
+| Get packages | `dart pub get` |
+| Format | `dart format .` |
+| Check formatting | `dart format --output=none --set-exit-if-changed .` |
+| Analyze | `dart analyze --fatal-infos` |
+| Test the Gemini package | `cd packages/chairside_gemini && dart test` |
+| Test the repository checks | `cd tools/repo_check && dart test` |
+| Run the repository checks | `dart run tools/repo_check/bin/repo_check.dart` |
+| List the repository checks | `dart run tools/repo_check/bin/repo_check.dart --list` |
+| Gemini smoke test | `GEMINI_API_KEY=... dart run chairside_gemini:gemini_smoke` |
+
+## Workspace members
+
+| Package | Path | Purpose |
+| --- | --- | --- |
+| `chairside_gemini` | `packages/chairside_gemini` | Gemini REST client, cost estimates, spend guard, smoke test |
+| `repo_check` | `tools/repo_check` | Repository checks run in CI |
+
+To add a package: create it under `packages/`, `apps/` or `tools/`, give its pubspec `resolution: workspace` and `publish_to: none`, add its path to the `workspace:` list in the root `pubspec.yaml`, add a test step to `.github/workflows/ci.yml`, and document it here and in [architecture.md](architecture.md).
+
+## Analyzer and lints
+
+`analysis_options.yaml` at the root applies to every package: the recommended lints, strict casts, strict inference and strict raw types, plus rules such as `avoid_dynamic_calls`, `unawaited_futures`, `close_sinks`, `avoid_print`, `prefer_single_quotes` and `require_trailing_commas`. CI treats infos as failures.
+
+## Repository checks
+
+`tools/repo_check` enforces rules a linter cannot:
+
+| Check | Enforces |
+| --- | --- |
+| `required_files` | Core files such as README, AGENTS.md, LICENSE and the docs index exist |
+| `fonts` | Every font file is listed in `assets/fonts/fonts.json` with a matching SHA-256 and an allowed license |
+| `markdown_links` | Relative Markdown links resolve and stay inside the repository |
+| `docs_index` | Every page under `docs/` is linked from `docs/README.md` |
+| `house_style` | No en or em dashes, curly quotes or emoji; Chairside is described as itself |
+| `secrets` | No API keys, tokens, private keys, signing files or `.env` files |
+| `platform_scope` | No Android, desktop or Firebase project files |
+| `tracking_sdks` | No analytics, crash, ads or Firebase packages; no AI client in the reader app |
+
+In GitHub Actions, findings appear as annotations on the changed lines. Tests that need a forbidden string build it at runtime (for example by joining two string literals) so the test file itself passes.
+
+## CI
+
+| Workflow | Trigger | What it does |
+| --- | --- | --- |
+| `ci.yml` | Push to `main`, pull requests, manual | Format, analyze, test every package, run repository checks |
+| `gemini-smoke.yml` | Manual only | One Gemini call to prove the key, billing and model work |
+
+Planned: `nightly.yml` and `sweep.yml` (Phase 3 and 4), `publish.yml` (Phase 4), `site.yml` (Phase 1), `ios-release.yml` (Phase 5). See [decision 0009](decisions/0009-ci-on-github-actions.md).
+
+Actions are pinned by full commit SHA with the version in a comment. Dependabot proposes updates weekly. Workflows use `permissions: contents: read` unless a job needs more, and checkout does not persist credentials.
+
+## Secrets for local work
+
+Export keys in your shell for the session; never write them to a file in the repository. `.gitignore` excludes `.env` files and signing material, and `repo_check` catches key-shaped strings if one slips through.
+
+## Testing conventions
+
+- Tests never touch the real network. Use `package:http/testing.dart` `MockClient` for HTTP and temporary directories for files.
+- Rules get at least one passing and one failing case each.
+- Command-line tools expose a `run(arguments, environment, ...)` function returning the exit code, so tests can call them directly.
+
+## Branches and commits
+
+- `main` is always releasable and CI-green.
+- Work on short-lived branches and open pull requests using the template.
+- Commit subjects are short and imperative; bodies explain why. House style applies.

@@ -1,0 +1,48 @@
+# Dart and Flutter
+.dart_tool/
+.packages
+build/
+coverage/
+*.iml
+.flutter-plugins
+.flutter-plugins-dependencies
+
+# Editors and operating systems
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+
+# iOS and Xcode
+**/ios/Flutter/ephemeral/
+**/ios/Flutter/Generated.xcconfig
+**/ios/Flutter/flutter_export_environment.sh
+**/ios/Flutter/App.framework
+**/ios/Flutter/Flutter.framework
+**/ios/Flutter/Flutter.podspec
+**/ios/Pods/
+**/ios/.symlinks/
+**/ios/Runner/GeneratedPluginRegistrant.*
+xcuserdata/
+DerivedData/
+*.ipa
+*.dSYM.zip
+*.xcarchive
+
+# Secrets and signing material never belong in git
+.env
+.env.*
+!.env.example
+*.p8
+*.p12
+*.pem
+*.key
+*.mobileprovision
+*.keystore
+*.jks
+
+# Local service state
+supabase/.branches/
+supabase/.temp/
+.wrangler/

@@ -1,0 +1,41 @@
+name: Bug report
+description: Something in the app, website, desk, pipeline or tooling does not work as documented.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please leave out any personal or health information. Chairside never needs it to fix a bug.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - iPhone or iPad app
+        - Website
+        - The Editor (desk)
+        - Pipeline
+        - Tooling or CI
+        - Documentation
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you saw, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open ...
+        2. Tap ...
+        3. See ...
+  - type: input
+    id: version
+    attributes:
+      label: Version and device
+      placeholder: App 1.0 (12), iPhone SE, iOS 26.1, text size AX5
