@@ -22,6 +22,12 @@ List<Finding> _withLayerOne(String text) =>
 EditionEntry _entry(String id, [RetractionStatus r = RetractionStatus.clear]) =>
     EditionEntry(id: id, isSupportiveCare: false, retraction: r);
 
+EditionEntry _supportive(String id) => EditionEntry(
+  id: id,
+  isSupportiveCare: true,
+  retraction: RetractionStatus.clear,
+);
+
 final _dash = String.fromCharCode(0x2014);
 final _curly = String.fromCharCode(0x2019);
 
@@ -166,6 +172,16 @@ final Map<RuleId, (Run pass, Run fail)> cases = {
   RuleId.editionDuplicate: (
     () => checkEdition([_entry('a'), _entry('b')]),
     () => checkEdition([_entry('a'), _entry('a')]),
+  ),
+  RuleId.editionSupportiveReserve: (
+    () => checkEdition(
+      [for (var i = 0; i < 4; i++) _entry('$i')],
+      waiting: [_supportive('s1'), _supportive('s2')],
+    ),
+    () => checkEdition(
+      [for (var i = 0; i < 5; i++) _entry('$i')],
+      waiting: [_supportive('s1'), _supportive('s2')],
+    ),
   ),
 };
 

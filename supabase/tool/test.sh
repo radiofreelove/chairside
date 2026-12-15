@@ -3,9 +3,14 @@
 # database tests in supabase/tests. Needs PostgreSQL 15 or later server
 # binaries (set PG_BINDIR if they are not under /usr/lib/postgresql).
 #
-# With a command after `--`, it then lets the pipeline role sign in (no
-# password: the server only listens on a private socket) and runs the
-# command with DESK_TEST_DATABASE_URL set, for example:
+# With a command after `--`, it then lets the pipeline and publisher roles
+# sign in (no password: the server only listens on a private socket) and
+# runs the command with these set:
+#   DESK_TEST_DATABASE_URL       as chairside_pipeline
+#   DESK_TEST_PUBLISHER_URL      as chairside_publisher
+#   DESK_TEST_ADMIN_URL          as the local superuser, only for seeding
+#                                test data the roles may not write
+# For example:
 #   bash supabase/tool/test.sh -- bash -c 'cd tools/pipeline && dart test test/postgres_desk_test.dart'
 set -euo pipefail
 
@@ -57,7 +62,11 @@ echo "All database tests passed."
 
 if [ "${#after[@]}" -gt 0 ]; then
   sql -d desk -c 'alter role chairside_pipeline login'
+  sql -d desk -c 'alter role chairside_publisher login'
+  socket="host=$work/.s.PGSQL.$port"
   echo "Running: ${after[*]}"
-  DESK_TEST_DATABASE_URL="postgresql://chairside_pipeline@/desk?host=$work/.s.PGSQL.$port" \
+  DESK_TEST_DATABASE_URL="postgresql://chairside_pipeline@/desk?$socket" \
+    DESK_TEST_PUBLISHER_URL="postgresql://chairside_publisher@/desk?$socket" \
+    DESK_TEST_ADMIN_URL="postgresql://postgres@/desk?$socket" \
     "${after[@]}"
 fi

@@ -42,7 +42,8 @@ enum RuleId {
   survivalClaimUnsupported('survival_claim_unsupported', RuleGroup.grounding),
   editionStoryCap('edition_story_cap', RuleGroup.edition),
   editionRetraction('edition_retraction', RuleGroup.edition),
-  editionDuplicate('edition_duplicate', RuleGroup.edition);
+  editionDuplicate('edition_duplicate', RuleGroup.edition),
+  editionSupportiveReserve('edition_supportive_reserve', RuleGroup.edition);
 
   const RuleId(this.id, this.group);
 

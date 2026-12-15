@@ -237,7 +237,7 @@ A draft can be approved only when:
 ## Editions
 
 - At most 6 published stories per edition date, each with `retraction_status` of `clear`, and no story twice (`edition_story_cap`, `edition_retraction`, `edition_duplicate`, checked before signing).
-- 2 of the 6 slots are held for supportive-care stories while approved supportive-care stories are waiting; when fewer are waiting, the unused slots open to other stories.
+- 2 of the 6 slots are held for supportive-care stories while approved supportive-care stories are waiting; when fewer are waiting, the unused slots open to other stories (`edition_supportive_reserve`). The check counts supportive-care stories in the edition and those still waiting: with two or more approved, at most 4 of the edition's stories may be others; with one, at most 5. An edition with room to spare passes, because nothing was pushed out.
 - The publish job re-runs every rule on every story, including a separate check of any correction note.
 
 ### Assembly

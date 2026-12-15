@@ -1,7 +1,9 @@
 /// Chairside's editorial pipeline: reads public sources, screens and checks
-/// them, and drafts stories with Gemini for the editor. It never publishes.
+/// them, and drafts stories with Gemini for the editor. The nightly run
+/// never publishes; the separate publish job (bin/publish.dart, its own
+/// database role) publishes only what the editor queued.
 ///
-/// See docs/editorial-pipeline.md.
+/// See docs/editorial-pipeline.md and docs/editor-desk.md.
 library;
 
 export 'src/adapters/adapter.dart';
@@ -34,6 +36,10 @@ export 'src/net/io_transport.dart';
 export 'src/net/safe_fetch.dart';
 export 'src/nightly.dart';
 export 'src/publish/credits.dart';
+export 'src/publish/edition_build.dart';
+export 'src/publish/publish_desk.dart';
+export 'src/publish/publish_job.dart';
+export 'src/publish/signing.dart';
 export 'src/registry/ct_study.dart';
 export 'src/screen/oncology_terms.dart';
 export 'src/screen/screener.dart';

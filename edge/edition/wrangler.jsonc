@@ -1,0 +1,25 @@
+// Cloudflare Worker that serves only the signed edition file, at
+// readchairside.com/edition/v1/latest.json. Static assets only: there is no
+// Worker script. The publish job (.github/workflows/publish.yml) deploys it
+// with each new edition, so publishing never redeploys the website and a
+// website deploy never touches the edition. See docs/editor-desk.md.
+//
+// The route readchairside.com/edition/* is set up once in Cloudflare (see
+// docs/setup/accounts.md), not here: the deploy token may upload Workers but
+// not change routes, and Wrangler leaves routes it is not given alone. On
+// the same hostname a route takes precedence over the website's custom
+// domain, so only /edition/ paths reach this Worker.
+{
+  "name": "chairside-edition",
+  "account_id": "92589f29386406d94475e596ed8c09b8",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    // The publish job writes the edition and a copy of edge/edition/_headers
+    // here before it deploys.
+    "directory": "../../build/edition",
+    "html_handling": "none",
+    "not_found_handling": "none"
+  },
+  "workers_dev": false,
+  "preview_urls": false
+}

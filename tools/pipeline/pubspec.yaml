@@ -1,5 +1,5 @@
 name: chairside_pipeline
-description: The nightly editorial pipeline. Fetches public sources, filters and checks them, and prepares candidates for drafting. It never publishes.
+description: The editorial pipeline. The nightly run fetches public sources, filters and checks them, and drafts stories for the editor; it never publishes. The publish job checks, signs and confirms the edition the editor queued.
 publish_to: none
 resolution: workspace
 
@@ -8,6 +8,7 @@ environment:
 
 executables:
   pipeline:
+  publish:
 dependencies:
   args: ^2.7.0
   chairside_gemini: any

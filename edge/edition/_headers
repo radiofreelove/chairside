@@ -1,0 +1,15 @@
+# Response headers for the edition file, applied by Cloudflare Workers static
+# assets for the Worker "chairside-edition". The publish job copies this file
+# next to the edition before it deploys. See docs/edition-format.md.
+#
+# Five minutes of caching: a new edition reaches readers within minutes, and
+# the app reads the file at most a few times a day.
+
+/*
+  Cache-Control: public, max-age=300
+  Content-Security-Policy: default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: no-referrer
+  Cross-Origin-Resource-Policy: same-origin

@@ -1,6 +1,8 @@
 /// Edition assembly: which approved stories go into an edition.
 library;
 
+import 'dart:math' as math;
+
 import 'package:chairside_model/chairside_model.dart';
 
 import 'findings.dart';
@@ -132,10 +134,39 @@ EditionPlan assembleEdition({
   );
 }
 
-/// Checks an assembled edition before it is signed: at most 6 stories,
-/// each with a clear retraction status, and no story twice.
-List<Finding> checkEdition(List<EditionEntry> stories) {
+/// Checks an edition before it is signed: at most 6 stories, each with a
+/// clear retraction status, no story twice, and the supportive-care
+/// reservation.
+///
+/// [waiting] is every other approved story that could have gone in. While
+/// supportive-care stories are approved (in the edition or waiting), up to
+/// 2 slots are theirs: an edition may hold at most 6 less that many other
+/// stories. An edition with room to spare passes, since nothing was pushed
+/// out; the editor chose what to include.
+List<Finding> checkEdition(
+  List<EditionEntry> stories, {
+  List<EditionEntry> waiting = const [],
+}) {
   final findings = <Finding>[];
+  final supportive = {
+    for (final story in [...stories, ...waiting])
+      if (story.isSupportiveCare && story.retraction == RetractionStatus.clear)
+        story.id,
+  };
+  final held = math.min(supportiveCareReserve, supportive.length);
+  final others = stories.where((story) => !story.isSupportiveCare).length;
+  if (held > 0 && others > maxStoriesPerEdition - held) {
+    findings.add(
+      Finding(
+        RuleId.editionSupportiveReserve,
+        'edition',
+        'has $others stories that are not supportive care; with '
+            '${supportive.length} supportive-care '
+            '${supportive.length == 1 ? 'story' : 'stories'} approved, at '
+            'most ${maxStoriesPerEdition - held} may be other stories',
+      ),
+    );
+  }
   if (stories.length > maxStoriesPerEdition) {
     findings.add(
       Finding(

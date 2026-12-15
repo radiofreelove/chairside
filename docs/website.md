@@ -1,6 +1,6 @@
 # Website
 
-readchairside.com is the public face of Chairside and, from Phase 4, the host of the edition file the app reads. It is a static site with zero JavaScript, generated in Dart with Jaspr. See [decision 0003](decisions/0003-jaspr-static-site.md) for the generator and [decision 0010](decisions/0010-workers-static-assets-hosting.md) for hosting.
+readchairside.com is the public face of Chairside and, from Phase 4, the address of the edition file the app reads (served by its own Worker; see [the edition file](#the-edition-file)). It is a static site with zero JavaScript, generated in Dart with Jaspr. See [decision 0003](decisions/0003-jaspr-static-site.md) for the generator and [decision 0010](decisions/0010-workers-static-assets-hosting.md) for hosting.
 
 ## Pages
 
@@ -11,7 +11,7 @@ readchairside.com is the public face of Chairside and, from Phase 4, the host of
 | `/editorial-standards` | `editorial-standards.html` | How stories are chosen, drafted (including AI assistance), checked and approved; language rules; corrections and retractions |
 | `/support` | `support.html` | Support page for App Store Connect: contact, common questions, how to report an error in a story |
 | any unknown path | `404.html` | A calm not-found page, served with status 404 |
-| `/edition/v1/latest.json` | (Phase 4) | The signed edition envelope (see [edition-format.md](edition-format.md)) |
+| `/edition/v1/latest.json` | Not in the site build | The signed edition envelope (see [edition-format.md](edition-format.md)), served by its own Worker (see below) |
 
 The build also writes `sitemap.xml` (the four public pages), `robots.txt`, `favicon.svg` and `.well-known/security.txt` (contact and expiry; renew the `Expires` date before 15 December 2027).
 
@@ -130,11 +130,20 @@ Cross-Origin-Opener-Policy: same-origin
 Cross-Origin-Resource-Policy: same-origin
 ```
 
-Only the `/*` rule sets these. When several rules match a path, Cloudflare sends the headers of all of them, so a second rule with its own policy would send two policies, and browsers enforce every policy they receive. Narrower rules therefore add only caching: a year (immutable) for `/assets/*`, 30 days for `/fonts/*` and five minutes for `/edition/*`.
+Only the `/*` rule sets these. When several rules match a path, Cloudflare sends the headers of all of them, so a second rule with its own policy would send two policies, and browsers enforce every policy they receive. Narrower rules therefore add only caching: a year (immutable) for `/assets/*` and 30 days for `/fonts/*`.
 
 The HSTS `preload` directive is left out until the owner agrees, because preload is hard to undo. The zone's own HSTS setting is also on, with the same values.
 
-The edition file (Phase 4) will be served with `Content-Type: application/json`, the five-minute cache and no cookies.
+### The edition file
+
+The edition is not part of the site build. A second Worker, `chairside-edition` (`edge/edition/wrangler.jsonc`), serves only `/edition/v1/latest.json`, from static assets with no script. It answers on the route `readchairside.com/edition/*`; on the same hostname a Worker route takes precedence over a custom domain, so every other path still reaches the website. The publish job deploys it with each new edition (see [editor-desk.md](editor-desk.md#publish-job)), so:
+
+- publishing an edition never redeploys the website, and never puts unreviewed site changes live;
+- deploying the website never touches the edition, so it cannot drop or roll back what readers get.
+
+`edge/edition/_headers` sends `Cache-Control: public, max-age=300`, a policy that allows nothing to run (`default-src 'none'`), HSTS, `nosniff`, `no-referrer` and `X-Frame-Options: DENY`. Workers static assets sets `Content-Type: application/json` from the file name. No cookies are set. Any other path under `/edition/` is a plain 404.
+
+The route is set up once, outside Wrangler, because the deploy token may upload Workers but not change routes (see [setup/accounts.md](setup/accounts.md)). Until it exists, or before the first edition, the address answers 404 and the app shows that no edition is available yet.
 
 ## No tracking
 

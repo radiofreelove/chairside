@@ -28,16 +28,21 @@ alter table public.editions
     ),
   add column requested_at timestamptz,
   add column requested_by uuid,
+  add column publish_started_at timestamptz,
   add column last_error text;
 
--- An edition is queued by an editor, then published or failed by the
--- publish job, or cancelled by the editor before it runs.
+-- An edition is queued by an editor. The publish job claims it
+-- (publishing), then marks it published or failed. The editor can cancel
+-- it before the job claims it. While the job holds it, the editor cannot
+-- change it, so what is signed is what was queued.
 alter table public.editions drop constraint editions_status_check;
 alter table public.editions alter column status set default 'queued';
 alter table public.editions add constraint editions_status_check
-  check (status in ('queued', 'published', 'failed', 'cancelled'));
+  check (status in ('queued', 'publishing', 'published', 'failed', 'cancelled'));
 alter table public.editions add constraint editions_queued_has_stories_check
-  check (status <> 'queued' or requested_story_ids is not null);
+  check (status not in ('queued', 'publishing') or requested_story_ids is not null);
+alter table public.editions add constraint editions_publishing_started_check
+  check (status <> 'publishing' or publish_started_at is not null);
 alter table public.editions add constraint editions_published_check
   check (status <> 'published' or published_at is not null);
 
@@ -493,6 +498,18 @@ as $$
     );
 $$;
 
+-- Whether a publish job is working on the edition now. A claim older than
+-- 30 minutes is from a job that stopped (the job's time limit is 20), and
+-- no longer holds the edition.
+create function private.publish_in_progress(e public.editions)
+returns boolean
+language sql
+stable
+set search_path = ''
+as $$
+  select e.status = 'publishing' and e.publish_started_at > now() - interval '30 minutes';
+$$;
+
 -- Asks the publish job to publish an edition: the stories, in reading
 -- order. Queuing a date that is already published publishes it again, for a
 -- correction or an added story; it must then keep every story already
@@ -528,7 +545,11 @@ begin
       latest using errcode = 'CH422';
   end if;
 
-  perform 1 from public.editions where edition_date = p_edition_date for update;
+  select * into e from public.editions where edition_date = p_edition_date for update;
+  if found and private.publish_in_progress(e) then
+    raise exception 'The publish job is publishing this edition now; try again when it finishes'
+      using errcode = 'CH409';
+  end if;
   foreach story_id in array p_story_ids loop
     select * into d from public.drafts where id = story_id;
     if not found then
@@ -542,7 +563,7 @@ begin
     end if;
     if exists (
       select 1 from public.editions
-      where status = 'queued' and edition_date <> p_edition_date
+      where status in ('queued', 'publishing') and edition_date <> p_edition_date
         and story_id = any (requested_story_ids)
     ) then
       raise exception 'Story % is already queued for another edition', story_id
@@ -565,6 +586,7 @@ begin
       requested_story_ids = excluded.requested_story_ids,
       requested_at = excluded.requested_at,
       requested_by = excluded.requested_by,
+      publish_started_at = null,
       last_error = null
   returning * into e;
   return e;
@@ -583,7 +605,10 @@ declare
 begin
   perform private.require_editor();
   select * into e from public.editions where edition_date = p_edition_date for update;
-  if not found or e.status not in ('queued', 'failed') then
+  if found and private.publish_in_progress(e) then
+    raise exception 'The publish job is publishing this edition now' using errcode = 'CH409';
+  end if;
+  if not found or e.status not in ('queued', 'publishing', 'failed') then
     raise exception 'No queued edition for %', p_edition_date using errcode = 'CH422';
   end if;
   update public.editions
@@ -592,6 +617,7 @@ begin
     requested_story_ids = null,
     requested_at = null,
     requested_by = null,
+    publish_started_at = null,
     last_error = null
   where edition_date = p_edition_date
   returning * into e;
@@ -628,6 +654,38 @@ create policy publisher_runs on public.pipeline_runs
   for all to chairside_publisher
   using (job = 'publish') with check (job = 'publish');
 
+-- The publish job claims a queued edition before it checks and signs it.
+-- From then until it marks the edition published or failed, the editor
+-- cannot change or cancel it. An edition older than the one readers have
+-- is refused: the app keeps the newest edition it has seen.
+create function public.start_publishing(p_edition_date date)
+returns public.editions
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  e public.editions;
+  latest date;
+begin
+  select * into e from public.editions where edition_date = p_edition_date for update;
+  if not found or e.status <> 'queued' then
+    raise exception 'The edition for % is not queued', p_edition_date using errcode = 'CH422';
+  end if;
+  select max(edition_date) into latest from public.editions
+  where published_at is not null and edition_date <> p_edition_date;
+  if latest is not null and p_edition_date < latest then
+    raise exception 'An edition dated % is already published; readers would ignore an older one',
+      latest using errcode = 'CH422';
+  end if;
+  update public.editions
+  set status = 'publishing', publish_started_at = now(), last_error = null
+  where edition_date = p_edition_date
+  returning * into e;
+  return e;
+end;
+$$;
+
 -- Records that the edition for p_edition_date is live and verified. Called
 -- by the publish job only after it has re-run every rule, signed, deployed,
 -- read the file back from the public address and verified it. p_story_ids
@@ -651,8 +709,9 @@ declare
   story_id uuid;
 begin
   select * into e from public.editions where edition_date = p_edition_date for update;
-  if not found or e.status <> 'queued' then
-    raise exception 'The edition for % is not queued', p_edition_date using errcode = 'CH422';
+  if not found or e.status <> 'publishing' then
+    raise exception 'The edition for % is not being published', p_edition_date
+      using errcode = 'CH422';
   end if;
   if e.requested_story_ids is distinct from p_story_ids then
     raise exception 'The stories differ from the ones queued' using errcode = 'CH409';
@@ -689,6 +748,7 @@ begin
     requested_story_ids = null,
     requested_at = null,
     requested_by = null,
+    publish_started_at = null,
     last_error = null
   where edition_date = p_edition_date
   returning * into e;
@@ -698,7 +758,9 @@ $$;
 
 -- Records that publishing the edition failed, with the reason the Editor
 -- shows. The edition stays as requested so the editor can fix and queue it
--- again; whatever was live before stays live.
+-- again; whatever was live before stays live. Also used for an older queued
+-- edition that a newer one replaced, and for a claim left by a job that
+-- stopped.
 create function public.mark_edition_failed(p_edition_date date, p_error text)
 returns public.editions
 language plpgsql
@@ -709,8 +771,9 @@ declare
   e public.editions;
 begin
   update public.editions
-  set status = 'failed', last_error = left(coalesce(nullif(btrim(p_error), ''), 'Unknown error'), 2000)
-  where edition_date = p_edition_date and status = 'queued'
+  set status = 'failed', publish_started_at = null,
+    last_error = left(coalesce(nullif(btrim(p_error), ''), 'Unknown error'), 2000)
+  where edition_date = p_edition_date and status in ('queued', 'publishing')
   returning * into e;
   if not found then
     raise exception 'The edition for % is not queued', p_edition_date using errcode = 'CH422';
@@ -758,12 +821,14 @@ revoke all on function private.draft_check_from_json(jsonb) from public;
 revoke all on function private.require_editor() from public;
 revoke all on function private.lock_draft(uuid, timestamptz) from public;
 revoke all on function private.story_can_publish(public.drafts, date) from public;
+revoke all on function private.publish_in_progress(public.editions) from public;
 
 revoke all on function public.edit_draft(uuid, timestamptz, jsonb, jsonb) from public, anon;
 revoke all on function public.correct_story(uuid, timestamptz, text, jsonb, jsonb) from public, anon;
 revoke all on function public.request_redraft(uuid, timestamptz, text) from public, anon;
 revoke all on function public.queue_edition(date, uuid[]) from public, anon;
 revoke all on function public.cancel_queued_edition(date) from public, anon;
+revoke all on function public.start_publishing(date) from public, anon, authenticated;
 revoke all on function public.mark_edition_published(date, uuid[], uuid[], text, text, timestamptz)
   from public, anon, authenticated;
 revoke all on function public.mark_edition_failed(date, text) from public, anon, authenticated;
@@ -774,6 +839,7 @@ grant execute on function public.correct_story(uuid, timestamptz, text, jsonb, j
 grant execute on function public.request_redraft(uuid, timestamptz, text) to authenticated;
 grant execute on function public.queue_edition(date, uuid[]) to authenticated;
 grant execute on function public.cancel_queued_edition(date) to authenticated;
+grant execute on function public.start_publishing(date) to chairside_publisher;
 grant execute on function public.mark_edition_published(date, uuid[], uuid[], text, text, timestamptz)
   to chairside_publisher;
 grant execute on function public.mark_edition_failed(date, text) to chairside_publisher;

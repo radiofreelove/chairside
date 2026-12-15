@@ -101,6 +101,9 @@ jobs:
       - name: Apply the migrations, run the database tests, then the pipeline's desk tests as its own role
         run: bash supabase/tool/test.sh -- bash -c 'cd tools/pipeline && dart test test/postgres_desk_test.dart'
 
+      - name: On a fresh database, the publish job's desk tests as the publisher role
+        run: bash supabase/tool/test.sh -- bash -c 'cd tools/pipeline && dart test test/postgres_publish_test.dart'
+
   website:
     name: Website build, safety and accessibility checks
     runs-on: ubuntu-latest

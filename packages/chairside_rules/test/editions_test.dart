@@ -166,5 +166,80 @@ void main() {
         [RuleId.editionDuplicate],
       );
     });
+
+    group('supportive-care reservation', () {
+      List<RuleId> rules(
+        List<EditionEntry> stories, [
+        List<EditionEntry> waiting = const [],
+      ]) => [for (final f in checkEdition(stories, waiting: waiting)) f.rule];
+
+      final waitingTwo = [
+        _entry('s1', supportive: true),
+        _entry('s2', supportive: true),
+      ];
+
+      test('holds 2 slots while 2 supportive-care stories wait', () {
+        expect(rules(_others(4), waitingTwo), isEmpty);
+        expect(rules(_others(5), waitingTwo), [
+          RuleId.editionSupportiveReserve,
+        ]);
+        expect(rules(_others(6), waitingTwo), [
+          RuleId.editionSupportiveReserve,
+        ]);
+      });
+
+      test('holds 1 slot while 1 waits', () {
+        expect(rules(_others(5), waitingTwo.take(1).toList()), isEmpty);
+        expect(rules(_others(6), waitingTwo.take(1).toList()), [
+          RuleId.editionSupportiveReserve,
+        ]);
+      });
+
+      test('counts supportive-care stories already in the edition', () {
+        expect(rules([..._others(4), ...waitingTwo]), isEmpty);
+        expect(
+          rules([..._others(5), waitingTwo.first], waitingTwo.skip(1).toList()),
+          [RuleId.editionSupportiveReserve],
+        );
+        expect(
+          rules([..._others(4), waitingTwo.first], waitingTwo.skip(1).toList()),
+          isEmpty,
+        );
+      });
+
+      test('opens the slots when none are approved', () {
+        expect(rules(_others(6)), isEmpty);
+      });
+
+      test('ignores supportive-care stories that are not clear', () {
+        expect(
+          rules(_others(6), [
+            _entry(
+              's1',
+              supportive: true,
+              retraction: RetractionStatus.flagged,
+            ),
+          ]),
+          isEmpty,
+        );
+      });
+
+      test('passes an edition with room to spare', () {
+        expect(rules(_others(3), waitingTwo), isEmpty);
+      });
+
+      test('agrees with assembly', () {
+        final waiting = [..._others(6), ...waitingTwo];
+        final plan = assembleEdition(published: const [], approved: waiting);
+        final chosen = [
+          for (final id in plan.storyIds) waiting.firstWhere((e) => e.id == id),
+        ];
+        final rest = [
+          for (final e in waiting)
+            if (!plan.storyIds.contains(e.id)) e,
+        ];
+        expect(checkEdition(chosen, waiting: rest), isEmpty);
+      });
+    });
   });
 }

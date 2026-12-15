@@ -20,8 +20,5 @@
 /fonts/*
   Cache-Control: public, max-age=2592000
 
-/edition/*
-  Cache-Control: public, max-age=300
-
 https://preview.readchairside.com/*
   X-Robots-Tag: noindex, nofollow

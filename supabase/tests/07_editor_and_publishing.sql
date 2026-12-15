@@ -227,6 +227,51 @@ select tests.expect_error(
 );
 select tests.expect_error(
   $$select public.mark_edition_published(current_setting('tests.today')::date,
+    array[current_setting('tests.one')::uuid], '{}', '2026-12', repeat('a', 64), now())$$,
+  'CH422'
+);
+select tests.expect_error(
+  $$select public.start_publishing(current_setting('tests.today')::date + 1)$$,
+  'CH422'
+);
+do $$
+declare
+  e public.editions;
+begin
+  assert (select count(*) from public.editions where status = 'queued') = 1,
+    'the publisher reads the queue';
+  e := public.start_publishing(current_setting('tests.today')::date);
+  assert e.status = 'publishing' and e.publish_started_at is not null, 'the job claims the edition';
+end
+$$;
+
+-- While the job holds the edition, the editor cannot change or cancel it.
+reset role;
+set local role authenticated;
+select tests.sign_in(tests.editor_id(), 'aal2');
+select tests.expect_error(
+  $$select public.queue_edition(current_setting('tests.today')::date,
+    array[current_setting('tests.two')::uuid])$$,
+  'CH409'
+);
+select tests.expect_error(
+  $$select public.cancel_queued_edition(current_setting('tests.today')::date)$$,
+  'CH409'
+);
+select tests.expect_error(
+  $$select public.queue_edition(current_setting('tests.today')::date + 1,
+    array[current_setting('tests.one')::uuid])$$,
+  'CH422'
+);
+reset role;
+select tests.sign_out();
+set local role chairside_publisher;
+select tests.expect_error(
+  $$select public.start_publishing(current_setting('tests.today')::date)$$,
+  'CH422'
+);
+select tests.expect_error(
+  $$select public.mark_edition_published(current_setting('tests.today')::date,
     array[current_setting('tests.two')::uuid], '{}', '2026-12', repeat('a', 64), now())$$,
   'CH409'
 );
@@ -235,12 +280,11 @@ declare
   e public.editions;
   d public.drafts;
 begin
-  assert (select count(*) from public.editions where status = 'queued') = 1,
-    'the publisher reads the queue';
   e := public.mark_edition_published(current_setting('tests.today')::date,
     array[current_setting('tests.one')::uuid], '{}', '2026-12', repeat('a', 64), now());
   assert e.status = 'published' and e.story_ids = array[current_setting('tests.one')::uuid]
-    and e.key_id = '2026-12' and e.requested_story_ids is null, 'the edition is published';
+    and e.key_id = '2026-12' and e.requested_story_ids is null
+    and e.publish_started_at is null, 'the edition is published';
   select * into d from public.drafts where id = current_setting('tests.one')::uuid;
   assert d.status = 'published' and d.edition_date = current_setting('tests.today')::date
     and d.published_at is not null, 'the story is published';
@@ -267,6 +311,32 @@ select tests.expect_error(
     array[current_setting('tests.two')::uuid])$$,
   'CH422'
 );
+select public.queue_edition(current_setting('tests.today')::date,
+  array[current_setting('tests.two')::uuid, current_setting('tests.one')::uuid]);
+
+-- The job never publishes an edition older than the one readers have.
+reset role;
+insert into public.editions (edition_date, status, requested_story_ids, requested_at)
+values (current_setting('tests.today')::date - 1, 'queued',
+  array[current_setting('tests.two')::uuid], now());
+set local role chairside_publisher;
+select tests.expect_error(
+  $$select public.start_publishing(current_setting('tests.today')::date - 1)$$,
+  'CH422'
+);
+select public.mark_edition_failed(current_setting('tests.today')::date - 1,
+  'A newer edition was published first');
+
+-- A claim left by a job that stopped no longer holds the edition.
+reset role;
+select tests.sign_out();
+set local role chairside_publisher;
+select public.start_publishing(current_setting('tests.today')::date);
+reset role;
+update public.editions set publish_started_at = now() - interval '31 minutes'
+where edition_date = current_setting('tests.today')::date;
+set local role authenticated;
+select tests.sign_in(tests.editor_id(), 'aal2');
 select public.queue_edition(current_setting('tests.today')::date,
   array[current_setting('tests.two')::uuid, current_setting('tests.one')::uuid]);
 

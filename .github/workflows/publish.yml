@@ -1,0 +1,151 @@
+name: Publish edition
+
+# Publishes the edition the editor queued in the Editor. The job claims it,
+# runs every rule again, signs it, deploys it to the Worker
+# "chairside-edition" (readchairside.com/edition/*), reads it back from the
+# public address and verifies it with the app's own code, and only then
+# marks it published. Any failure is recorded in the desk with the reason,
+# and what readers had before stays live. See docs/editor-desk.md.
+#
+# Runs four times a day. To publish at once after queuing, run it from the
+# Actions tab. When nothing is queued it stops after one database query, so
+# a quiet day costs about four billed minutes.
+#
+# Never deploys the website: that is "Website deploy", by hand.
+#
+# Needs the PUBLISH_DATABASE_URL, EDITION_SIGNING_KEY and CLOUDFLARE_API_TOKEN
+# repository secrets. Until all three are set every run skips cleanly. See
+# docs/setup/accounts.md.
+
+on:
+  schedule:
+    - cron: '7 14 * * *'
+    - cron: '7 17 * * *'
+    - cron: '7 20 * * *'
+    - cron: '7 23 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-edition
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Check, sign, deploy and confirm the queued edition
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check the secrets and the queue
+        id: plan
+        env:
+          PUBLISH_DATABASE_URL: ${{ secrets.PUBLISH_DATABASE_URL }}
+          EDITION_SIGNING_KEY: ${{ secrets.EDITION_SIGNING_KEY }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "$PUBLISH_DATABASE_URL" ] || [ -z "$EDITION_SIGNING_KEY" ] || [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::notice title=Publish skipped::The PUBLISH_DATABASE_URL, EDITION_SIGNING_KEY and CLOUDFLARE_API_TOKEN secrets are not all set (docs/setup/accounts.md)."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          waiting="$(PGSSLMODE=require PGCONNECT_TIMEOUT=30 PGAPPNAME=chairside_publish \
+            psql "$PUBLISH_DATABASE_URL" -X -q -t -A -v ON_ERROR_STOP=1 \
+            -c "select count(*) from public.editions where status in ('queued', 'publishing')")"
+          echo "Editions waiting: $waiting"
+          if [ "$waiting" = 0 ]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check out
+        if: steps.plan.outputs.ready == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Flutter 3.50.3 (Dart 3.14.3)
+        if: steps.plan.outputs.ready == 'true'
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          channel: stable
+          flutter-version: 3.50.3
+          cache: true
+
+      - name: Get packages
+        if: steps.plan.outputs.ready == 'true'
+        run: dart pub get
+
+      - name: Install the pinned deploy tool
+        if: steps.plan.outputs.ready == 'true'
+        working-directory: edge
+        run: npm ci --no-audit --no-fund
+
+      - name: Write the signing key for OpenSSL, readable only by the runner
+        id: key
+        if: steps.plan.outputs.ready == 'true'
+        env:
+          EDITION_SIGNING_KEY: ${{ secrets.EDITION_SIGNING_KEY }}
+        run: |
+          umask 077
+          key="$RUNNER_TEMP/edition-signing-key.pem"
+          printf '%s\n' "$EDITION_SIGNING_KEY" > "$key"
+          echo "path=$key" >> "$GITHUB_OUTPUT"
+
+      - name: Claim the edition, check every rule and sign it
+        id: prepare
+        if: steps.plan.outputs.ready == 'true'
+        env:
+          PUBLISH_DATABASE_URL: ${{ secrets.PUBLISH_DATABASE_URL }}
+          KEY: ${{ steps.key.outputs.path }}
+          STATE: ${{ runner.temp }}/publish-state.json
+        run: |
+          mkdir -p build/edition
+          cp edge/edition/_headers build/edition/_headers
+          dart run chairside_pipeline:publish prepare \
+            --signing-key "$KEY" \
+            --out build/edition/edition/v1/latest.json \
+            --state "$STATE"
+          if [ -f "$STATE" ]; then
+            echo "prepared=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Delete the signing key
+        if: always() && steps.key.outputs.path != ''
+        env:
+          KEY: ${{ steps.key.outputs.path }}
+        run: |
+          if [ -f "$KEY" ]; then
+            shred -u "$KEY" 2>/dev/null || rm -f "$KEY"
+          fi
+
+      - name: Deploy the edition
+        id: deploy
+        if: steps.prepare.outputs.prepared == 'true'
+        working-directory: edge
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: npx wrangler deploy --config edition/wrangler.jsonc
+
+      - name: Read it back from readchairside.com, verify it and mark it published
+        if: steps.deploy.outcome == 'success'
+        env:
+          PUBLISH_DATABASE_URL: ${{ secrets.PUBLISH_DATABASE_URL }}
+          STATE: ${{ runner.temp }}/publish-state.json
+        run: |
+          dart run chairside_pipeline:publish confirm \
+            --state "$STATE" \
+            --file build/edition/edition/v1/latest.json
+
+      - name: Record a failed deploy in the desk
+        if: failure() && steps.deploy.outcome == 'failure'
+        env:
+          PUBLISH_DATABASE_URL: ${{ secrets.PUBLISH_DATABASE_URL }}
+          STATE: ${{ runner.temp }}/publish-state.json
+        run: |
+          dart run chairside_pipeline:publish fail \
+            --state "$STATE" \
+            --reason "The deploy to Cloudflare failed, so nothing changed for readers. See GitHub Actions run $GITHUB_RUN_ID. Queue the edition again once the cause is fixed."

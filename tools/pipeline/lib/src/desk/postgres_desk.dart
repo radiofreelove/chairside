@@ -66,7 +66,9 @@ String checkedDeskUrl(String raw) {
   return uri.replace(queryParameters: query).toString();
 }
 
-const _candidateColumns = '''
+/// The candidate columns [deskCandidateFromColumns] reads, from a query
+/// that names `public.candidates` as `c`.
+const deskCandidateColumns = '''
   c.id::text as id, c.source_id, c.url, c.title, c.license_tier::text as tier,
   c.status::text as status, c.attempts, c.public_text, c.publisher,
   c.published_on::text as published_on, c.doi, c.nct, c.pmid,
@@ -283,31 +285,8 @@ final class PostgresDesk implements Desk {
     return stored;
   }
 
-  static DeskCandidate _candidate(ResultRow row) {
-    final map = row.toColumnMap();
-    final triage = map['triage'] as String?;
-    final published = map['published_on'] as String?;
-    return DeskCandidate(
-      id: map['id']! as String,
-      sourceId: map['source_id']! as String,
-      url: map['url']! as String,
-      title: map['title']! as String,
-      licenseTier: LicenseTier.fromWire(map['tier']! as String)!,
-      status: CandidateStatus.fromWire(map['status']! as String)!,
-      attempts: map['attempts']! as int,
-      publicText: map['public_text'] as String?,
-      publisher: map['publisher'] as String?,
-      publishedOn: published == null ? null : CalendarDate.tryParse(published),
-      doi: map['doi'] as String?,
-      nct: map['nct'] as String?,
-      pmid: map['pmid'] as String?,
-      registryMetadata: map['registry_metadata'] as String?,
-      triage: triage == null
-          ? null
-          : jsonDecode(triage) as Map<String, Object?>,
-      editorNote: map['editor_note'] as String?,
-    );
-  }
+  static DeskCandidate _candidate(ResultRow row) =>
+      deskCandidateFromColumns(row.toColumnMap());
 
   @override
   Future<List<DeskCandidate>> candidates(
@@ -317,7 +296,7 @@ final class PostgresDesk implements Desk {
   }) async {
     final rows = await _run(
       '''
-      select $_candidateColumns
+      select $deskCandidateColumns
       from public.candidates c
       join public.sources s on s.id = c.source_id
       where c.status = cast(@status:text as public.candidate_status)
@@ -340,7 +319,7 @@ final class PostgresDesk implements Desk {
   @override
   Future<List<DeskCandidate>> candidatesById(Iterable<String> ids) async {
     final rows = await _run(
-      'select $_candidateColumns from public.candidates c '
+      'select $deskCandidateColumns from public.candidates c '
       'where c.id = any(@ids:_uuid)',
       {'ids': ids.toList()},
     );
@@ -487,7 +466,7 @@ final class PostgresDesk implements Desk {
   }) async {
     final rows = await _run(
       '''
-      select $_draftColumns, $_candidateColumns
+      select $_draftColumns, $deskCandidateColumns
       from public.drafts d
       join public.candidates c on c.id = d.candidate_id
       where d.status = 'needs_review' and d.fact_check is null
@@ -506,7 +485,7 @@ final class PostgresDesk implements Desk {
   Future<DraftAwaitingCheck?> draftAwaitingCheck(String draftId) async {
     final rows = await _run(
       '''
-      select $_draftColumns, $_candidateColumns
+      select $_draftColumns, $deskCandidateColumns
       from public.drafts d
       join public.candidates c on c.id = d.candidate_id
       where d.id = @id:uuid and d.status = 'needs_review'
@@ -667,4 +646,28 @@ final class _PostgresLedger implements SpendLedger {
       },
     );
   }
+}
+
+/// Reads the [deskCandidateColumns] of one row.
+DeskCandidate deskCandidateFromColumns(Map<String, dynamic> map) {
+  final triage = map['triage'] as String?;
+  final published = map['published_on'] as String?;
+  return DeskCandidate(
+    id: map['id']! as String,
+    sourceId: map['source_id']! as String,
+    url: map['url']! as String,
+    title: map['title']! as String,
+    licenseTier: LicenseTier.fromWire(map['tier']! as String)!,
+    status: CandidateStatus.fromWire(map['status']! as String)!,
+    attempts: map['attempts']! as int,
+    publicText: map['public_text'] as String?,
+    publisher: map['publisher'] as String?,
+    publishedOn: published == null ? null : CalendarDate.tryParse(published),
+    doi: map['doi'] as String?,
+    nct: map['nct'] as String?,
+    pmid: map['pmid'] as String?,
+    registryMetadata: map['registry_metadata'] as String?,
+    triage: triage == null ? null : jsonDecode(triage) as Map<String, Object?>,
+    editorNote: map['editor_note'] as String?,
+  );
 }
