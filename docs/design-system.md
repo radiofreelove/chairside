@@ -152,8 +152,14 @@ The website uses a daylight palette of its own, built for large screens and prin
 | Terracotta | `#C45D38` | Display type only, never body text |
 | Fig | `#6E3E53` | Secondary accents |
 | Forest | `#172B21` | Full-width bands, with cream text |
+| Panel | `#F2ECE2` | Cards and the comfort preview |
+| Muted | `#465048` | Secondary text and choice outlines |
+| Cream | `#F3EBDD` | Text on forest bands |
+| Line | `#D9D0C1` | Dividers and card borders |
 
-Corner radii are 32, 24, 18 and 12 px. Content is at most 1180 px wide. Website fonts are the same three families, served from the same origin. Phase 1 adds contrast tests for the website palette.
+Measured contrast: ink on canvas is 15.37:1, muted on canvas 7.86:1, pine on canvas 8.92:1, fig on canvas 7.93:1, cream on forest 12.63:1 and marigold on forest 5.37:1. Marigold on canvas is only 2.61:1, so on light surfaces it is decoration (rules, dots, borders), never text. Terracotta on canvas is 3.95:1, enough for large display type only. `site/test/site_test.dart` tests these pairs, and also fails the build on any pure white or any color past the blue ceiling in the stylesheet.
+
+Corner radii are 32, 24, 18 and 12 px. Content is at most 1180 px wide. Website fonts are Latin subsets of the same three families as WOFF2 files, served from the same origin and listed in `assets/fonts/fonts.json` with the bundled file each comes from.
 
 ## App icon
 

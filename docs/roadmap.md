@@ -8,8 +8,8 @@ The website comes first because it is public and depends on nothing else. The ap
 
 | Phase | Name | Who | Status |
 | --- | --- | --- | --- |
-| 0 | Groundwork | Owner and maintainers | In progress |
-| 1 | Website | Maintainers; owner signs off | Not started |
+| 0 | Groundwork | Owner and maintainers | Done |
+| 1 | Website | Maintainers; owner signs off | In progress |
 | 2 | Shared core | Maintainers | Not started |
 | 3 | Desk and pipeline in shadow mode | Maintainers; owner rates drafts | Not started |
 | 4 | The Editor and publishing | Maintainers; owner uses it | Not started |
@@ -26,9 +26,9 @@ The website comes first because it is public and depends on nothing else. The ap
 **Gate:**
 
 - [x] CI is green on `main` ([run 49456127965](https://github.com/radiofreelove/chairside/actions/runs/49456127965), 15 December 2026).
-- [ ] The "Gemini smoke test" workflow succeeds, its job summary shows the call's tokens and estimated cost, and the same call appears in Google AI Studio's usage view.
+- [x] The "Gemini smoke test" workflow succeeds, its job summary shows the call's tokens and estimated cost, and the same call appears in Google AI Studio's usage view ([run 49457094423](https://github.com/radiofreelove/chairside/actions/runs/49457094423), 15 December 2026; the owner confirmed the result).
 
-**Evidence:** CI run linked above. Smoke-test run: waiting for the `GEMINI_API_KEY` secret.
+**Evidence:** CI run linked above. The smoke-test run asked for `gemini-flash-lite-latest`, which resolved to `gemini-3.5-flash-lite`; it used 16 input tokens, 5 output tokens and no thinking tokens, for an estimated cost of $0.000018.
 
 ## Phase 1: Website
 
@@ -40,6 +40,8 @@ The website comes first because it is public and depends on nothing else. The ap
 - [ ] Automated accessibility checks pass on every page.
 - [ ] The owner signs off on the look at the preview address.
 - [ ] The owner approves the domain switch.
+
+**Status:** the site, its tests, the accessibility checks and the preview deploy workflow are built. Locally, `site` tests pass (57), axe-core reports no violations on any page at 1280 and 320 pixels wide, and the headers were checked against `wrangler dev`. The preview deploy waits for the `CLOUDFLARE_API_TOKEN` secret (see [setup/accounts.md](setup/accounts.md)). How the site is built and served: [website.md](website.md) and [decision 0010](decisions/0010-workers-static-assets-hosting.md).
 
 ## Phase 2: Shared core
 
@@ -98,4 +100,5 @@ The website comes first because it is public and depends on nothing else. The ap
 
 | Date | Change |
 | --- | --- |
+| 2026-12-15 | Phase 0 gate met (smoke test run 49457094423). Phase 1 started: website, tests, accessibility checks and preview deploy workflow. |
 | 2026-12-15 | Repository created; Phase 0 started. Owner decisions recorded: repository name `chairside`; iPhone and iPad; United States only; Gemini's medical-use clause accepted; Ultra plan credits to be checked against the project's billing account. |

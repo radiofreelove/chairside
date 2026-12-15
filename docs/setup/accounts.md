@@ -24,8 +24,9 @@ Keep every key out of chat, email and the repository. Paste keys only into the G
 
 ## Phase 1: website
 
-- [ ] Create a Cloudflare API token scoped to editing Workers scripts and routes for the readchairside.com zone only, with an expiry date.
-- [ ] Add it as the repository secret **`CLOUDFLARE_API_TOKEN`**, and the Cloudflare account ID as the repository variable **`CLOUDFLARE_ACCOUNT_ID`**.
+- [ ] Create an account-owned Cloudflare API token (Manage Account, Account API Tokens) named `chairside-site-deploy`, with exactly two permissions: **Account, Workers Scripts, Edit** and **Zone, Workers Routes, Edit** limited to the readchairside.com zone. Give it an expiry date about a year out and note the date in your calendar.
+- [ ] Add it as the repository secret **`CLOUDFLARE_API_TOKEN`** (Settings, Secrets and variables, Actions). The account ID is not secret and is already in `edge/wrangler.jsonc`, so no variable is needed.
+- [ ] Run the "Website deploy (preview)" workflow from the Actions tab. It builds the site, deploys it to preview.readchairside.com and checks the live headers.
 - [ ] Approve the look of the site at its preview address.
 - [ ] Approve pointing readchairside.com at the new site.
 

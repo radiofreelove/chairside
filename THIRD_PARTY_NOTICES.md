@@ -14,10 +14,24 @@ All three font families are licensed under the SIL Open Font License, Version 1.
 
 The files were retrieved on 15 December 2026 from the Google Fonts repository (`github.com/google/fonts`, `ofl/` directory) and renamed to drop the axis tags from their file names. Their contents are unchanged.
 
+The website serves Latin subsets of the same three fonts as WOFF2 files under `site/web/fonts/`, made from the bundled files by `site/tool/make_web_fonts.sh` (fontTools `pyftsubset`). Subsetting is allowed by the OFL; none of the three licenses declares a Reserved Font Name. `fonts.json` lists each web file with its checksum and the bundled file it was derived from.
+
 The OFL permits bundling the fonts with software. It does not permit selling the fonts by themselves, and modified versions may not use the reserved font names. See each license file for the exact terms.
 
 ## Dart and Flutter packages
 
 Dart packages are fetched by `dart pub get` and are not stored in this repository. The exact versions are recorded in `pubspec.lock`. The packages used in Phase 0 (`args`, `crypto`, `http`, `path`, `lints`, `test` and their dependencies) are published by the Dart team under BSD-style licenses.
+
+The website (`site`) adds `jaspr` (MIT), `html` (MIT, used only in tests) and their dependencies. Jaspr is used only at build time; the pages it generates contain no code from it.
+
+## Test and deploy tools (not shipped)
+
+These Node packages run only in CI or on a maintainer's machine. Nothing from them reaches readers. Versions are pinned in each folder's `package-lock.json`.
+
+| Package | Used for | License |
+| --- | --- | --- |
+| `axe-core` | Accessibility rules in `tools/site_a11y` | MPL-2.0 |
+| `playwright` | Runs Chromium for the accessibility checks | Apache-2.0 |
+| `wrangler` | Deploys the website to Cloudflare from `edge/` | MIT or Apache-2.0 |
 
 When the reader app ships, its About sheet will show every bundled license through Flutter's license registry, so the full notices travel with the app.

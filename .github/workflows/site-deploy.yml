@@ -1,0 +1,75 @@
+name: Website deploy (preview)
+
+# Run by hand from the Actions tab. Builds readchairside.com and deploys it to
+# the Cloudflare Worker "chairside-site", which answers only on
+# preview.readchairside.com (see edge/wrangler.jsonc). The production
+# hostname is not touched by this workflow; switching it needs the owner's
+# approval and a reviewed change to edge/wrangler.jsonc. See docs/website.md.
+#
+# Needs the CLOUDFLARE_API_TOKEN repository secret: an account-owned token
+# limited to Workers Scripts Write on the account and Workers Routes Write on
+# the readchairside.com zone. See docs/setup/accounts.md.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Build, check and deploy to the preview hostname
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: preview
+      url: https://preview.readchairside.com
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Stop if the Cloudflare token is missing
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "The CLOUDFLARE_API_TOKEN secret is not set. See docs/setup/accounts.md." >&2
+            exit 1
+          fi
+
+      - name: Set up Flutter 3.50.3 (Dart 3.14.3)
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          channel: stable
+          flutter-version: 3.50.3
+          cache: true
+
+      - name: Get packages
+        run: dart pub get
+
+      - name: Test the website
+        working-directory: site
+        run: dart test
+
+      - name: Build the website
+        run: dart run chairside_site:build
+
+      - name: Install the pinned deploy tool
+        working-directory: edge
+        run: npm ci --no-audit --no-fund
+
+      - name: Deploy to preview.readchairside.com
+        working-directory: edge
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: npx wrangler deploy --config wrangler.jsonc
+
+      - name: Check the live preview
+        run: bash site/tool/check_live.sh https://preview.readchairside.com

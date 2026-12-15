@@ -96,7 +96,15 @@ dart format --output=none --set-exit-if-changed .
 dart analyze --fatal-infos
 (cd packages/chairside_gemini && dart test)
 (cd tools/repo_check && dart test)
+(cd site && dart test)
 dart run tools/repo_check/bin/repo_check.dart
+```
+
+When you change the website (`site/` or `edge/`), also build it and run the accessibility checks (Node 20 or later):
+
+```sh
+dart run chairside_site:build
+(cd tools/site_a11y && npm ci && npm run check)
 ```
 
 When a new package with tests is added, add its test step to this list, to [CONTRIBUTING.md](CONTRIBUTING.md) and to `.github/workflows/ci.yml` in the same change.

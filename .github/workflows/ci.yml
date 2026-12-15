@@ -55,3 +55,54 @@ jobs:
 
       - name: Repository checks
         run: dart run tools/repo_check/bin/repo_check.dart
+
+  website:
+    name: Website build, safety and accessibility checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Flutter 3.50.3 (Dart 3.14.3)
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          channel: stable
+          flutter-version: 3.50.3
+          cache: true
+
+      - name: Get packages
+        run: dart pub get
+
+      - name: Test the website (structure, links, copy rules, headers, palette)
+        working-directory: site
+        run: dart test
+
+      - name: Build the website
+        run: dart run chairside_site:build
+
+      - name: Confirm the build has no scripts and one security policy
+        run: |
+          if grep -rli '<script' site/build/site; then
+            echo "A built file contains a script tag." >&2
+            exit 1
+          fi
+          count=$(grep -ci '^  Content-Security-Policy:' site/build/site/_headers)
+          if [ "$count" != "1" ]; then
+            echo "Expected one Content-Security-Policy in _headers, found $count." >&2
+            exit 1
+          fi
+          grep -q "script-src 'none'" site/build/site/_headers
+
+      - name: Install the accessibility checker
+        working-directory: tools/site_a11y
+        run: |
+          node --version
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+
+      - name: Accessibility checks (axe-core, WCAG 2.2 AA, desktop and 320px)
+        working-directory: tools/site_a11y
+        run: npm run check

@@ -15,6 +15,7 @@ How Chairside is run once it is live (Phase 7), and what to do when something go
 | Supabase activity | Continuous | Automatic | Nightly writes keep the free project from pausing for inactivity |
 | Apple requirements | Quarterly | Maintainer | Check Apple's upcoming requirements page for SDK and policy deadlines |
 | Domain renewal | Yearly (auto-renew is on) | Owner | Confirm the renewal charge |
+| Website upkeep | Yearly, before 15 December | Maintainer | Renew the `Expires` date in `site/web/.well-known/security.txt`; replace the Cloudflare deploy token before it expires |
 
 ## Playbooks
 
@@ -55,10 +56,12 @@ The app trusts the current key and the next key. To rotate:
 
 If the private key is ever exposed, skip the waiting: switch to the "next" key at once, and ship an app update that removes the exposed key.
 
-### The website is down
+### The website is down or looks broken
 
 1. Readers with the app keep their cached edition.
-2. Check Cloudflare's status and the Worker's deployment history; roll back to the previous deployment if the last one broke it.
+2. Run `bash site/tool/check_live.sh https://readchairside.com`. It names any missing header, extra security policy, wrong status code or script tag.
+3. If the styles or fonts are missing, look for a second `Content-Security-Policy` header, and check that email obfuscation, Rocket Loader and Web Analytics automatic setup are still off for the zone (each injects a script the policy blocks). See [website.md](website.md#hosting).
+4. Check Cloudflare's status and the Worker's deployment history; roll back to the previous deployment if the last one broke it.
 
 ### Supabase paused or unreachable
 

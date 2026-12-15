@@ -1,0 +1,20 @@
+// Cloudflare Worker that serves readchairside.com from static assets only.
+// There is no Worker script: every response is a file from the site build.
+// See docs/website.md and docs/operations.md before changing anything here.
+{
+  "name": "chairside-site",
+  "account_id": "92589f29386406d94475e596ed8c09b8",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "../site/build/site",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page"
+  },
+  // The account's workers.dev address is not used; the site is served only
+  // from readchairside.com hostnames.
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [
+    { "pattern": "preview.readchairside.com", "custom_domain": true }
+  ]
+}

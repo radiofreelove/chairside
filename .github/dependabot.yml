@@ -15,3 +15,15 @@ updates:
     commit-message:
       prefix: "Dependencies"
     open-pull-requests-limit: 5
+
+  # Test and deploy tools only (nothing here ships to readers). Monthly, so
+  # tool updates arrive in the same rhythm as the monthly dependency check.
+  - package-ecosystem: npm
+    directories:
+      - /edge
+      - /tools/site_a11y
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: "Tools"
+    open-pull-requests-limit: 3

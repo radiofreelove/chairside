@@ -1,53 +1,103 @@
 # Website
 
-readchairside.com is the public face of Chairside and the host of the edition file the app reads. It is built in Phase 1 as a static site with zero JavaScript. See [decision 0003](decisions/0003-jaspr-static-site.md).
+readchairside.com is the public face of Chairside and, from Phase 4, the host of the edition file the app reads. It is a static site with zero JavaScript, generated in Dart with Jaspr. See [decision 0003](decisions/0003-jaspr-static-site.md) for the generator and [decision 0010](decisions/0010-workers-static-assets-hosting.md) for hosting.
 
 ## Pages
 
-| Path | Purpose |
+| Path | File | Purpose |
+| --- | --- | --- |
+| `/` | `index.html` | Home: what Chairside is, the comfort settings preview, the trust strip, the edition that ends on purpose, one-handed ergonomics, Clinic Visit Prep, how a story is made, the Data Not Collected label, and the editorial contact |
+| `/privacy` | `privacy.html` | Privacy policy, for the app and the website. Linked from the app's About sheet and from App Store Connect |
+| `/editorial-standards` | `editorial-standards.html` | How stories are chosen, drafted (including AI assistance), checked and approved; language rules; corrections and retractions |
+| `/support` | `support.html` | Support page for App Store Connect: contact, common questions, how to report an error in a story |
+| any unknown path | `404.html` | A calm not-found page, served with status 404 |
+| `/edition/v1/latest.json` | (Phase 4) | The signed edition envelope (see [edition-format.md](edition-format.md)) |
+
+The build also writes `sitemap.xml` (the four public pages), `robots.txt`, `favicon.svg` and `.well-known/security.txt` (contact and expiry; renew the `Expires` date before 15 December 2027).
+
+The comfort settings preview on the home page is built from radio buttons and the CSS `:has()` selector. It changes the phone mock-up between Warm Dark and Warm Paper, three text sizes, and left or right hand, with JavaScript disabled entirely.
+
+Copy describes the product in plain language, such as "native iPhone and iPad app" and "checked by code", rather than naming programming languages or frameworks. Policy dates live in `site/lib/src/contact.dart` (`policiesUpdated`), so the privacy page and editorial standards always show the same date.
+
+## How it is built
+
+| Path | What it holds |
 | --- | --- |
-| `/` | Home: what Chairside is, the comfort settings preview, the trust strip, infusion-chair ergonomics, "An edition that ends, on purpose", Clinic Visit Prep, the four checked steps, the Data Not Collected label, and the editorial contact |
-| `/privacy` | Privacy policy. Linked from the app's About sheet and from App Store Connect |
-| `/editorial-standards` | How stories are chosen, drafted (including AI assistance), checked and approved; corrections and retractions policy |
-| `/support` | Support page for App Store Connect: contact, common questions, how to report an error in a story |
-| 404 | A calm not-found page that links home |
-| `/edition/v1/latest.json` | The signed edition envelope (see [edition-format.md](edition-format.md)) |
+| `site/lib/src/pages/` | One Dart file per page, written with small HTML helpers from `site/lib/src/html.dart` |
+| `site/lib/src/layout.dart` | The shared document: head, skip link, header, navigation, footer |
+| `site/lib/src/site.dart` | The list of pages, titles, descriptions and which appear in the navigation and sitemap |
+| `site/lib/src/builder.dart` | Renders every page with Jaspr's `renderComponent`, writes the stylesheet under a content hash, copies `site/web/` and `edge/_headers`, and writes the sitemap and robots file |
+| `site/web/` | `styles.css`, the web fonts, the favicon and `security.txt` |
+| `site/test/site_test.dart` | Tests over a fresh build (see below) |
+| `site/tool/make_web_fonts.sh` | Remakes the WOFF2 font subsets from `assets/fonts` |
+| `site/tool/check_live.sh` | Checks a deployed copy over HTTPS |
+| `edge/_headers` | Response headers for every path |
+| `edge/wrangler.jsonc` | The Cloudflare Worker that serves the build |
 
-The comfort settings preview on the home page is built from plain HTML form controls and CSS (radio inputs and the `:has()` selector), so it works with JavaScript disabled entirely.
+Build with `dart run chairside_site:build` from the repository root. The output goes to `site/build/site`, which git ignores. Jaspr prints one warning that it found no client file; that is expected, because the site has no client code.
 
-Copy describes the product in plain language, such as "native iPhone and iPad app" and "deterministic code checks", rather than naming programming languages or frameworks.
+The stylesheet is served as `/assets/styles.<hash>.css`, where the hash is the first 12 hex digits of its SHA-256, so it can be cached for a year and a change always reaches readers.
 
-## Technology
+### Fonts
 
-- **Jaspr** in static mode generates HTML and CSS at build time. No client components, no hydration, no script tags.
-- **Fonts** are the bundled families from `assets/fonts`, served from the same origin as WOFF2 or TTF.
-- **Hosting** is Cloudflare Workers static assets on the existing readchairside.com zone. The site deploys to a preview address first; the production domain is switched only with the owner's approval.
-- **`www.readchairside.com`** redirects permanently to the apex.
+The site serves Latin subsets of the three bundled families as WOFF2 files: Source Serif 4 (196,636 bytes), Atkinson Hyperlegible Next (33,936 bytes) and Atkinson Hyperlegible Mono (17,780 bytes). All variation axes are kept, so one file per family covers every weight. The two most used are preloaded. They are listed in `assets/fonts/fonts.json` with their checksums and the bundled file each comes from; CI fails if they change without an update there.
+
+## Hosting
+
+The site is a Cloudflare Worker named `chairside-site` with static assets only: there is no Worker script, and every response is a file from the build. It runs on the existing readchairside.com zone (Free plan).
+
+- **Clean URLs.** `/privacy` serves `privacy.html`; `/privacy.html` and `/privacy/` redirect to `/privacy`.
+- **Hostnames.** The Worker answers only on hostnames attached as custom domains in `edge/wrangler.jsonc`. The account's `workers.dev` address and preview URLs are turned off.
+- **Preview first.** Today the only hostname is `preview.readchairside.com`, which also sends `X-Robots-Tag: noindex, nofollow` so search engines skip it.
+- **Production switch.** readchairside.com itself is still served by the earlier Worker. Moving the apex to `chairside-site` is an owner-approved change: add the apex to `routes` in `edge/wrangler.jsonc` and detach it from the earlier Worker in the same step. After the switch, the earlier Worker can be deleted, also with the owner's yes.
+- **`www`.** A zone redirect rule ("Canonical non-www redirect") sends `www.readchairside.com` to the same path on the apex with a 301, keeping the query string. It stays as it is.
+- **Zone settings that must stay off.** Email address obfuscation, Rocket Loader and Web Analytics automatic setup all inject scripts, which the security policy blocks. All three were off on 15 December 2026.
+
+### Deploying
+
+1. The owner creates the `CLOUDFLARE_API_TOKEN` secret (see [setup/accounts.md](setup/accounts.md#phase-1-website)).
+2. Run the "Website deploy (preview)" workflow from the Actions tab. It tests and builds the site, installs the pinned Wrangler from `edge/package-lock.json`, deploys, and runs `site/tool/check_live.sh` against the preview hostname.
+3. To roll back, redeploy an earlier commit with the same workflow, or roll back the Worker's deployment in the Cloudflare dashboard.
+
+To try the production headers locally: `cd edge && npm ci && npx wrangler dev --config wrangler.jsonc --local`, then open `http://127.0.0.1:8787`. Restart it after each build, because it keeps the list of files it saw at start.
 
 ## Security headers
 
-Every HTML response carries:
+`edge/_headers` sends these on every response:
 
 ```text
-Content-Security-Policy: default-src 'none'; script-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
-Strict-Transport-Security: max-age=63072000; includeSubDomains; preload
+Content-Security-Policy: default-src 'none'; script-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'; upgrade-insecure-requests
+Strict-Transport-Security: max-age=31536000; includeSubDomains
 X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
 Referrer-Policy: no-referrer
-Permissions-Policy: accelerometer=(), camera=(), geolocation=(), gyroscope=(), microphone=(), payment=(), usb=(), interest-cohort=()
+Permissions-Policy: accelerometer=(), camera=(), display-capture=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()
 Cross-Origin-Opener-Policy: same-origin
 Cross-Origin-Resource-Policy: same-origin
 ```
 
-The edition file is served with `Content-Type: application/json`, `Cache-Control: public, max-age=300`, `X-Content-Type-Options: nosniff`, and no cookies. Exact header values are finalized and tested in Phase 1; the HSTS `preload` directive is added only after the owner agrees, because preload is hard to undo.
+Only the `/*` rule sets these. When several rules match a path, Cloudflare sends the headers of all of them, so a second rule with its own policy would send two policies, and browsers enforce every policy they receive. Narrower rules therefore add only caching: a year (immutable) for `/assets/*`, 30 days for `/fonts/*` and five minutes for `/edition/*`.
+
+The HSTS `preload` directive is left out until the owner agrees, because preload is hard to undo. The zone's own HSTS setting is also on, with the same values.
+
+The edition file (Phase 4) will be served with `Content-Type: application/json`, the five-minute cache and no cookies.
 
 ## No tracking
 
-No analytics, tag managers, embedded media, third-party fonts, cookie banners (there are no cookies to consent to) or external requests of any kind. Cloudflare's own request logs are the only record of visits, and they are not used for analytics.
+No analytics, tag managers, embedded media, third-party fonts, cookie banners (there are no cookies to consent to) or external requests of any kind. Every page, stylesheet, font and image comes from readchairside.com. Cloudflare's own request logs are the only record of visits, and they are not used for analytics.
 
-## Checks in CI (Phase 1)
+## Checks
 
-- No `<script>` tag and no inline event handler on any generated page.
-- Every page sends the headers above (tested against the local build and the preview deployment).
-- Every internal link resolves.
-- Automated accessibility checks pass (contrast, landmarks, headings, labels, language).
-- Website palette contrast tests.
+| Check | Where | Runs |
+| --- | --- | --- |
+| No script tag, no `javascript:` URL, no inline style or event handler, no `<style>` element, on any page | `site/test/site_test.dart` | CI, every push |
+| Language, title, description, canonical link, viewport; one `h1`; no skipped heading levels; header, navigation, main and footer landmarks; skip link first | `site/test/site_test.dart` | CI |
+| Every internal link, anchor and resource resolves; no external reference except the canonical link | `site/test/site_test.dart` | CI |
+| Every form control has one label and sits in a fieldset with a legend | `site/test/site_test.dart` | CI |
+| One security policy that forbids scripts; the other security headers; noindex only on the preview hostname | `site/test/site_test.dart` and the CI build step | CI |
+| Visible text: no exclamation marks, no en or em dashes, no curly quotes, no banned hype words (the editorial standards page is exempt from the word list because it lists the words) | `site/test/site_test.dart` | CI |
+| Website palette contrast, no pure white, nothing past the blue ceiling | `site/test/site_test.dart` | CI |
+| axe-core accessibility rules on every page, at 1280 and 320 px wide, and with the comfort preview changed; no horizontal overflow | `tools/site_a11y` | CI |
+| Headers, status codes, no scripts and no cookies on a deployed hostname | `site/tool/check_live.sh` | After each deploy |
+
+The accessibility check loads axe-core into each page with the policy bypassed for the test only. It exits with a failure on any violation, and lists any result that needs a person to review.

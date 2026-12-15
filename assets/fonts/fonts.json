@@ -1,5 +1,5 @@
 {
-  "about": "Every font file in this repository, with its checksum and where it came from. tools/repo_check fails CI if a font file is missing from this list or its bytes change. See docs/design-system.md.",
+  "about": "Every font file in this repository, with its checksum and where it came from. tools/repo_check fails CI if a font file is missing from this list or its bytes change. Web subsets under site/web/fonts are derived from the bundled files and name their source in derived_from. See docs/design-system.md.",
   "fonts": [
     {
       "family": "Source Serif 4",
@@ -33,6 +33,51 @@
       "file": "assets/fonts/atkinson-hyperlegible-mono/AtkinsonHyperlegibleMono-Variable.ttf",
       "sha256": "5ce8b1698d1ded7dff2178c1a3ad159470085a58ea239e8b2cb88f4fb4a6f646",
       "axes": ["wght"],
+      "license": "OFL-1.1",
+      "license_file": "assets/fonts/atkinson-hyperlegible-mono/OFL.txt",
+      "license_sha256": "1ebb31cf7393164f20d10c1d48406cddb5314feff8465531cf1e4ba37e9dd740",
+      "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/atkinsonhyperlegiblemono/AtkinsonHyperlegibleMono%5Bwght%5D.ttf",
+      "upstream": "https://github.com/googlefonts/atkinson-hyperlegible-next-mono",
+      "retrieved": "2026-12-15"
+    },
+    {
+      "family": "Source Serif 4",
+      "role": "Masthead and headlines on readchairside.com (Latin subset, WOFF2)",
+      "file": "site/web/fonts/source-serif-4-latin.woff2",
+      "sha256": "2f505fa2dc25f714d093d5de5e84758942ea07929a5dab9e77db02acce377c90",
+      "axes": ["opsz", "wght"],
+      "derived_from": "assets/fonts/source-serif-4/SourceSerif4-Variable.ttf",
+      "derivation": "site/tool/make_web_fonts.sh (fonttools pyftsubset 4.69.1: Latin range, all layout features and variation axes kept, hinting removed)",
+      "license": "OFL-1.1",
+      "license_file": "assets/fonts/source-serif-4/OFL.txt",
+      "license_sha256": "5f94c3fd3a23131a417ab5a0c8452de57e70c3cfb9f604d88241f7065ebf9fd9",
+      "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/sourceserif4/SourceSerif4%5Bopsz,wght%5D.ttf",
+      "upstream": "https://github.com/adobe-fonts/source-serif",
+      "retrieved": "2026-12-15"
+    },
+    {
+      "family": "Atkinson Hyperlegible Next",
+      "role": "Body text and labels on readchairside.com (Latin subset, WOFF2)",
+      "file": "site/web/fonts/atkinson-hyperlegible-next-latin.woff2",
+      "sha256": "392926f4d7976583a6ab8a7c66f41a4f0304b26caf421bd3552474b626a168f8",
+      "axes": ["wght"],
+      "derived_from": "assets/fonts/atkinson-hyperlegible-next/AtkinsonHyperlegibleNext-Variable.ttf",
+      "derivation": "site/tool/make_web_fonts.sh (fonttools pyftsubset 4.69.1: Latin range, all layout features and variation axes kept, hinting removed)",
+      "license": "OFL-1.1",
+      "license_file": "assets/fonts/atkinson-hyperlegible-next/OFL.txt",
+      "license_sha256": "aca6a428580965d2297d1b718042dd427c2a9443ece3b0d02d758e161e0c4030",
+      "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/atkinsonhyperlegiblenext/AtkinsonHyperlegibleNext%5Bwght%5D.ttf",
+      "upstream": "https://github.com/googlefonts/atkinson-hyperlegible-next",
+      "retrieved": "2026-12-15"
+    },
+    {
+      "family": "Atkinson Hyperlegible Mono",
+      "role": "Badges and dates on readchairside.com (Latin subset, WOFF2)",
+      "file": "site/web/fonts/atkinson-hyperlegible-mono-latin.woff2",
+      "sha256": "a9f719e3bf6acf7f69edadeea88ef0f2d41fc0deae0ef4712b82e9210cd21ae8",
+      "axes": ["wght"],
+      "derived_from": "assets/fonts/atkinson-hyperlegible-mono/AtkinsonHyperlegibleMono-Variable.ttf",
+      "derivation": "site/tool/make_web_fonts.sh (fonttools pyftsubset 4.69.1: Latin range, all layout features and variation axes kept, hinting removed)",
       "license": "OFL-1.1",
       "license_file": "assets/fonts/atkinson-hyperlegible-mono/OFL.txt",
       "license_sha256": "1ebb31cf7393164f20d10c1d48406cddb5314feff8465531cf1e4ba37e9dd740",

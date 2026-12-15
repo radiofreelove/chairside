@@ -8,5 +8,6 @@ environment:
 workspace:
   - packages/chairside_gemini
   - tools/repo_check
+  - site
 dev_dependencies:
   lints: ^6.1.0

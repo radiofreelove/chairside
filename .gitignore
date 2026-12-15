@@ -42,6 +42,9 @@ DerivedData/
 *.keystore
 *.jks
 
+# Node test and deploy tooling (lockfiles are committed)
+node_modules/
+
 # Local service state
 supabase/.branches/
 supabase/.temp/

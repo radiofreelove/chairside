@@ -1,0 +1,16 @@
+{
+  "name": "chairside-edge",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Pins the Cloudflare deploy tool for readchairside.com. Deploy tooling only; nothing here ships.",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "deploy:preview": "wrangler deploy --config wrangler.jsonc"
+  },
+  "devDependencies": {
+    "wrangler": "4.173.1"
+  }
+}

@@ -21,7 +21,15 @@ Thank you for helping. Chairside is read by people in a hard season of life, so 
    dart analyze --fatal-infos
    (cd packages/chairside_gemini && dart test)
    (cd tools/repo_check && dart test)
+   (cd site && dart test)
    dart run tools/repo_check/bin/repo_check.dart
+   ```
+
+   For a website change, also build the site and run the accessibility checks (needs Node 20 or later):
+
+   ```sh
+   dart run chairside_site:build
+   (cd tools/site_a11y && npm ci && npm run check)
    ```
 
 5. Open a pull request using the template. CI must be green before review.

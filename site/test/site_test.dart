@@ -1,0 +1,386 @@
+import 'dart:io';
+import 'dart:math' as math;
+
+import 'package:chairside_site/chairside_site.dart';
+import 'package:html/dom.dart' as dom;
+import 'package:html/parser.dart' as html;
+import 'package:path/path.dart' as p;
+import 'package:test/test.dart';
+
+// Forbidden characters and words are built at runtime so this file passes
+// the repository's own house-style check.
+final _dashes = RegExp(
+  '[${String.fromCharCode(0x2013)}${String.fromCharCode(0x2014)}]',
+);
+final _curlyQuotes = RegExp(
+  '[${String.fromCharCodes([0x2018, 0x2019, 0x201C, 0x201D])}]',
+);
+final _bannedWords = RegExp(
+  r'\b(cur(e|es|ed)|miracle|miraculous|breakthrough|game[- ]chang\w*|magic bullet|silver bullet|'
+  r'war on cancer|fighting|battl\w*|warriors?|revolution\w*)\b',
+  caseSensitive: false,
+);
+
+late Directory _out;
+late BuildResult _build;
+final Map<String, dom.Document> _pages = {};
+
+String _read(String relative) =>
+    File(p.join(_out.path, relative)).readAsStringSync();
+
+/// The output file a site-relative URL path serves, or null.
+String? _resolve(String path) {
+  final clean = path.split('#').first.split('?').first;
+  if (clean == '/') {
+    return 'index.html';
+  }
+  final relative = clean.substring(1);
+  for (final candidate in [relative, '$relative.html']) {
+    if (_build.files.contains(candidate)) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
+double _luminance(String hex) {
+  double channel(int start) {
+    final c = int.parse(hex.substring(start, start + 2), radix: 16) / 255;
+    return c <= 0.04045
+        ? c / 12.92
+        : math.pow((c + 0.055) / 1.055, 2.4).toDouble();
+  }
+
+  return 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5);
+}
+
+double _contrast(String a, String b) {
+  final la = _luminance(a);
+  final lb = _luminance(b);
+  return (math.max(la, lb) + 0.05) / (math.min(la, lb) + 0.05);
+}
+
+void main() {
+  setUpAll(() async {
+    _out = Directory.systemTemp.createTempSync('chairside_site_test');
+    _build = await buildSite(
+      siteDir: '.',
+      edgeDir: '../edge',
+      outputDir: _out.path,
+    );
+    for (final page in sitePages) {
+      _pages[page.file] = html.parse(_read(page.file));
+    }
+  });
+
+  tearDownAll(() => _out.deleteSync(recursive: true));
+
+  group('output', () {
+    test('has every page and support file', () {
+      expect(
+        _build.files,
+        containsAll(<String>[
+          'index.html',
+          'privacy.html',
+          'editorial-standards.html',
+          'support.html',
+          '404.html',
+          '_headers',
+          'favicon.svg',
+          'robots.txt',
+          'sitemap.xml',
+          '.well-known/security.txt',
+          'fonts/source-serif-4-latin.woff2',
+          'fonts/atkinson-hyperlegible-next-latin.woff2',
+          'fonts/atkinson-hyperlegible-mono-latin.woff2',
+          _build.stylesheet.substring(1),
+        ]),
+      );
+      expect(
+        _build.stylesheet,
+        matches(RegExp(r'^/assets/styles\.[0-9a-f]{12}\.css$')),
+      );
+    });
+
+    test('contains no script anywhere', () {
+      for (final file in _build.files) {
+        if (file.endsWith('.woff2')) {
+          continue;
+        }
+        final text = _read(file).toLowerCase();
+        expect(text, isNot(contains('<script')), reason: file);
+        expect(text, isNot(contains('javascript:')), reason: file);
+      }
+    });
+
+    test('sitemap lists the public pages and robots points to it', () {
+      final sitemap = _read('sitemap.xml');
+      for (final page in sitePages) {
+        expect(
+          sitemap.contains('<loc>${page.canonicalUrl}</loc>'),
+          page.inSitemap,
+          reason: page.path,
+        );
+      }
+      expect(
+        _read('robots.txt'),
+        contains('Sitemap: https://readchairside.com/sitemap.xml'),
+      );
+    });
+
+    test('security.txt has a contact and a future expiry', () {
+      final text = _read('.well-known/security.txt');
+      expect(text, contains('Contact: mailto:editorial@readchairside.com'));
+      final expires = RegExp(
+        r'^Expires: (.+)$',
+        multiLine: true,
+      ).firstMatch(text)!.group(1)!;
+      expect(DateTime.parse(expires).isAfter(DateTime.now()), isTrue);
+    });
+  });
+
+  group('every page', () {
+    for (final page in sitePages) {
+      group(page.path, () {
+        late dom.Document doc;
+        setUp(() => doc = _pages[page.file]!);
+
+        test('has the document basics', () {
+          expect(doc.documentElement!.attributes['lang'], 'en');
+          expect(doc.querySelectorAll('title'), hasLength(1));
+          expect(doc.querySelector('title')!.text, page.fullTitle);
+          final description = doc
+              .querySelector('meta[name=description]')!
+              .attributes['content']!;
+          expect(description.length, inInclusiveRange(50, 170));
+          expect(doc.querySelector('meta[name=viewport]'), isNotNull);
+          expect(doc.querySelector('meta[charset]'), isNotNull);
+          expect(
+            doc.querySelector('base'),
+            isNull,
+            reason: 'base-uri is none in the CSP',
+          );
+          expect(
+            doc.querySelector('link[rel=canonical]')!.attributes['href'],
+            page.canonicalUrl,
+          );
+        });
+
+        test('has landmarks, a skip link and one h1', () {
+          expect(doc.querySelectorAll('h1'), hasLength(1));
+          expect(doc.querySelectorAll('main#main'), hasLength(1));
+          expect(doc.querySelector('header'), isNotNull);
+          expect(doc.querySelector('footer'), isNotNull);
+          expect(doc.querySelector('nav[aria-label=Main]'), isNotNull);
+          final first = doc.querySelector('body')!.children.first;
+          expect(first.localName, 'a');
+          expect(first.attributes['href'], '#main');
+        });
+
+        test('never skips a heading level', () {
+          var previous = 0;
+          for (final heading in doc.querySelectorAll(
+            'h1, h2, h3, h4, h5, h6',
+          )) {
+            final level = int.parse(heading.localName!.substring(1));
+            expect(
+              level,
+              lessThanOrEqualTo(previous + 1),
+              reason: heading.text,
+            );
+            previous = level;
+          }
+        });
+
+        test('uses no inline styles, inline handlers or style elements', () {
+          expect(doc.querySelectorAll('style'), isEmpty);
+          for (final element in doc.querySelectorAll('*')) {
+            for (final name in element.attributes.keys.map(
+              (k) => k.toString(),
+            )) {
+              expect(name, isNot('style'), reason: element.outerHtml);
+              expect(name.startsWith('on'), isFalse, reason: element.outerHtml);
+            }
+          }
+        });
+
+        test('links and resources resolve', () {
+          for (final element in doc.querySelectorAll('[href], [src]')) {
+            final target =
+                element.attributes['href'] ?? element.attributes['src']!;
+            if (target.startsWith('#')) {
+              expect(
+                doc.getElementById(target.substring(1)),
+                isNotNull,
+                reason: target,
+              );
+            } else if (target.startsWith('/')) {
+              expect(_resolve(target), isNotNull, reason: target);
+            } else if (target.startsWith('mailto:')) {
+              expect(target, editorialMailto);
+            } else {
+              expect(
+                element.localName == 'link' &&
+                    element.attributes['rel'] == 'canonical',
+                isTrue,
+                reason: 'Unexpected external reference: $target',
+              );
+              expect(target, startsWith(siteOrigin));
+            }
+          }
+        });
+
+        test('labels every form control', () {
+          for (final input in doc.querySelectorAll('input')) {
+            final id = input.id;
+            expect(id, isNotEmpty);
+            expect(
+              doc.querySelectorAll('label[for="$id"]'),
+              hasLength(1),
+              reason: id,
+            );
+            expect(input.parent?.parent?.localName, 'fieldset', reason: id);
+          }
+          for (final fieldset in doc.querySelectorAll('fieldset')) {
+            expect(fieldset.querySelector('legend'), isNotNull);
+          }
+        });
+
+        test('follows the house style in visible text', () {
+          final text = doc.body!.text;
+          expect(text, isNot(contains('!')));
+          expect(_dashes.hasMatch(text), isFalse);
+          expect(_curlyQuotes.hasMatch(text), isFalse);
+          if (page.path != '/editorial-standards') {
+            final match = _bannedWords.firstMatch(text);
+            expect(match, isNull, reason: match?.group(0));
+          }
+        });
+      });
+    }
+  });
+
+  group('headers', () {
+    late String headers;
+    late List<String> globalRule;
+
+    setUpAll(() {
+      headers = _read('_headers');
+      final lines = headers.split('\n');
+      final start = lines.indexOf('/*');
+      globalRule = lines
+          .skip(start + 1)
+          .takeWhile((line) => line.startsWith('  '))
+          .map((l) => l.trim())
+          .toList();
+    });
+
+    String header(String name) => globalRule.singleWhere(
+      (line) => line.toLowerCase().startsWith('${name.toLowerCase()}:'),
+    );
+
+    test('send exactly one content security policy, with no scripts', () {
+      final policies = RegExp(
+        r'^\s+Content-Security-Policy:',
+        multiLine: true,
+        caseSensitive: false,
+      );
+      expect(policies.allMatches(headers), hasLength(1));
+      final csp = header('Content-Security-Policy');
+      for (final directive in [
+        "default-src 'none'",
+        "script-src 'none'",
+        "style-src 'self'",
+        "font-src 'self'",
+        "img-src 'self'",
+        "base-uri 'none'",
+        "form-action 'none'",
+        "frame-ancestors 'none'",
+        "object-src 'none'",
+      ]) {
+        expect(csp, contains(directive));
+      }
+    });
+
+    test('send the other security headers', () {
+      expect(header('Strict-Transport-Security'), contains('max-age=31536000'));
+      expect(header('Strict-Transport-Security'), isNot(contains('preload')));
+      expect(header('X-Content-Type-Options'), endsWith('nosniff'));
+      expect(header('X-Frame-Options'), endsWith('DENY'));
+      expect(header('Referrer-Policy'), endsWith('no-referrer'));
+      expect(header('Permissions-Policy'), contains('camera=()'));
+      expect(header('Cross-Origin-Opener-Policy'), endsWith('same-origin'));
+    });
+
+    test('keep noindex to the preview hostname', () {
+      expect(
+        globalRule.where(
+          (line) => line.toLowerCase().startsWith('x-robots-tag'),
+        ),
+        isEmpty,
+      );
+      expect(
+        headers,
+        contains(
+          'https://preview.readchairside.com/*\n  X-Robots-Tag: noindex',
+        ),
+      );
+    });
+  });
+
+  group('stylesheet', () {
+    late String css;
+    setUpAll(() => css = _read(_build.stylesheet.substring(1)));
+
+    test('loads nothing from other origins', () {
+      expect(css, isNot(contains('@import')));
+      expect(RegExp(r'url\(\s*"?https?:').hasMatch(css), isFalse);
+      for (final match in RegExp(r'url\("(/[^"]+)"\)').allMatches(css)) {
+        expect(_resolve(match.group(1)!), isNotNull, reason: match.group(1));
+      }
+    });
+
+    test('has no pure white and no hospital blue', () {
+      for (final match in RegExp(
+        r'#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b',
+      ).allMatches(css)) {
+        var hex = match.group(1)!.toLowerCase();
+        if (hex.length == 3) {
+          hex = hex.split('').map((c) => '$c$c').join();
+        }
+        expect(hex, isNot('ffffff'));
+        final r = int.parse(hex.substring(0, 2), radix: 16) / 255;
+        final g = int.parse(hex.substring(2, 4), radix: 16) / 255;
+        final b = int.parse(hex.substring(4, 6), radix: 16) / 255;
+        expect(b, lessThanOrEqualTo(math.max(r, g) + 0.08), reason: '#$hex');
+      }
+      expect(css, isNot(contains('white')));
+    });
+  });
+
+  group('website palette contrast', () {
+    const canvas = '#FAF7F2';
+    const panel = '#F2ECE2';
+    const forest = '#172B21';
+    final pairs = <(String, String, String, double)>[
+      ('ink on canvas', '#1A211C', canvas, 7),
+      ('muted text on canvas', '#465048', canvas, 7),
+      ('pine links on canvas', '#1F4E37', canvas, 7),
+      ('fig on canvas', '#6E3E53', canvas, 7),
+      ('terracotta display type on canvas', '#C45D38', canvas, 3),
+      ('ink on panel', '#1A211C', panel, 7),
+      ('muted text on panel', '#465048', panel, 4.5),
+      ('pine on panel', '#1F4E37', panel, 7),
+      ('cream on forest', '#F3EBDD', forest, 7),
+      ('marigold on forest', '#D48B32', forest, 4.5),
+      ('canvas on pine buttons', canvas, '#1F4E37', 4.5),
+      ('focus ring pine on canvas', '#1F4E37', canvas, 3),
+      ('choice outline on canvas', '#465048', canvas, 3),
+    ];
+    for (final (name, fg, bg, minimum) in pairs) {
+      test(name, () {
+        expect(_contrast(fg, bg), greaterThanOrEqualTo(minimum));
+      });
+    }
+  });
+}

@@ -20,8 +20,8 @@ Chairside is educational news. It is not medical advice, and it always points re
 
 | Phase | What it delivers | Status |
 | --- | --- | --- |
-| 0. Groundwork | This repository, CI, fonts, Gemini client and spend guard, documentation | In progress |
-| 1. Website | readchairside.com as a zero-JavaScript static site | Not started |
+| 0. Groundwork | This repository, CI, fonts, Gemini client and spend guard, documentation | Done |
+| 1. Website | readchairside.com as a zero-JavaScript static site | In progress: built and tested; preview deploy next |
 | 2. Shared core | Edition format, editorial rules, palettes and tokens as Dart packages | Not started |
 | 3. Desk and pipeline (shadow mode) | Supabase desk and nightly pipeline; drafts only, nothing publishes | Not started |
 | 4. The Editor and publishing | Private review desk, signed editions, weekly retraction sweep | Not started |
@@ -61,14 +61,17 @@ chairside/
     chairside_gemini/       Gemini REST client, cost estimates, spend guard
   tools/
     repo_check/             Repository checks run in CI
+    site_a11y/              Accessibility checks for the built website
+  site/                     readchairside.com: Jaspr pages, styles, web fonts, tests
+  edge/                     Cloudflare Worker config and response headers
   .github/                  CI workflows, templates, Dependabot
 ```
 
-Later phases add `apps/reader` (the iPhone and iPad app), `apps/editor` (the private desk), `packages/chairside_model` and `packages/chairside_rules` (shared core), `tools/pipeline`, `site` (Jaspr), `supabase` and `edge` (Cloudflare configuration). The planned layout is in [docs/architecture.md](docs/architecture.md#repository-layout).
+Later phases add `apps/reader` (the iPhone and iPad app), `apps/editor` (the private desk), `packages/chairside_model` and `packages/chairside_rules` (shared core), `tools/pipeline` and `supabase`. The planned layout is in [docs/architecture.md](docs/architecture.md#repository-layout).
 
 ## Getting started
 
-You need Flutter 3.50.3, which includes Dart 3.14.3. No Mac is needed for anything in Phase 0.
+You need Flutter 3.50.3, which includes Dart 3.14.3, and Node 20 or later for the website's accessibility checks. No Mac is needed before Phase 5.
 
 ```sh
 dart pub get
@@ -76,7 +79,15 @@ dart format --output=none --set-exit-if-changed .
 dart analyze --fatal-infos
 (cd packages/chairside_gemini && dart test)
 (cd tools/repo_check && dart test)
+(cd site && dart test)
 dart run tools/repo_check/bin/repo_check.dart
+```
+
+To build the website into `site/build/site` and run its accessibility checks:
+
+```sh
+dart run chairside_site:build
+(cd tools/site_a11y && npm ci && npm run check)
 ```
 
 To check that a Gemini API key, billing and the configured model work, with one call that costs a fraction of a cent:

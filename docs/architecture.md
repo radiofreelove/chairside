@@ -116,11 +116,12 @@ chairside/
     editor/                  (Phase 4) Flutter web desk
   tools/
     repo_check/              Repository checks run in CI
+    site_a11y/               axe-core accessibility checks for the built site (Node, CI only)
     pipeline/                (Phase 3) ingest, triage, draft, check, publish, sweep
-  site/                      (Phase 1) Jaspr static site
-  edge/                      (Phase 1) Cloudflare configuration and headers
+  site/                      Jaspr static site: pages, styles, web fonts, build, tests
+  edge/                      Cloudflare Worker config, _headers, pinned deploy tool
   supabase/                  (Phase 3) migrations, row-level security, database tests
-  .github/workflows/         ci, gemini-smoke; later nightly, publish, sweep, site, ios-release
+  .github/workflows/         ci, gemini-smoke, site-deploy; later nightly, publish, sweep, ios-release
 ```
 
 ## Dependency rules

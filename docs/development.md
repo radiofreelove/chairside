@@ -35,6 +35,12 @@ Run from the repository root unless noted.
 | Analyze | `dart analyze --fatal-infos` |
 | Test the Gemini package | `cd packages/chairside_gemini && dart test` |
 | Test the repository checks | `cd tools/repo_check && dart test` |
+| Test the website | `cd site && dart test` |
+| Build the website | `dart run chairside_site:build` (output in `site/build/site`) |
+| Website accessibility checks | `cd tools/site_a11y && npm ci && npm run check` (after a build; Node 20 or later) |
+| Serve the build locally with production headers | `cd edge && npm ci && npx wrangler dev --config wrangler.jsonc --local` |
+| Check a deployed copy | `bash site/tool/check_live.sh https://preview.readchairside.com` |
+| Remake the web font subsets | `bash site/tool/make_web_fonts.sh` (needs `pip install 'fonttools[woff]==4.69.1'`) |
 | Run the repository checks | `dart run tools/repo_check/bin/repo_check.dart` |
 | List the repository checks | `dart run tools/repo_check/bin/repo_check.dart --list` |
 | Gemini smoke test | `GEMINI_API_KEY=... dart run chairside_gemini:gemini_smoke` |
@@ -45,6 +51,9 @@ Run from the repository root unless noted.
 | --- | --- | --- |
 | `chairside_gemini` | `packages/chairside_gemini` | Gemini REST client, cost estimates, spend guard, smoke test |
 | `repo_check` | `tools/repo_check` | Repository checks run in CI |
+| `chairside_site` | `site` | Website pages, build and tests |
+
+Two small Node packages hold test and deploy tools only, pinned by lockfile: `tools/site_a11y` (axe-core and Playwright) and `edge` (Wrangler). Nothing from them ships to readers.
 
 To add a package: create it under `packages/`, `apps/` or `tools/`, give its pubspec `resolution: workspace` and `publish_to: none`, add its path to the `workspace:` list in the root `pubspec.yaml`, add a test step to `.github/workflows/ci.yml`, and document it here and in [architecture.md](architecture.md).
 
