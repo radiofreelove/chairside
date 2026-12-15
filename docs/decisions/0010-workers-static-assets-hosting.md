@@ -15,7 +15,7 @@ The account's `workers.dev` subdomain carries a personal name, so nothing should
 - Set headers with a `_headers` file (`edge/_headers`, copied into the build). Only the `/*` rule sets the security policy, so no request can match two policies. Narrower rules add only caching or `X-Robots-Tag`.
 - Use clean URLs (`html_handling: auto-trailing-slash`), so `/privacy` serves `privacy.html` and `/privacy.html` redirects to `/privacy`. Unknown paths get `404.html` with status 404.
 - Turn off `workers_dev` and `preview_urls`. The Worker answers only on readchairside.com hostnames attached as custom domains.
-- Deploy first to `preview.readchairside.com`, which sends `X-Robots-Tag: noindex, nofollow`. The apex moves to this Worker only with the owner's approval, as a reviewed change to `edge/wrangler.jsonc`.
+- Deploy first to `preview.readchairside.com`, which sends `X-Robots-Tag: noindex, nofollow`. The apex moves to this Worker only with the owner's approval, as a reviewed change to `edge/wrangler.jsonc`. (Update, 15 December 2026: the owner approved the move, and the apex now serves this Worker.)
 - Deploy from GitHub Actions (`site-deploy.yml`, run by hand) with an account-owned API token limited to Workers Scripts Write and the zone's Workers Routes Write, or from a maintainer's machine with a token of the same scope that expires within hours. The deploy tool is pinned by version and lockfile in `edge/package.json`.
 - Keep the existing zone redirect rule that sends `www.readchairside.com` to the apex with a 301.
 

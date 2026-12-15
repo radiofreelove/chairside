@@ -75,8 +75,10 @@ The site is a Cloudflare Worker named `chairside-site` with static assets only: 
 
 - **Clean URLs.** `/privacy` serves `privacy.html`; `/privacy.html` and `/privacy/` redirect to `/privacy`.
 - **Hostnames.** The Worker answers only on hostnames attached as custom domains in `edge/wrangler.jsonc`. The account's `workers.dev` address and preview URLs are turned off.
-- **Preview first.** Today the only hostname is `preview.readchairside.com`, which also sends `X-Robots-Tag: noindex, nofollow` so search engines skip it.
-- **Production switch.** readchairside.com itself is still served by the earlier Worker. Moving the apex to `chairside-site` is an owner-approved change: add the apex to `routes` in `edge/wrangler.jsonc` and detach it from the earlier Worker in the same step. After the switch, the earlier Worker can be deleted, also with the owner's yes.
+- **readchairside.com.** The public site. The owner approved moving it to `chairside-site` on 15 December 2026, and it was moved the same day (see the deploy history below).
+- **`preview.readchairside.com`.** Serves the same build, and also sends `X-Robots-Tag: noindex, nofollow` so search engines skip it. Every deploy updates both hostnames at once.
+- **The earlier Worker.** The Worker named `readchairside`, which served the apex before the switch, is kept with no hostname so the switch can be undone (see [operations.md](operations.md#going-back-to-the-earlier-site)). Deleting it needs the owner's yes.
+- **`/admin/`.** A Cloudflare Access application from the earlier site still asks for a login on `readchairside.com/admin/`. Behind it the new site has no such page and answers 404. It can be removed, with the owner's yes, or reused for the Editor in Phase 4.
 - **`www`.** A zone redirect rule ("Canonical non-www redirect") sends `www.readchairside.com` to the same path on the apex with a 301, keeping the query string. It stays as it is.
 - **Zone settings that must stay off.** Email address obfuscation, Rocket Loader and Web Analytics automatic setup all inject scripts, which the security policy blocks. All three were off on 15 December 2026.
 
@@ -84,7 +86,7 @@ The site is a Cloudflare Worker named `chairside-site` with static assets only: 
 
 There are two ways to deploy. Both build from a clean checkout of `main`, use the same pinned Wrangler and finish with `site/tool/check_live.sh`.
 
-**From GitHub Actions.** Once the owner has added the `CLOUDFLARE_API_TOKEN` secret (see [setup/accounts.md](setup/accounts.md#phase-1-website)), run the "Website deploy (preview)" workflow from the Actions tab. It tests and builds the site, installs Wrangler from `edge/package-lock.json`, deploys, and checks the live headers.
+**From GitHub Actions.** Once the owner has added the `CLOUDFLARE_API_TOKEN` secret (see [setup/accounts.md](setup/accounts.md#phase-1-website)), run the "Website deploy" workflow from the Actions tab. It tests and builds the site, installs Wrangler from `edge/package-lock.json`, deploys, and checks the live headers on both hostnames. A deploy changes the public site at once.
 
 **From a maintainer's machine or session.** Create an account-owned token with only Workers Scripts Write on the account and Workers Routes Write on the readchairside.com zone, set to expire within a few hours. Keep it in a file readable only by you, never in the repository. Then:
 
@@ -92,7 +94,8 @@ There are two ways to deploy. Both build from a clean checkout of `main`, use th
 dart run chairside_site:build
 cd edge && npm ci
 CLOUDFLARE_API_TOKEN="$(cat /path/to/token-file)" WRANGLER_SEND_METRICS=false npx wrangler deploy --config wrangler.jsonc
-cd .. && bash site/tool/check_live.sh https://preview.readchairside.com
+cd .. && bash site/tool/check_live.sh https://readchairside.com
+bash site/tool/check_live.sh https://preview.readchairside.com
 ```
 
 Delete the token file afterwards and let the token expire.
@@ -105,6 +108,7 @@ To roll back, redeploy an earlier commit the same way, or roll back the Worker's
 | --- | --- | --- | --- |
 | 2026-12-15 | preview.readchairside.com | `f856c0fa-c86c-4119-88be-d3a3329a11cb` (commit `adb6f06`) | First deploy, from a maintainer session with a three-hour token. `check_live.sh` passed: one security policy, all headers, noindex, no scripts, no cookies, 404 for unknown paths. In Chromium all three fonts loaded with no console errors. |
 | 2026-12-15 | preview.readchairside.com | `7cdd27cc-07a8-40a5-9b91-c20166b174e2` (commit `d46ccfa`) | The working app preview. Same token as the first deploy, with its secret rolled first and the file deleted after. `check_live.sh` passed. In Chromium on the live hostname, with its real security policy, the preview worked through study notes, save, Filter, Clinic Visit Prep and the end card, with all three fonts loaded and no console errors or failed requests. |
+| 2026-12-15 | readchairside.com | `7cdd27cc-07a8-40a5-9b91-c20166b174e2` (same build) | The switch, approved by the owner. The apex custom domain was moved from the earlier Worker to `chairside-site` in one API call (`override_existing_origin`), keeping its certificate, with no deploy. `check_live.sh` passed on both hostnames, including no `X-Robots-Tag` on the apex; `www` still redirects with a 301; in Chromium the home page and app preview worked with no console errors. |
 
 To try the production headers locally: `cd edge && npm ci && npx wrangler dev --config wrangler.jsonc --local`, then open `http://127.0.0.1:8787`. Restart it after each build, because it keeps the list of files it saw at start.
 
@@ -146,6 +150,6 @@ No analytics, tag managers, embedded media, third-party fonts, cookie banners (t
 | Website palette contrast, no pure white, nothing past the blue ceiling | `site/test/site_test.dart` | CI |
 | Sample stories: word and sentence limits, a DOI source link, and a filter that exists | `site/test/site_test.dart` | CI |
 | axe-core accessibility rules on every page, at 1280 and 320 px wide; on the home page it also clicks through the app preview (comfort settings, study notes and card actions, next card and the end card, each sheet, Saved and an empty topic), checks what shows and hides at each step, and runs axe again; no horizontal overflow | `tools/site_a11y` | CI |
-| Headers, status codes, no scripts and no cookies on a deployed hostname | `site/tool/check_live.sh` | After each deploy |
+| Headers, status codes, no scripts and no cookies on a deployed hostname; noindex on the preview hostname and nowhere else | `site/tool/check_live.sh` | After each deploy |
 
 The accessibility check loads axe-core into each page with the policy bypassed for the test only. It exits with a failure on any violation, and lists any result that needs a person to review. One such result is expected: with Clinic Visit Prep scrolled, axe cannot read the background behind the sheet's sticky header, which is the solid sheet color.

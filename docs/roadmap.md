@@ -9,7 +9,7 @@ The website comes first because it is public and depends on nothing else. The ap
 | Phase | Name | Who | Status |
 | --- | --- | --- | --- |
 | 0 | Groundwork | Owner and maintainers | Done |
-| 1 | Website | Maintainers; owner signs off | In progress |
+| 1 | Website | Maintainers; owner signs off | Done |
 | 2 | Shared core | Maintainers | Not started |
 | 3 | Desk and pipeline in shadow mode | Maintainers; owner rates drafts | Not started |
 | 4 | The Editor and publishing | Maintainers; owner uses it | Not started |
@@ -38,10 +38,10 @@ The website comes first because it is public and depends on nothing else. The ap
 
 - [x] CI proves there is no `<script>` tag on any page and that every page sends the security headers ([run 49460331435](https://github.com/radiofreelove/chairside/actions/runs/49460331435), 15 December 2026). The live headers are checked again by the deploy workflow once the preview is up.
 - [x] Automated accessibility checks pass on every page (same run: axe-core found no violations on any of the five pages at 1280 and 320 px wide, or with the comfort preview changed).
-- [ ] The owner signs off on the look at the preview address. On 15 December 2026 the owner approved everything except the home page's phone preview and asked for a working app preview in its place; that is now built and awaiting review.
-- [ ] The owner approves the domain switch.
+- [x] The owner signs off on the look at the preview address. On 15 December 2026 the owner approved everything except the home page's phone preview and asked for a working app preview in its place; after it was built and deployed, the owner approved putting the site live.
+- [x] The owner approves the domain switch (15 December 2026).
 
-**Status:** the site, its tests, the accessibility checks and the preview deploy workflow are built, and CI is green (60 site tests; axe-core clean, including a click-through of the app preview). Headers were also checked locally against `wrangler dev`. The preview is live at https://preview.readchairside.com (deployed 15 December 2026; live header checks passed; search engines are told not to index it). Next: the owner's sign-off on the look, then the owner's approval of the domain switch. How the site is built and served: [website.md](website.md) and [decision 0010](decisions/0010-workers-static-assets-hosting.md).
+**Status:** done. The site, its tests, the accessibility checks and the deploy workflow are built, and CI is green (60 site tests; axe-core clean, including a click-through of the app preview). Headers were also checked locally against `wrangler dev`. The preview is live at https://preview.readchairside.com (deployed 15 December 2026; live header checks passed; search engines are told not to index it). On 15 December 2026, with the owner's approval, readchairside.com moved to the new site; the live checks passed on both hostnames, and the earlier Worker is kept for rollback. Phase 1 is done. How the site is built and served: [website.md](website.md) and [decision 0010](decisions/0010-workers-static-assets-hosting.md).
 
 ## Phase 2: Shared core
 
@@ -100,6 +100,7 @@ The website comes first because it is public and depends on nothing else. The ap
 
 | Date | Change |
 | --- | --- |
+| 2026-12-15 | Phase 1 gate met. readchairside.com moved to the new site with the owner's approval; the earlier Worker is kept, with no hostname, for rollback. |
 | 2026-12-15 | Home page: the static phone picture replaced by a working, script-free app preview with two real sample studies (see [website.md](website.md#app-preview)). |
 | 2026-12-15 | Website preview deployed to preview.readchairside.com. |
 | 2026-12-15 | Phase 0 gate met (smoke test run 49457094423). Phase 1 started: website, tests, accessibility checks and preview deploy workflow. |

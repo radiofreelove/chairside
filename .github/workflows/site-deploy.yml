@@ -1,10 +1,9 @@
-name: Website deploy (preview)
+name: Website deploy
 
 # Run by hand from the Actions tab. Builds readchairside.com and deploys it to
-# the Cloudflare Worker "chairside-site", which answers only on
-# preview.readchairside.com (see edge/wrangler.jsonc). The production
-# hostname is not touched by this workflow; switching it needs the owner's
-# approval and a reviewed change to edge/wrangler.jsonc. See docs/website.md.
+# the Cloudflare Worker "chairside-site", which answers on readchairside.com
+# and on preview.readchairside.com (see edge/wrangler.jsonc). A deploy changes
+# the public site at once. See docs/website.md.
 #
 # Needs the CLOUDFLARE_API_TOKEN repository secret: an account-owned token
 # limited to Workers Scripts Write on the account and Workers Routes Write on
@@ -22,12 +21,12 @@ concurrency:
 
 jobs:
   deploy:
-    name: Build, check and deploy to the preview hostname
+    name: Build, check and deploy readchairside.com
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment:
-      name: preview
-      url: https://preview.readchairside.com
+      name: production
+      url: https://readchairside.com
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -64,12 +63,15 @@ jobs:
         working-directory: edge
         run: npm ci --no-audit --no-fund
 
-      - name: Deploy to preview.readchairside.com
+      - name: Deploy
         working-directory: edge
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           WRANGLER_SEND_METRICS: 'false'
         run: npx wrangler deploy --config wrangler.jsonc
 
-      - name: Check the live preview
+      - name: Check the live site
+        run: bash site/tool/check_live.sh https://readchairside.com
+
+      - name: Check the preview hostname
         run: bash site/tool/check_live.sh https://preview.readchairside.com

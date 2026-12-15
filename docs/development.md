@@ -39,7 +39,7 @@ Run from the repository root unless noted.
 | Build the website | `dart run chairside_site:build` (output in `site/build/site`) |
 | Website accessibility checks | `cd tools/site_a11y && npm ci && npm run check` (after a build; Node 20 or later) |
 | Serve the build locally with production headers | `cd edge && npm ci && npx wrangler dev --config wrangler.jsonc --local` |
-| Check a deployed copy | `bash site/tool/check_live.sh https://preview.readchairside.com` |
+| Check a deployed copy | `bash site/tool/check_live.sh https://readchairside.com` (or the preview hostname) |
 | Remake the web font subsets | `bash site/tool/make_web_fonts.sh` (needs `pip install 'fonttools[woff]==4.69.1'`) |
 | Run the repository checks | `dart run tools/repo_check/bin/repo_check.dart` |
 | List the repository checks | `dart run tools/repo_check/bin/repo_check.dart --list` |

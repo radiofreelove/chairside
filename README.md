@@ -21,7 +21,7 @@ Chairside is educational news. It is not medical advice, and it always points re
 | Phase | What it delivers | Status |
 | --- | --- | --- |
 | 0. Groundwork | This repository, CI, fonts, Gemini client and spend guard, documentation | Done |
-| 1. Website | readchairside.com as a zero-JavaScript static site | In progress: live at preview.readchairside.com for the owner's sign-off |
+| 1. Website | readchairside.com as a zero-JavaScript static site | Live at readchairside.com since 15 December 2026 |
 | 2. Shared core | Edition format, editorial rules, palettes and tokens as Dart packages | Not started |
 | 3. Desk and pipeline (shadow mode) | Supabase desk and nightly pipeline; drafts only, nothing publishes | Not started |
 | 4. The Editor and publishing | Private review desk, signed editions, weekly retraction sweep | Not started |

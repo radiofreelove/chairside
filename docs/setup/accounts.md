@@ -26,8 +26,8 @@ Keep every key out of chat, email and the repository. Paste keys only into the G
 
 - [x] First preview deploy. Done on 15 December 2026 from a maintainer session with a three-hour token of the scope below, at the owner's request; see [website.md](../website.md#deploy-history).
 - [ ] Optional, for one-click deploys from GitHub: create an account-owned Cloudflare API token (Manage Account, Account API Tokens) named `chairside-site-deploy`, with exactly two permissions: **Account, Workers Scripts, Edit** and **Zone, Workers Routes, Edit** limited to the readchairside.com zone. Give it an expiry date about a year out and note the date in your calendar. Add it as the repository secret **`CLOUDFLARE_API_TOKEN`** (Settings, Secrets and variables, Actions). Only the owner can do this step, because maintainer sessions cannot write repository secrets. The account ID is not secret and is already in `edge/wrangler.jsonc`. Without the secret, deploys are done from a maintainer session as described in [website.md](../website.md#deploying).
-- [ ] Approve the look of the site at its preview address.
-- [ ] Approve pointing readchairside.com at the new site.
+- [x] Approve the look of the site at its preview address. Approved on 15 December 2026, after the working app preview was added.
+- [x] Approve pointing readchairside.com at the new site. Approved and done on 15 December 2026.
 
 ## Phase 3: desk and pipeline
 

@@ -5,7 +5,8 @@
 #
 # For every page: status 200, exactly one Content-Security-Policy that forbids
 # scripts, the other security headers, and no script tag in the body. Also
-# checks the not-found page and, on the preview hostname, the noindex header.
+# checks the not-found page, and that only the preview hostname sends the
+# noindex header.
 # Waits up to five minutes for a new hostname's certificate. Exits 1 on any
 # failure.
 set -euo pipefail
@@ -73,6 +74,9 @@ check_headers() {
   case "$base" in
     https://preview.*)
       header_value x-robots-tag | grep -q 'noindex' || fail "$path on the preview hostname is missing noindex"
+      ;;
+    *)
+      [ "$(header_count x-robots-tag)" = 0 ] || fail "$path sends X-Robots-Tag on a public hostname"
       ;;
   esac
 }

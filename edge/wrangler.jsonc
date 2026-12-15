@@ -14,7 +14,10 @@
   // from readchairside.com hostnames.
   "workers_dev": false,
   "preview_urls": false,
+  // readchairside.com is the public site. preview.readchairside.com serves the
+  // same build and tells search engines not to index it (see edge/_headers).
   "routes": [
+    { "pattern": "readchairside.com", "custom_domain": true },
     { "pattern": "preview.readchairside.com", "custom_domain": true }
   ]
 }
