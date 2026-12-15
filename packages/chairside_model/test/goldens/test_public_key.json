@@ -1,0 +1,6 @@
+{
+  "key_id": "2000-01",
+  "algorithm": "Ed25519",
+  "public_key": "uEAty4cZZKBcGLM6TdjBkH6nTg1yz/h6BwhCFbagdKU=",
+  "note": "Throwaway test key. The private key was deleted after signing signed_edition.json. Never trust this key in the app."
+}
