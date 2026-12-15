@@ -25,10 +25,10 @@ The website comes first because it is public and depends on nothing else. The ap
 
 **Gate:**
 
-- [ ] CI is green on `main`.
+- [x] CI is green on `main` ([run 49456127965](https://github.com/radiofreelove/chairside/actions/runs/49456127965), 15 December 2026).
 - [ ] The "Gemini smoke test" workflow succeeds, its job summary shows the call's tokens and estimated cost, and the same call appears in Google AI Studio's usage view.
 
-**Evidence:** (record the CI run link and smoke-test run link here)
+**Evidence:** CI run linked above. Smoke-test run: waiting for the `GEMINI_API_KEY` secret.
 
 ## Phase 1: Website
 
