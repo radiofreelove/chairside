@@ -13,13 +13,15 @@ Keep every key out of chat, email and the repository. Paste keys only into the G
 
 ### Google Cloud and Gemini
 
+The unticked items in this section are not visible from the repository. Confirm the $40 spend cap and the budget alerts before Phase 3, when the pipeline starts calling Gemini every night.
+
 - [ ] Create a Google Cloud project used for nothing but Chairside (suggested name: `chairside`).
 - [ ] Link it to a billing account and enable the Generative Language API.
 - [ ] In Google AI Studio, set the project's monthly spend cap to **$40**.
 - [ ] In Cloud Billing, create a budget for the project with email alerts at **$10, $20 and $30**.
-- [ ] Create an API key and restrict it to the Generative Language API.
-- [ ] Add it to GitHub as the repository secret **`GEMINI_API_KEY`**.
-- [ ] Run the "Gemini smoke test" workflow from the Actions tab and confirm the call appears in AI Studio's usage view. This closes the Phase 0 gate (see [roadmap](../roadmap.md#phase-0-groundwork)).
+- [x] Create an API key and restrict it to the Generative Language API. The key works (smoke test below); its restriction is set in Google Cloud and cannot be checked from the repository.
+- [x] Add it to GitHub as the repository secret **`GEMINI_API_KEY`**.
+- [x] Run the "Gemini smoke test" workflow from the Actions tab and confirm the call appears in AI Studio's usage view. This closes the Phase 0 gate (see [roadmap](../roadmap.md#phase-0-groundwork)). Done on 15 December 2026 (run 49457094423).
 - [ ] If your Google AI Ultra plan includes monthly Google Cloud or Gemini API credits, check whether they can be applied to this project's billing account, and claim them if so. Keep the spend cap and alerts as they are either way.
 
 ## Phase 1: website
