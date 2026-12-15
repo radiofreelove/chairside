@@ -10,8 +10,8 @@ The website comes first because it is public and depends on nothing else. The ap
 | --- | --- | --- | --- |
 | 0 | Groundwork | Owner and maintainers | Done |
 | 1 | Website | Maintainers; owner signs off | Done |
-| 2 | Shared core | Maintainers | Not started |
-| 3 | Desk and pipeline in shadow mode | Maintainers; owner rates drafts | Not started |
+| 2 | Shared core | Maintainers | Done |
+| 3 | Desk and pipeline in shadow mode | Maintainers; owner rates drafts | In progress |
 | 4 | The Editor and publishing | Maintainers; owner uses it | Not started |
 | 5 | iPhone and iPad app | Maintainers; owner tests | Not started |
 | 6 | App Store submission | Maintainers prepare; owner submits | Not started |
@@ -102,6 +102,7 @@ The website comes first because it is public and depends on nothing else. The ap
 
 | Date | Change |
 | --- | --- |
+| 2026-12-15 | Phase 3 started. Before it began, the owner confirmed the Google-side limits: the $40 Gemini API spend cap, a $38 spend cap in the Google Cloud console, and budget alerts. The website's app preview end card changed to match the app (deploy run 49570420975, approved by the owner). |
 | 2026-12-15 | Phase 2 gate met (CI run 49565327813). Phase 2: `chairside_model` and `chairside_rules` built; edition format v1 frozen; editorial rules, design system and edition format pages updated to match the code. The Pages project `chairside-site`, its Access login and the "Chairside Editors Only" Access rule deleted with the owner's yes. |
 | 2026-12-15 | One-click deploys from GitHub working, with the deploy token cut down to Workers Scripts Write and an expiry of 15 December 2027. The Worker and `/admin/` Access login left from before the switch removed with the owner's yes. Accessibility checks moved to Playwright 1.66.0. |
 | 2026-12-15 | Phase 1 gate met. readchairside.com moved to the new site with the owner's approval; the earlier Worker is kept, with no hostname, for rollback. |

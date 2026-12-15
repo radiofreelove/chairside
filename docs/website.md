@@ -111,6 +111,7 @@ To roll back, redeploy an earlier commit the same way, or roll back the Worker's
 | 2026-12-15 | Both | none | First run of the "Website deploy" workflow (run 49467332572). Failed at Wrangler's first request, before any change, because the repository secret held a token without Workers permissions. The owner replaced it. |
 | 2026-12-15 | Both | `5fe5cdab-299e-4a8a-b340-7d50cded3f75` (commit `7b450c0`) | First deploy from GitHub Actions (run 49468540301), with the owner's `chairside-site-deploy` token. Live checks passed on both hostnames. |
 | 2026-12-15 | Both | `fff1295c-1a02-49c7-824d-279dec62d936` (commit `9a40ca5`) | Run 49554976034, after the deploy token was cut down to Workers Scripts Write alone with an expiry of 15 December 2027. Proves that permission is enough: the deploy, both custom domains and the live checks on both hostnames passed. |
+| 2026-12-15 | Both | `c00be337-146c-4fe1-b03c-64e376e805f6` (commit `0003fc1`) | Run 49570420975, approved by the owner: the app preview's end card now reads "Bring any questions to your care team." to match the app. 61 site tests and both live checks passed. |
 
 To try the production headers locally: `cd edge && npm ci && npx wrangler dev --config wrangler.jsonc --local`, then open `http://127.0.0.1:8787`. Restart it after each build, because it keeps the list of files it saw at start.
 

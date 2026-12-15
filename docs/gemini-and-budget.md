@@ -44,6 +44,8 @@ A price in dollars per million tokens is the same number as a price in micro-dol
 | 3. Google AI Studio project spend cap | $40 a month | Google stops serving the project. Google labels this feature experimental and warns that charges can run past it during a reporting delay of about 10 minutes, and that batch jobs can overshoot it (search summary, unverified). That is why it is the backstop, not the plan. |
 | 4. Cloud Billing budget alerts | $10, $20, $30 | Emails to the owner. Alerts never stop spending by themselves. |
 
+The owner confirmed layers 3 and 4 on 15 December 2026, and also set a $38 spend cap in the Google Cloud console, so Google's own limits now sit at $38 and $40. Layers 1 and 2 stay well below both.
+
 The guard checks the month's recorded spend plus the call's worst-case estimate (input tokens counted with the free `countTokens` call, output at its maximum) before every call. In Phase 0 the month-to-date figure is passed in by hand (`--month-to-date-usd`); from Phase 3 it comes from the `ai_ledger` table, and the monthly check reconciles the ledger with Cloud Billing.
 
 ## Projected spend
