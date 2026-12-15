@@ -16,7 +16,7 @@ flowchart LR
 - Inside, the editor signs in to Supabase with an email code and a TOTP second factor. Row-level security requires the second-factor assurance level (`aal2`) and membership in an editor allow list for every read and write.
 - There is no anonymous access to any table. The reader app does not use the database at all.
 
-## Desk data (Phase 3)
+## Desk data
 
 | Table | Holds |
 | --- | --- |
@@ -26,12 +26,14 @@ flowchart LR
 | `decisions` | Every approve, edit, reject, hold, retract and correction, with who and when |
 | `editions` | Assembled editions, their signature key ID and publish status |
 | `ai_ledger` | One row per Gemini call: job, model, tokens, estimated cost |
+| `pipeline_runs` | One row per nightly, sweep or publish run, with counts, spend and any stop reason, for the Health screen |
+| `draft_ratings` | The owner's 1 to 5 ratings of drafts during shadow mode |
 | `audit_log` | Append-only record of every change |
 | `editors` | The allow list |
 
-State changes go through database functions that check the transition is allowed, use optimistic concurrency (`expected_updated_at`), and write the audit log in the same transaction. Non-public source text is purged 14 days after the decision by a scheduled function.
+Editors read the desk but never write tables directly. State changes go through `transition_draft`, which checks the move is allowed (approve, hold, reject with a reason, reopen, retract with a reason, archive), uses optimistic concurrency (`expected_updated_at`), and writes a decision row and the audit log in the same transaction. A draft that failed the gate cannot be approved. Ratings go through `rate_draft`. The audit log, decisions and the ledger refuse updates and deletes, even from the database owner. Source text that is not public domain is purged 14 days after the decision; the nightly run calls `purge_expired_source_text` each night.
 
-The schema, policies and database tests live in `supabase/` and run in CI against a local Postgres.
+The schema, policies and database tests live in `supabase/` and run in CI against a local Postgres (see [supabase/README.md](../supabase/README.md)). The Editor app itself, including editing a draft's text, comes in Phase 4.
 
 ## Review screens (Phase 4)
 

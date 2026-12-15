@@ -33,8 +33,10 @@ Items in this section are set in Google's consoles and cannot be checked from th
 
 ## Phase 3: desk and pipeline
 
-- [ ] Create a new Supabase project on the free plan (suggested name: `chairside-desk`, region in the United States). The free plan allows two active projects.
-- [ ] Add the project URL and the pipeline role's credentials as repository secrets (exact names are set in Phase 3).
+- [ ] Approve the desk's Supabase project: a new project on the free plan (suggested name: `chairside-desk`, region in the United States). The free plan allows two active projects. The account's existing project named "chairside" (created 8 December 2026) predates this repository and is left untouched.
+- [ ] Approve applying the migrations in `supabase/migrations` to it. A maintainer applies them in filename order.
+- [ ] Turn on the pipeline's login. In the project's SQL editor, run `alter role chairside_pipeline with login password '...';` with a long random password from your password manager. Never send it in a chat or put it in a file in this repository.
+- [ ] Add the repository secret **`DESK_DATABASE_URL`**: the project's session pooler connection string (Connect, Session pooler) with the user changed to `chairside_pipeline.<project ref>` and that password, ending in `?sslmode=require`. The nightly workflow does nothing until this secret exists.
 - [ ] Rate the sample of drafts the pipeline produces during shadow mode.
 
 ## Phase 4: the Editor

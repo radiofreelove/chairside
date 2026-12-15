@@ -39,6 +39,7 @@ Run from the repository root unless noted.
 | Remake the signed golden edition | `cd packages/chairside_model && dart run tool/make_signed_golden.dart` (needs `openssl`; makes a throwaway key and deletes it) |
 | Test the repository checks | `cd tools/repo_check && dart test` |
 | Test the website | `cd site && dart test` |
+| Test the desk database | `bash supabase/tool/test.sh` (needs PostgreSQL 15 or later server binaries; CI has them) |
 | Build the website | `dart run chairside_site:build` (output in `site/build/site`) |
 | Website accessibility checks | `cd tools/site_a11y && npm ci && npm run check` (after a build; Node 20 or later) |
 | Serve the build locally with production headers | `cd edge && npm ci && npx wrangler dev --config wrangler.jsonc --local` |

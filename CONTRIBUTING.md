@@ -24,6 +24,7 @@ Thank you for helping. Chairside is read by people in a hard season of life, so 
    (cd packages/chairside_rules && dart test)
    (cd tools/repo_check && dart test)
    (cd site && dart test)
+   bash supabase/tool/test.sh
    dart run tools/repo_check/bin/repo_check.dart
    ```
 

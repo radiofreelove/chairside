@@ -66,14 +66,15 @@ chairside/
     site_a11y/              Accessibility checks for the built website
   site/                     readchairside.com: Jaspr pages, styles, web fonts, tests
   edge/                     Cloudflare Worker config and response headers
+  supabase/                 Desk database migrations and tests
   .github/                  CI workflows, templates, Dependabot
 ```
 
-Later phases add `apps/reader` (the iPhone and iPad app), `apps/editor` (the private desk), `tools/pipeline` and `supabase`. The planned layout is in [docs/architecture.md](docs/architecture.md#repository-layout).
+Later phases add `apps/reader` (the iPhone and iPad app), `apps/editor` (the private desk) and `tools/pipeline`. The planned layout is in [docs/architecture.md](docs/architecture.md#repository-layout).
 
 ## Getting started
 
-You need Flutter 3.50.3, which includes Dart 3.14.3, OpenSSL for the edition signature tests, and Node 20 or later for the website's accessibility checks. No Mac is needed before Phase 5.
+You need Flutter 3.50.3, which includes Dart 3.14.3, OpenSSL for the edition signature tests, PostgreSQL 15 or later for the desk database tests, and Node 20 or later for the website's accessibility checks. No Mac is needed before Phase 5.
 
 ```sh
 dart pub get
@@ -84,6 +85,7 @@ dart analyze --fatal-infos
 (cd packages/chairside_rules && dart test)
 (cd tools/repo_check && dart test)
 (cd site && dart test)
+bash supabase/tool/test.sh
 dart run tools/repo_check/bin/repo_check.dart
 ```
 
