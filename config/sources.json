@@ -19,7 +19,8 @@
       "terms_checked_on": "2026-12-15",
       "enabled": true,
       "max_items": 15,
-      "fetch_item_pages": true
+      "fetch_item_pages": true,
+      "jurisdiction": "us"
     },
     {
       "id": "fda_press_releases",
@@ -35,7 +36,8 @@
       "enabled": true,
       "max_items": 20,
       "fetch_item_pages": true,
-      "require_oncology_terms": true
+      "require_oncology_terms": true,
+      "jurisdiction": "us"
     },
     {
       "id": "fda_medwatch",
@@ -51,7 +53,8 @@
       "enabled": true,
       "max_items": 25,
       "fetch_item_pages": true,
-      "require_oncology_terms": true
+      "require_oncology_terms": true,
+      "jurisdiction": "us"
     },
     {
       "id": "ema_news",
@@ -67,7 +70,8 @@
       "enabled": true,
       "max_items": 20,
       "fetch_item_pages": true,
-      "require_oncology_terms": true
+      "require_oncology_terms": true,
+      "jurisdiction": "eu"
     },
     {
       "id": "ema_new_medicines",
@@ -81,7 +85,8 @@
       "terms_summary": "EMA content may be reproduced for commercial and non-commercial purposes provided EMA is acknowledged as the source; third-party content is excluded.",
       "terms_checked_on": "2026-12-15",
       "enabled": false,
-      "disabled_reason": "Lists every revision of every assessment report (189 items on 15 Dec 2026) with no therapeutic area, so it cannot be screened cheaply; new cancer medicines reach the EMA news feed through committee highlights."
+      "disabled_reason": "Lists every revision of every assessment report (189 items on 15 Dec 2026) with no therapeutic area, so it cannot be screened cheaply; new cancer medicines reach the EMA news feed through committee highlights.",
+      "jurisdiction": "eu"
     },
     {
       "id": "mhra_cancer",
@@ -98,6 +103,7 @@
       "max_items": 15,
       "fetch_item_pages": true,
       "require_oncology_terms": true,
+      "jurisdiction": "uk",
       "query": {
         "organisation": "medicines-and-healthcare-products-regulatory-agency",
         "term": "cancer"
@@ -266,7 +272,8 @@
       "terms_summary": "Non-commercial reproduction is allowed with attribution; commercial reproduction is not allowed without written permission.",
       "terms_checked_on": "2026-12-15",
       "enabled": false,
-      "disabled_reason": "Canada.ca terms do not allow commercial reproduction without permission, and the app is offered in the United States only."
+      "disabled_reason": "Canada.ca terms do not allow commercial reproduction without permission, and the app is offered in the United States only.",
+      "jurisdiction": "canada"
     }
   ]
 }

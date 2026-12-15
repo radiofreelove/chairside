@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:chairside_model/chairside_model.dart' show Jurisdiction;
 import 'package:chairside_pipeline/chairside_pipeline.dart';
 import 'package:test/test.dart';
 
@@ -63,6 +64,15 @@ void main() {
           expect(source.fetchItemPages, isFalse, reason: source.id);
         }
       }
+    });
+
+    test('fixes the jurisdiction of each regulator that acts in one place', () {
+      for (final id in ['fda_oncology_approvals', 'fda_medwatch']) {
+        expect(list.byId(id)!.jurisdiction, Jurisdiction.us);
+      }
+      expect(list.byId('ema_news')!.jurisdiction, Jurisdiction.eu);
+      expect(list.byId('mhra_cancer')!.jurisdiction, Jurisdiction.uk);
+      expect(list.byId('pubmed_major_journals')!.jurisdiction, isNull);
     });
 
     test('covers every lane among enabled sources', () {
@@ -139,6 +149,11 @@ void main() {
       'a GOV.UK source with no organisation': (
         {'adapter': 'govuk_search'},
         'query.organisation',
+      ),
+      'an unknown jurisdiction': ({'jurisdiction': 'mars'}, 'jurisdiction'),
+      'an international regulator': (
+        {'jurisdiction': 'international'},
+        'jurisdiction',
       ),
       'a window over 120 days': (
         {

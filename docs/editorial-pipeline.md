@@ -31,10 +31,10 @@ Only steps 4, 5 and 7 cost money.
 1. **Fetch.** Pull new items from the source list (below) through the safe fetcher (see [Fetch safety](#fetch-safety)). Each source records its health (last success, last error, item count) in the desk. A source that fails is skipped and the run continues.
 2. **Filter and dedupe.** In this order, cheapest first: skip URLs the desk already holds; for broad regulator feeds, drop items with no cancer words; drop undated and stale items (freshness windows); fetch the item's own page where the source allows it; apply the human-study prefilter; then cluster by DOI, NCT and PMID and keep the most authoritative item per study. The rules are in [editorial-rules.md](editorial-rules.md#before-drafting).
 3. **Integrity.** For each surviving candidate: Crossref for DOIs (retractions, withdrawals and removals drop the paper, an expression of concern quarantines it, and a work that is itself a correction or retraction notice is dropped); Europe PMC for the trial a PubMed record links to (used only when exactly one trial is linked); and ClinicalTrials.gov for that trial's status and primary outcomes. Terminated, withdrawn and suspended trials are quarantined. A service that cannot be reached is noted as `unavailable` and the candidate stays in; the publish step checks again.
-4. **Triage.** A Flash-Lite batch decides whether each candidate is useful news for patients and assigns the cancer tag, evidence stage and supportive-care flag. Output is strict JSON validated against a schema; anything invalid is dropped and logged.
-5. **Draft.** A Flash batch writes the badge, headline, Layer 1, Layer 2, study context and glossary from the fenced source text alone, as JSON matching the draft schema.
+4. **Triage.** A Flash-Lite batch decides whether each candidate is useful news for patients and assigns the cancer tag, evidence stage, jurisdiction, approval pathway and supportive-care flag. Output is JSON constrained by a schema and then read strictly in code. Code then refuses answers it can see are wrong: a regulatory decision or safety notice from a journal or the registry, an approval pathway on anything but a regulatory decision, a phase 3 or phase 2 trial whose source never says so, a systematic review whose source never says review or meta-analysis, and a Supportive Care tag without the supportive-care flag. For FDA, EMA and MHRA sources the jurisdiction comes from `config/sources.json`, not the model. A refused or invalid answer leaves the candidate to be retried.
+5. **Draft.** A Flash batch writes the badge, headline, Layer 1, Layer 2, study context, up to four glossary terms and its own four subscores from the fenced source text alone, as JSON matching the draft schema. The primary source URL is set by code from the candidate, never by the model.
 6. **Code checks and scoring.** Every rule in [editorial-rules.md](editorial-rules.md): language, limits, numeric and endpoint grounding, comparators, survival claims, the surrogate cap and the scoring gate. Results are stored with the draft, rule by rule.
-7. **Fact-check.** A second Flash-Lite batch maps each claim in the draft to the source sentence that supports it. Unsupported claims are flagged for the editor, never silently fixed.
+7. **Fact-check.** A second Flash-Lite batch lists each claim in the draft with the shortest passage copied from the source that supports it. Code then looks for each quoted passage in the source text (ignoring case, spacing and the XML escapes the model saw). A claim is flagged for the editor when the model doubts it or its quote is not really in the source. Nothing is silently fixed.
 8. **Editor review.** In the desk. See [editor-desk.md](editor-desk.md).
 9. **Publish.** Re-run every check, assemble the edition under the edition rules, sign it and deploy it. See [edition-format.md](edition-format.md).
 
@@ -126,13 +126,15 @@ On 15 December 2026, `intake --via-proxy` read all twelve enabled sources withou
 
 - Every call goes through `packages/chairside_gemini` and the spend guard. Scheduled batches pause once the month reaches $25; nothing runs past $30. See [gemini-and-budget.md](gemini-and-budget.md).
 - Every request has a maximum output length, and batches are kept small, so no single job can move spend far.
-- Prompts are versioned files in `tools/pipeline/prompts/`, reviewed like code.
-- Every call writes a ledger row: time, job, model, model version, tokens in, out and thinking, estimated cost, batch or not.
-- Model output is always parsed as JSON against a schema; free text is never trusted.
+- Every nightly call is a Batch API request at half price. The models, thinking levels and output allowances for each step are in [gemini-and-budget.md](gemini-and-budget.md#batch-settings).
+- Prompts are versioned files in `tools/pipeline/prompts/` (`triage.v1.md`, `draft.v1.md`, `fact_check.v1.md`), reviewed like code. Each draft stores the prompt ids it was made with, such as `draft.v1+3f9a0c1d2b4e`: the version from the file name plus a hash of the prompt text and its output schema, so an edited prompt is visible even if nobody bumped the version.
+- Every request writes a ledger row: time, job, model, model version, tokens in, out and thinking, estimated cost, batch name, and whether the API returned a complete answer. A request that fails costs nothing and is still recorded.
+- Model output is always JSON constrained by a schema and then read strictly in code; free text is never trusted.
+- A batch that has not finished when the nightly job stops waiting keeps running at Google. Its estimate still counts against the month, and the next run collects it.
 
 ## Prompt-injection defenses
 
-- Source text is XML-escaped and wrapped in a labeled block; the system instruction says everything inside is untrusted data.
+- Source text is XML-escaped and wrapped in a labeled `<untrusted_candidate_data>` block, with registry data in a separate `<clinicaltrials_registry_metadata>` block; the system instruction says everything inside is untrusted data. Because every `<` and `>` is escaped, nothing in a source can close the block.
 - Model output can only fill fixed JSON fields; it cannot choose URLs, sources, tags outside the enums, or actions.
 - Every number and comparison in the output must be found in the source by code.
 - A person approves every story.

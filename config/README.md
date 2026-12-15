@@ -28,6 +28,7 @@ The top level has `checked_on` (the day the list was last reviewed), `contact` (
 | `max_items` | No, default 25 | The most items read per run, 1 to 200 |
 | `fetch_item_pages` | No, default false | Fetch each item's own page for its full text. Not allowed for `abstract_only` sources |
 | `require_oncology_terms` | No, default false | Drop items that mention no cancer words, for feeds that cover all of medicine |
+| `jurisdiction` | No | For a regulator that acts in one place: `us`, `eu`, `uk` or `canada`. Code sets each story's jurisdiction from it instead of asking the model |
 | `query` | Depends on the adapter | `term` for `pubmed` and `europe_pmc`; `condition` (and optional `phases`) for `clinical_trials`; `organisation` (and optional `term`) for `govuk_search`; optional `days` (1 to 120) for how far back to look |
 
 `cd tools/pipeline && dart test` parses the real file and fails on any rule above. `dart run chairside_pipeline:pipeline sources` prints the list.

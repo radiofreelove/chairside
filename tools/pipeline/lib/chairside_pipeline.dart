@@ -1,5 +1,5 @@
 /// Chairside's editorial pipeline: reads public sources, screens and checks
-/// them, and prepares candidates for drafting. It never publishes.
+/// them, and drafts stories with Gemini for the editor. It never publishes.
 ///
 /// See docs/editorial-pipeline.md.
 library;
@@ -12,6 +12,16 @@ export 'src/adapters/fda_approvals_adapter.dart';
 export 'src/adapters/feed_adapter.dart';
 export 'src/adapters/govuk_search_adapter.dart';
 export 'src/adapters/pubmed_adapter.dart';
+export 'src/ai/batch_runner.dart';
+export 'src/ai/candidate_record.dart';
+export 'src/ai/drafting.dart';
+export 'src/ai/envelope.dart';
+export 'src/ai/fact_check.dart';
+export 'src/ai/json_reading.dart';
+export 'src/ai/ledger.dart';
+export 'src/ai/prompts.dart';
+export 'src/ai/steps.dart';
+export 'src/ai/triage.dart';
 export 'src/desk_enums.dart';
 export 'src/fetched_item.dart';
 export 'src/intake.dart';

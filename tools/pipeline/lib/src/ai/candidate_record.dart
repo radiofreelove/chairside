@@ -1,0 +1,88 @@
+/// What the model steps know about a candidate.
+library;
+
+import 'package:chairside_model/chairside_model.dart';
+import 'package:chairside_rules/chairside_rules.dart' show SourceRecord;
+
+import '../desk_enums.dart';
+import '../screen/screener.dart';
+import '../text/html_text.dart';
+
+/// A candidate as the triage, draft and fact-check steps see it: the
+/// desk's row, or a screened item before it is stored.
+final class CandidateRecord {
+  const CandidateRecord({
+    required this.key,
+    required this.url,
+    required this.title,
+    required this.publicText,
+    required this.sourceName,
+    required this.lane,
+    required this.authority,
+    required this.licenseTier,
+    this.candidateId,
+    this.publisher,
+    this.publishedOn,
+    this.registryMetadata,
+    this.sourceJurisdiction,
+  });
+
+  /// Builds a record from a screened item. [key] names it in batches.
+  factory CandidateRecord.fromScreened(
+    ScreenedCandidate candidate, {
+    String? candidateId,
+  }) {
+    final item = candidate.item;
+    return CandidateRecord(
+      key: candidate.urlKey,
+      candidateId: candidateId,
+      url: item.url,
+      title: item.title,
+      publicText: item.publicText,
+      sourceName: item.source.name,
+      lane: item.source.lane,
+      authority: item.source.authority,
+      licenseTier: item.licenseTier,
+      publisher: item.publisher,
+      publishedOn: item.publishedOn,
+      registryMetadata: item.registryMetadata,
+      sourceJurisdiction: item.source.jurisdiction,
+    );
+  }
+
+  /// A unique key for batch requests, such as the URL key or the row id.
+  final String key;
+
+  /// The desk's `candidates.id`, once stored.
+  final String? candidateId;
+  final String url;
+  final String title;
+
+  /// Text a model may read under the source's license tier.
+  final String publicText;
+  final String sourceName;
+  final SourceLane lane;
+  final SourceAuthority authority;
+  final LicenseTier licenseTier;
+  final String? publisher;
+  final CalendarDate? publishedOn;
+  final String? registryMetadata;
+
+  /// The jurisdiction fixed by the source, for regulators.
+  final Jurisdiction? sourceJurisdiction;
+
+  /// The public text as sent to a model: capped, as everywhere else.
+  String get modelText => capText(publicText);
+
+  /// What grounding and the fact check compare a draft against: the title,
+  /// the public text and any registry metadata.
+  SourceRecord get sourceRecord => SourceRecord(
+    url: url,
+    title: title,
+    text: [
+      modelText,
+      if (registryMetadata case final metadata?)
+        'ClinicalTrials.gov registry record:\n$metadata',
+    ].join('\n\n'),
+  );
+}

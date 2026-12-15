@@ -67,6 +67,7 @@ final class SourceConfig {
     this.maxItems = 25,
     this.fetchItemPages = false,
     this.requireOncologyTerms = false,
+    this.jurisdiction,
     this.query = const {},
   });
 
@@ -104,6 +105,10 @@ final class SourceConfig {
   /// Whether items must mention cancer or its treatment to be kept. Used
   /// for broad feeds such as FDA press releases.
   final bool requireOncologyTerms;
+
+  /// For a regulator that acts in one place, that place. Code sets the
+  /// story's jurisdiction from it instead of asking the model.
+  final Jurisdiction? jurisdiction;
 
   /// Adapter settings, such as a PubMed search term.
   final Map<String, Object?> query;
@@ -268,6 +273,18 @@ final class SourceList {
         '$where: require_oncology_terms must be a bool',
       );
     }
+    final jurisdictionWire = json['jurisdiction'];
+    Jurisdiction? jurisdiction;
+    if (jurisdictionWire != null) {
+      jurisdiction = jurisdictionWire is String
+          ? Jurisdiction.fromWire(jurisdictionWire)
+          : null;
+      if (jurisdiction == null || jurisdiction == Jurisdiction.international) {
+        throw SourceConfigException(
+          '$where: jurisdiction must be us, eu, uk or canada',
+        );
+      }
+    }
     final query = json['query'] ?? const <String, Object?>{};
     if (query is! Map<String, Object?>) {
       throw SourceConfigException('$where: query must be an object');
@@ -288,6 +305,7 @@ final class SourceList {
       maxItems: maxItems,
       fetchItemPages: fetchPages,
       requireOncologyTerms: requireTerms,
+      jurisdiction: jurisdiction,
       query: Map.unmodifiable(query),
     );
     _checkQuery(source, where);

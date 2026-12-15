@@ -6,7 +6,10 @@ A small REST client for the Gemini Developer API, with cost estimates and the mo
 
 | File | Purpose |
 | --- | --- |
-| `lib/src/client.dart` | `GeminiClient`: `generateText`, `countTokens`, `listModels`; `GeminiException` with the key redacted |
+| `lib/src/client.dart` | `GeminiClient`: `generate`, `generateText`, `countTokens`, `listModels`, and the Batch API calls `createBatch`, `getBatch` and `cancelBatch`; `GeminiException` with the key redacted |
+| `lib/src/request.dart` | `GenerateRequest` (system instruction, output allowance, optional JSON schema and `ThinkingLevel`) and its high-side input token estimate |
+| `lib/src/response.dart` | `GenerateResult` and `parseGenerateResponse`: text without thought parts, usage, finish and block reasons, model version |
+| `lib/src/batch.dart` | `BatchJob`, `BatchItem` and `BatchState`; reads both the `BATCH_STATE_*` and `JOB_STATE_*` names and matches results to requests by key |
 | `lib/src/usage.dart` | `TokenUsage`, read from a response's `usageMetadata` |
 | `lib/src/pricing.dart` | `PriceTable` and `ModelPrice`; `costMicros` rounds up and bills thinking tokens as output |
 | `lib/src/spend_guard.dart` | `SpendGuard` and `CallKind`: pause scheduled work at $25, stop everything at $30 |
@@ -56,6 +59,8 @@ dart test
 
 Tests use `MockClient` and never call the real API. See [docs/gemini-and-budget.md](../../docs/gemini-and-budget.md) for the budget rules.
 
-## Planned (Phase 3)
+## Batches
 
-Batch submission and polling, structured JSON output with a response schema, embeddings for deduplication, and a ledger writer for the desk.
+Inline batches are kept under 16 MiB (Google's guide asks for under 20 MB). Each request carries its key in the request metadata, and results are matched by that key, falling back to request order, which the API preserves. The pipeline's `BatchRunner` (in `tools/pipeline`) adds the spend guard, polling and the ledger.
+
+Deduplication uses study identifiers in code, so there are no embedding calls. The ledger writer for the desk lives in the pipeline.

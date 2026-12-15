@@ -3,7 +3,9 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
-import 'usage.dart';
+import 'batch.dart';
+import 'request.dart';
+import 'response.dart';
 
 /// An error returned by the Gemini API or raised while talking to it.
 ///
@@ -29,27 +31,6 @@ final class GeminiException implements Exception {
     ];
     return '${parts.join(' ')}: $message';
   }
-}
-
-/// The text and usage returned by one `generateContent` call.
-final class GenerateResult {
-  const GenerateResult({
-    required this.text,
-    required this.usage,
-    this.finishReason,
-    this.modelVersion,
-  });
-
-  /// Text of the first candidate, with its parts joined.
-  final String text;
-
-  final TokenUsage usage;
-
-  /// For example `STOP` or `MAX_TOKENS`.
-  final String? finishReason;
-
-  /// The exact model version that served the call, as reported by the API.
-  final String? modelVersion;
 }
 
 /// One entry from the `models` list endpoint.
@@ -124,69 +105,102 @@ final class GeminiClient {
     int maxOutputTokens = 256,
     double temperature = 0,
     String? systemInstruction,
+  }) => generate(
+    model: model,
+    request: GenerateRequest(
+      prompt: prompt,
+      systemInstruction: systemInstruction,
+      maxOutputTokens: maxOutputTokens,
+      temperature: temperature,
+    ),
+  );
+
+  /// Sends one request and returns the first candidate's text and usage.
+  Future<GenerateResult> generate({
+    required String model,
+    required GenerateRequest request,
   }) async {
-    if (maxOutputTokens < 1) {
-      throw ArgumentError.value(
-        maxOutputTokens,
-        'maxOutputTokens',
-        'must be at least 1',
-      );
-    }
     final id = normalizeModelId(model);
+    return parseGenerateResponse(
+      await _post('models/$id:generateContent', request.toJson()),
+    );
+  }
+
+  /// The largest inline batch body this client sends. Google's batch guide
+  /// asks for inline batches under 20 MB.
+  static const int maxInlineBatchBytes = 16 * 1024 * 1024;
+
+  /// Starts a batch job at the Batch API's discounted price.
+  ///
+  /// Each request is sent with its key in the request metadata, and results
+  /// come back under the same key. Keys must be unique and non-empty.
+  Future<BatchJob> createBatch({
+    required String model,
+    required String displayName,
+    required Map<String, GenerateRequest> requests,
+  }) async {
+    final id = normalizeModelId(model);
+    if (requests.isEmpty) {
+      throw ArgumentError.value(requests, 'requests', 'must not be empty');
+    }
+    if (requests.keys.any((key) => key.isEmpty || key.length > 128)) {
+      throw ArgumentError('Batch keys must be 1 to 128 characters');
+    }
     final body = <String, Object?>{
-      if (systemInstruction != null)
-        'systemInstruction': {
-          'parts': [
-            {'text': systemInstruction},
-          ],
+      'batch': {
+        'displayName': displayName,
+        'inputConfig': {
+          'requests': {
+            'requests': [
+              for (final MapEntry(:key, :value) in requests.entries)
+                {
+                  'request': value.toJson(),
+                  'metadata': {'key': key},
+                },
+            ],
+          },
         },
-      'contents': [
-        {
-          'role': 'user',
-          'parts': [
-            {'text': prompt},
-          ],
-        },
-      ],
-      'generationConfig': {
-        'maxOutputTokens': maxOutputTokens,
-        'temperature': temperature,
       },
     };
-    final json = await _post('models/$id:generateContent', body);
-    final usageJson = json['usageMetadata'];
-    final usage = usageJson is Map<String, Object?>
-        ? TokenUsage.fromUsageMetadata(usageJson)
-        : TokenUsage.zero;
-    final candidates = json['candidates'];
-    var text = '';
-    String? finishReason;
-    if (candidates is List<Object?> && candidates.isNotEmpty) {
-      final first = candidates.first;
-      if (first is Map<String, Object?>) {
-        final reason = first['finishReason'];
-        finishReason = reason is String ? reason : null;
-        final content = first['content'];
-        if (content is Map<String, Object?>) {
-          final parts = content['parts'];
-          if (parts is List<Object?>) {
-            text = parts
-                .whereType<Map<String, Object?>>()
-                .where((part) => part['thought'] != true)
-                .map((part) => part['text'])
-                .whereType<String>()
-                .join();
-          }
-        }
-      }
+    final encoded = jsonEncode(body);
+    if (utf8.encode(encoded).length > maxInlineBatchBytes) {
+      throw ArgumentError(
+        'Batch is larger than $maxInlineBatchBytes bytes; split it',
+      );
     }
-    final version = json['modelVersion'];
-    return GenerateResult(
-      text: text,
-      usage: usage,
-      finishReason: finishReason,
-      modelVersion: version is String ? version : null,
+    final json = await _send(
+      () => _http.post(
+        baseUri.resolve('models/$id:batchGenerateContent'),
+        headers: _headers,
+        body: encoded,
+      ),
     );
+    return BatchJob.fromOperation(json, keysInOrder: requests.keys.toList());
+  }
+
+  /// Reads a batch job's state and, once it has succeeded, its results.
+  Future<BatchJob> getBatch(
+    String name, {
+    List<String> keysInOrder = const [],
+  }) async {
+    _checkBatchName(name);
+    return BatchJob.fromOperation(
+      await _get(name, const {}),
+      keysInOrder: keysInOrder,
+    );
+  }
+
+  /// Asks the API to stop a batch job. Requests already processed may still
+  /// be billed.
+  Future<void> cancelBatch(String name) async {
+    _checkBatchName(name);
+    await _post('$name:cancel', const {});
+  }
+
+  static void _checkBatchName(String name) {
+    if (!BatchJob.batchNamePattern.hasMatch(name)) {
+      throw ArgumentError.value(name, 'name', 'is not a batch name');
+    }
   }
 
   /// Counts the input tokens [prompt] would use on [model]. This call is free.
@@ -274,7 +288,10 @@ final class GeminiClient {
   }
 
   Future<Map<String, Object?>> _get(String path, Map<String, String> query) {
-    final uri = baseUri.resolve(path).replace(queryParameters: query);
+    final resolved = baseUri.resolve(path);
+    final uri = query.isEmpty
+        ? resolved
+        : resolved.replace(queryParameters: query);
     return _send(() => _http.get(uri, headers: _headers));
   }
 

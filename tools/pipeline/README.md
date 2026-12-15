@@ -1,6 +1,6 @@
 # chairside_pipeline
 
-The nightly editorial pipeline. It reads public sources, screens what it finds, checks integrity, and (from the next steps of Phase 3) asks Gemini to triage and draft. It never publishes. The design, the source list and its terms are in [docs/editorial-pipeline.md](../../docs/editorial-pipeline.md).
+The nightly editorial pipeline. It reads public sources, screens what it finds, checks integrity, and asks Gemini, in half-price batches inside the spend guard, to triage, draft and fact-check. Code checks every draft against the editorial rules and scores it. It never publishes. The design, the source list and its terms are in [docs/editorial-pipeline.md](../../docs/editorial-pipeline.md).
 
 ```sh
 dart run chairside_pipeline:pipeline sources                 # list the sources in config/sources.json
@@ -25,6 +25,8 @@ Exit codes: 0 every source worked, 1 at least one source failed (the others stil
 | `lib/src/screen/` | Step 2: cancer words, freshness, item pages, the prefilter from `chairside_rules`, and study clustering |
 | `lib/src/integrity/` | Step 3: Crossref, Europe PMC trial links and ClinicalTrials.gov status |
 | `lib/src/registry/` | Reading ClinicalTrials.gov study records |
+| `lib/src/ai/` | Steps 4 to 7: the untrusted-data envelope, triage, drafting with every code check and score, the fact check, the batch runner and the spend ledger |
+| `prompts/` | The versioned system instructions for triage, drafting and the fact check. Change them only in a reviewed pull request; each draft records the prompt ids it was made with |
 | `lib/src/desk_enums.dart` | Enums that exist only in the desk; their values match the database |
 
 ## Tests
@@ -41,3 +43,5 @@ Every network call in the tests goes to a fake transport and a fake resolver; no
 - Never send text from an `abstract_only` source beyond its title and abstract, and never fetch its item pages.
 - Use the project's editorial address for NCBI and Crossref. Never put a person's name or address in a request.
 - A source that fails must not stop the run; record it in the source's health and carry on.
+- Every Gemini call goes through `BatchRunner`, which asks the spend guard first and writes a ledger row for every request. Never call `GeminiClient` directly from a step.
+- Model output is data. Read it with the strict readers in `lib/src/ai/json_reading.dart`, and never let it choose a URL, a source or an action.

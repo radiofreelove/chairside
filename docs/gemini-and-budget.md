@@ -48,7 +48,19 @@ A price in dollars per million tokens is the same number as a price in micro-dol
 
 The owner confirmed layers 3 and 4 on 15 December 2026, and also set a $38 spend cap in the Google Cloud console, so Google's own limits now sit at $38 and $40. Layers 1 and 2 stay well below both.
 
-The guard checks the month's recorded spend plus the call's worst-case estimate (input tokens counted with the free `countTokens` call, output at its maximum) before every call. In Phase 0 the month-to-date figure is passed in by hand (`--month-to-date-usd`); from Phase 3 it comes from the `ai_ledger` table, and the monthly check reconciles the ledger with Cloud Billing.
+The guard checks the month's recorded spend plus the call's worst-case estimate before every call. The smoke test counts its input with the free `countTokens` call. The nightly batches estimate input at one token for every three characters of prompt, instructions and schema (English runs nearer four, so this errs high) and assume every request uses its whole output allowance, thinking included. Batches that were sent but not yet collected count against the month too. In Phase 0 the month-to-date figure is passed in by hand (`--month-to-date-usd`); from Phase 3 it comes from the `ai_ledger` table, and the monthly check reconciles the ledger with Cloud Billing.
+
+## Batch settings
+
+Every nightly call is a Batch API request with JSON output constrained by a schema (`responseJsonSchema`). Thinking levels were checked against Google's thinking guide on 15 December 2026: 3.5 Flash-Lite supports `minimal` (its default) to `high`; 3.8 Flash supports `low`, `medium` (its default) and `high`, not `minimal`.
+
+| Step | Model | Thinking | Output allowance | Worst case per request |
+| --- | --- | --- | --- | --- |
+| Triage | `gemini-3.5-flash-lite` | `minimal` | 512 tokens | $0.0016 |
+| Draft | `gemini-3.8-flash` | `low` | 4,096 tokens | $0.0203 |
+| Fact-check | `gemini-3.5-flash-lite` | `low` | 4,096 tokens | $0.0061 |
+
+The worst case is for a candidate with the most public text the pipeline keeps (12,000 characters) and a full registry record, at batch prices. A test in `tools/pipeline/test/ai_test.dart` fails if a prompt or schema change pushes any of these past the figures above.
 
 ## Projected spend
 
@@ -62,7 +74,7 @@ The plan assumes 60 candidates a day reach triage, 12 are drafted and fact-check
 | Editor redrafts, 3.8 Flash standard (Phase 4) | 150 | $2.25 | $4.61 |
 | **Total per month** | | **$6.48** | **$12.47** |
 
-Shadow mode in Phase 3 has no redrafts, so it should cost about $4 to $8 a month. Deduplication uses study identifiers in code, so no embedding calls are planned. The `ai_ledger` table records the real figures from the first nightly run on, and the Phase 3 gate compares them with Cloud Billing.
+Shadow mode in Phase 3 has no redrafts, so it should cost about $4 to $8 a month. Even if every request used its whole output allowance, 60 triage calls and 12 drafts with fact-checks a night would cost about $0.41 a night, or $12.30 a month, still under the $25 pause. Deduplication uses study identifiers in code, so no embedding calls are planned. The `ai_ledger` table records the real figures from the first nightly run on, and the Phase 3 gate compares them with Cloud Billing.
 
 ## The smoke test
 
