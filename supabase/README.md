@@ -53,3 +53,15 @@ Postgres's own `42501` means a role has no privilege, and `23514` a failed check
 ## Applying to the hosted project
 
 Migrations are applied to the hosted desk in filename order, by a maintainer with the owner's approval, and never edited once applied: a change is a new migration. The owner then turns on the pipeline's login in the SQL editor (see [docs/setup/accounts.md](../docs/setup/accounts.md#phase-3-desk-and-pipeline)).
+
+The hosted desk is the project `chairside-desk` (ref `zmvfdosejhmtddmuvuks`, us-east-1). The three migrations above were applied to it on 15 December 2026 through the Supabase connector, which records each one under the time it was applied rather than the filename's timestamp:
+
+| File | Recorded on the hosted project as |
+|---|---|
+| `20261215090000_desk_tables.sql` | `20261215193551` `desk_tables` |
+| `20261215090100_desk_security.sql` | `20261215193730` `desk_security` |
+| `20261215090200_desk_functions.sql` | `20261215193755` `desk_functions` |
+
+The contents are identical. If the Supabase CLI is ever pointed at the hosted project, run `supabase migration repair` to line the two histories up before `db push`, or it will try to apply them again.
+
+The project's security advisor reports three warnings, all expected: signed-in users can run the `security definer` functions `is_editor`, `transition_draft` and `rate_draft`. That is how editors change the desk. The last two refuse anyone who is not an active editor with a second factor, and `is_editor` only tells the caller whether they are one. Anonymous callers can run none of them.
