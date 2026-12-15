@@ -104,6 +104,7 @@ To roll back, redeploy an earlier commit the same way, or roll back the Worker's
 | Date | Hostname | Worker version | Result |
 | --- | --- | --- | --- |
 | 2026-12-15 | preview.readchairside.com | `f856c0fa-c86c-4119-88be-d3a3329a11cb` (commit `adb6f06`) | First deploy, from a maintainer session with a three-hour token. `check_live.sh` passed: one security policy, all headers, noindex, no scripts, no cookies, 404 for unknown paths. In Chromium all three fonts loaded with no console errors. |
+| 2026-12-15 | preview.readchairside.com | `7cdd27cc-07a8-40a5-9b91-c20166b174e2` (commit `d46ccfa`) | The working app preview. Same token as the first deploy, with its secret rolled first and the file deleted after. `check_live.sh` passed. In Chromium on the live hostname, with its real security policy, the preview worked through study notes, save, Filter, Clinic Visit Prep and the end card, with all three fonts loaded and no console errors or failed requests. |
 
 To try the production headers locally: `cd edge && npm ci && npx wrangler dev --config wrangler.jsonc --local`, then open `http://127.0.0.1:8787`. Restart it after each build, because it keeps the list of files it saw at start.
 
