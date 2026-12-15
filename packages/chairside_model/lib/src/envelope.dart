@@ -25,8 +25,8 @@ final int _maxPayloadBase64Length = ((maxPayloadBytes + 2) ~/ 3) * 4;
 
 /// The file served at `/edition/v1/latest.json`.
 ///
-/// Reading an envelope checks its shape only. The signature is verified
-/// separately (by the app's Swift bridge, and by the publish job after it
+/// Reading an envelope checks its shape only. `readSignedEdition` then
+/// verifies the signature (in the app, and in the publish job after it
 /// uploads), and only verified payload bytes are passed to
 /// `Edition.fromBytes`.
 final class SignedEditionEnvelope {

@@ -1,0 +1,4 @@
+{
+  "note": "Public Ed25519 keys the reader app trusts for signed editions, by key ID (the year and month each key was made). Standard base64 of the raw 32-byte public key. Public keys only: the private keys live in the EDITION_SIGNING_KEY repository secret and the owner's offline backup. Must equal trustedEditionKeys in packages/chairside_model/lib/src/verify.dart. See docs/edition-format.md and docs/operations.md.",
+  "keys": {}
+}

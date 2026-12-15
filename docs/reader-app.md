@@ -24,7 +24,7 @@ Only Flutter-team packages and in-repo packages:
 - `path_provider` for the Caches directory,
 - `chairside_model` and `chairside_rules` from this repository.
 
-Speech, sharing, printing and signature verification use a small Swift bridge in `apps/reader/ios` that calls Apple frameworks directly (AVFoundation, UIKit, CryptoKit). This keeps third-party code, and its privacy-manifest obligations, out of the app. Adding any other dependency needs an architecture decision record.
+Speech, sharing and printing use a small Swift bridge in `apps/reader/ios` that calls Apple frameworks directly (AVFoundation, UIKit). The edition's signature is checked in Dart by `readSignedEdition` in `chairside_model` (see [decision 0011](decisions/0011-signature-check-in-dart.md)). This keeps third-party code, and its privacy-manifest obligations, out of the app. Adding any other dependency needs an architecture decision record.
 
 ## Screens
 
@@ -67,7 +67,7 @@ GET https://readchairside.com/edition/v1/latest.json
 
 - No query string, no cookies (an ephemeral `URLSession` configuration), no custom headers, no identifiers.
 - Made at launch and when the app returns to the foreground if the cached edition is more than 3 hours old. Never in the background.
-- The response is a signed envelope (see [edition-format.md](edition-format.md)). The Swift bridge verifies the Ed25519 signature against the public keys compiled into the app before the payload is parsed.
+- The response is a signed envelope (see [edition-format.md](edition-format.md)). `readSignedEdition` in `chairside_model` verifies the Ed25519 signature against the public keys compiled into the app (`trustedEditionKeys`) before the payload is parsed. Any failure rejects the whole file.
 - A verified edition replaces the cached one only if its `edition_date` is the same or newer (rollback protection).
 
 ### When things go wrong

@@ -1,3 +1,8 @@
+// Reads fixture files, so it runs on the Dart VM only; every other rules
+// test also runs compiled to JavaScript in CI, as the Editor runs the rules.
+@TestOn('vm')
+library;
+
 import 'dart:io';
 
 import 'package:chairside_model/chairside_model.dart';

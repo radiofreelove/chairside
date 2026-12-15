@@ -50,6 +50,7 @@ Architecture decision records explain why things are the way they are. Add a new
 | [0008](decisions/0008-public-text-only-to-ai.md) | Only public text reaches a model |
 | [0009](decisions/0009-ci-on-github-actions.md) | CI on GitHub Actions, iOS builds on macOS runners |
 | [0010](decisions/0010-workers-static-assets-hosting.md) | Host the website as a Cloudflare Worker with static assets only |
+| [0011](decisions/0011-signature-check-in-dart.md) | Check the edition signature in Dart, shared by the app and the publish job |
 
 ## Conventions for these pages
 

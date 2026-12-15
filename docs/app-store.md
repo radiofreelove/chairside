@@ -38,7 +38,7 @@ Availability is limited to the United States in App Store Connect. Distributing 
 | Screenshots | Captured automatically from the app by integration tests, for the required iPhone and iPad sizes, in Warm Dark and Warm Paper |
 | Support URL | https://readchairside.com/support |
 | Privacy policy URL | https://readchairside.com/privacy |
-| Export compliance | Uses only Apple's built-in encryption (HTTPS and CryptoKit signature verification); answered accordingly |
+| Export compliance | Uses only HTTPS through Apple's networking stack, plus an Ed25519 signature check that authenticates the edition and encrypts nothing; answered accordingly |
 
 ## Review notes (draft)
 

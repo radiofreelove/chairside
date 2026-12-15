@@ -113,7 +113,7 @@ chairside/
     chairside_rules/         prefilter, validator, grounding, scorer, gate, edition assembly
   apps/
     reader/                  (Phase 5) Flutter iPhone and iPad app
-      ios/                   Swift bridge: speech, share, print, signature check
+      ios/                   Swift bridge: speech, share, print
     editor/                  (Phase 4) Flutter web desk
   tools/
     repo_check/              Repository checks run in CI

@@ -49,13 +49,18 @@ jobs:
         working-directory: packages/chairside_gemini
         run: dart test
 
-      - name: Test chairside_model (edition format, schemas, golden files, palettes)
+      - name: Test chairside_model (edition format, schemas, golden files, palettes, signature check)
         working-directory: packages/chairside_model
         run: dart test
 
       - name: Test chairside_rules (every editorial rule, scoring, edition assembly)
         working-directory: packages/chairside_rules
         run: dart test
+
+      - name: Run the rules, hashes and signature check compiled to JavaScript, as the Editor runs them
+        run: |
+          (cd packages/chairside_rules && dart test -p chrome)
+          (cd packages/chairside_model && dart test -p chrome test/sha512_test.dart test/ed25519_test.dart)
 
       - name: Test the pipeline (sources, safe fetch, adapters, screening, integrity, models, nightly run, schema parity)
         working-directory: tools/pipeline

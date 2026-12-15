@@ -17,7 +17,7 @@ Version 1 was frozen on 15 December 2026. The code in `packages/chairside_model`
 | `packages/chairside_model/test/goldens/signed_edition.json` | The full edition signed with a test key |
 | `packages/chairside_model/test/goldens/test_public_key.json` | The test key's public half; the private half was deleted after signing |
 
-The tests check that the code and both schemas accept every golden file and reject a shared list of broken variants, that the code also rejects what a schema cannot express (such as a story ID repeated, or listed in `retracted_ids` too), that every golden file reads and writes back byte for byte, and that the golden signature verifies with OpenSSL and fails when one payload byte changes. The schemas use only core keywords (types, `const`, `enum`, `pattern`, lengths, `required` and local `$ref`), so any JSON Schema validator can check an edition.
+The tests check that the code and both schemas accept every golden file and reject a shared list of broken variants, that the code also rejects what a schema cannot express (such as a story ID repeated, or listed in `retracted_ids` too), that every golden file reads and writes back byte for byte, and that the golden signature verifies with OpenSSL and fails when one payload byte changes. `readSignedEdition`, the app's reader, is tested the same way: it accepts the golden file with the test key and rejects a changed payload byte at any position, a story rewritten into another valid edition, a changed signature, another key's signature, an unknown `key_id`, and every file when given only the shipped keys, which never include the test key. The schemas use only core keywords (types, `const`, `enum`, `pattern`, lengths, `required` and local `$ref`), so any JSON Schema validator can check an edition.
 
 Any incompatible change needs a new path (`/edition/v2/`) and an app update that reads both. Within version 1, the golden files change only to show a new optional field, and the app must still read every earlier one.
 
@@ -43,7 +43,9 @@ The file at the URL is an envelope. The edition itself travels as base64-encoded
 | `payload` | Standard base64 with padding (no line breaks, no URL-safe alphabet) of UTF-8 JSON, 1 byte to 512 KB (524,288 bytes) decoded |
 | `signature` | Standard base64 with padding of the 64-byte Ed25519 signature over the decoded payload bytes (88 characters) |
 
-The app checks the envelope fields, looks up the key by `key_id`, verifies the signature, and only then parses the payload. Any failure rejects the whole file.
+The app checks the envelope fields, looks up the key by `key_id`, verifies the signature, and only then parses the payload. Any failure rejects the whole file. `readSignedEdition` in `chairside_model` does all four steps; the reader app and the publish job both use it.
+
+The signature check is plain Dart: SHA-512 (FIPS 180-4) and Ed25519 verification (RFC 8032, section 5.1.7), with no signing code. It is tested against the NIST SHA-512 examples, the RFC 8032 test vectors, signatures made by OpenSSL, and malformed keys and signatures (wrong lengths, non-canonical points, and S plus the group order). The hash and signature tests also run compiled to JavaScript in CI.
 
 ## Payload
 
@@ -111,7 +113,7 @@ The payload bytes are compact UTF-8 JSON as written by `Edition.toPayloadBytes`.
 ## Keys and signing
 
 - The signing key is an Ed25519 private key held only as a GitHub Actions secret used by the publish job.
-- The app compiles in the current public key and the next one, so a rotation needs no emergency release. The rotation procedure is in [operations.md](operations.md#rotating-the-signing-key).
+- The app compiles in the current public key and the next one, so a rotation needs no emergency release. They live in `trustedEditionKeys` (`packages/chairside_model/lib/src/verify.dart`) and in `config/edition_keys.json`, which a test keeps equal. Until the owner makes the first key, the list is empty and every edition is rejected. The rotation procedure is in [operations.md](operations.md#rotating-the-signing-key).
 - `key_id` values are the year and month the key was created, for example `2026-12`. The test key uses `2000-01`, a month no real key can have, so a test signature can never be mistaken for a real one.
 
 ## Serving

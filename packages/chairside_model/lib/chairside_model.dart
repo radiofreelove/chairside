@@ -14,3 +14,4 @@ export 'src/format_exception.dart';
 export 'src/palettes.dart';
 export 'src/preferences.dart';
 export 'src/tokens.dart';
+export 'src/verify.dart';
