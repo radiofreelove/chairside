@@ -49,6 +49,14 @@ jobs:
         working-directory: packages/chairside_gemini
         run: dart test
 
+      - name: Test chairside_model (edition format, schemas, golden files, palettes)
+        working-directory: packages/chairside_model
+        run: dart test
+
+      - name: Test chairside_rules (every editorial rule, scoring, edition assembly)
+        working-directory: packages/chairside_rules
+        run: dart test
+
       - name: Test repo_check
         working-directory: tools/repo_check
         run: dart test

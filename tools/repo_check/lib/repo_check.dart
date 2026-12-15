@@ -1,8 +1,10 @@
 /// Checks that keep the Chairside repository honest: required files, font
-/// checksums, documentation links, house style, secrets and platform scope.
+/// checksums, documentation links, house style, secrets, platform scope and
+/// dependency rules.
 library;
 
 export 'src/check.dart';
+export 'src/checks/dependency_rules.dart';
 export 'src/checks/docs_index.dart';
 export 'src/checks/fonts.dart';
 export 'src/checks/house_style.dart';

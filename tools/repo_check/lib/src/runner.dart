@@ -1,4 +1,5 @@
 import 'check.dart';
+import 'checks/dependency_rules.dart';
 import 'checks/docs_index.dart';
 import 'checks/fonts.dart';
 import 'checks/house_style.dart';
@@ -19,6 +20,7 @@ List<Check> allChecks() => [
   SecretsCheck(),
   PlatformScopeCheck(),
   TrackingSdksCheck(),
+  DependencyRulesCheck(),
 ];
 
 /// Runs [checks] (default: all) against [repo] and returns every finding.

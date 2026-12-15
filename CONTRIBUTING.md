@@ -20,6 +20,8 @@ Thank you for helping. Chairside is read by people in a hard season of life, so 
    dart format --output=none --set-exit-if-changed .
    dart analyze --fatal-infos
    (cd packages/chairside_gemini && dart test)
+   (cd packages/chairside_model && dart test)
+   (cd packages/chairside_rules && dart test)
    (cd tools/repo_check && dart test)
    (cd site && dart test)
    dart run tools/repo_check/bin/repo_check.dart

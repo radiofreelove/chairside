@@ -1,5 +1,5 @@
 name: repo_check
-description: Repository invariant checks run in CI (fonts, links, house style, secrets, platform scope).
+description: Repository invariant checks run in CI (fonts, links, house style, secrets, platform scope, dependency rules).
 publish_to: none
 resolution: workspace
 

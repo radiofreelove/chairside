@@ -43,7 +43,7 @@ flowchart LR
 | Desk database (`supabase`) | Supabase Postgres | 3 | Candidates, drafts, decisions, editions, audit log, cost ledger |
 | The Editor (`apps/editor`) | Flutter web | 4 | Review, edit, approve, reject, retract, build editions |
 | Publish job (`tools/pipeline publish`) | Dart CLI on GitHub Actions | 4 | Re-check, assemble, sign and deploy the edition |
-| Repository checks (`tools/repo_check`) | Dart | 0 | Fonts, links, docs index, house style, secrets, platform scope, banned SDKs |
+| Repository checks (`tools/repo_check`) | Dart | 0 | Fonts, links, docs index, house style, secrets, platform scope, banned SDKs, dependency rules |
 
 ## Data flow for one edition
 
@@ -108,8 +108,8 @@ chairside/
   docs/                      This documentation
   packages/
     chairside_gemini/        Gemini REST client, pricing, spend guard
-    chairside_model/         (Phase 2) edition schema v1, enums, palettes, tokens, copy
-    chairside_rules/         (Phase 2) prefilter, validator, scorer, gate
+    chairside_model/         edition format v1 (schemas, golden files), enums, palettes, tokens, copy
+    chairside_rules/         prefilter, validator, grounding, scorer, gate, edition assembly
   apps/
     reader/                  (Phase 5) Flutter iPhone and iPad app
       ios/                   Swift bridge: speech, share, print, signature check
@@ -132,4 +132,4 @@ chairside/
 - `tools/pipeline` may depend on everything in `packages/`.
 - `apps/editor` may depend on `chairside_model` and `chairside_rules` so the editor sees the same checks the publish job runs.
 
-`tools/repo_check` enforces the rule that the reader app has no AI client. The rest is enforced in review and, from Phase 2, by a dependency test.
+The `dependency_rules` check in `tools/repo_check` reads the pubspecs on every push and fails if `chairside_model` has any dependency, if `chairside_rules` depends on anything but `chairside_model`, or if the reader app (once it exists) depends on `chairside_gemini`. The `tracking_sdks` check also keeps AI clients out of the reader app. The reader app's other network clients, and the rules for `tools/pipeline` and `apps/editor`, are enforced in review.

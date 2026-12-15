@@ -34,6 +34,9 @@ Run from the repository root unless noted.
 | Check formatting | `dart format --output=none --set-exit-if-changed .` |
 | Analyze | `dart analyze --fatal-infos` |
 | Test the Gemini package | `cd packages/chairside_gemini && dart test` |
+| Test the shared model | `cd packages/chairside_model && dart test` (the signature tests need `openssl`, which CI has) |
+| Test the editorial rules | `cd packages/chairside_rules && dart test` |
+| Remake the signed golden edition | `cd packages/chairside_model && dart run tool/make_signed_golden.dart` (needs `openssl`; makes a throwaway key and deletes it) |
 | Test the repository checks | `cd tools/repo_check && dart test` |
 | Test the website | `cd site && dart test` |
 | Build the website | `dart run chairside_site:build` (output in `site/build/site`) |
@@ -50,6 +53,8 @@ Run from the repository root unless noted.
 | Package | Path | Purpose |
 | --- | --- | --- |
 | `chairside_gemini` | `packages/chairside_gemini` | Gemini REST client, cost estimates, spend guard, smoke test |
+| `chairside_model` | `packages/chairside_model` | Edition format v1 with JSON Schemas and golden files, vocabularies, palettes, layout tokens, app copy |
+| `chairside_rules` | `packages/chairside_rules` | Every editorial rule as code: prefilter, freshness, dedupe, limits, language, grounding, scoring, gate, edition assembly |
 | `repo_check` | `tools/repo_check` | Repository checks run in CI |
 | `chairside_site` | `site` | Website pages, build and tests |
 
@@ -75,6 +80,7 @@ To add a package: create it under `packages/`, `apps/` or `tools/`, give its pub
 | `secrets` | No API keys, tokens, private keys, signing files or `.env` files |
 | `platform_scope` | No Android, desktop or Firebase project files |
 | `tracking_sdks` | No analytics, crash, ads or Firebase packages; no AI client in the reader app |
+| `dependency_rules` | `chairside_model` has no dependencies, `chairside_rules` depends only on `chairside_model`, and the reader app never on `chairside_gemini` |
 
 In GitHub Actions, findings appear as annotations on the changed lines. Tests that need a forbidden string build it at runtime (for example by joining two string literals) so the test file itself passes.
 

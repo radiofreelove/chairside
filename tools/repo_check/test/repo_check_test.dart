@@ -239,6 +239,79 @@ void main() {
     });
   });
 
+  group('dependency_rules', () {
+    void packages({String model = '', String rules = ''}) {
+      write(
+        'packages/chairside_model/pubspec.yaml',
+        'name: chairside_model\n$model\ndev_dependencies:\n  test: any\n',
+      );
+      write(
+        'packages/chairside_rules/pubspec.yaml',
+        'name: chairside_rules\n'
+            'dependencies:\n  chairside_model: any\n$rules\n'
+            'dev_dependencies:\n  test: any\n',
+      );
+    }
+
+    test('passes the allowed shape', () {
+      packages();
+      write(
+        'apps/reader/pubspec.yaml',
+        'dependencies:\n  flutter:\n    sdk: flutter\n  chairside_rules: any\n',
+      );
+      expect(check(DependencyRulesCheck()), isEmpty);
+    });
+
+    test('flags any dependency of chairside_model', () {
+      packages(model: 'dependencies:\n  collection: any');
+      final findings = check(DependencyRulesCheck());
+      expect(findings.map((f) => '${f.path}:${f.line}'), [
+        'packages/chairside_model/pubspec.yaml:3',
+      ]);
+      expect(findings.single.message, contains('nothing outside the Dart SDK'));
+    });
+
+    test('flags chairside_rules depending on more than the model', () {
+      packages(rules: '  chairside_gemini: any');
+      final findings = check(DependencyRulesCheck());
+      expect(findings.single.message, contains('remove chairside_gemini'));
+    });
+
+    test(
+      'flags the Gemini client in the reader app, even as a dev dependency',
+      () {
+        packages();
+        write(
+          'apps/reader/pubspec.yaml',
+          'dependencies:\n  http: any\ndev_dependencies:\n  chairside_gemini: any\n',
+        );
+        final findings = check(DependencyRulesCheck());
+        expect(findings.map((f) => '${f.path}:${f.line}'), [
+          'apps/reader/pubspec.yaml:4',
+        ]);
+      },
+    );
+
+    test('flags a missing shared package', () {
+      final findings = check(DependencyRulesCheck());
+      expect(findings.map((f) => f.path), [
+        'packages/chairside_model/pubspec.yaml',
+        'packages/chairside_rules/pubspec.yaml',
+      ]);
+    });
+
+    test('reads only names directly under the section', () {
+      expect(
+        DependencyRulesCheck.dependencyLines(
+          'name: x\n# note\ndependencies:\n  a: any\n  b:\n    path: ../b\n'
+              'dev_dependencies:\n  c: any\n',
+          'dependencies',
+        ),
+        [('a', 4), ('b', 5)],
+      );
+    });
+  });
+
   group('cli', () {
     test('exits 1 with annotations in GitHub Actions', () {
       write('README.md', 'x $_emDash y');
