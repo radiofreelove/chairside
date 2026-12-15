@@ -38,10 +38,10 @@ The website comes first because it is public and depends on nothing else. The ap
 
 - [x] CI proves there is no `<script>` tag on any page and that every page sends the security headers ([run 49460331435](https://github.com/radiofreelove/chairside/actions/runs/49460331435), 15 December 2026). The live headers are checked again by the deploy workflow once the preview is up.
 - [x] Automated accessibility checks pass on every page (same run: axe-core found no violations on any of the five pages at 1280 and 320 px wide, or with the comfort preview changed).
-- [ ] The owner signs off on the look at the preview address.
+- [ ] The owner signs off on the look at the preview address. On 15 December 2026 the owner approved everything except the home page's phone preview and asked for a working app preview in its place; that is now built and awaiting review.
 - [ ] The owner approves the domain switch.
 
-**Status:** the site, its tests, the accessibility checks and the preview deploy workflow are built, and CI is green (57 site tests; axe-core clean). Headers were also checked locally against `wrangler dev`. The preview is live at https://preview.readchairside.com (deployed 15 December 2026; live header checks passed; search engines are told not to index it). Next: the owner's sign-off on the look, then the owner's approval of the domain switch. How the site is built and served: [website.md](website.md) and [decision 0010](decisions/0010-workers-static-assets-hosting.md).
+**Status:** the site, its tests, the accessibility checks and the preview deploy workflow are built, and CI is green (60 site tests; axe-core clean, including a click-through of the app preview). Headers were also checked locally against `wrangler dev`. The preview is live at https://preview.readchairside.com (deployed 15 December 2026; live header checks passed; search engines are told not to index it). Next: the owner's sign-off on the look, then the owner's approval of the domain switch. How the site is built and served: [website.md](website.md) and [decision 0010](decisions/0010-workers-static-assets-hosting.md).
 
 ## Phase 2: Shared core
 
@@ -100,6 +100,7 @@ The website comes first because it is public and depends on nothing else. The ap
 
 | Date | Change |
 | --- | --- |
+| 2026-12-15 | Home page: the static phone picture replaced by a working, script-free app preview with two real sample studies (see [website.md](website.md#app-preview)). |
 | 2026-12-15 | Website preview deployed to preview.readchairside.com. |
 | 2026-12-15 | Phase 0 gate met (smoke test run 49457094423). Phase 1 started: website, tests, accessibility checks and preview deploy workflow. |
 | 2026-12-15 | Repository created; Phase 0 started. Owner decisions recorded: repository name `chairside`; iPhone and iPad; United States only; Gemini's medical-use clause accepted; Ultra plan credits to be checked against the project's billing account. |

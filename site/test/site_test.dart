@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:chairside_site/chairside_site.dart';
+import 'package:chairside_site/src/pages/app_preview.dart';
 import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html;
 import 'package:path/path.dart' as p;
@@ -218,32 +219,57 @@ void main() {
               expect(_resolve(target), isNotNull, reason: target);
             } else if (target.startsWith('mailto:')) {
               expect(target, editorialMailto);
-            } else {
-              expect(
-                element.localName == 'link' &&
-                    element.attributes['rel'] == 'canonical',
-                isTrue,
-                reason: 'Unexpected external reference: $target',
-              );
+            } else if (element.localName == 'link' &&
+                element.attributes['rel'] == 'canonical') {
               expect(target, startsWith(siteOrigin));
+            } else {
+              // The only other references allowed are links (never resources)
+              // to a study's DOI, in the app preview's sample stories.
+              expect(
+                element.localName,
+                'a',
+                reason: 'External resource: $target',
+              );
+              expect(
+                target,
+                matches(RegExp(r'^https://doi\.org/10\.\d{4,9}/\S+$')),
+                reason: target,
+              );
             }
           }
         });
 
-        test('labels every form control', () {
-          for (final input in doc.querySelectorAll('input')) {
-            final id = input.id;
+        test('names every form control', () {
+          for (final control in doc.querySelectorAll('input, textarea')) {
+            final id = control.id;
             expect(id, isNotEmpty);
+            final labels = doc.querySelectorAll('label[for="$id"]');
+            final ariaLabel = control.attributes['aria-label'] ?? '';
             expect(
-              doc.querySelectorAll('label[for="$id"]'),
-              hasLength(1),
-              reason: id,
+              labels.length,
+              lessThanOrEqualTo(1),
+              reason: '$id has more than one label',
             );
-            expect(input.parent?.parent?.localName, 'fieldset', reason: id);
+            expect(
+              labels.length == 1 || ariaLabel.isNotEmpty,
+              isTrue,
+              reason: '$id has no name',
+            );
+            if (control.localName == 'input') {
+              var parent = control.parent;
+              while (parent != null && parent.localName != 'fieldset') {
+                parent = parent.parent;
+              }
+              expect(parent, isNotNull, reason: '$id is not in a fieldset');
+              expect(
+                parent!.querySelector('legend'),
+                isNotNull,
+                reason: '$id fieldset has no legend',
+              );
+            }
           }
-          for (final fieldset in doc.querySelectorAll('fieldset')) {
-            expect(fieldset.querySelector('legend'), isNotNull);
-          }
+          final ids = doc.querySelectorAll('[id]').map((e) => e.id).toList();
+          expect(ids.toSet().length, ids.length, reason: 'duplicate ids');
         });
 
         test('follows the house style in visible text', () {
@@ -354,8 +380,61 @@ void main() {
         final b = int.parse(hex.substring(4, 6), radix: 16) / 255;
         expect(b, lessThanOrEqualTo(math.max(r, g) + 0.08), reason: '#$hex');
       }
-      expect(css, isNot(contains('white')));
+      expect(
+        RegExp(r'(?<![-\w])white(?![-\w])').hasMatch(css),
+        isFalse,
+        reason: 'the white color keyword',
+      );
     });
+  });
+
+  group('app preview sample stories', () {
+    int words(String text) =>
+        text.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).length;
+    int sentences(String text) =>
+        text.trim().split(RegExp(r'(?<=[.?])\s+(?=[A-Z0-9])')).length;
+
+    test(
+      'the filter lists All Cancer Advances, the 13 cancer tags and Saved',
+      () {
+        expect(previewFilters.map((f) => f.$2), [
+          'All Cancer Advances',
+          'Breast',
+          'Lung',
+          'Colorectal & GI',
+          'Blood & Marrow',
+          'Prostate',
+          'Gynecologic',
+          'Melanoma',
+          'Kidney & Bladder',
+          'Brain & CNS',
+          'Head & Neck',
+          'Sarcoma',
+          'Other & Multi-Cancer',
+          'Supportive Care',
+          'Saved',
+        ]);
+      },
+    );
+
+    for (final story in sampleStories) {
+      test(
+        'story ${story.key} keeps the published word and sentence limits',
+        () {
+          expect(words(story.badge), lessThanOrEqualTo(12));
+          expect(words(story.headline), lessThanOrEqualTo(24));
+          expect(sentences(story.headline), 1);
+          expect(words(story.whyItMatters), lessThanOrEqualTo(100));
+          expect(sentences(story.whyItMatters), lessThanOrEqualTo(4));
+          expect(words(story.studyNotes), lessThanOrEqualTo(160));
+          expect(sentences(story.studyNotes), lessThanOrEqualTo(6));
+          expect(words(story.studyContext), lessThanOrEqualTo(140));
+          expect(sentences(story.studyContext), lessThanOrEqualTo(5));
+          expect(story.sourceUrl, startsWith('https://doi.org/10.'));
+          expect(previewFilters.map((f) => f.$1), contains(story.filterId));
+        },
+      );
+    }
   });
 
   group('website palette contrast', () {

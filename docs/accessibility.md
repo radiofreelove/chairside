@@ -51,7 +51,7 @@ Chairside's readers may be exhausted, nauseated, using one hand, wearing reading
 | Semantics | Widget tests with semantics enabled checking labels, header flags, button and toggle traits, and the text contrast guideline | 5 |
 | Reduce Motion | Widget tests with animations disabled asserting zero-duration transitions | 5 |
 | Real VoiceOver | Owner walkthrough on TestFlight with a written script | 5 |
-| Website | axe-core (WCAG 2.0 to 2.2 A and AA rules plus best practices) on every page at 1280 and 320 px wide, with the comfort preview in its changed state, and no horizontal overflow (`tools/site_a11y`); plus `site` tests for one `h1` per page, no skipped heading levels, landmarks, the skip link, labels and language | 1 |
+| Website | axe-core (WCAG 2.0 to 2.2 A and AA rules plus best practices) on every page at 1280 and 320 px wide, and again at each step of a click-through of the home page's app preview (comfort settings, card actions, each sheet, filters, the end card), with no horizontal overflow (`tools/site_a11y`); plus `site` tests for one `h1` per page, no skipped heading levels, landmarks, the skip link, labels and language | 1 |
 
 ## Reporting a barrier
 

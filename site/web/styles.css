@@ -396,7 +396,22 @@ main {
   margin: 0;
 }
 
-.phone {
+/* App preview: a working phone built from radio buttons, checkboxes and
+   :has(). Ids are set in site/lib/src/pages/app_preview.dart. */
+
+.vh {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.device {
   --app-canvas: #1a1715;
   --app-card: #24201d;
   --app-well: #2e2925;
@@ -405,24 +420,29 @@ main {
   --app-primary: #ede6dc;
   --app-secondary: #b8afa3;
   --app-sage: #8fb996;
+  --app-amber: #dfa86a;
   --app-presence: #a3bfa8;
   --app-scale: 1;
 
-  background: var(--app-canvas);
-  color: var(--app-primary);
-  border-radius: var(--r-lg);
-  border: 6px solid var(--forest);
-  padding: 1.25rem 1rem 0.75rem;
-  display: grid;
-  gap: 0.9rem;
-  max-width: 400px;
+  position: relative;
   width: 100%;
+  max-width: 380px;
   min-width: 0;
   justify-self: center;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
-.comfort:has(#palette-paper:checked) .phone {
+.comfort:has(#contrast-more:checked) .device {
+  --app-border: #7d7369;
+  --app-control: #a69c91;
+  --app-primary: #f7f2ea;
+  --app-secondary: #d4cbc0;
+  --app-sage: #a6d4ad;
+  --app-amber: #f0bd7e;
+  --app-presence: #b5d4ba;
+}
+
+.comfort:has(#palette-paper:checked) .device {
   --app-canvas: #efe8dc;
   --app-card: #f8f3eb;
   --app-well: #e6dec9;
@@ -431,103 +451,711 @@ main {
   --app-primary: #231f1c;
   --app-secondary: #574e46;
   --app-sage: #2d5a3c;
+  --app-amber: #8a4f17;
   --app-presence: #3e6b4e;
 }
 
-.comfort:has(#size-120:checked) .phone {
+.comfort:has(#palette-paper:checked):has(#contrast-more:checked) .device {
+  --app-border: #82776b;
+  --app-control: #595046;
+  --app-primary: #171412;
+  --app-secondary: #403932;
+  --app-sage: #1c472a;
+  --app-amber: #66370a;
+  --app-presence: #244c32;
+}
+
+.comfort:has(#size-120:checked) .device {
   --app-scale: 1.2;
 }
 
-.comfort:has(#size-140:checked) .phone {
+.comfort:has(#size-140:checked) .device {
   --app-scale: 1.4;
 }
 
-.phone-masthead {
-  text-align: center;
-  padding-bottom: 0.5rem;
-  border-bottom: 1px solid var(--app-border);
+.device-frame {
+  background: var(--forest);
+  border-radius: 46px;
+  padding: 10px;
 }
 
-.phone-title {
+.screen {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 42rem;
+  max-height: 80vh;
+  min-height: 34rem;
+  overflow: hidden;
+  border-radius: 36px;
+  container: app-screen / inline-size;
+  background: var(--app-canvas);
+  color: var(--app-primary);
+  font-family: var(--sans);
+}
+
+.app-status {
+  position: relative;
+  z-index: 2;
+  background: var(--app-canvas);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.7rem 1.4rem 0.2rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.app-island {
+  width: 5.5rem;
+  height: 1.5rem;
+  border-radius: 999px;
+  background: var(--forest);
+}
+
+.app-battery {
+  width: 1.6rem;
+  height: 0.75rem;
+  border: 2px solid var(--app-secondary);
+  border-radius: 4px;
+}
+
+/* Block layout, not grid: as a scrolling grid, Chromium sized the masthead's
+   row before its text wrapped at large text sizes. */
+.app-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0.25rem 1rem 1rem;
+}
+
+.screen .app-scroll > * + * {
+  margin-top: 0.8rem;
+}
+
+.app-scroll:focus-visible {
+  outline: 3px solid var(--app-presence);
+  outline-offset: -3px;
+}
+
+.app-masthead {
+  min-height: 8.5rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  justify-items: center;
+  gap: 0.3rem;
+  text-align: center;
+  border-bottom: 1px solid var(--app-border);
+  padding-bottom: 0.6rem;
+}
+
+.app-title {
   font-family: var(--serif);
   font-weight: 600;
-  font-size: calc(1.35rem * var(--app-scale));
+  font-size: calc(1.5rem * var(--app-scale));
   margin: 0;
 }
 
-.phone-presence {
+.app-presence {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
   color: var(--app-presence);
-  font-size: calc(0.8rem * var(--app-scale));
+  font-size: calc(0.82rem * var(--app-scale));
   margin: 0;
 }
 
-.phone-card {
-  background: var(--app-card);
-  border-radius: var(--r-md);
-  padding: 0.9rem;
-  display: grid;
-  gap: 0.5rem;
+.app-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--app-presence);
+  flex: none;
 }
 
-.phone-badge {
+.app-disclaimer,
+.app-edition {
+  color: var(--app-secondary);
+  font-size: calc(0.74rem * var(--app-scale));
+  margin: 0;
+}
+
+.app-edition {
+  font-family: var(--mono);
+}
+
+.app-showing,
+.app-showing > span {
+  display: none;
+}
+
+.device:not(:has(#f-all:checked)) .app-showing {
+  display: inline;
+}
+
+.device:has(#f-breast:checked) .show-f-breast,
+.device:has(#f-lung:checked) .show-f-lung,
+.device:has(#f-gi:checked) .show-f-gi,
+.device:has(#f-blood:checked) .show-f-blood,
+.device:has(#f-prostate:checked) .show-f-prostate,
+.device:has(#f-gyn:checked) .show-f-gyn,
+.device:has(#f-melanoma:checked) .show-f-melanoma,
+.device:has(#f-kidney:checked) .show-f-kidney,
+.device:has(#f-brain:checked) .show-f-brain,
+.device:has(#f-head-neck:checked) .show-f-head-neck,
+.device:has(#f-sarcoma:checked) .show-f-sarcoma,
+.device:has(#f-other:checked) .show-f-other,
+.device:has(#f-supportive:checked) .show-f-supportive,
+.device:has(#f-saved:checked) .show-f-saved {
+  display: inline;
+}
+
+/* Cards. All start hidden; the rules below show exactly one. The visible
+   set S is: All = {a, b}; Colorectal & GI = {a}; Supportive Care = {b};
+   Saved = the saved ones; any other topic = nothing. */
+
+.app-card {
+  display: none;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.6rem;
+  background: var(--app-card);
+  border: 1px solid var(--app-border);
+  border-radius: var(--r-md);
+  padding: 1rem;
+}
+
+/* Story a: first card whenever it is in S. */
+.device:has(#pos-1:checked):is(:has(#f-all:checked), :has(#f-gi:checked), :has(#f-saved:checked):has(#save-a:checked)) .card-a,
+/* Story b: first card when it is the only one in S... */
+.device:has(#pos-1:checked):is(:has(#f-supportive:checked), :has(#f-saved:checked):has(#save-b:checked):not(:has(#save-a:checked))) .card-b,
+/* ...and second card when S holds both. */
+.device:has(#pos-2:checked):is(:has(#f-all:checked), :has(#f-saved:checked):has(#save-a:checked):has(#save-b:checked)) .card-b,
+/* Nothing matches the filter. */
+.device:has(#pos-1:checked):not(:has(:is(#f-all, #f-gi, #f-supportive):checked)):not(:has(#f-saved:checked):has(:is(#save-a, #save-b):checked)) .card-empty,
+/* The end card. */
+.device:is(:has(#pos-end-a:checked), :has(#pos-end-b:checked), :has(#pos-2:checked):not(:is(:has(#f-all:checked), :has(#f-saved:checked):has(#save-a:checked):has(#save-b:checked)))) .card-end {
+  display: grid;
+}
+
+.empty-topic,
+.empty-saved {
+  font-family: var(--serif);
+  font-weight: 600;
+  font-size: calc(1.05rem * var(--app-scale));
+  margin: 0;
+}
+
+.device:has(#f-saved:checked) .empty-topic,
+.device:not(:has(#f-saved:checked)) .empty-saved {
+  display: none;
+}
+
+.end-title {
+  font-family: var(--serif);
+  font-weight: 600;
+  font-size: calc(1.25rem * var(--app-scale));
+  line-height: 1.3;
+  margin: 0;
+}
+
+.app-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.6rem;
+  margin: 0;
   font-family: var(--mono);
   font-size: calc(0.72rem * var(--app-scale));
+  color: var(--app-secondary);
+}
+
+.app-tag {
+  color: var(--app-presence);
+}
+
+.app-headline {
+  font-family: var(--serif);
+  font-weight: 600;
+  font-size: calc(1.12rem * var(--app-scale));
+  line-height: 1.3;
+  margin: 0;
+}
+
+.app-why,
+.app-body {
+  font-size: calc(0.86rem * var(--app-scale));
+  line-height: 1.5;
+  margin: 0;
+}
+
+.app-source {
+  font-size: calc(0.78rem * var(--app-scale));
   color: var(--app-secondary);
   margin: 0;
 }
 
-.phone-headline {
-  font-family: var(--serif);
+.screen a {
+  color: var(--app-presence);
+}
+
+.screen a:focus-visible,
+.app-notes summary:focus-visible,
+.visit-list summary:focus-visible,
+.screen textarea:focus-visible {
+  outline: 3px solid var(--app-presence);
+  outline-offset: 2px;
+}
+
+.app-notes {
+  background: var(--app-well);
+  border-radius: var(--r-sm);
+  padding: 0.2rem 0.8rem;
+}
+
+.app-notes[open] {
+  padding-bottom: 0.8rem;
+}
+
+.app-notes summary {
+  cursor: pointer;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
   font-weight: 600;
-  font-size: calc(1.05rem * var(--app-scale));
-  line-height: 1.25;
+  font-size: calc(0.86rem * var(--app-scale));
+}
+
+.app-notes[open] summary {
+  margin-bottom: 0.4rem;
+}
+
+.app-context {
+  margin-top: 0.6rem;
+}
+
+.app-terms-title {
+  margin: 0.8rem 0 0.3rem;
+  font-weight: 600;
+  font-size: calc(0.8rem * var(--app-scale));
+  color: var(--app-secondary);
+}
+
+.app-terms {
+  margin: 0;
+  display: grid;
+  gap: 0.45rem;
+  font-size: calc(0.8rem * var(--app-scale));
+}
+
+.app-terms dt {
+  font-weight: 600;
+}
+
+.app-terms dd {
   margin: 0;
 }
 
-.phone-body {
-  font-size: calc(0.88rem * var(--app-scale));
+.app-actions {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.app-pill {
+  position: relative;
+}
+
+.app-pill input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+
+.app-pill label {
+  display: inline-flex;
+  align-items: center;
+  min-height: 52px;
+  padding: 0.3rem 0.85rem;
+  border: 1.5px solid var(--app-control);
+  border-radius: var(--r-sm);
+  font-size: calc(0.8rem * var(--app-scale));
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.app-pill input:checked + label {
+  border-color: var(--app-sage);
+  color: var(--app-sage);
+  background: var(--app-well);
+}
+
+.app-pill input:focus-visible + label {
+  outline: 3px solid var(--app-presence);
+  outline-offset: 2px;
+}
+
+.app-pill .when-on,
+.app-pill input:checked + label .when-off {
+  display: none;
+}
+
+.app-pill input:checked + label .when-on {
+  display: inline;
+}
+
+.app-status-line {
+  display: none;
+  margin: 0;
+  font-size: calc(0.78rem * var(--app-scale));
+  color: var(--app-sage);
+}
+
+.app-card:has(.pill-save input:checked) .when-saved,
+.app-card:has(.pill-listen input:checked) .when-listening,
+.app-card:has(.pill-nod input:checked) .when-nodded {
+  display: block;
+}
+
+/* Thumb bar: Next card sits under the chosen hand. */
+
+.thumbbar {
+  display: flex;
+  align-items: stretch;
+  gap: 0.2rem;
+  padding: 0.4rem 0.6rem 0.9rem;
+  border-top: 1px solid var(--app-border);
+  background: var(--app-canvas);
+}
+
+.comfort:has(#hand-left:checked) .thumbbar {
+  flex-direction: row-reverse;
+}
+
+.thumb-sheets {
+  display: flex;
+  flex: 4;
+  gap: 0.2rem;
+}
+
+.comfort:has(#hand-left:checked) .thumb-sheets {
+  flex-direction: row-reverse;
+}
+
+.thumb {
+  flex: 1;
+  min-width: 0;
+  min-height: 52px;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 0.15rem;
+  padding: 0.3rem 0.1rem;
+  border-radius: var(--r-sm);
+  font-size: calc(0.66rem * min(var(--app-scale), 1.2));
+  font-weight: 600;
+  text-align: center;
+  line-height: 1.15;
+  overflow-wrap: normal;
+  cursor: pointer;
+}
+
+/* On a narrow screen the move button takes its own row, nearest the thumb,
+   so the four sheet labels keep whole words. */
+@container app-screen (max-width: 340px) {
+  .thumbbar {
+    flex-wrap: wrap;
+  }
+
+  .thumb-sheets,
+  .thumb-move {
+    flex-basis: 100%;
+  }
+
+  .thumb {
+    font-size: 0.66rem;
+  }
+}
+
+.thumb-icon {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.thumb-move {
+  display: none;
+  flex: 1.2;
+  background: var(--app-well);
+  color: var(--app-presence);
+}
+
+.device:has(#pos-1:checked):is(:has(#f-all:checked), :has(#f-saved:checked):has(#save-a:checked):has(#save-b:checked)) .next-2,
+.device:has(#pos-1:checked):not(:is(:has(#f-all:checked), :has(#f-saved:checked):has(#save-a:checked):has(#save-b:checked))) .next-end-a,
+.device:has(#pos-2:checked):is(:has(#f-all:checked), :has(#f-saved:checked):has(#save-a:checked):has(#save-b:checked)) .next-end-b,
+.device:is(:has(#pos-end-a:checked), :has(#pos-end-b:checked), :has(#pos-2:checked):not(:is(:has(#f-all:checked), :has(#f-saved:checked):has(#save-a:checked):has(#save-b:checked)))) .back-top {
+  display: grid;
+}
+
+.device:not(:has(#f-all:checked)) .thumb-filter,
+.device:has(#save-a:checked) .thumb-visit,
+.device:has(#save-b:checked) .thumb-visit {
+  color: var(--app-sage);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Keyboard focus on the hidden radios shows on what they control. */
+.device:has(.vh input[name="preview-card"]:focus-visible) .thumb-move,
+.device:has(#sheet-closed:focus-visible) .thumb-sheets,
+.device:has(#sheet-filter:focus-visible) label[for="sheet-filter"],
+.device:has(#sheet-comfort:focus-visible) label[for="sheet-comfort"],
+.device:has(#sheet-visit:focus-visible) label[for="sheet-visit"],
+.device:has(#sheet-about:focus-visible) label[for="sheet-about"],
+.device:has(.vh input[id^="done-"]:focus-visible) .thumb-sheets,
+.device:has(.vh input[name="preview-sheet"]:focus-visible) .sheet-done {
+  outline: 3px solid var(--app-presence);
+  outline-offset: -3px;
+}
+
+/* Sheets slide up over the reading screen. */
+
+.scrim,
+.sheet {
+  display: none;
+}
+
+.scrim {
+  position: absolute;
+  inset: 0;
+  background: rgb(10 9 8 / 0.55);
+  z-index: 1;
+}
+
+.sheet {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  max-height: 86%;
+  overflow-y: auto;
+  z-index: 2;
+  background: var(--app-card);
+  border-top: 1px solid var(--app-border);
+  border-radius: 24px 24px 0 0;
+  padding: 0.6rem 1rem 1.2rem;
+  font-size: calc(0.84rem * var(--app-scale));
   line-height: 1.45;
-  margin: 0;
 }
 
-.phone-actions {
+.device:has(:is(#sheet-filter, #sheet-comfort, #sheet-visit, #sheet-about):checked) .scrim,
+.device:has(#sheet-filter:checked) .sheet-filter,
+.device:has(#sheet-comfort:checked) .sheet-comfort,
+.device:has(#sheet-visit:checked) .sheet-visit,
+.device:has(#sheet-about:checked) .sheet-about {
+  display: block;
+}
+
+/* While a sheet is open, the screen behind it leaves the tab order and the
+   accessibility tree (WCAG 2.2 focus not obscured). It is hidden rather than
+   dimmed, so no text sits behind the dimmed layer at low contrast. The
+   status bar stays above that layer. */
+.device:has(:is(#sheet-filter, #sheet-comfort, #sheet-visit, #sheet-about):checked) :is(.app-scroll, .thumbbar) {
+  visibility: hidden;
+}
+
+.sheet-head {
+  position: sticky;
+  top: -0.6rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin: -0.6rem -1rem 0.6rem;
+  padding: 0.6rem 1rem 0.4rem;
+  background: var(--app-card);
+  border-bottom: 1px solid var(--app-border);
+}
+
+.sheet-head h4 {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: calc(1.05rem * var(--app-scale));
+}
+
+.sheet-done {
+  flex: none;
+  min-height: 44px;
+  display: inline-flex;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  align-items: center;
+  padding: 0 0.8rem;
+  border-radius: var(--r-sm);
+  font-weight: 600;
+  color: var(--app-presence);
+  cursor: pointer;
+}
+
+.sheet p {
+  margin: 0 0 0.7rem;
+}
+
+.sheet-note {
+  color: var(--app-secondary);
+}
+
+.filter-chips {
+  border: 0;
+  margin: 0 0 0.6rem;
+  padding: 0;
   display: flex;
   flex-wrap: wrap;
   gap: 0.4rem;
 }
 
-.phone-pill {
-  border: 1.5px solid var(--app-control);
-  border-radius: var(--r-sm);
-  padding: 0.35rem 0.6rem;
-  font-size: calc(0.75rem * var(--app-scale));
+.filter-chips legend {
+  padding: 0;
+  margin-bottom: 0.4rem;
   font-weight: 600;
 }
 
-.phone-pill.saved {
-  color: var(--app-sage);
-  border-color: var(--app-sage);
+.sheet-settings {
+  margin: 0 0 0.8rem;
+  display: grid;
+  gap: 0.5rem;
 }
 
-.phone-thumbbar {
+.sheet-settings div {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-  justify-content: flex-end;
-  padding-top: 0.6rem;
-  border-top: 1px solid var(--app-border);
-}
-
-.comfort:has(#hand-left:checked) .phone-thumbbar {
-  justify-content: flex-start;
-}
-
-.phone-thumb {
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.5rem 0.7rem;
   background: var(--app-well);
   border-radius: var(--r-sm);
-  padding: 0.45rem 0.55rem;
-  font-size: calc(0.7rem * var(--app-scale));
+}
+
+.sheet-settings dt {
   font-weight: 600;
+}
+
+.sheet-settings dd {
+  margin: 0;
+  text-align: right;
+}
+
+.sheet-settings .value {
+  display: none;
+}
+
+.comfort:not(:has(#palette-paper:checked)) .v-dark,
+.comfort:has(#palette-paper:checked) .v-paper,
+.comfort:has(#contrast-more:checked) .v-contrast,
+.comfort:has(#size-100:checked) .v-100,
+.comfort:has(#size-120:checked) .v-120,
+.comfort:has(#size-140:checked) .v-140,
+.comfort:not(:has(#hand-left:checked)) .v-right,
+.comfort:has(#hand-left:checked) .v-left {
+  display: inline;
+}
+
+.visit-item,
+.visit-line-a,
+.visit-line-b {
+  display: none;
+}
+
+.device:has(#save-a:checked) .visit-a,
+.device:has(#save-b:checked) .visit-b {
+  display: grid;
+  gap: 0.35rem;
+  margin-bottom: 0.8rem;
+  padding: 0.7rem;
+  background: var(--app-well);
+  border-radius: var(--r-sm);
+}
+
+.device:has(#save-a:checked) .visit-line-a,
+.device:has(#save-b:checked) .visit-line-b {
+  display: block;
+}
+
+.device:has(:is(#save-a, #save-b):checked) .visit-empty,
+.device:has(:is(#save-a, #save-b):checked) .visit-line-none {
+  display: none;
+}
+
+.sheet .visit-headline {
+  margin: 0;
+  font-family: var(--serif);
+  font-weight: 600;
+}
+
+.visit-item label,
+.visit-note-label {
+  font-weight: 600;
+  font-size: calc(0.78rem * var(--app-scale));
+}
+
+.visit-note-label {
+  display: block;
+  margin-bottom: 0.3rem;
+}
+
+.screen textarea {
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  color: var(--app-primary);
+  background: var(--app-canvas);
+  border: 1.5px solid var(--app-control);
+  border-radius: var(--r-sm);
+  padding: 0.5rem;
+  resize: vertical;
+}
+
+#visit-note {
+  margin-bottom: 0.8rem;
+}
+
+.visit-list {
+  margin-bottom: 0.8rem;
+}
+
+.visit-list summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.visit-plain {
+  font-family: var(--mono);
+  font-size: calc(0.74rem * var(--app-scale));
+  background: var(--app-well);
+  border-radius: var(--r-sm);
+  padding: 0.7rem;
+}
+
+.visit-plain p {
+  margin: 0 0 0.4rem;
+}
+
+.sheet-links {
+  margin: 0 0 0.8rem;
+  padding-left: 1.2rem;
+}
+
+.sheet-links li {
+  min-height: 44px;
+  display: list-item;
+}
+
+.sheet-links a {
+  display: inline-block;
+  padding: 0.6rem 0;
 }
 
 /* Trust strip */
@@ -712,7 +1340,8 @@ main {
 
 @media (prefers-reduced-motion: no-preference) {
   .choice label,
-  .phone {
+  .screen,
+  .app-pill label {
     transition: background-color 150ms ease, color 150ms ease;
   }
 }

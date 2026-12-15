@@ -3,7 +3,8 @@
 // Usage: node check.mjs [build directory]
 // The build directory defaults to ../../site/build/site. Requests are answered
 // straight from that directory, so no server is needed. Exits 1 on any
-// violation or horizontal overflow.
+// violation or horizontal overflow, and when a step of the app preview does
+// not show or hide what it should.
 
 import { readFile } from 'node:fs/promises';
 import { existsSync, statSync } from 'node:fs';
@@ -23,16 +24,86 @@ const viewports = [
   { name: 'desktop', width: 1280, height: 900 },
   { name: 'small phone', width: 320, height: 568 },
 ];
+const comfortClicks = ['label[for=palette-paper]', 'label[for=size-140]', 'label[for=hand-left]', 'label[for=contrast-more]'];
 const visits = [
-  { path: '/' },
+  { path: '/', visible: ['.card-a'], hidden: ['.card-b', '.card-end', '.sheet-filter'] },
   { path: '/privacy' },
   { path: '/editorial-standards' },
   { path: '/support' },
   { path: '/no-such-page' },
   {
     path: '/',
-    note: 'comfort preview set to Warm Paper, largest text, left hand',
-    clicks: ['label[for=palette-paper]', 'label[for=size-140]', 'label[for=hand-left]'],
+    note: 'Warm Paper, high contrast, largest text, left hand',
+    clicks: comfortClicks,
+    visible: ['.card-a', '.next-2'],
+  },
+  {
+    path: '/',
+    note: 'study notes open, nod and listen on',
+    clicks: ['.card-a .app-notes summary', 'label[for=nod-a]', 'label[for=listen-a]'],
+    visible: ['.card-a .app-terms', '.card-a .when-nodded', '.card-a .when-listening'],
+    hidden: ['.card-a .when-saved'],
+  },
+  {
+    path: '/',
+    note: 'next card, then the end card, then back to top',
+    clicks: ['label[for=pos-2]'],
+    visible: ['.card-b', '.next-end-b'],
+    hidden: ['.card-a', '.card-end'],
+    then: {
+      clicks: ['label[for=pos-end-b]'],
+      visible: ['.card-end', '.back-top'],
+      hidden: ['.card-a', '.card-b'],
+      then: { clicks: ['label[for=pos-1]'], visible: ['.card-a'], hidden: ['.card-end'] },
+    },
+  },
+  {
+    path: '/',
+    note: 'filter sheet open',
+    clicks: ['label[for=sheet-filter]'],
+    visible: ['.sheet-filter', '.scrim'],
+  },
+  {
+    path: '/',
+    note: 'story saved, Saved filter chosen',
+    clicks: ['label[for=save-a]', 'label[for=sheet-filter]', 'label[for=f-saved]', 'label[for=done-filter]'],
+    visible: ['.card-a', '.card-a .when-saved', '.show-f-saved', '.next-end-a'],
+    hidden: ['.sheet-filter', '.card-b'],
+    then: { clicks: ['label[for=pos-end-a]'], visible: ['.card-end'] },
+  },
+  {
+    path: '/',
+    note: 'Supportive Care filter',
+    clicks: ['label[for=sheet-filter]', 'label[for=f-supportive]', 'label[for=done-filter]'],
+    visible: ['.card-b'],
+    hidden: ['.card-a'],
+  },
+  {
+    path: '/',
+    note: 'a topic with no stories',
+    clicks: ['label[for=sheet-filter]', 'label[for=f-breast]', 'label[for=done-filter]'],
+    visible: ['.card-empty', '.empty-topic'],
+    hidden: ['.card-a', '.card-b', '.empty-saved'],
+  },
+  {
+    path: '/',
+    note: 'Clinic Visit Prep with a saved story',
+    clicks: ['label[for=pos-2]', 'label[for=save-b]', 'label[for=sheet-visit]', '.visit-list summary'],
+    visible: ['.sheet-visit', '.visit-b', '.visit-line-b'],
+    hidden: ['.visit-a', '.visit-empty'],
+  },
+  {
+    path: '/',
+    note: 'Comfort sheet open',
+    clicks: ['label[for=palette-paper]', 'label[for=sheet-comfort]'],
+    visible: ['.sheet-comfort', '.v-paper'],
+    hidden: ['.v-dark'],
+  },
+  {
+    path: '/',
+    note: 'About sheet open',
+    clicks: ['label[for=sheet-about]'],
+    visible: ['.sheet-about'],
   },
 ];
 const types = {
@@ -90,36 +161,54 @@ for (const viewport of viewports) {
 
   for (const visit of visits) {
     await page.goto(origin + visit.path);
-    for (const selector of visit.clicks ?? []) {
-      await page.click(selector);
-    }
     await page.evaluate(() => document.fonts.ready);
     await page.addScriptTag({ content: axeSource });
-    const result = await page.evaluate(
-      (runTags) => globalThis.axe.run(document, { runOnly: { type: 'tag', values: runTags } }),
-      tags,
-    );
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-    );
-    const label = `${viewport.name} ${visit.path}${visit.note ? ` (${visit.note})` : ''}`;
-    console.log(
-      `${label}: ${result.violations.length} violations, ${result.passes.length} rules passed, ` +
-        `${result.incomplete.length} for manual review`,
-    );
-    for (const violation of result.violations) {
-      problems++;
-      console.log(`  ${violation.id} (${violation.impact}): ${violation.help}`);
-      for (const node of violation.nodes.slice(0, 5)) {
-        console.log(`    ${node.target.join(' ')}`);
+    let step = visit;
+    let stepNumber = 0;
+    while (step) {
+      for (const selector of step.clicks ?? []) {
+        await page.locator(selector).first().click();
       }
-    }
-    for (const item of result.incomplete) {
-      console.log(`  manual review: ${item.id} on ${item.nodes.length} element(s)`);
-    }
-    if (overflow > 0) {
-      problems++;
-      console.log(`  horizontal overflow of ${overflow}px`);
+      for (const selector of step.visible ?? []) {
+        if (!(await page.locator(selector).first().isVisible())) {
+          problems++;
+          console.log(`  expected visible: ${selector}`);
+        }
+      }
+      for (const selector of step.hidden ?? []) {
+        if (await page.locator(selector).first().isVisible()) {
+          problems++;
+          console.log(`  expected hidden: ${selector}`);
+        }
+      }
+      const result = await page.evaluate(
+        (runTags) => globalThis.axe.run(document, { runOnly: { type: 'tag', values: runTags } }),
+        tags,
+      );
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      const label = `${viewport.name} ${visit.path}${visit.note ? ` (${visit.note}${stepNumber ? `, step ${stepNumber + 1}` : ''})` : ''}`;
+      console.log(
+        `${label}: ${result.violations.length} violations, ${result.passes.length} rules passed, ` +
+          `${result.incomplete.length} for manual review`,
+      );
+      for (const violation of result.violations) {
+        problems++;
+        console.log(`  ${violation.id} (${violation.impact}): ${violation.help}`);
+        for (const node of violation.nodes.slice(0, 5)) {
+          console.log(`    ${node.target.join(' ')}`);
+        }
+      }
+      for (const item of result.incomplete) {
+        console.log(`  manual review: ${item.id} on ${item.nodes.length} element(s)`);
+      }
+      if (overflow > 0) {
+        problems++;
+        console.log(`  horizontal overflow of ${overflow}px`);
+      }
+      step = step.then;
+      stepNumber++;
     }
   }
   await context.close();

@@ -6,7 +6,7 @@ readchairside.com is the public face of Chairside and, from Phase 4, the host of
 
 | Path | File | Purpose |
 | --- | --- | --- |
-| `/` | `index.html` | Home: what Chairside is, the comfort settings preview, the trust strip, the edition that ends on purpose, one-handed ergonomics, Clinic Visit Prep, how a story is made, the Data Not Collected label, and the editorial contact |
+| `/` | `index.html` | Home: what Chairside is, the working app preview, the trust strip, the edition that ends on purpose, one-handed ergonomics, Clinic Visit Prep, how a story is made, the Data Not Collected label, and the editorial contact |
 | `/privacy` | `privacy.html` | Privacy policy, for the app and the website. Linked from the app's About sheet and from App Store Connect |
 | `/editorial-standards` | `editorial-standards.html` | How stories are chosen, drafted (including AI assistance), checked and approved; language rules; corrections and retractions |
 | `/support` | `support.html` | Support page for App Store Connect: contact, common questions, how to report an error in a story |
@@ -15,9 +15,36 @@ readchairside.com is the public face of Chairside and, from Phase 4, the host of
 
 The build also writes `sitemap.xml` (the four public pages), `robots.txt`, `favicon.svg` and `.well-known/security.txt` (contact and expiry; renew the `Expires` date before 15 December 2027).
 
-The comfort settings preview on the home page is built from radio buttons and the CSS `:has()` selector. It changes the phone mock-up between Warm Dark and Warm Paper, three text sizes, and left or right hand, with JavaScript disabled entirely.
-
 Copy describes the product in plain language, such as "native iPhone and iPad app" and "checked by code", rather than naming programming languages or frameworks. Policy dates live in `site/lib/src/contact.dart` (`policiesUpdated`), so the privacy page and editorial standards always show the same date.
+
+## App preview
+
+The "Try the app" panel on the home page is a working preview of the reading screen, with no scripts. Every interaction is an HTML radio button or checkbox, and the stylesheet reacts to it with the CSS `:has()` selector. The markup is in `site/lib/src/pages/app_preview.dart`; the selectors are under "App preview" in `site/web/styles.css`. Element ids are shared between the two, so change them together.
+
+What a visitor can do, and what drives it:
+
+| In the preview | Controls (ids) |
+| --- | --- |
+| Next card, then the end card ("You're all caught up for today. Rest easy."), then Back to top | Radios `pos-1`, `pos-2`, `pos-end-a`, `pos-end-b` |
+| Open and close the Filter, Comfort, Clinic Visit Prep and About sheets | Radios `sheet-closed`, `sheet-*`, `done-*` (one group, so one sheet at a time) |
+| Filter by All Cancer Advances, the 13 cancer tags, or Saved; an empty topic shows a calm empty card | Radios `f-*` in the Filter sheet |
+| Quiet Nod, Save for my oncologist and Listen on each card; saving adds the story to Saved and to Clinic Visit Prep | Checkboxes `nod-*`, `save-*`, `listen-*` |
+| Study notes and plain-language terms | A `details` element on each card |
+| Clinic Visit Prep: a private question per saved story (up to 280 characters), a visit note, and a plain list to read out | Text areas and a `details` element. They are not inside a form, so nothing can be sent |
+| Warm Dark or Warm Paper, three text sizes, right or left hand, and Increase Contrast (the high-contrast palettes) | The radios and checkbox above the phone, outside the device |
+
+The palettes, text scale and 52 px action targets match [design-system.md](design-system.md). While a sheet is open, the reading screen behind it is hidden (not just dimmed), so focus cannot land behind the sheet (WCAG 2.2 focus not obscured) and no text sits behind the dimmed layer at low contrast. On a screen narrower than 340 px, the thumb bar puts Next card on its own row nearest the thumb, so the sheet labels keep whole words.
+
+### Sample stories
+
+The preview's sample edition reports two real, published studies. Every number comes from the study's abstract in PubMed, read through NCBI's E-utilities service on 15 December 2026, and each story keeps to the word limits and language rules in [editorial-rules.md](editorial-rules.md) (the site tests check the limits).
+
+| Card | Study | Source link | Filter |
+| --- | --- | --- | --- |
+| A | Structured exercise after adjuvant chemotherapy for colon cancer (CHALLENGE), The New England Journal of Medicine, July 2025, PMID 40450658, NCT00819208 | `https://doi.org/10.1056/NEJMoa2502760` | Colorectal & GI |
+| B | Scalp cooling device for hair loss during chemotherapy for breast cancer (SCALP), JAMA, February 2017, PMID 28196254, NCT01986140 | `https://doi.org/10.1001/jama.2016.20939` | Supportive Care |
+
+These two DOI links are the only links that leave readchairside.com. They are plain links, never loaded resources, and the site's `Referrer-Policy: no-referrer` means following one does not tell the publisher which page it came from. If a sample story is changed or replaced, read the new abstract again, update this table, and keep the source a DOI link.
 
 ## How it is built
 
@@ -103,7 +130,7 @@ The edition file (Phase 4) will be served with `Content-Type: application/json`,
 
 ## No tracking
 
-No analytics, tag managers, embedded media, third-party fonts, cookie banners (there are no cookies to consent to) or external requests of any kind. Every page, stylesheet, font and image comes from readchairside.com. Cloudflare's own request logs are the only record of visits, and they are not used for analytics.
+No analytics, tag managers, embedded media, third-party fonts, cookie banners (there are no cookies to consent to) or external requests of any kind. Every page, stylesheet, font and image comes from readchairside.com. What a visitor types in the app preview's text areas stays in the page: they are not inside a form, and the security policy (`form-action 'none'`) would block a submission anyway. Cloudflare's own request logs are the only record of visits, and they are not used for analytics.
 
 ## Checks
 
@@ -111,12 +138,13 @@ No analytics, tag managers, embedded media, third-party fonts, cookie banners (t
 | --- | --- | --- |
 | No script tag, no `javascript:` URL, no inline style or event handler, no `<style>` element, on any page | `site/test/site_test.dart` | CI, every push |
 | Language, title, description, canonical link, viewport; one `h1`; no skipped heading levels; header, navigation, main and footer landmarks; skip link first | `site/test/site_test.dart` | CI |
-| Every internal link, anchor and resource resolves; no external reference except the canonical link | `site/test/site_test.dart` | CI |
-| Every form control has one label and sits in a fieldset with a legend | `site/test/site_test.dart` | CI |
+| Every internal link, anchor and resource resolves; no external reference except the canonical link and the sample stories' `https://doi.org/` links (links only, never resources) | `site/test/site_test.dart` | CI |
+| Every form control has one visible label or an `aria-label`, never two labels; every radio and checkbox sits in a fieldset with a legend; no duplicate ids | `site/test/site_test.dart` | CI |
 | One security policy that forbids scripts; the other security headers; noindex only on the preview hostname | `site/test/site_test.dart` and the CI build step | CI |
 | Visible text: no exclamation marks, no en or em dashes, no curly quotes, no banned hype words (the editorial standards page is exempt from the word list because it lists the words) | `site/test/site_test.dart` | CI |
 | Website palette contrast, no pure white, nothing past the blue ceiling | `site/test/site_test.dart` | CI |
-| axe-core accessibility rules on every page, at 1280 and 320 px wide, and with the comfort preview changed; no horizontal overflow | `tools/site_a11y` | CI |
+| Sample stories: word and sentence limits, a DOI source link, and a filter that exists | `site/test/site_test.dart` | CI |
+| axe-core accessibility rules on every page, at 1280 and 320 px wide; on the home page it also clicks through the app preview (comfort settings, study notes and card actions, next card and the end card, each sheet, Saved and an empty topic), checks what shows and hides at each step, and runs axe again; no horizontal overflow | `tools/site_a11y` | CI |
 | Headers, status codes, no scripts and no cookies on a deployed hostname | `site/tool/check_live.sh` | After each deploy |
 
-The accessibility check loads axe-core into each page with the policy bypassed for the test only. It exits with a failure on any violation, and lists any result that needs a person to review.
+The accessibility check loads axe-core into each page with the policy bypassed for the test only. It exits with a failure on any violation, and lists any result that needs a person to review. One such result is expected: with Clinic Visit Prep scrolled, axe cannot read the background behind the sheet's sticky header, which is the solid sheet color.

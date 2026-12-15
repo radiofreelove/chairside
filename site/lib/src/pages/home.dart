@@ -2,6 +2,7 @@ import 'package:jaspr/jaspr.dart';
 
 import '../contact.dart';
 import '../html.dart';
+import 'app_preview.dart';
 
 /// The home page.
 Component homePage() => Component.fragment([
@@ -83,12 +84,7 @@ Component _comfortPreview() => el(
   cls: 'comfort',
   attrs: {'aria-labelledby': 'comfort-title'},
   children: [
-    el(
-      'h2',
-      id: 'comfort-title',
-      cls: 'eyebrow',
-      children: [t('Try the comfort settings')],
-    ),
+    el('h2', id: 'comfort-title', cls: 'eyebrow', children: [t('Try the app')]),
     el(
       'div',
       cls: 'comfort-controls',
@@ -102,72 +98,39 @@ Component _comfortPreview() => el(
           _choice('size', 'size-120', 'Larger'),
           _choice('size', 'size-140', 'Largest'),
         ]),
-        _fieldset('Controls', [
+        _fieldset('Thumb bar', [
           _choice('hand', 'hand-right', 'Right hand', checked: true),
           _choice('hand', 'hand-left', 'Left hand'),
         ]),
+        _fieldset('iPhone setting', [
+          el(
+            'div',
+            cls: 'choice',
+            children: [
+              el(
+                'input',
+                id: 'contrast-more',
+                attrs: {
+                  'type': 'checkbox',
+                  'name': 'contrast',
+                  'value': 'more',
+                },
+              ),
+              el(
+                'label',
+                attrs: {'for': 'contrast-more'},
+                children: [t('Increase Contrast')],
+              ),
+            ],
+          ),
+        ]),
       ],
     ),
-    el(
-      'div',
-      cls: 'phone',
-      attrs: {
-        'role': 'img',
-        'aria-label': 'Preview of a Chairside story card in your chosen palette, text size and thumb bar position.',
-      },
-      children: [
-        el(
-          'div',
-          cls: 'phone-masthead',
-          children: [
-            p('Chairside', cls: 'phone-title'),
-            p('Curated for quiet company in the chair', cls: 'phone-presence'),
-          ],
-        ),
-        el(
-          'div',
-          cls: 'phone-card',
-          children: [
-            p('Sample story · Supportive care', cls: 'phone-badge'),
-            p(
-              'Headlines are one plain sentence, never hype.',
-              cls: 'phone-headline',
-            ),
-            p(
-              'Why it matters comes first, in a few short sentences you can take in at a glance. '
-              'Study notes wait behind a tap.',
-              cls: 'phone-body',
-            ),
-            el(
-              'div',
-              cls: 'phone-actions',
-              children: [
-                el(
-                  'span',
-                  cls: 'phone-pill',
-                  children: [t('Leave a quiet nod')],
-                ),
-                el(
-                  'span',
-                  cls: 'phone-pill saved',
-                  children: [t('Saved for my oncologist')],
-                ),
-              ],
-            ),
-          ],
-        ),
-        el(
-          'div',
-          cls: 'phone-thumbbar',
-          children: [
-            for (final label in ['Filter', 'Comfort', 'Visit prep', 'Next'])
-              el('span', cls: 'phone-thumb', children: [t(label)]),
-          ],
-        ),
-      ],
-    ),
+    appPreview(),
     p(
-      'This preview works with plain HTML. The website runs no scripts at all.',
+      'A working preview built from two real studies. Open Study notes, leave '
+      'a nod, save a story, then try Filter, Visit prep and Next card. It runs '
+      'on plain HTML, with no scripts.',
       cls: 'comfort-caption',
     ),
   ],
