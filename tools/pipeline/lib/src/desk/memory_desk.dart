@@ -57,6 +57,7 @@ final class MemoryCandidate {
   String? publicText;
   String? registryMetadata;
   Map<String, Object?>? triage;
+  String? editorNote;
   int attempts = 0;
   String? lastError;
   DateTime? textPurgeAfter;
@@ -77,6 +78,7 @@ final class MemoryCandidate {
     pmid: pmid,
     registryMetadata: registryMetadata,
     triage: triage,
+    editorNote: editorNote,
   );
 }
 
@@ -344,17 +346,25 @@ final class MemoryDesk implements Desk {
     required String model,
   }) async {
     final candidateId = assessed.record.candidateId;
-    if (draftRows.any((d) => d.row['candidate_id'] == candidateId)) {
+    final earlier = draftRows
+        .where((d) => d.row['candidate_id'] == candidateId)
+        .length;
+    if (candidateId != null) {
+      final candidate = _candidate(candidateId);
+      if (candidate.status != CandidateStatus.awaitingDraft) return null;
+      candidate
+        ..status = CandidateStatus.drafted
+        ..lastError = null
+        ..editorNote = null;
+    } else if (earlier > 0) {
       return null;
     }
-    final row = draftRow(assessed, promptVersion: promptVersion, model: model);
+    final row = {
+      ...draftRow(assessed, promptVersion: promptVersion, model: model),
+      'version': earlier + 1,
+    };
     final draft = MemoryDraft(_newId(), row, _now());
     draftRows.add(draft);
-    if (candidateId != null) {
-      _candidate(candidateId)
-        ..status = CandidateStatus.drafted
-        ..lastError = null;
-    }
     return draft.id;
   }
 

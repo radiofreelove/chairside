@@ -190,6 +190,18 @@ AssessedDraft assessDraft(
   );
 }
 
+/// The editor's request for a new draft, when there is one. It comes from
+/// the editor, not the source, but is escaped like everything else, and the
+/// draft is checked against the source as always.
+String _editorNote(CandidateRecord record) => switch (record.editorNote) {
+  final String note when note.trim().isNotEmpty =>
+    '\n\nThe editor read an earlier draft of this source and asked for '
+        'these changes. Follow them where the source supports them; never '
+        'add anything the source does not say.\n'
+        '<editor_note>\n${escapeXml(note.trim())}\n</editor_note>',
+  _ => '',
+};
+
 /// The batch request for one draft.
 GenerateRequest draftRequest(
   PromptFile prompt,
@@ -206,7 +218,8 @@ GenerateRequest draftRequest(
       'jurisdiction: ${triage.jurisdiction.wire}\n'
       'cancer_tag: ${triage.cancerTag.wire}\n'
       'is_supportive_care: ${triage.isSupportiveCare}\n'
-      '</triage>',
+      '</triage>'
+      '${_editorNote(record)}',
   maxOutputTokens: draftMaxOutputTokens,
   responseJsonSchema: prompt.schema,
   thinkingLevel: ThinkingLevel.low,

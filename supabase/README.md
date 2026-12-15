@@ -9,6 +9,7 @@ The editorial desk's database: Postgres on a Supabase free project. Readers neve
 | `migrations/20261215090000_desk_tables.sql` | Enum types (matching `chairside_model`) and the tables |
 | `migrations/20261215090100_desk_security.sql` | The `chairside_pipeline` role, grants and row-level security |
 | `migrations/20261215090200_desk_functions.sql` | `updated_at` and audit triggers, append-only guards, `transition_draft`, `rate_draft`, `purge_expired_source_text`, `ai_spend_month_to_date_micros` |
+| `migrations/20261215120000_editor_and_publishing.sql` | Phase 4: `edit_draft`, `correct_story`, `request_redraft`, `queue_edition` and `cancel_queued_edition` for editors; `transition_draft` gains `clear_flag` and records retraction reasons; the `chairside_publisher` role with `mark_edition_published` and `mark_edition_failed`; `flag_story` for the weekly sweep. Not yet applied to the hosted project |
 | `tests/*.sql` | Database tests, one transaction each, rolled back at the end |
 | `tests/support/supabase_shim.sql` | Just enough of Supabase (API roles, `auth.uid()`, `auth.jwt()`, its default grants) to run everything on plain Postgres. Never applied to the hosted project |
 | `tests/support/helpers.sql` | `tests.expect_error`, sign-in helpers and seed data |

@@ -268,6 +268,40 @@ void main() {
         expect(again.counts['stored'], 0);
       });
 
+      test('a redraft request yields the next version with the note', () async {
+        // What the editor's public.request_redraft leaves behind.
+        await db.execute(
+          "update public.candidates set status = 'awaiting_draft', "
+          "editor_note = 'Lead with <the> side effects.' "
+          "where pmid = '43000101'",
+        );
+        final prompts = <String>[];
+        final api = FakeBatchApi((display, key, request) {
+          prompts.add(request.prompt);
+          return _answers(display, key, request);
+        });
+        final report = await nightly(api).run();
+        expect(report.counts['drafted'], 1, reason: report.stopReason);
+        final draftPrompt = prompts.firstWhere(
+          (p) => p.startsWith('Write a draft story'),
+        );
+        expect(
+          draftPrompt,
+          contains('<editor_note>\nLead with &lt;the&gt; side effects.\n'),
+        );
+        final versions = await rows('''
+          select d.version, d.status::text as status
+          from public.drafts d join public.candidates c on c.id = d.candidate_id
+          where c.pmid = '43000101' order by d.version
+        ''');
+        expect(versions.map((r) => r['version']), [1, 2]);
+        final candidate = (await rows(
+          'select status::text as s, editor_note from public.candidates '
+          "where pmid = '43000101'",
+        )).single;
+        expect(candidate, {'s': 'drafted', 'editor_note': null});
+      });
+
       test('purges text once its keeping period ends', () async {
         await db.execute(
           'update public.candidates set text_purge_after = now() - '

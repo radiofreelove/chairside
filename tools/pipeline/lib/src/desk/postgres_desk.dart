@@ -70,7 +70,7 @@ const _candidateColumns = '''
   c.id::text as id, c.source_id, c.url, c.title, c.license_tier::text as tier,
   c.status::text as status, c.attempts, c.public_text, c.publisher,
   c.published_on::text as published_on, c.doi, c.nct, c.pmid,
-  c.registry_metadata, c.triage::text as triage''';
+  c.registry_metadata, c.triage::text as triage, c.editor_note''';
 
 /// The desk in Supabase Postgres.
 final class PostgresDesk implements Desk {
@@ -305,6 +305,7 @@ final class PostgresDesk implements Desk {
       triage: triage == null
           ? null
           : jsonDecode(triage) as Map<String, Object?>,
+      editorNote: map['editor_note'] as String?,
     );
   }
 
@@ -404,8 +405,9 @@ final class PostgresDesk implements Desk {
             jurisdiction, approval_pathway, is_supportive_care, badge,
             headline, why_it_matters, layer_two_body, study_context, glossary,
             primary_source, findings, code_scores, model_scores, final_scores,
-            composite, gate_passes, gate_reasons, prompt_version, model)
-          values (@candidate_id:uuid,
+            composite, gate_passes, gate_reasons, prompt_version, model,
+            version)
+          select @candidate_id:uuid,
             cast(@cancer_tag:text as public.cancer_tag),
             cast(@evidence_stage:text as public.evidence_stage),
             cast(@jurisdiction:text as public.jurisdiction),
@@ -417,7 +419,17 @@ final class PostgresDesk implements Desk {
             cast(@model_scores:text as jsonb),
             cast(@final_scores:text as jsonb), @composite:int4,
             @gate_passes:boolean, @gate_reasons:_text, @prompt_version:text,
-            @model:text)
+            @model:text,
+            (select coalesce(max(version), 0) + 1 from public.drafts
+              where candidate_id = @candidate_id:uuid)
+          -- Only a candidate still waiting for a draft gets one, so results
+          -- applied twice never make a second copy. A redraft request puts
+          -- the candidate back to waiting, and the new draft is the next
+          -- version.
+          where exists (
+            select 1 from public.candidates
+            where id = @candidate_id:uuid and status = 'awaiting_draft'
+          )
           on conflict (candidate_id, version) do nothing
           returning id::text
         '''),
@@ -437,8 +449,8 @@ final class PostgresDesk implements Desk {
       await tx.execute(
         Sql.named('''
           update public.candidates
-          set status = 'drafted', last_error = null
-          where id = @id:uuid
+          set status = 'drafted', last_error = null, editor_note = null
+          where id = @id:uuid and status = 'awaiting_draft'
         '''),
         parameters: {'id': row['candidate_id']},
       );

@@ -26,6 +26,7 @@ final class CandidateRecord {
     this.registryMetadata,
     this.sourceJurisdiction,
     this.identifiers = const StudyIdentifiers(),
+    this.editorNote,
   });
 
   /// Builds a record from a screened item. [key] names it in batches.
@@ -79,6 +80,10 @@ final class CandidateRecord {
 
   /// The study's DOI, NCT number and PubMed ID, where known.
   final StudyIdentifiers identifiers;
+
+  /// What the editor asked a new draft to change, when they sent an earlier
+  /// draft back with public.request_redraft. Null for a first draft.
+  final String? editorNote;
 
   /// The source as a story cites it. Throws [StateError] when the record
   /// has no publication date (screening drops undated items, so a stored

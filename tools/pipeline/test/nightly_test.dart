@@ -498,4 +498,44 @@ void main() {
       );
     });
   });
+
+  test('a redraft request is drafted again as the next version', () async {
+    final clock = _Clock();
+    final desk = MemoryDesk(now: () => clock.now);
+    final prompts = <String>[];
+    final api = FakeBatchApi((display, key, request) {
+      prompts.add(request.prompt);
+      return goodAnswers(display, key, request);
+    });
+    await nightly(
+      desk,
+      api,
+      clock,
+      items: [screened(sources, sourceId: 'pubmed_major_journals', n: 1)],
+    ).run();
+    expect(desk.draftRows, hasLength(1));
+    expect(prompts.where((p) => p.contains('<editor_note>')), isEmpty);
+
+    final candidate = desk.candidateRows.single;
+    expect(candidate.status, CandidateStatus.drafted);
+
+    // What the editor's public.request_redraft leaves behind.
+    candidate
+      ..status = CandidateStatus.awaitingDraft
+      ..editorNote = 'Say how many people took part.';
+    clock.now = clock.now.add(const Duration(days: 1));
+    final report = await nightly(desk, api, clock).run();
+    expect(report.counts['drafted'], 1, reason: report.stopReason);
+    expect(desk.draftRows.map((d) => d.row['version']), [1, 2]);
+    expect(candidate.status, CandidateStatus.drafted);
+    expect(candidate.editorNote, isNull);
+    expect(
+      prompts.where(
+        (p) => p.contains(
+          '<editor_note>\nSay how many people took part.\n</editor_note>',
+        ),
+      ),
+      hasLength(1),
+    );
+  });
 }

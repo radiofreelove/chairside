@@ -64,6 +64,7 @@ final class DeskCandidate {
     this.pmid,
     this.registryMetadata,
     this.triage,
+    this.editorNote,
   });
 
   final String id;
@@ -83,6 +84,9 @@ final class DeskCandidate {
 
   /// The stored triage answer, as [TriageDecision.toJson] wrote it.
   final Map<String, Object?>? triage;
+
+  /// The editor's note when they asked for a new draft.
+  final String? editorNote;
 
   /// The record the model steps see, keyed by the candidate's id. Throws
   /// [StateError] when the source is no longer listed or the text is gone.
@@ -108,6 +112,7 @@ final class DeskCandidate {
       registryMetadata: registryMetadata,
       sourceJurisdiction: source.jurisdiction,
       identifiers: StudyIdentifiers(doi: doi, nct: nct, pmid: pmid),
+      editorNote: editorNote,
     );
   }
 
