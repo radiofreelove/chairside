@@ -36,12 +36,12 @@ The website comes first because it is public and depends on nothing else. The ap
 
 **Gate:**
 
-- [ ] CI proves there is no `<script>` tag on any page and that every page sends the security headers.
-- [ ] Automated accessibility checks pass on every page.
+- [x] CI proves there is no `<script>` tag on any page and that every page sends the security headers ([run 49460331435](https://github.com/radiofreelove/chairside/actions/runs/49460331435), 15 December 2026). The live headers are checked again by the deploy workflow once the preview is up.
+- [x] Automated accessibility checks pass on every page (same run: axe-core found no violations on any of the five pages at 1280 and 320 px wide, or with the comfort preview changed).
 - [ ] The owner signs off on the look at the preview address.
 - [ ] The owner approves the domain switch.
 
-**Status:** the site, its tests, the accessibility checks and the preview deploy workflow are built. Locally, `site` tests pass (57), axe-core reports no violations on any page at 1280 and 320 pixels wide, and the headers were checked against `wrangler dev`. The preview deploy waits for the `CLOUDFLARE_API_TOKEN` secret (see [setup/accounts.md](setup/accounts.md)). How the site is built and served: [website.md](website.md) and [decision 0010](decisions/0010-workers-static-assets-hosting.md).
+**Status:** the site, its tests, the accessibility checks and the preview deploy workflow are built, and CI is green (57 site tests; axe-core clean). Headers were also checked locally against `wrangler dev`. The preview deploy waits for the `CLOUDFLARE_API_TOKEN` secret (see [setup/accounts.md](setup/accounts.md)). How the site is built and served: [website.md](website.md) and [decision 0010](decisions/0010-workers-static-assets-hosting.md).
 
 ## Phase 2: Shared core
 
