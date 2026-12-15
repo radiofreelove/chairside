@@ -24,6 +24,8 @@ Dart packages are fetched by `dart pub get` and are not stored in this repositor
 
 The website (`site`) adds `jaspr` (MIT), `html` (MIT, used only in tests) and their dependencies. Jaspr is used only at build time; the pages it generates contain no code from it.
 
+The pipeline (`tools/pipeline`) adds `html` (MIT) and `xml` (MIT) for reading source pages and feeds, and `postgres` (BSD 3-Clause) for writing to the desk, with their dependencies. The pipeline runs only in GitHub Actions; nothing from it ships to readers.
+
 ## Test and deploy tools (not shipped)
 
 These Node packages run only in CI or on a maintainer's machine. Nothing from them reaches readers. Versions are pinned in each folder's `package-lock.json`.

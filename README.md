@@ -55,13 +55,14 @@ chairside/
   analysis_options.yaml     Shared lint and analyzer settings
   pubspec.yaml              Dart pub workspace root
   assets/fonts/             Bundled fonts with checksums and licenses
-  config/                   Gemini model roles, prices and spend limits
+  config/                   Gemini model roles, prices and spend limits; the reviewed source list
   docs/                     Product, design, editorial and operations docs
   packages/
     chairside_gemini/       Gemini REST client, cost estimates, spend guard
     chairside_model/        Edition format v1, enums, palettes, tokens, app copy
     chairside_rules/        Every editorial rule, scoring, the gate, edition assembly
   tools/
+    pipeline/               The nightly pipeline: sources, screening, Gemini batches, the desk writer
     repo_check/             Repository checks run in CI
     site_a11y/              Accessibility checks for the built website
   site/                     readchairside.com: Jaspr pages, styles, web fonts, tests
@@ -70,7 +71,7 @@ chairside/
   .github/                  CI workflows, templates, Dependabot
 ```
 
-Later phases add `apps/reader` (the iPhone and iPad app), `apps/editor` (the private desk) and `tools/pipeline`. The planned layout is in [docs/architecture.md](docs/architecture.md#repository-layout).
+Later phases add `apps/reader` (the iPhone and iPad app) and `apps/editor` (the private desk). The planned layout is in [docs/architecture.md](docs/architecture.md#repository-layout).
 
 ## Getting started
 
@@ -86,9 +87,11 @@ dart analyze --fatal-infos
 (cd tools/pipeline && dart test)
 (cd tools/repo_check && dart test)
 (cd site && dart test)
-bash supabase/tool/test.sh
+bash supabase/tool/test.sh -- bash -c 'cd tools/pipeline && dart test test/postgres_desk_test.dart'
 dart run tools/repo_check/bin/repo_check.dart
 ```
+
+The database line applies the desk migrations to a throwaway local Postgres, runs the database tests, and then runs the pipeline's desk code against it as the pipeline's own role. `bash supabase/tool/test.sh` alone runs only the database tests.
 
 To build the website into `site/build/site` and run its accessibility checks:
 

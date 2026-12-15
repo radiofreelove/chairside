@@ -6,11 +6,14 @@ The pipeline is a Dart command-line program in `tools/pipeline` (Phase 3), run b
 
 | Job | When (UTC) | What |
 | --- | --- | --- |
-| Nightly | 08:17 daily (about 3 a.m. Eastern) | Steps 1 to 7 below |
-| Publish | On the editor's request | Step 9 |
-| Retraction sweep | 09:23 every Monday | Re-checks every published story's sources |
+| Nightly, full run | 08:17 daily (about 3 a.m. Eastern) | Steps 1 to 7 below |
+| Nightly, follow-ups | 11:47, 15:47 and 19:47 daily | Collect batches Google had not finished, then send the next step. No sources are read |
+| Publish | On the editor's request (Phase 4) | Step 9 |
+| Retraction sweep | 09:23 every Monday (Phase 4) | Re-checks every published story's sources |
 
-Times use odd minutes so the runs avoid the top-of-the-hour queue on GitHub's shared runners. Final times are set in Phase 3.
+All four nightly times are in `.github/workflows/nightly.yml`. Times use odd minutes so the runs avoid the top-of-the-hour queue on GitHub's shared runners, and the full run falls inside NCBI's overnight window for larger jobs (9 p.m. to 5 a.m. Eastern). Only the full run reads sources.
+
+Google aims to finish a batch within 24 hours, and often finishes sooner. Each run waits at most 10 minutes for a batch it sent and checks earlier batches once, so a runner is never left idle for long (GitHub Actions bills private repositories by the minute). A batch still running is left for the next run. When batches finish quickly, the full run does all of steps 4 to 7 itself; when they do not, the follow-ups carry the work through by the afternoon. Expected runner time is about 15 to 25 minutes a day, or roughly 450 to 750 minutes a month, and at most about 2 hours on a day when every batch is slow (estimates; GitHub's own usage page is the record). The Free plan's 2,000 minutes a month for private repositories (see [setup/accounts.md](setup/accounts.md)) must also cover CI. GitHub's billing page says that without a payment method on file, "usage is blocked once you consume the included compute usage" (github/docs, product billing for GitHub Actions, read 15 December 2026), so running out stops the pipeline rather than charging.
 
 ## The nine steps
 
@@ -118,6 +121,48 @@ The program is `dart run chairside_pipeline:pipeline` from the repository root.
 
 Exit codes: 0 when every source worked, 1 when any source failed (the rest still ran), 64 for a usage error, 65 for an invalid source list, 66 for an unreadable file.
 
+The nightly workflow runs `nightly`, which writes to the desk. It needs the `DESK_DATABASE_URL` environment variable and, unless `--skip-models` is given, `GEMINI_API_KEY` (see [setup/accounts.md](setup/accounts.md#phase-3-desk-and-pipeline)).
+
+| Command | What it does |
+| --- | --- |
+| `nightly` | The full run: steps 1 to 7, written to the desk |
+| `nightly --skip-intake` | A follow-up: reads no sources; collects earlier batches and sends the next steps |
+| `nightly --skip-models` | Intake only: steps 1 to 3, written to the desk; sends nothing to Gemini and needs no API key |
+| `nightly --wait-minutes <n>` | How long to wait for each new batch before leaving it running (default 10, at most 120) |
+
+`nightly` exits 0 when the run succeeded or the spend guard stopped it (a stop is shown as a warning in the Actions log and recorded on the run), 1 when the run failed, 64 for a usage error, 69 when the desk cannot be reached, and 78 when a secret is missing or the connection string is unsafe. Error messages never repeat the connection string, and a password in an error is replaced with `[hidden]`.
+
+From the Actions tab, the "Nightly pipeline" workflow can be run by hand in three modes: `intake-only` (the default, which costs nothing), `follow-up` and `full`.
+
+## The desk is the pipeline's memory
+
+Every step reads its work from the desk and writes its result back before the next step starts, so a run that is cut short loses nothing.
+
+- **Candidates.** Every new item is stored, including ones dropped by code, so the same URL is never fetched into the desk twice. A dropped item keeps only its URL key, title, dates, identifiers and reason; its text is never stored. URLs fetched in the last 180 days count as known, and an item older than that is stale by the freshness rules anyway.
+- **One story per study.** A study's cluster key counts as seen while a candidate for it waits for triage or a draft, or has been drafted. A later item about the same study is dropped as `study_seen_before`. A study triaged as not news, quarantined or failed does not block a later item, such as an approval after a journal article.
+- **Daily limits.** Each UTC day, across the full run and its follow-ups, the pipeline sends at most 60 triage requests, 12 drafts and 12 fact checks. A follow-up only uses what the day has left: the desk counts the day's ledger rows plus requests in batches still pending from the day's runs. Work is taken most authoritative source first (`us_fda`, then journals, then NCI and societies), newest first within that. Whatever does not fit waits for the next day. These limits set the worst case in [gemini-and-budget.md](gemini-and-budget.md#batch-settings).
+- **Drafts.** A draft is stored as soon as it is written and scored, whether or not it passes the gate, so the editor (and, in shadow mode, the owner's ratings) sees what the model produced and why it failed. Its fact check is added to the same row when that batch returns. A draft still has no fact check after three days only if every attempt failed; the desk shows that.
+- **Attempts.** A model step that fails for a candidate (an API error, JSON that does not read, or an answer code refuses) counts one attempt. The third failed attempt marks the candidate `failed` for a person to look at. A batch that is still running is not a failure.
+- **Batches still running.** As soon as Google accepts a batch, its name, its step, its request keys and its estimate are written to the run's record (`pipeline_runs.counts.pending_batches`). A later run collects it, applies the answers, and only then removes it, so a batch is never paid for twice. While a batch is pending, its candidates are kept out of new batches, and its estimate counts against the month in the spend guard.
+- **Run records.** Each run writes one `pipeline_runs` row: when it started and finished, `succeeded`, `stopped` (by the spend guard) or `failed` with the reason, its counts, and its spend added up from the ledger. A run left `running` for more than 7 hours (a cancelled job or a lost runner) is marked failed by the next run.
+- **Keeping source text.** Text that is not public domain is cleared 14 days after the decision about it: the editor's, or the pipeline's own when triage says not news, integrity quarantines it, or it fails three times. Every run calls the desk's purge function before it finishes. Public-domain text (FDA, NCI, ClinicalTrials.gov) is kept.
+
+### What a run records
+
+The counts on each run record, for the desk's Health screen:
+
+| Count | Meaning |
+| --- | --- |
+| `sources_read`, `sources_failed` | Sources fetched without and with an error (full runs only) |
+| `new_items`, `new_<status>` | Items not seen before, in total and by where screening left them |
+| `stored` | New candidates written to the desk |
+| `batches_collected`, `batches_left_running` | Earlier batches finished tonight, and tonight's batches left for a later run |
+| `triage_news`, `triage_not_news`, `triage_failed` | Triage answers |
+| `drafted`, `drafts_passing_gate`, `draft_failed` | Drafts stored, how many pass the gate, and failed attempts |
+| `fact_checked`, `fact_check_flags`, `fact_check_failed` | Fact checks stored, claims flagged for the editor, and failed attempts |
+| `unreadable` | Candidates whose source is no longer listed or whose text is gone |
+| `purged` | Candidates whose stored source text was cleared |
+
 ### First live run
 
 On 15 December 2026, `intake --via-proxy` read all twelve enabled sources without an error (192 requests). Of the items it found, 72 reached triage. The others were dropped before any model would see them: 54 had no cancer words, 35 were stale, 7 were corrections or errata found through Crossref, 3 were paywall teasers, 1 was a roundup page, 1 duplicated another item's study, and 1 was quarantined because its trial was terminated. The first night carries a backlog; later nights should be smaller because only new items count.
@@ -130,7 +175,7 @@ On 15 December 2026, `intake --via-proxy` read all twelve enabled sources withou
 - Prompts are versioned files in `tools/pipeline/prompts/` (`triage.v1.md`, `draft.v1.md`, `fact_check.v1.md`), reviewed like code. Each draft stores the prompt ids it was made with, such as `draft.v1+3f9a0c1d2b4e`: the version from the file name plus a hash of the prompt text and its output schema, so an edited prompt is visible even if nobody bumped the version.
 - Every request writes a ledger row: time, job, model, model version, tokens in, out and thinking, estimated cost, batch name, and whether the API returned a complete answer. A request that fails costs nothing and is still recorded.
 - Model output is always JSON constrained by a schema and then read strictly in code; free text is never trusted.
-- A batch that has not finished when the nightly job stops waiting keeps running at Google. Its estimate still counts against the month, and the next run collects it.
+- A batch that has not finished when the run stops waiting keeps running at Google. Its estimate still counts against the month, and a later run collects it (see [The desk is the pipeline's memory](#the-desk-is-the-pipelines-memory)).
 
 ## Prompt-injection defenses
 
@@ -143,8 +188,10 @@ On 15 December 2026, `intake --via-proxy` read all twelve enabled sources withou
 
 | Failure | Effect |
 | --- | --- |
-| A source is down | That adapter is skipped and its health record updated; the run continues |
-| Gemini returns an error or invalid JSON | The candidate stays at its last good step and is retried the next night, at most twice |
-| The spend guard refuses | The run stops cleanly and records why; the editor sees a banner in the desk |
-| The desk is unreachable | The run fails loudly; nothing is lost because candidates are refetched |
+| A source is down | That adapter is skipped and its health record updated (last error, consecutive failures); the run continues |
+| Gemini returns an error or invalid JSON, or code refuses the answer | The candidate stays at its last good step and is retried by a later run; the third failed attempt marks it `failed` for a person |
+| A batch is still running | It is left at Google and collected by a later run; its candidates are not sent again |
+| The spend guard refuses | Nothing more is sent; the run is recorded as `stopped` with the reason and shows a warning in the Actions log; the editor sees a banner in the desk |
+| The desk is unreachable | The run fails loudly. Nothing is lost: items that were not stored are fetched again the next night while they are still fresh |
+| A run is cut off (timeout, lost runner) | The next run marks it failed; batches it sent are still collected |
 | A whole night fails | Readers keep the last edition; nothing publishes without the editor anyway |

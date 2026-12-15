@@ -59,6 +59,8 @@ The website comes first because it is public and depends on nothing else. The ap
 
 **Delivers:** the Supabase schema with row-level security, transition functions and database tests; the nightly pipeline with source adapters, integrity checks, Gemini batches and the cost ledger. Drafts land in the desk; nothing publishes. Prices in `config/gemini_models.json` are checked against Google's pricing page and marked verified.
 
+**Status:** built and waiting for the desk project. Done: the desk schema, row-level security, transition functions and database tests; the reviewed source list (16 sources, 12 enabled) and intake, first run live on 15 December 2026; the Gemini batch layer, prompts, triage, drafting with every code check, the fact check and the ledger; the desk writer and the nightly workflow (full run plus three follow-ups a day, daily request limits, batches still running collected later). The pipeline's desk code is tested against the real migrations as its own role in CI. Gemini has so far been exercised only through fakes in tests; the first real batches go out on the first scheduled run after the owner's setup steps in [setup/accounts.md](setup/accounts.md#phase-3-desk-and-pipeline). The 14-night count starts then.
+
 **Gate:**
 
 - [ ] 14 consecutive nightly runs complete.

@@ -6,7 +6,7 @@ How Chairside is run once it is live (Phase 7), and what to do when something go
 
 | Routine | When | Who | What |
 | --- | --- | --- | --- |
-| Nightly pipeline | Daily, 08:17 UTC (Phase 3) | Automatic | Fetch, filter, integrity, triage, draft, check, fact-check |
+| Nightly pipeline | Daily, 08:17 UTC, with follow-ups at 11:47, 15:47 and 19:47 UTC (Phase 3) | Automatic | Fetch, filter, integrity, triage, draft, check, fact-check; follow-ups collect slow batches |
 | Review and publish | Daily, at the editor's convenience (Phase 4) | Editor | Review drafts, build and publish the edition |
 | Retraction sweep | Mondays, 09:23 UTC (Phase 4) | Automatic, editor confirms | Re-check published sources; findings go to the queue |
 | Cost check | 1st of each month | Maintainer, owner reviews | Compare the ledger with Cloud Billing; check prices on Google's pricing page; update `config/gemini_models.json` |
@@ -25,6 +25,14 @@ How Chairside is run once it is live (Phase 7), and what to do when something go
 2. If a job is misbehaving (retry loop, oversized prompts), disable its schedule in `.github/workflows/` and fix it.
 3. The guard pauses scheduled work at $25 and stops everything at $30 automatically. Do not raise these limits without the owner.
 4. If spend ever approaches the $40 Google cap, rotate the API key (step below) to cut off any unknown caller.
+
+### The nightly run failed or stopped
+
+1. Open the failed "Nightly pipeline" run in the Actions tab; the last lines name the reason. The same reason is on the run's row in `pipeline_runs` (the Health screen from Phase 4).
+2. `stopped` means the spend guard refused a batch. Nothing more is sent until the month resets or the cause is fixed; see the playbook above.
+3. Exit 69 means the desk could not be reached: check the Supabase project is not paused and the `DESK_DATABASE_URL` secret is current. Exit 78 means a secret is missing or the connection string is not using TLS.
+4. Nothing is lost: candidates and pending batches live in the desk, and the next run picks up where this one stopped. A run cut off by a timeout is marked failed by the next run.
+5. To check the database connection without spending anything, run the workflow by hand in `intake-only` mode.
 
 ### Rotating the Gemini API key
 

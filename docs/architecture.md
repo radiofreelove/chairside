@@ -118,11 +118,11 @@ chairside/
   tools/
     repo_check/              Repository checks run in CI
     site_a11y/               axe-core accessibility checks for the built site (Node, CI only)
-    pipeline/                safe fetch, source adapters, screening, integrity checks; later triage, draft, check, publish, sweep
+    pipeline/                safe fetch, source adapters, screening, integrity checks, Gemini batches (triage, draft, fact check), the desk writer and the nightly run; later publish, sweep
   site/                      Jaspr static site: pages, styles, web fonts, build, tests
   edge/                      Cloudflare Worker config, _headers, pinned deploy tool
   supabase/                  desk migrations, row-level security, database tests
-  .github/workflows/         ci, gemini-smoke, site-deploy; later nightly, publish, sweep, ios-release
+  .github/workflows/         ci, gemini-smoke, site-deploy, nightly; later publish, sweep, ios-release
 ```
 
 ## Dependency rules

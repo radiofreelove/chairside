@@ -43,7 +43,7 @@ readchairside.com sets no cookies, runs no JavaScript, loads nothing from third 
 | `GEMINI_API_KEY` | GitHub Actions secret | Smoke test, pipeline | 0 |
 | `CLOUDFLARE_API_TOKEN` | GitHub Actions secret, scoped to Workers deploy for the one zone | Site and edition deploys | 1 |
 | `CLOUDFLARE_ACCOUNT_ID` | GitHub Actions variable (not secret) | Deploys | 1 |
-| Supabase service credentials for the pipeline role | GitHub Actions secrets | Pipeline | 3 |
+| `DESK_DATABASE_URL`: the session pooler connection string for the `chairside_pipeline` role, with its password, TLS required | GitHub Actions secret | Nightly pipeline | 3 |
 | `EDITION_SIGNING_KEY` | GitHub Actions secret | Publish job | 4 |
 | App Store Connect API key | GitHub Actions secrets | iOS release workflow | 5 |
 

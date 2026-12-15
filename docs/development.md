@@ -41,6 +41,7 @@ Run from the repository root unless noted.
 | Test the repository checks | `cd tools/repo_check && dart test` |
 | Test the website | `cd site && dart test` |
 | Test the desk database | `bash supabase/tool/test.sh` (needs PostgreSQL 15 or later server binaries; CI has them) |
+| Test the pipeline's desk code against that database | `bash supabase/tool/test.sh -- bash -c 'cd tools/pipeline && dart test test/postgres_desk_test.dart'` |
 | Build the website | `dart run chairside_site:build` (output in `site/build/site`) |
 | Website accessibility checks | `cd tools/site_a11y && npm ci && npm run check` (after a build; Node 20 or later) |
 | Serve the build locally with production headers | `cd edge && npm ci && npx wrangler dev --config wrangler.jsonc --local` |
@@ -90,10 +91,12 @@ In GitHub Actions, findings appear as annotations on the changed lines. Tests th
 
 | Workflow | Trigger | What it does |
 | --- | --- | --- |
-| `ci.yml` | Push to `main`, pull requests, manual | Format, analyze, test every package, run repository checks |
+| `ci.yml` | Push to `main`, pull requests, manual | Format, analyze, test every package, run repository checks; apply the desk migrations to a throwaway Postgres and run the database tests and the pipeline's desk tests; build and check the website |
 | `gemini-smoke.yml` | Manual only | One Gemini call to prove the key, billing and model work |
+| `site-deploy.yml` | Manual only | Build, check and deploy readchairside.com (see [website.md](website.md)) |
+| `nightly.yml` | 08:17 UTC daily, follow-ups at 11:47, 15:47 and 19:47 UTC, and manual | The pipeline (see [editorial-pipeline.md](editorial-pipeline.md#schedule)); skips cleanly until its secrets exist |
 
-Planned: `nightly.yml` and `sweep.yml` (Phase 3 and 4), `publish.yml` (Phase 4), `site.yml` (Phase 1), `ios-release.yml` (Phase 5). See [decision 0009](decisions/0009-ci-on-github-actions.md).
+Planned: `sweep.yml` and `publish.yml` (Phase 4), `ios-release.yml` (Phase 5). See [decision 0009](decisions/0009-ci-on-github-actions.md).
 
 Actions are pinned by full commit SHA with the version in a comment. Dependabot proposes updates weekly. Workflows use `permissions: contents: read` unless a job needs more, and checkout does not persist credentials.
 

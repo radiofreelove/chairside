@@ -538,7 +538,13 @@ void main() {
     final assessed = drafts['k1']!.value!;
     expect(assessed.gate.passes, isTrue);
 
-    final checks = await steps.factCheck([assessed]);
+    final checks = await steps.factCheck([
+      DraftUnderCheck(
+        key: 'k1',
+        record: assessed.record,
+        draft: assessed.draft,
+      ),
+    ]);
     expect(checks['k1']!.value!.flags, 0);
     expect(api.displayNames, ['test-triage', 'test-draft', 'test-fact_check']);
     expect(ledger.entries, hasLength(4));

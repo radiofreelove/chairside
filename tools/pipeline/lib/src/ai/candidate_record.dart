@@ -25,6 +25,7 @@ final class CandidateRecord {
     this.publishedOn,
     this.registryMetadata,
     this.sourceJurisdiction,
+    this.identifiers = const StudyIdentifiers(),
   });
 
   /// Builds a record from a screened item. [key] names it in batches.
@@ -47,6 +48,11 @@ final class CandidateRecord {
       publishedOn: item.publishedOn,
       registryMetadata: item.registryMetadata,
       sourceJurisdiction: item.source.jurisdiction,
+      identifiers: StudyIdentifiers(
+        doi: item.doi,
+        nct: item.nct,
+        pmid: item.pmid,
+      ),
     );
   }
 
@@ -70,6 +76,27 @@ final class CandidateRecord {
 
   /// The jurisdiction fixed by the source, for regulators.
   final Jurisdiction? sourceJurisdiction;
+
+  /// The study's DOI, NCT number and PubMed ID, where known.
+  final StudyIdentifiers identifiers;
+
+  /// The source as a story cites it. Throws [StateError] when the record
+  /// has no publication date (screening drops undated items, so a stored
+  /// candidate always has one).
+  PrimarySource get primarySource {
+    final date = publishedOn;
+    if (date == null) throw StateError('$url has no publication date');
+    return PrimarySource(
+      title: title,
+      publisher: switch (publisher?.trim()) {
+        final String name when name.isNotEmpty => name,
+        _ => sourceName,
+      },
+      url: url,
+      publishedOn: date,
+      identifiers: identifiers,
+    );
+  }
 
   /// The public text as sent to a model: capped, as everywhere else.
   String get modelText => capText(publicText);

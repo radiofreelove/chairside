@@ -1,0 +1,99 @@
+name: Nightly pipeline
+
+# Turns public sources into drafts in the editorial desk. Nothing is
+# published: drafts wait for the editor. See docs/editorial-pipeline.md.
+#
+# 08:17 UTC: the full run. Reads the reviewed sources, stores candidates,
+# and sends the night's Gemini batches (triage, drafts, fact checks).
+# 11:47, 15:47 and 19:47 UTC: short follow-ups that collect batches Google
+# had not finished and send the next step. Waiting is capped per batch so
+# the runner is not left idle (GitHub Actions bills by the minute).
+#
+# Needs the DESK_DATABASE_URL and GEMINI_API_KEY repository secrets. Until
+# both are set every run skips cleanly. See docs/setup/accounts.md.
+
+on:
+  schedule:
+    - cron: '17 8 * * *'
+    - cron: '47 11 * * *'
+    - cron: '47 15 * * *'
+    - cron: '47 19 * * *'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: full (sources and models), follow-up (models only) or intake-only (sources only, no Gemini).
+        type: choice
+        options: [full, follow-up, intake-only]
+        default: intake-only
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+jobs:
+  nightly:
+    name: Sources, triage, drafts and fact checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Choose the mode and check the secrets
+        id: plan
+        env:
+          DESK_DATABASE_URL: ${{ secrets.DESK_DATABASE_URL }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          EVENT: ${{ github.event_name }}
+          SCHEDULE: ${{ github.event.schedule }}
+          INPUT_MODE: ${{ inputs.mode }}
+        run: |
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            mode="$INPUT_MODE"
+          elif [ "$SCHEDULE" = "17 8 * * *" ]; then
+            mode=full
+          else
+            mode=follow-up
+          fi
+          ready=true
+          if [ -z "$DESK_DATABASE_URL" ]; then ready=false; fi
+          if [ "$mode" != "intake-only" ] && [ -z "$GEMINI_API_KEY" ]; then ready=false; fi
+          if [ "$ready" = false ]; then
+            echo "::notice title=Nightly run skipped::The DESK_DATABASE_URL and GEMINI_API_KEY secrets are not both set (docs/setup/accounts.md)."
+          fi
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          echo "ready=$ready" >> "$GITHUB_OUTPUT"
+          echo "Mode: $mode. Ready: $ready."
+
+      - name: Check out
+        if: steps.plan.outputs.ready == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Flutter 3.50.3 (Dart 3.14.3)
+        if: steps.plan.outputs.ready == 'true'
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          channel: stable
+          flutter-version: 3.50.3
+          cache: true
+
+      - name: Get packages
+        if: steps.plan.outputs.ready == 'true'
+        run: dart pub get
+
+      - name: Run the pipeline
+        if: steps.plan.outputs.ready == 'true'
+        env:
+          DESK_DATABASE_URL: ${{ secrets.DESK_DATABASE_URL }}
+          GEMINI_API_KEY: ${{ steps.plan.outputs.mode != 'intake-only' && secrets.GEMINI_API_KEY || '' }}
+          MODE: ${{ steps.plan.outputs.mode }}
+        run: |
+          case "$MODE" in
+            full) args=() ;;
+            follow-up) args=(--skip-intake) ;;
+            intake-only) args=(--skip-models) ;;
+            *) echo "Unknown mode: $MODE" >&2; exit 64 ;;
+          esac
+          dart run chairside_pipeline:pipeline nightly --wait-minutes 10 "${args[@]}"

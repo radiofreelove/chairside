@@ -18,6 +18,10 @@ The editorial desk's database: Postgres on a Supabase free project. Readers neve
 
 ```sh
 bash supabase/tool/test.sh
+
+# Then also run the pipeline's desk code against the same database, as the
+# chairside_pipeline role (it is given a login for the test only):
+bash supabase/tool/test.sh -- bash -c 'cd tools/pipeline && dart test test/postgres_desk_test.dart'
 ```
 
 It needs PostgreSQL 15 or later server binaries (`initdb`, `pg_ctl`, `postgres`) and `psql`. It looks under `/usr/lib/postgresql`; set `PG_BINDIR` otherwise. CI runs it on every push in the "Desk database migrations and tests" job. The hosted project runs Postgres 17; the tests also pass on 16.

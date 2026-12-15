@@ -8,11 +8,14 @@ dart run chairside_pipeline:pipeline intake                  # steps 1 to 3; pri
 dart run chairside_pipeline:pipeline intake --json           # every candidate and the reason it was kept or dropped
 dart run chairside_pipeline:pipeline intake --source fda_medwatch
 dart run chairside_pipeline:pipeline intake --via-proxy      # development behind an HTTPS proxy only
+dart run chairside_pipeline:pipeline nightly                 # the full run, written to the desk
+dart run chairside_pipeline:pipeline nightly --skip-intake   # a follow-up: collect batches, send the next steps
+dart run chairside_pipeline:pipeline nightly --skip-models   # intake only, written to the desk; no Gemini
 ```
 
-Run these from the repository root. `--config <path>` reads a different source list.
+Run these from the repository root. `--config <path>` reads a different source list. `nightly` needs `DESK_DATABASE_URL` and, unless `--skip-models` is given, `GEMINI_API_KEY`; `--wait-minutes <n>` sets how long it waits for each new batch (default 10).
 
-Exit codes: 0 every source worked, 1 at least one source failed (the others still ran), 64 usage error, 65 invalid source list, 66 unreadable file.
+Exit codes for `intake`: 0 every source worked, 1 at least one source failed (the others still ran), 64 usage error, 65 invalid source list, 66 unreadable file. For `nightly`: 0 succeeded or stopped by the spend guard, 1 failed, 69 desk unreachable, 78 a secret is missing or the connection string is unsafe.
 
 ## Layout
 
@@ -27,6 +30,8 @@ Exit codes: 0 every source worked, 1 at least one source failed (the others stil
 | `lib/src/registry/` | Reading ClinicalTrials.gov study records |
 | `lib/src/ai/` | Steps 4 to 7: the untrusted-data envelope, triage, drafting with every code check and score, the fact check, the batch runner and the spend ledger |
 | `prompts/` | The versioned system instructions for triage, drafting and the fact check. Change them only in a reviewed pull request; each draft records the prompt ids it was made with |
+| `lib/src/desk/` | The desk as the pipeline sees it: the `Desk` contract, `PostgresDesk` (Supabase Postgres as the `chairside_pipeline` role) and `MemoryDesk` (the same contract in memory, for tests) |
+| `lib/src/nightly.dart` | The nightly run: intake into the desk, earlier batches collected, then triage, drafts and fact checks within the daily limits, the purge and the run record |
 | `lib/src/desk_enums.dart` | Enums that exist only in the desk; their values match the database |
 
 ## Tests
@@ -35,7 +40,15 @@ Exit codes: 0 every source worked, 1 at least one source failed (the others stil
 cd tools/pipeline && dart test
 ```
 
-Every network call in the tests goes to a fake transport and a fake resolver; nothing is fetched. The fixtures in `test/fixtures/` are made-up records in each source's shape. `schema_parity_test.dart` reads the enums in `supabase/migrations` and fails if any differs from the Dart enums. `source_config_test.dart` parses the real `config/sources.json`.
+Every network call in the tests goes to a fake transport and a fake resolver; nothing is fetched. Gemini is a fake batch API, and the desk is `MemoryDesk`.
+
+`postgres_desk_test.dart` runs the same desk code against real PostgreSQL with the real migrations, signed in as the pipeline role, so the role's grants and row policies are exercised too. It is skipped unless `DESK_TEST_DATABASE_URL` is set; `supabase/tool/test.sh` sets it:
+
+```sh
+bash supabase/tool/test.sh -- bash -c 'cd tools/pipeline && dart test test/postgres_desk_test.dart'
+```
+
+CI runs this in the database job. The fixtures in `test/fixtures/` are made-up records in each source's shape. `schema_parity_test.dart` reads the enums in `supabase/migrations` and fails if any differs from the Dart enums. `source_config_test.dart` parses the real `config/sources.json`.
 
 ## Rules for this package
 

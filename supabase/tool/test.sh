@@ -2,7 +2,18 @@
 # Applies the desk migrations to a throwaway local Postgres and runs the
 # database tests in supabase/tests. Needs PostgreSQL 15 or later server
 # binaries (set PG_BINDIR if they are not under /usr/lib/postgresql).
+#
+# With a command after `--`, it then lets the pipeline role sign in (no
+# password: the server only listens on a private socket) and runs the
+# command with DESK_TEST_DATABASE_URL set, for example:
+#   bash supabase/tool/test.sh -- bash -c 'cd tools/pipeline && dart test test/postgres_desk_test.dart'
 set -euo pipefail
+
+after=()
+if [ "${1:-}" = "--" ]; then
+  shift
+  after=("$@")
+fi
 
 here="$(cd "$(dirname "$0")/.." && pwd)"
 bindir="${PG_BINDIR:-$(ls -d /usr/lib/postgresql/*/bin 2>/dev/null | sort -V | tail -n 1)}"
@@ -43,3 +54,10 @@ for file in "$here"/tests/*.sql; do
   sql -d desk -f "$file"
 done
 echo "All database tests passed."
+
+if [ "${#after[@]}" -gt 0 ]; then
+  sql -d desk -c 'alter role chairside_pipeline login'
+  echo "Running: ${after[*]}"
+  DESK_TEST_DATABASE_URL="postgresql://chairside_pipeline@/desk?host=$work/.s.PGSQL.$port" \
+    "${after[@]}"
+fi

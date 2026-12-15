@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:args/args.dart';
+import 'package:chairside_gemini/chairside_gemini.dart';
 import 'package:chairside_model/chairside_model.dart';
 import 'package:chairside_pipeline/chairside_pipeline.dart';
 
@@ -30,9 +31,45 @@ Future<void> main(List<String> arguments) async {
           'environment, which skips local address pinning.',
     )
     ..addFlag('json', negatable: false, help: 'Print the result as JSON.');
+  final nightly = ArgParser()
+    ..addOption(
+      'models',
+      help: 'Path to the model roles, prices and spend limits.',
+      defaultsTo: 'config/gemini_models.json',
+    )
+    ..addOption(
+      'prompts',
+      help: 'Directory of the prompt files.',
+      defaultsTo: 'tools/pipeline/prompts',
+    )
+    ..addFlag(
+      'skip-models',
+      negatable: false,
+      help:
+          'Fetch, screen and store candidates, but send nothing to Gemini. '
+          'Needs no API key.',
+    )
+    ..addFlag(
+      'skip-intake',
+      negatable: false,
+      help:
+          'A follow-up run: read no sources; collect finished batches and '
+          'send the next steps.',
+    )
+    ..addOption(
+      'wait-minutes',
+      help: 'How long to wait for each new batch before leaving it running.',
+      defaultsTo: '10',
+    )
+    ..addFlag(
+      'via-proxy',
+      negatable: false,
+      help: 'Development only, as for intake.',
+    );
   parser
     ..addCommand('sources')
-    ..addCommand('intake', intake);
+    ..addCommand('intake', intake)
+    ..addCommand('nightly', nightly);
 
   final ArgResults args;
   try {
@@ -53,11 +90,19 @@ Future<void> main(List<String> arguments) async {
         '  intake    Fetch, screen and check sources without writing to '
         'the desk.',
       )
+      ..writeln(
+        '  nightly   The nightly run: intake, triage, drafts and fact '
+        'checks, written to the desk. Needs DESK_DATABASE_URL and '
+        'GEMINI_API_KEY.',
+      )
       ..writeln()
       ..writeln(parser.usage)
       ..writeln()
       ..writeln('intake options:')
-      ..writeln(intake.usage);
+      ..writeln(intake.usage)
+      ..writeln()
+      ..writeln('nightly options:')
+      ..writeln(nightly.usage);
     return;
   }
 
@@ -79,7 +124,159 @@ Future<void> main(List<String> arguments) async {
       _printSources(sources);
     case 'intake':
       await _intake(sources, command);
+    case 'nightly':
+      await _nightly(sources, command);
   }
+}
+
+SafeFetcher _fetcher(SourceList sources, {required bool viaProxy}) =>
+    SafeFetcher(
+      policy: FetchPolicy(
+        userAgent: sources.contact.userAgent,
+        hostIntervals: const {
+          'eutils.ncbi.nlm.nih.gov': Duration(milliseconds: 400),
+        },
+      ),
+      transport: IoTransport(useEnvironmentProxy: viaProxy),
+      resolveLocally: !viaProxy,
+    );
+
+Future<void> _nightly(SourceList sources, ArgResults options) async {
+  final env = Platform.environment;
+  final deskUrl = env['DESK_DATABASE_URL'] ?? '';
+  final apiKey = env['GEMINI_API_KEY'] ?? '';
+  final skipModels = options.flag('skip-models');
+  final skipIntake = options.flag('skip-intake');
+  final wait = int.tryParse(options.option('wait-minutes')!);
+  if (wait == null || wait < 0 || wait > 120 || (skipModels && skipIntake)) {
+    stderr.writeln(
+      skipModels && skipIntake
+          ? 'Nothing to do with both --skip-models and --skip-intake.'
+          : '--wait-minutes must be a whole number from 0 to 120.',
+    );
+    exitCode = 64;
+    return;
+  }
+  if (deskUrl.trim().isEmpty || (!skipModels && apiKey.trim().isEmpty)) {
+    stderr.writeln(
+      'The nightly run needs DESK_DATABASE_URL'
+      '${skipModels ? '' : ' and GEMINI_API_KEY'} '
+      '(docs/setup/accounts.md).',
+    );
+    exitCode = 78;
+    return;
+  }
+
+  final GeminiModelConfig config;
+  final PromptSet prompts;
+  try {
+    config = GeminiModelConfig.load(options.option('models')!);
+    prompts = PromptSet.load(options.option('prompts')!);
+  } on FileSystemException catch (error) {
+    stderr.writeln('Cannot read ${error.path}: ${error.message}');
+    exitCode = 66;
+    return;
+  } on FormatException catch (error) {
+    stderr.writeln(error.message);
+    exitCode = 65;
+    return;
+  }
+
+  final PostgresDesk desk;
+  try {
+    desk = await PostgresDesk.open(deskUrl);
+  } on DeskUrlException catch (error) {
+    stderr.writeln(error.message);
+    exitCode = 78;
+    return;
+  } on Object catch (error) {
+    stderr.writeln('Cannot reach the desk: ${_scrub('$error', deskUrl)}');
+    exitCode = 69;
+    return;
+  }
+
+  final fetcher = _fetcher(sources, viaProxy: options.flag('via-proxy'));
+  final gemini = skipModels ? null : GeminiClient(apiKey: apiKey);
+  try {
+    final report = await NightlyRun(
+      desk: desk,
+      sources: sources,
+      intake:
+          ({
+            required Set<String> knownUrlKeys,
+            required Set<String> knownClusterKeys,
+          }) => Intake(
+            sources: sources,
+            fetcher: fetcher,
+            today: CalendarDate.ofUtc(DateTime.now()),
+          ).run(knownUrlKeys: knownUrlKeys, knownClusterKeys: knownClusterKeys),
+      api: gemini == null ? const _NoBatches() : GeminiBatchApi(gemini),
+      config: config,
+      prompts: prompts,
+      useIntake: !skipIntake,
+      useModels: !skipModels,
+      maxWait: Duration(minutes: wait),
+      githubRunId: env['GITHUB_RUN_ID'],
+      log: stdout.writeln,
+    ).run();
+    stdout.writeln(
+      '${fetcher.requestCount} source requests. '
+      'Run ${report.runId}: ${report.status.wire}.',
+    );
+    switch (report.status) {
+      case RunStatus.succeeded:
+        break;
+      case RunStatus.stopped:
+        if (env['GITHUB_ACTIONS'] == 'true') {
+          stdout.writeln(
+            '::warning title=Spend guard::${report.stopReason ?? 'stopped'}',
+          );
+        }
+      case RunStatus.failed:
+        exitCode = 1;
+    }
+  } finally {
+    gemini?.close();
+    await desk.close();
+  }
+}
+
+/// Removes the connection string's password from [text], in case an error
+/// message ever repeats it.
+String _scrub(String text, String url) {
+  final info = Uri.tryParse(url.trim())?.userInfo ?? '';
+  final colon = info.indexOf(':');
+  if (colon < 0 || colon == info.length - 1) return text;
+  final raw = info.substring(colon + 1);
+  var scrubbed = text.replaceAll(raw, '[hidden]');
+  try {
+    scrubbed = scrubbed.replaceAll(Uri.decodeComponent(raw), '[hidden]');
+  } on ArgumentError {
+    // Not percent-encoded; the raw form is already hidden.
+  }
+  return scrubbed;
+}
+
+/// Stands in for the batch API on an intake-only run; never called.
+final class _NoBatches implements BatchApi {
+  const _NoBatches();
+
+  @override
+  Future<BatchJob> createBatch({
+    required String model,
+    required String displayName,
+    required Map<String, GenerateRequest> requests,
+  }) => throw StateError('No model calls on this run');
+
+  @override
+  Future<BatchJob> getBatch(
+    String name, {
+    List<String> keysInOrder = const [],
+  }) => throw StateError('No model calls on this run');
+
+  @override
+  Future<void> cancelBatch(String name) =>
+      throw StateError('No model calls on this run');
 }
 
 void _printSources(SourceList list) {
@@ -98,17 +295,7 @@ void _printSources(SourceList list) {
 }
 
 Future<void> _intake(SourceList sources, ArgResults options) async {
-  final viaProxy = options.flag('via-proxy');
-  final fetcher = SafeFetcher(
-    policy: FetchPolicy(
-      userAgent: sources.contact.userAgent,
-      hostIntervals: const {
-        'eutils.ncbi.nlm.nih.gov': Duration(milliseconds: 400),
-      },
-    ),
-    transport: IoTransport(useEnvironmentProxy: viaProxy),
-    resolveLocally: !viaProxy,
-  );
+  final fetcher = _fetcher(sources, viaProxy: options.flag('via-proxy'));
   final only = options.multiOption('source');
   final unknown = only.where((id) => sources.byId(id) == null);
   if (unknown.isNotEmpty) {

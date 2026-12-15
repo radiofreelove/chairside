@@ -135,10 +135,14 @@ final class BatchRunner {
   /// Sends [requests] as one batch for [job] and waits for it.
   ///
   /// Throws [SpendStop] when the guard refuses; nothing is sent then.
+  ///
+  /// [onCreated] runs as soon as Google accepts the batch, before any
+  /// waiting, so the desk can remember it even if this run is cut short.
   Future<BatchOutcome> run({
     required AiJob job,
     required String displayName,
     required Map<String, KeyedRequest> requests,
+    Future<void> Function(String name, int estimateMicros)? onCreated,
   }) async {
     if (requests.isEmpty) {
       throw ArgumentError.value(requests, 'requests', 'must not be empty');
@@ -165,6 +169,7 @@ final class BatchRunner {
       },
     );
     _uncollected[created.name] = estimate;
+    if (onCreated != null) await onCreated(created.name, estimate);
     return collect(
       job: job,
       name: created.name,
@@ -175,6 +180,12 @@ final class BatchRunner {
     );
   }
 
+  /// Counts a batch an earlier run sent, and has not collected, against
+  /// the month until [collect] reads it.
+  void carry(String name, int estimateMicros) {
+    _uncollected[name] = estimateMicros;
+  }
+
   /// Waits up to [maxWait] for batch [name], then writes its ledger rows
   /// and returns its results. [candidates] maps each request key, in the
   /// order sent, to its desk candidate.
@@ -182,10 +193,11 @@ final class BatchRunner {
     required AiJob job,
     required String name,
     required Map<String, String?> candidates,
+    Duration? wait,
   }) async {
     final model = config.modelFor(job.role);
     final keys = candidates.keys.toList();
-    final deadline = _now().add(maxWait);
+    final deadline = _now().add(wait ?? maxWait);
     var current = await api.getBatch(name, keysInOrder: keys);
     while (!current.state.finished && _now().isBefore(deadline)) {
       await _sleep(pollEvery);

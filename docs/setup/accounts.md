@@ -35,8 +35,9 @@ Items in this section are set in Google's consoles and cannot be checked from th
 
 - [ ] Approve the desk's Supabase project: a new project on the free plan (suggested name: `chairside-desk`, region in the United States). The free plan allows two active projects. The account's existing project named "chairside" (created 8 December 2026) predates this repository and is left untouched.
 - [ ] Approve applying the migrations in `supabase/migrations` to it. A maintainer applies them in filename order.
-- [ ] Turn on the pipeline's login. In the project's SQL editor, run `alter role chairside_pipeline with login password '...';` with a long random password from your password manager. Never send it in a chat or put it in a file in this repository.
-- [ ] Add the repository secret **`DESK_DATABASE_URL`**: the project's session pooler connection string (Connect, Session pooler) with the user changed to `chairside_pipeline.<project ref>` and that password, ending in `?sslmode=require`. The nightly workflow does nothing until this secret exists.
+- [ ] Turn on the pipeline's login. In the project's SQL editor, run `alter role chairside_pipeline with login password '...';` with a long random password from your password manager: at least 32 characters, letters and digits only, so it needs no escaping inside a connection string. Never send it in a chat or put it in a file in this repository.
+- [ ] Add the repository secret **`DESK_DATABASE_URL`**: the project's session pooler connection string (Connect, Session pooler; port 5432, which GitHub's IPv4-only runners can reach) with the user changed to `chairside_pipeline.<project ref>` and that password, ending in `?sslmode=require`. The pipeline refuses a remote connection without TLS. The nightly workflow does nothing until this secret exists.
+- [ ] Check the connection at no cost: in the Actions tab, run "Nightly pipeline" by hand with the mode `intake-only`. It reads the sources and stores candidates but sends nothing to Gemini. From the next 08:17 UTC run on, the schedule sends batches, at about $4 to $8 a month in shadow mode and at most about $12.30 (see [gemini-and-budget.md](../gemini-and-budget.md#projected-spend)).
 - [ ] Rate the sample of drafts the pipeline produces during shadow mode.
 
 ## Phase 4: the Editor

@@ -35,6 +35,17 @@ Editors read the desk but never write tables directly. State changes go through 
 
 The schema, policies and database tests live in `supabase/` and run in CI against a local Postgres (see [supabase/README.md](../supabase/README.md)). The Editor app itself, including editing a draft's text, comes in Phase 4.
 
+## What the pipeline writes
+
+The pipeline signs in as `chairside_pipeline` and only ever adds work for review:
+
+- Every new item becomes a `candidates` row, including items code dropped (with the reason and no text), so nothing is fetched into the desk twice.
+- Every draft is stored as soon as it is scored, with each rule finding, the code, model and final scores, whether it passes the gate and why not, the prompt ids and the model. Drafts that fail the gate are stored too, so the editor and the shadow-mode ratings see what the model produced; they cannot be approved.
+- The fact check is added to the same draft row when its batch returns: each claim, the quote the model gave, whether code found the quote in the source, and a count of flags.
+- Each run writes one `pipeline_runs` row with its counts, its spend, and any batches left running at Google (see [editorial-pipeline.md](editorial-pipeline.md#the-desk-is-the-pipelines-memory)).
+
+The role's policies keep its drafts in `needs_review`: it cannot approve, publish, retract or change a draft after the editor has acted on it, and it cannot delete anything. A test runs the pipeline's own desk code against the real migrations as that role to confirm this.
+
 ## Review screens (Phase 4)
 
 - **Queue.** Drafts waiting, newest first, with tag, evidence stage, scores and flag counts. Filters for supportive care and for flagged drafts.
