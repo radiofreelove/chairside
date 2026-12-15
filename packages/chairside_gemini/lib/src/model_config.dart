@@ -54,7 +54,7 @@ final class GeminiModelConfig {
     return GeminiModelConfig.fromJson(decoded);
   }
 
-  /// Job name to model ID, for example `triage` to `gemini-flash-lite-latest`.
+  /// Job name to model ID, for example `triage` to `gemini-3.5-flash-lite`.
   final Map<String, String> roles;
 
   final PriceTable pricing;

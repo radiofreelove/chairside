@@ -1,30 +1,30 @@
 {
   "about": "Gemini model roles, list prices and monthly spend limits for the Chairside back office. Read by packages/chairside_gemini. See docs/gemini-and-budget.md before changing anything here.",
   "roles": {
-    "triage": "gemini-flash-lite-latest",
-    "draft": "gemini-flash-latest",
-    "fact_check": "gemini-flash-lite-latest",
-    "smoke": "gemini-flash-lite-latest"
+    "triage": "gemini-3.5-flash-lite",
+    "draft": "gemini-3.8-flash",
+    "fact_check": "gemini-3.5-flash-lite",
+    "smoke": "gemini-3.5-flash-lite"
   },
   "pricing": {
     "checked_on": "2026-12-15",
-    "verified": false,
-    "source": "https://ai.google.dev/gemini-api/docs/pricing",
-    "note": "Figures are deliberately high placeholders taken from search summaries of Google's pricing page, which could not be opened directly. They cover the most expensive model each -latest alias might point to. Confirm on the pricing page, lower them, and set verified to true.",
+    "verified": true,
+    "source": "https://aistudio.google.com/docs/pricing",
+    "note": "Paid-tier standard prices from Google's pricing page, opened on the checked_on date. gemini-3.8-flash is listed at half these prices through 31 December 2026; the January 2027 prices are used here so estimates never run low. Batch calls get batch_discount, which matches the page's batch prices for both models.",
     "batch_discount": 0.5,
     "models": {
-      "gemini-flash-lite-latest": {
+      "gemini-3.5-flash-lite": {
         "input_usd_per_million": 0.30,
         "output_usd_per_million": 2.50
       },
-      "gemini-flash-latest": {
+      "gemini-3.8-flash": {
         "input_usd_per_million": 1.50,
-        "output_usd_per_million": 9.00
+        "output_usd_per_million": 7.50
       }
     },
     "fallback": {
       "input_usd_per_million": 4.00,
-      "output_usd_per_million": 18.00
+      "output_usd_per_million": 20.00
     }
   },
   "limits": {

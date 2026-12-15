@@ -7,7 +7,7 @@
 
 Drafting needs a capable, inexpensive model with batch pricing and JSON output. The owner set a hard ceiling of $40 a month and wants spend to be as close to zero as practical. Google's official Dart SDK for Gemini is deprecated (search summary, unverified), and the project needs only a few REST calls.
 
-Google's Gemini API terms restrict use "in clinical practice, to provide medical advice" (search summary, unverified wording). Chairside drafts general research news for a human editor; it gives no individual advice.
+Google's Gemini API Additional Terms of Service (effective 23 March 2026, opened 15 December 2026 at https://aistudio.google.com/docs/terms) say: "You may not use the Services in clinical practice, to provide medical advice, or in any manner that is overseen by or requires clearance or approval from a medical device regulatory agency." Chairside drafts general research news for a human editor; it gives no individual advice.
 
 ## Decision
 

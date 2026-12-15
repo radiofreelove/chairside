@@ -6,26 +6,28 @@ Gemini writes first drafts and helps check them. It never publishes, never sees 
 
 | Role | Config key | Default model | Mode |
 | --- | --- | --- | --- |
-| Triage | `triage` | `gemini-flash-lite-latest` | Batch |
-| Draft | `draft` | `gemini-flash-latest` | Batch |
-| Fact-check | `fact_check` | `gemini-flash-lite-latest` | Batch |
-| Smoke test | `smoke` | `gemini-flash-lite-latest` | Single call |
+| Triage | `triage` | `gemini-3.5-flash-lite` | Batch |
+| Draft | `draft` | `gemini-3.8-flash` | Batch |
+| Fact-check | `fact_check` | `gemini-3.5-flash-lite` | Batch |
+| Smoke test | `smoke` | `gemini-3.5-flash-lite` | Single call |
 
-The `-latest` aliases follow Google's newest model in each tier, which is convenient in Phase 0 but can change behavior without notice. In Phase 3, each role is pinned to an exact model ID taken from `gemini_smoke --list-models`, and changing a model becomes a reviewed one-line edit.
+Each role is pinned to an exact, stable model code. Google's `-latest` aliases (used in Phase 0) are swapped to each new release with two weeks' notice by email, which could change behavior and price without a change here, so they are no longer used. Changing a model is a reviewed one-line edit in `config/gemini_models.json` with its price.
+
+Google's models page (opened 15 December 2026) lists 3.5 Flash-Lite as its most cost-effective current Flash-Lite model and 3.8 Flash as its most capable Flash model. Gemini 4 Hydrogen costs the same as 3.8 Flash from January 2027 and is the first alternative to try for drafting if drafts disappoint (option).
 
 ## Prices
 
 Prices are in US dollars per million tokens, in the `pricing` section of `config/gemini_models.json`. Thinking tokens are billed as output. Batch calls get the `batch_discount` (0.5, half price).
 
-**The current figures are unverified placeholders.** Google's pricing page could not be opened directly when this repository was created, so the figures came from search summaries (checked 15 December 2026) and were set deliberately high, to cover the most expensive model each alias might point to:
+**Verified on 15 December 2026** on Google's pricing page, https://aistudio.google.com/docs/pricing (the old ai.google.dev address now redirects there). Paid tier, per million tokens:
 
-| Model entry | Input | Output | Reason for the figure |
-| --- | --- | --- | --- |
-| `gemini-flash-lite-latest` | $0.30 | $2.50 | Above the $0.25 and $1.50 reported for 3.1 Flash-Lite |
-| `gemini-flash-latest` | $1.50 | $9.00 | Matches the highest Flash price reported ($1.50 and $9.00 for 3.5 Flash) |
-| Any other model (fallback) | $4.00 | $18.00 | Pro tier long-context price, the highest reported |
+| Model entry | Input | Output | Batch input | Batch output | Notes |
+| --- | --- | --- | --- | --- | --- |
+| `gemini-3.5-flash-lite` | $0.30 | $2.50 | $0.15 | $1.25 | |
+| `gemini-3.8-flash` | $1.50 | $7.50 | $0.75 | $3.75 | Listed at half these prices through 31 December 2026; the January 2027 prices are used so estimates never run low |
+| Any other model (fallback) | $4.00 | $20.00 | | | Gemini 4 Carbon, the most expensive text model listed |
 
-Overestimates make the guard stop early rather than late. Before Phase 3, the figures are checked on https://ai.google.dev/gemini-api/docs/pricing, corrected, and `verified` is set to `true` with a new `checked_on` date.
+The batch prices on the page are exactly half the standard ones, which is the `batch_discount` of 0.5. Recheck the page whenever a model changes, and at least every three months; update `checked_on` each time.
 
 ### How cost is estimated
 
@@ -50,18 +52,17 @@ The guard checks the month's recorded spend plus the call's worst-case estimate 
 
 ## Projected spend
 
-The plan assumes 60 candidates a day reach triage, 12 are drafted and fact-checked, and the editor asks for 5 redrafts a day. At the reported list prices, with batch discounts:
+The plan assumes 60 candidates a day reach triage, 12 are drafted and fact-checked, and, from Phase 4, the editor asks for 5 redrafts a day. Token counts per call are estimates (inference) and include thinking tokens: triage 2,000 to 3,000 in and 200 to 300 out; draft and redraft 4,000 to 8,000 in and 1,200 to 2,500 out; fact-check 5,000 to 7,000 in and 600 to 1,000 out. At the verified prices above (January 2027 prices for 3.8 Flash), for a 30-day month:
 
-| Job | Low estimate | High estimate |
-| --- | --- | --- |
-| Triage, Flash-Lite batch | $0.99 | $1.44 |
-| Draft, Flash batch | $2.34 | $7.02 |
-| Fact-check, Flash-Lite batch | $0.85 | $1.22 |
-| Editor redrafts, Flash | $1.95 | $5.85 |
-| Embeddings for dedupe | $0.15 | $0.15 |
-| **Total per month** | **$6.29** | **$15.68** |
+| Job | Calls a month | Low estimate | High estimate |
+| --- | --- | --- | --- |
+| Triage, 3.5 Flash-Lite batch | 1,800 | $0.99 | $1.49 |
+| Draft, 3.8 Flash batch | 360 | $2.70 | $5.54 |
+| Fact-check, 3.5 Flash-Lite batch | 360 | $0.54 | $0.83 |
+| Editor redrafts, 3.8 Flash standard (Phase 4) | 150 | $2.25 | $4.61 |
+| **Total per month** | | **$6.48** | **$12.47** |
 
-These come from search-summary prices and will be recomputed with verified prices in Phase 3.
+Shadow mode in Phase 3 has no redrafts, so it should cost about $4 to $8 a month. Deduplication uses study identifiers in code, so no embedding calls are planned. The `ai_ledger` table records the real figures from the first nightly run on, and the Phase 3 gate compares them with Cloud Billing.
 
 ## The smoke test
 
@@ -79,7 +80,7 @@ Exit codes: 0 success, 1 API or network error, 2 usage or config error, 3 refuse
 ```sh
 GEMINI_API_KEY=... dart run chairside_gemini:gemini_smoke
 GEMINI_API_KEY=... dart run chairside_gemini:gemini_smoke --list-models
-GEMINI_API_KEY=... dart run chairside_gemini:gemini_smoke --model gemini-flash-latest --month-to-date-usd 3.20
+GEMINI_API_KEY=... dart run chairside_gemini:gemini_smoke --model gemini-3.8-flash --month-to-date-usd 3.20
 ```
 
 ## Key handling
@@ -91,7 +92,7 @@ GEMINI_API_KEY=... dart run chairside_gemini:gemini_smoke --model gemini-flash-l
 
 ## Terms of use
 
-Google's Gemini API terms restrict use "in clinical practice, to provide medical advice" (search summary, unverified wording). Chairside drafts general research news for a human editor and gives no individual advice. The owner reviewed this and accepted it on 15 December 2026; see [decision 0005](decisions/0005-gemini-with-spend-guard.md). The same terms require API users to be 18 or older.
+Google's Gemini API Additional Terms of Service (effective 23 March 2026, opened 15 December 2026 at https://aistudio.google.com/docs/terms) say: "You may not use the Services in clinical practice, to provide medical advice, or in any manner that is overseen by or requires clearance or approval from a medical device regulatory agency." Chairside drafts general research news for a human editor and gives no individual advice. The owner reviewed this and accepted it on 15 December 2026; see [decision 0005](decisions/0005-gemini-with-spend-guard.md). The same terms require API users to be 18 or older.
 
 ## The Gemini Ultra plan
 

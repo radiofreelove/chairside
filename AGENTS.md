@@ -54,7 +54,7 @@ The full specification is [docs/design-system.md](docs/design-system.md) and [do
 ## 6. Gemini and money
 
 1. All Gemini calls go through `packages/chairside_gemini`, and every call is checked by `SpendGuard` first: scheduled work pauses at $25 for the month, every call stops at $30, and the Google-side project cap is $40.
-2. Model IDs and prices live only in `config/gemini_models.json`. Prices there are placeholders until marked `"verified": true`.
+2. Model IDs and prices live only in `config/gemini_models.json`. Prices there were verified on Google's pricing page on 15 December 2026 (`"verified": true`); recheck them whenever a model changes.
 3. API keys come from environment variables or GitHub secrets. They never appear in code, config, logs, URLs or test fixtures. The client sends the key in the `x-goog-api-key` header and redacts it from errors.
 4. Never create paid resources, start subscriptions, raise a spend cap or change billing. Those are owner decisions.
 
@@ -99,6 +99,7 @@ dart analyze --fatal-infos
 (cd packages/chairside_rules && dart test)
 (cd tools/repo_check && dart test)
 (cd site && dart test)
+bash supabase/tool/test.sh
 dart run tools/repo_check/bin/repo_check.dart
 ```
 
