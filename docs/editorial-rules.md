@@ -54,7 +54,7 @@ Matching uses whole words, not substrings, and ignores case. The prefilter reads
 | `administrative` | Meetings and calls for abstracts, webinars, appointments, board news, funding and grant announcements, annual reports. |
 | `hospital_promotion` | Appointment booking, "our hospital" or "our team", rankings, grand openings, "now offers", "first in the region". |
 | `epidemiology_scare` | A title linking something to a higher cancer risk ("linked to", "raises", "doubles"), "causes cancer", "carcinogenic", or "cancer rates are soaring". |
-| `protocol_without_results` | A study protocol, trial protocol, "rationale and design", statistical analysis plan, or a publication type of clinical trial protocol. |
+| `protocol_without_results` | A study protocol, trial protocol, "rationale and design", statistical analysis plan, a title labeled "Protocol:", public text that opens "This is a protocol for a Cochrane review", or a publication type of clinical trial protocol. |
 | `animal_or_cell_line_only` | Animal or laboratory terms (mice, rats, xenograft, in vitro, cell lines, organoids, preclinical) with no human terms (patients, participants, people, adults, a trial phase, randomized, cohort). |
 | `paywall_teaser` | Subscription prompts ("subscribe to read", "to continue reading"), or fewer than 40 words of public text. |
 

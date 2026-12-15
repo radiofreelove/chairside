@@ -89,6 +89,14 @@ void main() {
       _candidate(title: 'Study protocol for a randomized nausea trial'),
       _candidate(title: 'Rationale and design of the EXAMPLE-1 trial'),
       _candidate(types: ['Clinical Trial Protocol']),
+      _candidate(title: 'EXAMPLE-1 Protocol: a phase 3 randomized trial'),
+      _candidate(
+        text:
+            'This is a protocol for a Cochrane Review (intervention). The '
+            'objectives are as follows: to assess the benefits and harms of '
+            'an added medicine for nausea in adults receiving chemotherapy. '
+            '$_substance',
+      ),
     ],
     PrefilterReason.animalOrCellLineOnly: [
       _candidate(
@@ -147,6 +155,13 @@ void main() {
       ),
       'a perspective in the body text only': _candidate(
         text: 'From the patient perspective, $_substance',
+      ),
+      'a review that mentions its protocol later on': _candidate(
+        title: 'Added medicine for nausea: a systematic review',
+        text: '$_substance This is a protocol for a review update.',
+      ),
+      'a protocol named without a colon': _candidate(
+        title: 'Adherence to a fasting protocol during chemotherapy',
       ),
     };
     for (final MapEntry(key: name, value: candidate) in kept.entries) {

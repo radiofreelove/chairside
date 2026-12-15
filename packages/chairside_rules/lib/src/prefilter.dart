@@ -159,6 +159,16 @@ final _protocolTitle = _words(
   r'design and rationale|study design and methods|statistical analysis plan',
 );
 
+/// A title that labels itself a protocol, as in "EXAMPLE-1 Protocol: a
+/// phase 3 trial".
+final _protocolLabel = RegExp(r'\bprotocols?\s*:', caseSensitive: false);
+
+/// Cochrane protocols open their abstract with this sentence.
+final _protocolText = RegExp(
+  r'^\s*this is a protocol for a (?:cochrane )?(?:systematic )?review',
+  caseSensitive: false,
+);
+
 final _animalTerms = _words(
   r'mice|mouse|murine|rats?|rodents?|zebrafish|xenografts?|'
   r'in vitro|cell lines?|organoids?|canine|porcine|primates?|'
@@ -230,7 +240,10 @@ PrefilterResult prefilter(Candidate candidate) {
       return PrefilterResult.drop(PrefilterReason.protocolWithoutResults, type);
     }
   }
-  if (_firstMatch(_protocolTitle, title) case final hit?) {
+  if (_firstMatch(_protocolTitle, title) ??
+          _firstMatch(_protocolLabel, title) ??
+          _firstMatch(_protocolText, text)
+      case final hit?) {
     return PrefilterResult.drop(PrefilterReason.protocolWithoutResults, hit);
   }
   if (_firstMatch(_animalTerms, both) case final hit?
