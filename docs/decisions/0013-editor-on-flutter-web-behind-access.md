@@ -15,7 +15,7 @@ Flutter 3.50 moved the Material library out of the framework into the `material_
 - Use `material_ui` widgets with the Warm Paper palette and the bundled fonts (the `chairside_fonts` package). It is a desktop tool for one person, so Material's dense controls suit it better than the reader app's Cupertino look.
 - Talk to the desk with the plain `supabase` client (no Flutter plugins), using the publishable key and the editor's own session. Keep the session in the tab's `sessionStorage`.
 - Serve the build from a static-assets Worker, `chairside-editor`, with a strict security policy (`edge/editor/_headers`): scripts only from the Editor itself plus `'wasm-unsafe-eval'`, connections only to the desk's Supabase project.
-- Put Cloudflare Access (email one-time code, owner only) in front of `desk.readchairside.com`, and attach that hostname to the Worker only after the Access application exists. Inside, Supabase Auth asks again: an email code and an authenticator code.
+- Put Cloudflare Access (email one-time code, owner only) in front of `desk.readchairside.com`, and attach that hostname to the Worker only after the Access application exists. Inside, Supabase Auth asks again: an email code and an authenticator code. ([Decision 0014](0014-desk-sign-in-link.md) replaced the email code with Supabase's standard email sign-in link.)
 
 ## Consequences
 

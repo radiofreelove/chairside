@@ -48,19 +48,18 @@ Do these in order. Each step says whether a maintainer can do it with your yes o
 ### The desk
 
 - [x] Approve applying `supabase/migrations/20261215120000_editor_and_publishing.sql` to `chairside-desk`. Applied on 16 December 2026 (UTC) with your yes; see [supabase/README.md](../../supabase/README.md#applying-to-the-hosted-project).
-- [ ] Supabase Auth settings, in the desk project's dashboard (only you):
-  - Authentication, Sign In / Providers: turn **off** "Allow new users to sign up". The Editor asks for codes with `shouldCreateUser: false`, so nobody can make an account by asking.
-  - Authentication, Emails, Templates, **Magic Link**: put the code in the email, for example `<p>Your Chairside Editor code: {{ .Token }}</p>`, and remove the link. The Editor signs in with the code (Supabase's passwordless email guide, read 16 December 2026). Leave the code length at 6 digits; the Editor's screen says 6.
-  - Authentication, Multi-Factor: make sure TOTP (authenticator app) is enabled.
-  - Email delivery: Supabase's built-in mail service sends only to addresses that are members of the project's organization, and only a few messages an hour (Supabase's custom SMTP guide, read 16 December 2026). Sign in with your Supabase account's own address, or add a custom SMTP service later if codes are slow to arrive.
-- [ ] Create your editor account (only you): Authentication, Users, Add user, Create new user, with your email address and "Auto Confirm User" on. No password is needed. Then, in the SQL editor:
+- [x] Turn off sign-ups (only you): Authentication, Sign In / Providers, "Allow new users to sign up" **off**. Done by the owner on 16 December 2026. The Editor asks for sign-in links with `shouldCreateUser: false`, so nobody can make an account by asking.
+- [ ] Set the Site URL (only you): Authentication, URL Configuration, **Site URL** = `https://desk.readchairside.com`, then save. Sign-in links return to that address; without it Supabase sends them to its default, which does not work. The Editor uses Supabase's standard Magic Link email unchanged, because new free-plan projects cannot edit email templates without a custom SMTP service (see [decision 0014](../decisions/0014-desk-sign-in-link.md)).
+- [ ] Authentication, Multi-Factor: TOTP (authenticator app) is on by default in Supabase projects. Leave it on.
+- Email delivery: Supabase's built-in mail service sends only to addresses that are members of the project's organization, and only a few messages an hour (Supabase's custom SMTP guide, read 16 December 2026). Sign in with your Supabase account's own address.
+- [x] Create your editor account (only you) and add it to the editor list. Done on 16 December 2026: the owner created the user the owner's email address with "Auto Confirm User" on, and a maintainer added it to `public.editors` (active). For another editor later: Authentication, Users, Add user, Create new user, with no password, then in the SQL editor:
 
   ```sql
   insert into public.editors (user_id, email)
   select id, email from auth.users where email = 'you@example.org';
   ```
 
-  The first time you sign in to the Editor it shows a QR code for your authenticator app.
+  The first time an editor signs in, the Editor shows a QR code for their authenticator app.
 
 ### The Editor
 
@@ -69,7 +68,7 @@ Do these in order. Each step says whether a maintainer can do it with your yes o
 - [x] Set up Cloudflare Access. Done on 16 December 2026 (UTC) by a maintainer, at the owner's request, on the account's existing Zero Trust organization (`shy-salad-0cba.cloudflareaccess.com`): a self-hosted application "Chairside desk" for **`desk.readchairside.com`**, with the one-time PIN login method only, a 24-hour session, hidden from the App Launcher, and one reusable Allow policy, "Chairside desk: owner only", that includes only the owner's email address. To add or change an editor's address, edit that policy (Zero Trust, Access, Policies).
 - [x] Only once the Access application exists, attach the hostname. Done on 16 December 2026 (UTC) by a maintainer, right after the Access application: `desk.readchairside.com` is a custom domain of `chairside-editor`. A request without an Access session is sent to the Access sign-in page (checked with `apps/editor/tool/check_access.sh`, and for a deep path such as `/main.dart.js`).
 - [x] Run **Editor deploy** again. Done on 16 December 2026 (UTC), [run 49694880058](https://github.com/radiofreelove/chairside/actions/runs/49694880058): its last step confirmed that only the Access sign-in page answers.
-- [ ] Sign in to the Editor (only you, after the two desk steps above): go to `https://desk.readchairside.com`, enter the Access code sent to the owner's email address, then the desk's email code, then scan the QR code with your authenticator app.
+- [ ] Sign in to the Editor (only you, after the Site URL step above): go to `https://desk.readchairside.com` and enter the Access code sent to the owner's email address. Enter the same address and choose "Send link". Open the desk's email in the same browser on the same device and tap its link; the Editor opens in a new tab. Scan the QR code with your authenticator app and enter the code it shows.
 
 ### Publishing
 

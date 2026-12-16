@@ -88,7 +88,7 @@ sequenceDiagram
 | Sources to pipeline | None | HTTPS on port 443 only; every resolved address must be public, checked on every redirect hop and pinned for the connection; size, time and retry limits; per-host pacing |
 | Pipeline to Gemini | API key in a GitHub secret | Public text only; spend guard before every call; output limits |
 | Pipeline to desk | Dedicated database role, `chairside_pipeline` | Insert and update on draft tables only; the sweep may only raise a retraction flag |
-| Editor to desk | Cloudflare Access email code, then Supabase email code plus TOTP | Access in front of the Editor's hostname; row-level security requires the second factor (`aal2`) and the editor list for every read and write; changes only through desk functions |
+| Editor to desk | Cloudflare Access email code, then Supabase email sign-in link plus TOTP | Access in front of the Editor's hostname; row-level security requires the second factor (`aal2`) and the editor list for every read and write; changes only through desk functions |
 | Publish job to desk | Dedicated database role, `chairside_publisher` | Reads the desk; can only mark a queued edition published or failed |
 | Publish to Cloudflare | Scoped API token and signing key | Every check re-run before signing; the key must be one the app trusts; the live file is read back and verified before the desk calls it published |
 | App to edition | None | Signature verified on the device; no identifiers sent |

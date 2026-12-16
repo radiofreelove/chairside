@@ -9,7 +9,7 @@ The editor needs a private place to review drafts, with strong sign-in, an audit
 
 ## Decision
 
-Use a new Supabase project on the free plan as the desk: Postgres with row-level security on every table, no anonymous access, Supabase Auth with email code and TOTP, and state transitions through database functions. Cloudflare Access sits in front of the Editor app.
+Use a new Supabase project on the free plan as the desk: Postgres with row-level security on every table, no anonymous access, Supabase Auth with email code and TOTP (an email sign-in link since [decision 0014](0014-desk-sign-in-link.md)), and state transitions through database functions. Cloudflare Access sits in front of the Editor app.
 
 ## Consequences
 

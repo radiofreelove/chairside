@@ -78,7 +78,7 @@ final class DeskException implements Exception {
           code == 'CH401'
               ? message
               : 'The desk did not accept this session. Sign in again with '
-                    'your email code and authenticator code.',
+                    'an email sign-in link and your authenticator code.',
         ),
         'CH409' => DeskException(DeskFailure.stale, message),
         'CH404' => DeskException(DeskFailure.notFound, message),

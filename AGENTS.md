@@ -14,7 +14,7 @@ Write about Chairside as itself. Documentation, code comments, commit messages a
 - **iPhone and iPad only.** No Android, Windows, Linux, macOS or Fuchsia folders, no Gradle or Kotlin files, and no Firebase configuration. `tools/repo_check` enforces this.
 - **Reader app (`apps/reader`, Phase 5).** Flutter on the `cupertino_ui` package. Dependencies are limited to Flutter-team packages (`cupertino_ui`, `http`, `cupertino_http`, `shared_preferences`, `path_provider`) plus in-repo packages. Speech, sharing, printing and signature verification go through a small Swift bridge in the app using Apple frameworks only. Adding any other dependency needs an architecture decision record.
 - **Website (`site`, Phase 1).** Jaspr static generation. Public pages ship zero JavaScript and a `script-src 'none'` content security policy.
-- **Editorial desk (`supabase`, `apps/editor`, Phases 3 and 4).** Supabase Postgres with row-level security and no anonymous access. The Editor is Flutter web behind Cloudflare Access plus email code and TOTP.
+- **Editorial desk (`supabase`, `apps/editor`, Phases 3 and 4).** Supabase Postgres with row-level security and no anonymous access. The Editor is Flutter web behind Cloudflare Access plus an email sign-in link and TOTP.
 - **Pipeline (`tools/pipeline`, Phase 3).** A Dart command-line program run by GitHub Actions. It is the only component that calls Gemini.
 - **Shared core (`packages/chairside_model`, `packages/chairside_rules`, Phase 2).** The single source of truth for the edition format, enums, editorial rules, palettes and layout tokens. Nothing else may redefine them.
 

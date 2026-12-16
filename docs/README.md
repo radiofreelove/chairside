@@ -53,6 +53,7 @@ Architecture decision records explain why things are the way they are. Add a new
 | [0011](decisions/0011-signature-check-in-dart.md) | Check the edition signature in Dart, shared by the app and the publish job |
 | [0012](decisions/0012-edition-on-its-own-worker.md) | Serve the edition from its own Worker on a route |
 | [0013](decisions/0013-editor-on-flutter-web-behind-access.md) | The Editor is a Flutter web app on its own Worker, behind Cloudflare Access |
+| [0014](decisions/0014-desk-sign-in-link.md) | The desk signs in with Supabase's standard email link, then TOTP |
 
 ## Conventions for these pages
 

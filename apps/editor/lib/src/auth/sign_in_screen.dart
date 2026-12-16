@@ -1,4 +1,5 @@
-/// The sign-in screens: email, email code, then the authenticator code.
+/// The sign-in screens: email, the emailed sign-in link, then the
+/// authenticator code.
 library;
 
 import 'package:flutter/services.dart';
@@ -62,30 +63,28 @@ class SignInScreen extends StatelessWidget {
     SignedOut() => [
       const Text(
         'Sign in with the address on the desk\'s editor list. The desk '
-        'sends a 6-digit code to it.',
+        'emails a sign-in link to it.',
       ),
       const SizedBox(height: 16),
       _CodeForm(
         key: const ValueKey('email'),
         label: 'Email address',
-        action: 'Send code',
+        action: 'Send link',
         busy: auth.busy,
         keyboard: TextInputType.emailAddress,
         autofill: const [AutofillHints.email],
-        onSubmit: auth.sendEmailCode,
+        onSubmit: auth.sendSignInLink,
       ),
     ],
-    EmailCodeSent(:final email) => [
-      Text('Enter the code sent to $email.'),
+    SignInLinkSent(:final email) => [
+      Text(
+        'We sent a sign-in link to $email. Open it on this device, in this '
+        'browser. It opens the Editor in a new tab, and works once.',
+      ),
       const SizedBox(height: 16),
-      _CodeForm(
-        key: const ValueKey('email-code'),
-        label: 'Email code',
-        action: 'Continue',
-        busy: auth.busy,
-        keyboard: TextInputType.number,
-        autofill: const [AutofillHints.oneTimeCode],
-        onSubmit: auth.verifyEmailCode,
+      OutlinedButton(
+        onPressed: auth.busy ? null : auth.resendSignInLink,
+        child: const Text('Send another link'),
       ),
       TextButton(
         onPressed: auth.busy ? null : auth.startOver,

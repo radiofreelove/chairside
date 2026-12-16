@@ -1,11 +1,14 @@
-/// Signing in to the desk: an email code, then an authenticator code.
+/// Signing in to the desk: an email sign-in link, then an authenticator
+/// code.
 ///
 /// Cloudflare Access already asked for an email code before the browser
 /// received the Editor at all. This is the desk's own sign-in: Supabase
-/// Auth sends a code to the editor's address, then asks for a code from an
-/// authenticator app (TOTP). Only a session with both (assurance level
-/// aal2) whose user is on the desk's editor list can read or change
-/// anything; the database checks this on every request.
+/// Auth emails a sign-in link to the editor's address, the link opens the
+/// Editor again with a first session, and the Editor then asks for a code
+/// from an authenticator app (TOTP). Only a session with both (assurance
+/// level aal2) whose user is on the desk's editor list can read or change
+/// anything; the database checks this on every request. See
+/// docs/decisions/0014-desk-sign-in-link.md.
 library;
 
 import 'dart:async';
@@ -27,14 +30,15 @@ final class SignedOut extends SignInStep {
   const SignedOut();
 }
 
-/// A code was sent to [email].
-final class EmailCodeSent extends SignInStep {
-  const EmailCodeSent(this.email);
+/// A sign-in link was sent to [email]. Opening it starts the Editor again
+/// in a new tab, signed in with the first factor.
+final class SignInLinkSent extends SignInStep {
+  const SignInLinkSent(this.email);
 
   final String email;
 }
 
-/// The email code worked; ask for the authenticator code.
+/// The sign-in link worked; ask for the authenticator code.
 final class AuthenticatorNeeded extends SignInStep {
   const AuthenticatorNeeded(this.factorId);
 
@@ -98,9 +102,13 @@ abstract interface class AuthBackend {
   /// Picks up the session this tab already had, if any.
   Future<void> restore();
 
-  Future<void> sendEmailCode(String email);
+  /// Emails a sign-in link to [email]. The link returns to the Editor.
+  Future<void> sendSignInLink(String email);
 
-  Future<void> verifyEmailCode(String email, String code);
+  /// Finishes signing in with the sign-in link the Editor was opened with.
+  /// Returns false when the Editor was not opened from a sign-in link, and
+  /// throws when the link carried an error or the desk refused it.
+  Future<bool> completeSignInLink();
 
   /// The verified authenticator's id, or null when there is none.
   Future<String?> verifiedAuthenticator();
@@ -134,7 +142,8 @@ final class AuthController extends ChangeNotifier {
   bool _busy = false;
   bool get busy => _busy;
 
-  /// Restores this tab's session, if any, and works out the next step.
+  /// Finishes a sign-in link the Editor was opened with, or restores this
+  /// tab's session, and works out the next step.
   Future<void> start() async {
     _ended ??= _backend.sessionEnded.listen((_) {
       _step = const SignedOut();
@@ -142,30 +151,38 @@ final class AuthController extends ChangeNotifier {
       notifyListeners();
     });
     await _run(() async {
+      SignInProblem? linkProblem;
+      try {
+        if (await _backend.completeSignInLink()) {
+          await _advance();
+          return;
+        }
+      } on Object catch (error) {
+        linkProblem = SignInProblem(describeLinkError(error));
+      }
       try {
         await _backend.restore();
       } on Object {
         // A stored session that no longer works just means signing in.
       }
       await _advance();
+      if (linkProblem != null && _step is SignedOut) throw linkProblem;
     });
   }
 
-  Future<void> sendEmailCode(String email) => _run(() async {
+  Future<void> sendSignInLink(String email) => _run(() async {
     final address = email.trim();
     if (!address.contains('@')) {
       throw const SignInProblem('Enter the email address the desk knows.');
     }
-    await _backend.sendEmailCode(address);
-    _step = EmailCodeSent(address);
+    await _backend.sendSignInLink(address);
+    _step = SignInLinkSent(address);
   });
 
-  Future<void> verifyEmailCode(String code) => _run(() async {
-    final current = _step;
-    if (current is! EmailCodeSent) return;
-    await _backend.verifyEmailCode(current.email, _digits(code));
-    await _advance();
-  });
+  /// Sends the link again to the address it went to before.
+  Future<void> resendSignInLink() async {
+    if (_step case SignInLinkSent(:final email)) await sendSignInLink(email);
+  }
 
   Future<void> verifyAuthenticatorCode(String code) => _run(() async {
     final factorId = switch (_step) {
@@ -250,21 +267,40 @@ final class SignInProblem implements Exception {
 
 String _digits(String code) => code.replaceAll(RegExp(r'\s'), '');
 
-/// A plain message for an error from Supabase Auth.
+/// A plain message for an error from Supabase Auth. Supabase's messages
+/// differ in case ("Invalid TOTP code entered"), so matching ignores it.
 String describeAuthError(Object error) {
-  final text = '$error';
   if (error is SignInProblem) return error.message;
-  if (text.contains('expired') || text.contains('invalid')) {
-    return 'That code did not work. Codes expire quickly; ask for a new one '
-        'if needed.';
+  final text = '$error';
+  final lower = text.toLowerCase();
+  if (lower.contains('rate limit') ||
+      lower.contains('429') ||
+      lower.contains('only request this after')) {
+    return 'Too many sign-in emails were asked for. Wait a while, then try '
+        'again.';
   }
-  if (text.contains('rate limit') || text.contains('429')) {
-    return 'Too many codes were asked for. Wait a while, then try again.';
+  if (lower.contains('expired') || lower.contains('invalid')) {
+    return 'That code did not work. Enter the code your authenticator app '
+        'shows now.';
   }
-  if (text.contains('Signups not allowed') ||
-      text.contains('not found') ||
-      text.contains('otp_disabled')) {
-    return 'The desk did not send a code to that address.';
+  if (lower.contains('signups not allowed') ||
+      lower.contains('not found') ||
+      lower.contains('otp_disabled')) {
+    return 'The desk did not send a link to that address.';
   }
   return 'Sign-in failed: $text';
+}
+
+/// A plain message for a sign-in link that did not work.
+String describeLinkError(Object error) {
+  if (error is SignInProblem) return error.message;
+  final text = '$error';
+  final lower = text.toLowerCase();
+  if (lower.contains('expired') ||
+      lower.contains('invalid') ||
+      lower.contains('access_denied')) {
+    return 'That sign-in link has expired or was already used. Each link '
+        'works once. Send a new one.';
+  }
+  return 'The sign-in link did not work: $text';
 }

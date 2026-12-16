@@ -1,0 +1,1 @@
+Uri takeOpeningAddress() => Uri.base;

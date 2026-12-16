@@ -169,8 +169,14 @@ final class FakeAuthBackend implements AuthBackend {
   bool _session = false;
   bool _secondFactor = false;
 
-  /// Makes the next email code fail.
-  bool rejectNextCode = false;
+  /// The Editor was opened from a sign-in link that works.
+  bool openedFromLink = false;
+
+  /// The Editor was opened from a sign-in link that carries this error.
+  String? linkError;
+
+  /// Makes the next authenticator code fail.
+  bool rejectNextAuthenticatorCode = false;
 
   void endSession() {
     _session = false;
@@ -200,16 +206,18 @@ final class FakeAuthBackend implements AuthBackend {
   }
 
   @override
-  Future<void> sendEmailCode(String email) async => calls.add('send $email');
+  Future<void> sendSignInLink(String email) async => calls.add('send $email');
 
   @override
-  Future<void> verifyEmailCode(String email, String code) async {
-    calls.add('verify $email $code');
-    if (rejectNextCode) {
-      rejectNextCode = false;
-      throw Exception('Token has expired or is invalid');
+  Future<bool> completeSignInLink() async {
+    if (linkError case final error?) {
+      calls.add('link');
+      throw Exception(error);
     }
+    if (!openedFromLink) return false;
+    calls.add('link');
     _session = true;
+    return true;
   }
 
   @override
@@ -230,6 +238,10 @@ final class FakeAuthBackend implements AuthBackend {
   @override
   Future<void> verifyAuthenticatorCode(String factorId, String code) async {
     calls.add('totp $factorId $code');
+    if (rejectNextAuthenticatorCode) {
+      rejectNextAuthenticatorCode = false;
+      throw Exception('Invalid TOTP code entered');
+    }
     _secondFactor = true;
     this.factorId ??= factorId;
   }

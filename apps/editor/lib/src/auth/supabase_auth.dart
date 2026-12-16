@@ -7,10 +7,13 @@ import 'dart:convert';
 import 'package:supabase/supabase.dart';
 
 import 'auth.dart';
+import 'opening_address.dart';
 import 'session_store.dart';
 
 final class SupabaseAuthBackend implements AuthBackend {
-  SupabaseAuthBackend(this._client, {SessionStore? store})
+  /// The second argument is the address the Editor was opened at (see
+  /// opening_address.dart). Sign-in links return to its origin.
+  SupabaseAuthBackend(this._client, this._openedAt, {SessionStore? store})
     : _store = store ?? SessionStore.forPlatform() {
     _changes = _client.auth.onAuthStateChange.listen(_remember);
   }
@@ -19,6 +22,7 @@ final class SupabaseAuthBackend implements AuthBackend {
   static const issuer = 'Chairside Editor';
 
   final SupabaseClient _client;
+  final Uri _openedAt;
   final SessionStore _store;
   late final StreamSubscription<AuthState> _changes;
   final _ended = StreamController<void>.broadcast();
@@ -66,12 +70,18 @@ final class SupabaseAuthBackend implements AuthBackend {
   }
 
   @override
-  Future<void> sendEmailCode(String email) =>
-      _auth.signInWithOtp(email: email, shouldCreateUser: false);
+  Future<void> sendSignInLink(String email) => _auth.signInWithOtp(
+    email: email,
+    shouldCreateUser: false,
+    emailRedirectTo: '${_openedAt.origin}/',
+  );
 
   @override
-  Future<void> verifyEmailCode(String email, String code) =>
-      _auth.verifyOTP(email: email, token: code, type: OtpType.email);
+  Future<bool> completeSignInLink() async {
+    if (signInLinkFields(_openedAt).isEmpty) return false;
+    await _auth.getSessionFromUrl(_openedAt);
+    return true;
+  }
 
   @override
   Future<String?> verifiedAuthenticator() async {

@@ -8,15 +8,15 @@ The Editor is the private desk where every Chairside story is reviewed. It has t
 flowchart LR
   browser["Editor's browser"] --> access["Cloudflare Access<br/>email one-time code"]
   access --> app["The Editor<br/>static Flutter web build"]
-  app --> auth["Supabase Auth<br/>email code + TOTP (aal2)"]
+  app --> auth["Supabase Auth<br/>email sign-in link + TOTP (aal2)"]
   auth --> db[("Desk database<br/>row-level security")]
 ```
 
 - The Editor is served at `desk.readchairside.com` behind Cloudflare Access (free for small teams). Visitors who are not on the Access allow list never receive the app.
-- Inside, the editor signs in to Supabase with an email code and a TOTP second factor. Row-level security requires the second-factor assurance level (`aal2`) and membership in the `editors` allow list for every read and write.
+- Inside, the editor signs in to Supabase with an email sign-in link and a TOTP second factor. Row-level security requires the second-factor assurance level (`aal2`) and membership in the `editors` allow list for every read and write.
 - There is no anonymous access to any table. The reader app does not use the database at all.
 
-Sign-in in the app goes: email address, the 6-digit code Supabase Auth emails, then the authenticator code. The first sign-in shows a QR code and a setup key for the authenticator app instead, drawn by the Editor itself so the key never goes to a QR service. If the account is not on the `editors` list the Editor says so and shows nothing of the desk. The session is kept in the browser tab only (`sessionStorage`), so closing the tab means signing in again; if the desk refuses a request for want of a session, the Editor returns to sign-in with the desk's message.
+Sign-in in the app goes: email address, then the sign-in link in Supabase Auth's standard email, then the authenticator code. The link opens the Editor in a new tab; the Editor takes the session out of the address bar before it draws anything, and says plainly when a link has expired or was already used. Open the link in the browser that passed Cloudflare Access, or Access drops the session on the way and a new link is needed (see [decision 0014](decisions/0014-desk-sign-in-link.md)). The first sign-in shows a QR code and a setup key for the authenticator app instead, drawn by the Editor itself so the key never goes to a QR service. If the account is not on the `editors` list the Editor says so and shows nothing of the desk. The session is kept in the browser tab only (`sessionStorage`), so closing the tab means signing in again; if the desk refuses a request for want of a session, the Editor returns to sign-in with the desk's message.
 
 ## Desk data
 

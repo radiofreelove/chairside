@@ -72,7 +72,7 @@ How Chairside is run once it is live (Phase 7), and what to do when something go
 ### The Editor will not let you in
 
 1. **Cloudflare Access refuses**: check the Access application for `desk.readchairside.com` still allows your address, and that the code arrived (check spam).
-2. **No email code from the desk**: Supabase's built-in mail service sends only a few messages an hour and only to members of the project's organization. Wait an hour, or set up a custom SMTP service in the desk's Auth settings.
+2. **No sign-in link from the desk, or the link fails**: Supabase's built-in mail service sends only a few messages an hour and only to members of the project's organization, so wait an hour and try again. A link works once; open it in the browser that passed Cloudflare Access. If the link opens `localhost` or another address, set Authentication, URL Configuration, Site URL to `https://desk.readchairside.com`.
 3. **"Not on the desk's editor list"**: check `public.editors` has your user with `active` true.
 4. **Lost authenticator**: in the desk's SQL editor, `delete from auth.mfa_factors where user_id = (select id from auth.users where email = 'you@example.org');`, then sign in again and set up a new authenticator. Only the owner does this.
 5. **"The draft changed since it was opened"**: something changed the draft after you opened it. Reload and look again; nothing was overwritten.

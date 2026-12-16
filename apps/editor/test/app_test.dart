@@ -24,12 +24,7 @@ Finder _field(String label) => find.byWidgetPredicate(
 );
 
 void main() {
-  testWidgets('a first sign-in: email code, authenticator setup, desk', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(1400, 1000);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
+  testWidgets('asking for a sign-in link', (tester) async {
     final backend = FakeAuthBackend();
     final auth = AuthController(backend);
     await auth.start();
@@ -39,11 +34,32 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.enterText(_field('Email address'), 'editor@example.org');
-    await _tap(tester, find.text('Send code'));
-    expect(find.text('Enter the code sent to editor@example.org.'), findsOne);
+    await _tap(tester, find.text('Send link'));
+    expect(backend.calls, contains('send editor@example.org'));
+    expect(
+      find.textContaining('We sent a sign-in link to editor@example.org.'),
+      findsOneWidget,
+    );
+    expect(find.text('Send another link'), findsOneWidget);
 
-    await tester.enterText(_field('Email code'), '123456');
-    await _tap(tester, find.text('Continue'));
+    await _tap(tester, find.text('Use a different address'));
+    expect(find.text('Send link'), findsOneWidget);
+  });
+
+  testWidgets('a first sign-in from the link: authenticator setup, desk', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final backend = FakeAuthBackend()..openedFromLink = true;
+    final auth = AuthController(backend);
+    await auth.start();
+    await tester.pumpWidget(
+      EditorApp(config: testConfig, auth: auth, desk: FakeDesk()),
+    );
+    await tester.pumpAndSettle();
+
     expect(find.text('Finish setup'), findsOneWidget);
     expect(find.text('JBSW Y3DP EHPK 3PXP JBSW Y3DP'), findsOneWidget);
     expect(find.byTooltip('Copy the setup key'), findsOneWidget);
@@ -55,20 +71,17 @@ void main() {
     expect(find.text('editor@example.org'), findsOneWidget);
   });
 
-  testWidgets('a rejected code is explained', (tester) async {
-    final backend = FakeAuthBackend()..rejectNextCode = true;
+  testWidgets('an expired link is explained', (tester) async {
+    final backend = FakeAuthBackend()
+      ..linkError = 'Email link is invalid or has expired';
     final auth = AuthController(backend);
     await auth.start();
     await tester.pumpWidget(
       EditorApp(config: testConfig, auth: auth, desk: FakeDesk()),
     );
     await tester.pumpAndSettle();
-    await tester.enterText(_field('Email address'), 'editor@example.org');
-    await _tap(tester, find.text('Send code'));
-    await tester.enterText(_field('Email code'), '000000');
-    await _tap(tester, find.text('Continue'));
-    expect(find.textContaining('That code did not work'), findsOneWidget);
-    expect(find.text('Continue'), findsOneWidget);
+    expect(find.textContaining('expired or was already used'), findsOneWidget);
+    expect(find.text('Send link'), findsOneWidget);
   });
 
   testWidgets('someone not on the editor list sees nothing of the desk', (
@@ -118,7 +131,7 @@ void main() {
     final auth = await pumpSignedIn(tester, FakeDesk());
     await _tap(tester, find.text('Sign out'));
     expect(auth.step, isA<SignedOut>());
-    expect(find.text('Send code'), findsOneWidget);
+    expect(find.text('Send link'), findsOneWidget);
   });
 
   testWidgets('the desk refusing the session returns to sign-in', (

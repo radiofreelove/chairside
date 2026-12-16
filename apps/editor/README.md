@@ -66,12 +66,15 @@ Choices worth knowing before changing anything:
   characters Atkinson Hyperlegible lacks, so the web engine never fetches a
   font from Google.
 - **`supabase`, not `supabase_flutter`.** The plain client is enough for a
-  web app and has no plugins. Sign-in uses the implicit flow because the
-  PKCE flow needs storage the plain client does not provide; email codes
-  work the same either way.
+  web app and has no plugins. Sign-in uses Supabase's standard email
+  sign-in link with the implicit flow: the link returns to the Editor with
+  the session in the address fragment, which `opening_address.dart` reads
+  once and clears before the app starts. The PKCE flow would need its code
+  verifier kept in `localStorage` between tabs. See
+  `docs/decisions/0014-desk-sign-in-link.md`.
 - **The session lives in the tab's `sessionStorage`**, not
   `localStorage`: closing the tab forgets it, so the next visit signs in
-  again with both codes.
+  again with a new link and the authenticator code.
 - **`updated_at` is kept as the exact string the desk sent** (`RowVersion`).
   Every change sends it back, and the desk refuses the change if the row
   moved on. A browser `DateTime` drops microseconds, which would make every
