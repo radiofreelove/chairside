@@ -7,6 +7,7 @@ import 'package:repo_check/repo_check.dart';
 import 'package:test/test.dart';
 
 import '../bin/repo_check.dart' as cli;
+import '../bin/wiki_export.dart' as wiki_export;
 
 // Characters and secrets are built at runtime so this file passes the
 // checks it tests.
@@ -331,6 +332,114 @@ void main() {
         ),
         [('a', 4), ('b', 5)],
       );
+    });
+  });
+
+  group('wiki', () {
+    void writeWiki() {
+      write('wiki/Home.md', '# Home');
+      write('wiki/_Footer.md', 'Footer');
+      write('wiki/_Sidebar.md', '[Home](Home.md)\n[Costs](Costs.md)');
+      write('wiki/Costs.md', '# Costs');
+    }
+
+    test('passes a complete wiki and an absent one', () {
+      expect(check(WikiCheck()), isEmpty);
+      writeWiki();
+      expect(check(WikiCheck()), isEmpty);
+    });
+
+    test('finds missing, unlinked, badly named and nested pages', () {
+      writeWiki();
+      File(p.join(temp.path, 'wiki/_Footer.md')).deleteSync();
+      write('wiki/Orphan.md', '# Orphan');
+      write('wiki/Bad name.md', '# Bad');
+      write('wiki/sub/Page.md', '# Nested');
+      final findings = check(WikiCheck());
+      expect(
+        findings.map((f) => '${f.path}: ${f.message}'),
+        unorderedEquals([
+          'wiki/_Footer.md: Required wiki page is missing',
+          'wiki/Bad name.md: Wiki page names are Markdown files named with '
+              'letters, digits and hyphens',
+          'wiki/sub/Page.md: Wiki pages cannot be in subfolders',
+          'wiki/Bad name.md: Not linked from wiki/_Sidebar.md',
+          'wiki/Orphan.md: Not linked from wiki/_Sidebar.md',
+        ]),
+      );
+    });
+
+    test('export makes links absolute and leaves code alone', () {
+      const url = 'https://github.com/o/r';
+      String export(String text) => exportWikiPage(
+        'wiki/Page.md',
+        text,
+        repositoryUrl: '$url/',
+        isDirectory: (path) => path == 'docs',
+      );
+      expect(export('[Home](Home.md)'), '[Home]($url/wiki)');
+      expect(
+        export('See [costs](Costs.md#gemini-in-detail).'),
+        'See [costs]($url/wiki/Costs#gemini-in-detail).',
+      );
+      expect(
+        export('[FAQ](../docs/faq.md#privacy "FAQ")'),
+        '[FAQ]($url/blob/main/docs/faq.md#privacy "FAQ")',
+      );
+      expect(export('[Docs](../docs)'), '[Docs]($url/tree/main/docs)');
+      expect(
+        export('![Card](../docs/assets/card.png)'),
+        '![Card]($url/raw/main/docs/assets/card.png)',
+      );
+      expect(
+        export('[`config/sources.json`](../config/sources.json)'),
+        '[`config/sources.json`]($url/blob/main/config/sources.json)',
+      );
+      expect(
+        export('`[x](../a.md)` [y](https://e.com) [z](#top)'),
+        '`[x](../a.md)` [y](https://e.com) [z](#top)',
+      );
+      expect(
+        export('```\n[x](../a.md)\n```\n[a]: ../a.md'),
+        '```\n[x](../a.md)\n```\n[a]: $url/blob/main/a.md',
+      );
+    });
+
+    test('export command writes the pages and refuses a broken wiki', () {
+      writeWiki();
+      write('wiki/Costs.md', '[Home](Home.md)');
+      final out = p.join(temp.path, 'out');
+      final ok = wiki_export.run(
+        [
+          '--root',
+          temp.path,
+          '--out',
+          out,
+          '--repository-url',
+          'https://github.com/o/r',
+        ],
+        out: StringBuffer(),
+        err: StringBuffer(),
+      );
+      expect(ok, 0);
+      expect(
+        File(p.join(out, 'Costs.md')).readAsStringSync(),
+        '[Home](https://github.com/o/r/wiki)',
+      );
+      expect(File(p.join(out, '_Sidebar.md')).existsSync(), isTrue);
+
+      write('wiki/Costs.md', '[Gone](Gone.md)');
+      final err = StringBuffer();
+      expect(
+        wiki_export.run(
+          ['--root', temp.path, '--out', out],
+          out: StringBuffer(),
+          err: err,
+        ),
+        1,
+      );
+      expect(err.toString(), contains('Broken link: Gone.md'));
+      expect(wiki_export.run([], out: StringBuffer(), err: StringBuffer()), 2);
     });
   });
 

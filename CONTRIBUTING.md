@@ -38,6 +38,10 @@ Thank you for helping. Chairside is read by people in a hard season of life, so 
 
 5. Open a pull request using the template. CI must be green before review.
 
+## Documentation and the wiki
+
+The docs in [`docs/`](docs/README.md) are the reference, and every page must be linked from the index. The GitHub wiki is written in [`wiki/`](wiki/Home.md) as a shorter tour and published by a workflow, so edit it here, not in the wiki's web editor. Both are checked for broken links and house style in CI.
+
 ## Commit messages
 
 Use a short imperative subject line (for example "Add spend guard tests"), a blank line, then a body that explains why. Follow the house style: straight quotes, no en or em dashes, no emoji.
@@ -53,5 +57,7 @@ Use a short imperative subject line (for example "Add spend guard tests"), a bla
 ## Reporting problems
 
 - Bugs and tasks: open an issue using a template.
+- A sentence the editorial checks get wrong: open a rule gap issue with the sentence and its source text.
 - Security problems: follow [SECURITY.md](SECURITY.md), not a public issue.
 - A factual error in a published story: email editorial@readchairside.com.
+- Anything else: see [SUPPORT.md](SUPPORT.md). Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).

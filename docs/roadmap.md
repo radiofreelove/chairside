@@ -14,7 +14,7 @@ The website comes first because it is public and depends on nothing else. The ap
 | 3 | Desk and pipeline in shadow mode | Maintainers; owner rates drafts | In progress |
 | 4 | The Editor and publishing | Maintainers; owner uses it | Built; waiting for owner setup |
 | 5 | iPhone and iPad app | Maintainers; owner tests | Not started |
-| 6 | App Store submission | Maintainers prepare; owner submits | Not started |
+| 6 | App Store submission | Maintainers prepare; owner submits | Listing drafted and checked; not submitted |
 | 7 | Operate | Owner and maintainers | Not started |
 
 ## Phase 0: Groundwork
@@ -91,6 +91,8 @@ The website comes first because it is public and depends on nothing else. The ap
 
 **Delivers:** listing text, screenshots captured automatically from the app, review notes explaining the editorial method, the privacy label, age rating answers and export compliance. See [app-store.md](app-store.md).
 
+**Status:** the listing (name, subtitle, keywords, promotional text, description, screenshot captions, review notes and the Accessibility Nutrition Labels to evaluate) is drafted in `config/app_store_listing.json` and held to Apple's limits and the house language rules by tests (16 December 2026). Nothing is submitted, and no App Store Connect record exists yet.
+
 **Gate:**
 
 - [ ] The app is approved.
@@ -106,6 +108,7 @@ The website comes first because it is public and depends on nothing else. The ap
 
 | Date | Change |
 | --- | --- |
+| 2026-12-16 | Public launch preparation, at the owner's request. Website deployed (run 49722330270): About, Corrections and Accessibility pages, footer and credit line, social card, touch icon, microdata and keyword titles; launch switches off. README and docs rewritten for public readers, with a FAQ, AI use, costs, verifying an edition, a going-public checklist, community files and the wiki's source with its export and sync workflow. The publish job's Actions log lines now omit story text. The `rules` issue label created. Repository description and topics left for the owner, because the maintainer's GitHub access refuses repository settings. |
 | 2026-12-16 | The owner deleted the account's older Supabase project; the desk project `chairside-desk` is now the only one. |
 | 2026-12-16 | The owner set the Supabase Site URL and signed in to the Editor: link, then authenticator setup. The desk shows one verified TOTP factor and an `aal2` session for the editor. |
 | 2026-12-16 | The owner turned off Supabase sign-ups and created the editor account; a maintainer added it to `public.editors`. The Magic Link email template cannot be edited on a new free-plan project, so the Editor signs in with Supabase's standard email sign-in link instead of a code, then TOTP. Decision 0014 recorded, and the wording in AGENTS.md section 2 updated with the owner's yes. |

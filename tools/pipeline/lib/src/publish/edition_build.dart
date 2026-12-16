@@ -277,6 +277,21 @@ String storyLabel(String id, String headline) {
   return 'Story "$short" ($id)';
 }
 
+/// [message] as it may appear in a log that anyone can read: each story label
+/// keeps only the story ID, and quoted excerpts of story text are dropped, so
+/// an approved story that is not yet published never shows in public Actions
+/// logs. The desk keeps the full message for the editor.
+String forPublicLog(String message) => message
+    .replaceAllMapped(_storyLabel, (match) => 'Story ${match[1]}')
+    .replaceAll(_quotedExcerpt, '');
+
+final _storyLabel = RegExp(
+  r'Story "[^\n]*?" \(([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-'
+  r'[0-9a-f]{12})\)',
+);
+
+final _quotedExcerpt = RegExp(r' \("[^\n]*"\)$', multiLine: true);
+
 String _message(Object error) => switch (error) {
   ArgumentError(:final message) => '$message',
   FormatException(:final message) => message,

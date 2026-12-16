@@ -1,5 +1,5 @@
 name: repo_check
-description: Repository invariant checks run in CI (fonts, links, house style, secrets, platform scope, dependency rules).
+description: Repository invariant checks run in CI (fonts, links, the wiki, house style, secrets, platform scope, dependency rules), and the wiki export.
 publish_to: none
 resolution: workspace
 
@@ -8,6 +8,7 @@ environment:
 
 executables:
   repo_check:
+  wiki_export:
 dependencies:
   args: ^2.7.0
   crypto: ^3.0.8

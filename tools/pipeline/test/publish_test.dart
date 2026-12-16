@@ -193,6 +193,10 @@ void main() {
         expect(message, contains(uuid(2)));
         expect(message, contains('breakthrough in headline'));
         expect(message, isNot(contains(uuid(1))));
+        final public = forPublicLog(message);
+        expect(public, contains('Story ${uuid(2)}: breakthrough in headline'));
+        expect(public, isNot(contains('medicine')));
+        expect(public, isNot(contains('("')));
       },
     );
 

@@ -51,7 +51,7 @@ readchairside.com sets no cookies, runs no JavaScript, loads nothing from third 
 | The editor's authenticator (TOTP) secret | The owner's authenticator app; Supabase Auth | Signing in to the Editor | 4 |
 | App Store Connect API key | GitHub Actions secrets | iOS release workflow | 5 |
 
-No secret is ever stored in the repository, printed in logs, or placed in a URL.
+No secret is ever stored in the repository, printed in logs, or placed in a URL. Unpublished story text never appears in Actions logs either, because they become public with the repository: the nightly run logs only counts and source health, and the publish job's failure lines keep only story IDs (`forPublicLog`).
 
 Not secrets, and kept as repository variables: `EDITOR_SUPABASE_URL` and `EDITOR_SUPABASE_PUBLISHABLE_KEY`, built into the Editor. The publishable key only lets a browser ask Supabase Auth for a session; every table refuses requests without an editor's `aal2` session. The Cloudflare account ID is in the Worker configs.
 

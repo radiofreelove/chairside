@@ -45,7 +45,7 @@ flowchart LR
 | The Editor (`apps/editor`) | Flutter web, `material_ui`, `supabase` | 4 | Review beside the source with live checks, edit, approve, reject, correct, retract, build and queue editions, rate drafts, watch health and spend |
 | Publish job (`tools/pipeline`, `publish` command) | Dart CLI on GitHub Actions | 4 | Claim the queued edition, re-run every rule, re-check the sources, sign, deploy, read back and verify |
 | Retraction sweep (`tools/pipeline`, `sweep` command) | Dart CLI on GitHub Actions | 4 | Weekly: ask Crossref and ClinicalTrials.gov about every story published in the last year and flag changes for the editor |
-| Repository checks (`tools/repo_check`) | Dart | 0 | Fonts, links, docs index, house style, secrets, platform scope, banned SDKs, dependency rules |
+| Repository checks (`tools/repo_check`) | Dart | 0 | Fonts, links, docs index, the wiki, house style, secrets, platform scope, banned SDKs, dependency rules; the wiki export |
 
 ## Data flow for one edition
 
@@ -106,12 +106,13 @@ Current and planned layout. Folders marked with a phase do not exist yet.
 ```text
 chairside/
   AGENTS.md, README.md, SECURITY.md, CONTRIBUTING.md, LICENSE
-  THIRD_PARTY_NOTICES.md
+  CHANGELOG.md, CODE_OF_CONDUCT.md, SUPPORT.md, THIRD_PARTY_NOTICES.md
   pubspec.yaml               Dart pub workspace root
   analysis_options.yaml      Shared analyzer and lint settings
   assets/fonts/              Bundled fonts (package chairside_fonts), fonts.json manifest with checksums
   config/
     edition_keys.json        Public keys the app trusts for signed editions
+    app_store_listing.json   The staged App Store listing, checked by the site tests
     gemini_models.json       Model roles, prices, spend limits
     sources.json             Reviewed sources, their terms, authority, license tier and queries
   docs/                      This documentation
@@ -124,13 +125,14 @@ chairside/
       ios/                   Swift bridge: speech, share, print
     editor/                  Flutter web desk (the Editor), its tests and build checks
   tools/
-    repo_check/              Repository checks run in CI
-    site_a11y/               axe-core accessibility checks for the built site (Node, CI only)
+    repo_check/              Repository checks run in CI, and the wiki export
+    site_a11y/               axe-core accessibility checks for the built site, and the brand image renderer (Node)
     pipeline/                safe fetch, source adapters, screening, integrity checks, Gemini batches (triage, draft, fact check), the desk writer, the nightly run, the publish job and the sweep
   site/                      Jaspr static site: pages, styles, web fonts, build, tests
   edge/                      Worker configs and _headers for the website, edition/ and editor/; pinned deploy tool
   supabase/                  desk migrations, row-level security, database tests
-  .github/workflows/         ci, gemini-smoke, site-deploy, nightly, publish, sweep, editor-deploy; later ios-release
+  wiki/                      Source of the GitHub wiki, published by the wiki-sync workflow
+  .github/workflows/         ci, gemini-smoke, site-deploy, nightly, publish, sweep, editor-deploy, wiki-sync; later ios-release
 ```
 
 ## Dependency rules

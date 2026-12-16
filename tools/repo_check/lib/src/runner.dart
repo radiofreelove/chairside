@@ -9,6 +9,7 @@ import 'checks/required_files.dart';
 import 'checks/secrets.dart';
 import 'checks/tracking_sdks.dart';
 import 'repo.dart';
+import 'wiki.dart';
 
 /// Every check, in the order they run.
 List<Check> allChecks() => [
@@ -16,6 +17,7 @@ List<Check> allChecks() => [
   FontsCheck(),
   MarkdownLinksCheck(),
   DocsIndexCheck(),
+  WikiCheck(),
   HouseStyleCheck(),
   SecretsCheck(),
   PlatformScopeCheck(),

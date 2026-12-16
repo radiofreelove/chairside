@@ -1,0 +1,1 @@
+This wiki is written in the repository's [wiki folder](../wiki) and published by the "Wiki sync" workflow, so changes go through a pull request like any other. Chairside is educational news, not medical advice. Contact: editorial@readchairside.com

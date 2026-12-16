@@ -1,8 +1,11 @@
 blank_issues_enabled: false
 contact_links:
   - name: Security problem
-    url: https://readchairside.com/editorial-standards
+    url: https://github.com/radiofreelove/chairside/blob/main/SECURITY.md
     about: Please do not open a public issue. Email editorial@readchairside.com with "Security" at the start of the subject line, as described in SECURITY.md.
   - name: Error in a published story
-    url: https://readchairside.com/editorial-standards
-    about: Email editorial@readchairside.com so the editor can review and publish a correction.
+    url: https://readchairside.com/corrections
+    about: Email editorial@readchairside.com so the editor can review it and publish a correction. Every correction is listed on this page.
+  - name: Question about using Chairside
+    url: https://readchairside.com/support
+    about: Answers to common questions, and how to reach the editor.

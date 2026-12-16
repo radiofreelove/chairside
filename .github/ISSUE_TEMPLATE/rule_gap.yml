@@ -1,0 +1,41 @@
+name: Rule gap
+description: A sentence the editorial checks should refuse but do not, or refuse but should allow.
+labels: [rules]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for testing the checks. Use public text (a regulator's notice, an abstract or a registry record) or text you made up. Please leave out any personal or health information.
+  - type: dropdown
+    id: direction
+    attributes:
+      label: What went wrong
+      options:
+        - The checks allowed a sentence they should refuse
+        - The checks refused a sentence they should allow
+    validations:
+      required: true
+  - type: textarea
+    id: draft
+    attributes:
+      label: Draft sentence
+      description: The sentence as it would appear in a story.
+    validations:
+      required: true
+  - type: textarea
+    id: source
+    attributes:
+      label: Source text
+      description: The source passage it should be checked against, with a link if it is public.
+    validations:
+      required: true
+  - type: input
+    id: rule
+    attributes:
+      label: Rule
+      description: The rule you expected to apply, if you know it, such as endpoint_mismatch or survival_claim_unsupported. The rules are listed in docs/editorial-rules.md.
+  - type: textarea
+    id: why
+    attributes:
+      label: Why it matters
+      description: What a reader could misunderstand, or what good sentence is being blocked.

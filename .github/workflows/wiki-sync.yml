@@ -1,0 +1,97 @@
+name: Wiki sync
+
+# Publishes the pages in wiki/ to this repository's GitHub wiki, with their
+# relative links made absolute (tools/repo_check/bin/wiki_export.dart). Runs
+# when wiki/ changes on main, and by hand. GitHub wikis exist only on public
+# repositories (on GitHub Free) and only after a first page is created in the
+# web interface; until then this workflow skips with a notice. See
+# docs/development.md#the-wiki and docs/setup/going-public.md.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'wiki/**'
+      - 'tools/repo_check/**'
+      - '.github/workflows/wiki-sync.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wiki-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Publish wiki/ to the GitHub wiki
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Pushing to the wiki's git repository needs write access to contents.
+    permissions:
+      contents: write
+    steps:
+      - name: Skip while the repository is private
+        id: visibility
+        env:
+          PRIVATE: ${{ github.event.repository.private }}
+        run: |
+          if [ "$PRIVATE" = "true" ]; then
+            echo "::notice title=Wiki sync skipped::The repository is private, so it has no wiki yet. See docs/setup/going-public.md."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check out
+        if: steps.visibility.outputs.skip == 'false'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Flutter 3.50.3 (Dart 3.14.3)
+        if: steps.visibility.outputs.skip == 'false'
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          channel: stable
+          flutter-version: 3.50.3
+          cache: true
+
+      - name: Export the wiki pages
+        if: steps.visibility.outputs.skip == 'false'
+        env:
+          REPOSITORY_URL: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          dart pub get
+          dart run tools/repo_check/bin/wiki_export.dart \
+            --out "$RUNNER_TEMP/wiki-pages" \
+            --repository-url "$REPOSITORY_URL"
+
+      - name: Push to the wiki
+        if: steps.visibility.outputs.skip == 'false'
+        env:
+          TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          SERVER: ${{ github.server_url }}
+          SHA: ${{ github.sha }}
+        run: |
+          host="${SERVER#https://}"
+          remote="https://x-access-token:${TOKEN}@${host}/${REPOSITORY}.wiki.git"
+          if ! git clone --quiet --depth 1 "$remote" "$RUNNER_TEMP/wiki-repo" 2> "$RUNNER_TEMP/clone.err"; then
+            echo "::error title=Wiki not reachable::Could not clone the wiki. Turn on Wikis in Settings, Features, and create one page in the web interface first. See docs/setup/going-public.md."
+            exit 1
+          fi
+          cd "$RUNNER_TEMP/wiki-repo"
+          find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp "$RUNNER_TEMP"/wiki-pages/*.md .
+          git add --all
+          if git diff --cached --quiet; then
+            echo "The wiki already matches wiki/ at ${SHA}."
+            exit 0
+          fi
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit --quiet -m "Publish wiki/ from ${SHA}"
+          git push --quiet origin HEAD
+          echo "Published the wiki from ${SHA}."

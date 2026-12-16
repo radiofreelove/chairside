@@ -215,11 +215,16 @@ Future<void> main(List<String> arguments) async {
   }
 }
 
+/// Prints why the edition was not published. Actions logs become public with
+/// the repository, so they get the message without story text; the full
+/// message is in the desk, on the Editor's Edition screen.
 void _report(String message) {
-  stderr.writeln(message);
+  final public = forPublicLog(message);
+  stderr.writeln(public);
   if (Platform.environment['GITHUB_ACTIONS'] == 'true') {
-    final first = message.split('\n').first;
+    final first = public.split('\n').first;
     stdout.writeln('::error title=Edition not published::$first');
+    stdout.writeln('The full reasons are on the Editor\'s Edition screen.');
   }
 }
 

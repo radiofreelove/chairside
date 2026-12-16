@@ -1,38 +1,46 @@
 # Chairside documentation
 
-This is the index of everything written about Chairside. Every page under `docs/` is linked here; CI fails if one is not.
+This is the index of everything written about Chairside, grouped by what you came to do. Every page under `docs/` is linked here; CI fails if one is not.
 
-## Start here
+## New here
 
+- [README](../README.md): what Chairside is, where it stands, and what you can check yourself.
+- [FAQ](faq.md): the hard questions, answered plainly, with links to the evidence.
 - [Product overview](overview.md): who Chairside is for, what it does, and what it will never do.
+- [Roadmap](roadmap.md): the eight phases, their gates, current status and a change log of live changes.
+
+## If you want to check the claims
+
+- [Verify an edition](verify-an-edition.md): check an edition's Ed25519 signature with OpenSSL.
+- [Editorial rules](editorial-rules.md): every clinical and editorial rule the code enforces.
+- [How AI is used](ai-use.md): where the model is used, what it sees, and what it cannot do.
+- [Privacy and security](privacy-and-security.md): the privacy model, trust boundaries and threat model.
+- [Costs](costs.md): every running cost, where each limit is enforced, and what would change them.
+
+## How it works
+
 - [Architecture](architecture.md): the components, how data moves between them, and the repository layout.
-- [Roadmap](roadmap.md): the eight phases, their gates and current status.
+- [Editorial pipeline](editorial-pipeline.md): the nightly steps from public sources to drafts in the desk.
+- [Edition format](edition-format.md): the signed edition file the app reads.
+- [The Editor](editor-desk.md): the private review desk, the publish job and the weekly retraction sweep.
+- [Gemini and the budget](gemini-and-budget.md): model roles, prices, the spend guard and the Ultra plan.
 
 ## Product and design
 
 - [Design system](design-system.md): palettes, typography, spacing, layout tokens and copy.
 - [Reader app](reader-app.md): the iPhone and iPad app, its screens, storage and offline behavior.
-- [Website](website.md): readchairside.com, its pages, headers and hosting.
+- [Website](website.md): readchairside.com, its pages, launch switches, headers and hosting.
 - [Accessibility](accessibility.md): contrast, Dynamic Type, VoiceOver, motion and target sizes, and how each is tested.
+- [App Store](app-store.md): review readiness, the privacy label, the staged listing and the launch sequence.
 
-## Editorial system
+## Running and contributing
 
-- [Editorial pipeline](editorial-pipeline.md): the nightly steps from public sources to drafts in the desk.
-- [Editorial rules](editorial-rules.md): every clinical and editorial rule the code enforces.
-- [Edition format](edition-format.md): the signed edition file the app reads.
-- [The Editor](editor-desk.md): the private review desk, the publish job and the weekly retraction sweep.
-- [Gemini and the budget](gemini-and-budget.md): model roles, prices, the spend guard and the Ultra plan.
-
-## Trust and release
-
-- [Privacy and security](privacy-and-security.md): the privacy model, trust boundaries and threat model.
-- [App Store](app-store.md): review readiness, the privacy label, age rating and listing.
-
-## Running it
-
-- [Development](development.md): toolchain, commands, workspace layout and CI.
+- [Development](development.md): toolchain, commands, workspace layout, CI and the wiki.
 - [Operations](operations.md): schedules, routine maintenance and incident playbooks.
 - [Owner setup checklist](setup/accounts.md): the accounts, keys and settings only the owner can create.
+- [Going public](setup/going-public.md): the checks and steps for making this repository public.
+- [Contributing](../CONTRIBUTING.md), [code of conduct](../CODE_OF_CONDUCT.md), [support](../SUPPORT.md), [security policy](../SECURITY.md) and [changelog](../CHANGELOG.md).
+- [The wiki's source](../wiki/Home.md): a shorter tour of the same material, published to the GitHub wiki.
 
 ## Decisions
 

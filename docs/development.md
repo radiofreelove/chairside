@@ -92,6 +92,7 @@ To add a package: create it under `packages/`, `apps/` or `tools/`, give its pub
 | `secrets` | No API keys, tokens, private keys, signing files or `.env` files |
 | `platform_scope` | No Android, desktop or Firebase project files |
 | `tracking_sdks` | No analytics, crash, ads or Firebase packages; no AI client in the reader app |
+| `wiki` | `wiki/` holds only well-named pages in one folder, with a home page, sidebar and footer, and every page is linked from the sidebar |
 | `dependency_rules` | `chairside_model` has no dependencies, `chairside_rules` depends only on `chairside_model`, the fonts package only on Flutter, and neither the reader app nor the Editor on `chairside_gemini` |
 
 In GitHub Actions, findings appear as annotations on the changed lines. Tests that need a forbidden string build it at runtime (for example by joining two string literals) so the test file itself passes.
@@ -106,11 +107,24 @@ In GitHub Actions, findings appear as annotations on the changed lines. Tests th
 | `nightly.yml` | 08:17 UTC daily, follow-ups at 11:47, 15:47 and 19:47 UTC, and manual | The pipeline (see [editorial-pipeline.md](editorial-pipeline.md#schedule)); skips cleanly until its secrets exist |
 | `publish.yml` | 14:07, 17:07, 20:07 and 23:07 UTC, and manual | The publish job (see [editor-desk.md](editor-desk.md#publish-job)); skips cleanly until its secrets exist |
 | `sweep.yml` | Mondays 09:23 UTC, and manual | The retraction sweep; skips cleanly until `DESK_DATABASE_URL` exists |
+| `wiki-sync.yml` | Changes to `wiki/` on `main`, and manual | Export `wiki/` and push it to the GitHub wiki (see [The wiki](#the-wiki)); skips while the repository is private |
 | `editor-deploy.yml` | Manual only | Test, build, check and deploy the Editor, then check that only Cloudflare Access answers (see [apps/editor/README.md](../apps/editor/README.md#building-and-deploying)) |
 
 Planned: `ios-release.yml` (Phase 5). See [decision 0009](decisions/0009-ci-on-github-actions.md).
 
 Actions are pinned by full commit SHA with the version in a comment. Dependabot proposes updates weekly. Workflows use `permissions: contents: read` unless a job needs more, and checkout does not persist credentials.
+
+## The wiki
+
+The GitHub wiki is written in [`wiki/`](../wiki/Home.md) and changed through pull requests like any other file, so the link check, the house style check and review all apply. Pages link each other and the rest of the repository with ordinary relative links (`[Costs](Costs.md)`, `[FAQ](../docs/faq.md)`), which work when browsing the folder on GitHub.
+
+`tools/repo_check/bin/wiki_export.dart` checks the folder and writes the pages with those links made absolute, because GitHub's wiki documentation asks for full URLs in Markdown links: wiki pages become `https://github.com/radiofreelove/chairside/wiki/Page`, images their raw files, and other paths their pages on GitHub. Links inside code are left alone. To preview the output:
+
+```sh
+dart run tools/repo_check/bin/wiki_export.dart --out /tmp/wiki-pages
+```
+
+The "Wiki sync" workflow runs the export and pushes the result to the wiki's own git repository with the workflow's token, replacing whatever is there, so edits made in the wiki's web editor are overwritten by the next sync. Keep editing restricted to collaborators. The wiki's git repository exists only once the repository is public, Wikis is turned on and a first page has been created in the web interface (see [going-public.md](setup/going-public.md)). That the workflow token can push to the wiki is reported by users of community wiki actions, not stated in GitHub's documentation (unverified until the first run).
 
 ## Secrets for local work
 

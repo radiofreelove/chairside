@@ -116,7 +116,7 @@ flowchart TD
 5. **Deploy.** Wrangler deploys `build/edition` (the file and `edge/edition/_headers`) to the Worker `chairside-edition`, which serves only `readchairside.com/edition/*`. Publishing never redeploys the website.
 6. **Confirm.** The job reads `https://readchairside.com/edition/v1/latest.json` back, up to 10 times 15 seconds apart, checks it is byte for byte the file it signed, and verifies it with the app's own verification code (`readSignedEdition` in `chairside_model`). Only then does it mark the edition and its stories published, in one transaction, and record the run.
 
-Whatever fails, the edition is marked failed with the reason, the Editor shows it, and readers keep what they had. If the editor queues nothing on a given day, nothing publishes and readers keep the previous edition, clearly dated.
+Whatever fails, the edition is marked failed with the reason, the Editor shows it, and readers keep what they had. The Actions log gets the same reason without any story text (`forPublicLog`): story labels keep only the story ID and quoted excerpts are dropped, because the logs of a public repository can be read by anyone and an approved story is not public until it is published. If the editor queues nothing on a given day, nothing publishes and readers keep the previous edition, clearly dated.
 
 ## Retraction sweep
 
