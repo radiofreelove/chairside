@@ -12,6 +12,7 @@ import 'package:chairside_pipeline/chairside_pipeline.dart';
 import 'package:chairside_rules/chairside_rules.dart';
 import 'package:test/test.dart';
 
+import 'support/fake_net.dart';
 import 'support/nightly_fixtures.dart';
 import 'support/publish_fixtures.dart';
 
@@ -682,6 +683,88 @@ void main() {
           ).toJson(),
         ).composite,
         10,
+      );
+    });
+  });
+
+  group('public log scrubbing and edge headers', () {
+    test(
+      'recheckSources scrubs unpublished headlines from log messages',
+      () async {
+        final transport = FakeTransport()
+          ..on(
+            'https://clinicaltrials.gov/api/v2/studies/NCT01234567',
+            FakeResponse(503),
+          );
+        final fetcher = fakeFetcher(transport);
+        final rechecker = SourceRechecker(
+          crossref: CrossrefClient(fetcher, mailto: 'editorial@example.org'),
+          trials: ClinicalTrialsLookup(fetcher),
+        );
+        final logs = <String>[];
+        final story = goodStory(
+          1,
+          headline: 'Secret draft headline for chemotherapy nausea.',
+          nct: 'NCT01234567',
+          integrity: {
+            'registry': {'nct': 'NCT01234567', 'found': true},
+          },
+        );
+        final problems = await recheckSources([story], rechecker, logs.add);
+        expect(problems, isEmpty);
+        expect(logs, hasLength(1));
+        expect(logs.single, contains('Story ${uuid(1)}'));
+        expect(logs.single, isNot(contains('Secret draft headline')));
+      },
+    );
+
+    test('forPublicLog strips multiline story headlines and excerpts', () {
+      final label = storyLabel(uuid(1), 'First line\nSecond line');
+      expect(label, isNot(contains('\n')));
+      final described = describe(
+        const Finding(
+          RuleId.breakthrough,
+          'why_it_matters',
+          'Uses hype',
+          excerpt: 'line one\nline two',
+        ),
+      );
+      expect(described, isNot(contains('\n')));
+      final public = forPublicLog('$label: $described');
+      expect(
+        public,
+        'Story ${uuid(1)}: breakthrough in why_it_matters: Uses hype',
+      );
+      expect(public, isNot(contains('First line')));
+      expect(public, isNot(contains('line two')));
+    });
+
+    test('edge/edition/_headers keeps strict cache and security policies', () {
+      final headers = File('../../edge/edition/_headers').readAsStringSync();
+      final lines = headers.split('\n');
+      final start = lines.indexOf('/*');
+      expect(start, greaterThanOrEqualTo(0));
+      final rules = lines
+          .skip(start + 1)
+          .takeWhile((line) => line.startsWith('  '))
+          .map((line) => line.trim())
+          .toList();
+      final csp = rules
+          .where((l) => l.toLowerCase().startsWith('content-security-policy:'))
+          .toList();
+      expect(csp, hasLength(1));
+      expect(csp.single, contains("default-src 'none'"));
+      expect(rules, contains('Cache-Control: public, max-age=300'));
+      expect(
+        rules.any((l) => l.startsWith('Strict-Transport-Security:')),
+        isTrue,
+      );
+      expect(rules, contains('X-Content-Type-Options: nosniff'));
+      expect(rules, contains('X-Frame-Options: DENY'));
+      expect(rules, contains('Referrer-Policy: no-referrer'));
+      expect(
+        rules.any((l) => l.toLowerCase().startsWith('set-cookie:')),
+        isFalse,
       );
     });
   });

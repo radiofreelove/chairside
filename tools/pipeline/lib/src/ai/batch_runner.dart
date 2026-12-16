@@ -142,6 +142,7 @@ final class BatchRunner {
     required AiJob job,
     required String displayName,
     required Map<String, KeyedRequest> requests,
+    CallKind kind = CallKind.scheduled,
     Future<void> Function(String name, int estimateMicros)? onCreated,
   }) async {
     if (requests.isEmpty) {
@@ -156,7 +157,7 @@ final class BatchRunner {
     final decision = config.guard.check(
       monthToDateMicros: await ledger.monthToDateMicros() + pending,
       estimatedMicros: estimate,
-      kind: CallKind.scheduled,
+      kind: kind,
     );
     if (!decision.allowed) throw SpendStop(decision.reason);
 
@@ -251,6 +252,7 @@ final class BatchRunner {
             model,
             result.usage,
             batch: true,
+            modelVersion: result.modelVersion,
           ),
           isBatch: true,
           batchName: name,

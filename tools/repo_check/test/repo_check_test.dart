@@ -40,14 +40,24 @@ void main() {
   List<Finding> check(Check check) => check.run(Repo.scan(temp.path));
 
   group('Repo.scan', () {
-    test('skips generated folders and sorts paths', () {
+    test('skips generated folders and Apple bundles and sorts paths', () {
       write('b.md', 'b');
       write('a/c.md', 'c');
       write('.dart_tool/x.md', 'x');
+      write('.swiftpm/y.md', 'y');
+      write('.wrangler/z.md', 'z');
       write('build/y.md', 'y');
+      write('apps/reader/ios/Flutter/App.framework/Font.ttf', 'font');
+      write('build/Runner.xcarchive/embedded.mobileprovision', 'prov');
       final repo = Repo.scan(temp.path);
       expect(repo.files, ['a/c.md', 'b.md']);
-      expect(repo.directories, ['a']);
+      expect(repo.directories, [
+        'a',
+        'apps',
+        'apps/reader',
+        'apps/reader/ios',
+        'apps/reader/ios/Flutter',
+      ]);
     });
 
     test('treats NUL bytes and font files as binary', () {
@@ -166,20 +176,21 @@ void main() {
   });
 
   group('house_style', () {
-    test('flags dashes, curly quotes, emoji and replacement framing', () {
+    test('flags dashes, curly quotes and emoji while allowing rebuild', () {
       write(
         'docs/a.md',
         [
           'Fine line',
           'A dash $_emDash here',
+          'A figure dash ${String.fromCharCode(0x2012)} here',
           'A ${_curlyQuote}quote',
+          'A low double quote ${String.fromCharCode(0x201E)}quote',
           'An emoji ${String.fromCharCode(0x2705)}',
-          'We will re'
-              'build it',
+          'We will rebuild cleanly when needed.',
         ].join('\n'),
       );
       final lines = check(HouseStyleCheck()).map((f) => f.line).toList();
-      expect(lines, [2, 3, 4, 5]);
+      expect(lines, [2, 3, 4, 5, 6]);
     });
 
     test('leaves font licenses alone', () {
@@ -193,6 +204,7 @@ void main() {
       write('config/a.json', '{"key": "$_googleKey"}');
       write('notes.md', 'x\n$_pemHeader\n');
       write('AuthKey_ABC.p8', 'x');
+      write('Cert.cer', 'x');
       write('.env', 'X=1');
       write('.env.example', 'X=');
       final findings = check(SecretsCheck());
@@ -200,6 +212,7 @@ void main() {
         'config/a.json:1',
         'notes.md:2',
         'AuthKey_ABC.p8:null',
+        'Cert.cer:null',
         '.env:null',
       });
     });
@@ -210,17 +223,23 @@ void main() {
     });
   });
 
-  test('platform_scope flags Android, desktop and Firebase files', () {
-    write('apps/reader/android/app/build.gradle', '');
-    write('apps/reader/ios/Runner/GoogleService-Info.plist', '');
-    write('apps/reader/ios/Runner/Info.plist', '');
-    final paths = check(PlatformScopeCheck()).map((f) => f.path).toSet();
-    expect(paths, {
-      'apps/reader/android',
-      'apps/reader/android/app/build.gradle',
-      'apps/reader/ios/Runner/GoogleService-Info.plist',
-    });
-  });
+  test(
+    'platform_scope flags Android, desktop, reader web and Firebase files',
+    () {
+      write('apps/reader/android/app/build.gradle', '');
+      write('apps/reader/web/index.html', '');
+      write('apps/editor/web/index.html', '');
+      write('apps/reader/ios/Runner/GoogleService-Info.plist', '');
+      write('apps/reader/ios/Runner/Info.plist', '');
+      final paths = check(PlatformScopeCheck()).map((f) => f.path).toSet();
+      expect(paths, {
+        'apps/reader/android',
+        'apps/reader/web',
+        'apps/reader/android/app/build.gradle',
+        'apps/reader/ios/Runner/GoogleService-Info.plist',
+      });
+    },
+  );
 
   group('tracking_sdks', () {
     test('flags analytics anywhere and AI clients in the reader', () {
@@ -228,15 +247,25 @@ void main() {
         'apps/reader/pubspec.yaml',
         'dependencies:\n  http: ^1.0.0\n  firebase_analytics: ^1.0.0\n  chairside_gemini: any\n',
       );
+      write('apps/reader/ios/Podfile', "pod 'FirebaseAnalytics'\n");
       write(
         'tools/pipeline/pubspec.yaml',
         'dependencies:\n  chairside_gemini: any\n',
       );
       final findings = check(TrackingSdksCheck());
       expect(findings.map((f) => '${f.path}:${f.line}'), [
+        'apps/reader/ios/Podfile:1',
         'apps/reader/pubspec.yaml:3',
         'apps/reader/pubspec.yaml:4',
       ]);
+    });
+
+    test('ignores ordinary Podfile and lowercase adjust words', () {
+      write(
+        'apps/reader/ios/Podfile',
+        "platform :ios, '15.0'\n# adjust target deployment below\n",
+      );
+      expect(check(TrackingSdksCheck()), isEmpty);
     });
   });
 
@@ -258,9 +287,36 @@ void main() {
       packages();
       write(
         'apps/reader/pubspec.yaml',
-        'dependencies:\n  flutter:\n    sdk: flutter\n  chairside_rules: any\n',
+        'dependencies:\n'
+            '  flutter:\n'
+            '    sdk: flutter\n'
+            '  cupertino_ui: any\n'
+            '  http: any\n'
+            '  chairside_fonts: any\n'
+            '  chairside_model: any\n'
+            '  chairside_rules: any\n',
       );
       expect(check(DependencyRulesCheck()), isEmpty);
+    });
+
+    test('flags unallowed runtime and override dependencies in reader app', () {
+      packages();
+      write(
+        'apps/reader/pubspec.yaml',
+        'dependencies:\n'
+            '  flutter:\n'
+            '    sdk: flutter\n'
+            '  url_launcher: any\n'
+            'dependency_overrides:\n'
+            '  dio: any\n'
+            '  chairside_gemini: any\n',
+      );
+      final findings = check(DependencyRulesCheck());
+      expect(findings.map((f) => '${f.path}:${f.line}'), [
+        'apps/reader/pubspec.yaml:4',
+        'apps/reader/pubspec.yaml:6',
+        'apps/reader/pubspec.yaml:7',
+      ]);
     });
 
     test('flags any dependency of chairside_model', () {

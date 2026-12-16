@@ -95,19 +95,42 @@ final _notQuantities = [
   ),
   RegExp(
     r'(?<![\d.,])\d+[\p{Pd}]?(?!(?:percent|days?|weeks?|months?|years?|mo|wk|'
-    r'yrs?|year-old|fold)\b)[A-Za-z]+\b',
+    r'yrs?|year-old|fold|mg|mcg|ug|g|kg|ml|l|dl|gy|cgy|mm|cm|iu|mmol|umol|'
+    r'ng|pg)\b)[A-Za-z]+\b',
+    caseSensitive: false,
     unicode: true,
   ),
   RegExp(r'\b\d+:\d+\b'),
 ];
 
-const _wordValues = {
+const _unitValues = {
   'one': 1, 'two': 2, 'three': 3, 'four': 4, 'five': 5, 'six': 6, //
-  'seven': 7, 'eight': 8, 'nine': 9, 'ten': 10, 'eleven': 11,
-  'twelve': 12, 'thirteen': 13, 'fourteen': 14, 'fifteen': 15,
-  'sixteen': 16, 'seventeen': 17, 'eighteen': 18, 'nineteen': 19,
-  'twenty': 20, 'thirty': 30, 'forty': 40, 'fifty': 50, 'sixty': 60,
-  'seventy': 70, 'eighty': 80, 'ninety': 90,
+  'seven': 7, 'eight': 8, 'nine': 9,
+};
+
+const _smallValues = {
+  ..._unitValues,
+  'ten': 10,
+  'eleven': 11,
+  'twelve': 12,
+  'thirteen': 13,
+  'fourteen': 14,
+  'fifteen': 15,
+  'sixteen': 16,
+  'seventeen': 17,
+  'eighteen': 18,
+  'nineteen': 19,
+};
+
+const _tensValues = {
+  'twenty': 20,
+  'thirty': 30,
+  'forty': 40,
+  'fifty': 50,
+  'sixty': 60,
+  'seventy': 70,
+  'eighty': 80,
+  'ninety': 90,
 };
 
 const _romanValues = {'i': '1', 'ii': '2', 'iii': '3', 'iv': '4', 'v': '5'};
@@ -122,8 +145,8 @@ final _digits = RegExp(
 );
 
 final _numberWord = _i(
-  '\\b(${_wordValues.keys.join('|')})(?:[\\s\\p{Pd}](one|two|three|four|five|'
-  'six|seven|eight|nine))?\\b',
+  '\\b(?:(${_tensValues.keys.join('|')})(?:[\\s\\p{Pd}](${_unitValues.keys.join('|')}))?|'
+  '(${_smallValues.keys.join('|')}))(?:[\\s\\p{Pd}]+(hundred|thousand))?\\b',
 );
 
 final _half = _i(r'\bhalf\b(?![\s\p{Pd}]*li(?:fe|ves)\b)');
@@ -250,11 +273,21 @@ List<FoundNumber> _inSentence(String sentence) {
   }
   for (final match in _numberWord.allMatches(masked)) {
     final unit = unitAt(match.start, match.end);
-    final tens = _wordValues[match[1]!.toLowerCase()]!;
-    // "One" is a number only with a unit: "one year", not "one of".
-    if (tens == 1 && match[2] == null && unit == NumberUnit.none) continue;
-    final ones = match[2] == null ? 0 : _wordValues[match[2]!.toLowerCase()]!;
-    final value = tens >= 20 ? tens + ones : tens;
+    final tensWord = match[1];
+    final onesWord = match[2];
+    final smallWord = match[3];
+    final multiplierWord = match[4]?.toLowerCase();
+    var value = smallWord != null
+        ? _smallValues[smallWord.toLowerCase()]!
+        : _tensValues[tensWord!.toLowerCase()]! +
+              (onesWord == null ? 0 : _unitValues[onesWord.toLowerCase()]!);
+    if (multiplierWord == 'hundred') {
+      value *= 100;
+    } else if (multiplierWord == 'thousand') {
+      value *= 1000;
+    }
+    // "One" is a number only with a unit or multiplier: "one year", "one hundred", not "one of".
+    if (value == 1 && unit == NumberUnit.none) continue;
     found.add(make(match[0]!, '$value', unit, match.start));
   }
   for (final match in _half.allMatches(masked)) {

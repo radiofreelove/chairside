@@ -127,10 +127,41 @@ final class StoryFacts {
       pathway != ApprovalPathway.none;
 }
 
-final _randomized = RegExp(
-  r'\brandomi[sz](?:ed|ation)\b|\brandomly assigned\b',
+final _randomizedToken = RegExp(
+  r'(?<!non-)(?<!un-)(?:\brandomi[sz](?:ed|ation)\b|\brandomly assigned\b)',
   caseSensitive: false,
 );
+final _negationBeforeRandomized = RegExp(
+  r'(?:\b(?:not|never|neither|nor|without)\s+(?:\w+\s+){0,2}|\bno\s+)$',
+  caseSensitive: false,
+);
+
+bool _isRandomizedSource(String source) {
+  for (final sentence in splitSentences(source)) {
+    for (final match in _randomizedToken.allMatches(sentence)) {
+      final prefix = sentence.substring(0, match.start);
+      if (!_negationBeforeRandomized.hasMatch(prefix)) return true;
+    }
+  }
+  return false;
+}
+
+final _followUpBefore = RegExp(
+  r'\bfollow[\s-]?up\b[^,;:.]{0,35}$',
+  caseSensitive: false,
+);
+final _followUpAfter = RegExp(
+  r'^\s*(?:days?|weeks?|wks?|months?|mos?|years?|yrs?)[\s,]+of\s+follow[\s-]?up\b',
+  caseSensitive: false,
+);
+
+bool _isFollowUpDuration(FoundNumber number) {
+  final prefix = number.sentence.substring(0, number.start);
+  if (_followUpBefore.hasMatch(prefix)) return true;
+  final after = number.sentence.substring(number.start + number.text.length);
+  return _followUpAfter.hasMatch(after);
+}
+
 final _qolWords = RegExp(
   r'\bquality[\s-]of[\s-]life\b|\bQoL\b|\bsymptoms?\b|\bnausea\b|'
   r'\bvomiting\b|\bfatigue\b|\btiredness\b|\bpain\b|\bneuropathy\b|'
@@ -168,6 +199,7 @@ StoryFacts analyzeStory({
     );
     final bySentence = <String, List<double>>{};
     for (final n in numbers) {
+      if (_isFollowUpDuration(n)) continue;
       final months = inMonths(n);
       if (months != null && n.family == endpoint) {
         bySentence.putIfAbsent(n.sentence, () => []).add(months);
@@ -201,7 +233,7 @@ StoryFacts analyzeStory({
     pathway: pathway,
     jurisdiction: jurisdiction,
     isSupportiveCare: isSupportiveCare,
-    isRandomized: _randomized.hasMatch(source),
+    isRandomized: _isRandomizedSource(source),
     headlineEndpoint: endpoint,
     gainMonths: gain,
     hazardRatio: hazardRatio,

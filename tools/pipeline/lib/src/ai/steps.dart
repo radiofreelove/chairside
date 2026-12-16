@@ -3,6 +3,7 @@ library;
 
 import 'dart:io';
 
+import 'package:chairside_gemini/chairside_gemini.dart' show CallKind;
 import 'package:chairside_rules/chairside_rules.dart' show Draft;
 
 import 'batch_runner.dart';
@@ -196,10 +197,12 @@ final class AiSteps {
   Future<Map<String, StepResult<AssessedDraft>>> draft(
     List<(CandidateRecord, TriageDecision)> work, {
     PendingBatch? resume,
+    CallKind kind = CallKind.scheduled,
   }) async {
     final outcome = await _outcome(
       AiJob.draft,
       resume,
+      kind: kind,
       () => {
         for (final (record, decision) in work)
           record.key: (
@@ -221,10 +224,12 @@ final class AiSteps {
   Future<Map<String, StepResult<FactCheck>>> factCheck(
     List<DraftUnderCheck> drafts, {
     PendingBatch? resume,
+    CallKind kind = CallKind.scheduled,
   }) async {
     final outcome = await _outcome(
       AiJob.factCheck,
       resume,
+      kind: kind,
       () => {
         for (final item in drafts)
           item.key: (
@@ -254,8 +259,9 @@ final class AiSteps {
   Future<BatchOutcome?> _outcome(
     AiJob job,
     PendingBatch? resume,
-    Map<String, KeyedRequest> Function() build,
-  ) async {
+    Map<String, KeyedRequest> Function() build, {
+    CallKind kind = CallKind.scheduled,
+  }) async {
     if (resume != null) {
       if (resume.job != job) {
         throw ArgumentError.value(resume.job, 'resume', 'is not a $job batch');
@@ -278,8 +284,11 @@ final class AiSteps {
     PendingBatch? pending;
     final outcome = await runner.run(
       job: job,
-      displayName: '$label-${job.wire}',
+      displayName: kind == CallKind.editorRequest
+          ? '$label-redraft-${job.wire}'
+          : '$label-${job.wire}',
       requests: requests,
+      kind: kind,
       onCreated: (name, estimate) async {
         final batch = PendingBatch(
           job: job,

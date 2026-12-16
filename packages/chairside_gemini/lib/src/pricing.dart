@@ -24,6 +24,9 @@ final class ModelPrice {
   final double inputUsdPerMillion;
   final double outputUsdPerMillion;
 
+  int get _inputMicrosScaled => (inputUsdPerMillion * 1000000).round();
+  int get _outputMicrosScaled => (outputUsdPerMillion * 1000000).round();
+
   static double _price(Map<String, Object?> json, String key, String name) {
     final value = json[key];
     if (value is num && value >= 0 && value.isFinite) {
@@ -97,6 +100,10 @@ final class PriceTable {
     );
   }
 
+  static const int _scale = 1000000;
+  static final BigInt _scaleBig = BigInt.from(_scale);
+  static final BigInt _batchDenom = _scaleBig * _scaleBig;
+
   final Map<String, ModelPrice> _models;
 
   /// Price used for any model not listed in the table.
@@ -120,14 +127,33 @@ final class PriceTable {
   /// The price for [model], or [fallback] when it is not listed.
   ModelPrice priceFor(String model) => _models[_normalize(model)] ?? fallback;
 
-  /// Estimated cost of [usage] on [model], in micro-dollars, rounded up.
-  int costMicros(String model, TokenUsage usage, {bool batch = false}) {
-    final price = priceFor(model);
-    final listMicros =
-        usage.promptTokens * price.inputUsdPerMillion +
-        usage.billedOutputTokens * price.outputUsdPerMillion;
-    final factor = batch ? 1 - batchDiscount : 1.0;
-    return (listMicros * factor).ceil();
+  /// Estimated cost of [usage] on [model], in micro-dollars, rounded up using
+  /// exact integer rational arithmetic. When [model] is an unlisted alias and
+  /// [modelVersion] has a known entry, uses [modelVersion] before [fallback].
+  int costMicros(
+    String model,
+    TokenUsage usage, {
+    bool batch = false,
+    String? modelVersion,
+  }) {
+    final price = knows(model)
+        ? priceFor(model)
+        : (modelVersion != null && knows(modelVersion)
+              ? priceFor(modelVersion)
+              : fallback);
+    final listScaled =
+        BigInt.from(usage.promptTokens) *
+            BigInt.from(price._inputMicrosScaled) +
+        BigInt.from(usage.billedOutputTokens) *
+            BigInt.from(price._outputMicrosScaled);
+    if (!batch) {
+      final rounded = (listScaled + _scaleBig - BigInt.one) ~/ _scaleBig;
+      return rounded.toInt();
+    }
+    final factorScaled = BigInt.from(((1 - batchDiscount) * _scale).round());
+    final numerator = listScaled * factorScaled;
+    final rounded = (numerator + _batchDenom - BigInt.one) ~/ _batchDenom;
+    return rounded.toInt();
   }
 
   static String _normalize(String model) =>

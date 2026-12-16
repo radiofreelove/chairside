@@ -54,7 +54,8 @@ final class GenerateRequest {
   final double? temperature;
 
   /// When set, the answer is JSON that follows this schema
-  /// (`responseMimeType: application/json` with `responseJsonSchema`).
+  /// (`responseMimeType: application/json` with `responseSchema` built from
+  /// this JSON Schema via [toResponseSchema]).
   final Map<String, Object?>? responseJsonSchema;
 
   final ThinkingLevel? thinkingLevel;
@@ -80,7 +81,7 @@ final class GenerateRequest {
       'temperature': ?temperature,
       if (responseJsonSchema case final schema?) ...{
         'responseMimeType': 'application/json',
-        'responseJsonSchema': schema,
+        'responseSchema': toResponseSchema(schema),
       },
       if (thinkingLevel case final level?)
         'thinkingConfig': {'thinkingLevel': level.wire},
@@ -91,12 +92,94 @@ final class GenerateRequest {
   /// three characters of prompt, instruction and schema. Real English text
   /// runs closer to four characters a token, so estimates err high.
   int get estimatedInputTokens {
+    final schema = responseJsonSchema;
     final characters =
         prompt.length +
         (systemInstruction?.length ?? 0) +
-        (responseJsonSchema == null
-            ? 0
-            : jsonEncode(responseJsonSchema).length);
+        (schema == null ? 0 : jsonEncode(toResponseSchema(schema)).length);
     return (characters / 3).ceil() + 16;
   }
+}
+
+const _schemaTypes = {
+  'string': 'STRING',
+  'number': 'NUMBER',
+  'integer': 'INTEGER',
+  'boolean': 'BOOLEAN',
+  'array': 'ARRAY',
+  'object': 'OBJECT',
+};
+
+/// Converts a JSON Schema map into Gemini `v1beta` `GenerationConfig.responseSchema`
+/// (`Schema` object).
+///
+/// Gemini Batch (`batchGenerateContent`) enforces `responseSchema` with
+/// uppercase OpenAPI `Type` names, strips JSON Schema-only keywords like
+/// `$schema` and `additionalProperties`, and accepts `propertyOrdering` on objects.
+Map<String, Object?> toResponseSchema(Map<String, Object?> jsonSchema) {
+  final out = <String, Object?>{};
+  for (final MapEntry(:key, :value) in jsonSchema.entries) {
+    switch (key) {
+      case r'$schema':
+      case 'additionalProperties':
+        continue;
+      case 'type':
+        if (value is String) {
+          out['type'] =
+              _schemaTypes[value.toLowerCase()] ?? value.toUpperCase();
+        } else if (value is List<Object?>) {
+          final nonNull = [
+            for (final t in value)
+              if (t is String && t.toLowerCase() != 'null') t,
+          ];
+          if (nonNull.length != 1 || nonNull.length == value.length) {
+            throw FormatException('Unsupported JSON Schema type list: $value');
+          }
+          final scalar = nonNull.single;
+          out['type'] =
+              _schemaTypes[scalar.toLowerCase()] ?? scalar.toUpperCase();
+          out['nullable'] = true;
+        } else {
+          throw const FormatException(
+            'JSON Schema type must be string or list',
+          );
+        }
+      case 'properties':
+        if (value is! Map<String, Object?>) {
+          throw const FormatException('properties must be an object');
+        }
+        final converted = <String, Object?>{};
+        for (final MapEntry(key: propName, value: propSchema)
+            in value.entries) {
+          if (propSchema is! Map<String, Object?>) {
+            throw FormatException('properties.$propName must be an object');
+          }
+          converted[propName] = toResponseSchema(propSchema);
+        }
+        out['properties'] = converted;
+        if (!jsonSchema.containsKey('propertyOrdering') &&
+            converted.isNotEmpty) {
+          out['propertyOrdering'] = converted.keys.toList();
+        }
+      case 'items':
+        if (value is! Map<String, Object?>) {
+          throw const FormatException('items must be an object');
+        }
+        out['items'] = toResponseSchema(value);
+      case 'anyOf':
+        if (value is! List<Object?>) {
+          throw const FormatException('anyOf must be a list');
+        }
+        out['anyOf'] = [
+          for (final branch in value)
+            if (branch is Map<String, Object?>)
+              toResponseSchema(branch)
+            else
+              throw const FormatException('anyOf entries must be objects'),
+        ];
+      default:
+        out[key] = value;
+    }
+  }
+  return out;
 }

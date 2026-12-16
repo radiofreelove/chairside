@@ -6,9 +6,15 @@ import 'dart:convert';
 import '../net/safe_fetch.dart';
 import '../registry/ct_study.dart';
 import '../screen/screener.dart';
+import '../sources/source_config.dart';
 
 /// Crossref update types that remove a paper.
-const _removingUpdates = {'retraction', 'withdrawal', 'removal'};
+const _removingUpdates = {
+  'retraction',
+  'partial_retraction',
+  'withdrawal',
+  'removal',
+};
 
 /// Crossref update types that hold a paper back for the editor.
 const _concernUpdates = {'expression_of_concern'};
@@ -248,6 +254,11 @@ final class IntegrityChecker {
       final study = await trials.study(nct);
       if (study == null) {
         candidate.integrity['registry'] = {'nct': nct, 'found': false};
+        if (item.source.adapter == AdapterKind.clinicalTrials) {
+          candidate.quarantine('trial_not_found');
+        } else {
+          item.nct = null;
+        }
         return;
       }
       candidate.integrity['registry'] = {

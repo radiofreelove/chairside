@@ -25,6 +25,24 @@ $$;
 
 do $$
 declare
+  s record;
+begin
+  for s in
+    select c.oid as oid, c.oid::regclass as name
+    from pg_class c
+    join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public' and c.relkind = 'S'
+  loop
+    assert not has_sequence_privilege('anon', s.oid, 'select, usage, update'),
+      format('anon has a privilege on sequence %s', s.name);
+    assert not has_sequence_privilege('authenticated', s.oid, 'usage, update'),
+      format('authenticated can advance sequence %s', s.name);
+  end loop;
+end
+$$;
+
+do $$
+declare
   f record;
 begin
   for f in
@@ -40,11 +58,19 @@ begin
         format('authenticated can run %s', f.name);
       assert not has_function_privilege('chairside_pipeline', f.name, 'execute'),
         format('the pipeline can run %s', f.name);
+      assert not has_function_privilege('chairside_publisher', f.name, 'execute'),
+        format('the publisher can run %s', f.name);
     end if;
   end loop;
   assert not has_function_privilege(
     'authenticated', 'public.purge_expired_source_text()', 'execute'
   ), 'editors cannot run the purge';
+  assert not has_table_privilege(
+    'chairside_publisher', 'public.drafts', 'insert, update, delete'
+  ), 'publisher cannot write drafts directly';
+  assert not has_table_privilege(
+    'chairside_publisher', 'public.candidates', 'insert, update, delete'
+  ), 'publisher cannot write candidates directly';
 end
 $$;
 

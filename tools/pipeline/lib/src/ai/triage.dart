@@ -123,18 +123,42 @@ final _review = RegExp(
   caseSensitive: false,
 );
 
+final _anyPhase = RegExp(
+  r'\bphase[\s-]*(?:0|1|2|3|4|iv|iii|ii|i)[abc]?\b',
+  caseSensitive: false,
+);
+final _randomizedTrial = RegExp(
+  r'\brandom(?:ized|ised|ly|ization|isation)\b',
+  caseSensitive: false,
+);
+final _negatedRandomization = RegExp(
+  r'\b(?:(?:non|pseudo|quasi)[\s-]*random(?:ized|ised)|'
+  r'not\s+(?:a\s+)?random(?:ized|ised|ly)|'
+  r'unrandom(?:ized|ised)|single[\s-]*arm)\b',
+  caseSensitive: false,
+);
+
+bool _isUnphasedRandomizedTrial(String text) =>
+    !_anyPhase.hasMatch(text) &&
+    _randomizedTrial.hasMatch(text) &&
+    !_negatedRandomization.hasMatch(text);
+
 /// Checks a triage answer against facts code can see. Returns the reasons
 /// it cannot be accepted; empty when it can.
 ///
-/// A source with a fixed jurisdiction is handled by [settleTriage], not
-/// here.
+/// When `decision.isPatientNews` is false, the candidate retires as
+/// `not_news` and never reaches drafting or publishing, so its stage tags
+/// are not checked. A source with a fixed jurisdiction is handled by
+/// [settleTriage], not here.
 List<String> triageProblems(TriageDecision decision, CandidateRecord record) {
+  if (!decision.isPatientNews) return const [];
   final text = [
     record.title,
     record.publicText,
     record.publisher ?? '',
     record.registryMetadata ?? '',
   ].join('\n');
+  final unphasedRandomized = _isUnphasedRandomizedTrial(text);
   return [
     if ((decision.evidenceStage == EvidenceStage.regulatoryDecision ||
             decision.evidenceStage == EvidenceStage.safetyNotice) &&
@@ -145,10 +169,12 @@ List<String> triageProblems(TriageDecision decision, CandidateRecord record) {
         decision.evidenceStage != EvidenceStage.regulatoryDecision)
       'an approval pathway on a ${decision.evidenceStage.wire}',
     if (decision.evidenceStage == EvidenceStage.phase3Trial &&
-        !_phase3.hasMatch(text))
+        !_phase3.hasMatch(text) &&
+        !unphasedRandomized)
       'phase3_trial but the source never says phase 3',
     if (decision.evidenceStage == EvidenceStage.phase2Trial &&
-        !_phase2.hasMatch(text))
+        !_phase2.hasMatch(text) &&
+        !unphasedRandomized)
       'phase2_trial but the source never says phase 2',
     if (decision.evidenceStage == EvidenceStage.systematicReview &&
         !_review.hasMatch(text))

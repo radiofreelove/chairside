@@ -307,6 +307,64 @@ void main() {
       expect(result.charset, 'ISO-8859-1');
       expect(result.text, isEmpty);
     });
+
+    test('falls back to an alternate public address family on 401, 403 or socket error', () async {
+      final v6 = InternetAddress('2606:4700:4700::1111');
+      final v4 = _v4([151, 101, 1, 69]);
+      resolver.answers['dual.example.gov'] = [v6, v4];
+
+      for (final code in [401, 403]) {
+        transport.routes.clear();
+        transport.unreachable.clear();
+        transport.seen.clear();
+        transport
+          ..on('https://dual.example.gov/feed.xml', FakeResponse(code))
+          ..on(
+            'https://dual.example.gov/feed.xml',
+            FakeResponse(200, body: 'ok-$code'),
+          );
+        final result = await fetcher.get(
+          Uri.parse('https://dual.example.gov/feed.xml'),
+        );
+        expect(result.text, 'ok-$code');
+        expect(transport.seen.map((s) => s.address), [v6, v4]);
+      }
+
+      transport.routes.clear();
+      transport.seen.clear();
+      transport.unreachable.add(v6);
+      transport.on(
+        'https://dual.example.gov/feed.xml',
+        FakeResponse(200, body: 'ok-socket'),
+      );
+      final socketFallback = await fetcher.get(
+        Uri.parse('https://dual.example.gov/feed.xml'),
+      );
+      expect(socketFallback.text, 'ok-socket');
+      expect(transport.seen.map((s) => s.address), [v6, v4]);
+    });
+
+    test(
+      'still refuses a dual-stack host if any returned address is non-public',
+      () async {
+        final v6 = InternetAddress('2606:4700:4700::1111');
+        resolver.answers['mixed.example.gov'] = [
+          v6,
+          InternetAddress.loopbackIPv4,
+        ];
+        await expectLater(
+          fetcher.get(Uri.parse('https://mixed.example.gov/feed.xml')),
+          throwsA(
+            isA<FetchException>().having(
+              (e) => e.message,
+              'message',
+              contains('non-public'),
+            ),
+          ),
+        );
+        expect(transport.seen, isEmpty);
+      },
+    );
   });
 
   group('HostPacer', () {

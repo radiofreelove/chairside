@@ -92,7 +92,7 @@ jobs:
         run: |
           case "$MODE" in
             full) args=() ;;
-            follow-up) args=(--skip-intake) ;;
+            follow-up) args=(--skip-intake --intake-if-stale-hours 18) ;;
             intake-only) args=(--skip-models) ;;
             *) echo "Unknown mode: $MODE" >&2; exit 64 ;;
           esac

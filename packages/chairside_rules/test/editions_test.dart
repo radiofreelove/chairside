@@ -240,6 +240,33 @@ void main() {
         ];
         expect(checkEdition(chosen, waiting: rest), isEmpty);
       });
+
+      test(
+        'agrees with assembly when 5 regular stories are already published',
+        () {
+          final published = [
+            for (var i = 0; i < 5; i++)
+              EditionEntry(
+                id: 'p$i',
+                isSupportiveCare: false,
+                retraction: RetractionStatus.clear,
+                approvedAt: _start.add(Duration(minutes: i)),
+                alreadyPublished: true,
+              ),
+          ];
+          final waiting = [..._others(2, from: 10), ...waitingTwo];
+          final plan = assembleEdition(published: published, approved: waiting);
+          final allById = {
+            for (final e in [...published, ...waiting]) e.id: e,
+          };
+          final chosen = [for (final id in plan.storyIds) allById[id]!];
+          final rest = [
+            for (final e in waiting)
+              if (!plan.storyIds.contains(e.id)) e,
+          ];
+          expect(checkEdition(chosen, waiting: rest), isEmpty);
+        },
+      );
     });
   });
 }

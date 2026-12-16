@@ -1,6 +1,8 @@
 /// Field limits from docs/editorial-rules.md.
 library;
 
+import 'package:chairside_model/chairside_model.dart';
+
 import 'findings.dart';
 import 'text.dart';
 
@@ -35,7 +37,7 @@ enum DraftField {
 }
 
 /// The most characters in a reader's question for their oncologist.
-const int readerQuestionMaxCharacters = 280;
+const int readerQuestionMaxCharacters = AppCopy.questionMaxCharacters;
 
 /// Checks that [text] is present and within the limits for [field].
 List<Finding> checkFieldLimits(DraftField field, String text) {

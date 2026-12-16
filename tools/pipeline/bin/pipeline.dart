@@ -57,6 +57,12 @@ Future<void> main(List<String> arguments) async {
           'send the next steps.',
     )
     ..addOption(
+      'intake-if-stale-hours',
+      help:
+          'Run intake even with --skip-intake when no enabled source was '
+          'tried within this many hours.',
+    )
+    ..addOption(
       'wait-minutes',
       help: 'How long to wait for each new batch before leaving it running.',
       defaultsTo: '10',
@@ -225,11 +231,21 @@ Future<void> _nightly(SourceList sources, ArgResults options) async {
   final skipModels = options.flag('skip-models');
   final skipIntake = options.flag('skip-intake');
   final wait = int.tryParse(options.option('wait-minutes')!);
+  final staleRaw = options.option('intake-if-stale-hours');
+  final staleHours = staleRaw == null ? null : int.tryParse(staleRaw);
   if (wait == null || wait < 0 || wait > 120 || (skipModels && skipIntake)) {
     stderr.writeln(
       skipModels && skipIntake
           ? 'Nothing to do with both --skip-models and --skip-intake.'
           : '--wait-minutes must be a whole number from 0 to 120.',
+    );
+    exitCode = 64;
+    return;
+  }
+  if (staleRaw != null &&
+      (staleHours == null || staleHours < 1 || staleHours > 168)) {
+    stderr.writeln(
+      '--intake-if-stale-hours must be a whole number from 1 to 168.',
     );
     exitCode = 64;
     return;
@@ -292,6 +308,9 @@ Future<void> _nightly(SourceList sources, ArgResults options) async {
       prompts: prompts,
       useIntake: !skipIntake,
       useModels: !skipModels,
+      intakeIfStaleAfter: staleHours == null
+          ? null
+          : Duration(hours: staleHours),
       maxWait: Duration(minutes: wait),
       githubRunId: env['GITHUB_RUN_ID'],
       log: stdout.writeln,
@@ -312,6 +331,9 @@ Future<void> _nightly(SourceList sources, ArgResults options) async {
       case RunStatus.failed:
         exitCode = 1;
     }
+  } on Object catch (error) {
+    stderr.writeln('The nightly run failed: ${_scrub('$error', deskUrl)}');
+    exitCode = 1;
   } finally {
     gemini?.close();
     await desk.close();

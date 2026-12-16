@@ -27,7 +27,8 @@ final class Repo {
             .relative(entry.path, from: rootDir.path)
             .replaceAll(r'\', '/');
         if (entry is Directory) {
-          if (skippedDirectories.contains(name)) {
+          if (skippedDirectories.contains(name) ||
+              skippedDirectorySuffixes.any(name.endsWith)) {
             continue;
           }
           directories.add(relative);
@@ -54,6 +55,11 @@ final class Repo {
     '.vscode',
     '.symlinks',
     '.fvm',
+    '.swiftpm',
+    '.build',
+    '.wrangler',
+    '.branches',
+    '.temp',
     'build',
     'coverage',
     'ephemeral',
@@ -62,6 +68,9 @@ final class Repo {
     'DerivedData',
     'xcuserdata',
   };
+
+  /// Directory name suffixes never scanned (built Apple bundles and archives).
+  static const skippedDirectorySuffixes = {'.framework', '.xcarchive', '.dSYM'};
 
   /// File extensions treated as binary without reading them.
   static const binaryExtensions = {

@@ -68,7 +68,7 @@ GET https://readchairside.com/edition/v1/latest.json
 - No query string, no cookies (an ephemeral `URLSession` configuration), no custom headers, no identifiers.
 - Made at launch and when the app returns to the foreground if the cached edition is more than 3 hours old. Never in the background.
 - The response is a signed envelope (see [edition-format.md](edition-format.md)). `readSignedEdition` in `chairside_model` verifies the Ed25519 signature against the public keys compiled into the app (`trustedEditionKeys`) before the payload is parsed. Any failure rejects the whole file.
-- A verified edition replaces the cached one only if its `edition_date` is the same or newer (rollback protection).
+- A verified edition replaces the cached one only if its `edition_date` is the same or newer (or a newer `published_at` on the same date), checked against a persisted watermark (`chairside.edition_watermark.v1`) in `shared_preferences` so clearing Caches never lets an older edition load (rollback protection).
 
 ### When things go wrong
 
@@ -91,9 +91,10 @@ Nothing below ever leaves the device.
 | `chairside.nods.v1` | `shared_preferences` | IDs of stories the reader nodded to (most recent 500) |
 | `chairside.saved.v1` | `shared_preferences` | Saved stories as full snapshots, each with saved time and the reader's question |
 | `chairside.visit_note.v1` | `shared_preferences` | The free-text visit note |
+| `chairside.edition_watermark.v1` | `shared_preferences` | Highest verified `edition_date` and `published_at` for rollback protection |
 | `edition_cache_v1.json` | Caches directory | The last verified signed envelope, re-verified on load |
 
-Saved stories are snapshots so they stay readable after the edition changes. The cache lives in Caches, which iCloud Backup excludes and iOS may clear; the app simply fetches again.
+Saved stories are snapshots so they stay readable after the edition changes; when an edition's `retracted_ids` names a saved story, it stays visible marked with `AppCopy.storyRetractedNotice` until the reader removes it. The cache lives in Caches, which iCloud Backup excludes and iOS may clear; the app simply fetches again.
 
 ## Read-aloud, share and print
 

@@ -708,6 +708,7 @@ void main() {
         'offlineNoCache',
         'editionCheckFailed',
         'editionStale',
+        'storyRetractedNotice',
         'tryAgain',
       };
       for (final MapEntry(key: name, value: copy) in AppCopy.all.entries) {

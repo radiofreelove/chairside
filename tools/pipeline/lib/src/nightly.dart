@@ -71,6 +71,7 @@ final class NightlyRun {
     this.limits = const NightlyLimits(),
     this.useIntake = true,
     this.useModels = true,
+    this.intakeIfStaleAfter,
     this.githubRunId,
     this.pollEvery = const Duration(minutes: 2),
     this.maxWait = const Duration(minutes: 10),
@@ -96,6 +97,10 @@ final class NightlyRun {
 
   /// False for an intake-only run that sends nothing to a model.
   final bool useModels;
+
+  /// When [useIntake] is false, still run intake if no enabled source was
+  /// attempted within this window.
+  final Duration? intakeIfStaleAfter;
   final String? githubRunId;
   final Duration pollEvery;
 
@@ -115,7 +120,16 @@ final class NightlyRun {
     final report = NightlyReport(runId);
     _log('Run $runId started.');
     try {
-      if (useIntake) await _intake(report);
+      var runIntake = useIntake;
+      if (!runIntake && intakeIfStaleAfter != null) {
+        final now = (_now ?? DateTime.now)().toUtc();
+        final last = await desk.lastSourceAttempt();
+        if (last == null || now.difference(last) >= intakeIfStaleAfter!) {
+          runIntake = true;
+          _log('Last intake attempt is stale or missing; running intake.');
+        }
+      }
+      if (runIntake) await _intake(report);
       if (useModels) await _models(runId, report);
     } on SpendStop catch (stop) {
       report
@@ -232,6 +246,16 @@ final class NightlyRun {
     );
     int left(AiJob job, int limit) => max(0, limit - (used[job] ?? 0));
 
+    SpendStop? scheduledStop;
+    Future<void> tryScheduled(Future<void> Function() step) async {
+      if (scheduledStop != null) return;
+      try {
+        await step();
+      } on SpendStop catch (stop) {
+        scheduledStop = stop;
+      }
+    }
+
     final triageLeft = left(AiJob.triage, limits.triage);
     final toTriage = triageLeft == 0
         ? const <DeskCandidate>[]
@@ -242,8 +266,10 @@ final class NightlyRun {
           );
     final triageRecords = await _records(toTriage, report);
     if (triageRecords.isNotEmpty) {
-      await _applyTriage(await steps.triage(triageRecords), report);
-      await settle();
+      await tryScheduled(() async {
+        await _applyTriage(await steps.triage(triageRecords), report);
+        await settle();
+      });
     }
 
     final draftsLeft = left(AiJob.draft, limits.drafts);
@@ -255,9 +281,27 @@ final class NightlyRun {
             excluding: busy,
           );
     final work = await _draftWork(toDraft, report);
-    if (work.isNotEmpty) {
-      await _applyDrafts(steps, await steps.draft(work), report);
+    final redraftWork = [
+      for (final item in work)
+        if (item.$1.editorNote != null) item,
+    ];
+    final scheduledWork = [
+      for (final item in work)
+        if (item.$1.editorNote == null) item,
+    ];
+    if (redraftWork.isNotEmpty) {
+      await _applyDrafts(
+        steps,
+        await steps.draft(redraftWork, kind: CallKind.editorRequest),
+        report,
+      );
       await settle();
+    }
+    if (scheduledWork.isNotEmpty) {
+      await tryScheduled(() async {
+        await _applyDrafts(steps, await steps.draft(scheduledWork), report);
+        await settle();
+      });
     }
 
     final checksLeft = left(AiJob.factCheck, limits.factChecks);
@@ -267,13 +311,35 @@ final class NightlyRun {
             limit: checksLeft,
             excluding: busy,
           );
+    final redraftIds = {
+      for (final item in toCheck)
+        if (item.isRedraft) item.draftId,
+    };
     final checks = await _checkWork(toCheck, report);
-    if (checks.isNotEmpty) {
-      await _applyFactChecks(await steps.factCheck(checks), report);
+    final redraftChecks = [
+      for (final item in checks)
+        if (redraftIds.contains(item.key)) item,
+    ];
+    final scheduledChecks = [
+      for (final item in checks)
+        if (!redraftIds.contains(item.key)) item,
+    ];
+    if (redraftChecks.isNotEmpty) {
+      await _applyFactChecks(
+        await steps.factCheck(redraftChecks, kind: CallKind.editorRequest),
+        report,
+      );
       await settle();
+    }
+    if (scheduledChecks.isNotEmpty) {
+      await tryScheduled(() async {
+        await _applyFactChecks(await steps.factCheck(scheduledChecks), report);
+        await settle();
+      });
     }
 
     report.add('batches_left_running', steps.stillRunning.length);
+    if (scheduledStop != null) throw scheduledStop!;
   }
 
   /// Collects one earlier batch and applies what came back. Returns false

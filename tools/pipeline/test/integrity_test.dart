@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:chairside_model/chairside_model.dart' show CalendarDate;
+import 'package:chairside_model/chairside_model.dart';
 import 'package:chairside_pipeline/chairside_pipeline.dart';
 import 'package:test/test.dart';
 
@@ -177,6 +177,52 @@ void main() {
         'found': false,
       });
       expect(candidate.active, isTrue);
+      expect(candidate.item.nct, isNull);
+    });
+
+    test(
+      'quarantines a clinical_trials candidate whose NCT does not exist',
+      () async {
+        final registrySource = testSource(
+          id: 'clinical_trials_gov',
+          adapter: AdapterKind.clinicalTrials,
+          lane: SourceLane.trialRegistry,
+          authority: SourceAuthority.secondary,
+        );
+        final candidate = ScreenedCandidate(
+          FetchedItem(
+            source: registrySource,
+            url: 'https://clinicaltrials.gov/study/NCT09999999',
+            title: 'A phase 3 trial',
+            publicText: 'Text.',
+            publishedOn: testToday,
+            nct: 'NCT09999999',
+          ),
+          'url:${'1' * 64}',
+        );
+        await checker.check([candidate]);
+        expect(candidate.status, CandidateStatus.quarantined);
+        expect(candidate.reason, 'trial_not_found');
+      },
+    );
+
+    test('drops partial_retraction in Crossref and SourceRechecker', () async {
+      crossref(_work(updatedBy: ['partial_retraction']));
+      final candidate = _candidate(doi: '10.5555/x');
+      await checker.check([candidate]);
+      expect(candidate.status, CandidateStatus.filteredOut);
+      expect(candidate.reason, 'retracted_or_withdrawn');
+
+      final rechecker = SourceRechecker(
+        crossref: CrossrefClient(
+          fakeFetcher(transport),
+          mailto: 'editorial@example.org',
+        ),
+        trials: ClinicalTrialsLookup(fakeFetcher(transport)),
+      );
+      final recheck = await rechecker.check(doi: '10.5555/x');
+      expect(recheck.clear, isFalse);
+      expect(recheck.reasons.single, contains('partial retraction'));
     });
   });
 
@@ -185,4 +231,75 @@ void main() {
     await checker.check([candidate]);
     expect(transport.seen, isEmpty);
   });
+
+  test('Intake re-clusters after Europe PMC trial enrichment and drops seen trials', () async {
+    final sources = SourceList.parse(
+      fixture('../../../../config/sources.json').toString(),
+    );
+    final pubmed = sources.byId('pubmed_major_journals')!;
+    transport
+      ..on(
+        'https://www.ebi.ac.uk/europepmc/annotations_api/annotationsByArticleIds',
+        FakeResponse.json([
+          {
+            'source': 'MED',
+            'extId': '43000001',
+            'annotations': [
+              {'exact': 'NCT01234567', 'type': 'Accession Numbers'},
+            ],
+          },
+        ]),
+      )
+      ..on(
+        'https://clinicaltrials.gov/api/v2/studies/NCT01234567',
+        FakeResponse(
+          200,
+          body: fixture('ct_study_terminated.json')
+              .replaceFirst('"TERMINATED"', '"COMPLETED"'),
+          headers: const {'content-type': 'application/json'},
+        ),
+      );
+    final intake = Intake(
+      sources: sources,
+      fetcher: fakeFetcher(transport),
+      today: testToday,
+      adapters: (_) => _FixedAdapter([
+        FetchedItem(
+          source: pubmed,
+          url: 'https://pubmed.ncbi.nlm.nih.gov/43000001/',
+          title: 'Added medicine for nausea: a randomized phase 3 trial',
+          publicText:
+              'In this randomized phase 3 trial, 640 adult patients receiving '
+              'chemotherapy were assigned to the added medicine or placebo. The '
+              'primary end point was complete response, defined as no vomiting and no '
+              'rescue medication during the five days after chemotherapy. Complete '
+              'response occurred in 68 percent of patients in the added-medicine group '
+              'and 52 percent in the placebo group. Side effects were mild; the most '
+              'common was constipation.',
+          publishedOn: testToday,
+          pmid: '43000001',
+        ),
+      ]),
+    );
+    final result = await intake.run(
+      knownClusterKeys: const {'nct:NCT01234567'},
+      onlySources: const {'pubmed_major_journals'},
+    );
+    expect(
+      result.report.candidates.single.reason,
+      ScreenReason.studySeenBefore,
+    );
+  });
+}
+
+final class _FixedAdapter implements SourceAdapter {
+  const _FixedAdapter(this.items);
+
+  final List<FetchedItem> items;
+
+  @override
+  Future<List<FetchedItem>> fetch(
+    SourceConfig source,
+    AdapterContext context,
+  ) async => items;
 }

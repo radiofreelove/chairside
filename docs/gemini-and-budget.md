@@ -52,7 +52,7 @@ The guard checks the month's recorded spend plus the call's worst-case estimate 
 
 ## Batch settings
 
-Every nightly call is a Batch API request with JSON output constrained by a schema (`responseJsonSchema`). Thinking levels were checked against Google's thinking guide on 15 December 2026: 3.5 Flash-Lite supports `minimal` (its default) to `high`; 3.8 Flash supports `low`, `medium` (its default) and `high`, not `minimal`.
+Every nightly call is a Batch API request with JSON output constrained by a schema (`toResponseSchema` converts `responseJsonSchema` into Gemini's OpenAPI 3.0 `responseSchema` field so both `generateContent` and Batch API requests accept it). Thinking levels were checked against Google's thinking guide on 15 December 2026: 3.5 Flash-Lite supports `minimal` (its default) to `high`; 3.8 Flash supports `low`, `medium` (its default) and `high`, not `minimal`.
 
 | Step | Model | Thinking | Output allowance | Worst case per request |
 | --- | --- | --- | --- | --- |
@@ -71,7 +71,7 @@ The plan assumes 60 candidates a day reach triage, 12 are drafted and fact-check
 | Triage, 3.5 Flash-Lite batch | 1,800 | $0.99 | $1.49 |
 | Draft, 3.8 Flash batch | 360 | $2.70 | $5.54 |
 | Fact-check, 3.5 Flash-Lite batch | 360 | $0.54 | $0.83 |
-| Editor redrafts, 3.8 Flash standard (Phase 4) | 150 | $2.25 | $4.61 |
+| Editor redrafts, 3.8 Flash (`CallKind.editorRequest`, allowed between $25 and $30; Phase 4) | 150 | $2.25 | $4.61 |
 | **Total per month** | | **$6.48** | **$12.47** |
 
 Shadow mode in Phase 3 has no redrafts, so it should cost about $4 to $8 a month. Even if every request used its whole output allowance, 60 triage calls and 12 drafts with fact-checks a day would cost about $0.41 a day, or $12.30 a month, still under the $25 pause. Those counts are enforced in code as daily limits across the full run and its follow-ups (see [editorial-pipeline.md](editorial-pipeline.md#the-desk-is-the-pipelines-memory)). Deduplication uses study identifiers in code, so no embedding calls are planned. The `ai_ledger` table records the real figures from the first nightly run on, and the Phase 3 gate compares them with Cloud Billing.

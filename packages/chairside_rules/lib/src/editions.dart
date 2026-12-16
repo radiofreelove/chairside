@@ -18,6 +18,7 @@ final class EditionEntry {
     required this.retraction,
     this.approvedAt,
     this.composite = 0,
+    this.alreadyPublished = false,
   });
 
   final String id;
@@ -30,6 +31,10 @@ final class EditionEntry {
   /// The final composite score, used to order stories approved at the same
   /// moment.
   final int composite;
+
+  /// Whether this story was already published in this same edition date and
+  /// keeps its place per rule 1.
+  final bool alreadyPublished;
 }
 
 /// The result of assembly.
@@ -155,7 +160,10 @@ List<Finding> checkEdition(
   };
   final held = math.min(supportiveCareReserve, supportive.length);
   final others = stories.where((story) => !story.isSupportiveCare).length;
-  if (held > 0 && others > maxStoriesPerEdition - held) {
+  final newOthers = stories
+      .where((story) => !story.isSupportiveCare && !story.alreadyPublished)
+      .length;
+  if (held > 0 && newOthers > 0 && others > maxStoriesPerEdition - held) {
     findings.add(
       Finding(
         RuleId.editionSupportiveReserve,

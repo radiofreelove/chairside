@@ -227,6 +227,15 @@ void main() {
         [EndpointFamily.pfs, EndpointFamily.os],
       );
     });
+
+    test('a PFS hazard ratio complement reported as death fails', () {
+      final draft = lungWith(
+        DraftField.whyItMatters,
+        'Adding radiation lowered the relative risk of death by 38 percent. '
+        'The cancer stayed controlled for 14.2 months vs 9.8 months.',
+      );
+      expect(_rules(draft), contains(RuleId.endpointMismatch));
+    });
   });
 
   group('comparators', () {
@@ -279,9 +288,29 @@ void main() {
       );
     });
 
-    test('non-inferior is not read as inferior', () {
-      expect(superiorityClaims('Drug A was non-inferior to drug B.'), isEmpty);
+    test('non-inferior and negated comparisons are not superiority claims', () {
+      for (final text in [
+        'Drug A was non-inferior to drug B.',
+        'Drug A was not superior to drug B.',
+        'Drug A was no better than drug B.',
+        'Drug A did not outperform drug B.',
+        'Drug A was not inferior to drug B.',
+      ]) {
+        expect(superiorityClaims(text), isEmpty, reason: text);
+      }
     });
+
+    test(
+      'negated source comparison does not ground a draft superiority claim',
+      () {
+        expect(
+          _rules({
+            DraftField.layerTwoBody: 'Drug A was superior to drug B.',
+          }, 'Drug A was not superior to drug B.'),
+          [RuleId.superiorityDirection],
+        );
+      },
+    );
   });
 
   group('survival claims', () {

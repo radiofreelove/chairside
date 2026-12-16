@@ -38,6 +38,7 @@ DerivedData/
 *.p12
 *.pem
 *.key
+*.cer
 *.mobileprovision
 *.keystore
 *.jks

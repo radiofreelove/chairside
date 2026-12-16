@@ -108,6 +108,8 @@ The effective text scale is iOS Dynamic Type multiplied by the in-app comfort sc
 | Action pill height | At least 52 pt |
 | Thumb bar height | 72 pt |
 | Thumb bar target size | At least 56 by 56 pt |
+| Minimum gap between tappable controls | 8 pt |
+| Bottom sheet maximum height | 75 percent of screen height (keeps top quiet zone clear) |
 | Thumb bar alignment | Left or right hand, chosen in Comfort settings |
 | Spacing scale | 4, 8, 12, 16, 24, 32 pt |
 | Corner radius | 12 pt for pills and fields, 18 pt for cards, 24 pt for sheets |
@@ -129,8 +131,11 @@ These strings are fixed. Changing them needs an edit here first, then in `AppCop
 | End card | You're all caught up for today. Rest easy. |
 | End card reminder | Bring any questions to your care team. |
 | Card action | Leave a quiet nod |
+| Card action (active) | Noted quietly |
 | Card action | Save for my oncologist |
+| Card action (active) | Saved for my oncologist |
 | Card action | Listen |
+| Card action (active) | Stop listening |
 | Card disclosure | Study notes |
 | Card field | Question for my oncologist (up to 280 characters, private) |
 | Thumb bar | Filter, Comfort, Visit prep, About, Next card (Back to top at the end) |
@@ -142,6 +147,7 @@ These strings are fixed. Changing them needs an edit here first, then in `AppCop
 | Offline, nothing saved | You're offline, and no edition has been saved on this device yet. |
 | Edition failed its check | Today's edition couldn't be checked. Please try again later. |
 | Edition more than 36 hours old | Today's edition isn't ready yet. Here is the latest one. |
+| Retracted saved story | This story was retracted after its source changed. Do not rely on it; remove it when ready. |
 | Retry button | Try again |
 | Edition date | Weekday, day and month, for example "Tuesday, 15 December" |
 

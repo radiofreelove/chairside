@@ -332,7 +332,7 @@ final class GeminiClient {
         }
       }
       throw GeminiException(
-        _redact(_truncate(message)),
+        _truncate(_redact(message)),
         statusCode: response.statusCode,
         status: status,
       );

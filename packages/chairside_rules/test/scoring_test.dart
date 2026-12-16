@@ -357,5 +357,56 @@ void main() {
       expect(facts.headlineReportsNoBenefit, isTrue);
       expect(facts.supportiveQolBenefit, isFalse);
     });
+
+    test('treats non-randomized and not randomly assigned sources as non-randomized', () {
+      for (final source in [
+        'In this single-arm, non-randomized phase 2 trial, 80 patients took drug X.',
+        'In a phase 2 trial, patients were not randomly assigned to drug X.',
+        'An unrandomized phase 2 study evaluated drug X.',
+      ]) {
+        final facts = analyzeStory(
+          draft: lungDraft,
+          source: source,
+          stage: EvidenceStage.phase2Trial,
+          pathway: ApprovalPathway.none,
+          jurisdiction: Jurisdiction.international,
+          isSupportiveCare: false,
+        );
+        expect(facts.isRandomized, isFalse, reason: source);
+        expect(evidenceStageScore(facts), lessThan(Gate.minEvidenceStage));
+      }
+      final randomizedFacts = analyzeStory(
+        draft: lungDraft,
+        source: 'Patients were randomly assigned in a phase 2 trial.',
+        stage: EvidenceStage.phase2Trial,
+        pathway: ApprovalPathway.none,
+        jurisdiction: Jurisdiction.international,
+        isSupportiveCare: false,
+      );
+      expect(randomizedFacts.isRandomized, isTrue);
+    });
+
+    test('ignores follow-up duration when computing median endpoint gain', () {
+      final facts = analyzeStory(
+        draft: {
+          DraftField.headline:
+              'Added drug slowed progression in advanced kidney cancer.',
+          DraftField.whyItMatters:
+              'At a median follow-up of 24 months, median progression-free '
+              'survival was 11.0 months versus 9.5 months with placebo.',
+          DraftField.layerTwoBody: 'Side effects were similar.',
+        },
+        source:
+            'At a median follow-up of 24 months, median progression-free survival '
+            'was 11.0 months versus 9.5 months (HR 0.85).',
+        stage: EvidenceStage.phase3Trial,
+        pathway: ApprovalPathway.none,
+        jurisdiction: Jurisdiction.international,
+        isSupportiveCare: false,
+      );
+      expect(facts.headlineEndpoint, EndpointFamily.pfs);
+      expect(facts.gainMonths, closeTo(1.5, 1e-9));
+      expect(surrogateCapApplies(facts), isTrue);
+    });
   });
 }

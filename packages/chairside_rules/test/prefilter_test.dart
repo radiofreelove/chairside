@@ -175,4 +175,44 @@ void main() {
     final short = '${List.filled(38, 'patients').join(' ')} trial.';
     expect(_reason(_candidate(text: short)), PrefilterReason.paywallTeaser);
   });
+
+  test(
+    'erratum takes precedence over commentary publication types and titles',
+    () {
+      final byType = _candidate(
+        title: 'Added medicine trial',
+        types: ['Comment', 'Published Erratum'],
+      );
+      expect(_reason(byType), PrefilterReason.erratumOrCorrection);
+
+      final byTitleAndType = _candidate(
+        title: 'Erratum: Added medicine for chemotherapy nausea',
+        types: ['Editorial'],
+      );
+      expect(_reason(byTitleAndType), PrefilterReason.erratumOrCorrection);
+    },
+  );
+
+  test(
+    'drops preclinical studies mentioning human cell lines or xenografts',
+    () {
+      final cellLine = _candidate(
+        title: 'Drug X suppresses human cancer cell lines and mouse xenografts',
+        text:
+            'We treated human breast cancer cell lines in vitro and implanted '
+            'human tumor xenografts into mice. '
+            '${'Tumor volume was measured weekly in each mouse group. ' * 6}',
+      );
+      expect(_reason(cellLine), PrefilterReason.animalOrCellLineOnly);
+
+      final randomizedMice = _candidate(
+        title: 'Drug X slows tumor growth in a randomized mouse study',
+        text:
+            'Mice were randomized into four treatment groups and given vehicle '
+            'or drug X. '
+            '${'Tumor volume was measured twice a week over four weeks. ' * 6}',
+      );
+      expect(_reason(randomizedMice), PrefilterReason.animalOrCellLineOnly);
+    },
+  );
 }

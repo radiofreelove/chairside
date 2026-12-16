@@ -202,4 +202,68 @@ void main() {
     expect(report.runs.single.job, 'nightly');
     expect(report.spendMicros, 1234567);
   });
+
+  test(
+    'published returns all flagged stories even beyond the 200-story limit',
+    () async {
+      answer = (request) {
+        final retraction = request.url.queryParameters['retraction_status'];
+        if (retraction == 'eq.flagged') {
+          return json([
+            draftRow(n: 99, status: 'published', retraction: 'flagged'),
+          ]);
+        }
+        return json([
+          draftRow(n: 1, status: 'published'),
+          draftRow(n: 2, status: 'archived'),
+        ]);
+      };
+      final list = await desk.published();
+      expect([for (final s in list) s.id], [uuid(99), uuid(1), uuid(2)]);
+      expect(
+        requests.any(
+          (r) => r.url.queryParameters['retraction_status'] == 'eq.flagged',
+        ),
+        isTrue,
+      );
+    },
+  );
+
+  test('review scopes draft_ratings to the signed-in editor', () async {
+    final token = fakeAccessToken();
+    await client.auth.recoverSession(
+      jsonEncode({
+        'access_token': token,
+        'token_type': 'bearer',
+        'expires_in': 3600,
+        'expires_at': DateTime.now().millisecondsSinceEpoch ~/ 1000 + 3600,
+        'refresh_token': 'refresh',
+        'user': {
+          'id': uuid(9),
+          'aud': 'authenticated',
+          'email': 'editor@example.org',
+          'app_metadata': <String, Object?>{},
+          'user_metadata': <String, Object?>{},
+          'created_at': '2026-12-01T00:00:00Z',
+        },
+      }),
+    );
+    answer = (request) => switch (request.url.path) {
+      '/rest/v1/drafts' =>
+        request.url.queryParameters['id'] != null
+            ? json(draftRow())
+            : json([draftRow()]),
+      '/rest/v1/decisions' => json(<Object?>[]),
+      '/rest/v1/draft_ratings' => json([
+        {'rating': 4, 'notes': 'Good'},
+      ]),
+      _ => json(<Object?>[]),
+    };
+    final bundle = await desk.review(uuid(1));
+    expect(bundle.rating?.rating, 4);
+    final ratingReq = requests.firstWhere(
+      (r) => r.url.path == '/rest/v1/draft_ratings',
+    );
+    expect(ratingReq.url.queryParameters['rated_by'], 'eq.${uuid(9)}');
+  });
 }

@@ -253,7 +253,7 @@ A draft can be approved only when:
 ## Corrections and retractions
 
 - A correction adds a `correction_note` (at most 80 words, all language rules apply) and a new `updated_at`; the story stays in place.
-- A retraction removes the story from the next edition and lists its ID in `retracted_ids` so apps remove it from saved lists with a short explanation.
+- A retraction removes the story from the next edition and lists its ID in `retracted_ids` so apps mark any copy a reader saved with a retraction notice.
 - The weekly sweep re-checks published sources for retractions, withdrawals and trial status changes and puts findings in the editor's queue. Nothing is retracted without the editor's confirmation.
 
 ## Copyright and retention

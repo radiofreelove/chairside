@@ -92,6 +92,7 @@ final class Intake {
       knownClusterKeys: knownClusterKeys,
     );
     await _integrity.check(report.active);
+    screener.recluster(report, knownClusterKeys);
     return IntakeResult(health: health, report: report);
   }
 

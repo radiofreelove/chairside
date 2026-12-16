@@ -3,7 +3,11 @@ import 'package:chairside_pipeline/chairside_pipeline.dart';
 
 /// Answers batches from a function of (job display name, key, request).
 final class FakeBatchApi implements BatchApi {
-  FakeBatchApi(this.answer, {this.runningPolls = 0});
+  FakeBatchApi(
+    this.answer, {
+    this.runningPolls = 0,
+    this.modelVersion = 'fake-001',
+  });
 
   /// The text the model "returns" for a request, or null for an error.
   final String? Function(String displayName, String key, GenerateRequest r)
@@ -11,6 +15,9 @@ final class FakeBatchApi implements BatchApi {
 
   /// How many polls report the batch as running before it succeeds.
   int runningPolls;
+
+  /// Model version returned on each completed item.
+  final String modelVersion;
 
   final List<String> displayNames = [];
   final Map<String, Map<String, GenerateRequest>> _batches = {};
@@ -51,7 +58,7 @@ final class FakeBatchApi implements BatchApi {
                 text: text,
                 usage: const TokenUsage(promptTokens: 1000, outputTokens: 200),
                 finishReason: 'STOP',
-                modelVersion: 'fake-001',
+                modelVersion: modelVersion,
               ),
             ),
             null => BatchItem(key: key, error: 'Invalid request'),

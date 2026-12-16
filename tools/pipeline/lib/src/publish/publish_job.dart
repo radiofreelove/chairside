@@ -451,7 +451,11 @@ Future<List<String>> recheckSources(
           ? story.integrity['crossref'] is Map
           : story.integrity['registry'] is Map;
       if (checkedAtIntake) {
-        log('$label: could not check again ($service); it passed at intake.');
+        log(
+          forPublicLog(
+            '$label: could not check again ($service); it passed at intake.',
+          ),
+        );
       } else {
         problems.add(
           '$label: $service could not be reached, and this source was never '
