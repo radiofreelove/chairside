@@ -46,7 +46,7 @@ readchairside.com sets no cookies, runs no JavaScript, loads nothing from third 
 | `GEMINI_API_KEY` | GitHub Actions secret | Smoke test, pipeline | 0 |
 | `CLOUDFLARE_API_TOKEN` | GitHub Actions secret: an account-owned token with only Workers Scripts Write | Website, Editor and edition deploys | 1 |
 | `DESK_DATABASE_URL`: the session pooler connection string for the `chairside_pipeline` role, with its password, TLS required | GitHub Actions secret | Nightly pipeline | 3 |
-| `EDITION_SIGNING_KEY`: the Ed25519 private key, PEM | GitHub Actions secret, plus the owner's offline backup | Publish job | 4 |
+| `EDITION_SIGNING_KEY`: the Ed25519 private key, PEM | GitHub Actions secret only; there is no offline copy, and a lost key is replaced by rotation | Publish job | 4 |
 | `PUBLISH_DATABASE_URL`: the session pooler connection string for the `chairside_publisher` role, TLS required | GitHub Actions secret | Publish job | 4 |
 | The editor's authenticator (TOTP) secret | The owner's authenticator app; Supabase Auth | Signing in to the Editor | 4 |
 | App Store Connect API key | GitHub Actions secrets | iOS release workflow | 5 |

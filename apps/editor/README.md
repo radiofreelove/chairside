@@ -135,10 +135,9 @@ this by hand from the Actions tab. It:
 6. runs `tool/check_access.sh` to confirm that `desk.readchairside.com`
    answers only with Cloudflare Access's sign-in.
 
-The Worker has no `workers.dev` address and no route, so a deploy reaches
-nobody until the owner attaches `desk.readchairside.com` as a custom
-domain. The owner does that once, and only after a Cloudflare Access
-application protects the hostname; see
+The Worker has no `workers.dev` address and no route. Its only address is
+the custom domain `desk.readchairside.com`, attached once, after a
+Cloudflare Access application protected the hostname; see
 [docs/setup/accounts.md](../../docs/setup/accounts.md).
 
 ## Security policy

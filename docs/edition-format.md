@@ -115,7 +115,7 @@ The payload bytes are compact UTF-8 JSON as written by `Edition.toPayloadBytes`.
 ## Keys and signing
 
 - The signing key is an Ed25519 private key held only as a GitHub Actions secret used by the publish job.
-- The app compiles in the current public key and the next one, so a rotation needs no emergency release. They live in `trustedEditionKeys` (`packages/chairside_model/lib/src/verify.dart`) and in `config/edition_keys.json`, which a test keeps equal. Until the owner makes the first key, the list is empty and every edition is rejected. The rotation procedure is in [operations.md](operations.md#rotating-the-signing-key).
+- The app compiles in the current public key and the next one, so a rotation needs no emergency release. They live in `trustedEditionKeys` (`packages/chairside_model/lib/src/verify.dart`) and in `config/edition_keys.json`, which a test keeps equal. The first key, `2026-12`, was added on 16 December 2026. The rotation procedure is in [operations.md](operations.md#rotating-the-signing-key).
 - `key_id` values are the year and month the key was created, for example `2026-12`. The test key uses `2000-01`, a month no real key can have, so a test signature can never be mistaken for a real one.
 
 ## Serving

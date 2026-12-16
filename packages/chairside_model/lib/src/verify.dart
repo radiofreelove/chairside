@@ -18,9 +18,11 @@ import 'format_exception.dart';
 /// config/edition_keys.json; a test checks it. The test key `2000-01` must
 /// never appear here.
 ///
-/// Empty until the owner makes the first signing key (docs/setup/accounts.md).
-/// While it is empty, every edition is rejected.
-const Map<String, String> trustedEditionKeys = {};
+/// The first key, `2026-12`, was made on 16 December 2026 (UTC); its private
+/// half is only in the `EDITION_SIGNING_KEY` repository secret.
+const Map<String, String> trustedEditionKeys = {
+  '2026-12': 'zp8r7wjaS+141q+GaOkhepl4BCts8mK4PY5OLPNAWG8=',
+};
 
 /// Decodes a public key from [trustedEditionKeys] or a test file.
 ///

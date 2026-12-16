@@ -57,7 +57,7 @@ Postgres's own `42501` means a role has no privilege, and `23514` a failed check
 
 ## Applying to the hosted project
 
-Migrations are applied to the hosted desk in filename order, by a maintainer with the owner's approval, and never edited once applied: a change is a new migration. The owner then turns on the pipeline's login in the SQL editor (see [docs/setup/accounts.md](../docs/setup/accounts.md#phase-3-desk-and-pipeline)).
+Migrations are applied to the hosted desk in filename order, by a maintainer with the owner's approval, and never edited once applied: a change is a new migration. Logins for `chairside_pipeline` and `chairside_publisher` are turned on separately, with a password whose SCRAM verifier is set by `alter role` and whose plain text lives only in the matching repository secret (see [docs/setup/accounts.md](../docs/setup/accounts.md#phase-3-desk-and-pipeline)). Both have had logins since 16 December 2026 (UTC).
 
 The hosted desk is the project `chairside-desk` (ref `zmvfdosejhmtddmuvuks`, us-east-1). The first three migrations were applied to it on 15 December 2026 and the fourth on 16 December 2026 (UTC), each with the owner's yes, through the Supabase connector, which records each one under the time it was applied rather than the filename's timestamp:
 
