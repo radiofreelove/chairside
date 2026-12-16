@@ -13,7 +13,7 @@ This page says exactly where a language model is used in Chairside, what it can 
 
 | Step | Model | What it does | What code does with the answer |
 | --- | --- | --- | --- |
-| Triage | `gemini-3.5-flash-lite`, batch | Says whether an item is useful news for patients, and suggests the cancer tag, evidence stage, jurisdiction and approval pathway | Reads the JSON strictly and refuses answers it can see are wrong, such as a "phase 3 trial" whose source never says phase 3, or a regulatory decision from a journal. Jurisdiction for FDA, EMA and MHRA comes from config, not the model. |
+| Triage | `gemini-3.5-flash-lite`, batch | Says whether an item is useful news for patients, and suggests the cancer tag, evidence stage, jurisdiction and approval pathway | Reads the JSON strictly and refuses answers it can see are wrong, such as a regulatory decision from a journal, or a phase 3 tag on a phase 1 or non-randomized study. Jurisdiction for FDA, EMA and MHRA comes from config, not the model. |
 | Draft | `gemini-3.8-flash`, batch | Writes the badge, headline, two layers, study context, up to four glossary terms and its own four scores | Runs every rule in [editorial-rules.md](editorial-rules.md) and keeps the lower of the model's score and the code's score for each measure. Sets the source link itself. |
 | Fact-check | `gemini-3.5-flash-lite`, batch | Lists each claim with the shortest passage from the source that supports it | Looks for each quoted passage in the source. A claim whose quote is not really there, or that the model doubts, is flagged for the editor. Nothing is silently fixed. |
 | Redraft (from Phase 4) | `gemini-3.8-flash` | Rewrites a draft when the editor asks, with the editor's note | The same checks as a first draft. |

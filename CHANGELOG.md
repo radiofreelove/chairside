@@ -19,6 +19,11 @@ Notable changes to Chairside, newest first. Dates are UTC. The reader app is not
 - Website titles name what Chairside is, and the 404 page is kept out of search results.
 - The README is rewritten for people meeting the project for the first time.
 
+### Fixed
+
+- Three nightly pipeline blockers surfaced by the first scheduled live run: Batch API requests now convert JSON schemas to Gemini's OpenAPI `responseSchema` format, `is_patient_news: false` triage decisions skip stage checks, and unphased randomized trials may use `phase2_trial` or `phase3_trial`.
+- Pre-Phase-5 audit hardening across Phases 0 to 4: reader storage error handling and `/support` comfort-scale copy (`chairside-site` redeployed), grounding and numeric edge cases in `chairside_rules`, key redaction and `BigInt` pricing in `chairside_gemini`, Phase 5 guardrails in `repo_check`, desk transitions/indexes/grants in `20261216140000_audit_fixes.sql` (applied to `chairside-desk`), Editor queue/rating/preview parity (`chairside-editor` redeployed), cross-night multi-ID dedupe, `SafeFetcher` dual-stack public fallback, missed-cron `--intake-if-stale-hours 18`, and publish failure log scrubbing.
+
 ## 2026-12-15
 
 ### Added
