@@ -13,18 +13,18 @@ GitHub's documentation (docs.github.com, opened 16 December 2026) says that when
 - [x] **Identifiers that will be public.** The Cloudflare account ID is in the Worker configs (`edge/*/wrangler.jsonc`), and the desk's Supabase project URL is in the Editor's security headers (`edge/editor/_headers`) and the setup checklist. Neither is a credential, and both are needed in those files: the desk refuses sign-ups, its tables deny anonymous access, and every desk write needs an editor account with a second factor. The pooler host in `docs/setup/accounts.md` names only a region.
 - [x] **Pull request #1.** Its branch holds only commits that are also on `main`.
 
-## Decide first: commits from before the history rewrite
+## Commits from before the history rewrite
 
-Main's history was rewritten on 16 December 2026 to remove a personal email address. GitHub's guide to removing sensitive data says that afterwards "commits are still reachable to users who know the commit SHA", and that GitHub Support "won't remove non-sensitive data". On 16 December 2026 one such commit, which still carries the personal address as its author, was linked from two places:
+Main's history was rewritten on 16 December 2026 so that every commit carries the account handle `radiofreelove` or a tool's name, and only noreply addresses. GitHub's guide to removing sensitive data says that afterwards "commits are still reachable to users who know the commit SHA", and that GitHub Support "won't remove non-sensitive data". So the rewrite is backed by three clean-ups, all done on 16 December 2026 with the owner's approval:
 
-- pull request #1's page, through its old merge commit, and
-- two Actions runs from 15 December 2026: CI run 49554886974 and Website deploy run 49554976034.
-
-On 16 December 2026, the owner made this repository public and approved deleting those two Actions runs. A maintainer deleted both runs (both now return 404). That leaves pull request #1's old merge commit if the owner later wants to ask GitHub Support to remove it (Support may decline, since an email address may not count as sensitive data for them).
+- [x] Every Actions run that linked to a commit carrying the owner's name or personal address was deleted: two runs from 15 December 2026, then four more, then the three runs of the two commits below. Each now returns 404.
+- [x] Two commits made on 16 December 2026 under the owner's name instead of the handle were re-authored as `4c71794` and `3739091`, with the same content, messages and dates, and `main` was force-pushed through the ruleset's administrator bypass.
+- [ ] **GitHub Support (owner).** One pull request still references a commit from before the rewrite. Removing that reference needs a request to GitHub Support through its support portal, which Support may decline.
 
 ## Before switching visibility
 
 - [ ] **Email privacy (owner).** In GitHub, Settings, Emails: turn on "Keep my email addresses private" and "Block command line pushes that expose my email", so no future commit carries a personal address. (Account setting; cannot be set by repository API.)
+- [ ] **Commit identity in every tool (owner).** Every computer, session or assistant that commits to this repository sets `git config user.name radiofreelove` and `git config user.email 198958521+radiofreelove@users.noreply.github.com`, or its own tool name and noreply address, never a personal name. The email privacy setting above blocks personal addresses, not names.
 - [x] **Repository details.** Description, website (`https://readchairside.com`) and all 14 topics set via the GitHub API on 16 December 2026 with the owner's approval:
   - Description: `A calm daily edition of cancer research news for the infusion chair. Six plain-language stories at most, every number checked against its source by code, every story approved by a person, and an iPhone and iPad app that collects nothing.`
   - Website: `https://readchairside.com`
@@ -50,5 +50,6 @@ On 16 December 2026, the owner made this repository public and approved deleting
 
 | Date | Change |
 | --- | --- |
+| 2026-12-16 | Identity clean-up, at the owner's request: four more Actions runs linking to pre-rewrite commits with the owner's name deleted (49695417335, 49703689843, 49704139112, 49705791469); the two commits made under the owner's name re-authored as `4c71794` and `3739091` and force-pushed; their three runs deleted (49735028924, 49735362187, 49735779538). The GitHub Support request is the owner's. |
 | 2026-12-16 | Post-public setup completed with the owner's approval: repository description, homepage and 14 topics set; secret scanning, push protection and private vulnerability reporting enabled (and added to `SECURITY.md`); the two 15 December pre-rewrite Actions runs deleted; `Protect main` ruleset (ID 29668590) created; `Wiki sync` run 49733955717 published all 14 pages to the live wiki; `sourceRepositoryUrl` turned on in `site/lib/src/launch.dart`. Remaining owner-only UI settings: personal Email privacy and uploading `docs/assets/github-social-preview.png` under Social preview. |
 | 2026-12-16 | Checklist written; history, logs and public identifiers checked as recorded above. The `rules` label created by a maintainer; the description, website and topics are left for the owner because the maintainer's access refuses repository settings. |
