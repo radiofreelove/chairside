@@ -174,7 +174,7 @@ The route is set up once, outside Wrangler, because the deploy token may upload 
 
 ## No tracking
 
-No analytics, tag managers, embedded media, third-party fonts, cookie banners (there are no cookies to consent to) or external requests of any kind. Every page, stylesheet, font and image comes from readchairside.com. What a visitor types in the app preview's text areas stays in the page: they are not inside a form, and the security policy (`form-action 'none'`) would block a submission anyway. Cloudflare's own request logs are the only record of visits, and they are not used for analytics.
+No analytics, tag managers, embedded media, third-party fonts, cookie banners (there are no cookies to consent to) or external requests of any kind. Every page, stylesheet, font and image comes from readchairside.com. What a visitor types in the app preview's text areas stays in the page: they are not inside a form, and the security policy (`form-action 'none'`) would block a submission anyway. Cloudflare's own request logs are the only record of visits. As the privacy page says, Cloudflare shows overall traffic totals, and they are never used to identify, follow or profile anyone; no analytics product reads them.
 
 ## Checks
 

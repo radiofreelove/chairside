@@ -17,6 +17,6 @@ readchairside.com sets no cookies, runs no JavaScript (its security policy forbi
 
 ## What it costs Chairside
 
-No per-reader numbers, no funnels, no A/B tests and no crash reports. Chairside learns how it is doing from the aggregate download figures App Store Connect gives every developer, the total request counts Cloudflare shows, and what readers choose to write to editorial@readchairside.com. That is a deliberate trade.
+No per-reader numbers, no funnels, no A/B tests and no crash reports. Chairside learns how it is doing from the aggregate download figures App Store Connect gives every developer, the overall traffic totals Cloudflare's dashboard shows for the website (never the edition file's requests), and what readers choose to write to editorial@readchairside.com. That is a deliberate trade.
 
 More: [privacy-and-security.md](../docs/privacy-and-security.md) and the [privacy page](https://readchairside.com/privacy).

@@ -44,7 +44,7 @@ Yes. Every web request carries an IP address, and the host needs it to send the 
 
 ### No analytics at all? How will you know if anyone uses it?
 
-From the aggregate download figures App Store Connect gives every developer, and from the total request counts Cloudflare shows for the site. Nothing per reader, and nothing added to the app or site to measure it.
+From the aggregate download figures App Store Connect gives every developer, and from the overall traffic totals Cloudflare's dashboard shows for the website, as the [privacy page](https://readchairside.com/privacy) says. Nothing per reader, nothing from the edition file's requests, and nothing added to the app or site to measure it.
 
 ### Why no notifications, accounts or sync?
 
