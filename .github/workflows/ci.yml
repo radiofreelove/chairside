@@ -73,6 +73,42 @@ jobs:
       - name: Repository checks
         run: dart run tools/repo_check/bin/repo_check.dart
 
+  editor:
+    name: Editor tests and web build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Flutter 3.50.3 (Dart 3.14.3)
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          channel: stable
+          flutter-version: 3.50.3
+          cache: true
+
+      - name: Get packages
+        run: dart pub get
+
+      - name: Test the Editor (sign-in, review, live checks, edition builder, headers)
+        working-directory: apps/editor
+        run: flutter test
+
+      - name: Build the Editor as the deploy does, with a placeholder desk
+        working-directory: apps/editor
+        run: |
+          flutter build web --release \
+            --no-web-resources-cdn --csp --no-source-maps --web-content-hash \
+            --dart-define=SUPABASE_URL=https://placeholder.supabase.co \
+            --dart-define=SUPABASE_PUBLISHABLE_KEY=sb_publishable_placeholder
+          cp ../../edge/editor/_headers build/web/_headers
+
+      - name: Check the build
+        run: bash apps/editor/tool/check_build.sh apps/editor/build/web
+
   database:
     name: Desk database migrations and tests
     runs-on: ubuntu-latest

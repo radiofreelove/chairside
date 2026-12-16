@@ -1,12 +1,13 @@
 /// Plain text from HTML.
 library;
 
+import 'package:chairside_rules/chairside_rules.dart'
+    show capText, maxPublicTextCharacters;
 import 'package:html/dom.dart';
 import 'package:html/parser.dart' as html_parser;
 
-/// The most public text kept for one item. Long pages are cut at a
-/// paragraph boundary so model costs stay predictable.
-const int maxPublicTextCharacters = 12000;
+export 'package:chairside_rules/chairside_rules.dart'
+    show capText, maxPublicTextCharacters;
 
 const _dropped = {
   'script',
@@ -123,16 +124,4 @@ String tidyText(String text) {
     kept.removeLast();
   }
   return capText(kept.join('\n'));
-}
-
-/// Cuts [text] to [limit] characters, at the last paragraph or sentence
-/// break before the limit when there is one.
-String capText(String text, {int limit = maxPublicTextCharacters}) {
-  if (text.length <= limit) return text;
-  final head = text.substring(0, limit);
-  final paragraph = head.lastIndexOf('\n');
-  if (paragraph > limit ~/ 2) return head.substring(0, paragraph).trimRight();
-  final sentence = head.lastIndexOf('. ');
-  if (sentence > limit ~/ 2) return head.substring(0, sentence + 1);
-  return head.trimRight();
 }

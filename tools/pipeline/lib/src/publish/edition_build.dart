@@ -146,23 +146,18 @@ List<String> checkStoryForEdition(
       '${error.message}, so the rules cannot be checked against the source',
     ];
   }
-  final draft = draftOf(story);
-  final findings = validateDraft(draft, source);
-  final facts = analyzeStory(
-    draft: draft.text,
-    source: source.groundingText,
+  final assessment = assessStory(
+    draft: draftOf(story),
+    source: source,
     stage: story.evidenceStage,
     pathway: story.approvalPathway,
     jurisdiction: story.jurisdiction,
     isSupportiveCare: story.isSupportiveCare,
+    modelScores: story.modelScores,
   );
-  final code = codeSubscores(facts, draft.text);
-  final model = story.modelScores;
-  final scores = model == null ? code : code.lowerOf(model);
-  final gate = checkGate(scores, findingCount: findings.length);
   return [
-    for (final finding in findings) describe(finding),
-    for (final reason in gate.reasons)
+    for (final finding in assessment.findings) describe(finding),
+    for (final reason in assessment.gate.reasons)
       if (!reason.endsWith('rule finding') && !reason.endsWith('findings'))
         'the gate: $reason',
   ];

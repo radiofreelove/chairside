@@ -1,0 +1,23 @@
+// Cloudflare Worker that serves the Editor, Chairside's private review desk,
+// as static files: a Flutter web build with no Worker script. Deployed by
+// hand from the "Editor deploy" workflow (.github/workflows/editor-deploy.yml).
+//
+// The hostname desk.readchairside.com is attached once in Cloudflare as a
+// custom domain, and only after a Cloudflare Access application protects
+// it (see docs/setup/accounts.md), so the Editor is never reachable without
+// Access. It is not listed here: the deploy token may upload Workers but not
+// change domains, and Wrangler leaves domains it is not given alone.
+{
+  "name": "chairside-editor",
+  "account_id": "92589f29386406d94475e596ed8c09b8",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    // The workflow builds the Editor here and copies edge/editor/_headers
+    // next to it before it deploys.
+    "directory": "../../apps/editor/build/web",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "single-page-application"
+  },
+  "workers_dev": false,
+  "preview_urls": false
+}

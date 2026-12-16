@@ -2,7 +2,8 @@
 library;
 
 import 'package:chairside_model/chairside_model.dart';
-import 'package:chairside_rules/chairside_rules.dart' show SourceRecord;
+import 'package:chairside_rules/chairside_rules.dart'
+    show SourceRecord, sourceRecordFor;
 
 import '../desk_enums.dart';
 import '../screen/screener.dart';
@@ -108,13 +109,10 @@ final class CandidateRecord {
 
   /// What grounding and the fact check compare a draft against: the title,
   /// the public text and any registry metadata.
-  SourceRecord get sourceRecord => SourceRecord(
+  SourceRecord get sourceRecord => sourceRecordFor(
     url: url,
     title: title,
-    text: [
-      modelText,
-      if (registryMetadata case final metadata?)
-        'ClinicalTrials.gov registry record:\n$metadata',
-    ].join('\n\n'),
+    publicText: publicText,
+    registryMetadata: registryMetadata,
   );
 }

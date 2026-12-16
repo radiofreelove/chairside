@@ -1,0 +1,108 @@
+name: Editor deploy
+
+# Run by hand from the Actions tab. Tests and builds the Editor (apps/editor)
+# and deploys it to the Cloudflare Worker "chairside-editor" (see
+# edge/editor/wrangler.jsonc). The Worker has no workers.dev address and no
+# route, so a deploy is not reachable until the owner attaches
+# desk.readchairside.com, which happens only after a Cloudflare Access
+# application protects that hostname. See docs/editor-desk.md and
+# docs/setup/accounts.md.
+#
+# Needs:
+#   - the CLOUDFLARE_API_TOKEN repository secret (the same deploy token the
+#     website uses: Workers Scripts Write on the account);
+#   - the EDITOR_SUPABASE_URL and EDITOR_SUPABASE_PUBLISHABLE_KEY repository
+#     variables: the desk project's address and its publishable key. Neither
+#     is secret; they are built into the Editor. Never use a secret key.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: editor-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Test, build and deploy the Editor
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment:
+      name: editor
+      url: https://desk.readchairside.com
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Stop if a setting is missing or wrong
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          SUPABASE_URL: ${{ vars.EDITOR_SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ vars.EDITOR_SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          fail() { echo "$1 See docs/setup/accounts.md." >&2; exit 1; }
+          [ -n "$CLOUDFLARE_API_TOKEN" ] || fail "The CLOUDFLARE_API_TOKEN secret is not set."
+          [ -n "$SUPABASE_URL" ] || fail "The EDITOR_SUPABASE_URL variable is not set."
+          [ -n "$SUPABASE_PUBLISHABLE_KEY" ] || fail "The EDITOR_SUPABASE_PUBLISHABLE_KEY variable is not set."
+          [[ "$SUPABASE_URL" =~ ^https://[a-z0-9]+\.supabase\.co$ ]] \
+            || fail "EDITOR_SUPABASE_URL must look like https://<project>.supabase.co, with no trailing slash."
+          [[ "$SUPABASE_PUBLISHABLE_KEY" == sb_publishable_* ]] \
+            || fail "EDITOR_SUPABASE_PUBLISHABLE_KEY must be a publishable key (sb_publishable_...)."
+
+      - name: Stop if the security policy does not name the desk
+        env:
+          SUPABASE_URL: ${{ vars.EDITOR_SUPABASE_URL }}
+        run: |
+          if ! grep -q "connect-src 'self' $SUPABASE_URL;" edge/editor/_headers; then
+            echo "edge/editor/_headers must allow connect-src 'self' $SUPABASE_URL and nothing else." >&2
+            echo "Change the file in a commit, then run this again." >&2
+            exit 1
+          fi
+
+      - name: Set up Flutter 3.50.3 (Dart 3.14.3)
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          channel: stable
+          flutter-version: 3.50.3
+          cache: true
+
+      - name: Get packages
+        run: dart pub get
+
+      - name: Test the Editor
+        working-directory: apps/editor
+        run: flutter test
+
+      - name: Build the Editor
+        working-directory: apps/editor
+        env:
+          SUPABASE_URL: ${{ vars.EDITOR_SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ vars.EDITOR_SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          flutter build web --release \
+            --no-web-resources-cdn --csp --no-source-maps --web-content-hash \
+            --dart-define=SUPABASE_URL="$SUPABASE_URL" \
+            --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY"
+          cp ../../edge/editor/_headers build/web/_headers
+
+      - name: Check the build
+        run: bash apps/editor/tool/check_build.sh apps/editor/build/web
+
+      - name: Install the pinned deploy tool
+        working-directory: edge
+        run: npm ci --no-audit --no-fund
+
+      - name: Deploy
+        working-directory: edge
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: npx wrangler deploy --config editor/wrangler.jsonc
+
+      - name: Check that only Cloudflare Access answers
+        run: bash apps/editor/tool/check_access.sh https://desk.readchairside.com/

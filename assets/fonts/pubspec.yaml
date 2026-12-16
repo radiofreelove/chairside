@@ -1,0 +1,23 @@
+name: chairside_fonts
+description: Chairside's bundled fonts as a Flutter package, so every app in the workspace ships the same files. fonts.json lists each file with its checksum and license.
+publish_to: none
+resolution: workspace
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+flutter:
+  fonts:
+    - family: Atkinson Hyperlegible Next
+      fonts:
+        - asset: atkinson-hyperlegible-next/AtkinsonHyperlegibleNext-Variable.ttf
+    - family: Atkinson Hyperlegible Mono
+      fonts:
+        - asset: atkinson-hyperlegible-mono/AtkinsonHyperlegibleMono-Variable.ttf
+    - family: Source Serif 4
+      fonts:
+        - asset: source-serif-4/SourceSerif4-Variable.ttf

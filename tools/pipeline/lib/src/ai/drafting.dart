@@ -165,28 +165,25 @@ AssessedDraft assessDraft(
   CandidateRecord record,
   TriageDecision triage,
 ) {
-  final source = record.sourceRecord;
   final draft = output.toDraft(record.url);
-  final findings = validateDraft(draft, source);
-  final facts = analyzeStory(
-    draft: draft.text,
-    source: source.groundingText,
+  final assessment = assessStory(
+    draft: draft,
+    source: record.sourceRecord,
     stage: triage.evidenceStage,
     pathway: triage.approvalPathway,
     jurisdiction: triage.jurisdiction,
     isSupportiveCare: triage.isSupportiveCare,
+    modelScores: output.selfScores,
   );
-  final code = codeSubscores(facts, draft.text);
-  final combined = code.lowerOf(output.selfScores);
   return AssessedDraft(
     record: record,
     triage: triage,
     draft: draft,
-    findings: findings,
-    codeScores: code,
+    findings: assessment.findings,
+    codeScores: assessment.codeScores,
     modelScores: output.selfScores,
-    finalScores: combined,
-    gate: checkGate(combined, findingCount: findings.length),
+    finalScores: assessment.finalScores,
+    gate: assessment.gate,
   );
 }
 

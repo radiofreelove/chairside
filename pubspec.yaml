@@ -6,6 +6,8 @@ environment:
   sdk: ^3.14.0
 
 workspace:
+  - apps/editor
+  - assets/fonts
   - packages/chairside_gemini
   - packages/chairside_model
   - packages/chairside_rules

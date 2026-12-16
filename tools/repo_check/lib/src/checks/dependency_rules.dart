@@ -3,19 +3,24 @@ import '../repo.dart';
 
 /// The dependency rules in docs/architecture.md: `chairside_model` depends
 /// on nothing outside the Dart SDK, `chairside_rules` only on
-/// `chairside_model`, and the reader app never on `chairside_gemini`.
+/// `chairside_model`, the fonts package only on Flutter, and neither the
+/// reader app nor the Editor on `chairside_gemini`.
 final class DependencyRulesCheck implements Check {
   /// For each pubspec, the runtime dependencies it may have. Null means
   /// any, apart from [forbidden].
   static const allowed = <String, Set<String>?>{
     'packages/chairside_model/pubspec.yaml': {},
     'packages/chairside_rules/pubspec.yaml': {'chairside_model'},
+    'assets/fonts/pubspec.yaml': {'flutter'},
     'apps/reader/pubspec.yaml': null,
+    'apps/editor/pubspec.yaml': null,
   };
 
   /// For each pubspec, dependencies it may never have, in any section.
   static const forbidden = <String, Set<String>>{
     'apps/reader/pubspec.yaml': {'chairside_gemini'},
+    // The Editor reads spend from the desk; it never calls Gemini.
+    'apps/editor/pubspec.yaml': {'chairside_gemini'},
   };
 
   /// Pubspecs that must exist for the rules to mean anything.
@@ -30,7 +35,8 @@ final class DependencyRulesCheck implements Check {
   @override
   String get description =>
       'chairside_model has no dependencies, chairside_rules only '
-      'chairside_model, and the reader app never chairside_gemini.';
+      'chairside_model, the fonts package only Flutter, and neither the '
+      'reader app nor the Editor chairside_gemini.';
 
   @override
   List<Finding> run(Repo repo) {

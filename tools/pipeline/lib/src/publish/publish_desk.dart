@@ -382,38 +382,3 @@ final class PostgresPublishDesk implements PublishDesk {
     );
   }
 }
-
-/// Reads a stored glossary: a list of `{term, definition}` objects.
-///
-/// Throws [FormatException] when an entry is not that shape.
-List<GlossaryEntry> glossaryFromJson(Object? json) {
-  if (json is! List) throw const FormatException('The glossary is not a list');
-  return [
-    for (final entry in json)
-      switch (entry) {
-        {'term': final String term, 'definition': final String definition} =>
-          GlossaryEntry(term: term, definition: definition),
-        _ => throw const FormatException(
-          'A glossary entry needs a term and a definition',
-        ),
-      },
-  ];
-}
-
-/// Reads stored subscores, as [Subscores.toJson] wrote them.
-///
-/// Throws [FormatException] when a score is missing or out of range.
-Subscores subscoresFromJson(Object? json) {
-  int score(String key) {
-    final value = json is Map ? json[key] : null;
-    if (value is int && value >= 0 && value <= maxSubscore) return value;
-    throw FormatException('The stored score $key is missing or invalid');
-  }
-
-  return Subscores(
-    evidenceStage: score('evidence_stage_score'),
-    patientRelevance: score('patient_relevance_score'),
-    clarity: score('clarity_score'),
-    constructiveHope: score('constructive_hope_score'),
-  );
-}

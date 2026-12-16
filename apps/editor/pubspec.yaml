@@ -1,0 +1,28 @@
+name: chairside_editor
+description: The Editor, Chairside's private review desk, built with Flutter for the web. It reads and changes the desk only through Supabase Auth and the desk's own functions.
+publish_to: none
+resolution: workspace
+
+environment:
+  sdk: ^3.14.0
+  flutter: ^3.50.0
+
+dependencies:
+  chairside_fonts: any
+  chairside_model: any
+  chairside_rules: any
+  flutter:
+    sdk: flutter
+  http: ^1.6.0
+  material_ui: ^1.14.0
+  qr: ^4.0.1
+  supabase: ^2.16.6
+  web: ^1.1.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  lints: ^6.1.0
+
+flutter:
+  uses-material-design: true

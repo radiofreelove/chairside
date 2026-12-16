@@ -1,5 +1,24 @@
-/// Word, sentence and character counting used by every limit.
+/// Word, sentence and character counting used by every limit, and the cap
+/// on stored source text.
 library;
+
+/// The most public text kept for one item. Long pages are cut at a
+/// paragraph boundary so model costs stay predictable. The pipeline cuts
+/// text to this when it stores it and again when it sends it to a model,
+/// and the rules check drafts against the same cut text.
+const int maxPublicTextCharacters = 12000;
+
+/// Cuts [text] to [limit] characters, at the last paragraph or sentence
+/// break before the limit when there is one.
+String capText(String text, {int limit = maxPublicTextCharacters}) {
+  if (text.length <= limit) return text;
+  final head = text.substring(0, limit);
+  final paragraph = head.lastIndexOf('\n');
+  if (paragraph > limit ~/ 2) return head.substring(0, paragraph).trimRight();
+  final sentence = head.lastIndexOf('. ');
+  if (sentence > limit ~/ 2) return head.substring(0, sentence + 1);
+  return head.trimRight();
+}
 
 final _wordCharacter = RegExp(r'[\p{L}\p{N}]', unicode: true);
 final _whitespace = RegExp(r'\s+');

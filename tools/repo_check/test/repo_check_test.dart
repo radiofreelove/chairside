@@ -292,6 +292,28 @@ void main() {
       },
     );
 
+    test('flags the Gemini client in the Editor', () {
+      packages();
+      write(
+        'apps/editor/pubspec.yaml',
+        'dependencies:\n  flutter:\n    sdk: flutter\n  chairside_gemini: any\n',
+      );
+      final findings = check(DependencyRulesCheck());
+      expect(findings.map((f) => '${f.path}:${f.line}'), [
+        'apps/editor/pubspec.yaml:4',
+      ]);
+    });
+
+    test('flags anything but Flutter in the fonts package', () {
+      packages();
+      write(
+        'assets/fonts/pubspec.yaml',
+        'dependencies:\n  flutter:\n    sdk: flutter\n  http: any\n',
+      );
+      final findings = check(DependencyRulesCheck());
+      expect(findings.single.message, contains('remove http'));
+    });
+
     test('flags a missing shared package', () {
       final findings = check(DependencyRulesCheck());
       expect(findings.map((f) => f.path), [

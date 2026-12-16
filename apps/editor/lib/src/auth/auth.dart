@@ -1,0 +1,270 @@
+/// Signing in to the desk: an email code, then an authenticator code.
+///
+/// Cloudflare Access already asked for an email code before the browser
+/// received the Editor at all. This is the desk's own sign-in: Supabase
+/// Auth sends a code to the editor's address, then asks for a code from an
+/// authenticator app (TOTP). Only a session with both (assurance level
+/// aal2) whose user is on the desk's editor list can read or change
+/// anything; the database checks this on every request.
+library;
+
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+/// Where sign-in stands.
+sealed class SignInStep {
+  const SignInStep();
+}
+
+/// Starting up or waiting on the desk.
+final class CheckingSession extends SignInStep {
+  const CheckingSession();
+}
+
+/// No session: ask for the email address.
+final class SignedOut extends SignInStep {
+  const SignedOut();
+}
+
+/// A code was sent to [email].
+final class EmailCodeSent extends SignInStep {
+  const EmailCodeSent(this.email);
+
+  final String email;
+}
+
+/// The email code worked; ask for the authenticator code.
+final class AuthenticatorNeeded extends SignInStep {
+  const AuthenticatorNeeded(this.factorId);
+
+  final String factorId;
+}
+
+/// The account has no authenticator yet: show the setup key, then ask for
+/// the first code.
+final class AuthenticatorSetup extends SignInStep {
+  const AuthenticatorSetup(this.setup);
+
+  final TotpSetup setup;
+}
+
+/// Signed in with both codes, but not on the editor list.
+final class NotAnEditor extends SignInStep {
+  const NotAnEditor(this.email);
+
+  final String? email;
+}
+
+/// Signed in with both codes and on the editor list.
+final class SignedIn extends SignInStep {
+  const SignedIn(this.email);
+
+  final String? email;
+}
+
+/// A new authenticator, waiting for its first code.
+final class TotpSetup {
+  const TotpSetup({
+    required this.factorId,
+    required this.secret,
+    required this.uri,
+  });
+
+  final String factorId;
+
+  /// The key to type into an authenticator app.
+  final String secret;
+
+  /// The `otpauth://` address a QR code carries.
+  final String uri;
+}
+
+/// What sign-in needs from Supabase Auth. The real one is in
+/// supabase_auth.dart; tests use a fake.
+abstract interface class AuthBackend {
+  /// The signed-in address, if any.
+  String? get email;
+
+  bool get hasSession;
+
+  /// Whether the current session has the second factor (aal2).
+  bool get hasSecondFactor;
+
+  /// Fires when the session ends on its own (it could not be refreshed, or
+  /// it was signed out in another tab).
+  Stream<void> get sessionEnded;
+
+  /// Picks up the session this tab already had, if any.
+  Future<void> restore();
+
+  Future<void> sendEmailCode(String email);
+
+  Future<void> verifyEmailCode(String email, String code);
+
+  /// The verified authenticator's id, or null when there is none.
+  Future<String?> verifiedAuthenticator();
+
+  /// Starts setting up an authenticator. Removes any setup that was started
+  /// before and never finished.
+  Future<TotpSetup> startAuthenticatorSetup();
+
+  Future<void> verifyAuthenticatorCode(String factorId, String code);
+
+  /// Asks the desk whether this session may use it.
+  Future<bool> isEditor();
+
+  Future<void> signOut();
+}
+
+/// Drives sign-in for the screens.
+final class AuthController extends ChangeNotifier {
+  AuthController(this._backend);
+
+  final AuthBackend _backend;
+  StreamSubscription<void>? _ended;
+
+  SignInStep _step = const CheckingSession();
+  SignInStep get step => _step;
+
+  /// What went wrong with the last attempt, in plain words.
+  String? _error;
+  String? get error => _error;
+
+  bool _busy = false;
+  bool get busy => _busy;
+
+  /// Restores this tab's session, if any, and works out the next step.
+  Future<void> start() async {
+    _ended ??= _backend.sessionEnded.listen((_) {
+      _step = const SignedOut();
+      _error = 'The session ended. Sign in again.';
+      notifyListeners();
+    });
+    await _run(() async {
+      try {
+        await _backend.restore();
+      } on Object {
+        // A stored session that no longer works just means signing in.
+      }
+      await _advance();
+    });
+  }
+
+  Future<void> sendEmailCode(String email) => _run(() async {
+    final address = email.trim();
+    if (!address.contains('@')) {
+      throw const SignInProblem('Enter the email address the desk knows.');
+    }
+    await _backend.sendEmailCode(address);
+    _step = EmailCodeSent(address);
+  });
+
+  Future<void> verifyEmailCode(String code) => _run(() async {
+    final current = _step;
+    if (current is! EmailCodeSent) return;
+    await _backend.verifyEmailCode(current.email, _digits(code));
+    await _advance();
+  });
+
+  Future<void> verifyAuthenticatorCode(String code) => _run(() async {
+    final factorId = switch (_step) {
+      AuthenticatorNeeded(:final factorId) => factorId,
+      AuthenticatorSetup(:final setup) => setup.factorId,
+      _ => null,
+    };
+    if (factorId == null) return;
+    await _backend.verifyAuthenticatorCode(factorId, _digits(code));
+    await _advance();
+  });
+
+  /// Back to the email step, for a typo in the address.
+  void startOver() {
+    _step = const SignedOut();
+    _error = null;
+    notifyListeners();
+  }
+
+  Future<void> signOut() => _run(() async {
+    await _backend.signOut();
+    _step = const SignedOut();
+  });
+
+  /// Called when the desk refuses a request for want of a session.
+  void sessionRefused(String message) {
+    _step = const SignedOut();
+    _error = message;
+    notifyListeners();
+  }
+
+  Future<void> _advance() async {
+    if (!_backend.hasSession) {
+      _step = const SignedOut();
+      return;
+    }
+    if (!_backend.hasSecondFactor) {
+      final factorId = await _backend.verifiedAuthenticator();
+      _step = factorId != null
+          ? AuthenticatorNeeded(factorId)
+          : AuthenticatorSetup(await _backend.startAuthenticatorSetup());
+      return;
+    }
+    _step = await _backend.isEditor()
+        ? SignedIn(_backend.email)
+        : NotAnEditor(_backend.email);
+  }
+
+  Future<void> _run(Future<void> Function() body) async {
+    if (_busy) return;
+    _busy = true;
+    _error = null;
+    notifyListeners();
+    try {
+      await body();
+    } on SignInProblem catch (problem) {
+      _error = problem.message;
+    } on Object catch (error) {
+      _error = describeAuthError(error);
+    } finally {
+      _busy = false;
+      notifyListeners();
+    }
+  }
+
+  @override
+  void dispose() {
+    unawaited(_ended?.cancel());
+    super.dispose();
+  }
+}
+
+/// A sign-in problem with a message ready for the editor.
+final class SignInProblem implements Exception {
+  const SignInProblem(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+String _digits(String code) => code.replaceAll(RegExp(r'\s'), '');
+
+/// A plain message for an error from Supabase Auth.
+String describeAuthError(Object error) {
+  final text = '$error';
+  if (error is SignInProblem) return error.message;
+  if (text.contains('expired') || text.contains('invalid')) {
+    return 'That code did not work. Codes expire quickly; ask for a new one '
+        'if needed.';
+  }
+  if (text.contains('rate limit') || text.contains('429')) {
+    return 'Too many codes were asked for. Wait a while, then try again.';
+  }
+  if (text.contains('Signups not allowed') ||
+      text.contains('not found') ||
+      text.contains('otp_disabled')) {
+    return 'The desk did not send a code to that address.';
+  }
+  return 'Sign-in failed: $text';
+}
