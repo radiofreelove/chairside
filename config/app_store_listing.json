@@ -1,0 +1,74 @@
+{
+  "status": "Draft, not submitted. Submission is Phase 6 and is done by the owner. See docs/app-store.md.",
+  "checked_on": "2026-12-16",
+  "locale": "en-US",
+  "name": "Chairside: Cancer News",
+  "name_fallback": "Chairside",
+  "subtitle": "Daily research, in plain words",
+  "primary_category": "News",
+  "secondary_category": null,
+  "keywords": "oncology,chemo,infusion,caregiver,trial,clinical,approval,patient,breast,lung,lymphoma,survivor",
+  "promotional_text": "A short daily edition of cancer research news, written plainly and checked against each source. Six stories at most, then rest. No account. Nothing tracked.",
+  "description": "Chairside is a calm daily edition of cancer research news for people in treatment and the people sitting beside them.\n\nEach edition holds at most six short stories about new approvals, clinical trial results, updated guidelines, safety notices and supportive care. Every story opens with a one-sentence headline and a few lines on why it matters. Tap for study notes when you want more: how the study was done, what the numbers mean, and plain definitions of unfamiliar terms. Every story links to its primary source, such as the regulator's notice, the journal article or the trial record.\n\nWhen you reach the end, Chairside says so: \"You're all caught up for today. Rest easy.\" There is no endless feed, no streaks and no notifications.\n\nHOW STORIES ARE MADE\nEach night Chairside gathers news from public sources, including regulators, medical journals and the federal trial registry. An AI model drafts summaries from the public source text alone. Code then checks every number, unit, comparison and survival claim against the source, and a person reads each draft beside its source and approves, edits or rejects it. Nothing is published without that approval. Corrections are published openly. The full method is at readchairside.com/editorial-standards.\n\nMADE FOR THE CHAIR\n• Controls within reach of one thumb, on the left or the right\n• Text that grows with your device settings, plus extra comfort sizes\n• Warm colors for day and night, with high-contrast versions\n• Full VoiceOver support\n• Any story read aloud on your device\n\nBRING IT TO YOUR NEXT VISIT\nSave a story for your oncologist, write a question beside it, and gather your saved stories and questions into one visit list you can share or print.\n\nYOUR READING STAYS YOURS\nChairside has no accounts, analytics, advertising or tracking. The app downloads one signed edition file that is the same for everyone, and your topics, saved stories, notes and settings stay on your device. The app's privacy label reads Data Not Collected.\n\nREAD WHAT MATTERS TO YOU\nChoose from 13 topics, such as breast, lung, blood and marrow, or supportive care, or read the whole edition.\n\nA NOTE ON CARE\nChairside is educational news, not medical advice. It cannot tell you what a study means for you. Please talk with your care team before making any decision about your treatment.\n\nChairside is for iPhone and iPad. Questions and corrections: editorial@readchairside.com",
+  "whats_new": "The first edition of Chairside.",
+  "support_url": "https://readchairside.com/support",
+  "marketing_url": "https://readchairside.com/",
+  "privacy_policy_url": "https://readchairside.com/privacy",
+  "accessibility_url": "https://readchairside.com/accessibility",
+  "screenshots": [
+    {
+      "caption": "Today's research, in plain words",
+      "screen": "The first story of an edition in Warm Dark: badge, headline, why it matters, and the thumb bar"
+    },
+    {
+      "caption": "Six stories, then rest",
+      "screen": "The end card: \"You're all caught up for today. Rest easy.\""
+    },
+    {
+      "caption": "Every story links its source",
+      "screen": "Study notes open, scrolled to the primary source link and its credit"
+    },
+    {
+      "caption": "Study notes when you want more",
+      "screen": "Study notes open on study context, with a glossary term's definition sheet showing"
+    },
+    {
+      "caption": "Save a story for your oncologist",
+      "screen": "A saved story with its question written in, Saved filter chosen"
+    },
+    {
+      "caption": "Your questions, ready for the visit",
+      "screen": "Clinic Visit Prep with two saved stories, their questions and a visit note"
+    },
+    {
+      "caption": "Text that grows with you",
+      "screen": "A story at the largest accessibility text size in Warm Paper"
+    },
+    {
+      "caption": "Controls on your side",
+      "screen": "The Comfort sheet with the thumb bar moved to the left hand"
+    },
+    {
+      "caption": "Warm colors, day or night",
+      "screen": "The same story in Warm Paper and Warm Dark high contrast (iPad: side by side)"
+    },
+    {
+      "caption": "No account. Nothing tracked.",
+      "screen": "The About sheet: what the app downloads, the care-team reminder and the privacy summary"
+    }
+  ],
+  "review_notes": "Chairside is a daily edition of at most six plain-language cancer research news stories for adults in treatment and their caregivers. It is educational news, not medical advice: the reminder to talk with a care team appears on the masthead, on the end card and in the About sheet (guideline 1.4.1). Each story is drafted with AI assistance from public sources, checked by code against its source, and approved by a person before publication; the method is at https://readchairside.com/editorial-standards. There is no sign-in and no demo account is needed. The app collects no data: it downloads one signed edition file, the same for every reader, and keeps saved stories and notes on the device. The edition ends on purpose after at most six stories with a resting card. A new edition is published every day during review.",
+  "accessibility_labels_to_evaluate": [
+    "VoiceOver",
+    "Voice Control",
+    "Larger Text",
+    "Dark Interface",
+    "Differentiate Without Color Alone",
+    "Sufficient Contrast",
+    "Reduced Motion"
+  ],
+  "accessibility_labels_not_applicable": {
+    "Captions": "The app has no video or recorded audio.",
+    "Audio Descriptions": "The app has no video."
+  }
+}

@@ -5,6 +5,7 @@
 | `gemini_models.json` | `packages/chairside_gemini` | Which Gemini model does each job, list prices per million tokens, the batch discount, and the monthly spend limits |
 | `edition_keys.json` | `chairside_model` (a test keeps `trustedEditionKeys` equal to it) and the publish job | The public Ed25519 keys the reader app trusts for signed editions, by key ID. Public keys only; see [docs/edition-format.md](../docs/edition-format.md#keys-and-signing) |
 | `sources.json` | `tools/pipeline` | Every source the pipeline may read, with its terms of use, authority, license tier and query |
+| `app_store_listing.json` | `site/test/app_store_listing_test.dart` | The App Store listing, staged and not yet submitted: name, subtitle, keywords, promotional text, description, screenshot captions, review notes and accessibility labels. Checked against Apple's limits and the language rules on every push; see [docs/app-store.md](../docs/app-store.md#the-listing) |
 
 Change these files only through a reviewed pull request. Update [docs/gemini-and-budget.md](../docs/gemini-and-budget.md) with any change to `gemini_models.json`, and [docs/editorial-pipeline.md](../docs/editorial-pipeline.md#sources) with any change to `sources.json`. When prices are confirmed on Google's pricing page, set `"verified": true` and update `"checked_on"`.
 
