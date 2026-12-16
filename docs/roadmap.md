@@ -106,6 +106,7 @@ The website comes first because it is public and depends on nothing else. The ap
 
 | Date | Change |
 | --- | --- |
+| 2026-12-16 | The owner deleted the account's older Supabase project; the desk project `chairside-desk` is now the only one. |
 | 2026-12-16 | The owner set the Supabase Site URL and signed in to the Editor: link, then authenticator setup. The desk shows one verified TOTP factor and an `aal2` session for the editor. |
 | 2026-12-16 | The owner turned off Supabase sign-ups and created the editor account; a maintainer added it to `public.editors`. The Magic Link email template cannot be edited on a new free-plan project, so the Editor signs in with Supabase's standard email sign-in link instead of a code, then TOTP. Decision 0014 recorded, and the wording in AGENTS.md section 2 updated with the owner's yes. |
 | 2026-12-16 | At the owner's request: the pipeline's and the publisher's logins turned on (only SCRAM verifiers sent to the database) and `DESK_DATABASE_URL` and `PUBLISH_DATABASE_URL` saved; the first `intake-only` run (117 items stored); the Editor's two variables and its first deploy; the Cloudflare Access application "Chairside desk" (one-time PIN, owner's address only), then `desk.readchairside.com` attached to `chairside-editor` and checked to answer only through Access; the first edition signing key `2026-12` made, saved as `EDITION_SIGNING_KEY` with no other copy, and trusted in the code. No cost beyond the planned Gemini spend, which starts with the next scheduled run. |
