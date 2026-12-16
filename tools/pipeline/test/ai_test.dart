@@ -365,6 +365,92 @@ void main() {
         hasLength(maxGlossaryEntries),
       );
     });
+
+    test('says what it found when an answer is the wrong shape', () {
+      // The answers to the first live nightly run (49758835836) had no
+      // self_scores object, and the stored error said only that one was
+      // needed. The error now names what came back instead.
+      final flat = {..._draft()}..remove('self_scores');
+      flat['evidence_stage'] = 22;
+      expect(
+        () => DraftOutput.parse(jsonEncode(flat)),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'message',
+            'self_scores must be an object, but the answer has no '
+                'self_scores',
+          ),
+        ),
+      );
+      final listed = {
+        ..._draft(),
+        'self_scores': [22, 20, 24, 19],
+      };
+      expect(
+        () => DraftOutput.parse(jsonEncode(listed)),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'message',
+            'self_scores must be an object, but it is a list',
+          ),
+        ),
+      );
+      final blank = {..._draft(), 'headline': '  '};
+      expect(
+        () => DraftOutput.parse(jsonEncode(blank)),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'message',
+            'headline must be a non-empty string, but it is blank',
+          ),
+        ),
+      );
+    });
+  });
+
+  group('AiSteps', () {
+    BatchRunner runner(FakeBatchApi api) => BatchRunner(
+      api: api,
+      config: realModelConfig(),
+      ledger: MemoryLedger(),
+      sleep: (_) async {},
+    );
+
+    test('marks answers that cannot be read apart from refused ones', () async {
+      final records = [_record(key: 'a'), _record(key: 'bb')];
+      final steps = AiSteps(
+        runner: runner(
+          FakeBatchApi(
+            (_, key, _) => key == 'a'
+                ? jsonEncode({'evidence_stage': 22, 'clarity': 24})
+                : jsonEncode(_triage(stage: 'systematic_review')),
+          ),
+        ),
+        prompts: _prompts(),
+      );
+      final results = await steps.triage(records);
+      expect(results['a']!.unreadable, isTrue);
+      expect(
+        results['a']!.error,
+        'reason must be a non-empty string, but the answer has no reason '
+        '(answer fields: evidence_stage, clarity)',
+      );
+      expect(results['bb']!.unreadable, isFalse, reason: 'a code refusal');
+      expect(results['bb']!.error, startsWith('Triage refused: '));
+    });
+
+    test('an API error for one request is unreadable too', () async {
+      final steps = AiSteps(
+        runner: runner(FakeBatchApi((_, _, _) => null)),
+        prompts: _prompts(),
+      );
+      final results = await steps.triage([_record()]);
+      expect(results['k1']!.unreadable, isTrue);
+      expect(results['k1']!.error, 'Invalid request');
+    });
   });
 
   group('fact check', () {

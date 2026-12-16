@@ -55,6 +55,10 @@ final class NightlyReport {
   /// Stored on the run record for the desk's Health screen.
   final Map<String, int> counts = {};
 
+  /// Faults that mark a run failed even though it ran to the end, such as
+  /// a batch with no readable answer. Shown as the run's stop reason.
+  final List<String> problems = [];
+
   void add(String key, [int by = 1]) =>
       counts.update(key, (n) => n + by, ifAbsent: () => by);
 }
@@ -141,6 +145,15 @@ final class NightlyRun {
         ..status = RunStatus.failed
         ..stopReason = _describe(error);
       _log('Failed: ${report.stopReason}');
+    }
+    if (report.problems.isNotEmpty) {
+      report.stopReason = shortText(
+        [?report.stopReason, ...report.problems].join(' '),
+      );
+      if (report.status == RunStatus.succeeded) {
+        report.status = RunStatus.failed;
+      }
+      _log('Problems: ${report.problems.join(' ')}');
     }
     try {
       report.add('purged', await desk.purgeExpiredText());
@@ -438,10 +451,49 @@ final class NightlyRun {
     return work;
   }
 
+  /// Whether no answer in [results] could be read although at least two
+  /// came back. Then the batch is at fault (an API change, or a schema the
+  /// API did not apply), not its candidates: none of them loses an attempt,
+  /// and the run is marked failed with the most common error so the Health
+  /// screen and the GitHub run show it. The candidates stay where they are
+  /// for a later run, within the day's request limits.
+  ///
+  /// One lone unreadable answer is treated as the candidate's own failure,
+  /// so a candidate that always breaks its answer still retires.
+  static bool _noneReadable<T>(
+    String step,
+    String countKey,
+    Map<String, StepResult<T>> results,
+    NightlyReport report,
+  ) {
+    final answered = [
+      for (final result in results.values)
+        if (!result.waiting) result,
+    ];
+    if (answered.length < 2 || !answered.every((r) => r.unreadable)) {
+      return false;
+    }
+    final errors = <String, int>{};
+    for (final result in answered) {
+      errors.update(result.error!, (n) => n + 1, ifAbsent: () => 1);
+    }
+    final common = errors.entries
+        .reduce((a, b) => b.value > a.value ? b : a)
+        .key;
+    report
+      ..add('${countKey}_unreadable', answered.length)
+      ..problems.add(
+        'Every $step answer was unreadable (${answered.length} of '
+        '${answered.length}), so no candidate lost an attempt: $common',
+      );
+    return true;
+  }
+
   Future<void> _applyTriage(
     Map<String, StepResult<TriageDecision>> results,
     NightlyReport report,
   ) async {
+    if (_noneReadable('triage', 'triage', results, report)) return;
     for (final MapEntry(:key, :value) in results.entries) {
       if (value.waiting) continue;
       final decision = value.value;
@@ -460,6 +512,7 @@ final class NightlyRun {
     Map<String, StepResult<AssessedDraft>> results,
     NightlyReport report,
   ) async {
+    if (_noneReadable('draft', 'draft', results, report)) return;
     final model = config.modelFor(AiJob.draft.role);
     for (final MapEntry(:key, :value) in results.entries) {
       if (value.waiting) continue;
@@ -489,6 +542,7 @@ final class NightlyRun {
     Map<String, StepResult<FactCheck>> results,
     NightlyReport report,
   ) async {
+    if (_noneReadable('fact check', 'fact_check', results, report)) return;
     for (final MapEntry(:key, :value) in results.entries) {
       if (value.waiting) continue;
       final check = value.value;

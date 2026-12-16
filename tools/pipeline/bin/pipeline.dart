@@ -325,10 +325,17 @@ Future<void> _nightly(SourceList sources, ArgResults options) async {
       case RunStatus.stopped:
         if (env['GITHUB_ACTIONS'] == 'true') {
           stdout.writeln(
-            '::warning title=Spend guard::${report.stopReason ?? 'stopped'}',
+            '::warning title=Spend guard::'
+            '${_annotation(report.stopReason ?? 'stopped')}',
           );
         }
       case RunStatus.failed:
+        if (env['GITHUB_ACTIONS'] == 'true') {
+          stdout.writeln(
+            '::error title=Nightly run failed::'
+            '${_annotation(report.stopReason ?? 'failed')}',
+          );
+        }
         exitCode = 1;
     }
   } on Object catch (error) {
@@ -466,3 +473,8 @@ Future<void> _intake(SourceList sources, ArgResults options) async {
   }
   if (result.health.any((h) => !h.ok)) exitCode = 1;
 }
+
+/// [text] escaped for a GitHub Actions workflow command, so it stays one
+/// annotation on one line.
+String _annotation(String text) =>
+    text.replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A');

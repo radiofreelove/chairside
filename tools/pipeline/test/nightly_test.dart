@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:chairside_gemini/chairside_gemini.dart';
 import 'package:chairside_model/chairside_model.dart' show CalendarDate;
 import 'package:chairside_pipeline/chairside_pipeline.dart';
@@ -171,6 +173,157 @@ void main() {
     expect(row.status, CandidateStatus.failed);
     expect(row.textPurgeAfter, isNotNull);
     expect(api.displayNames, hasLength(3), reason: 'no fourth attempt');
+  });
+
+  /// A draft answer shaped like the ones the first live run got back
+  /// (run 49758835836): the scores loose at the top level, no self_scores.
+  String flatDraft() => jsonEncode({
+    ...{...draftAnswer()}..remove('self_scores'),
+    'evidence_stage': 22,
+    'patient_relevance': 20,
+    'clarity': 24,
+    'constructive_hope': 19,
+  });
+
+  test(
+    'a batch with no readable answer fails the run and costs no attempts',
+    () async {
+      final clock = _Clock();
+      final desk = MemoryDesk(now: () => clock.now);
+      var broken = true;
+      final api = FakeBatchApi(
+        (display, key, request) => broken && display.endsWith('-draft')
+            ? flatDraft()
+            : goodAnswers(display, key, request),
+      );
+      final report = await nightly(
+        desk,
+        api,
+        clock,
+        items: [
+          for (final n in [1, 2, 3])
+            screened(sources, sourceId: 'pubmed_major_journals', n: n),
+        ],
+      ).run();
+
+      expect(report.status, RunStatus.failed);
+      expect(
+        report.stopReason,
+        startsWith(
+          'Every draft answer was unreadable (3 of 3), so no candidate '
+          'lost an attempt: self_scores must be an object, but the answer '
+          'has no self_scores (answer fields: badge, headline, ',
+        ),
+      );
+      expect(report.stopReason, contains('constructive_hope)'));
+      expect(report.counts['triage_news'], 3);
+      expect(report.counts['draft_unreadable'], 3);
+      expect(report.counts.containsKey('draft_failed'), isFalse);
+      expect(desk.draftRows, isEmpty);
+      for (final row in desk.candidateRows) {
+        expect(row.status, CandidateStatus.awaitingDraft);
+        expect(row.attempts, 0);
+      }
+      expect(desk.runs.single.status, 'failed');
+      expect(desk.runs.single.stopReason, report.stopReason);
+
+      // Once the answers read again, the same candidates are drafted.
+      broken = false;
+      clock.now = clock.now.add(const Duration(days: 1));
+      final next = await nightly(desk, api, clock).run();
+      expect(next.status, RunStatus.succeeded);
+      expect(next.stopReason, isNull);
+      expect(next.counts['drafted'], 3);
+      expect(desk.draftRows, hasLength(3));
+    },
+  );
+
+  test('one unreadable answer among readable ones costs that candidate an '
+      'attempt', () async {
+    final clock = _Clock();
+    final desk = MemoryDesk(now: () => clock.now);
+    final api = FakeBatchApi(
+      (display, key, request) => display.endsWith('-draft') && key == _id(1)
+          ? flatDraft()
+          : goodAnswers(display, key, request),
+    );
+    final report = await nightly(
+      desk,
+      api,
+      clock,
+      items: [
+        for (final n in [1, 2])
+          screened(sources, sourceId: 'pubmed_major_journals', n: n),
+      ],
+    ).run();
+
+    expect(report.status, RunStatus.succeeded);
+    expect(report.counts['draft_failed'], 1);
+    expect(report.counts['drafted'], 1);
+    expect(report.counts.containsKey('draft_unreadable'), isFalse);
+    final rows = {for (final c in desk.candidateRows) c.id: c};
+    expect(rows[_id(1)]!.attempts, 1);
+    expect(rows[_id(1)]!.lastError, contains('self_scores must be'));
+    expect(rows[_id(2)]!.status, CandidateStatus.drafted);
+  });
+
+  test('answers code refuses still cost attempts, even all of them', () async {
+    final clock = _Clock();
+    final desk = MemoryDesk(now: () => clock.now);
+    final api = FakeBatchApi(
+      (display, key, request) => goodAnswers(
+        display,
+        key,
+        request,
+        triageFor: (_) => triageAnswer(stage: 'systematic_review'),
+      ),
+    );
+    final report = await nightly(
+      desk,
+      api,
+      clock,
+      items: [
+        for (final n in [1, 2])
+          screened(sources, sourceId: 'pubmed_major_journals', n: n),
+      ],
+    ).run();
+
+    expect(report.status, RunStatus.succeeded);
+    expect(report.counts['triage_failed'], 2);
+    expect(report.counts.containsKey('triage_unreadable'), isFalse);
+    for (final row in desk.candidateRows) {
+      expect(row.status, CandidateStatus.awaitingTriage);
+      expect(row.attempts, 1);
+      expect(row.lastError, contains('systematic_review'));
+    }
+  });
+
+  test('a triage batch with no readable answer fails the run', () async {
+    final clock = _Clock();
+    final desk = MemoryDesk(now: () => clock.now);
+    final api = FakeBatchApi((_, _, _) => '{"not": "triage"}');
+    final report = await nightly(
+      desk,
+      api,
+      clock,
+      items: [
+        for (final n in [1, 2])
+          screened(sources, sourceId: 'pubmed_major_journals', n: n),
+      ],
+    ).run();
+
+    expect(report.status, RunStatus.failed);
+    expect(
+      report.stopReason,
+      'Every triage answer was unreadable (2 of 2), so no candidate lost an '
+      'attempt: reason must be a non-empty string, but the answer has no '
+      'reason (answer fields: not)',
+    );
+    expect(report.counts['triage_unreadable'], 2);
+    for (final row in desk.candidateRows) {
+      expect(row.status, CandidateStatus.awaitingTriage);
+      expect(row.attempts, 0);
+    }
   });
 
   test(
