@@ -220,16 +220,40 @@ void main() {
           );
         });
 
-        test('shows no App Store banner or source link before launch', () {
-          expect(doc.querySelector('meta[name=apple-itunes-app]'), isNull);
-          expect(
-            doc.querySelectorAll('a[href^="https://apps.apple.com"]'),
-            isEmpty,
-          );
-          expect(
-            doc.querySelectorAll('a[href^="https://github.com"]'),
-            isEmpty,
-          );
+        test('matches the current launch switches', () {
+          final appId = currentLaunch.appStoreId;
+          if (appId == null) {
+            expect(doc.querySelector('meta[name=apple-itunes-app]'), isNull);
+            expect(
+              doc.querySelectorAll('a[href^="https://apps.apple.com"]'),
+              isEmpty,
+            );
+          } else {
+            expect(
+              doc
+                  .querySelector('meta[name=apple-itunes-app]')
+                  ?.attributes['content'],
+              'app-id=$appId',
+            );
+          }
+          final repository = currentLaunch.sourceRepositoryUrl;
+          if (repository == null) {
+            expect(
+              doc.querySelectorAll('a[href^="https://github.com"]'),
+              isEmpty,
+            );
+          } else {
+            expect(
+              doc.querySelector('footer a[href="$repository"]'),
+              isNotNull,
+            );
+            if (page.file == 'about.html') {
+              expect(
+                doc.querySelector('main a[href="$repository"]'),
+                isNotNull,
+              );
+            }
+          }
         });
 
         test('has landmarks, a skip link and one h1', () {
@@ -271,6 +295,10 @@ void main() {
         });
 
         test('links and resources resolve', () {
+          final allowedLaunchLinks = <String>{
+            ?currentLaunch.sourceRepositoryUrl,
+            ?currentLaunch.appStoreUrl,
+          };
           for (final element in doc.querySelectorAll('[href], [src]')) {
             final target =
                 element.attributes['href'] ?? element.attributes['src']!;
@@ -289,17 +317,20 @@ void main() {
               expect(target, startsWith(siteOrigin));
             } else {
               // The only other references allowed are links (never resources)
-              // to a study's DOI, in the app preview's sample stories.
+              // to a study's DOI in the sample stories, or the current launch
+              // targets.
               expect(
                 element.localName,
                 'a',
                 reason: 'External resource: $target',
               );
-              expect(
-                target,
-                matches(RegExp(r'^https://doi\.org/10\.\d{4,9}/\S+$')),
-                reason: target,
-              );
+              if (!allowedLaunchLinks.contains(target)) {
+                expect(
+                  target,
+                  matches(RegExp(r'^https://doi\.org/10\.\d{4,9}/\S+$')),
+                  reason: target,
+                );
+              }
             }
           }
         });
@@ -430,6 +461,48 @@ void main() {
         for (final entry in corrections) {
           expect(log, contains(entry.headline));
         }
+      }
+    });
+  });
+
+  group('before launch', () {
+    late Directory out;
+    final pages = <String, dom.Document>{};
+
+    setUpAll(() async {
+      out = Directory.systemTemp.createTempSync('chairside_site_prelaunch');
+      await buildSite(
+        siteDir: '.',
+        edgeDir: '../edge',
+        outputDir: out.path,
+        launch: const Launch(),
+      );
+      for (final page in sitePages) {
+        pages[page.file] = html.parse(
+          File(p.join(out.path, page.file)).readAsStringSync(),
+        );
+      }
+    });
+
+    tearDownAll(() => out.deleteSync(recursive: true));
+
+    test('shows no App Store banner or source link when switches are off', () {
+      for (final MapEntry(key: file, value: doc) in pages.entries) {
+        expect(
+          doc.querySelector('meta[name=apple-itunes-app]'),
+          isNull,
+          reason: file,
+        );
+        expect(
+          doc.querySelectorAll('a[href^="https://apps.apple.com"]'),
+          isEmpty,
+          reason: file,
+        );
+        expect(
+          doc.querySelectorAll('a[href^="https://github.com"]'),
+          isEmpty,
+          reason: file,
+        );
       }
     });
   });

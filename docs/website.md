@@ -7,7 +7,7 @@ readchairside.com is the public face of Chairside and, from Phase 4, the address
 | Path | File | Purpose |
 | --- | --- | --- |
 | `/` | `index.html` | Home: what Chairside is, the working app preview, the trust strip, the edition that ends on purpose, one-handed ergonomics, Clinic Visit Prep, how a story is made, the Data Not Collected label, and the editorial contact |
-| `/about` | `about.html` | Who makes Chairside, who edits it (one editor, who is not a clinician, and why the method is built around that), how it is paid for, and, once the repository is public, a link to the source |
+| `/about` | `about.html` | Who makes Chairside, who edits it (one editor, who is not a clinician, and why the method is built around that), how it is paid for, and a link to the open-source repository |
 | `/editorial-standards` | `editorial-standards.html` | How stories are chosen, drafted (including AI assistance), checked and approved; language rules; corrections and retractions |
 | `/corrections` | `corrections.html` | How to report an error, what the editor does next, and the public log of every correction and retraction (from `site/lib/src/corrections.dart`) |
 | `/accessibility` | `accessibility.html` | The accessibility statement: what the app is built and tested to do, how the website is checked, known limits, and how to report a barrier. The App Store accessibility details can link here |
@@ -26,14 +26,14 @@ The footer names the publisher in schema.org `Organization` microdata (name, add
 
 ### Launch switches
 
-Two things are not public yet: the App Store listing and the source repository. `site/lib/src/launch.dart` holds both as `currentLaunch`. While a value is null, the site says nothing that depends on it:
+Two things are turned on separately: the App Store listing and the source repository link. `site/lib/src/launch.dart` holds both in `currentLaunch`. Now that the repository is public, `sourceRepositoryUrl` is set to `https://github.com/radiofreelove/chairside`, while `appStoreId` stays null until the App Store listing exists. While a value is null, the site says nothing that depends on it:
 
 | Value | When it is set, the site |
 | --- | --- |
 | `appStoreId` (digits from App Store Connect, App Information, Apple ID) | Adds the Smart App Banner tag (`<meta name="apple-itunes-app" content="app-id=...">`, no script) to every page, and links the home page's eyebrow and the support page's first answer to the United States listing. With `preOrder: true` the links say "Pre-order on the App Store"; otherwise "Download on the App Store" |
 | `sourceRepositoryUrl` | Adds an "Open source" section to the about page and a "Source code" link to the footer |
 
-To flip one: set it in `currentLaunch`, run the site tests, deploy, and add a row to the deploy history. The tests build the site in both states, so either is safe to ship. When the listing goes live, also replace the text link on the home page with Apple's official App Store badge artwork from Apple's marketing tools (never a homemade badge), keeping its clear space and minimum size.
+To flip one: set it in `currentLaunch`, run the site tests, deploy, and add a row to the deploy history. The tests build the site before launch (both switches off), with `currentLaunch`, and after full launch, so any state is safe to ship. When the listing goes live, also replace the text link on the home page with Apple's official App Store badge artwork from Apple's marketing tools (never a homemade badge), keeping its clear space and minimum size.
 
 ### Images
 
@@ -68,7 +68,7 @@ The preview's sample edition reports two real, published studies. Every number c
 | A | Structured exercise after adjuvant chemotherapy for colon cancer (CHALLENGE), The New England Journal of Medicine, July 2025, PMID 40450658, NCT00819208 | `https://doi.org/10.1056/NEJMoa2502760` | Colorectal & GI |
 | B | Scalp cooling device for hair loss during chemotherapy for breast cancer (SCALP), JAMA, February 2017, PMID 28196254, NCT01986140 | `https://doi.org/10.1001/jama.2016.20939` | Supportive Care |
 
-These two DOI links are the only links that leave readchairside.com. They are plain links, never loaded resources, and the site's `Referrer-Policy: no-referrer` means following one does not tell the publisher which page it came from. If a sample story is changed or replaced, read the new abstract again, update this table, and keep the source a DOI link.
+Aside from the open-source repository link on `/about` and in the footer (and the App Store link once `appStoreId` is set), these two DOI links are the only links that leave readchairside.com. They are plain links, never loaded resources, and the site's `Referrer-Policy: no-referrer` means following one does not tell the publisher which page it came from. If a sample story is changed or replaced, read the new abstract again, update this table, and keep the source a DOI link.
 
 ## How it is built
 
@@ -183,9 +183,9 @@ No analytics, tag managers, embedded media, third-party fonts, cookie banners (t
 | No script tag, no `javascript:` URL, no inline style or event handler, no `<style>` element, on any page | `site/test/site_test.dart` | CI, every push |
 | Language, title, description, canonical link (none, and `noindex`, on the not-found page), viewport; one `h1`; no skipped heading levels; header, navigation, main and footer landmarks; skip link first | `site/test/site_test.dart` | CI |
 | Social card and touch icon tags on every page, with the right sizes and no transparency; `Organization` microdata; the Apple credit line; a home title that says "cancer research news" in at most 60 characters; the footer links every footer page | `site/test/site_test.dart` | CI |
-| Both launch states: before launch, no Smart App Banner and no App Store or GitHub links; after, the banner on every page, the listing linked from home and support, the source linked from about and the footer, and the house style still holds | `site/test/site_test.dart` | CI |
+| All three launch states: before launch, no Smart App Banner and no App Store or GitHub links; current launch (`sourceRepositoryUrl` set); after full launch, the banner on every page, the listing linked from home and support, the source linked from about and the footer, and the house style still holds | `site/test/site_test.dart` | CI |
 | The corrections log: dates, newest first, the language rules and the 80-word limit on every note | `site/test/site_test.dart` | CI |
-| Every internal link, anchor and resource resolves; no external reference except the canonical link and the sample stories' `https://doi.org/` links (links only, never resources) | `site/test/site_test.dart` | CI |
+| Every internal link, anchor and resource resolves; no external reference except the canonical link, the current `Launch` links, and the sample stories' `https://doi.org/` links (links only, never resources) | `site/test/site_test.dart` | CI |
 | Every form control has one visible label or an `aria-label`, never two labels; every radio and checkbox sits in a fieldset with a legend; no duplicate ids | `site/test/site_test.dart` | CI |
 | One security policy that forbids scripts; the other security headers; noindex only on the preview hostname | `site/test/site_test.dart` and the CI build step | CI |
 | Visible text: no exclamation marks, no en or em dashes, no curly quotes, no banned hype words (the editorial standards page is exempt from the word list because it lists the words) | `site/test/site_test.dart` | CI |

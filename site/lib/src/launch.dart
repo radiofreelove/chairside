@@ -1,10 +1,10 @@
 /// Launch switches for readchairside.com.
 ///
-/// Two things are not public yet: the app's App Store listing and the source
-/// repository. While a value is null, the site says nothing that depends on
-/// it. When the owner says the moment has come, set the value in
-/// [currentLaunch], build and deploy. The site tests build both states. See
-/// docs/website.md, "Launch switches".
+/// Two things are turned on separately: the app's App Store listing and the
+/// source repository. While a value is null, the site says nothing that
+/// depends on it. When the owner says the moment has come, set the value in
+/// [currentLaunch], build and deploy. The site tests check every launch state.
+/// See docs/website.md, "Launch switches".
 library;
 
 /// What is public so far.
@@ -26,7 +26,7 @@ final class Launch {
   /// ahead). Only meaningful with [appStoreId].
   final bool preOrder;
 
-  /// The public source repository, or null while it is private.
+  /// The public source repository, or null before it is linked.
   ///
   /// When set, the about page and the footer link to it.
   final String? sourceRepositoryUrl;
@@ -44,4 +44,6 @@ final class Launch {
 }
 
 /// The state the live site is built with.
-const currentLaunch = Launch();
+const currentLaunch = Launch(
+  sourceRepositoryUrl: 'https://github.com/radiofreelove/chairside',
+);

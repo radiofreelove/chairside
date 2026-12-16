@@ -4,7 +4,7 @@ Chairside is built so that there is very little to steal: the reader app collect
 
 ## Reporting a vulnerability
 
-Email **editorial@readchairside.com** with "Security" at the start of the subject line. Please include:
+Email **editorial@readchairside.com** with "Security" at the start of the subject line, or open a private report on GitHub through [private vulnerability reporting](https://github.com/radiofreelove/chairside/security/advisories/new). Please include:
 
 - what you found and where (website, app, edition file, desk),
 - steps to reproduce, and

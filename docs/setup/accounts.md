@@ -8,8 +8,8 @@ Keep every key out of chat, email and the repository. Paste keys only into the G
 
 ### GitHub repository
 
-- [ ] Decide visibility. The repository was created private. GitHub's Free plan includes 2,000 Actions minutes a month for private repositories, and standard runners are free for public repositories (github.com/pricing, opened 15 December 2026). macOS minutes for private repositories cost more than Linux minutes (rate unverified). Drafts and reader data never live in git, so making it public exposes only code and docs. Making it public is the owner's call (Settings, then General, then Danger Zone).
-- [ ] Confirm the license. The code is MIT licensed; change it before going public if you prefer to keep rights reserved.
+- [x] Decide visibility. The repository was created private and switched to public by the owner on 16 December 2026 (see [going-public.md](going-public.md)). GitHub's Free plan includes 2,000 Actions minutes a month for private repositories, and standard runners are free for public repositories (github.com/pricing, opened 15 December 2026). macOS minutes for private repositories cost more than Linux minutes (rate unverified). Drafts and reader data never live in git, so making it public exposes only code and docs.
+- [x] Confirm the license. The code is MIT licensed, confirmed before going public on 16 December 2026.
 
 ### Google Cloud and Gemini
 

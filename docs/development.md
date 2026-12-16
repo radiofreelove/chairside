@@ -108,7 +108,7 @@ In GitHub Actions, findings appear as annotations on the changed lines. Tests th
 | `nightly.yml` | 08:17 UTC daily, follow-ups at 11:47, 15:47 and 19:47 UTC, and manual | The pipeline (see [editorial-pipeline.md](editorial-pipeline.md#schedule)); skips cleanly until its secrets exist |
 | `publish.yml` | 14:07, 17:07, 20:07 and 23:07 UTC, and manual | The publish job (see [editor-desk.md](editor-desk.md#publish-job)); skips cleanly until its secrets exist |
 | `sweep.yml` | Mondays 09:23 UTC, and manual | The retraction sweep; skips cleanly until `DESK_DATABASE_URL` exists |
-| `wiki-sync.yml` | Changes to `wiki/` on `main`, and manual | Export `wiki/` and push it to the GitHub wiki (see [The wiki](#the-wiki)); skips while the repository is private |
+| `wiki-sync.yml` | Changes to `wiki/` on `main`, and manual | Export `wiki/` and push it to the GitHub wiki (see [The wiki](#the-wiki)) |
 | `editor-deploy.yml` | Manual only | Test, build, check and deploy the Editor, then check that only Cloudflare Access answers (see [apps/editor/README.md](../apps/editor/README.md#building-and-deploying)) |
 
 Planned: `ios-release.yml` (Phase 5). See [decision 0009](decisions/0009-ci-on-github-actions.md).
@@ -125,7 +125,7 @@ The GitHub wiki is written in [`wiki/`](../wiki/Home.md) and changed through pul
 dart run tools/repo_check/bin/wiki_export.dart --out /tmp/wiki-pages
 ```
 
-The "Wiki sync" workflow runs the export and pushes the result to the wiki's own git repository with the workflow's token, replacing whatever is there, so edits made in the wiki's web editor are overwritten by the next sync. Keep editing restricted to collaborators. The wiki's git repository exists only once the repository is public, Wikis is turned on and a first page has been created in the web interface (see [going-public.md](setup/going-public.md)). That the workflow token can push to the wiki is reported by users of community wiki actions, not stated in GitHub's documentation (unverified until the first run).
+The "Wiki sync" workflow runs the export and pushes the result to the wiki's own git repository with `GITHUB_TOKEN` (`contents: write`), replacing whatever is there, so edits made in the wiki's web editor are overwritten by the next sync. Keep editing restricted to collaborators. The wiki's git repository exists only once the repository is public, Wikis is turned on and a first page has been created in the web interface (see [going-public.md](setup/going-public.md)); verified on 16 December 2026 (run 49733955717), when `GITHUB_TOKEN` pushed all 14 pages to the wiki directly.
 
 ## Secrets for local work
 
