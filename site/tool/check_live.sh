@@ -81,7 +81,7 @@ check_headers() {
   esac
 }
 
-for path in / /privacy /editorial-standards /support; do
+for path in / /about /editorial-standards /corrections /accessibility /privacy /support; do
   status="$(fetch "$path")"
   [ "$status" = 200 ] || fail "$path returned $status, expected 200"
   check_headers "$path"
@@ -103,7 +103,7 @@ else
   echo "checked $stylesheet ($status)"
 fi
 
-for path in /fonts/source-serif-4-latin.woff2 /favicon.svg /robots.txt /sitemap.xml /.well-known/security.txt; do
+for path in /fonts/source-serif-4-latin.woff2 /favicon.svg /apple-touch-icon.png /social-card.png /robots.txt /sitemap.xml /.well-known/security.txt; do
   status="$(fetch "$path")"
   [ "$status" = 200 ] || fail "$path returned $status, expected 200"
   echo "checked $path ($status)"
