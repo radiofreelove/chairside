@@ -15,11 +15,11 @@ GitHub's documentation (docs.github.com, opened 16 December 2026) says that when
 
 ## Commits from before the history rewrite
 
-Main's history was rewritten on 16 December 2026 so that every commit carries the account handle `radiofreelove` or a tool's name, and only noreply addresses. GitHub's guide to removing sensitive data says that afterwards "commits are still reachable to users who know the commit SHA", and that GitHub Support "won't remove non-sensitive data". So the rewrite is backed by three clean-ups, all done on 16 December 2026 with the owner's approval:
+Main's history was rewritten on 16 December 2026 so that every commit carries the account handle `radiofreelove` or a tool's name, and only noreply addresses. GitHub's guide to removing sensitive data says that afterwards "commits are still reachable to users who know the commit SHA", and that GitHub Support "won't remove non-sensitive data". So the rewrite is backed by two clean-ups, both done on 16 December 2026 with the owner's approval, and one decision not to go further:
 
 - [x] Every Actions run that linked to a commit carrying the owner's name or personal address was deleted: two runs from 15 December 2026, then four more, then the three runs of the two commits below. Each now returns 404.
 - [x] Two commits made on 16 December 2026 under the owner's name instead of the handle were re-authored as `4c71794` and `3739091`, with the same content, messages and dates, and `main` was force-pushed through the ruleset's administrator bypass.
-- [ ] **GitHub Support (owner).** One pull request still references a commit from before the rewrite. Removing that reference needs a request to GitHub Support through its support portal, which Support may decline.
+- [x] **GitHub Support: not pursued.** One pull request still references a commit from before the rewrite, so that commit stays reachable to anyone who knows its SHA. Removing the reference would need a request to GitHub Support, which Support may decline; on 16 December 2026 the owner decided not to send one.
 
 ## Before switching visibility
 
@@ -50,6 +50,6 @@ Main's history was rewritten on 16 December 2026 so that every commit carries th
 
 | Date | Change |
 | --- | --- |
-| 2026-12-16 | Identity clean-up, at the owner's request: four more Actions runs linking to pre-rewrite commits with the owner's name deleted (49695417335, 49703689843, 49704139112, 49705791469); the two commits made under the owner's name re-authored as `4c71794` and `3739091` and force-pushed; their three runs deleted (49735028924, 49735362187, 49735779538). The GitHub Support request is the owner's. |
+| 2026-12-16 | Identity clean-up, at the owner's request: four more Actions runs linking to pre-rewrite commits with the owner's name deleted (49695417335, 49703689843, 49704139112, 49705791469); the two commits made under the owner's name re-authored as `4c71794` and `3739091` and force-pushed; their three runs deleted (49735028924, 49735362187, 49735779538). The owner then decided not to ask GitHub Support about the one remaining pull request reference. |
 | 2026-12-16 | Post-public setup completed with the owner's approval: repository description, homepage and 14 topics set; secret scanning, push protection and private vulnerability reporting enabled (and added to `SECURITY.md`); the two 15 December pre-rewrite Actions runs deleted; `Protect main` ruleset (ID 29668590) created; `Wiki sync` run 49733955717 published all 14 pages to the live wiki; `sourceRepositoryUrl` turned on in `site/lib/src/launch.dart`. Remaining owner-only UI settings: personal Email privacy and uploading `docs/assets/github-social-preview.png` under Social preview. |
 | 2026-12-16 | Checklist written; history, logs and public identifiers checked as recorded above. The `rules` label created by a maintainer; the description, website and topics are left for the owner because the maintainer's access refuses repository settings. |
