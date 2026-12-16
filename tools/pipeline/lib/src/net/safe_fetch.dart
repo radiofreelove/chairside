@@ -206,8 +206,8 @@ final class SafeFetcher {
   Future<FetchResult> get(Uri uri, {String accept = '*/*'}) async {
     var current = uri;
     for (var hop = 0; hop <= policy.maxRedirects; hop++) {
-      final address = await _check(current);
-      final response = await _sendWithRetries(current, address, accept);
+      final addresses = await _check(current);
+      final response = await _sendWithFallback(current, addresses, accept);
       final status = response.statusCode;
       if (status >= 300 && status < 400) {
         final location = response.headers['location'];
@@ -241,8 +241,11 @@ final class SafeFetcher {
     throw FetchException(uri, 'Too many redirects');
   }
 
-  /// Checks one hop and returns the address to connect to.
-  Future<InternetAddress?> _check(Uri uri) async {
+  /// Checks one hop and returns checked public addresses to try: first the
+  /// primary resolved address, plus at most one checked alternate address
+  /// family (e.g. IPv4 if IPv6 came first). Every returned address must still
+  /// be public.
+  Future<List<InternetAddress?>> _check(Uri uri) async {
     if (uri.scheme != 'https') {
       throw FetchException(uri, 'Only https is allowed');
     }
@@ -265,7 +268,7 @@ final class SafeFetcher {
         !host.contains('.')) {
       throw FetchException(uri, 'Local host names are not allowed');
     }
-    if (!resolveLocally) return null;
+    if (!resolveLocally) return const [null];
     final List<InternetAddress> addresses;
     try {
       addresses = await _resolver.lookup(host);
@@ -280,14 +283,50 @@ final class SafeFetcher {
         throw FetchException(uri, 'Host resolves to a non-public address');
       }
     }
-    return addresses.first;
+    final primary = addresses.first;
+    InternetAddress? alternate;
+    for (final address in addresses.skip(1)) {
+      if (address.type != primary.type) {
+        alternate = address;
+        break;
+      }
+    }
+    return [primary, ?alternate];
+  }
+
+  Future<TransportResponse> _sendWithFallback(
+    Uri uri,
+    List<InternetAddress?> addresses,
+    String accept,
+  ) async {
+    final hasFallback = addresses.length > 1;
+    try {
+      final response = await _sendWithRetries(
+        uri,
+        addresses.first,
+        accept,
+        retryNetworkErrors: !hasFallback,
+      );
+      if (hasFallback && const {401, 403}.contains(response.statusCode)) {
+        return await _sendWithRetries(uri, addresses[1], accept);
+      }
+      return response;
+    } on FetchException catch (error) {
+      if (hasFallback &&
+          error.statusCode == null &&
+          error.message.startsWith('Network error:')) {
+        return _sendWithRetries(uri, addresses[1], accept);
+      }
+      rethrow;
+    }
   }
 
   Future<TransportResponse> _sendWithRetries(
     Uri uri,
     InternetAddress? address,
-    String accept,
-  ) async {
+    String accept, {
+    bool retryNetworkErrors = true,
+  }) async {
     for (var attempt = 0; ; attempt++) {
       await _pacer.wait(uri.host, policy.intervalFor(uri.host));
       requestCount++;
@@ -317,7 +356,7 @@ final class SafeFetcher {
         throw FetchException(uri, 'TLS failed: ${error.message}');
       }
       final retryable =
-          failure != null ||
+          (failure != null && retryNetworkErrors) ||
           const {429, 502, 503, 504}.contains(response?.statusCode);
       if (!retryable || attempt >= policy.maxRetries) {
         if (response != null) return response;

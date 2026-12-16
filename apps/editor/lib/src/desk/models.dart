@@ -252,6 +252,7 @@ final class DraftSummary {
     retraction: retraction,
     approvedAt: approvedAt,
     composite: composite,
+    alreadyPublished: status == EditorialStatus.published,
   );
 }
 

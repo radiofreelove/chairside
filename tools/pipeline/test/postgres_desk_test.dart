@@ -302,6 +302,33 @@ void main() {
         expect(candidate, {'s': 'drafted', 'editor_note': null});
       });
 
+      test('passing triage resets prior failed triage attempts', () async {
+        final stored = await desk.storeCandidates([
+          screened(sources, sourceId: 'pubmed_major_journals', n: 150),
+        ]);
+        expect(stored, 1);
+        final row = (await rows(
+          "select id::text as id from public.candidates where pmid = '43000150'",
+        )).single;
+        final id = row['id']! as String;
+        await desk.recordFailure(id, 'transient triage failure 1');
+        await desk.recordFailure(id, 'transient triage failure 2');
+        await desk.recordTriage(
+          id,
+          TriageDecision.parse(jsonEncode(triageAnswer())),
+        );
+        final after = (await rows(
+          'select status::text as s, attempts from public.candidates '
+          'where id = @id::uuid',
+          {'id': id},
+        )).single;
+        expect(after, {'s': 'awaiting_draft', 'attempts': 0});
+        await db.execute(
+          "update public.candidates set status = 'not_news', "
+          "public_text = null where pmid = '43000150'",
+        );
+      });
+
       test('purges text once its keeping period ends', () async {
         await db.execute(
           'update public.candidates set text_purge_after = now() - '

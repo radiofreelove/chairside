@@ -66,11 +66,78 @@ void main() {
         'generationConfig': {
           'maxOutputTokens': 900,
           'responseMimeType': 'application/json',
-          'responseJsonSchema': {'type': 'object'},
+          'responseSchema': {'type': 'OBJECT'},
           'thinkingConfig': {'thinkingLevel': 'LOW'},
         },
       });
     });
+
+    test(
+      'toResponseSchema converts nested objects, arrays, enums and nullables',
+      () {
+        final converted = toResponseSchema({
+          r'$schema': 'https://json-schema.org/draft/2020-12/schema',
+          'type': 'object',
+          'properties': {
+            'stage': {
+              'type': 'string',
+              'enum': ['phase3_trial', 'phase2_trial'],
+            },
+            'note': {
+              'type': ['string', 'null'],
+            },
+            'glossary': {
+              'type': 'array',
+              'items': {
+                'type': 'object',
+                'properties': {
+                  'term': {'type': 'string'},
+                  'definition': {'type': 'string'},
+                },
+                'required': ['term', 'definition'],
+                'additionalProperties': false,
+              },
+            },
+            'self_scores': {
+              'type': 'object',
+              'properties': {
+                'evidence_stage': {
+                  'type': 'integer',
+                  'minimum': 0,
+                  'maximum': 25,
+                },
+                'clarity': {'type': 'integer', 'minimum': 0, 'maximum': 25},
+              },
+              'required': ['evidence_stage', 'clarity'],
+              'additionalProperties': false,
+            },
+          },
+          'required': ['stage', 'glossary', 'self_scores'],
+          'additionalProperties': false,
+        });
+        expect(converted.containsKey(r'$schema'), isFalse);
+        expect(converted.containsKey('additionalProperties'), isFalse);
+        expect(converted['type'], 'OBJECT');
+        expect(converted['propertyOrdering'], [
+          'stage',
+          'note',
+          'glossary',
+          'self_scores',
+        ]);
+        final props = converted['properties']! as Map<String, Object?>;
+        expect(props['note'], {'type': 'STRING', 'nullable': true});
+        final scores = props['self_scores']! as Map<String, Object?>;
+        expect(scores.containsKey('additionalProperties'), isFalse);
+        expect(scores['type'], 'OBJECT');
+        expect(scores['propertyOrdering'], ['evidence_stage', 'clarity']);
+        final scoreProps = scores['properties']! as Map<String, Object?>;
+        expect(scoreProps['evidence_stage'], {
+          'type': 'INTEGER',
+          'minimum': 0,
+          'maximum': 25,
+        });
+      },
+    );
 
     test('leaves temperature out unless set', () {
       final plain = GenerateRequest(prompt: 'x').toJson();

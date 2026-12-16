@@ -33,8 +33,15 @@ final class PlatformScopeCheck implements Check {
   @override
   List<Finding> run(Repo repo) => [
     for (final dir in repo.directories)
-      if (forbiddenDirectories.contains(p.posix.basename(dir)))
-        Finding(name, dir, 'Platform folder outside the iPhone and iPad scope'),
+      if (forbiddenDirectories.contains(p.posix.basename(dir)) ||
+          dir == 'apps/reader/web')
+        Finding(
+          name,
+          dir,
+          dir == 'apps/reader/web'
+              ? 'The reader app ships on iPhone and iPad only'
+              : 'Platform folder outside the iPhone and iPad scope',
+        ),
     for (final file in repo.files)
       if (forbiddenFiles.contains(p.posix.basename(file)) ||
           forbiddenExtensions.contains(p.posix.extension(file)))

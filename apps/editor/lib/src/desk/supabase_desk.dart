@@ -64,11 +64,16 @@ final class SupabaseDesk implements EditorDesk {
         .select('id, version, status')
         .eq('candidate_id', draft.summary.candidateId)
         .order('version');
-    final ratings = await _client
+    final userId = _client.auth.currentUser?.id;
+    final ratingsQuery = _client
         .from('draft_ratings')
         .select('rating, notes')
-        .eq('draft_id', draftId)
-        .limit(1);
+        .eq('draft_id', draftId);
+    final ratings =
+        await (userId == null
+                ? ratingsQuery
+                : ratingsQuery.eq('rated_by', userId))
+            .limit(1);
     return ReviewBundle(
       draft: draft,
       decisions: [for (final d in decisions) DecisionRow.fromJson(d)],
@@ -172,7 +177,15 @@ final class SupabaseDesk implements EditorDesk {
 
   @override
   Future<List<DraftSummary>> published() => _call(() async {
-    final rows = _summaries(
+    final flagged = _summaries(
+      await _client
+          .from('drafts')
+          .select(draftSummaryColumns)
+          .inFilter('status', ['published', 'archived'])
+          .eq('retraction_status', 'flagged')
+          .order('flagged_at', ascending: false),
+    );
+    final recent = _summaries(
       await _client
           .from('drafts')
           .select(draftSummaryColumns)
@@ -180,12 +193,22 @@ final class SupabaseDesk implements EditorDesk {
           .order('published_at', ascending: false)
           .limit(listLimit),
     );
+    final byId = <String, DraftSummary>{};
+    for (final story in [...flagged, ...recent]) {
+      byId.putIfAbsent(story.id, () => story);
+    }
     int rank(DraftSummary d) => switch (d.retraction) {
       RetractionStatus.flagged => 0,
       RetractionStatus.clear => 1,
       _ => 2,
     };
-    return rows..sort((a, b) => rank(a).compareTo(rank(b)));
+    return byId.values.toList()..sort((a, b) {
+      final byRank = rank(a).compareTo(rank(b));
+      if (byRank != 0) return byRank;
+      final ap = a.publishedAt ?? a.createdAt;
+      final bp = b.publishedAt ?? b.createdAt;
+      return bp.compareTo(ap);
+    });
   });
 
   @override

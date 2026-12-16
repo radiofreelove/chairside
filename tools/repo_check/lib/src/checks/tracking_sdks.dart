@@ -1,3 +1,5 @@
+import 'package:path/path.dart' as p;
+
 import '../check.dart';
 import '../repo.dart';
 
@@ -21,6 +23,25 @@ final class TrackingSdksCheck implements Check {
     multiLine: true,
   );
 
+  /// Banned native iOS SDK tokens in Podfile, SwiftPM and Xcode project files.
+  static final _nativeBanned = RegExp(
+    r'\b(?:Firebase[A-Za-z0-9_]*|GoogleAnalytics|Google-Mobile-Ads-SDK|'
+    r'GoogleMobileAds|Sentry|Amplitude[A-Za-z0-9_-]*|'
+    r'Mixpanel[A-Za-z0-9_-]*|AppsFlyer[A-Za-z0-9_-]*|'
+    r'Adjust[A-Za-z0-9_-]*|FBSDKCoreKit|OneSignal[A-Za-z0-9_-]*|'
+    r'PostHog[A-Za-z0-9_-]*|Datadog[A-Za-z0-9_-]*|NewRelic[A-Za-z0-9_-]*|'
+    r'Bugsnag[A-Za-z0-9_-]*|Instabug[A-Za-z0-9_-]*|BranchSDK|Smartlook|'
+    r'GoogleGenerativeAI|OpenAI)\b',
+  );
+
+  static const _nativeManifests = {
+    'Podfile',
+    'Podfile.lock',
+    'Package.swift',
+    'Package.resolved',
+    'project.pbxproj',
+  };
+
   static const readerPrefix = 'apps/reader/';
 
   @override
@@ -34,6 +55,22 @@ final class TrackingSdksCheck implements Check {
   List<Finding> run(Repo repo) {
     final findings = <Finding>[];
     for (final file in repo.files) {
+      if (file.startsWith(readerPrefix) &&
+          _nativeManifests.contains(p.posix.basename(file))) {
+        final text = repo.text(file);
+        if (text == null) continue;
+        for (final match in _nativeBanned.allMatches(text)) {
+          findings.add(
+            Finding(
+              name,
+              file,
+              'Native SDK ${match.group(0)} is not allowed in the reader app',
+              line: lineOf(text, match.start),
+            ),
+          );
+        }
+        continue;
+      }
       if (!file.endsWith('pubspec.yaml')) {
         continue;
       }

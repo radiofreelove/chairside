@@ -29,6 +29,11 @@ void main() {
         'Atkinson Hyperlegible Mono',
       ],
     );
+    expect(FontFamily.packageName, 'chairside_fonts');
+    expect(
+      FontFamily.atkinsonHyperlegibleNext.packageFamilyName,
+      'packages/chairside_fonts/Atkinson Hyperlegible Next',
+    );
   });
 
   group('text scaling', () {
@@ -82,6 +87,8 @@ void main() {
     expect(Layout.thumbBarHeight, 72);
     expect(Layout.thumbTargetMinSize, greaterThanOrEqualTo(56));
     expect(Layout.thumbBarHeight, greaterThanOrEqualTo(56));
+    expect(Layout.minTargetGap, 8);
+    expect(Layout.maxSheetHeightFraction, 0.75);
     expect((Layout.minScreenWidth, Layout.minScreenHeight), (320, 568));
     expect(Layout.spacing, [4, 8, 12, 16, 24, 32]);
     expect(

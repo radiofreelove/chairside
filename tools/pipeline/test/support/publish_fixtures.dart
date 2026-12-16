@@ -30,6 +30,7 @@ StoryForPublish goodStory(
   String? nct,
   String? registryMetadata,
   Subscores? modelScores,
+  Map<String, Object?> integrity = const {},
 }) {
   final answer = draftAnswer();
   final url = 'https://pubmed.ncbi.nlm.nih.gov/${43000000 + n}/';
@@ -87,6 +88,7 @@ StoryForPublish goodStory(
       registryMetadata: registryMetadata,
     ),
     fetchedAt: DateTime.utc(2026, 12, 10, 8, 20),
+    integrity: integrity,
   );
 }
 

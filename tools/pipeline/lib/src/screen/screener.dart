@@ -168,6 +168,11 @@ final class Screener {
     }
   }
 
+  /// Re-clusters active candidates after integrity checks add or clear
+  /// identifiers such as Europe PMC trial links or missing registry numbers.
+  void recluster(ScreenReport report, Set<String> knownClusterKeys) =>
+      _cluster(report, knownClusterKeys);
+
   void _cluster(ScreenReport report, Set<String> knownClusterKeys) {
     final active = report.active.toList();
     final bySourceItem = <SourceItem, ScreenedCandidate>{
@@ -175,12 +180,17 @@ final class Screener {
     };
     final result = deduplicate(bySourceItem.keys.toList());
     for (final cluster in result.clusters) {
+      final seen =
+          knownClusterKeys.contains(cluster.key) ||
+          cluster.items.any(
+            (m) => m.identifiers.any(knownClusterKeys.contains),
+          );
       for (final member in cluster.items) {
         final candidate = bySourceItem[member]!;
         candidate.clusterKey = cluster.key;
         if (!identical(member, cluster.primary)) {
           candidate.drop(ScreenReason.sameStudy);
-        } else if (knownClusterKeys.contains(cluster.key)) {
+        } else if (seen) {
           candidate.drop(ScreenReason.studySeenBefore);
         }
       }

@@ -29,7 +29,7 @@ void main() {
     expect(table.checkedOn, '2026-12-15');
   });
 
-  test('costs a call in micro-dollars, rounded up', () {
+  test('costs a call in micro-dollars, rounded up without float drift', () {
     final table = PriceTable.fromJson(_config());
     const usage = TokenUsage(
       promptTokens: 1000,
@@ -47,13 +47,35 @@ void main() {
       ),
       1,
     );
+
+    // 100 * 0.14 * 0.5 = 7.0 exactly (float 0.14 * 100 * 0.5 would drift > 7).
+    final exactTable = PriceTable.fromJson(_config(cheapInput: 0.14));
+    expect(
+      exactTable.costMicros(
+        'cheap',
+        const TokenUsage(promptTokens: 100, outputTokens: 0),
+        batch: true,
+      ),
+      7,
+    );
   });
 
-  test('prices unknown models at the fallback', () {
-    final table = PriceTable.fromJson(_config());
-    const usage = TokenUsage(promptTokens: 1000, outputTokens: 1000);
-    expect(table.costMicros('unknown-model', usage), 22000);
-  });
+  test(
+    'prices unknown models at the fallback unless modelVersion is known',
+    () {
+      final table = PriceTable.fromJson(_config());
+      const usage = TokenUsage(promptTokens: 1000, outputTokens: 1000);
+      expect(table.costMicros('unknown-model', usage), 22000);
+      expect(
+        table.costMicros('alias-latest', usage, modelVersion: 'cheap'),
+        1750,
+      );
+      expect(
+        table.costMicros('alias-latest', usage, modelVersion: 'still-unknown'),
+        22000,
+      );
+    },
+  );
 
   test('bills cached prompt tokens at the full input price', () {
     final table = PriceTable.fromJson(_config());
@@ -63,6 +85,15 @@ void main() {
       cachedPromptTokens: 1000,
     );
     expect(table.costMicros('cheap', usage), 250);
+  });
+
+  test('config/gemini_models.json verifies every role model', () {
+    final config = GeminiModelConfig.load('../../config/gemini_models.json');
+    expect(config.pricing.verified, isTrue);
+    for (final MapEntry(:key, :value) in config.roles.entries) {
+      expect(config.pricing.knows(value), isTrue, reason: key);
+      expect(value.endsWith('-latest'), isFalse, reason: key);
+    }
   });
 
   test('rejects bad config', () {

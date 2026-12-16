@@ -8,6 +8,7 @@ library;
 import 'dart:convert';
 
 import 'package:chairside_model/chairside_model.dart';
+import 'package:chairside_rules/chairside_rules.dart' show identifierKeys;
 import 'package:postgres/postgres.dart';
 
 import '../ai/drafting.dart';
@@ -276,19 +277,35 @@ final class PostgresDesk implements Desk, SweepDesk {
   }
 
   @override
+  Future<DateTime?> lastSourceAttempt() async {
+    final rows = await _run(
+      'select max(last_attempt_at) from public.sources where enabled',
+    );
+    return (rows.single[0] as DateTime?)?.toUtc();
+  }
+
+  @override
   Future<KnownKeys> knownKeys() async {
     final urls = await _run('''
       select url_key from public.candidates
       where fetched_at > now() - interval '180 days'
     ''');
     final clusters = await _run('''
-      select distinct cluster_key from public.candidates
-      where cluster_key is not null
-        and status in ('awaiting_triage', 'awaiting_draft', 'drafted')
+      select cluster_key, doi, nct, pmid from public.candidates
+      where status in ('awaiting_triage', 'awaiting_draft', 'drafted')
     ''');
     return (
       urlKeys: {for (final row in urls) row[0]! as String},
-      clusterKeys: {for (final row in clusters) row[0]! as String},
+      clusterKeys: {
+        for (final row in clusters) ...[
+          if (row[0] case final String key) key,
+          ...identifierKeys(
+            doi: row[1] as String?,
+            nct: row[2] as String?,
+            pmid: row[3] as String?,
+          ),
+        ],
+      },
     );
   }
 
@@ -361,7 +378,8 @@ final class PostgresDesk implements Desk, SweepDesk {
         and c.attempts < @max:int4
         and c.public_text is not null
         and not (c.id = any(@excluding:_uuid))
-      order by s.authority, c.published_on desc nulls last, c.fetched_at
+      order by (c.editor_note is not null) desc, s.authority,
+        c.published_on desc nulls last, c.fetched_at
       limit @limit:int4
       ''',
       {
@@ -391,6 +409,8 @@ final class PostgresDesk implements Desk, SweepDesk {
       update public.candidates
       set triage = cast(@triage:text as jsonb),
         status = cast(@status:text as public.candidate_status),
+        attempts = case when @status:text = 'awaiting_draft'
+          then 0 else attempts end,
         last_error = null,
         text_purge_after = case when @status:text = 'not_news'
           then now() + make_interval(days => @days:int4)
@@ -496,7 +516,7 @@ final class PostgresDesk implements Desk, SweepDesk {
   }
 
   static const _draftColumns = '''
-    d.id::text as draft_id, d.badge, d.headline, d.why_it_matters,
+    d.id::text as draft_id, d.version, d.badge, d.headline, d.why_it_matters,
     d.layer_two_body, d.study_context, d.glossary::text as glossary,
     d.primary_source ->> 'url' as source_url''';
 
@@ -514,6 +534,7 @@ final class PostgresDesk implements Desk, SweepDesk {
         url: map['source_url']! as String,
         glossary: jsonDecode(map['glossary']! as String),
       ),
+      isRedraft: (map['version']! as int) > 1,
     );
   }
 
@@ -531,7 +552,7 @@ final class PostgresDesk implements Desk, SweepDesk {
         and d.created_at > now() - interval '3 days'
         and c.public_text is not null
         and not (d.id = any(@excluding:_uuid))
-      order by d.created_at
+      order by (d.version > 1) desc, d.created_at
       limit @limit:int4
       ''',
       {'excluding': excluding.toList(), 'limit': limit},

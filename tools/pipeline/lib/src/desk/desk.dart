@@ -131,11 +131,13 @@ final class DraftAwaitingCheck {
     required this.draftId,
     required this.candidate,
     required this.draft,
+    this.isRedraft = false,
   });
 
   final String draftId;
   final DeskCandidate candidate;
   final Draft draft;
+  final bool isRedraft;
 }
 
 /// The desk, as the pipeline sees it.
@@ -159,6 +161,9 @@ abstract interface class Desk {
 
   /// Records how each source's fetch went.
   Future<void> recordSourceHealth(List<SourceHealth> health);
+
+  /// The most recent intake attempt time across enabled sources, or null.
+  Future<DateTime?> lastSourceAttempt();
 
   /// URL keys fetched recently, and the cluster keys of studies already
   /// waiting for or past drafting.

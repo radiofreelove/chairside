@@ -71,6 +71,6 @@ final class SourceRechecker {
   }
 }
 
-const _removing = {'retraction', 'withdrawal', 'removal'};
+const _removing = {'retraction', 'partial_retraction', 'withdrawal', 'removal'};
 
 String _article(String type) => type.startsWith(RegExp('[aeiou]')) ? 'an' : 'a';

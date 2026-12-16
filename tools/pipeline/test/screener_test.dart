@@ -163,6 +163,14 @@ void main() {
     expect(report.candidates.single.reason, ScreenReason.studySeenBefore);
   });
 
+  test('drops a study seen under any shared identifier when its primary key changed', () async {
+    final report = await screener.screen(
+      [_item(doi: '10.1000/abc', nct: 'NCT01234567')],
+      knownClusterKeys: {'nct:NCT01234567'},
+    );
+    expect(report.candidates.single.reason, ScreenReason.studySeenBefore);
+  });
+
   group('item pages', () {
     final pages = testSource(id: 'pages', fetchItemPages: true);
 

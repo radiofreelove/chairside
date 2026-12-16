@@ -174,10 +174,14 @@ final _animalTerms = _words(
   r'in vitro|cell lines?|organoids?|canine|porcine|primates?|'
   r'animal models?|preclinical|in mice',
 );
+final _humanPreclinical = _words(
+  r'humans?\s+(?:[a-z]+\s+){0,3}(?:cells?|cell lines?|xenografts?|'
+  r'organoids?|tumou?r models?|tissues?)',
+);
 final _humanTerms = _words(
   r'patients?|participants?|people|persons?|adults?|children|women|men|'
   r'volunteers?|humans?|survivors?|phase (?:1|2|3|i|ii|iii)[abc]?|'
-  r'clinical trials?|randomi[sz]ed|cohort',
+  r'clinical trials?',
 );
 
 final _paywallText = _words(
@@ -196,15 +200,20 @@ PrefilterResult prefilter(Candidate candidate) {
   final both = '$title\n$text';
 
   for (final type in candidate.publicationTypes) {
-    final reason = _typeReasons[type.trim().toLowerCase()];
-    if (reason == PrefilterReason.erratumOrCorrection ||
-        reason == PrefilterReason.commentaryOrOpinion) {
-      return PrefilterResult.drop(reason!, type);
+    if (_typeReasons[type.trim().toLowerCase()] ==
+        PrefilterReason.erratumOrCorrection) {
+      return PrefilterResult.drop(PrefilterReason.erratumOrCorrection, type);
     }
   }
   if (_firstMatch(_erratumTitle, title) ?? _firstMatch(_erratumStart, title)
       case final hit?) {
     return PrefilterResult.drop(PrefilterReason.erratumOrCorrection, hit);
+  }
+  for (final type in candidate.publicationTypes) {
+    if (_typeReasons[type.trim().toLowerCase()] ==
+        PrefilterReason.commentaryOrOpinion) {
+      return PrefilterResult.drop(PrefilterReason.commentaryOrOpinion, type);
+    }
   }
   if (_firstMatch(_opinionTitle, title) case final hit?) {
     return PrefilterResult.drop(PrefilterReason.commentaryOrOpinion, hit);
@@ -246,8 +255,9 @@ PrefilterResult prefilter(Candidate candidate) {
       case final hit?) {
     return PrefilterResult.drop(PrefilterReason.protocolWithoutResults, hit);
   }
+  final humanCheckedText = blankOut(both, _humanPreclinical);
   if (_firstMatch(_animalTerms, both) case final hit?
-      when !_humanTerms.hasMatch(both)) {
+      when !_humanTerms.hasMatch(humanCheckedText)) {
     return PrefilterResult.drop(PrefilterReason.animalOrCellLineOnly, hit);
   }
   if (_firstMatch(_paywallText, text) case final hit?) {

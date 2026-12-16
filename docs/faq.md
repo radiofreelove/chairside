@@ -22,7 +22,7 @@ Every rule has passing and failing test cases in [`packages/chairside_rules/test
 
 ### What happens when a story is wrong?
 
-It is corrected or retracted openly. A correction adds a dated note to the story; a retraction removes it from the next edition and tells the app to remove it from readers' saved lists with a short explanation. Every correction and retraction is listed on the [corrections page](https://readchairside.com/corrections). A weekly job re-checks published sources for retractions and trial status changes and puts anything it finds in front of the editor. See [editorial-rules.md](editorial-rules.md#corrections-and-retractions) and [operations.md](operations.md).
+It is corrected or retracted openly. A correction adds a dated note to the story; a retraction removes it from the next edition and tells the app to mark any copy a reader saved with a retraction notice. Every correction and retraction is listed on the [corrections page](https://readchairside.com/corrections). A weekly job re-checks published sources for retractions and trial status changes and puts anything it finds in front of the editor. See [editorial-rules.md](editorial-rules.md#corrections-and-retractions) and [operations.md](operations.md).
 
 ### Why not just link to the papers?
 

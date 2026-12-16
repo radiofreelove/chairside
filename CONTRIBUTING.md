@@ -25,7 +25,9 @@ Thank you for helping. Chairside is read by people in a hard season of life, so 
    (cd tools/pipeline && dart test)
    (cd tools/repo_check && dart test)
    (cd site && dart test)
+   (cd apps/editor && flutter test)
    bash supabase/tool/test.sh -- bash -c 'cd tools/pipeline && dart test test/postgres_desk_test.dart'
+   bash supabase/tool/test.sh -- bash -c 'cd tools/pipeline && dart test test/postgres_publish_test.dart'
    dart run tools/repo_check/bin/repo_check.dart
    ```
 

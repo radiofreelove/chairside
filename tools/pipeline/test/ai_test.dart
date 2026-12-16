@@ -18,6 +18,8 @@ const _source =
 
 CandidateRecord _record({
   String key = 'k1',
+  String title =
+      'Added medicine for chemotherapy nausea: a randomized phase 3 trial',
   String text = _source,
   SourceLane lane = SourceLane.literature,
   String? registry,
@@ -26,7 +28,7 @@ CandidateRecord _record({
   key: key,
   candidateId: '00000000-0000-4000-8000-00000000000${key.length}',
   url: 'https://pubmed.ncbi.nlm.nih.gov/43000001/',
-  title: 'Added medicine for chemotherapy nausea: a randomized phase 3 trial',
+  title: title,
   publicText: text,
   sourceName: 'PubMed',
   lane: lane,
@@ -196,6 +198,69 @@ void main() {
           _record(text: 'A phase II/III study of an added medicine.'),
         ),
         isEmpty,
+      );
+      expect(
+        problems(_triage(news: false, stage: 'phase2_trial'), _record()),
+        isEmpty,
+      );
+      expect(
+        problems(_triage(news: false, stage: 'regulatory_decision'), _record()),
+        isEmpty,
+      );
+      for (final stage in ['phase2_trial', 'phase3_trial']) {
+        expect(
+          problems(
+            _triage(stage: stage),
+            _record(
+              title: 'Acupuncture for cancer-related fatigue',
+              text:
+                  'In this randomized controlled trial of 180 patients with '
+                  'cancer-related fatigue, acupuncture improved fatigue scores.',
+            ),
+          ),
+          isEmpty,
+        );
+      }
+      expect(
+        problems(
+          _triage(stage: 'phase2_trial'),
+          _record(
+            title: 'Early dose-finding study',
+            text:
+                'A phase 1 dose-escalation randomized trial of a new medicine.',
+          ),
+        ),
+        [contains('never says phase 2')],
+      );
+      expect(
+        problems(
+          _triage(stage: 'phase2_trial'),
+          _record(
+            title: 'Observational fatigue study',
+            text: 'A non-randomized trial of 80 patients receiving radiation.',
+          ),
+        ),
+        [contains('never says phase 2')],
+      );
+      expect(
+        problems(
+          _triage(stage: 'phase3_trial'),
+          _record(
+            title: 'Single-arm study',
+            text: 'A single-arm study of 80 patients.',
+          ),
+        ),
+        [contains('never says phase 3')],
+      );
+      expect(
+        problems(
+          _triage(stage: 'phase3_trial'),
+          _record(
+            title: 'Cohort study',
+            text: 'A retrospective cohort study of 400 patients.',
+          ),
+        ),
+        [contains('never says phase 3')],
       );
     });
 
@@ -470,6 +535,64 @@ void main() {
       expect(later.results, hasLength(400));
       expect(ledger.entries, hasLength(400));
     });
+
+    test('uses modelVersion pricing when the configured model is an unlisted alias', () async {
+      final aliasConfig = GeminiModelConfig(
+        roles: {...config.roles, 'triage': 'gemini-flash-lite-latest'},
+        pricing: config.pricing,
+        guard: config.guard,
+      );
+      final ledger = MemoryLedger();
+      final api = FakeBatchApi(
+        (_, _, _) => '{}',
+        modelVersion: 'gemini-3.5-flash-lite',
+      );
+      final runner = BatchRunner(api: api, config: aliasConfig, ledger: ledger);
+      await runner.run(
+        job: AiJob.triage,
+        displayName: 'alias-triage',
+        requests: requests(1),
+      );
+      expect(
+        ledger.entries.single.costMicros,
+        config.pricing.costMicros(
+          'gemini-3.5-flash-lite',
+          const TokenUsage(promptTokens: 1000, outputTokens: 200),
+          batch: true,
+        ),
+      );
+    });
+
+    test('lets editor requests run up to the hard stop', () async {
+      final api = FakeBatchApi((_, _, _) => '{}');
+      final atPause = BatchRunner(
+        api: api,
+        config: config,
+        ledger: MemoryLedger(startingMicros: dollarsToMicros(26)),
+      );
+      final ok = await atPause.run(
+        job: AiJob.draft,
+        displayName: 'redraft-draft',
+        requests: requests(1),
+        kind: CallKind.editorRequest,
+      );
+      expect(ok.results.keys, ['k0']);
+
+      final atStop = BatchRunner(
+        api: api,
+        config: config,
+        ledger: MemoryLedger(startingMicros: dollarsToMicros(30)),
+      );
+      await expectLater(
+        atStop.run(
+          job: AiJob.draft,
+          displayName: 'redraft-draft',
+          requests: requests(1),
+          kind: CallKind.editorRequest,
+        ),
+        throwsA(isA<SpendStop>()),
+      );
+    });
   });
 
   test('worst-case cost per request stays within the budget doc', () {
@@ -506,9 +629,11 @@ void main() {
   test('AiSteps runs triage, drafting and the fact check', () async {
     final api = FakeBatchApi((display, key, request) {
       if (display.endsWith('-triage')) {
-        return jsonEncode(
-          key == 'k1' ? _triage() : _triage(news: false, stage: 'phase2_trial'),
-        );
+        return jsonEncode(switch (key) {
+          'k1' => _triage(),
+          'k22' => _triage(news: true, stage: 'phase2_trial'),
+          _ => _triage(news: false, stage: 'phase2_trial'),
+        });
       }
       if (display.endsWith('-draft')) return jsonEncode(_draft());
       return jsonEncode({
@@ -528,11 +653,13 @@ void main() {
       prompts: _prompts(),
       label: 'test',
     );
-    final records = [_record(), _record(key: 'k22')];
+    final records = [_record(), _record(key: 'k22'), _record(key: 'k333')];
     final triage = await steps.triage(records);
     expect(triage['k1']!.value!.isPatientNews, isTrue);
     expect(triage['k22']!.ok, isFalse);
     expect(triage['k22']!.error, contains('never says phase 2'));
+    expect(triage['k333']!.ok, isTrue);
+    expect(triage['k333']!.value!.isPatientNews, isFalse);
 
     final drafts = await steps.draft([(records.first, triage['k1']!.value!)]);
     final assessed = drafts['k1']!.value!;
@@ -547,7 +674,7 @@ void main() {
     ]);
     expect(checks['k1']!.value!.flags, 0);
     expect(api.displayNames, ['test-triage', 'test-draft', 'test-fact_check']);
-    expect(ledger.entries, hasLength(4));
+    expect(ledger.entries, hasLength(5));
     expect(steps.draftPromptVersion, startsWith('draft.v1+'));
     expect(steps.stillRunning, isEmpty);
   });

@@ -106,6 +106,7 @@ fi
 for path in /fonts/source-serif-4-latin.woff2 /favicon.svg /apple-touch-icon.png /social-card.png /robots.txt /sitemap.xml /.well-known/security.txt; do
   status="$(fetch "$path")"
   [ "$status" = 200 ] || fail "$path returned $status, expected 200"
+  [ "$(header_count set-cookie)" = 0 ] || fail "$path sets a cookie"
   echo "checked $path ($status)"
 done
 

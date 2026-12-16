@@ -1,3 +1,5 @@
+import 'package:chairside_gemini/chairside_gemini.dart';
+import 'package:chairside_model/chairside_model.dart' show CalendarDate;
 import 'package:chairside_pipeline/chairside_pipeline.dart';
 import 'package:test/test.dart';
 
@@ -538,4 +540,196 @@ void main() {
       hasLength(1),
     );
   });
+
+  test(
+    'editor redrafts run between the \$25 scheduled pause and \$30 hard stop',
+    () async {
+      final clock = _Clock();
+      final desk = MemoryDesk(now: () => clock.now);
+      final firstApi = FakeBatchApi(goodAnswers);
+      await nightly(
+        desk,
+        firstApi,
+        clock,
+        items: [screened(sources, sourceId: 'pubmed_major_journals', n: 1)],
+      ).run();
+
+      final candidate = desk.candidateRows.single;
+      candidate
+        ..status = CandidateStatus.awaitingDraft
+        ..editorNote = 'Explain the control arm plainly.';
+      // Add \$26 of prior spend this month, and a queued new triage item.
+      await desk
+          .ledger(1)
+          .record(
+            LedgerEntry(
+              job: AiJob.draft,
+              model: config.modelFor('draft'),
+              usage: const TokenUsage(promptTokens: 1000, outputTokens: 200),
+              costMicros: dollarsToMicros(26),
+              isBatch: true,
+              ok: true,
+            ),
+          );
+      clock.now = clock.now.add(const Duration(hours: 2));
+      final secondApi = FakeBatchApi(goodAnswers);
+      final report = await nightly(
+        desk,
+        secondApi,
+        clock,
+        intake: fakeIntake([
+          screened(sources, sourceId: 'pubmed_major_journals', n: 2),
+        ]),
+      ).run();
+
+      expect(report.status, RunStatus.stopped);
+      expect(desk.draftRows.map((d) => d.row['version']), [1, 2]);
+      expect(desk.draftRows.last.factCheck, isNotNull);
+      expect(candidate.status, CandidateStatus.drafted);
+      expect(candidate.editorNote, isNull);
+      final secondCandidate = desk.candidateRows.firstWhere(
+        (c) => c.pmid == '43000002',
+      );
+      expect(secondCandidate.status, CandidateStatus.awaitingTriage);
+    },
+  );
+
+  test('passing triage resets prior failed triage attempts', () async {
+    final clock = _Clock();
+    final desk = MemoryDesk(now: () => clock.now);
+    var failTriage = true;
+    var failDraft = false;
+    final api = FakeBatchApi((display, key, request) {
+      if (display.endsWith('-triage')) {
+        return goodAnswers(
+          display,
+          key,
+          request,
+          triageFor: (_) =>
+              triageAnswer(stage: failTriage ? 'phase2_trial' : 'phase3_trial'),
+        );
+      }
+      if (display.endsWith('-draft') && failDraft) return '{broken';
+      return goodAnswers(display, key, request);
+    });
+
+    await nightly(
+      desk,
+      api,
+      clock,
+      items: [screened(sources, sourceId: 'pubmed_major_journals', n: 1)],
+    ).run();
+    clock.now = clock.now.add(const Duration(hours: 2));
+    await nightly(desk, api, clock).run();
+    expect(desk.candidateRows.single.attempts, 2);
+
+    failTriage = false;
+    failDraft = true;
+    clock.now = clock.now.add(const Duration(hours: 2));
+    await nightly(desk, api, clock).run();
+
+    final row = desk.candidateRows.single;
+    expect(row.status, CandidateStatus.awaitingDraft);
+    expect(row.attempts, 1);
+  });
+
+  test(
+    'MemoryDesk.knownKeys exposes every identifier key of active studies',
+    () async {
+      final desk = MemoryDesk();
+      final source = sources.byId('pubmed_major_journals')!;
+      final candidate = ScreenedCandidate(
+        FetchedItem(
+          source: source,
+          url: 'https://pubmed.ncbi.nlm.nih.gov/43000999/',
+          title: 'Multi-identifier study',
+          publicText: nauseaAbstract,
+          publishedOn: CalendarDate.tryParse('2026-12-10'),
+          doi: '10.1000/multi',
+          nct: 'NCT09998888',
+          pmid: '43000999',
+        ),
+        'url:${'f' * 64}',
+      )..clusterKey = 'doi:10.1000/multi';
+      await desk.storeCandidates([candidate]);
+
+      final known = await desk.knownKeys();
+      expect(
+        known.clusterKeys,
+        containsAll(['doi:10.1000/multi', 'nct:NCT09998888', 'pmid:43000999']),
+      );
+    },
+  );
+
+  test(
+    'follow-up run heals a missed cron only when intake is stale or never ran',
+    () async {
+      final clock = _Clock();
+      final desk = MemoryDesk(now: () => clock.now);
+      final api = FakeBatchApi(goodAnswers);
+
+      // No prior source attempt -> runs intake automatically even with useIntake: false.
+      final first = await NightlyRun(
+        desk: desk,
+        sources: sources,
+        intake: fakeIntake([
+          screened(sources, sourceId: 'pubmed_major_journals', n: 1),
+        ]),
+        api: api,
+        config: config,
+        prompts: prompts,
+        useIntake: false,
+        intakeIfStaleAfter: const Duration(hours: 18),
+        maxWait: const Duration(minutes: 100),
+        resumeWait: const Duration(minutes: 100),
+        sleep: clock.sleep,
+        now: () => clock.now,
+      ).run();
+      expect(first.counts['stored'], 1);
+
+      // Four hours later -> not stale yet, skips intake.
+      clock.now = clock.now.add(const Duration(hours: 4));
+      var secondIntakeCalls = 0;
+      await NightlyRun(
+        desk: desk,
+        sources: sources,
+        intake: ({required knownUrlKeys, required knownClusterKeys}) async {
+          secondIntakeCalls++;
+          return IntakeResult(health: const [], report: ScreenReport(const []));
+        },
+        api: api,
+        config: config,
+        prompts: prompts,
+        useIntake: false,
+        intakeIfStaleAfter: const Duration(hours: 18),
+        maxWait: const Duration(minutes: 100),
+        resumeWait: const Duration(minutes: 100),
+        sleep: clock.sleep,
+        now: () => clock.now,
+      ).run();
+      expect(secondIntakeCalls, 0);
+
+      // Twenty hours after initial attempt -> stale, self-heals intake.
+      clock.now = clock.now.add(const Duration(hours: 16));
+      var thirdIntakeCalls = 0;
+      await NightlyRun(
+        desk: desk,
+        sources: sources,
+        intake: ({required knownUrlKeys, required knownClusterKeys}) async {
+          thirdIntakeCalls++;
+          return IntakeResult(health: const [], report: ScreenReport(const []));
+        },
+        api: api,
+        config: config,
+        prompts: prompts,
+        useIntake: false,
+        intakeIfStaleAfter: const Duration(hours: 18),
+        maxWait: const Duration(minutes: 100),
+        resumeWait: const Duration(minutes: 100),
+        sleep: clock.sleep,
+        now: () => clock.now,
+      ).run();
+      expect(thirdIntakeCalls, 1);
+    },
+  );
 }

@@ -178,6 +178,33 @@ void main() {
     );
   });
 
+  test(
+    'API key straddling the truncation boundary is fully redacted',
+    () async {
+      final longMessage = '${'x' * 490}$_fakeKey';
+      final client = GeminiClient(
+        apiKey: _fakeKey,
+        httpClient: MockClient(
+          (_) async => _json({
+            'error': {'code': 400, 'message': longMessage},
+          }, status: 400),
+        ),
+      );
+      await expectLater(
+        client.countTokens(model: 'm', prompt: 'x'),
+        throwsA(
+          isA<GeminiException>()
+              .having(
+                (e) => e.message,
+                'message',
+                isNot(contains(_fakeKey.substring(0, 6))),
+              )
+              .having((e) => e.message, 'message', contains('[redacted]')),
+        ),
+      );
+    },
+  );
+
   test('non-JSON responses are reported', () async {
     final client = GeminiClient(
       apiKey: _fakeKey,

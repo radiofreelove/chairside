@@ -74,7 +74,7 @@ void main() {
       ]);
     });
 
-    test('reads number words, and "one" only with a unit', () {
+    test('reads number words, hundreds, thousands and "one" only with a unit', () {
       expect(
         _found('twelve people, twenty-five sites, one year, one of them'),
         [
@@ -83,7 +83,31 @@ void main() {
           ('1', NumberUnit.years),
         ],
       );
+      expect(
+        _found(
+          'three hundred patients, two thousand people, twelve one-year sites',
+        ),
+        [
+          ('300', NumberUnit.none),
+          ('2000', NumberUnit.none),
+          ('12', NumberUnit.none),
+          ('1', NumberUnit.years),
+        ],
+      );
     });
+
+    test(
+      'keeps hyphenated or attached clinical doses while skipping drug codes',
+      () {
+        expect(_found('500-mg daily, 60-Gy radiation, 20mL, 2-cm, 100-mcg'), [
+          ('500', NumberUnit.none),
+          ('60', NumberUnit.none),
+          ('20', NumberUnit.none),
+          ('2', NumberUnit.none),
+          ('100', NumberUnit.none),
+        ]);
+      },
+    );
 
     test('reads a cohort "half" but not half-life', () {
       final numbers = findNumbers('Half took it. Its half-life is short.');

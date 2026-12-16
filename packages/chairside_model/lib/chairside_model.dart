@@ -13,5 +13,6 @@ export 'src/envelope.dart';
 export 'src/format_exception.dart';
 export 'src/palettes.dart';
 export 'src/preferences.dart';
+export 'src/reader_storage.dart';
 export 'src/tokens.dart';
 export 'src/verify.dart';

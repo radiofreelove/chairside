@@ -2,6 +2,7 @@
 library;
 
 import 'package:chairside_model/chairside_model.dart';
+import 'package:chairside_rules/chairside_rules.dart' show identifierKeys;
 
 import '../ai/drafting.dart';
 import '../ai/fact_check.dart';
@@ -117,6 +118,7 @@ final class MemorySource {
   int consecutiveFailures = 0;
   int? lastItemCount;
   String? lastError;
+  DateTime? lastAttemptAt;
   DateTime? lastSuccessAt;
 }
 
@@ -196,11 +198,13 @@ final class MemoryDesk implements Desk {
     for (final h in health) {
       final row = sources[h.sourceId];
       if (row == null) continue;
+      final at = _now().toUtc();
+      row.lastAttemptAt = at;
       if (h.ok) {
         row
           ..consecutiveFailures = 0
           ..lastItemCount = h.itemCount
-          ..lastSuccessAt = _now();
+          ..lastSuccessAt = at;
       } else {
         row
           ..consecutiveFailures += 1
@@ -210,8 +214,26 @@ final class MemoryDesk implements Desk {
   }
 
   @override
+  Future<DateTime?> lastSourceAttempt() async {
+    DateTime? latest;
+    for (final row in sources.values) {
+      if (!row.enabled) continue;
+      final at = row.lastAttemptAt;
+      if (at != null && (latest == null || at.isAfter(latest))) {
+        latest = at;
+      }
+    }
+    return latest;
+  }
+
+  @override
   Future<KnownKeys> knownKeys() async {
     final since = _now().subtract(const Duration(days: 180));
+    const activeStatuses = {
+      CandidateStatus.awaitingTriage,
+      CandidateStatus.awaitingDraft,
+      CandidateStatus.drafted,
+    };
     return (
       urlKeys: {
         for (final c in candidateRows)
@@ -219,13 +241,10 @@ final class MemoryDesk implements Desk {
       },
       clusterKeys: {
         for (final c in candidateRows)
-          if (c.clusterKey != null &&
-              const {
-                CandidateStatus.awaitingTriage,
-                CandidateStatus.awaitingDraft,
-                CandidateStatus.drafted,
-              }.contains(c.status))
-            c.clusterKey!,
+          if (activeStatuses.contains(c.status)) ...[
+            ?c.clusterKey,
+            ...identifierKeys(doi: c.doi, nct: c.nct, pmid: c.pmid),
+          ],
       },
     );
   }
@@ -291,6 +310,10 @@ final class MemoryDesk implements Desk {
             )
             .toList()
           ..sort((a, b) {
+            final redraft = (b.editorNote != null ? 1 : 0).compareTo(
+              a.editorNote != null ? 1 : 0,
+            );
+            if (redraft != 0) return redraft;
             final rank = _authorityRank(a).compareTo(_authorityRank(b));
             if (rank != 0) return rank;
             final aDate = a.publishedOn?.toString() ?? '';
@@ -320,7 +343,9 @@ final class MemoryDesk implements Desk {
       ..triage = decision.toJson()
       ..status = statusAfterTriage(decision)
       ..lastError = null;
-    if (row.status == CandidateStatus.notNews) {
+    if (row.status == CandidateStatus.awaitingDraft) {
+      row.attempts = 0;
+    } else if (row.status == CandidateStatus.notNews) {
       row.textPurgeAfter = _purgeDate();
     }
   }
@@ -386,6 +411,7 @@ final class MemoryDesk implements Desk {
         url: source['url']! as String,
         glossary: d.row['glossary'],
       ),
+      isRedraft: (d.row['version']! as int) > 1,
     );
   }
 
@@ -395,13 +421,14 @@ final class MemoryDesk implements Desk {
     Set<String> excluding = const {},
   }) async {
     final since = _now().subtract(const Duration(days: 3));
-    return [
+    final awaiting = [
       for (final d in draftRows)
         if (d.factCheck == null &&
             d.createdAt.isAfter(since) &&
             !excluding.contains(d.id))
           ?_awaiting(d),
-    ].take(limit).toList();
+    ]..sort((a, b) => (b.isRedraft ? 1 : 0).compareTo(a.isRedraft ? 1 : 0));
+    return awaiting.take(limit).toList();
   }
 
   @override

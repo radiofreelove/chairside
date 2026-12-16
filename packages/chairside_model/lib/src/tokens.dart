@@ -11,8 +11,14 @@ enum FontFamily {
 
   const FontFamily(this.familyName);
 
+  /// The workspace package that bundles the font files.
+  static const String packageName = 'chairside_fonts';
+
   /// The family name the font files declare.
   final String familyName;
+
+  /// The family name used when resolving fonts bundled in [packageName].
+  String get packageFamilyName => 'packages/$packageName/$familyName';
 }
 
 /// Line height for body text, as a multiple of the font size.
@@ -124,6 +130,12 @@ abstract final class Layout {
 
   /// Width and height of each thumb bar target.
   static const double thumbTargetMinSize = 56;
+
+  /// Minimum space between adjacent tappable controls.
+  static const double minTargetGap = 8;
+
+  /// Maximum height share of a bottom sheet, leaving the top quiet zone clear.
+  static const double maxSheetHeightFraction = 0.75;
 
   /// The smallest screen every layout must fit at [TextScaling.maximum].
   static const double minScreenWidth = 320;

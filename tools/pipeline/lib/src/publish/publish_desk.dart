@@ -348,6 +348,13 @@ final class PostgresPublishDesk implements PublishDesk {
 
   @override
   Future<int> startRun({String? githubRunId}) async {
+    await _rows('''
+      update public.pipeline_runs
+      set status = 'failed', finished_at = now(),
+        stop_reason = 'The run did not finish'
+      where job = 'publish' and status = 'running'
+        and started_at < now() - interval '1 hour'
+    ''');
     final rows = await _rows(
       '''
       insert into public.pipeline_runs (job, github_run_id)

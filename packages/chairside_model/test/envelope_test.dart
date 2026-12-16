@@ -23,7 +23,7 @@ bool _hasOpenssl() {
   }
 }
 
-/// Verifies with openssl, the way the app's Swift bridge will with CryptoKit.
+/// Verifies with openssl as an independent cross-check alongside verify.dart.
 bool _verify(List<int> payload, List<int> signature) {
   final key = decodeGolden('test_public_key.json')! as Map<String, Object?>;
   final raw = base64.decode(key['public_key']! as String);

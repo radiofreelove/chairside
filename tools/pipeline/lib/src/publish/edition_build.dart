@@ -15,8 +15,8 @@ import '../sources/source_config.dart';
 import 'credits.dart';
 import 'publish_desk.dart';
 
-/// How long a retraction stays in `retracted_ids`, so apps remove the story
-/// from their saved lists even if they skip editions.
+/// How long a retraction stays in `retracted_ids`, so apps mark any saved copy
+/// even if they skip editions.
 const Duration retractionNotice = Duration(days: 90);
 
 /// The result of [buildEdition]: an edition, or the reasons there is none.
@@ -80,6 +80,9 @@ EditionBuild buildEdition({
         id: story.id,
         isSupportiveCare: story.isSupportiveCare,
         retraction: story.retraction,
+        alreadyPublished:
+            story.status == EditorialStatus.published &&
+            story.editionDate == queued.date,
       ),
     );
   }
@@ -263,17 +266,21 @@ PrimarySource primarySourceFromJson(
 }
 
 /// A rule finding in words for the editor.
-String describe(Finding finding) => [
-  '${finding.rule.id} in ${finding.field}: ${finding.message}',
-  if (finding.excerpt case final excerpt? when excerpt.isNotEmpty)
-    ' ("${excerpt.length > 80 ? '${excerpt.substring(0, 77)}...' : excerpt}")',
-].join();
+String describe(Finding finding) {
+  final excerpt = finding.excerpt?.replaceAll(RegExp(r'\s+'), ' ').trim();
+  return [
+    '${finding.rule.id} in ${finding.field}: ${finding.message}',
+    if (excerpt != null && excerpt.isNotEmpty)
+      ' ("${excerpt.length > 80 ? '${excerpt.substring(0, 77)}...' : excerpt}")',
+  ].join();
+}
 
 /// How a story is named in problems: the start of its headline and its ID.
 String storyLabel(String id, String headline) {
-  final short = headline.length > 60
-      ? '${headline.substring(0, 57)}...'
-      : headline;
+  final singleLine = headline.replaceAll(RegExp(r'\s+'), ' ').trim();
+  final short = singleLine.length > 60
+      ? '${singleLine.substring(0, 57)}...'
+      : singleLine;
   return 'Story "$short" ($id)';
 }
 

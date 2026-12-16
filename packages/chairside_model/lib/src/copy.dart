@@ -20,8 +20,11 @@ abstract final class AppCopy {
       'Bring any questions to your care team.';
 
   static const String nodAction = 'Leave a quiet nod';
+  static const String nodActiveAction = 'Noted quietly';
   static const String saveAction = 'Save for my oncologist';
+  static const String saveActiveAction = 'Saved for my oncologist';
   static const String listenAction = 'Listen';
+  static const String listenActiveAction = 'Stop listening';
   static const String studyNotes = 'Study notes';
   static const String questionLabel = 'Question for my oncologist';
 
@@ -58,6 +61,9 @@ abstract final class AppCopy {
       "Today's edition couldn't be checked. Please try again later.";
   static const String editionStale =
       "Today's edition isn't ready yet. Here is the latest one.";
+  static const String storyRetractedNotice =
+      'This story was retracted after its source changed. '
+      'Do not rely on it; remove it when ready.';
   static const String tryAgain = 'Try again';
 
   /// Every string above, by name, for tests and reviews.
@@ -68,8 +74,11 @@ abstract final class AppCopy {
     'endCardTitle': endCardTitle,
     'endCardReminder': endCardReminder,
     'nodAction': nodAction,
+    'nodActiveAction': nodActiveAction,
     'saveAction': saveAction,
+    'saveActiveAction': saveActiveAction,
     'listenAction': listenAction,
+    'listenActiveAction': listenActiveAction,
     'studyNotes': studyNotes,
     'questionLabel': questionLabel,
     'filterButton': filterButton,
@@ -93,6 +102,7 @@ abstract final class AppCopy {
     'offlineNoCache': offlineNoCache,
     'editionCheckFailed': editionCheckFailed,
     'editionStale': editionStale,
+    'storyRetractedNotice': storyRetractedNotice,
     'tryAgain': tryAgain,
   };
 }

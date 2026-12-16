@@ -15,8 +15,8 @@ is_patient_news is false for: study protocols and plans without results; meeting
 evidence_stage (exactly one):
 - regulatory_decision: an approval, a label change or another formal decision by a medicines regulator.
 - clinical_guideline: a new or changed clinical practice guideline or recommendation from a professional body or health agency.
-- phase3_trial: results from a phase 3 trial.
-- phase2_trial: results from a phase 2 trial.
+- phase3_trial: results from a phase 3 trial, or a large confirmatory randomized trial that uses no drug phase number (such as a supportive-care, surgical or radiation trial).
+- phase2_trial: results from a phase 2 trial, or a smaller or pilot randomized trial that uses no drug phase number.
 - systematic_review: a systematic review or meta-analysis, including Cochrane reviews.
 - safety_notice: a recall, shortage, safety communication or warning.
 

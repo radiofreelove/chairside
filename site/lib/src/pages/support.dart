@@ -81,7 +81,7 @@ const _faq = [
   (
     'Can I make the text bigger?',
     'Yes. Chairside follows your device text size, including the largest accessibility sizes, '
-        'and the Comfort settings add one more step up. Comfort settings also switch between warm '
+        'and the Comfort settings add two more steps up. Comfort settings also switch between warm '
         'dark and warm paper colors and move the buttons to your left or right hand.',
   ),
   (

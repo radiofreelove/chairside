@@ -219,6 +219,10 @@ final class Story {
     }
   }
 
+  /// Reads one story JSON value.
+  factory Story.fromJson(Object? json) =>
+      Story._fromJson(JsonObjectReader(json, r'$'));
+
   factory Story._fromJson(JsonObjectReader reader) {
     return Story(
       id: reader.matching('id', uuidPattern, 'a lowercase UUID'),

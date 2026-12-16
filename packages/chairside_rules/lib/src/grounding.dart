@@ -178,10 +178,28 @@ List<Finding> _groundNumber(
     return const [];
   }
   if (number.unit == NumberUnit.percent && !number.isHalf) {
-    final complement = sourceHazards.any(
-      (hr) => _sameValue(hazardComplement(hr.number!), number.value),
-    );
-    if (complement) {
+    final matchingHazards = [
+      for (final hr in sourceHazards)
+        if (_sameValue(hazardComplement(hr.number!), number.value)) hr,
+    ];
+    if (matchingHazards.isNotEmpty) {
+      if (number.family case final family?) {
+        final compatible = matchingHazards.any(
+          (hr) => hr.family == null || hr.family == family,
+        );
+        if (!compatible) {
+          return [
+            Finding(
+              RuleId.endpointMismatch,
+              field.wire,
+              'reports ${number.text} percent as ${family.description}, but '
+              'the source gives the hazard ratio for '
+              '${matchingHazards.first.family!.description}',
+              excerpt: number.sentence,
+            ),
+          ];
+        }
+      }
       if (hasRelativeFraming(number.sentence)) return const [];
       return [
         Finding(
@@ -310,19 +328,44 @@ List<ComparatorPair> comparatorPairs(
 }
 
 final _better = RegExp(
-  '($_side)\\s+(?:(?:was|were|is|are|proved|appeared)\\s+)?'
+  '($_side)\\s+(?:(?:was|were|is|are|did|does|do|proved|appeared)\\s+)?'
   '(?:(?<!non-)(?<!non)superior to|better than|more effective than|'
-  'outperformed|beat)\\s+($_side)',
+  'outperformed?|beat)\\s+($_side)',
   caseSensitive: false,
   unicode: true,
 );
 final _worse = RegExp(
-  '($_side)\\s+(?:(?:was|were|is|are|proved|appeared)\\s+)?'
+  '($_side)\\s+(?:(?:was|were|is|are|did|does|do|proved|appeared)\\s+)?'
   '(?:(?<!non-)(?<!non)inferior to|worse than|less effective than)'
   '\\s+($_side)',
   caseSensitive: false,
   unicode: true,
 );
+final _negatedComparison = RegExp(
+  r"(?:n't|\b(?:not|no|never|neither|nor))\s+"
+  r'(?:(?:(?:far|much|any|statistically|significantly|clearly|slightly)\s+){0,2})?'
+  r'(?:superior to|better than|more effective than|outperformed?|beat|'
+  r'inferior to|worse than|less effective than)\s*$',
+  caseSensitive: false,
+  unicode: true,
+);
+final _neitherLead = RegExp(
+  r'^\s*(?:neither|not)\b',
+  caseSensitive: false,
+  unicode: true,
+);
+
+bool _isNegatedComparison(String sentence, RegExpMatch m) {
+  final beforeRight = m[0]!.substring(0, m[0]!.length - m[2]!.length);
+  if (_negatedComparison.hasMatch(beforeRight)) return true;
+  if (_neitherLead.hasMatch(m[1]!)) return true;
+  final clausePrefix = sentence.substring(0, m.start);
+  return RegExp(
+    r'\b(?:neither|nor)\b[^,;:.]*$',
+    caseSensitive: false,
+    unicode: true,
+  ).hasMatch(clausePrefix);
+}
 
 /// A claim that one thing did better than another.
 ///
@@ -366,9 +409,11 @@ final class SuperiorityClaim {
 List<SuperiorityClaim> superiorityClaims(String text) => [
   for (final sentence in splitSentences(text)) ...[
     for (final m in _better.allMatches(sentence))
-      SuperiorityClaim(m[0]!, m[1]!, m[2]!),
+      if (!_isNegatedComparison(sentence, m))
+        SuperiorityClaim(m[0]!, m[1]!, m[2]!),
     for (final m in _worse.allMatches(sentence))
-      SuperiorityClaim(m[0]!, m[2]!, m[1]!),
+      if (!_isNegatedComparison(sentence, m))
+        SuperiorityClaim(m[0]!, m[2]!, m[1]!),
   ],
 ];
 

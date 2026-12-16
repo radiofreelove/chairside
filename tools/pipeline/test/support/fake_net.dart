@@ -49,6 +49,7 @@ final class SeenRequest {
 /// full URL when that key exists. Each key may hold a queue of responses.
 final class FakeTransport implements Transport {
   final Map<String, List<FakeResponse>> routes = {};
+  final Set<InternetAddress> unreachable = {};
   final List<SeenRequest> seen = [];
 
   void on(String url, FakeResponse response) =>
@@ -63,6 +64,9 @@ final class FakeTransport implements Transport {
     required Duration timeout,
   }) async {
     seen.add(SeenRequest(uri, address, headers));
+    if (address != null && unreachable.contains(address)) {
+      throw const SocketException('unreachable');
+    }
     final full = uri.toString();
     final bare = uri
         .replace(query: '')
