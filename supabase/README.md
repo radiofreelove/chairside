@@ -10,6 +10,7 @@ The editorial desk's database: Postgres on a Supabase free project. Readers neve
 | `migrations/20261215090100_desk_security.sql` | The `chairside_pipeline` role, grants and row-level security |
 | `migrations/20261215090200_desk_functions.sql` | `updated_at` and audit triggers, append-only guards, `transition_draft`, `rate_draft`, `purge_expired_source_text`, `ai_spend_month_to_date_micros` |
 | `migrations/20261215120000_editor_and_publishing.sql` | Phase 4: `edit_draft`, `correct_story`, `request_redraft`, `queue_edition` and `cancel_queued_edition` for editors; `transition_draft` gains `clear_flag` and records retraction reasons; the `chairside_publisher` role with `mark_edition_published` and `mark_edition_failed`; `flag_story` for the weekly sweep |
+| `migrations/20261216140000_audit_fixes.sql` | Pre-Phase-5 hardening and bug fixes: adds `cleared_flag_reason` and `drafts_approved_at_status_check`, clears `approved_at` and `text_purge_after` on `hold` and `reopen`, stops `clear_flag` from leaving a stale note or repeating the same flag next week, adds five table/foreign-key indexes, scopes `pipeline_all` to `nightly` and `sweep`, and revokes default sequence grants |
 | `tests/*.sql` | Database tests, one transaction each, rolled back at the end |
 | `tests/support/supabase_shim.sql` | Just enough of Supabase (API roles, `auth.uid()`, `auth.jwt()`, its default grants) to run everything on plain Postgres. Never applied to the hosted project |
 | `tests/support/helpers.sql` | `tests.expect_error`, sign-in helpers and seed data |
@@ -67,6 +68,7 @@ The hosted desk is the project `chairside-desk` (ref `zmvfdosejhmtddmuvuks`, us-
 | `20261215090100_desk_security.sql` | `20261215193730` `desk_security` |
 | `20261215090200_desk_functions.sql` | `20261215193755` `desk_functions` |
 | `20261215120000_editor_and_publishing.sql` | `20261216005953` `editor_and_publishing` |
+| `20261216140000_audit_fixes.sql` | `20261216170906` `audit_fixes` |
 
 The contents are identical. If the Supabase CLI is ever pointed at the hosted project, run `supabase migration repair` to line the two histories up before `db push`, or it will try to apply them again.
 
