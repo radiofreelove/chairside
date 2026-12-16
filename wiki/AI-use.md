@@ -4,7 +4,7 @@ Google's Gemini does three narrow jobs in the nightly pipeline, and nothing else
 
 | Job | What the model does | What code does with the answer |
 | --- | --- | --- |
-| Triage | Says whether an item is useful news for patients and suggests its tags | Refuses answers it can see are wrong, such as a "phase 3 trial" whose source never says phase 3 |
+| Triage | Says whether an item is useful news for patients and suggests its tags | Refuses answers it can see are wrong, such as a regulatory decision from a journal, or a phase 3 tag on a phase 1 or non-randomized study |
 | Draft | Writes the story from the source's public text, as fixed JSON fields | Runs every rule, keeps the lower of its own and the model's scores, sets the source link itself |
 | Fact-check | Lists the source passage behind each claim | Confirms each passage is really in the source, and flags any that is not |
 

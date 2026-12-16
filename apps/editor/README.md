@@ -9,8 +9,8 @@ It runs at `desk.readchairside.com`, behind two separate sign-ins:
 
 1. **Cloudflare Access** asks for a one-time code sent to the owner's
    email before the browser receives any of the Editor's files.
-2. **The desk's own sign-in** (Supabase Auth) asks for a code sent by
-   email, then a code from an authenticator app (TOTP). Only a session with
+2. **The desk's own sign-in** (Supabase Auth) sends a sign-in link by
+   email, then asks for a code from an authenticator app (TOTP). Only a session with
    both (assurance level `aal2`) whose user is on the desk's editor list
    can read or change anything. The database checks this on every request;
    the Editor's screens are a convenience on top of that check, not the
@@ -109,8 +109,8 @@ flutter run -d chrome \
 ```
 
 Against a local desk (`supabase start` with this repository's migrations),
-use the local API address and its publishable key instead. Sign-in uses
-codes rather than links, so no redirect address needs to be set up.
+use the local API address and its publishable key instead. Sign-in links
+return to the local origin the Editor was opened at (`opening_address.dart`), so allow that origin in the local Supabase Auth redirect configuration.
 
 The tests use a desk and a sign-in backend in memory
 (`test/support/fakes.dart`) and invented drafts

@@ -170,13 +170,15 @@ dart analyze --fatal-infos
 (cd tools/pipeline && dart test)
 (cd tools/repo_check && dart test)
 (cd site && dart test)
+(cd apps/editor && flutter test)
 bash supabase/tool/test.sh -- bash -c 'cd tools/pipeline && dart test test/postgres_desk_test.dart'
+bash supabase/tool/test.sh -- bash -c 'cd tools/pipeline && dart test test/postgres_publish_test.dart'
 dart run tools/repo_check/bin/repo_check.dart
 ```
 
 To try the editorial rules on a sentence of your own, run `dart run packages/chairside_rules/bin/check.dart --help`.
 
-The database line applies the desk migrations to a throwaway local Postgres, runs the database tests, and then runs the pipeline's desk code against it as the pipeline's own role. `bash supabase/tool/test.sh` alone runs only the database tests.
+The two database lines apply the desk migrations to throwaway local Postgres instances, run the database tests, and then exercise the pipeline's, publish job's and sweep's desk code under their own database roles. `bash supabase/tool/test.sh` alone runs only the database tests.
 
 To build the website into `site/build/site` and run its accessibility checks:
 
