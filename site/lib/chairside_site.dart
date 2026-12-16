@@ -4,5 +4,7 @@ library;
 
 export 'src/builder.dart';
 export 'src/contact.dart';
+export 'src/corrections.dart';
+export 'src/launch.dart';
 export 'src/layout.dart';
 export 'src/site.dart';

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Chairside card</title>
+<!-- Template for the social cards. render-brand.mjs fills in the size, the
+     headline and the subline, and loads the site's own fonts. -->
+<style>
+@font-face { font-family: "Source Serif 4"; src: url("FONTS/source-serif-4-latin.woff2"); }
+@font-face { font-family: "Atkinson Hyperlegible Next"; src: url("FONTS/atkinson-hyperlegible-next-latin.woff2"); }
+html, body { margin: 0; }
+body {
+  width: WIDTHpx; height: HEIGHTpx; box-sizing: border-box; padding: 72px 84px;
+  position: relative; overflow: hidden; display: flex;
+  background: #faf7f2; color: #1a211c; font-family: "Atkinson Hyperlegible Next", sans-serif;
+}
+.band { position: absolute; right: 0; top: 0; bottom: 0; width: 38%; background: #172b21; }
+.arc { position: absolute; right: 7%; top: 50%; transform: translateY(-50%); width: 30%; }
+.text { position: relative; width: 60%; display: flex; flex-direction: column; justify-content: space-between; }
+.brand { display: flex; align-items: center; gap: 22px; font-family: "Source Serif 4", serif; font-size: 54px; font-weight: 600; }
+.brand svg { width: 76px; height: 76px; }
+.rule { width: 96px; height: 6px; background: #d48b32; border-radius: 3px; margin-bottom: 26px; }
+h1 { margin: 0; font-family: "Source Serif 4", serif; font-weight: 500; font-size: HEADLINE_SIZEpx; line-height: 1.08; color: #172b21; }
+p { margin: 0; font-size: SUBLINE_SIZEpx; line-height: 1.4; color: #465048; }
+</style>
+</head>
+<body>
+<div class="band"></div>
+<svg class="arc" viewBox="0 0 64 64" aria-hidden="true"><path d="M42 21a14 14 0 1 0 0 22" fill="none" stroke="#f3ebdd" stroke-width="7" stroke-linecap="round"/><circle cx="46" cy="32" r="4.5" fill="#d48b32"/></svg>
+<div class="text">
+  <div class="brand"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#172b21"/><path d="M42 21a14 14 0 1 0 0 22" fill="none" stroke="#f3ebdd" stroke-width="7" stroke-linecap="round"/><circle cx="46" cy="32" r="4.5" fill="#d48b32"/></svg>Chairside</div>
+  <div><div class="rule"></div><h1>HEADLINE</h1></div>
+  <p>SUBLINE</p>
+</div>
+</body>
+</html>

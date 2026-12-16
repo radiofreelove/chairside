@@ -2,10 +2,11 @@ import 'package:jaspr/jaspr.dart';
 
 import '../contact.dart';
 import '../html.dart';
+import '../launch.dart';
 
 /// How Chairside chooses, drafts, checks and corrects stories. Must match
 /// docs/editorial-rules.md.
-Component editorialStandardsPage() => wrap([
+Component editorialStandardsPage(Launch _) => wrap([
   el(
     'div',
     cls: 'page-head',

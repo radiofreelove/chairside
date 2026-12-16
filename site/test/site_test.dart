@@ -84,12 +84,17 @@ void main() {
         _build.files,
         containsAll(<String>[
           'index.html',
+          'about.html',
+          'accessibility.html',
+          'corrections.html',
           'privacy.html',
           'editorial-standards.html',
           'support.html',
           '404.html',
           '_headers',
           'favicon.svg',
+          'apple-touch-icon.png',
+          'social-card.png',
           'robots.txt',
           'sitemap.xml',
           '.well-known/security.txt',
@@ -107,7 +112,7 @@ void main() {
 
     test('contains no script anywhere', () {
       for (final file in _build.files) {
-        if (file.endsWith('.woff2')) {
+        if (file.endsWith('.woff2') || file.endsWith('.png')) {
           continue;
         }
         final text = _read(file).toLowerCase();
@@ -163,9 +168,67 @@ void main() {
             isNull,
             reason: 'base-uri is none in the CSP',
           );
+          if (page.inSitemap) {
+            expect(
+              doc.querySelector('link[rel=canonical]')!.attributes['href'],
+              page.canonicalUrl,
+            );
+            expect(doc.querySelector('meta[name=robots]'), isNull);
+          } else {
+            expect(doc.querySelector('link[rel=canonical]'), isNull);
+            expect(
+              doc.querySelector('meta[name=robots]')!.attributes['content'],
+              'noindex',
+            );
+          }
+        });
+
+        test('has a social card and a touch icon', () {
+          String meta(String property) => doc
+              .querySelector('meta[property="$property"]')!
+              .attributes['content']!;
+          expect(meta('og:image'), '$siteOrigin$socialCardPath');
+          expect(_resolve(socialCardPath), isNotNull);
+          expect(meta('og:image:width'), '1200');
+          expect(meta('og:image:height'), '630');
+          expect(meta('og:image:alt'), socialCardAlt);
+          expect(meta('og:title'), page.fullTitle);
           expect(
-            doc.querySelector('link[rel=canonical]')!.attributes['href'],
-            page.canonicalUrl,
+            doc
+                .querySelector('meta[name="twitter:card"]')!
+                .attributes['content'],
+            'summary_large_image',
+          );
+          expect(
+            doc.querySelector('link[rel=apple-touch-icon]')!.attributes['href'],
+            '/apple-touch-icon.png',
+          );
+        });
+
+        test('names its publisher in microdata', () {
+          final org = doc.querySelector(
+            'footer [itemscope][itemtype="https://schema.org/Organization"]',
+          )!;
+          expect(org.querySelector('[itemprop=name]')!.text, 'Chairside');
+          expect(
+            org.querySelector('link[itemprop=url]')!.attributes['href'],
+            '/',
+          );
+          expect(
+            org.querySelector('meta[itemprop=email]')!.attributes['content'],
+            editorialEmail,
+          );
+        });
+
+        test('shows no App Store banner or source link before launch', () {
+          expect(doc.querySelector('meta[name=apple-itunes-app]'), isNull);
+          expect(
+            doc.querySelectorAll('a[href^="https://apps.apple.com"]'),
+            isEmpty,
+          );
+          expect(
+            doc.querySelectorAll('a[href^="https://github.com"]'),
+            isEmpty,
           );
         });
 
@@ -286,6 +349,168 @@ void main() {
         });
       });
     }
+  });
+
+  group('marketing basics', () {
+    test('the home page title says what Chairside is', () {
+      final title = _pages['index.html']!.querySelector('title')!.text;
+      expect(title, contains('cancer research news'));
+      expect(title.length, lessThanOrEqualTo(60));
+    });
+
+    test('the footer links every footer page', () {
+      final footer = _pages['index.html']!.querySelector('footer nav')!;
+      final targets = [
+        for (final a in footer.querySelectorAll('a')) a.attributes['href'],
+      ];
+      for (final page in sitePages.where((page) => page.inFooter)) {
+        expect(targets, contains(page.path));
+      }
+      expect(
+        targets,
+        containsAll(['/about', '/corrections', '/accessibility']),
+      );
+    });
+
+    test('the footer credits the Apple trademarks the site names', () {
+      final legal = _pages['index.html']!.querySelector('footer .legal')!.text;
+      for (final mark in ['iPhone', 'iPad', 'App Store']) {
+        expect(legal, contains(mark));
+      }
+      expect(legal, contains('trademarks of Apple Inc.'));
+    });
+
+    test(
+      'the images have the sizes their tags promise, with no transparency',
+      () {
+        for (final (file, width, height) in [
+          ('social-card.png', 1200, 630),
+          ('apple-touch-icon.png', 180, 180),
+        ]) {
+          final bytes = File(p.join(_out.path, file)).readAsBytesSync();
+          int u32(int at) =>
+              (bytes[at] << 24) |
+              (bytes[at + 1] << 16) |
+              (bytes[at + 2] << 8) |
+              bytes[at + 3];
+          expect(u32(16), width, reason: file);
+          expect(u32(20), height, reason: file);
+          expect(bytes[25], 2, reason: '$file should be opaque RGB');
+          expect(bytes.length, lessThan(1024 * 1024), reason: file);
+        }
+      },
+    );
+
+    test('the corrections log follows the house style, newest first', () {
+      final date = RegExp(r'^\d{4}-\d{2}-\d{2}$');
+      for (final entry in corrections) {
+        expect(entry.date, matches(date));
+        expect(entry.editionDate, matches(date));
+        expect(
+          entry.date.compareTo(entry.editionDate),
+          greaterThanOrEqualTo(0),
+        );
+        expect(checkLanguage('headline', entry.headline), isEmpty);
+        expect(checkLanguage('correction_note', entry.note), isEmpty);
+        expect(entry.note.split(RegExp(r'\s+')).length, lessThanOrEqualTo(80));
+      }
+      for (var i = 1; i < corrections.length; i++) {
+        expect(
+          corrections[i - 1].date.compareTo(corrections[i].date),
+          greaterThanOrEqualTo(0),
+        );
+      }
+      final log = _pages['corrections.html']!.body!.text;
+      if (corrections.isEmpty) {
+        expect(
+          log,
+          contains('No corrections or retractions have been published yet.'),
+        );
+      } else {
+        for (final entry in corrections) {
+          expect(log, contains(entry.headline));
+        }
+      }
+    });
+  });
+
+  group('after launch', () {
+    const launched = Launch(
+      appStoreId: '1234567890',
+      sourceRepositoryUrl: 'https://github.com/radiofreelove/chairside',
+    );
+    late Directory out;
+    final pages = <String, dom.Document>{};
+
+    setUpAll(() async {
+      out = Directory.systemTemp.createTempSync('chairside_site_launch');
+      await buildSite(
+        siteDir: '.',
+        edgeDir: '../edge',
+        outputDir: out.path,
+        launch: launched,
+      );
+      for (final page in sitePages) {
+        pages[page.file] = html.parse(
+          File(p.join(out.path, page.file)).readAsStringSync(),
+        );
+      }
+    });
+
+    tearDownAll(() => out.deleteSync(recursive: true));
+
+    test('every page carries the Smart App Banner', () {
+      for (final MapEntry(key: file, value: doc) in pages.entries) {
+        expect(
+          doc
+              .querySelector('meta[name=apple-itunes-app]')
+              ?.attributes['content'],
+          'app-id=1234567890',
+          reason: file,
+        );
+      }
+    });
+
+    test('the home and support pages link to the listing', () {
+      for (final file in ['index.html', 'support.html']) {
+        final links = pages[file]!.querySelectorAll(
+          'a[href="https://apps.apple.com/us/app/id1234567890"]',
+        );
+        expect(links, isNotEmpty, reason: file);
+        expect(links.first.text, 'Download on the App Store');
+      }
+    });
+
+    test('a pre-order says so', () {
+      const preOrder = Launch(appStoreId: '1234567890', preOrder: true);
+      expect(preOrder.appStoreCallToAction, 'Pre-order on the App Store');
+    });
+
+    test('the about page and the footer link to the source', () {
+      final about = pages['about.html']!;
+      expect(
+        about.querySelector(
+          'main a[href="https://github.com/radiofreelove/chairside"]',
+        ),
+        isNotNull,
+      );
+      expect(about.querySelector('main')!.text, contains('MIT License'));
+      expect(
+        pages['index.html']!.querySelector(
+          'footer a[href="https://github.com/radiofreelove/chairside"]',
+        ),
+        isNotNull,
+      );
+    });
+
+    test('still follows the house style', () {
+      for (final MapEntry(key: file, value: doc) in pages.entries) {
+        final text = doc.body!.text;
+        expect(text, isNot(contains('!')), reason: file);
+        expect(_dashes.hasMatch(text), isFalse, reason: file);
+        expect(_curlyQuotes.hasMatch(text), isFalse, reason: file);
+      }
+    });
   });
 
   group('headers', () {

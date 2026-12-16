@@ -59,7 +59,7 @@ How Chairside is run once it is live (Phase 7), and what to do when something go
 ### The sweep flagged a story
 
 1. The story appears first on the Editor's Published screen, with the reason the sweep gave.
-2. Open the source and read the notice. If the study was retracted or withdrawn, or the trial stopped in a way that changes the story, retract it with a reason, then queue an edition so readers get the retraction.
+2. Open the source and read the notice. If the study was retracted or withdrawn, or the trial stopped in a way that changes the story, retract it with a reason, then queue an edition so readers get the retraction, and add it to the public corrections log (step 4 of [A published story is wrong](#a-published-story-is-wrong)).
 3. If the notice is about something else (for example a different paper with a similar DOI), clear the flag with a reason saying why.
 4. A flag never changes what readers see until the editor acts and an edition is published.
 
@@ -68,6 +68,7 @@ How Chairside is run once it is live (Phase 7), and what to do when something go
 1. In the Editor, open it from the Published screen and choose "Correct this story": write a note for readers (at most 80 words, every language rule applies) and change the text if needed; changed text must pass the gate. Or retract it with a reason.
 2. Queue the edition for the date that holds the story again (it keeps the stories already in it), or, for a retraction, any new edition. The correction or retraction reaches every app on its next fetch.
 3. The decision and the audit log record what happened and why.
+4. Add the correction or retraction to the public log: a new entry at the top of `corrections` in `site/lib/src/corrections.dart` (the date, the edition date, the headline as published, corrected or retracted, and the same note readers see). Run the site tests, then run the "Website deploy" workflow. The log at readchairside.com/corrections promises every correction and retraction, so do this the same day.
 
 ### The Editor will not let you in
 

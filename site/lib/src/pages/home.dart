@@ -3,11 +3,12 @@ import 'package:jaspr/jaspr.dart';
 
 import '../contact.dart';
 import '../html.dart';
+import '../launch.dart';
 import 'app_preview.dart';
 
 /// The home page.
-Component homePage() => Component.fragment([
-  wrap([_hero()]),
+Component homePage(Launch launch) => Component.fragment([
+  wrap([_hero(launch)]),
   wrap([_trust()], cls: 'section'),
   wrap([_finite()], cls: 'section'),
   wrap([_chair()], cls: 'section'),
@@ -17,7 +18,21 @@ Component homePage() => Component.fragment([
   wrap([_contact()], cls: 'section'),
 ]);
 
-Component _hero() => el(
+Component _availability(Launch launch) {
+  final url = launch.appStoreUrl;
+  if (url == null) {
+    return p(
+      'For iPhone and iPad · Coming soon to the App Store',
+      cls: 'eyebrow',
+    );
+  }
+  return pp([
+    t('For iPhone and iPad · '),
+    link(launch.appStoreCallToAction, url),
+  ], cls: 'eyebrow');
+}
+
+Component _hero(Launch launch) => el(
   'div',
   cls: 'hero',
   children: [
@@ -25,7 +40,7 @@ Component _hero() => el(
       'div',
       cls: 'hero-text',
       children: [
-        p('For iPhone and iPad · Coming soon to the App Store', cls: 'eyebrow'),
+        _availability(launch),
         el(
           'h1',
           children: [

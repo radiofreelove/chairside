@@ -6,6 +6,7 @@ import 'package:jaspr/server.dart';
 import 'package:path/path.dart' as p;
 
 import 'contact.dart';
+import 'launch.dart';
 import 'layout.dart';
 import 'site.dart';
 
@@ -30,6 +31,7 @@ Future<BuildResult> buildSite({
   required String edgeDir,
   required String outputDir,
   List<SitePage>? pages,
+  Launch launch = currentLaunch,
 }) async {
   final out = Directory(outputDir);
   if (out.existsSync()) {
@@ -74,12 +76,22 @@ Future<BuildResult> buildSite({
     for (final page in allPages)
       if (page.inNav) page,
   ];
+  final footerNav = [
+    for (final page in allPages)
+      if (page.inFooter) page,
+  ];
   if (!Jaspr.isInitialized) {
     Jaspr.initializeApp();
   }
   for (final page in allPages) {
     final result = await renderComponent(
-      pageDocument(page, nav: nav, stylesheet: stylesheet),
+      pageDocument(
+        page,
+        nav: nav,
+        footerNav: footerNav,
+        stylesheet: stylesheet,
+        launch: launch,
+      ),
     );
     if (result.statusCode != 200) {
       throw StateError('Rendering ${page.path} returned ${result.statusCode}');
@@ -95,7 +107,7 @@ Future<BuildResult> buildSite({
     sitemap
       ..writeln('  <url>')
       ..writeln('    <loc>${page.canonicalUrl}</loc>')
-      ..writeln('    <lastmod>$policiesUpdatedIso</lastmod>')
+      ..writeln('    <lastmod>${page.lastModified}</lastmod>')
       ..writeln('  </url>');
   }
   sitemap.writeln('</urlset>');

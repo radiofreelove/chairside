@@ -1,9 +1,10 @@
 import 'package:jaspr/jaspr.dart';
 
 import '../html.dart';
+import '../launch.dart';
 
 /// Served with status 404 for any path that does not exist.
-Component notFoundPage() => wrap([
+Component notFoundPage(Launch _) => wrap([
   el(
     'div',
     cls: 'page-head prose',

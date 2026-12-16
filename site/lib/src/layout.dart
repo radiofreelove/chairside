@@ -2,6 +2,15 @@ import 'package:jaspr/server.dart';
 
 import 'contact.dart';
 import 'html.dart';
+import 'launch.dart';
+
+/// The social card shown when a page is shared, 1200 by 630 pixels.
+const socialCardPath = '/social-card.png';
+
+/// What the social card says, for readers who cannot see it.
+const socialCardAlt =
+    'Chairside: calm daily cancer research news. Six plain-language stories at most, '
+    'each checked against its source and approved by a person.';
 
 /// One page of the website.
 final class SitePage {
@@ -14,6 +23,8 @@ final class SitePage {
     this.inNav = false,
     this.navLabel,
     this.inSitemap = true,
+    this.inFooter = false,
+    this.lastModified = policiesUpdatedIso,
   });
 
   /// URL path, for example `/privacy`.
@@ -28,8 +39,8 @@ final class SitePage {
   /// Meta description, at most about 160 characters.
   final String description;
 
-  /// Builds the contents of `<main>`.
-  final Component Function() content;
+  /// Builds the contents of `<main>` for what is public so far.
+  final Component Function(Launch launch) content;
 
   /// Whether the page is linked from the header navigation.
   final bool inNav;
@@ -37,11 +48,19 @@ final class SitePage {
   /// Header navigation label, when [inNav] is true.
   final String? navLabel;
 
-  /// Whether the page is listed in `sitemap.xml`.
+  /// Whether the page is listed in `sitemap.xml`. Pages left out of the
+  /// sitemap (only the not-found page) are also marked noindex and have no
+  /// canonical link.
   final bool inSitemap;
 
+  /// Whether the page is linked from the footer navigation.
+  final bool inFooter;
+
+  /// When the page's content last changed, `YYYY-MM-DD`, for `sitemap.xml`.
+  final String lastModified;
+
   String get fullTitle => title.isEmpty
-      ? 'Chairside: quiet company in the chair'
+      ? 'Chairside: calm daily cancer research news'
       : '$title | Chairside';
 
   String get canonicalUrl => path == '/' ? '$siteOrigin/' : '$siteOrigin$path';
@@ -54,8 +73,11 @@ final class SitePage {
 Component pageDocument(
   SitePage page, {
   required List<SitePage> nav,
+  required List<SitePage> footerNav,
   required String stylesheet,
+  Launch launch = currentLaunch,
 }) {
+  final appStoreId = launch.appStoreId;
   return Document(
     title: page.fullTitle,
     lang: 'en',
@@ -66,12 +88,19 @@ Component pageDocument(
       'color-scheme': 'light',
       'theme-color': '#FAF7F2',
       'format-detection': 'telephone=no',
+      if (!page.inSitemap) 'robots': 'noindex',
+      'apple-itunes-app': ?(appStoreId == null ? null : 'app-id=$appStoreId'),
     },
     head: [
-      el('link', attrs: {'rel': 'canonical', 'href': page.canonicalUrl}),
+      if (page.inSitemap)
+        el('link', attrs: {'rel': 'canonical', 'href': page.canonicalUrl}),
       el(
         'link',
         attrs: {'rel': 'icon', 'href': '/favicon.svg', 'type': 'image/svg+xml'},
+      ),
+      el(
+        'link',
+        attrs: {'rel': 'apple-touch-icon', 'href': '/apple-touch-icon.png'},
       ),
       el(
         'link',
@@ -102,6 +131,20 @@ Component pageDocument(
         attrs: {'property': 'og:description', 'content': page.description},
       ),
       el('meta', attrs: {'property': 'og:url', 'content': page.canonicalUrl}),
+      el(
+        'meta',
+        attrs: {
+          'property': 'og:image',
+          'content': '$siteOrigin$socialCardPath',
+        },
+      ),
+      el('meta', attrs: {'property': 'og:image:width', 'content': '1200'}),
+      el('meta', attrs: {'property': 'og:image:height', 'content': '630'}),
+      el('meta', attrs: {'property': 'og:image:alt', 'content': socialCardAlt}),
+      el(
+        'meta',
+        attrs: {'name': 'twitter:card', 'content': 'summary_large_image'},
+      ),
     ],
     body: Component.fragment([
       el(
@@ -115,9 +158,9 @@ Component pageDocument(
         'main',
         id: 'main',
         attrs: {'tabindex': '-1'},
-        children: [page.content()],
+        children: [page.content(launch)],
       ),
-      _footer(),
+      _footer(footerNav, launch),
     ]),
   );
 }
@@ -201,7 +244,8 @@ Component _header(SitePage current, List<SitePage> nav) {
   );
 }
 
-Component _footer() {
+Component _footer(List<SitePage> footerNav, Launch launch) {
+  final repository = launch.sourceRepositoryUrl;
   return el(
     'footer',
     cls: 'site-footer',
@@ -218,20 +262,44 @@ Component _footer() {
             el(
               'ul',
               children: [
-                el(
-                  'li',
-                  children: [
-                    link('Editorial standards', '/editorial-standards'),
-                  ],
-                ),
-                el('li', children: [link('Privacy', '/privacy')]),
-                el('li', children: [link('Support', '/support')]),
+                for (final page in footerNav)
+                  el(
+                    'li',
+                    children: [link(page.navLabel ?? page.title, page.path)],
+                  ),
+                if (repository != null)
+                  el('li', children: [link('Source code', repository)]),
                 el('li', children: [link(editorialEmail, editorialMailto)]),
               ],
             ),
           ],
         ),
-        p('Copyright 2026 Chairside.'),
+        // Who publishes the site, for search engines, as microdata: the
+        // content security policy allows no script elements, so JSON-LD is
+        // not used.
+        el(
+          'p',
+          attrs: {
+            'itemscope': '',
+            'itemtype': 'https://schema.org/Organization',
+          },
+          children: [
+            t('Copyright 2026 '),
+            el('span', attrs: {'itemprop': 'name'}, children: [t('Chairside')]),
+            t('.'),
+            el('link', attrs: {'itemprop': 'url', 'href': '/'}),
+            el(
+              'link',
+              attrs: {'itemprop': 'logo', 'href': '/apple-touch-icon.png'},
+            ),
+            el('meta', attrs: {'itemprop': 'email', 'content': editorialEmail}),
+          ],
+        ),
+        p(
+          'iPhone, iPad and App Store are trademarks of Apple Inc., registered in the U.S. and '
+          'other countries.',
+          cls: 'legal',
+        ),
       ]),
     ],
   );

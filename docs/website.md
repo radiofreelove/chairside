@@ -7,13 +7,37 @@ readchairside.com is the public face of Chairside and, from Phase 4, the address
 | Path | File | Purpose |
 | --- | --- | --- |
 | `/` | `index.html` | Home: what Chairside is, the working app preview, the trust strip, the edition that ends on purpose, one-handed ergonomics, Clinic Visit Prep, how a story is made, the Data Not Collected label, and the editorial contact |
-| `/privacy` | `privacy.html` | Privacy policy, for the app and the website. Linked from the app's About sheet and from App Store Connect |
+| `/about` | `about.html` | Who makes Chairside, who edits it (one editor, who is not a clinician, and why the method is built around that), how it is paid for, and, once the repository is public, a link to the source |
 | `/editorial-standards` | `editorial-standards.html` | How stories are chosen, drafted (including AI assistance), checked and approved; language rules; corrections and retractions |
+| `/corrections` | `corrections.html` | How to report an error, what the editor does next, and the public log of every correction and retraction (from `site/lib/src/corrections.dart`) |
+| `/accessibility` | `accessibility.html` | The accessibility statement: what the app is built and tested to do, how the website is checked, known limits, and how to report a barrier. The App Store accessibility details can link here |
+| `/privacy` | `privacy.html` | Privacy policy, for the app and the website. Linked from the app's About sheet and from App Store Connect |
 | `/support` | `support.html` | Support page for App Store Connect: contact, common questions, how to report an error in a story |
 | any unknown path | `404.html` | A calm not-found page, served with status 404 |
 | `/edition/v1/latest.json` | Not in the site build | The signed edition envelope (see [edition-format.md](edition-format.md)), served by its own Worker (see below) |
 
-The build also writes `sitemap.xml` (the four public pages), `robots.txt`, `favicon.svg` and `.well-known/security.txt` (contact and expiry; renew the `Expires` date before 15 December 2027).
+The header links About, Editorial standards, Privacy and Support; the footer links every page except the not-found page, plus the editorial address. The build also writes `sitemap.xml` (every page except the not-found page, each with its own `lastModified` date from `site.dart`), `robots.txt`, `favicon.svg`, `apple-touch-icon.png`, `social-card.png` and `.well-known/security.txt` (contact and expiry; renew the `Expires` date before 15 December 2027).
+
+### Search and sharing
+
+Each page has a title and description written for people first: the home page title is "Chairside: calm daily cancer research news", so a search result says what Chairside is, not only its name (searches for the bare word "chairside" are mostly about dentistry). Every page carries Open Graph and `twitter:card` tags that point to `social-card.png` (1200 by 630 pixels, with alt text), and an `apple-touch-icon.png` (180 by 180, opaque). The not-found page has no canonical link and is marked `noindex`.
+
+The footer names the publisher in schema.org `Organization` microdata (name, address, logo and email). Microdata is used instead of JSON-LD because the security policy forbids every `<script>` element, and Google reads all three formats equally. The footer also carries the Apple trademark credit line for the marks the site names (iPhone, iPad and App Store), as Apple's marketing guidelines ask.
+
+### Launch switches
+
+Two things are not public yet: the App Store listing and the source repository. `site/lib/src/launch.dart` holds both as `currentLaunch`. While a value is null, the site says nothing that depends on it:
+
+| Value | When it is set, the site |
+| --- | --- |
+| `appStoreId` (digits from App Store Connect, App Information, Apple ID) | Adds the Smart App Banner tag (`<meta name="apple-itunes-app" content="app-id=...">`, no script) to every page, and links the home page's eyebrow and the support page's first answer to the United States listing. With `preOrder: true` the links say "Pre-order on the App Store"; otherwise "Download on the App Store" |
+| `sourceRepositoryUrl` | Adds an "Open source" section to the about page and a "Source code" link to the footer |
+
+To flip one: set it in `currentLaunch`, run the site tests, deploy, and add a row to the deploy history. The tests build the site in both states, so either is safe to ship. When the listing goes live, also replace the text link on the home page with Apple's official App Store badge artwork from Apple's marketing tools (never a homemade badge), keeping its clear space and minimum size.
+
+### Images
+
+`social-card.png`, `apple-touch-icon.png` and the repository's social preview (`docs/assets/github-social-preview.png`, 1280 by 640, uploaded by hand in the repository's settings) are rendered from the templates in `tools/site_a11y/brand/` with the site's own fonts and colors: `cd tools/site_a11y && npm ci && npm run brand`. Run it only when the wording or the mark changes, and commit the results. The site tests check the two site images' sizes and that they are opaque.
 
 Copy describes the product in plain language, such as "native iPhone and iPad app" and "checked by code", rather than naming programming languages or frameworks. Policy dates live in `site/lib/src/contact.dart` (`policiesUpdated`), so the privacy page and editorial standards always show the same date.
 
@@ -52,9 +76,11 @@ These two DOI links are the only links that leave readchairside.com. They are pl
 | --- | --- |
 | `site/lib/src/pages/` | One Dart file per page, written with small HTML helpers from `site/lib/src/html.dart` |
 | `site/lib/src/layout.dart` | The shared document: head, skip link, header, navigation, footer |
-| `site/lib/src/site.dart` | The list of pages, titles, descriptions and which appear in the navigation and sitemap |
+| `site/lib/src/site.dart` | The list of pages, titles, descriptions, sitemap dates, and which appear in the header, the footer and the sitemap |
+| `site/lib/src/launch.dart` | The [launch switches](#launch-switches) for the App Store listing and the source repository |
+| `site/lib/src/corrections.dart` | The public corrections log shown on `/corrections` |
 | `site/lib/src/builder.dart` | Renders every page with Jaspr's `renderComponent`, writes the stylesheet under a content hash, copies `site/web/` and `edge/_headers`, and writes the sitemap and robots file |
-| `site/web/` | `styles.css`, the web fonts, the favicon and `security.txt` |
+| `site/web/` | `styles.css`, the web fonts, the favicon, the touch icon, the social card and `security.txt` |
 | `site/test/site_test.dart` | Tests over a fresh build (see below) |
 | `site/tool/make_web_fonts.sh` | Remakes the WOFF2 font subsets from `assets/fonts` |
 | `site/tool/check_live.sh` | Checks a deployed copy over HTTPS |
@@ -154,7 +180,10 @@ No analytics, tag managers, embedded media, third-party fonts, cookie banners (t
 | Check | Where | Runs |
 | --- | --- | --- |
 | No script tag, no `javascript:` URL, no inline style or event handler, no `<style>` element, on any page | `site/test/site_test.dart` | CI, every push |
-| Language, title, description, canonical link, viewport; one `h1`; no skipped heading levels; header, navigation, main and footer landmarks; skip link first | `site/test/site_test.dart` | CI |
+| Language, title, description, canonical link (none, and `noindex`, on the not-found page), viewport; one `h1`; no skipped heading levels; header, navigation, main and footer landmarks; skip link first | `site/test/site_test.dart` | CI |
+| Social card and touch icon tags on every page, with the right sizes and no transparency; `Organization` microdata; the Apple credit line; a home title that says "cancer research news" in at most 60 characters; the footer links every footer page | `site/test/site_test.dart` | CI |
+| Both launch states: before launch, no Smart App Banner and no App Store or GitHub links; after, the banner on every page, the listing linked from home and support, the source linked from about and the footer, and the house style still holds | `site/test/site_test.dart` | CI |
+| The corrections log: dates, newest first, the language rules and the 80-word limit on every note | `site/test/site_test.dart` | CI |
 | Every internal link, anchor and resource resolves; no external reference except the canonical link and the sample stories' `https://doi.org/` links (links only, never resources) | `site/test/site_test.dart` | CI |
 | Every form control has one visible label or an `aria-label`, never two labels; every radio and checkbox sits in a fieldset with a legend; no duplicate ids | `site/test/site_test.dart` | CI |
 | One security policy that forbids scripts; the other security headers; noindex only on the preview hostname | `site/test/site_test.dart` and the CI build step | CI |

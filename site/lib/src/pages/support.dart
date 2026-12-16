@@ -2,9 +2,10 @@ import 'package:jaspr/jaspr.dart';
 
 import '../contact.dart';
 import '../html.dart';
+import '../launch.dart';
 
 /// Support page, linked from App Store Connect.
-Component supportPage() => wrap([
+Component supportPage(Launch launch) => wrap([
   el('div', cls: 'page-head', children: [h1('Support')]),
   el(
     'div',
@@ -26,6 +27,7 @@ Component supportPage() => wrap([
         'dl',
         cls: 'faq',
         children: [
+          ..._whereToGet(launch),
           for (final (question, answer) in _faq) ...[
             el('dt', children: [t(question)]),
             el('dd', children: [t(answer)]),
@@ -36,12 +38,32 @@ Component supportPage() => wrap([
   ),
 ]);
 
+List<Component> _whereToGet(Launch launch) {
+  final url = launch.appStoreUrl;
+  return [
+    el('dt', children: [t('Where can I get Chairside?')]),
+    el(
+      'dd',
+      children: [
+        if (url == null)
+          t(
+            'Chairside for iPhone and iPad is coming soon to the App Store in the United States. '
+            'It will need iOS 17 or later.',
+          )
+        else ...[
+          t(
+            'Chairside for iPhone and iPad is on the App Store in the United States and needs '
+            'iOS 17 or later: ',
+          ),
+          link(launch.appStoreCallToAction, url),
+          t('.'),
+        ],
+      ],
+    ),
+  ];
+}
+
 const _faq = [
-  (
-    'Where can I get Chairside?',
-    'Chairside for iPhone and iPad is coming soon to the App Store in the United States. It will '
-        'need iOS 17 or later.',
-  ),
   (
     'Do I need an account?',
     'No. Open the app and read. There is nothing to sign up for.',

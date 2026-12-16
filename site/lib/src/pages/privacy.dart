@@ -2,10 +2,11 @@ import 'package:jaspr/jaspr.dart';
 
 import '../contact.dart';
 import '../html.dart';
+import '../launch.dart';
 
 /// The privacy policy. Plain language; every statement must stay true of
 /// the app and the website as built. See docs/privacy-and-security.md.
-Component privacyPage() => wrap([
+Component privacyPage(Launch _) => wrap([
   el(
     'div',
     cls: 'page-head',

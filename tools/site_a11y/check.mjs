@@ -27,8 +27,11 @@ const viewports = [
 const comfortClicks = ['label[for=palette-paper]', 'label[for=size-140]', 'label[for=hand-left]', 'label[for=contrast-more]'];
 const visits = [
   { path: '/', visible: ['.card-a'], hidden: ['.card-b', '.card-end', '.sheet-filter'] },
-  { path: '/privacy' },
+  { path: '/about' },
   { path: '/editorial-standards' },
+  { path: '/corrections' },
+  { path: '/accessibility' },
+  { path: '/privacy' },
   { path: '/support' },
   { path: '/no-such-page' },
   {

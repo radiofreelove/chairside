@@ -2,14 +2,15 @@
   "name": "chairside-site-a11y",
   "version": "1.0.0",
   "private": true,
-  "description": "Automated accessibility checks for the built readchairside.com pages. Test tooling only; nothing here ships.",
+  "description": "Automated accessibility checks for the built readchairside.com pages, and the renderer for the site's social card and touch icon. Tooling only; nothing here ships.",
   "license": "MIT",
   "type": "module",
   "engines": {
     "node": ">=20"
   },
   "scripts": {
-    "check": "node check.mjs"
+    "check": "node check.mjs",
+    "brand": "node render-brand.mjs"
   },
   "devDependencies": {
     "axe-core": "4.14.1",
