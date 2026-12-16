@@ -7,15 +7,16 @@ How Chairside is run once it is live (Phase 7), and what to do when something go
 | Routine | When | Who | What |
 | --- | --- | --- | --- |
 | Nightly pipeline | Daily, 08:17 UTC, with follow-ups at 11:47, 15:47 and 19:47 UTC (Phase 3) | Automatic | Fetch, filter, integrity, triage, draft, check, fact-check; follow-ups collect slow batches |
-| Review and publish | Daily, at the editor's convenience (Phase 4) | Editor | Review drafts, build and publish the edition |
-| Retraction sweep | Mondays, 09:23 UTC (Phase 4) | Automatic, editor confirms | Re-check published sources; findings go to the queue |
+| Review and queue | Daily, at the editor's convenience (Phase 4) | Editor | Review drafts in the Editor, build the edition and queue it |
+| Publish job | 14:07, 17:07, 20:07 and 23:07 UTC, or by hand (Phase 4) | Automatic | Publish a queued edition: check, sign, deploy, read back; does nothing when nothing is queued |
+| Retraction sweep | Mondays, 09:23 UTC (Phase 4) | Automatic, editor decides | Ask Crossref and ClinicalTrials.gov about every story published in the last year; flag any whose source changed, for the Editor's Published screen |
 | Cost check | 1st of each month | Maintainer, owner reviews | Compare the ledger with Cloud Billing; check prices on Google's pricing page; update `config/gemini_models.json` |
 | Dependency check | 1st of each month | Maintainer | Review Dependabot pull requests; run the full test suite |
 | Flutter upgrade | Quarterly, on a branch | Maintainer | Upgrade Flutter and `cupertino_ui`, run `dart fix`, full tests, TestFlight build |
 | Supabase activity | Continuous | Automatic | Nightly writes keep the free project from pausing for inactivity |
 | Apple requirements | Quarterly | Maintainer | Check Apple's upcoming requirements page for SDK and policy deadlines |
 | Domain renewal | Yearly (auto-renew is on) | Owner | Confirm the renewal charge |
-| Website upkeep | Yearly, before 15 December | Maintainer | Renew the `Expires` date in `site/web/.well-known/security.txt`; replace the Cloudflare deploy token (`chairside-site-deploy`, expires 15 December 2027) before it expires |
+| Website upkeep | Yearly, before 15 December | Maintainer, owner replaces the token | Renew the `Expires` date in `site/web/.well-known/security.txt`; replace the Cloudflare deploy token (`chairside-site-deploy`, expires 15 December 2027) before it expires. The same token deploys the Editor and every edition, so publishing stops when it expires |
 
 ## Playbooks
 
@@ -44,25 +45,52 @@ How Chairside is run once it is live (Phase 7), and what to do when something go
 ### The edition did not publish
 
 1. Readers are unaffected: they keep the last edition, dated.
-2. Check the publish job's log. A rule failure names the rule and story; fix the story in the desk and publish again.
-3. A deploy failure: check the Cloudflare token's expiry and scope.
+2. The Edition screen in the Editor shows the edition as failed with the reason, and the Health screen shows the publish run. The "Publish edition" run's log has the same reason.
+3. Act on the reason:
+   - **A rule failed** (it names the rule and the story): open the story, fix it or take it out of the edition, and queue again.
+   - **A source changed since it was drafted** (a retraction, withdrawal, expression of concern, or a trial that stopped): take the story out, retract it if it was already published, and queue again.
+   - **A service could not be reached and the source was never checked there**: queue again later.
+   - **The signing key is not one the app trusts**: the `EDITION_SIGNING_KEY` secret holds a key whose public half is not in `trustedEditionKeys`. Put back the right key, or finish the rotation below first.
+   - **The deploy failed**: check the Cloudflare token's expiry and that it still has Workers Scripts Write.
+   - **The live file was not the new edition after 10 tries**: check that the route `readchairside.com/edition/*` still points at `chairside-edition` (Workers & Pages, `chairside-edition`, Settings, Domains & Routes). Readers may already have the new file; queuing again republishes it safely.
+   - **A publish run stopped before confirming**: the next run marks that edition failed with a note. Queue it again.
+4. Queue the edition again from the Edition screen, then run "Publish edition" by hand or wait for the next scheduled run.
+
+### The sweep flagged a story
+
+1. The story appears first on the Editor's Published screen, with the reason the sweep gave.
+2. Open the source and read the notice. If the study was retracted or withdrawn, or the trial stopped in a way that changes the story, retract it with a reason, then queue an edition so readers get the retraction.
+3. If the notice is about something else (for example a different paper with a similar DOI), clear the flag with a reason saying why.
+4. A flag never changes what readers see until the editor acts and an edition is published.
 
 ### A published story is wrong
 
-1. In the desk, add a correction note (all language rules apply) or retract the story.
-2. Publish. The correction or retraction reaches every app on its next fetch.
-3. Record what happened in the decision log.
+1. In the Editor, open it from the Published screen and choose "Correct this story": write a note for readers (at most 80 words, every language rule applies) and change the text if needed; changed text must pass the gate. Or retract it with a reason.
+2. Queue the edition for the date that holds the story again (it keeps the stories already in it), or, for a retraction, any new edition. The correction or retraction reaches every app on its next fetch.
+3. The decision and the audit log record what happened and why.
+
+### The Editor will not let you in
+
+1. **Cloudflare Access refuses**: check the Access application for `desk.readchairside.com` still allows your address, and that the code arrived (check spam).
+2. **No email code from the desk**: Supabase's built-in mail service sends only a few messages an hour and only to members of the project's organization. Wait an hour, or set up a custom SMTP service in the desk's Auth settings.
+3. **"Not on the desk's editor list"**: check `public.editors` has your user with `active` true.
+4. **Lost authenticator**: in the desk's SQL editor, `delete from auth.mfa_factors where user_id = (select id from auth.users where email = 'you@example.org');`, then sign in again and set up a new authenticator. Only the owner does this.
+5. **"The draft changed since it was opened"**: something changed the draft after you opened it. Reload and look again; nothing was overwritten.
+
+### Deploying the Editor
+
+Run "Editor deploy" from the Actions tab after any change to `apps/editor`, the rules or the fonts, so the Editor's live checks match the publish job's. It tests, builds and checks the Editor, deploys it, and confirms that only Cloudflare Access answers on `desk.readchairside.com`. If the last check fails because the Editor answered without Access, detach the custom domain at once (Workers & Pages, `chairside-editor`, Settings, Domains & Routes) and fix the Access application before attaching it again.
 
 ### Rotating the signing key
 
-The app trusts the current key and the next key. To rotate:
+The app trusts every key listed in `trustedEditionKeys` (`packages/chairside_model/lib/src/verify.dart`, mirrored in `config/edition_keys.json`). To rotate:
 
-1. Generate a new Ed25519 key pair offline. Its `key_id` is the current year and month.
-2. Ship an app update that adds the new public key as "next" (and keeps the current one).
-3. Once most readers have the update, switch the publish job's `EDITION_SIGNING_KEY` secret to the new private key and set the new `key_id`.
-4. In the following app update, drop the oldest public key.
+1. The owner makes a new key pair with `tools/pipeline/tool/make_edition_key.sh` on a trusted computer, outside any git checkout. Its key ID is the year and month.
+2. A maintainer adds the new public key under its key ID to both files, keeping the current one, and ships an app update.
+3. Once most readers have the update, the owner replaces the `EDITION_SIGNING_KEY` secret with the new private key. The publish job finds the key ID from the public key, so no other setting changes.
+4. In a later app update, drop the old public key from both files.
 
-If the private key is ever exposed, skip the waiting: switch to the "next" key at once, and ship an app update that removes the exposed key.
+If the private key is ever exposed, do not wait: ship an app update that removes the exposed key and trusts only a new one, and switch the secret as soon as it is out. Until readers update, their apps refuse editions signed with the new key and keep the last edition they verified; that is the safe failure.
 
 ### The website is down or looks broken
 

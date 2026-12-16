@@ -27,9 +27,12 @@ readchairside.com sets no cookies, runs no JavaScript, loads nothing from third 
 | Integrity of what readers see | A forged or altered edition (compromised hosting, DNS or network) | Ed25519 signature verified on the device with pinned public keys; rollback protection by edition date |
 | Integrity of what readers see | A model invents or distorts a claim | Code grounding of every number, endpoint and comparison; fact-check pass; human approval; re-check at publish |
 | Integrity of what readers see | Prompt injection in source text | Source text fenced and escaped as untrusted data; output limited to schema fields; code checks; human approval |
-| Signing key | Theft from CI | Stored only as a GitHub Actions secret available to the publish workflow; pinned actions; rotation procedure |
-| Desk | Account takeover | Cloudflare Access, then email code plus TOTP; row-level security requires `aal2` and allow-list membership |
-| Desk | Pipeline credential misuse | Dedicated database role limited to inserting and updating draft tables |
+| Signing key | Theft from CI | Stored only as a GitHub Actions secret used by the publish workflow; written to a file only the runner can read and deleted right after signing; pinned actions; rotation procedure |
+| Signing key | Signing with a key the app does not trust, or a wrong signature | The publish job refuses a key whose public half is not in the app's trusted keys, verifies its own signature, and verifies the live file with the app's code before calling the edition published |
+| Desk | Account takeover | Cloudflare Access in front of the Editor, then a Supabase email code plus TOTP; sign-ups off; row-level security requires `aal2` and allow-list membership for every read and write; the session lives only in the browser tab |
+| Desk | Pipeline credential misuse | Dedicated database role limited to inserting and updating draft tables; the sweep may only raise a retraction flag |
+| Desk | Publish credential misuse | Dedicated role, `chairside_publisher`, that reads the desk and can only mark a queued edition published or failed |
+| The Editor | Script injection or data sent elsewhere | Content-Security-Policy allows scripts only from the Editor (plus `'wasm-unsafe-eval'` for the web engine), connections only to the desk's Supabase project, no frames, forms or third-party fonts; the deploy checks the build and that only Cloudflare Access answers |
 | Budget | Runaway Gemini spend or a stolen key | Spend guard at $25 and $30, Google-side cap at $40, budget alerts, key restricted to one API and one project |
 | Pipeline host | Server-side request forgery through source URLs | HTTPS on port 443 to host names only; every resolved address must be public, on every redirect hop, and the connection goes to the address that was checked; 5 MiB and 30 second limits; see [editorial-pipeline.md](editorial-pipeline.md#fetch-safety) |
 | Repository | Committed secrets | `tools/repo_check` secret patterns in CI; `.gitignore` for key and signing files |
@@ -41,13 +44,16 @@ readchairside.com sets no cookies, runs no JavaScript, loads nothing from third 
 | Secret | Where it lives | Used by | Phase |
 | --- | --- | --- | --- |
 | `GEMINI_API_KEY` | GitHub Actions secret | Smoke test, pipeline | 0 |
-| `CLOUDFLARE_API_TOKEN` | GitHub Actions secret, scoped to Workers deploy for the one zone | Site and edition deploys | 1 |
-| `CLOUDFLARE_ACCOUNT_ID` | GitHub Actions variable (not secret) | Deploys | 1 |
+| `CLOUDFLARE_API_TOKEN` | GitHub Actions secret: an account-owned token with only Workers Scripts Write | Website, Editor and edition deploys | 1 |
 | `DESK_DATABASE_URL`: the session pooler connection string for the `chairside_pipeline` role, with its password, TLS required | GitHub Actions secret | Nightly pipeline | 3 |
-| `EDITION_SIGNING_KEY` | GitHub Actions secret | Publish job | 4 |
+| `EDITION_SIGNING_KEY`: the Ed25519 private key, PEM | GitHub Actions secret, plus the owner's offline backup | Publish job | 4 |
+| `PUBLISH_DATABASE_URL`: the session pooler connection string for the `chairside_publisher` role, TLS required | GitHub Actions secret | Publish job | 4 |
+| The editor's authenticator (TOTP) secret | The owner's authenticator app; Supabase Auth | Signing in to the Editor | 4 |
 | App Store Connect API key | GitHub Actions secrets | iOS release workflow | 5 |
 
 No secret is ever stored in the repository, printed in logs, or placed in a URL.
+
+Not secrets, and kept as repository variables: `EDITOR_SUPABASE_URL` and `EDITOR_SUPABASE_PUBLISHABLE_KEY`, built into the Editor. The publishable key only lets a browser ask Supabase Auth for a session; every table refuses requests without an editor's `aal2` session. The Cloudflare account ID is in the Worker configs.
 
 ## Data retention
 

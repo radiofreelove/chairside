@@ -23,6 +23,10 @@ bash supabase/tool/test.sh
 # Then also run the pipeline's desk code against the same database, as the
 # chairside_pipeline role (it is given a login for the test only):
 bash supabase/tool/test.sh -- bash -c 'cd tools/pipeline && dart test test/postgres_desk_test.dart'
+
+# And, on a fresh database, the publish job's desk code as chairside_publisher
+# and the sweep's as chairside_pipeline:
+bash supabase/tool/test.sh -- bash -c 'cd tools/pipeline && dart test test/postgres_publish_test.dart'
 ```
 
 It needs PostgreSQL 15 or later server binaries (`initdb`, `pg_ctl`, `postgres`) and `psql`. It looks under `/usr/lib/postgresql`; set `PG_BINDIR` otherwise. CI runs it on every push in the "Desk database migrations and tests" job. The hosted project runs Postgres 17; the tests also pass on 16.
@@ -49,7 +53,7 @@ Desk functions raise these SQLSTATE codes, so the Editor can show a plain messag
 | `CH409` | The draft changed since it was opened |
 | `CH422` | That move is not allowed (wrong status, missing reason, failed gate) |
 
-Postgres's own `42501` means a role has no privilege, and `23514` a failed check.
+Postgres's own `42501` means a role has no privilege, and `23514` a failed check. The Editor maps `CH401`, `42501` and an expired session to "sign in again", `CH409` to "reload", `CH404` to "not found" and `CH422`, `23514` and `P0001` to the desk's own message (`apps/editor/lib/src/desk/desk.dart`).
 
 ## Applying to the hosted project
 

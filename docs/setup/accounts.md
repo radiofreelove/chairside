@@ -43,9 +43,46 @@ Items in this section are set in Google's consoles and cannot be checked from th
 
 ## Phase 4: the Editor
 
-- [ ] Set up Cloudflare Access (Zero Trust free plan) for the Editor's hostname, allowing only your email address.
-- [ ] Create your editor account in the desk and enroll a TOTP authenticator app.
-- [ ] Generate the edition signing key with the maintainers' script, add the private key as the repository secret **`EDITION_SIGNING_KEY`**, and keep an offline backup.
+Do these in order. Each step says whether a maintainer can do it with your yes or only you can. Nothing here should cost money: Cloudflare Access has a free Zero Trust plan for small teams (the 50-user figure is unverified), and the Workers serve static files only. If Cloudflare asks for a payment method or a paid plan at any step, stop and decide before going on.
+
+### The desk
+
+- [ ] Approve applying `supabase/migrations/20261215120000_editor_and_publishing.sql` to `chairside-desk`. A maintainer applies it with your yes, as with the first three.
+- [ ] Supabase Auth settings, in the desk project's dashboard (only you):
+  - Authentication, Sign In / Providers: turn **off** "Allow new users to sign up". The Editor asks for codes with `shouldCreateUser: false`, so nobody can make an account by asking.
+  - Authentication, Emails, Templates, **Magic Link**: put the code in the email, for example `<p>Your Chairside Editor code: {{ .Token }}</p>`, and remove the link. The Editor signs in with the code (Supabase's passwordless email guide, read 16 December 2026). Leave the code length at 6 digits; the Editor's screen says 6.
+  - Authentication, Multi-Factor: make sure TOTP (authenticator app) is enabled.
+  - Email delivery: Supabase's built-in mail service sends only to addresses that are members of the project's organization, and only a few messages an hour (Supabase's custom SMTP guide, read 16 December 2026). Sign in with your Supabase account's own address, or add a custom SMTP service later if codes are slow to arrive.
+- [ ] Create your editor account (only you): Authentication, Users, Add user, Create new user, with your email address and "Auto Confirm User" on. No password is needed. Then, in the SQL editor:
+
+  ```sql
+  insert into public.editors (user_id, email)
+  select id, email from auth.users where email = 'you@example.org';
+  ```
+
+  The first time you sign in to the Editor it shows a QR code for your authenticator app.
+
+### The Editor
+
+- [ ] Add two repository **variables** (Settings, Secrets and variables, Actions, Variables tab; only you): **`EDITOR_SUPABASE_URL`** = `https://zmvfdosejhmtddmuvuks.supabase.co` and **`EDITOR_SUPABASE_PUBLISHABLE_KEY`** = the desk's publishable key (Project Settings, API Keys; it starts `sb_publishable_`). Neither is secret; never use a key that starts `sb_secret_`.
+- [ ] Run the **Editor deploy** workflow from the Actions tab. It tests and builds the Editor and uploads it to the Worker `chairside-editor`. Nobody can reach it yet: it has no address.
+- [ ] Set up Cloudflare Access (only you, in the Cloudflare dashboard, Zero Trust): on the Free plan, add a self-hosted application for **`desk.readchairside.com`** with one Allow policy that includes only your email address, and the one-time PIN login method. A session length of 24 hours is a reasonable default.
+- [ ] Only once the Access application exists, attach the hostname: Workers & Pages, `chairside-editor`, Settings, Domains & Routes, Add, Custom domain, `desk.readchairside.com`. A maintainer can do this with your yes, or you can.
+- [ ] Run **Editor deploy** again. Its last step checks that `desk.readchairside.com` answers only with the Access sign-in page and fails if the Editor answers without it.
+- [ ] Sign in to the Editor: Access code, then the desk's email code, then set up the authenticator.
+
+### Publishing
+
+- [ ] Make the edition signing key (only you): on a computer you trust, outside any git checkout, run `bash tools/pipeline/tool/make_edition_key.sh ~/chairside-keys` from a copy of the script. It needs OpenSSL 3 and prints the key ID and the public key. Keep the `.pem` file in your password manager or an encrypted backup; it is the only copy.
+- [ ] Add the private key's whole PEM text as the repository secret **`EDITION_SIGNING_KEY`** (only you).
+- [ ] Send the key ID and the **public** key to the maintainers (the public key is safe to share). They add it to `config/edition_keys.json` and `trustedEditionKeys` in `packages/chairside_model/lib/src/verify.dart` in a reviewed commit; the publish job refuses to sign with a key the app does not trust.
+- [ ] Turn on the publish job's login (only you). In the desk's SQL editor: `alter role chairside_publisher with login password '...';` with a new long random password (letters and digits, at least 32 characters), different from the pipeline's.
+- [ ] Add the repository secret **`PUBLISH_DATABASE_URL`**: the same session pooler connection string as `DESK_DATABASE_URL`, with the user `chairside_publisher.zmvfdosejhmtddmuvuks` and that password, ending in `?sslmode=require`.
+- [ ] Approve the edition Worker and its route. With your yes, a maintainer uploads an empty `chairside-edition` Worker and adds the route **`readchairside.com/edition/*`** to it (Workers & Pages, `chairside-edition`, Settings, Domains & Routes, Add, Route, zone `readchairside.com`). The deploy token cannot add routes. Until the route exists, every publish fails at the read-back step with the reason shown in the Editor, and readers are unaffected.
+- [ ] Queue the first edition in the Editor and run **Publish edition** from the Actions tab (or wait for the next run at 14:07, 17:07, 20:07 or 23:07 UTC). The Edition screen shows the result.
+- [ ] Publish 7 editions end to end. This is the Phase 4 gate (see the [roadmap](../roadmap.md#phase-4-the-editor-and-publishing)).
+
+The retraction sweep needs nothing new: it uses `DESK_DATABASE_URL` and runs on Mondays at 09:23 UTC once that secret exists.
 
 ## Phase 5 and 6: the app
 

@@ -12,7 +12,7 @@ The website comes first because it is public and depends on nothing else. The ap
 | 1 | Website | Maintainers; owner signs off | Done |
 | 2 | Shared core | Maintainers | Done |
 | 3 | Desk and pipeline in shadow mode | Maintainers; owner rates drafts | In progress |
-| 4 | The Editor and publishing | Maintainers; owner uses it | Not started |
+| 4 | The Editor and publishing | Maintainers; owner uses it | Built; waiting for owner setup |
 | 5 | iPhone and iPad app | Maintainers; owner tests | Not started |
 | 6 | App Store submission | Maintainers prepare; owner submits | Not started |
 | 7 | Operate | Owner and maintainers | Not started |
@@ -71,10 +71,12 @@ The website comes first because it is public and depends on nothing else. The ap
 
 **Delivers:** the Flutter web desk behind Cloudflare Access with email code and TOTP: queue, side-by-side source and draft, live checks, approve, reject, retract, and an edition builder. The publish job re-checks, signs and deploys. Story credits that meet each source's terms (naming NCI, EMA, MHRA and the Open Government Licence, and the date a ClinicalTrials.gov record was read). The weekly retraction sweep.
 
+**Status:** built, and CI is green ([run 49682739421](https://github.com/radiofreelove/chairside/actions/runs/49682739421), 16 December 2026). Done: the Phase 4 desk migration and its database tests (not yet applied to the hosted desk); the publish job (claim, every rule again, a source re-check, signing with a trusted key only, deploy to its own Worker, read-back and verification) and the separate edition Worker ([decision 0012](decisions/0012-edition-on-its-own-worker.md)); story credits; the weekly retraction sweep; and the Editor with sign-in, the queue, side-by-side review with live checks and source highlights, decisions, corrections, retractions, ratings, the edition builder and the Health screen, with 83 tests and a deploy workflow that checks only Cloudflare Access answers ([decision 0013](decisions/0013-editor-on-flutter-web-behind-access.md)). Nothing is live yet: the owner's steps in [setup/accounts.md](setup/accounts.md#phase-4-the-editor) come first (the migration, Supabase Auth settings, the editor account, Cloudflare Access, the signing key, the publisher's login, and the edition route). Publishing also needs Phase 3's pipeline running, so there are drafts to approve.
+
 **Gate:**
 
 - [ ] The owner publishes 7 editions end to end.
-- [ ] A tampered edition is rejected by the app's verification code in tests.
+- [x] A tampered edition is rejected by the app's verification code in tests: `packages/chairside_model/test/verify_test.dart` ("rejects a tampered payload, wherever the change is", and a changed story with the same shape) and `test/envelope_test.dart`, run on the Dart VM and in Chrome in CI; the publish job's read-back uses the same `readSignedEdition`.
 
 ## Phase 5: iPhone and iPad app
 
@@ -104,6 +106,7 @@ The website comes first because it is public and depends on nothing else. The ap
 
 | Date | Change |
 | --- | --- |
+| 2026-12-16 | Phase 4 built: the Editor (`apps/editor`), its deploy workflow and the `chairside-editor` Worker config; the publish job, the edition Worker config and the weekly sweep (built 15 December). The rules' assessment is now one shared function for the pipeline, the Editor and the publish job. Decisions 0012 and 0013 recorded. Nothing deployed and no cloud setting changed; the owner's steps are in the setup checklist. |
 | 2026-12-15 | Desk project `chairside-desk` created and the three desk migrations applied, with the owner's yes. The account's older Supabase project emptied (tables, functions, types, sign-in records) and paused, also with the owner's yes; deleting it is a dashboard step for the owner. |
 | 2026-12-15 | Phase 3 started. Before it began, the owner confirmed the Google-side limits: the $40 Gemini API spend cap, a $38 spend cap in the Google Cloud console, and budget alerts. The website's app preview end card changed to match the app (deploy run 49570420975, approved by the owner). |
 | 2026-12-15 | Phase 2 gate met (CI run 49565327813). Phase 2: `chairside_model` and `chairside_rules` built; edition format v1 frozen; editorial rules, design system and edition format pages updated to match the code. The Pages project `chairside-site`, its Access login and the "Chairside Editors Only" Access rule deleted with the owner's yes. |

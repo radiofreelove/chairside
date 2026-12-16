@@ -71,7 +71,7 @@ chairside/
   .github/                  CI workflows, templates, Dependabot
 ```
 
-Later phases add `apps/reader` (the iPhone and iPad app) and `apps/editor` (the private desk). The planned layout is in [docs/architecture.md](docs/architecture.md#repository-layout).
+`apps/editor` holds the Editor, the private review desk (see [docs/editor-desk.md](docs/editor-desk.md)). Phase 5 adds `apps/reader`, the iPhone and iPad app. The full layout is in [docs/architecture.md](docs/architecture.md#repository-layout).
 
 ## Getting started
 

@@ -8,13 +8,13 @@ Chairside has four runtime parts: a reader app that only reads, a static website
 flowchart LR
   subgraph public["Public internet"]
     sources["Public sources<br/>FDA, openFDA, EMA, MHRA, Health Canada<br/>PubMed, Europe PMC, journals<br/>ClinicalTrials.gov<br/>NCI, ESMO, MASCC"]
-    site["readchairside.com<br/>Cloudflare static assets<br/>site + /edition/v1/latest.json"]
+    site["readchairside.com<br/>Cloudflare static assets<br/>website + /edition/ Worker"]
   end
   subgraph back["Back office (no reader data)"]
     pipeline["Pipeline<br/>Dart CLI, GitHub Actions"]
     gemini["Gemini API<br/>batch, JSON schema"]
     desk[("Desk<br/>Supabase Postgres, RLS")]
-    editorapp["The Editor<br/>Flutter web<br/>Cloudflare Access + TOTP"]
+    editorapp["The Editor<br/>Flutter web, desk.readchairside.com<br/>Cloudflare Access + TOTP"]
     publish["Publish job<br/>re-check, sign, deploy"]
   end
   reader["Chairside app<br/>iPhone and iPad"]
@@ -34,15 +34,17 @@ flowchart LR
 | Component | Technology | Phase | Responsibility |
 | --- | --- | --- | --- |
 | Reader app (`apps/reader`) | Flutter, `cupertino_ui`, Swift bridge | 5 | Fetch and verify the edition, show it, keep everything else on the device |
-| Website (`site`) | Jaspr static generation | 1 | Public pages with zero JavaScript; also serves the edition file |
-| Edge configuration (`edge`) | Cloudflare Workers static assets, headers | 1 | Hosting, security headers, caching, `www` redirect |
+| Website (`site`) | Jaspr static generation | 1 | Public pages with zero JavaScript |
+| Edge configuration (`edge`) | Cloudflare Workers static assets, headers | 1, 4 | Three static-assets Workers with their headers: `chairside-site` (the website), `chairside-edition` (only `/edition/*`, deployed by the publish job) and `chairside-editor` (the Editor, behind Cloudflare Access); `www` redirect |
+| Fonts (`assets/fonts`, package `chairside_fonts`) | Font files with checksums | 0, 4 | The bundled fonts, as a Flutter package so the Editor and the app ship them |
 | Shared model (`packages/chairside_model`) | Dart | 2 | Edition format, enums, palettes, layout tokens, copy |
 | Shared rules (`packages/chairside_rules`) | Dart | 2 | Prefilter, validator, scorer, gate, edition assembly rules |
 | Gemini client (`packages/chairside_gemini`) | Dart, REST | 0 | Calls, cost estimates, spend guard |
 | Pipeline (`tools/pipeline`) | Dart CLI on GitHub Actions | 3 | Ingest, filter, integrity, triage, draft, check, fact-check, sweep |
 | Desk database (`supabase`) | Supabase Postgres | 3 | Candidates, drafts, decisions, editions, audit log, cost ledger |
-| The Editor (`apps/editor`) | Flutter web | 4 | Review, edit, approve, reject, retract, build editions |
-| Publish job (`tools/pipeline publish`) | Dart CLI on GitHub Actions | 4 | Re-check, assemble, sign and deploy the edition |
+| The Editor (`apps/editor`) | Flutter web, `material_ui`, `supabase` | 4 | Review beside the source with live checks, edit, approve, reject, correct, retract, build and queue editions, rate drafts, watch health and spend |
+| Publish job (`tools/pipeline`, `publish` command) | Dart CLI on GitHub Actions | 4 | Claim the queued edition, re-run every rule, re-check the sources, sign, deploy, read back and verify |
+| Retraction sweep (`tools/pipeline`, `sweep` command) | Dart CLI on GitHub Actions | 4 | Weekly: ask Crossref and ClinicalTrials.gov about every story published in the last year and flag changes for the editor |
 | Repository checks (`tools/repo_check`) | Dart | 0 | Fonts, links, docs index, house style, secrets, platform scope, banned SDKs, dependency rules |
 
 ## Data flow for one edition
@@ -67,10 +69,14 @@ sequenceDiagram
   GH->>GEM: Fact-check batch (Flash-Lite)
   GH->>DB: Drafts, scores, flags, ledger rows
   ED->>DB: Review, edit (re-checked live), approve
-  ED->>GH: Request publish
-  GH->>DB: Read approved stories
-  GH->>GH: Re-run every check, enforce edition rules, sign
-  GH->>CF: Deploy edition/v1/latest.json
+  ED->>DB: Queue the edition (stories in reading order)
+  GH->>DB: Publish job claims the queued edition
+  GH->>GH: Re-run every check, enforce edition rules
+  GH->>SRC: Re-check each source (Crossref, ClinicalTrials.gov)
+  GH->>GH: Sign with Ed25519
+  GH->>CF: Deploy edition/v1/latest.json (Worker chairside-edition)
+  GH->>CF: Read it back and verify it
+  GH->>DB: Mark the edition and stories published
   APP->>CF: GET /edition/v1/latest.json
   APP->>APP: Verify signature, cache, filter on device
 ```
@@ -81,9 +87,10 @@ sequenceDiagram
 | --- | --- | --- |
 | Sources to pipeline | None | HTTPS on port 443 only; every resolved address must be public, checked on every redirect hop and pinned for the connection; size, time and retry limits; per-host pacing |
 | Pipeline to Gemini | API key in a GitHub secret | Public text only; spend guard before every call; output limits |
-| Pipeline to desk | Dedicated database role | Insert and update on draft tables only |
-| Editor to desk | Email code plus TOTP | Cloudflare Access in front; row-level security requires the second factor for writes |
-| Publish to Cloudflare | Scoped API token and signing key | Every check re-run before signing |
+| Pipeline to desk | Dedicated database role, `chairside_pipeline` | Insert and update on draft tables only; the sweep may only raise a retraction flag |
+| Editor to desk | Cloudflare Access email code, then Supabase email code plus TOTP | Access in front of the Editor's hostname; row-level security requires the second factor (`aal2`) and the editor list for every read and write; changes only through desk functions |
+| Publish job to desk | Dedicated database role, `chairside_publisher` | Reads the desk; can only mark a queued edition published or failed |
+| Publish to Cloudflare | Scoped API token and signing key | Every check re-run before signing; the key must be one the app trusts; the live file is read back and verified before the desk calls it published |
 | App to edition | None | Signature verified on the device; no identifiers sent |
 
 The privacy and threat model is in [privacy-and-security.md](privacy-and-security.md).
@@ -102,8 +109,9 @@ chairside/
   THIRD_PARTY_NOTICES.md
   pubspec.yaml               Dart pub workspace root
   analysis_options.yaml      Shared analyzer and lint settings
-  assets/fonts/              Bundled fonts, fonts.json manifest with checksums
+  assets/fonts/              Bundled fonts (package chairside_fonts), fonts.json manifest with checksums
   config/
+    edition_keys.json        Public keys the app trusts for signed editions
     gemini_models.json       Model roles, prices, spend limits
     sources.json             Reviewed sources, their terms, authority, license tier and queries
   docs/                      This documentation
@@ -114,15 +122,15 @@ chairside/
   apps/
     reader/                  (Phase 5) Flutter iPhone and iPad app
       ios/                   Swift bridge: speech, share, print
-    editor/                  (Phase 4) Flutter web desk
+    editor/                  Flutter web desk (the Editor), its tests and build checks
   tools/
     repo_check/              Repository checks run in CI
     site_a11y/               axe-core accessibility checks for the built site (Node, CI only)
-    pipeline/                safe fetch, source adapters, screening, integrity checks, Gemini batches (triage, draft, fact check), the desk writer and the nightly run; later publish, sweep
+    pipeline/                safe fetch, source adapters, screening, integrity checks, Gemini batches (triage, draft, fact check), the desk writer, the nightly run, the publish job and the sweep
   site/                      Jaspr static site: pages, styles, web fonts, build, tests
-  edge/                      Cloudflare Worker config, _headers, pinned deploy tool
+  edge/                      Worker configs and _headers for the website, edition/ and editor/; pinned deploy tool
   supabase/                  desk migrations, row-level security, database tests
-  .github/workflows/         ci, gemini-smoke, site-deploy, nightly; later publish, sweep, ios-release
+  .github/workflows/         ci, gemini-smoke, site-deploy, nightly, publish, sweep, editor-deploy; later ios-release
 ```
 
 ## Dependency rules
@@ -131,6 +139,7 @@ chairside/
 - `chairside_model` depends on nothing outside the Dart SDK.
 - `chairside_rules` depends only on `chairside_model`.
 - `tools/pipeline` may depend on everything in `packages/`.
-- `apps/editor` may depend on `chairside_model` and `chairside_rules` so the editor sees the same checks the publish job runs.
+- `apps/editor` depends on `chairside_model` and `chairside_rules` so the editor sees the same checks the publish job runs, and never on `chairside_gemini`: it reads spend from the desk and never calls a model.
+- `chairside_fonts` depends only on Flutter.
 
-The `dependency_rules` check in `tools/repo_check` reads the pubspecs on every push and fails if `chairside_model` has any dependency, if `chairside_rules` depends on anything but `chairside_model`, or if the reader app (once it exists) depends on `chairside_gemini`. The `tracking_sdks` check also keeps AI clients out of the reader app. The reader app's other network clients, and the rules for `tools/pipeline` and `apps/editor`, are enforced in review.
+The `dependency_rules` check in `tools/repo_check` reads the pubspecs on every push and fails if `chairside_model` has any dependency, if `chairside_rules` depends on anything but `chairside_model`, if the fonts package depends on anything but Flutter, or if the reader app (once it exists) or the Editor depends on `chairside_gemini`. The `tracking_sdks` check also keeps AI clients out of the reader app. The reader app's other network clients, and the rules for `tools/pipeline`, are enforced in review.

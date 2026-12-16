@@ -26,6 +26,10 @@ The website (`site`) adds `jaspr` (MIT), `html` (MIT, used only in tests) and th
 
 The pipeline (`tools/pipeline`) adds `html` (MIT) and `xml` (MIT) for reading source pages and feeds, and `postgres` (BSD 3-Clause) for writing to the desk, with their dependencies. The pipeline runs only in GitHub Actions; nothing from it ships to readers.
 
+The Editor (`apps/editor`) adds `material_ui` (BSD 3-Clause, the Flutter authors) for its widgets; `supabase` (MIT) with `gotrue`, `postgrest`, `realtime_client`, `storage_client`, `functions_client`, `supabase_common` and `yet_another_json_isolate` (all MIT) for the desk; `qr` (BSD 3-Clause) to draw the authenticator setup code; `web` (BSD 3-Clause) for the browser tab's storage; and their dependencies. Flutter writes the licenses of these packages and of its engine into the web build's `NOTICES` file. The build also carries the engine's Roboto fallback font (version 2.137, Apache-2.0, as its own name table states), which that file does not list, so it is recorded here. The Editor is used only by the desk's editors; nothing from it ships to readers.
+
+The fonts are also packaged as `chairside_fonts` (`assets/fonts/pubspec.yaml`) so Flutter builds bundle them; the files and licenses are the ones listed above.
+
 ## Test and deploy tools (not shipped)
 
 These Node packages run only in CI or on a maintainer's machine. Nothing from them reaches readers. Versions are pinned in each folder's `package-lock.json`.
@@ -34,6 +38,6 @@ These Node packages run only in CI or on a maintainer's machine. Nothing from th
 | --- | --- | --- |
 | `axe-core` | Accessibility rules in `tools/site_a11y` | MPL-2.0 |
 | `playwright` | Runs Chromium for the accessibility checks | Apache-2.0 |
-| `wrangler` | Deploys the website to Cloudflare from `edge/` | MIT or Apache-2.0 |
+| `wrangler` | Deploys the website, the edition and the Editor to Cloudflare from `edge/` | MIT or Apache-2.0 |
 
 When the reader app ships, its About sheet will show every bundled license through Flutter's license registry, so the full notices travel with the app.

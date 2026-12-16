@@ -82,7 +82,7 @@ The lowest accent contrast is 4.58:1 (`presence` on Warm Paper `well`). No color
 
 ## Typography
 
-All three families are bundled (see [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)). No font is fetched at runtime.
+All three families are bundled (see [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)). No font is fetched at runtime. Flutter builds get them from the `chairside_fonts` package (`assets/fonts`), where each family is named `packages/chairside_fonts/<family>`, for example `packages/chairside_fonts/Atkinson Hyperlegible Next`.
 
 | Role | Family | Size (pt, at 1.0) | Weight |
 | --- | --- | --- | --- |

@@ -20,7 +20,7 @@ This is the index of everything written about Chairside. Every page under `docs/
 - [Editorial pipeline](editorial-pipeline.md): the nightly steps from public sources to drafts in the desk.
 - [Editorial rules](editorial-rules.md): every clinical and editorial rule the code enforces.
 - [Edition format](edition-format.md): the signed edition file the app reads.
-- [The Editor](editor-desk.md): the private review desk and the publish job.
+- [The Editor](editor-desk.md): the private review desk, the publish job and the weekly retraction sweep.
 - [Gemini and the budget](gemini-and-budget.md): model roles, prices, the spend guard and the Ultra plan.
 
 ## Trust and release
@@ -51,6 +51,8 @@ Architecture decision records explain why things are the way they are. Add a new
 | [0009](decisions/0009-ci-on-github-actions.md) | CI on GitHub Actions, iOS builds on macOS runners |
 | [0010](decisions/0010-workers-static-assets-hosting.md) | Host the website as a Cloudflare Worker with static assets only |
 | [0011](decisions/0011-signature-check-in-dart.md) | Check the edition signature in Dart, shared by the app and the publish job |
+| [0012](decisions/0012-edition-on-its-own-worker.md) | Serve the edition from its own Worker on a route |
+| [0013](decisions/0013-editor-on-flutter-web-behind-access.md) | The Editor is a Flutter web app on its own Worker, behind Cloudflare Access |
 
 ## Conventions for these pages
 

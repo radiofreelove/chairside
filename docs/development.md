@@ -35,13 +35,17 @@ Run from the repository root unless noted.
 | Analyze | `dart analyze --fatal-infos` |
 | Test the Gemini package | `cd packages/chairside_gemini && dart test` |
 | Test the shared model | `cd packages/chairside_model && dart test` (the signature tests need `openssl`, which CI has) |
-| Test the editorial rules | `cd packages/chairside_rules && dart test` |
+| Test the editorial rules | `cd packages/chairside_rules && dart test` (add `-p chrome` to run them compiled to JavaScript, as the Editor does) |
+| Test the Editor | `cd apps/editor && flutter test` (`dart test` cannot run Flutter tests) |
+| Run the Editor locally | see [apps/editor/README.md](../apps/editor/README.md#running-it-locally) |
+| Build the Editor as the deploy does | `cd apps/editor && flutter build web --release --no-web-resources-cdn --csp --no-source-maps --web-content-hash --dart-define=SUPABASE_URL=... --dart-define=SUPABASE_PUBLISHABLE_KEY=...`, then `cp ../../edge/editor/_headers build/web/ && bash tool/check_build.sh build/web` |
 | Remake the signed golden edition | `cd packages/chairside_model && dart run tool/make_signed_golden.dart` (needs `openssl`; makes a throwaway key and deletes it) |
 | Test the pipeline | `cd tools/pipeline && dart test` (all network calls are faked; nothing is fetched) |
 | Test the repository checks | `cd tools/repo_check && dart test` |
 | Test the website | `cd site && dart test` |
 | Test the desk database | `bash supabase/tool/test.sh` (needs PostgreSQL 15 or later server binaries; CI has them) |
 | Test the pipeline's desk code against that database | `bash supabase/tool/test.sh -- bash -c 'cd tools/pipeline && dart test test/postgres_desk_test.dart'` |
+| Test the publish job's and sweep's desk code | `bash supabase/tool/test.sh -- bash -c 'cd tools/pipeline && dart test test/postgres_publish_test.dart'` (on a fresh database) |
 | Build the website | `dart run chairside_site:build` (output in `site/build/site`) |
 | Website accessibility checks | `cd tools/site_a11y && npm ci && npm run check` (after a build; Node 20 or later) |
 | Serve the build locally with production headers | `cd edge && npm ci && npx wrangler dev --config wrangler.jsonc --local` |
@@ -60,6 +64,11 @@ Run from the repository root unless noted.
 | `chairside_rules` | `packages/chairside_rules` | Every editorial rule as code: prefilter, freshness, dedupe, limits, language, grounding, scoring, gate, edition assembly |
 | `repo_check` | `tools/repo_check` | Repository checks run in CI |
 | `chairside_site` | `site` | Website pages, build and tests |
+| `chairside_editor` | `apps/editor` | The Editor: Flutter web desk, its tests and build checks |
+| `chairside_fonts` | `assets/fonts` | The bundled fonts as a Flutter package, so web and app builds ship them |
+| `chairside_pipeline` | `tools/pipeline` | The nightly pipeline, the publish job and the sweep |
+
+Every package's `test` dependency is `^1.32.0`, not newer: `flutter_test` pins `test_api`, and a newer `test` needs a newer `test_api` than Flutter 3.50.3 allows. Raise it with the next Flutter upgrade.
 
 Two small Node packages hold test and deploy tools only, pinned by lockfile: `tools/site_a11y` (axe-core and Playwright) and `edge` (Wrangler). Nothing from them ships to readers.
 
@@ -83,7 +92,7 @@ To add a package: create it under `packages/`, `apps/` or `tools/`, give its pub
 | `secrets` | No API keys, tokens, private keys, signing files or `.env` files |
 | `platform_scope` | No Android, desktop or Firebase project files |
 | `tracking_sdks` | No analytics, crash, ads or Firebase packages; no AI client in the reader app |
-| `dependency_rules` | `chairside_model` has no dependencies, `chairside_rules` depends only on `chairside_model`, and the reader app never on `chairside_gemini` |
+| `dependency_rules` | `chairside_model` has no dependencies, `chairside_rules` depends only on `chairside_model`, the fonts package only on Flutter, and neither the reader app nor the Editor on `chairside_gemini` |
 
 In GitHub Actions, findings appear as annotations on the changed lines. Tests that need a forbidden string build it at runtime (for example by joining two string literals) so the test file itself passes.
 
@@ -91,12 +100,15 @@ In GitHub Actions, findings appear as annotations on the changed lines. Tests th
 
 | Workflow | Trigger | What it does |
 | --- | --- | --- |
-| `ci.yml` | Push to `main`, pull requests, manual | Format, analyze, test every package, run repository checks; apply the desk migrations to a throwaway Postgres and run the database tests and the pipeline's desk tests; build and check the website |
+| `ci.yml` | Push to `main`, pull requests, manual | Format, analyze, test every package (the rules also in Chrome), run repository checks; test the Editor and build it with a placeholder desk; apply the desk migrations to a throwaway Postgres and run the database tests and the pipeline's and publish job's desk tests; build and check the website |
 | `gemini-smoke.yml` | Manual only | One Gemini call to prove the key, billing and model work |
 | `site-deploy.yml` | Manual only | Build, check and deploy readchairside.com (see [website.md](website.md)) |
 | `nightly.yml` | 08:17 UTC daily, follow-ups at 11:47, 15:47 and 19:47 UTC, and manual | The pipeline (see [editorial-pipeline.md](editorial-pipeline.md#schedule)); skips cleanly until its secrets exist |
+| `publish.yml` | 14:07, 17:07, 20:07 and 23:07 UTC, and manual | The publish job (see [editor-desk.md](editor-desk.md#publish-job)); skips cleanly until its secrets exist |
+| `sweep.yml` | Mondays 09:23 UTC, and manual | The retraction sweep; skips cleanly until `DESK_DATABASE_URL` exists |
+| `editor-deploy.yml` | Manual only | Test, build, check and deploy the Editor, then check that only Cloudflare Access answers (see [apps/editor/README.md](../apps/editor/README.md#building-and-deploying)) |
 
-Planned: `sweep.yml` and `publish.yml` (Phase 4), `ios-release.yml` (Phase 5). See [decision 0009](decisions/0009-ci-on-github-actions.md).
+Planned: `ios-release.yml` (Phase 5). See [decision 0009](decisions/0009-ci-on-github-actions.md).
 
 Actions are pinned by full commit SHA with the version in a comment. Dependabot proposes updates weekly. Workflows use `permissions: contents: read` unless a job needs more, and checkout does not persist credentials.
 
