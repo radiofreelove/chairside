@@ -20,6 +20,8 @@ Every editorial rule in [docs/editorial-rules.md](../../docs/editorial-rules.md)
 | `lib/src/scoring.dart` | `analyzeStory`, `codeSubscores` (with the surrogate-endpoint cap), `Subscores.lowerOf` and `checkGate` |
 | `lib/src/editions.dart` | `assembleEdition` (6-story cap, 2-slot supportive-care reserve) and `checkEdition` |
 | `lib/src/draft.dart` | `Draft`, `SourceRecord`, `validateDraft`, `validateCorrectionNote`, `readerCheck` |
+| `lib/src/passage.dart` | `checkPassage` (one passage against a source) and the invented example from the wiki's Rules explained page |
+| `lib/src/check_command.dart` | The `check` command behind `bin/check.dart`; not exported, and free of `dart:io` so its tests also run in the browser |
 
 ## Usage
 
@@ -42,10 +44,21 @@ if (!gate.passes) {
 }
 ```
 
+## Try the rules by hand
+
+```sh
+dart run bin/check.dart --example
+dart run bin/check.dart --source source.txt "Overall survival was 11.2 months."
+dart run bin/check.dart --source source.txt --field headline < headline.txt
+dart run bin/check.dart --help
+```
+
+It runs `checkPassage`: the field's limits, every language rule, the headline rule for headlines, and every grounding rule. Exit status 0 means the passage passes, 1 that a rule found something, 2 a usage error. It needs no network, key or database.
+
 ## Tests
 
 ```sh
 dart test
 ```
 
-`test/rule_coverage_test.dart` holds a passing and a failing case for every `RuleId` and fails if a new rule is added without both. The source texts in `test/support/fixtures.dart` are invented for the tests and describe no real study.
+`test/rule_coverage_test.dart` holds a passing and a failing case for every `RuleId` and fails if a new rule is added without both. `test/passage_test.dart` pins the result of every example on the wiki's Rules explained page. The source texts in `test/support/fixtures.dart` are invented for the tests and describe no real study.

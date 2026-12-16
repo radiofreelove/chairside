@@ -36,6 +36,7 @@ Run from the repository root unless noted.
 | Test the Gemini package | `cd packages/chairside_gemini && dart test` |
 | Test the shared model | `cd packages/chairside_model && dart test` (the signature tests need `openssl`, which CI has) |
 | Test the editorial rules | `cd packages/chairside_rules && dart test` (add `-p chrome` to run them compiled to JavaScript, as the Editor does) |
+| Try the rules on one sentence | `dart run packages/chairside_rules/bin/check.dart --source source.txt "Your sentence."` (`--example` runs the wiki's worked examples, `--help` lists the options) |
 | Test the Editor | `cd apps/editor && flutter test` (`dart test` cannot run Flutter tests) |
 | Run the Editor locally | see [apps/editor/README.md](../apps/editor/README.md#running-it-locally) |
 | Build the Editor as the deploy does | `cd apps/editor && flutter build web --release --no-web-resources-cdn --csp --no-source-maps --web-content-hash --dart-define=SUPABASE_URL=... --dart-define=SUPABASE_PUBLISHABLE_KEY=...`, then `cp ../../edge/editor/_headers build/web/ && bash tool/check_build.sh build/web` |

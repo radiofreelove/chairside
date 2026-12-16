@@ -69,6 +69,7 @@ Every rule below blocks a story until it is fixed. The [rules explained](wiki/Ru
 You do not have to take any of this on trust.
 
 - **Verify an edition's signature** with OpenSSL and the public key in [`config/edition_keys.json`](config/edition_keys.json). The steps are in [docs/verify-an-edition.md](docs/verify-an-edition.md). The first public edition is not out yet; until it is, you can run the same steps on the signed sample edition in the tests.
+- **Try the rules on your own sentence.** With Flutter or Dart installed, `dart run packages/chairside_rules/bin/check.dart --example` runs the worked examples below, and `--source source.txt "Your sentence."` checks any sentence against any source text. No API key, account or network is needed.
 - **Read the rules and their tests** in [`packages/chairside_rules`](packages/chairside_rules), and run them with `dart test`.
 - **Read every prompt** the pipeline sends, in [`tools/pipeline/prompts`](tools/pipeline/prompts), and the [spend limits](config/gemini_models.json) it enforces.
 - **Check that the website runs no code in your browser.** `curl -sI https://readchairside.com` shows a Content Security Policy with `script-src 'none'`, and the tests in [`site/test`](site/test) fail if any page ever contains a script element.
@@ -172,6 +173,8 @@ dart analyze --fatal-infos
 bash supabase/tool/test.sh -- bash -c 'cd tools/pipeline && dart test test/postgres_desk_test.dart'
 dart run tools/repo_check/bin/repo_check.dart
 ```
+
+To try the editorial rules on a sentence of your own, run `dart run packages/chairside_rules/bin/check.dart --help`.
 
 The database line applies the desk migrations to a throwaway local Postgres, runs the database tests, and then runs the pipeline's desk code against it as the pipeline's own role. `bash supabase/tool/test.sh` alone runs only the database tests.
 

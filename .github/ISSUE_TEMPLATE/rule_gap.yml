@@ -39,3 +39,9 @@ body:
     attributes:
       label: Why it matters
       description: What a reader could misunderstand, or what good sentence is being blocked.
+  - type: textarea
+    id: output
+    attributes:
+      label: Check output
+      description: Optional. The output of `dart run packages/chairside_rules/bin/check.dart --source source.txt "Your sentence."`, if you ran it.
+      render: text

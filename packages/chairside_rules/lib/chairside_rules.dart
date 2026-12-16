@@ -18,6 +18,7 @@ export 'src/grounding.dart';
 export 'src/language.dart';
 export 'src/limits.dart';
 export 'src/numbers.dart';
+export 'src/passage.dart';
 export 'src/prefilter.dart';
 export 'src/scoring.dart';
 export 'src/sha256.dart';

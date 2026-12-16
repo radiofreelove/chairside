@@ -1,6 +1,6 @@
 # Rules explained
 
-Every rule blocks a story until it is fixed, and every rule has passing and failing test cases in [`packages/chairside_rules`](../packages/chairside_rules). This page shows what the most important ones do, with invented examples. Each example was run through the rules code on 16 December 2026 and gave the result shown. The precise definitions, including every word list, are in [editorial-rules.md](../docs/editorial-rules.md).
+Every rule blocks a story until it is fixed, and every rule has passing and failing test cases in [`packages/chairside_rules`](../packages/chairside_rules). This page shows what the most important ones do, with invented examples. Each example gives the result shown, and a test in [`packages/chairside_rules/test/passage_test.dart`](../packages/chairside_rules/test/passage_test.dart) fails if that ever changes. You can run them yourself with `dart run packages/chairside_rules/bin/check.dart --example` (see [Try it yourself](#try-it-yourself)). The precise definitions, including every word list, are in [editorial-rules.md](../docs/editorial-rules.md).
 
 All the examples below check a draft against this invented source:
 
@@ -64,6 +64,18 @@ No exclamation marks, curly quotes, en or em dashes, or leftover placeholders. A
 
 Code scores each draft from 0 to 25 on evidence, relevance to patients, clarity and constructive hope, and keeps the lower of its own score and the model's. A draft can be approved only with a total of at least 76, evidence of at least 15, hope of at least 18 and no finding from any rule. The scoring table is in [editorial-rules.md](../docs/editorial-rules.md#scoring-and-the-gate).
 
+## Try it yourself
+
+With Flutter 3.50.3 or Dart 3.14.3 installed, clone the repository, run `dart pub get`, and then:
+
+```sh
+dart run packages/chairside_rules/bin/check.dart --example
+dart run packages/chairside_rules/bin/check.dart --source source.txt "Your sentence."
+dart run packages/chairside_rules/bin/check.dart --source source.txt --field headline < draft.txt
+```
+
+`source.txt` is plain text: a title, an abstract or a notice. `--field` sets which part of a story the passage is (`badge`, `headline`, `why_it_matters`, `layer_two_body`, `study_context` or `correction_note`; the default is `why_it_matters`), which decides the length limits and whether the headline rule applies. The command runs every limit, language and grounding rule and prints each finding. It exits with 0 when the passage passes, 1 when a rule finds something and 2 for a usage error. Nothing is sent anywhere.
+
 ## Found a gap?
 
-If you can write a sentence that should be refused but is not, or one that is refused but should not be, please open a rule gap issue with the sentence and the source text. See [SUPPORT.md](../SUPPORT.md).
+If you can write a sentence that should be refused but is not, or one that is refused but should not be, please open a rule gap issue with the sentence, the source text and the check command's output. See [SUPPORT.md](../SUPPORT.md).

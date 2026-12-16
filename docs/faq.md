@@ -18,7 +18,7 @@ They check that a draft matches its source; they cannot judge the source. A well
 
 ### How do you know the checks themselves work?
 
-Every rule has passing and failing test cases in [`packages/chairside_rules/test`](../packages/chairside_rules/test), and `rule_coverage_test.dart` fails if any rule lacks either. The same rule code runs in the pipeline, in the Editor while the editor types, and in the publish job, so there is one implementation to test. If you find a sentence that should fail and does not, that is a bug worth reporting: open an issue with the sentence and the source text.
+Every rule has passing and failing test cases in [`packages/chairside_rules/test`](../packages/chairside_rules/test), and `rule_coverage_test.dart` fails if any rule lacks either. The same rule code runs in the pipeline, in the Editor while the editor types, and in the publish job, so there is one implementation to test. You can try them on your own sentence with `dart run packages/chairside_rules/bin/check.dart --source source.txt "Your sentence."`, which needs no key or network. If you find a sentence that should fail and does not, that is a bug worth reporting: open a rule gap issue with the sentence and the source text.
 
 ### What happens when a story is wrong?
 

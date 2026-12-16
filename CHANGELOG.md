@@ -10,6 +10,7 @@ Notable changes to Chairside, newest first. Dates are UTC. The reader app is not
 - The first edition signing key, `2026-12`, trusted in the code and in [`config/edition_keys.json`](config/edition_keys.json).
 - Website pages for [About](https://readchairside.com/about), [Corrections](https://readchairside.com/corrections) and [Accessibility](https://readchairside.com/accessibility); a footer with every policy page and Apple's trademark credit line; a social card and touch icon; Organization microdata; and launch switches for the App Store link, banner and source link, all off until launch.
 - The App Store listing, drafted in [`config/app_store_listing.json`](config/app_store_listing.json) with tests that hold it to Apple's limits and the house language rules. Not submitted.
+- A `check` command that runs the editorial rules on any sentence and source text with no API key or network: `dart run packages/chairside_rules/bin/check.dart --example`. A test pins every example on the wiki's [Rules explained](wiki/Rules-explained.md) page.
 - Public documentation: the [FAQ](docs/faq.md), [how AI is used](docs/ai-use.md), [what it costs](docs/costs.md), [how to verify an edition](docs/verify-an-edition.md), a [support guide](SUPPORT.md), a [code of conduct](CODE_OF_CONDUCT.md), a rule gap issue form, and the source of the GitHub wiki in [`wiki/`](wiki/Home.md).
 
 ### Changed
