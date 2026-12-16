@@ -9,7 +9,7 @@ The editorial desk's database: Postgres on a Supabase free project. Readers neve
 | `migrations/20261215090000_desk_tables.sql` | Enum types (matching `chairside_model`) and the tables |
 | `migrations/20261215090100_desk_security.sql` | The `chairside_pipeline` role, grants and row-level security |
 | `migrations/20261215090200_desk_functions.sql` | `updated_at` and audit triggers, append-only guards, `transition_draft`, `rate_draft`, `purge_expired_source_text`, `ai_spend_month_to_date_micros` |
-| `migrations/20261215120000_editor_and_publishing.sql` | Phase 4: `edit_draft`, `correct_story`, `request_redraft`, `queue_edition` and `cancel_queued_edition` for editors; `transition_draft` gains `clear_flag` and records retraction reasons; the `chairside_publisher` role with `mark_edition_published` and `mark_edition_failed`; `flag_story` for the weekly sweep. Not yet applied to the hosted project |
+| `migrations/20261215120000_editor_and_publishing.sql` | Phase 4: `edit_draft`, `correct_story`, `request_redraft`, `queue_edition` and `cancel_queued_edition` for editors; `transition_draft` gains `clear_flag` and records retraction reasons; the `chairside_publisher` role with `mark_edition_published` and `mark_edition_failed`; `flag_story` for the weekly sweep |
 | `tests/*.sql` | Database tests, one transaction each, rolled back at the end |
 | `tests/support/supabase_shim.sql` | Just enough of Supabase (API roles, `auth.uid()`, `auth.jwt()`, its default grants) to run everything on plain Postgres. Never applied to the hosted project |
 | `tests/support/helpers.sql` | `tests.expect_error`, sign-in helpers and seed data |
@@ -59,14 +59,15 @@ Postgres's own `42501` means a role has no privilege, and `23514` a failed check
 
 Migrations are applied to the hosted desk in filename order, by a maintainer with the owner's approval, and never edited once applied: a change is a new migration. The owner then turns on the pipeline's login in the SQL editor (see [docs/setup/accounts.md](../docs/setup/accounts.md#phase-3-desk-and-pipeline)).
 
-The hosted desk is the project `chairside-desk` (ref `zmvfdosejhmtddmuvuks`, us-east-1). The three migrations above were applied to it on 15 December 2026 through the Supabase connector, which records each one under the time it was applied rather than the filename's timestamp:
+The hosted desk is the project `chairside-desk` (ref `zmvfdosejhmtddmuvuks`, us-east-1). The first three migrations were applied to it on 15 December 2026 and the fourth on 16 December 2026 (UTC), each with the owner's yes, through the Supabase connector, which records each one under the time it was applied rather than the filename's timestamp:
 
 | File | Recorded on the hosted project as |
 |---|---|
 | `20261215090000_desk_tables.sql` | `20261215193551` `desk_tables` |
 | `20261215090100_desk_security.sql` | `20261215193730` `desk_security` |
 | `20261215090200_desk_functions.sql` | `20261215193755` `desk_functions` |
+| `20261215120000_editor_and_publishing.sql` | `20261216005953` `editor_and_publishing` |
 
 The contents are identical. If the Supabase CLI is ever pointed at the hosted project, run `supabase migration repair` to line the two histories up before `db push`, or it will try to apply them again.
 
-The project's security advisor reports three warnings, all expected: signed-in users can run the `security definer` functions `is_editor`, `transition_draft` and `rate_draft`. That is how editors change the desk. The last two refuse anyone who is not an active editor with a second factor, and `is_editor` only tells the caller whether they are one. Anonymous callers can run none of them.
+After the fourth migration the project's security advisor reports eight warnings, all expected: signed-in users can run the `security definer` functions `is_editor`, `transition_draft`, `rate_draft`, `edit_draft`, `correct_story`, `request_redraft`, `queue_edition` and `cancel_queued_edition`. That is how editors change the desk. Every one but `is_editor` refuses anyone who is not an active editor with a second factor, and `is_editor` only tells the caller whether they are one. Anonymous callers can run none of them, and signed-in users cannot run the publish job's or the sweep's functions (`start_publishing`, `mark_edition_published`, `mark_edition_failed`, `flag_story`); this was checked on the hosted project after the migration.

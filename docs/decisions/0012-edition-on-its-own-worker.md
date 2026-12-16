@@ -20,7 +20,7 @@ If the edition were part of the website's build, every publish would redeploy th
 
 - Publishing never touches the website, and a website deploy never touches the edition.
 - One more Worker and one route to know about; both are listed in [editor-desk.md](../editor-desk.md#hosting) and [website.md](../website.md#the-edition-file).
-- Until the route exists, or before the first edition, the address answers 404 from the website and the app shows that no edition is available yet. The publish job's read-back then fails, and the edition is marked failed with the reason, so a missing route cannot be mistaken for a published edition.
+- Before the first edition, the address answers 404 (from the website if the route is missing, or an empty 404 from this Worker once it exists) and the app shows that no edition is available yet. If the route is missing when the publish job runs, its read-back fails and the edition is marked failed with the reason, so a missing route cannot be mistaken for a published edition.
 
 ## Alternatives considered
 

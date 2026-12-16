@@ -47,7 +47,7 @@ Do these in order. Each step says whether a maintainer can do it with your yes o
 
 ### The desk
 
-- [ ] Approve applying `supabase/migrations/20261215120000_editor_and_publishing.sql` to `chairside-desk`. A maintainer applies it with your yes, as with the first three.
+- [x] Approve applying `supabase/migrations/20261215120000_editor_and_publishing.sql` to `chairside-desk`. Applied on 16 December 2026 (UTC) with your yes; see [supabase/README.md](../../supabase/README.md#applying-to-the-hosted-project).
 - [ ] Supabase Auth settings, in the desk project's dashboard (only you):
   - Authentication, Sign In / Providers: turn **off** "Allow new users to sign up". The Editor asks for codes with `shouldCreateUser: false`, so nobody can make an account by asking.
   - Authentication, Emails, Templates, **Magic Link**: put the code in the email, for example `<p>Your Chairside Editor code: {{ .Token }}</p>`, and remove the link. The Editor signs in with the code (Supabase's passwordless email guide, read 16 December 2026). Leave the code length at 6 digits; the Editor's screen says 6.
@@ -78,7 +78,7 @@ Do these in order. Each step says whether a maintainer can do it with your yes o
 - [ ] Send the key ID and the **public** key to the maintainers (the public key is safe to share). They add it to `config/edition_keys.json` and `trustedEditionKeys` in `packages/chairside_model/lib/src/verify.dart` in a reviewed commit; the publish job refuses to sign with a key the app does not trust.
 - [ ] Turn on the publish job's login (only you). In the desk's SQL editor: `alter role chairside_publisher with login password '...';` with a new long random password (letters and digits, at least 32 characters), different from the pipeline's.
 - [ ] Add the repository secret **`PUBLISH_DATABASE_URL`**: the same session pooler connection string as `DESK_DATABASE_URL`, with the user `chairside_publisher.zmvfdosejhmtddmuvuks` and that password, ending in `?sslmode=require`.
-- [ ] Approve the edition Worker and its route. With your yes, a maintainer uploads an empty `chairside-edition` Worker and adds the route **`readchairside.com/edition/*`** to it (Workers & Pages, `chairside-edition`, Settings, Domains & Routes, Add, Route, zone `readchairside.com`). The deploy token cannot add routes. Until the route exists, every publish fails at the read-back step with the reason shown in the Editor, and readers are unaffected.
+- [x] Approve the edition Worker and its route. Done on 16 December 2026 (UTC) with your yes: an empty `chairside-edition` Worker (static assets only, no files yet, workers.dev and preview addresses off) and the route **`readchairside.com/edition/*`** on it. Until the first edition is published, `/edition/` addresses answer an empty 404. The deploy token cannot add routes; if the route is ever removed, every publish fails at the read-back step with the reason shown in the Editor, and readers are unaffected.
 - [ ] Queue the first edition in the Editor and run **Publish edition** from the Actions tab (or wait for the next run at 14:07, 17:07, 20:07 or 23:07 UTC). The Edition screen shows the result.
 - [ ] Publish 7 editions end to end. This is the Phase 4 gate (see the [roadmap](../roadmap.md#phase-4-the-editor-and-publishing)).
 
