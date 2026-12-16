@@ -10,6 +10,7 @@ import 'batch_runner.dart';
 import 'candidate_record.dart';
 import 'drafting.dart';
 import 'fact_check.dart';
+import 'json_reading.dart';
 import 'ledger.dart';
 import 'prompts.dart';
 import 'triage.dart';
@@ -17,12 +18,30 @@ import 'triage.dart';
 /// A step's answer for one candidate: a value, why there is none, or
 /// that its batch is still running.
 final class StepResult<T> {
-  const StepResult.ok(T this.value) : error = null, waiting = false;
-  const StepResult.failed(String this.error) : value = null, waiting = false;
+  const StepResult.ok(T this.value)
+    : error = null,
+      waiting = false,
+      unreadable = false;
+
+  /// A readable answer that a code check refused.
+  const StepResult.refused(String this.error)
+    : value = null,
+      waiting = false,
+      unreadable = false;
+
+  /// No answer could be read: an API error for the request, no answer at
+  /// all, or an answer that is not the JSON the schema asks for.
+  const StepResult.unreadable(String this.error)
+    : value = null,
+      waiting = false,
+      unreadable = true;
 
   /// The batch had not finished when the step stopped waiting. This is not
   /// a failure: a later run collects it.
-  const StepResult.waiting(String this.error) : value = null, waiting = true;
+  const StepResult.waiting(String this.error)
+    : value = null,
+      waiting = true,
+      unreadable = false;
 
   final T? value;
 
@@ -31,7 +50,24 @@ final class StepResult<T> {
   final String? error;
   final bool waiting;
 
+  /// True when the failure came from the API or from the shape of the
+  /// answer, not from a code check on a readable answer. When every answer
+  /// in a batch is unreadable, the fault is the batch's, not the
+  /// candidates' (see `NightlyRun`).
+  final bool unreadable;
+
   bool get ok => error == null;
+}
+
+/// A code check refused an answer that was read without trouble. The
+/// message is stored on the candidate as it is.
+final class RefusedAnswer implements Exception {
+  const RefusedAnswer(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
 }
 
 /// A draft sent to the fact check: [key] names it in the batch (the desk's
@@ -187,7 +223,7 @@ final class AiSteps {
           final decision = settleTriage(TriageDecision.parse(text), record);
           final problems = triageProblems(decision, record);
           if (problems.isNotEmpty) {
-            throw FormatException('Triage refused: ${problems.join('; ')}');
+            throw RefusedAnswer('Triage refused: ${problems.join('; ')}');
           }
           return decision;
         }),
@@ -310,20 +346,33 @@ final class AiSteps {
     String key,
     T Function(String text) parse,
   ) {
-    if (outcome == null) return const StepResult.failed('Not sent');
+    if (outcome == null) return const StepResult.unreadable('Not sent');
     if (outcome.stillRunning) {
       return StepResult.waiting('Batch ${outcome.name} is still running');
     }
     final result = outcome.results[key];
     if (result == null) {
-      return StepResult.failed(outcome.errors[key] ?? 'No answer');
+      return StepResult.unreadable(outcome.errors[key] ?? 'No answer');
     }
     try {
       return StepResult.ok(parse(result.text));
+    } on RefusedAnswer catch (refusal) {
+      return StepResult.refused(refusal.message);
     } on FormatException catch (error) {
-      return StepResult.failed(error.message);
+      return StepResult.unreadable(_withFields(error.message, result.text));
     } on ArgumentError catch (error) {
-      return StepResult.failed('${error.message}');
+      return StepResult.unreadable(
+        _withFields('${error.message}', result.text),
+      );
     }
+  }
+
+  /// [message], followed by the answer's top-level field names when it is
+  /// a JSON object, so a stored failure shows what came back.
+  static String _withFields(String message, String text) {
+    final fields = answerFields(text);
+    return fields.isEmpty
+        ? message
+        : '$message (answer fields: ${fields.join(', ')})';
   }
 }

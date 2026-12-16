@@ -21,6 +21,7 @@ Notable changes to Chairside, newest first. Dates are UTC. The reader app is not
 
 ### Fixed
 
+- A nightly batch in which no answer can be read (as with the 12 draft answers in the first scheduled run, none with the required `self_scores`) now fails the run with the reason, on the Health screen and in GitHub, instead of reporting success and costing every candidate an attempt. Stored reader errors now say what came back, such as a missing field or a list where an object belongs ([decision 0015](docs/decisions/0015-unreadable-batch-fails-the-run.md)).
 - Three nightly pipeline blockers surfaced by the first scheduled live run: Batch API requests now convert JSON schemas to Gemini's OpenAPI `responseSchema` format, `is_patient_news: false` triage decisions skip stage checks, and unphased randomized trials may use `phase2_trial` or `phase3_trial`.
 - Pre-Phase-5 audit hardening across Phases 0 to 4: reader storage error handling and `/support` comfort-scale copy (`chairside-site` redeployed), grounding and numeric edge cases in `chairside_rules`, key redaction and `BigInt` pricing in `chairside_gemini`, Phase 5 guardrails in `repo_check`, desk transitions/indexes/grants in `20261216140000_audit_fixes.sql` (applied to `chairside-desk`), Editor queue/rating/preview parity (`chairside-editor` redeployed), cross-night multi-ID dedupe, `SafeFetcher` dual-stack public fallback, missed-cron `--intake-if-stale-hours 18`, and publish failure log scrubbing.
 

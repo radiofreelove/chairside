@@ -62,6 +62,7 @@ Architecture decision records explain why things are the way they are. Add a new
 | [0012](decisions/0012-edition-on-its-own-worker.md) | Serve the edition from its own Worker on a route |
 | [0013](decisions/0013-editor-on-flutter-web-behind-access.md) | The Editor is a Flutter web app on its own Worker, behind Cloudflare Access |
 | [0014](decisions/0014-desk-sign-in-link.md) | The desk signs in with Supabase's standard email link, then TOTP |
+| [0015](decisions/0015-unreadable-batch-fails-the-run.md) | A batch with no readable answer fails the run, not its candidates |
 
 ## Conventions for these pages
 
