@@ -23,10 +23,16 @@ final class SupabaseDesk implements EditorDesk {
   Future<T> _call<T>(Future<T> Function() body) async {
     try {
       return await body();
+    } on DeskException {
+      rethrow;
+    } on FormatException {
+      rethrow;
     } on PostgrestException catch (error) {
       throw DeskException.fromCode(error.code, error.message);
     } on AuthException catch (error) {
       throw DeskException(DeskFailure.signIn, error.message);
+    } on Object catch (error) {
+      throw DeskException(DeskFailure.unavailable, '$error');
     }
   }
 

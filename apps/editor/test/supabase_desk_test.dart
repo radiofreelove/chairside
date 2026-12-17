@@ -266,4 +266,26 @@ void main() {
     );
     expect(ratingReq.url.queryParameters['rated_by'], 'eq.${uuid(9)}');
   });
+
+  test('network failures wrap into an unavailable DeskException', () async {
+    answer = (_) => throw http.ClientException('Failed to fetch');
+    await expectLater(
+      desk.queue(),
+      throwsA(
+        isA<DeskException>()
+            .having((e) => e.failure, 'failure', DeskFailure.unavailable)
+            .having((e) => e.message, 'message', contains('Failed to fetch')),
+      ),
+    );
+    await expectLater(
+      desk.transition(uuid(1), const RowVersion('x'), DraftAction.approve),
+      throwsA(
+        isA<DeskException>().having(
+          (e) => e.failure,
+          'failure',
+          DeskFailure.unavailable,
+        ),
+      ),
+    );
+  });
 }

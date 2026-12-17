@@ -36,6 +36,9 @@ class CheckPanel extends StatelessWidget {
       for (final f in now?.findings ?? const <Finding>[])
         if (!_fieldsShownInline.contains(f.field)) f,
     ];
+    final storedFindings = now == null
+        ? draft.findings
+        : const <StoredFinding>[];
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(12),
@@ -75,6 +78,12 @@ class CheckPanel extends StatelessWidget {
               Text(
                 '${fieldLabel(finding.field)}: ${finding.message}  '
                 '(${finding.rule.id})',
+                style: const TextStyle(color: findingRed),
+              ),
+            for (final finding in storedFindings)
+              Text(
+                '${fieldLabel(finding.field)}: ${finding.message}  '
+                '(${finding.rule})',
                 style: const TextStyle(color: findingRed),
               ),
             if (edited && now != null && now.passes != draft.summary.gatePasses)

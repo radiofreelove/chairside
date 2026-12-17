@@ -151,19 +151,23 @@ final class AuthController extends ChangeNotifier {
       notifyListeners();
     });
     await _run(() async {
+      if (_backend.hasSession) {
+        await _advance();
+        return;
+      }
       SignInProblem? linkProblem;
+      var fromLink = false;
       try {
-        if (await _backend.completeSignInLink()) {
-          await _advance();
-          return;
-        }
+        fromLink = await _backend.completeSignInLink();
       } on Object catch (error) {
         linkProblem = SignInProblem(describeLinkError(error));
       }
-      try {
-        await _backend.restore();
-      } on Object {
-        // A stored session that no longer works just means signing in.
+      if (!fromLink) {
+        try {
+          await _backend.restore();
+        } on Object {
+          // A stored session that no longer works just means signing in.
+        }
       }
       await _advance();
       if (linkProblem != null && _step is SignedOut) throw linkProblem;
@@ -209,6 +213,7 @@ final class AuthController extends ChangeNotifier {
 
   /// Called when the desk refuses a request for want of a session.
   void sessionRefused(String message) {
+    if (_step is! SignedIn) return;
     _step = const SignedOut();
     _error = message;
     notifyListeners();

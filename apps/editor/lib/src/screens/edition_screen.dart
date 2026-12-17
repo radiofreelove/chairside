@@ -76,89 +76,109 @@ class _EditionScreenState extends State<EditionScreen> {
   DateTime _now() => (widget.now ?? DateTime.now)().toUtc();
   late CalendarDate _date = todayUtc(_now());
 
-  Future<EditionData> _load(EditorDesk desk) async {
+  Future<EditionData> _load(EditorDesk desk, CalendarDate date) async {
     final editions = await desk.editions();
     final approved = await desk.approved();
     EditionRow? current;
     for (final e in editions) {
-      if (e.date == _date) current = e;
+      if (e.date == date) current = e;
     }
     final publishedIds = current?.storyIds ?? const <String>[];
     final byId = {
       for (final s in await desk.storiesById(publishedIds)) s.id: s,
     };
     return EditionData(
-      date: _date,
+      date: date,
       editions: editions,
       approved: approved,
       published: [
         for (final id in publishedIds)
           if (byId[id] case final story?
               when story.status == EditorialStatus.published &&
-                  story.editionDate == _date)
+                  story.editionDate == date)
             story,
       ],
       current: current,
     );
   }
 
+  void _refresh(VoidCallback reload) {
+    final today = todayUtc(_now());
+    final choices = [today.addDays(-1), today, today.addDays(1)];
+    if (!choices.contains(_date)) {
+      setState(() => _date = today);
+      return;
+    }
+    setState(() {});
+    reload();
+  }
+
   @override
   Widget build(BuildContext context) {
     final today = todayUtc(_now());
+    final choices = [today.addDays(-1), today, today.addDays(1)];
+    final selectedDate = choices.contains(_date) ? _date : today;
     return DeskLoader<EditionData>(
-      key: ValueKey(_date),
-      load: _load,
-      builder: (context, data, reload) => ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Wrap(
-            spacing: 12,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Semantics(
-                header: true,
-                child: Text('Edition', style: headlineStyle(context)),
-              ),
-              SegmentedButton<CalendarDate>(
-                segments: [
-                  for (final (label, date) in [
-                    ('Yesterday', today.addDays(-1)),
-                    ('Today', today),
-                    ('Tomorrow', today.addDays(1)),
-                  ])
-                    ButtonSegment(value: date, label: Text('$label, $date')),
-                ],
-                selected: {_date},
-                onSelectionChanged: (s) => setState(() => _date = s.first),
-              ),
-              IconButton(
-                tooltip: 'Reload',
-                onPressed: reload,
-                icon: const Icon(Icons.refresh),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          const Text(
-            'Dates are in UTC. Readers keep the newest edition, so an '
-            'edition can only be published for a date no older than the '
-            'last one published.',
-          ),
-          const SizedBox(height: 16),
-          EditionBuilder(
-            key: ValueKey(
-              '${data.date} ${data.current?.status} '
-              '${data.approved.map((s) => s.updatedAt.value).join()}',
+      key: ValueKey(selectedDate),
+      load: (desk) => _load(desk, selectedDate),
+      builder: (context, data, reload) {
+        void refresh() => _refresh(reload);
+        return ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            Wrap(
+              spacing: 12,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Semantics(
+                  header: true,
+                  child: Text('Edition', style: headlineStyle(context)),
+                ),
+                SegmentedButton<CalendarDate>(
+                  segments: [
+                    for (final (label, date) in [
+                      ('Yesterday', choices[0]),
+                      ('Today', choices[1]),
+                      ('Tomorrow', choices[2]),
+                    ])
+                      ButtonSegment(value: date, label: Text('$label, $date')),
+                  ],
+                  selected: {selectedDate},
+                  onSelectionChanged: (s) => setState(() => _date = s.first),
+                ),
+                IconButton(
+                  tooltip: 'Reload',
+                  onPressed: refresh,
+                  icon: const Icon(Icons.refresh),
+                ),
+              ],
             ),
-            data: data,
-            nextRun: nextPublishRun(_now()),
-            onQueued: reload,
-          ),
-          const SizedBox(height: 24),
-          _EditionHistory(editions: data.editions, onChanged: reload),
-        ],
-      ),
+            const SizedBox(height: 4),
+            const Text(
+              'Dates are in UTC. Readers keep the newest edition, so an '
+              'edition can only be published for a date no older than the '
+              'last one published.',
+            ),
+            const SizedBox(height: 16),
+            EditionBuilder(
+              key: ValueKey(
+                '${data.date} ${data.current?.status} '
+                '${data.current?.requestedAt?.toIso8601String()} '
+                '${data.current?.requestedStoryIds.join(',')} '
+                '${data.current?.lastError} '
+                '${data.published.map((s) => s.updatedAt.value).join()} '
+                '${data.approved.map((s) => s.updatedAt.value).join()}',
+              ),
+              data: data,
+              nextRun: nextPublishRun(_now()),
+              onQueued: refresh,
+            ),
+            const SizedBox(height: 24),
+            _EditionHistory(editions: data.editions, onChanged: refresh),
+          ],
+        );
+      },
     );
   }
 }
@@ -236,16 +256,19 @@ class _EditionBuilderState extends State<EditionBuilder> {
     );
     if (!sure || !mounted) return;
     setState(() => _working = true);
-    final ok = await runDeskChange(
-      context,
-      (desk) => desk.queueEdition(date, _chosen),
-      done:
-          'Queued. It publishes at ${widget.nextRun}, or start the '
-          'publish job now from GitHub Actions.',
-    );
-    if (!mounted) return;
-    setState(() => _working = false);
-    if (ok) widget.onQueued();
+    var ok = false;
+    try {
+      ok = await runDeskChange(
+        context,
+        (desk) => desk.queueEdition(date, _chosen),
+        done:
+            'Queued. It publishes at ${widget.nextRun}, or start the '
+            'publish job now from GitHub Actions.',
+      );
+    } finally {
+      if (mounted) setState(() => _working = false);
+    }
+    if (ok && mounted) widget.onQueued();
   }
 
   @override
@@ -284,6 +307,7 @@ class _EditionBuilderState extends State<EditionBuilder> {
             index: i,
             story: stories[id]!,
             alreadyPublished: _publishedIds.contains(id),
+            onReturned: widget.onQueued,
             onUp: i == 0 || locked ? null : () => _move(i, -1),
             onDown: i == _chosen.length - 1 || locked
                 ? null
@@ -361,6 +385,7 @@ class _EditionBuilderState extends State<EditionBuilder> {
         for (final story in waiting)
           _StoryRow(
             story: story,
+            onReturned: widget.onQueued,
             onAdd: full || locked
                 ? null
                 : () => setState(() => _chosen.add(story.id)),
@@ -402,6 +427,7 @@ class _EditionBuilderState extends State<EditionBuilder> {
 class _StoryRow extends StatelessWidget {
   const _StoryRow({
     required this.story,
+    required this.onReturned,
     this.index,
     this.alreadyPublished = false,
     this.onUp,
@@ -411,6 +437,7 @@ class _StoryRow extends StatelessWidget {
   });
 
   final DraftSummary story;
+  final VoidCallback onReturned;
   final int? index;
   final bool alreadyPublished;
   final VoidCallback? onUp;
@@ -438,11 +465,14 @@ class _StoryRow extends StatelessWidget {
             Tag('approved ${utcTime(story.approvedAt)}'),
         ],
       ),
-      onTap: () => Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => ReviewScreen(draftId: story.id),
-        ),
-      ),
+      onTap: () async {
+        await Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => ReviewScreen(draftId: story.id),
+          ),
+        );
+        onReturned();
+      },
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [

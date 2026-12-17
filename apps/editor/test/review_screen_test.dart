@@ -241,6 +241,90 @@ void main() {
     await _tap(tester, _button('Save the rating'));
     expect(desk.calls.single.args, [uuid(1), 4, null]);
   });
+
+  testWidgets('narrow view switches to Source tab when tapping a number chip', (
+    tester,
+  ) async {
+    final desk = FakeDesk(drafts: [draftDetail()]);
+    await pumpScreen(tester, desk, ReviewScreen(draftId: uuid(1)));
+    tester.view.physicalSize = const Size(800, 900);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Highlighted: the number 14.2, 1 time.'), findsNothing);
+    final chip = find.widgetWithText(ActionChip, '14.2');
+    await _scrollTo(tester, chip);
+    await _tap(tester, chip.first);
+    expect(find.text('Highlighted: the number 14.2, 1 time.'), findsOneWidget);
+  });
+
+  testWidgets('saving immediately after editing recomputes checks first', (
+    tester,
+  ) async {
+    final desk = FakeDesk(drafts: [draftDetail()]);
+    await pumpScreen(tester, desk, ReviewScreen(draftId: uuid(1)));
+
+    // First make a passing edit so Save edits is visible.
+    await tester.enterText(
+      _field('Headline'),
+      'Adding radiation to drug treatment slowed lung cancer in a phase 3 '
+      'trial.',
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pumpAndSettle();
+    expect(_enabled(tester, 'Save edits'), isTrue);
+
+    // Now type a banned word and tap Save edits before the 150ms debounce.
+    await tester.enterText(
+      _field('Headline'),
+      'A cure for lung cancer that has spread to a few places.',
+    );
+    await tester.pump();
+    await tester.tap(_button('Save edits'));
+    await tester.pumpAndSettle();
+
+    final call = desk.calls.single;
+    expect(call.name, 'edit');
+    final check = call.args[3]! as Map<String, Object?>;
+    expect(check['gate_passes'], isFalse);
+    expect(
+      (check['findings']! as List).cast<Map<String, Object?>>().map(
+        (f) => f['rule'],
+      ),
+      contains('cure'),
+    );
+  });
+
+  testWidgets('an unexpected error during an action unlocks buttons', (
+    tester,
+  ) async {
+    final desk = FakeDesk(drafts: [draftDetail()])
+      ..throwNext = StateError('network dropped');
+    await pumpScreen(tester, desk, ReviewScreen(draftId: uuid(1)));
+
+    await _tap(tester, _button('Approve'));
+    expect(find.textContaining('network dropped'), findsOneWidget);
+    expect(_enabled(tester, 'Approve'), isTrue);
+  });
+
+  testWidgets('a purged source still displays stored findings', (tester) async {
+    final desk = FakeDesk(
+      drafts: [
+        draftDetail(
+          publicText: null,
+          gatePasses: false,
+          findings: const [
+            {
+              'rule': 'cure',
+              'field': 'headline',
+              'message': 'Uses a banned word.',
+            },
+          ],
+        ),
+      ],
+    );
+    await pumpScreen(tester, desk, ReviewScreen(draftId: uuid(1)));
+    expect(find.text('Headline: Uses a banned word.  (cure)'), findsOneWidget);
+  });
 }
 
 Finder _correctionField() => find.byWidgetPredicate(

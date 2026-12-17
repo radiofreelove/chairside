@@ -168,4 +168,39 @@ void main() {
     expect(desk.calls.single.name, 'cancelEdition');
     expect(desk.calls.single.args, [_today]);
   });
+
+  testWidgets('survives midnight UTC rollover without crashing', (
+    tester,
+  ) async {
+    var clock = DateTime.utc(2026, 12, 16, 23, 59);
+    final desk = FakeDesk(drafts: [_approved(1)]);
+    await pumpScreen(tester, desk, EditionScreen(now: () => clock));
+
+    await _tap(tester, find.text('Yesterday, 2026-12-15'));
+    clock = DateTime.utc(2026, 12, 17, 0, 1);
+    await _tap(tester, find.byTooltip('Reload'));
+
+    expect(find.text('Today, 2026-12-17'), findsOneWidget);
+    expect(find.text('In this edition: 1 of 6'), findsOneWidget);
+  });
+
+  testWidgets('returning from a story review reloads the edition screen', (
+    tester,
+  ) async {
+    final desk = FakeDesk(drafts: [_approved(1)]);
+    await _pump(tester, desk);
+    expect(find.text('In this edition: 1 of 6'), findsOneWidget);
+
+    await _tap(tester, find.text('Treatment story 1 about lung cancer.'));
+    expect(find.text('Review'), findsOneWidget);
+
+    // Simulate the story no longer being approved when the editor returns.
+    desk.drafts[uuid(1)] = draftDetail(
+      n: 1,
+      status: 'rejected',
+      headline: 'Treatment story 1 about lung cancer.',
+    );
+    await _tap(tester, find.byType(BackButton));
+    expect(find.text('In this edition: 0 of 6'), findsOneWidget);
+  });
 }

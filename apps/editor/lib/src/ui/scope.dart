@@ -68,5 +68,8 @@ Future<bool> runDeskChange(
         );
     }
     return false;
+  } on Object catch (error) {
+    messenger.showSnackBar(SnackBar(content: Text('Not done: $error')));
+    return false;
   }
 }
