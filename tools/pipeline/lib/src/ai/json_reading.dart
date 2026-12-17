@@ -152,7 +152,11 @@ List<String> answerFields(String text, {int limit = 12}) {
       break;
     }
     final clean = key.replaceAll(RegExp('[^A-Za-z0-9_]'), '');
-    names.add(clean.length > 40 ? clean.substring(0, 40) : clean);
+    if (clean.isEmpty) {
+      names.add('?');
+    } else {
+      names.add(clean.length > 40 ? clean.substring(0, 40) : clean);
+    }
   }
   return names;
 }

@@ -675,6 +675,36 @@ final class PostgresDesk implements Desk, SweepDesk {
   }
 
   @override
+  Future<Set<AiJob>> unreadableJobsSince(DateTime since) async {
+    final rows = await _run(
+      '''
+      select
+        coalesce(bool_or(
+          case when jsonb_typeof(counts -> 'triage_unreadable') = 'number'
+            then (counts ->> 'triage_unreadable')::int > 0 else false end
+        ), false) as triage,
+        coalesce(bool_or(
+          case when jsonb_typeof(counts -> 'draft_unreadable') = 'number'
+            then (counts ->> 'draft_unreadable')::int > 0 else false end
+        ), false) as draft,
+        coalesce(bool_or(
+          case when jsonb_typeof(counts -> 'fact_check_unreadable') = 'number'
+            then (counts ->> 'fact_check_unreadable')::int > 0 else false end
+        ), false) as fact_check
+      from public.pipeline_runs
+      where job = 'nightly' and started_at >= @since:timestamptz
+      ''',
+      {'since': since.toUtc()},
+    );
+    final row = rows.single;
+    return {
+      if (row[0] == true) AiJob.triage,
+      if (row[1] == true) AiJob.draft,
+      if (row[2] == true) AiJob.factCheck,
+    };
+  }
+
+  @override
   Future<int> purgeExpiredText() async {
     final rows = await _run('select public.purge_expired_source_text()');
     return rows.single[0]! as int;

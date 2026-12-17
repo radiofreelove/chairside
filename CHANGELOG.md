@@ -2,6 +2,12 @@
 
 Notable changes to Chairside, newest first. Dates are UTC. The reader app is not released yet, so entries are grouped by day rather than by version; the app's versions will be listed here from its first TestFlight build. The phase gates and their evidence are in [docs/roadmap.md](docs/roadmap.md), and changes to live infrastructure are recorded in the roadmap's change log.
 
+## 2026-12-17
+
+### Fixed
+
+- Tightened the unreadable-batch safeguard from [decision 0015](docs/decisions/0015-unreadable-batch-fails-the-run.md): a batch fault now catches majority-unreadable batches (at least 3 and half of the batch, while keeping any readable answers), groups failure counts by base error message across varying key orders, pauses that step on scheduled follow-up runs later the same UTC day (manual runs pass `--retry-unreadable`), fixes fact-check failure wording, keeps run status `failed` when an unreadable batch precedes a spend stop, avoids quoting unknown claim fields in `parseFactCheck`, and spells out nested JSON object shapes directly in `draft.v1.md` and `fact_check.v1.md`.
+
 ## 2026-12-16
 
 ### Added

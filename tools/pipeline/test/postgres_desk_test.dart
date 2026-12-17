@@ -368,6 +368,35 @@ void main() {
         expect(await statusOf(201), 'drafted');
       });
 
+      test('unreadableJobsSince finds steps that failed unreadable', () async {
+        final before = DateTime.now().toUtc().subtract(
+          const Duration(minutes: 5),
+        );
+        expect(await desk.unreadableJobsSince(before), isEmpty);
+
+        final runId = await desk.startRun();
+        await desk.finishRun(
+          runId,
+          status: RunStatus.failed,
+          counts: const {
+            'draft_unreadable': 3,
+            'triage_unreadable': 0,
+            'fact_check_unreadable': 2,
+          },
+          stopReason: 'Unreadable batches',
+        );
+        expect(await desk.unreadableJobsSince(before), {
+          AiJob.draft,
+          AiJob.factCheck,
+        });
+        expect(
+          await desk.unreadableJobsSince(
+            DateTime.now().toUtc().add(const Duration(minutes: 5)),
+          ),
+          isEmpty,
+        );
+      });
+
       test('cannot publish or approve what it drafts', () async {
         await expectLater(
           db.execute(

@@ -222,6 +222,10 @@ abstract interface class Desk {
   /// was collected, which errs on the side of doing less.
   Future<Map<AiJob, int>> requestsSince(DateTime since);
 
+  /// Steps that recorded an unreadable batch in a nightly run started at or
+  /// after [since].
+  Future<Set<AiJob>> unreadableJobsSince(DateTime since);
+
   /// Clears source text whose keeping period has ended. Returns how many
   /// candidates were cleared.
   Future<int> purgeExpiredText();

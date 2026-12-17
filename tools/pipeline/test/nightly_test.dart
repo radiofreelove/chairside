@@ -29,7 +29,9 @@ void main() {
     List<ScreenedCandidate> items = const [],
     RunIntake? intake,
     NightlyLimits limits = const NightlyLimits(),
+    bool useIntake = true,
     bool useModels = true,
+    bool retryUnreadable = false,
     Duration maxWait = const Duration(minutes: 100),
   }) => NightlyRun(
     desk: desk,
@@ -39,7 +41,9 @@ void main() {
     config: config,
     prompts: prompts,
     limits: limits,
+    useIntake: useIntake,
     useModels: useModels,
+    retryUnreadable: retryUnreadable,
     maxWait: maxWait,
     resumeWait: maxWait,
     sleep: clock.sleep,
@@ -324,6 +328,223 @@ void main() {
       expect(row.status, CandidateStatus.awaitingTriage);
       expect(row.attempts, 0);
     }
+  });
+
+  test('a majority-unreadable batch fails the run, keeps readable answers and '
+      'charges no attempts on the unreadable ones', () async {
+    final clock = _Clock();
+    final desk = MemoryDesk(now: () => clock.now);
+    final api = FakeBatchApi(
+      (display, key, request) => display.endsWith('-draft') && key != _id(4)
+          ? flatDraft()
+          : goodAnswers(display, key, request),
+    );
+    final report = await nightly(
+      desk,
+      api,
+      clock,
+      items: [
+        for (final n in [1, 2, 3, 4])
+          screened(sources, sourceId: 'pubmed_major_journals', n: n),
+      ],
+    ).run();
+
+    expect(report.status, RunStatus.failed);
+    expect(
+      report.stopReason,
+      startsWith(
+        '3 of 4 draft answers were unreadable, so no candidate lost an '
+        'attempt: self_scores must be an object, but the answer has no '
+        'self_scores',
+      ),
+    );
+    expect(report.counts['draft_unreadable'], 3);
+    expect(report.counts['drafted'], 1);
+    expect(report.counts.containsKey('draft_failed'), isFalse);
+    expect(desk.draftRows, hasLength(1));
+    final rows = {for (final c in desk.candidateRows) c.id: c};
+    for (final n in [1, 2, 3]) {
+      expect(rows[_id(n)]!.status, CandidateStatus.awaitingDraft);
+      expect(rows[_id(n)]!.attempts, 0);
+    }
+    expect(rows[_id(4)]!.status, CandidateStatus.drafted);
+  });
+
+  test(
+    'unreadable answers below half of the batch still cost attempts',
+    () async {
+      final clock = _Clock();
+      final desk = MemoryDesk(now: () => clock.now);
+      final api = FakeBatchApi(
+        (display, key, request) =>
+            display.endsWith('-draft') && (key == _id(1) || key == _id(2))
+            ? flatDraft()
+            : goodAnswers(display, key, request),
+      );
+      final report = await nightly(
+        desk,
+        api,
+        clock,
+        items: [
+          for (final n in [1, 2, 3, 4, 5])
+            screened(sources, sourceId: 'pubmed_major_journals', n: n),
+        ],
+      ).run();
+
+      expect(report.status, RunStatus.succeeded);
+      expect(report.counts['draft_failed'], 2);
+      expect(report.counts['drafted'], 3);
+      expect(report.counts.containsKey('draft_unreadable'), isFalse);
+      final rows = {for (final c in desk.candidateRows) c.id: c};
+      expect(rows[_id(1)]!.attempts, 1);
+      expect(rows[_id(2)]!.attempts, 1);
+      expect(rows[_id(3)]!.status, CandidateStatus.drafted);
+    },
+  );
+
+  test('same-day follow-up skips a step that already had an unreadable batch '
+      'unless retryUnreadable is set', () async {
+    final clock = _Clock();
+    final desk = MemoryDesk(now: () => clock.now);
+    var broken = true;
+    final api = FakeBatchApi(
+      (display, key, request) => broken && display.endsWith('-draft')
+          ? flatDraft()
+          : goodAnswers(display, key, request),
+    );
+    final first = await nightly(
+      desk,
+      api,
+      clock,
+      items: [
+        for (final n in [1, 2, 3])
+          screened(sources, sourceId: 'pubmed_major_journals', n: n),
+      ],
+    ).run();
+    expect(first.status, RunStatus.failed);
+    expect(first.counts['draft_unreadable'], 3);
+    final batchesAfterFirst = api.displayNames.length;
+
+    // Same UTC day follow-up does not resend the broken 3-item draft batch
+    // even though the daily draft cap (12) still has 9 slots left.
+    clock.now = clock.now.add(const Duration(hours: 3));
+    final followUp = await nightly(desk, api, clock, useIntake: false).run();
+    expect(followUp.status, RunStatus.succeeded);
+    expect(api.displayNames, hasLength(batchesAfterFirst));
+    expect(desk.draftRows, isEmpty);
+
+    // A manual run with retryUnreadable overrides the cooldown after a fix.
+    broken = false;
+    clock.now = clock.now.add(const Duration(hours: 1));
+    final manual = await nightly(
+      desk,
+      api,
+      clock,
+      useIntake: false,
+      retryUnreadable: true,
+    ).run();
+    expect(manual.status, RunStatus.succeeded);
+    expect(manual.counts['drafted'], 3);
+    expect(desk.draftRows, hasLength(3));
+  });
+
+  test('an unreadable fact-check batch uses draft wording', () async {
+    final clock = _Clock();
+    final desk = MemoryDesk(now: () => clock.now);
+    final api = FakeBatchApi(
+      (display, key, request) => display.endsWith('-fact_check')
+          ? '{"unexpected": true}'
+          : goodAnswers(display, key, request),
+    );
+    final report = await nightly(
+      desk,
+      api,
+      clock,
+      items: [
+        for (final n in [1, 2])
+          screened(sources, sourceId: 'pubmed_major_journals', n: n),
+      ],
+    ).run();
+
+    expect(report.status, RunStatus.failed);
+    expect(report.counts['fact_check_unreadable'], 2);
+    expect(
+      report.stopReason,
+      startsWith(
+        'Every fact check answer was unreadable (2 of 2), so those drafts '
+        'wait for a later check: claims must be a list',
+      ),
+    );
+  });
+
+  test(
+    'most common unreadable error groups by base message despite varying keys',
+    () async {
+      final clock = _Clock();
+      final desk = MemoryDesk(now: () => clock.now);
+      final api = FakeBatchApi((display, key, request) {
+        if (!display.endsWith('-draft')) {
+          return goodAnswers(display, key, request);
+        }
+        if (key == _id(1) || key == _id(2)) return null; // 2 API errors
+        final base = {...draftAnswer()}..remove('self_scores');
+        return jsonEncode({...base, 'extra_$key': 1});
+      });
+      final report = await nightly(
+        desk,
+        api,
+        clock,
+        items: [
+          for (final n in [1, 2, 3, 4, 5])
+            screened(sources, sourceId: 'pubmed_major_journals', n: n),
+        ],
+      ).run();
+
+      expect(report.status, RunStatus.failed);
+      expect(report.counts['draft_unreadable'], 5);
+      expect(
+        report.stopReason,
+        contains('self_scores must be an object, but the answer has no'),
+      );
+    },
+  );
+
+  test('an unreadable batch still marks the run failed when a later step hits '
+      'the spend guard', () async {
+    final clock = _Clock();
+    final desk = MemoryDesk(
+      now: () => clock.now,
+      // Allows the tiny 2-item triage batch (~$0.003), then stops drafting.
+      startingSpendMicros: dollarsToMicros(25) - 5000,
+    );
+    final api = FakeBatchApi((_, _, _) => '{"not": "triage"}');
+    // Seed one candidate already awaiting draft so drafting hits SpendStop
+    // right after the unreadable triage batch.
+    final existing = screened(
+      sources,
+      sourceId: 'pubmed_major_journals',
+      n: 99,
+    );
+    await desk.syncSources(sources.sources);
+    await desk.storeCandidates([existing]);
+    await desk.recordTriage(
+      desk.candidateRows.single.id,
+      TriageDecision.parse(jsonEncode(triageAnswer())),
+    );
+
+    final report = await nightly(
+      desk,
+      api,
+      clock,
+      items: [
+        for (final n in [1, 2])
+          screened(sources, sourceId: 'pubmed_major_journals', n: n),
+      ],
+    ).run();
+
+    expect(report.status, RunStatus.failed);
+    expect(report.stopReason, contains('25'));
+    expect(report.stopReason, contains('Every triage answer was unreadable'));
   });
 
   test(

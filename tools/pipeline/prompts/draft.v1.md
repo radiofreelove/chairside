@@ -26,6 +26,5 @@ Fields and limits:
 - why_it_matters (Layer 1): at most 4 sentences and 100 words. What this means for people in treatment, readable at a glance.
 - layer_two_body (Layer 2): at most 6 sentences and 160 words. What was tested or decided, in whom, and the main results with their numbers.
 - study_context: at most 5 sentences and 140 words. Who ran or decided it, the study design and size, its limits, and what is still unknown.
-- glossary: up to 4 terms from the story that a reader may not know, each with a one or two sentence plain definition that does not depend on this story.
-
-self_scores: score your own draft honestly from 0 to 25 on each of four measures. evidence_stage: how strong the evidence is. patient_relevance: how directly it matters to people in treatment now. clarity: how plain and well structured the draft is. constructive_hope: how much honest, grounded reason for hope it gives without overstatement. Code also scores the draft and keeps the lower of each pair, so a generous score changes nothing. When the primary result is a surrogate endpoint (such as progression-free survival or response rate) with a small gain, keep constructive_hope modest (13 or lower).
+- glossary: array of up to 4 objects (fields term, definition), each a one or two sentence plain definition independent of this story.
+- self_scores: nested object (fields evidence_stage, patient_relevance, clarity, constructive_hope), each an integer from 0 to 25. Score honestly: strength of evidence, direct value to people in treatment now, plain structure, and grounded hope without overstatement (13 or lower for a small surrogate-endpoint gain like progression-free survival or response rate). Code scores too and keeps the lower of each pair.
