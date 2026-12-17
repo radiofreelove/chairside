@@ -37,6 +37,14 @@ class _SourcePaneState extends State<SourcePane> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    if (widget.focus != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToFirst());
+    }
+  }
+
+  @override
   void didUpdateWidget(SourcePane oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.focus != oldWidget.focus && widget.focus != null) {

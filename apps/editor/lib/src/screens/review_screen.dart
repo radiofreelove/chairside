@@ -51,14 +51,21 @@ class ReviewBody extends StatefulWidget {
   State<ReviewBody> createState() => _ReviewBodyState();
 }
 
-class _ReviewBodyState extends State<ReviewBody> {
+class _ReviewBodyState extends State<ReviewBody>
+    with SingleTickerProviderStateMixin {
   late DraftEdit _classification;
   late final SourceFacts? _facts;
   late final Map<DraftField, MarkingController> _fields;
   final List<GlossaryRow> _glossary = [];
   late final TextEditingController _correction;
+  late final TabController _tabs = TabController(
+    length: 2,
+    initialIndex: 1,
+    vsync: this,
+  );
   StoryAssessment? _live;
   SourceFocus? _focus;
+  bool _narrow = false;
   bool _correcting = false;
   bool _working = false;
   Timer? _debounce;
@@ -105,6 +112,7 @@ class _ReviewBodyState extends State<ReviewBody> {
   @override
   void dispose() {
     _debounce?.cancel();
+    _tabs.dispose();
     for (final controller in _fields.values) {
       controller.dispose();
     }
@@ -156,6 +164,13 @@ class _ReviewBodyState extends State<ReviewBody> {
     _changed();
   }
 
+  StoryAssessment? _assessNow() {
+    _debounce?.cancel();
+    final live = assessEdit(_draft, _current);
+    setState(() => _live = live);
+    return live;
+  }
+
   void _resetEdits() {
     final stored = _draft.stored;
     for (final MapEntry(key: field, value: controller) in _fields.entries) {
@@ -169,6 +184,7 @@ class _ReviewBodyState extends State<ReviewBody> {
       _addGlossaryRow(entry);
     }
     _correction.text = stored.correctionNote ?? '';
+    _debounce?.cancel();
     setState(() {
       _classification = stored;
       _correcting = false;
@@ -182,10 +198,13 @@ class _ReviewBodyState extends State<ReviewBody> {
   ) async {
     if (_working) return;
     setState(() => _working = true);
-    final ok = await runDeskChange(context, change, done: done);
-    if (!mounted) return;
-    setState(() => _working = false);
-    if (ok) widget.reload();
+    var ok = false;
+    try {
+      ok = await runDeskChange(context, change, done: done);
+    } finally {
+      if (mounted) setState(() => _working = false);
+    }
+    if (ok && mounted) widget.reload();
   }
 
   Future<void> _transition(DraftAction action) async {
@@ -230,11 +249,12 @@ class _ReviewBodyState extends State<ReviewBody> {
   }
 
   Future<void> _save() async {
-    final live = _live;
+    final live = _assessNow();
     if (live == null) return;
+    final edit = _current;
     await _act(
       (desk) =>
-          desk.edit(_draft.id, _draft.updatedAt, _current, live.toCheckJson()),
+          desk.edit(_draft.id, _draft.updatedAt, edit, live.toCheckJson()),
       live.passes
           ? 'Saved. The draft passes the gate.'
           : 'Saved. The draft still fails the gate.',
@@ -262,9 +282,11 @@ class _ReviewBodyState extends State<ReviewBody> {
 
   Future<void> _publishCorrection() async {
     final note = _correction.text.trim();
+    if (note.isEmpty || validateCorrectionNote(note).isNotEmpty) return;
     final edited = _edited;
-    final live = _live;
-    if (edited && live == null) return;
+    final live = edited ? _assessNow() : _live;
+    if (edited && (live == null || !live.passes)) return;
+    final edit = edited ? _current : null;
     final date = _summary.editionDate;
     final sure = await confirm(
       context,
@@ -283,7 +305,7 @@ class _ReviewBodyState extends State<ReviewBody> {
         _draft.id,
         _draft.updatedAt,
         note,
-        text: edited ? _current : null,
+        text: edit,
         check: edited ? live!.toCheckJson() : null,
       ),
       'Correction saved. Queue the edition again to publish it.',
@@ -298,6 +320,8 @@ class _ReviewBodyState extends State<ReviewBody> {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
+      final narrow = constraints.maxWidth < 1100;
+      _narrow = narrow;
       final source = SourcePane(candidate: _draft.candidate, focus: _focus);
       final draft = Column(
         children: [
@@ -305,7 +329,7 @@ class _ReviewBodyState extends State<ReviewBody> {
           _actionBar(context),
         ],
       );
-      if (constraints.maxWidth >= 1100) {
+      if (!narrow) {
         return Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -315,25 +339,27 @@ class _ReviewBodyState extends State<ReviewBody> {
           ],
         );
       }
-      return DefaultTabController(
-        length: 2,
-        initialIndex: 1,
-        child: Column(
-          children: [
-            const TabBar(
-              tabs: [
-                Tab(text: 'Source'),
-                Tab(text: 'Draft'),
-              ],
-            ),
-            Expanded(child: TabBarView(children: [source, draft])),
-          ],
-        ),
+      return Column(
+        children: [
+          TabBar(
+            controller: _tabs,
+            tabs: const [
+              Tab(text: 'Source'),
+              Tab(text: 'Draft'),
+            ],
+          ),
+          Expanded(
+            child: TabBarView(controller: _tabs, children: [source, draft]),
+          ),
+        ],
       );
     },
   );
 
-  void _setFocus(SourceFocus focus) => setState(() => _focus = focus);
+  void _setFocus(SourceFocus focus) {
+    setState(() => _focus = focus);
+    if (_narrow) _tabs.animateTo(0);
+  }
 
   Widget _draftList(BuildContext context) {
     final live = _live;
@@ -434,11 +460,14 @@ class _ReviewBodyState extends State<ReviewBody> {
           if (v.id != _draft.id)
             ActionChip(
               label: Text('Open draft ${v.version} (${statusWords(v.status)})'),
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => ReviewScreen(draftId: v.id),
-                ),
-              ),
+              onPressed: () async {
+                await Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => ReviewScreen(draftId: v.id),
+                  ),
+                );
+                widget.reload();
+              },
             ),
         Tag('${_draft.model}, prompts ${_draft.promptVersion}'),
         if (_summary.retractionNote case final note?)
@@ -634,6 +663,16 @@ class _RatingCard extends StatefulWidget {
 class _RatingCardState extends State<_RatingCard> {
   late int? _rating = widget.initial?.rating;
   late final _notes = TextEditingController(text: widget.initial?.notes);
+
+  @override
+  void didUpdateWidget(_RatingCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initial?.rating != oldWidget.initial?.rating ||
+        widget.initial?.notes != oldWidget.initial?.notes) {
+      _rating = widget.initial?.rating;
+      _notes.text = widget.initial?.notes ?? '';
+    }
+  }
 
   @override
   void dispose() {

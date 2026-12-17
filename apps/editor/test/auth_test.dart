@@ -138,7 +138,32 @@ void main() {
     auth.sessionRefused('Sign in again to continue.');
     expect(auth.step, isA<SignedOut>());
     expect(auth.error, 'Sign in again to continue.');
+
+    // A second refusal after already leaving SignedIn does not overwrite state.
+    await auth.sendSignInLink('editor@example.org');
+    auth.sessionRefused('Late failure');
+    expect(auth.step, isA<SignInLinkSent>());
+    expect(auth.error, isNull);
   });
+
+  test(
+    'retrying start after a transient error skips re-redeeming the link',
+    () async {
+      final backend = FakeAuthBackend()
+        ..openedFromLink = true
+        ..failNextAuthenticator = true;
+      final auth = AuthController(backend);
+      await auth.start();
+      expect(auth.step, isA<CheckingSession>());
+      expect(auth.error, contains('Network unavailable'));
+      expect(backend.calls, ['link']);
+
+      await auth.start();
+      expect(auth.step, isA<AuthenticatorSetup>());
+      expect(auth.error, isNull);
+      expect(backend.calls.where((c) => c == 'link'), hasLength(1));
+    },
+  );
 
   test('signing out', () async {
     final backend = FakeAuthBackend(restoredSession: true);

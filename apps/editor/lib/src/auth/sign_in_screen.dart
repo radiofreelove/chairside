@@ -58,7 +58,24 @@ class SignInScreen extends StatelessWidget {
   );
 
   List<Widget> _step(BuildContext context) => switch (auth.step) {
-    CheckingSession() ||
+    CheckingSession() =>
+      auth.busy || auth.error == null
+          ? const [Center(child: CircularProgressIndicator())]
+          : [
+              const Text(
+                'Could not check the session with the desk. Try again, or '
+                'start over to sign in with a new link.',
+              ),
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: auth.start,
+                child: const Text('Try again'),
+              ),
+              TextButton(
+                onPressed: auth.startOver,
+                child: const Text('Start over'),
+              ),
+            ],
     SignedIn() => const [Center(child: CircularProgressIndicator())],
     SignedOut() => [
       const Text(

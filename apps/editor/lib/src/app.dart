@@ -11,7 +11,7 @@ import 'screens/shell.dart';
 import 'ui/scope.dart';
 import 'ui/theme.dart';
 
-class EditorApp extends StatelessWidget {
+class EditorApp extends StatefulWidget {
   const EditorApp({
     required this.config,
     required this.auth,
@@ -24,19 +24,54 @@ class EditorApp extends StatelessWidget {
   final EditorDesk desk;
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: 'Chairside Editor',
-    debugShowCheckedModeBanner: false,
-    theme: editorTheme(),
-    home: DeskScope(
-      desk: desk,
-      auth: auth,
-      config: config,
-      child: ListenableBuilder(
-        listenable: auth,
-        builder: (context, _) => switch (auth.step) {
+  State<EditorApp> createState() => _EditorAppState();
+}
+
+class _EditorAppState extends State<EditorApp> {
+  final _navigatorKey = GlobalKey<NavigatorState>();
+
+  @override
+  void initState() {
+    super.initState();
+    widget.auth.addListener(_onAuthChanged);
+  }
+
+  @override
+  void didUpdateWidget(EditorApp oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.auth != widget.auth) {
+      oldWidget.auth.removeListener(_onAuthChanged);
+      widget.auth.addListener(_onAuthChanged);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.auth.removeListener(_onAuthChanged);
+    super.dispose();
+  }
+
+  void _onAuthChanged() {
+    if (widget.auth.step is! SignedIn) {
+      _navigatorKey.currentState?.popUntil((route) => route.isFirst);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => DeskScope(
+    desk: widget.desk,
+    auth: widget.auth,
+    config: widget.config,
+    child: MaterialApp(
+      navigatorKey: _navigatorKey,
+      title: 'Chairside Editor',
+      debugShowCheckedModeBanner: false,
+      theme: editorTheme(),
+      home: ListenableBuilder(
+        listenable: widget.auth,
+        builder: (context, _) => switch (widget.auth.step) {
           SignedIn(:final email) => DeskShell(email: email),
-          _ => SignInScreen(auth: auth),
+          _ => SignInScreen(auth: widget.auth),
         },
       ),
     ),

@@ -127,6 +127,123 @@ void main() {
     }
   });
 
+  testWidgets('opening a draft from every screen loads the review screen', (
+    tester,
+  ) async {
+    final desk = FakeDesk(
+      drafts: [
+        draftDetail(n: 1, candidateN: 101, version: 1),
+        draftDetail(
+          n: 2,
+          candidateN: 101,
+          version: 2,
+          status: 'rejected',
+          headline: 'Earlier draft version.',
+        ),
+        draftDetail(
+          n: 3,
+          status: 'approved',
+          headline: 'Approved story for the edition.',
+          approvedAt: '2026-12-15T08:00:00+00:00',
+        ),
+        draftDetail(
+          n: 4,
+          status: 'published',
+          headline: 'Published story for corrections.',
+          approvedAt: '2026-12-14T08:00:00+00:00',
+          publishedAt: '2026-12-15T14:07:00+00:00',
+          editionDate: '2026-12-15',
+        ),
+      ],
+    );
+    await pumpSignedIn(tester, desk);
+    expect(find.text('Queue: 1 waiting'), findsOneWidget);
+
+    // Queue -> Review -> sibling version chip -> Review -> Back -> Back.
+    await _tap(tester, find.byType(DraftTile));
+    expect(find.text('Review'), findsOneWidget);
+    expect(find.text('Source'), findsOneWidget);
+    expect(find.text(lungHeadline), findsWidgets);
+
+    await _tap(tester, find.text('Open draft 2 (rejected)'));
+    expect(find.text('Earlier draft version.'), findsWidgets);
+    await _tap(tester, find.byType(BackButton));
+    await _tap(tester, find.byType(BackButton));
+    expect(find.text('Queue: 1 waiting'), findsOneWidget);
+
+    // Edition -> Review -> Back.
+    await _tap(
+      tester,
+      find.descendant(
+        of: find.byType(NavigationRail),
+        matching: find.text('Edition'),
+      ),
+    );
+    await _tap(tester, find.text('Approved story for the edition.'));
+    expect(find.text('Review'), findsOneWidget);
+    expect(find.text('Approved story for the edition.'), findsWidgets);
+    await _tap(tester, find.byType(BackButton));
+
+    // Published -> Review -> Back.
+    await _tap(
+      tester,
+      find.descendant(
+        of: find.byType(NavigationRail),
+        matching: find.text('Published'),
+      ),
+    );
+    await _tap(tester, find.text('Published story for corrections.'));
+    expect(find.text('Review'), findsOneWidget);
+    expect(find.text('Published story for corrections.'), findsWidgets);
+    await _tap(tester, find.byType(BackButton));
+    expect(find.text('Published stories'), findsOneWidget);
+  });
+
+  testWidgets(
+    'session expiry while reviewing dismisses review and returns to sign-in',
+    (tester) async {
+      final desk = FakeDesk(drafts: [draftDetail()]);
+      final auth = await pumpSignedIn(tester, desk);
+      await _tap(tester, find.byType(DraftTile));
+      expect(find.text('Review'), findsOneWidget);
+
+      desk.refuseNext = const DeskException(
+        DeskFailure.signIn,
+        'Session expired',
+      );
+      await _tap(tester, find.text('Approve'));
+      expect(auth.step, isA<SignedOut>());
+      expect(find.text('Review'), findsNothing);
+      expect(find.text('Session expired'), findsOneWidget);
+      expect(find.text('Send link'), findsOneWidget);
+    },
+  );
+
+  testWidgets('a startup session check failure offers try again and retry', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final backend = FakeAuthBackend(restoredSession: true)
+      ..failNextIsEditor = true;
+    final auth = AuthController(backend);
+    await auth.start();
+    await tester.pumpWidget(
+      EditorApp(config: testConfig, auth: auth, desk: FakeDesk()),
+    );
+    await tester.pumpAndSettle();
+
+    expect(auth.step, isA<CheckingSession>());
+    expect(find.text('Try again'), findsOneWidget);
+    expect(find.text('Start over'), findsOneWidget);
+    expect(find.textContaining('Network unavailable'), findsOneWidget);
+
+    await _tap(tester, find.text('Try again'));
+    expect(auth.step, isA<SignedIn>());
+    expect(find.text('Queue: 0 waiting'), findsOneWidget);
+  });
+
   testWidgets('signing out from the desk', (tester) async {
     final auth = await pumpSignedIn(tester, FakeDesk());
     await _tap(tester, find.text('Sign out'));

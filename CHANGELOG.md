@@ -6,6 +6,7 @@ Notable changes to Chairside, newest first. Dates are UTC. The reader app is not
 
 ### Fixed
 
+- Fixed the Editor review screen loading as a blank grey view in release web builds: `DeskScope` now wraps `MaterialApp` so pushed `ReviewScreen` routes inherit it, and signing out or losing a session pops open review routes and stops stale reloads. Also fixed permanent button lockups on network errors in `SupabaseDesk`, `runDeskChange`, `ReviewBody` and `EditionBuilder`; synchronous rule re-checks before saving edits or corrections; switching to and scrolling the Source tab on narrow viewports; midnight UTC rollover, refresh on return from review and fuller rebuild keys in `EditionScreen`; retry and start-over recovery when startup session verification fails; rating state sync on reload; and displaying stored findings when a draft's source text has been purged.
 - Tightened the unreadable-batch safeguard from [decision 0015](docs/decisions/0015-unreadable-batch-fails-the-run.md): a batch fault now catches majority-unreadable batches (at least 3 and half of the batch, while keeping any readable answers), groups failure counts by base error message across varying key orders, pauses that step on scheduled follow-up runs later the same UTC day (manual runs pass `--retry-unreadable`), fixes fact-check failure wording, keeps run status `failed` when an unreadable batch precedes a spend stop, avoids quoting unknown claim fields in `parseFactCheck`, and spells out nested JSON object shapes directly in `draft.v1.md` and `fact_check.v1.md`.
 
 ## 2026-12-16

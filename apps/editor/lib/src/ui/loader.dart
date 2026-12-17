@@ -5,6 +5,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../auth/auth.dart';
 import '../desk/desk.dart';
 import 'scope.dart';
 
@@ -49,6 +50,8 @@ class _DeskLoaderState<T> extends State<DeskLoader<T>> {
   }
 
   void _reload() {
+    if (!mounted) return;
+    if (DeskScope.of(context).auth.step is! SignedIn) return;
     final future = _start();
     setState(() {
       _future = future;

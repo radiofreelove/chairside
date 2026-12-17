@@ -38,11 +38,19 @@ final class FakeDesk implements EditorDesk {
   /// When set, the next change throws this instead of succeeding.
   DeskException? refuseNext;
 
+  /// When set, the next change throws this unexpected error instead.
+  Object? throwNext;
+
   /// When set, reading the queue throws this.
   DeskException? refuseQueue;
 
   Future<void> _change(String name, List<Object?> args) async {
     calls.add((name: name, args: args));
+    final error = throwNext;
+    if (error != null) {
+      throwNext = null;
+      throw error;
+    }
     final refusal = refuseNext;
     if (refusal != null) {
       refuseNext = null;
@@ -73,11 +81,12 @@ final class FakeDesk implements EditorDesk {
     if (draft == null) {
       throw const DeskException(DeskFailure.notFound, 'No such draft');
     }
-    return ReviewBundle(
-      draft: draft,
-      decisions: const [],
-      versions: [DraftVersion(id: draft.id, version: 1, status: draft.status)],
-    );
+    final versions = [
+      for (final d in drafts.values)
+        if (d.summary.candidateId == draft.summary.candidateId)
+          DraftVersion(id: d.id, version: d.summary.version, status: d.status),
+    ]..sort((a, b) => a.version.compareTo(b.version));
+    return ReviewBundle(draft: draft, decisions: const [], versions: versions);
   }
 
   @override
@@ -178,6 +187,12 @@ final class FakeAuthBackend implements AuthBackend {
   /// Makes the next authenticator code fail.
   bool rejectNextAuthenticatorCode = false;
 
+  /// Makes the next verifiedAuthenticator call fail with a transient error.
+  bool failNextAuthenticator = false;
+
+  /// Makes the next isEditor call fail with a transient error.
+  bool failNextIsEditor = false;
+
   void endSession() {
     _session = false;
     _secondFactor = false;
@@ -221,7 +236,13 @@ final class FakeAuthBackend implements AuthBackend {
   }
 
   @override
-  Future<String?> verifiedAuthenticator() async => factorId;
+  Future<String?> verifiedAuthenticator() async {
+    if (failNextAuthenticator) {
+      failNextAuthenticator = false;
+      throw Exception('Network unavailable');
+    }
+    return factorId;
+  }
 
   @override
   Future<TotpSetup> startAuthenticatorSetup() async {
@@ -247,7 +268,13 @@ final class FakeAuthBackend implements AuthBackend {
   }
 
   @override
-  Future<bool> isEditor() async => editor;
+  Future<bool> isEditor() async {
+    if (failNextIsEditor) {
+      failNextIsEditor = false;
+      throw Exception('Network unavailable');
+    }
+    return editor;
+  }
 
   @override
   Future<void> signOut() async {
@@ -286,14 +313,17 @@ Future<void> pumpScreen(
   tester.view.physicalSize = const Size(1400, 1000);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
+  final controller =
+      auth ?? AuthController(FakeAuthBackend(restoredSession: true));
+  if (auth == null) await controller.start();
   await tester.pumpWidget(
-    MaterialApp(
-      theme: editorTheme(),
-      home: DeskScope(
-        desk: desk,
-        auth: auth ?? AuthController(FakeAuthBackend(restoredSession: true)),
-        config: testConfig,
-        child: Scaffold(body: screen),
+    DeskScope(
+      desk: desk,
+      auth: controller,
+      config: testConfig,
+      child: MaterialApp(
+        theme: editorTheme(),
+        home: Scaffold(body: screen),
       ),
     ),
   );
