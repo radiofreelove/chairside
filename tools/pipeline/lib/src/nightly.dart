@@ -75,6 +75,7 @@ final class NightlyRun {
     this.limits = const NightlyLimits(),
     this.useIntake = true,
     this.useModels = true,
+    this.retryUnreadable = false,
     this.intakeIfStaleAfter,
     this.githubRunId,
     this.pollEvery = const Duration(minutes: 2),
@@ -101,6 +102,12 @@ final class NightlyRun {
 
   /// False for an intake-only run that sends nothing to a model.
   final bool useModels;
+
+  /// When false, a step that already had an unreadable batch earlier the
+  /// same UTC day is skipped so follow-up runs do not keep resending the
+  /// same broken batch within the daily cap. Set true for a manual run
+  /// after deploying a fix.
+  final bool retryUnreadable;
 
   /// When [useIntake] is false, still run intake if no enabled source was
   /// attempted within this window.
@@ -150,7 +157,7 @@ final class NightlyRun {
       report.stopReason = shortText(
         [?report.stopReason, ...report.problems].join(' '),
       );
-      if (report.status == RunStatus.succeeded) {
+      if (report.status != RunStatus.failed) {
         report.status = RunStatus.failed;
       }
       _log('Problems: ${report.problems.join(' ')}');
@@ -252,12 +259,27 @@ final class NightlyRun {
     }
 
     // The limits are per UTC day, so follow-up runs only use what the
-    // day has left.
+    // day has left. A step that already hit an unreadable batch today is
+    // paused until the next UTC day unless [retryUnreadable] is set.
     final now = (_now ?? DateTime.now)().toUtc();
-    final used = await desk.requestsSince(
-      DateTime.utc(now.year, now.month, now.day),
-    );
-    int left(AiJob job, int limit) => max(0, limit - (used[job] ?? 0));
+    final dayStart = DateTime.utc(now.year, now.month, now.day);
+    final used = await desk.requestsSince(dayStart);
+    final blocked = retryUnreadable
+        ? const <AiJob>{}
+        : await desk.unreadableJobsSince(dayStart);
+    bool unreadableToday(AiJob job) =>
+        !retryUnreadable &&
+        (blocked.contains(job) ||
+            (report.counts['${job.wire}_unreadable'] ?? 0) > 0);
+    int left(AiJob job, int limit) {
+      if (unreadableToday(job)) {
+        _log(
+          'Skipping ${job.wire}: an unreadable batch already occurred today.',
+        );
+        return 0;
+      }
+      return max(0, limit - (used[job] ?? 0));
+    }
 
     SpendStop? scheduledStop;
     Future<void> tryScheduled(Future<void> Function() step) async {
@@ -310,7 +332,7 @@ final class NightlyRun {
       );
       await settle();
     }
-    if (scheduledWork.isNotEmpty) {
+    if (scheduledWork.isNotEmpty && !unreadableToday(AiJob.draft)) {
       await tryScheduled(() async {
         await _applyDrafts(steps, await steps.draft(scheduledWork), report);
         await settle();
@@ -344,7 +366,7 @@ final class NightlyRun {
       );
       await settle();
     }
-    if (scheduledChecks.isNotEmpty) {
+    if (scheduledChecks.isNotEmpty && !unreadableToday(AiJob.factCheck)) {
       await tryScheduled(() async {
         await _applyFactChecks(await steps.factCheck(scheduledChecks), report);
         await settle();
@@ -451,41 +473,70 @@ final class NightlyRun {
     return work;
   }
 
-  /// Whether no answer in [results] could be read although at least two
-  /// came back. Then the batch is at fault (an API change, or a schema the
-  /// API did not apply), not its candidates: none of them loses an attempt,
-  /// and the run is marked failed with the most common error so the Health
-  /// screen and the GitHub run show it. The candidates stay where they are
-  /// for a later run, within the day's request limits.
+  /// Base error message without the trailing `(answer fields: ...)` list,
+  /// so frequency counting groups identical failures even when models return
+  /// keys in different orders.
+  static String _baseError(String error) {
+    final index = error.indexOf(' (answer fields: ');
+    return index < 0 ? error : error.substring(0, index);
+  }
+
+  /// Whether [results] shows a batch-level fault: either every answer in a
+  /// batch of at least two is unreadable, or at least three and at least
+  /// half of the answers are unreadable.
+  ///
+  /// When true, unreadable answers do not cost their candidates an attempt
+  /// (any readable answers in the same batch are still applied), the step
+  /// counts `<step>_unreadable`, and the run is marked failed with the most
+  /// common error so the Health screen and the GitHub run show it.
   ///
   /// One lone unreadable answer is treated as the candidate's own failure,
   /// so a candidate that always breaks its answer still retires.
-  static bool _noneReadable<T>(
+  static bool _batchFault<T>(
     String step,
     String countKey,
     Map<String, StepResult<T>> results,
-    NightlyReport report,
-  ) {
+    NightlyReport report, {
+    bool chargesAttempts = true,
+  }) {
     final answered = [
       for (final result in results.values)
         if (!result.waiting) result,
     ];
-    if (answered.length < 2 || !answered.every((r) => r.unreadable)) {
-      return false;
+    final unreadable = [
+      for (final result in answered)
+        if (result.unreadable) result,
+    ];
+    final isFault =
+        unreadable.length >= 2 &&
+        (unreadable.length == answered.length ||
+            (unreadable.length >= 3 &&
+                unreadable.length * 2 >= answered.length));
+    if (!isFault) return false;
+
+    final counts = <String, int>{};
+    final samples = <String, String>{};
+    for (final result in unreadable) {
+      final full = result.error!;
+      final base = _baseError(full);
+      counts.update(base, (n) => n + 1, ifAbsent: () => 1);
+      samples.putIfAbsent(base, () => full);
     }
-    final errors = <String, int>{};
-    for (final result in answered) {
-      errors.update(result.error!, (n) => n + 1, ifAbsent: () => 1);
-    }
-    final common = errors.entries
+    final topBase = counts.entries
         .reduce((a, b) => b.value > a.value ? b : a)
         .key;
+    final common = samples[topBase]!;
+    final prefix = unreadable.length == answered.length
+        ? 'Every $step answer was unreadable '
+              '(${unreadable.length} of ${answered.length})'
+        : '${unreadable.length} of ${answered.length} $step answers were '
+              'unreadable';
+    final consequence = chargesAttempts
+        ? 'so no candidate lost an attempt'
+        : 'so those drafts wait for a later check';
     report
-      ..add('${countKey}_unreadable', answered.length)
-      ..problems.add(
-        'Every $step answer was unreadable (${answered.length} of '
-        '${answered.length}), so no candidate lost an attempt: $common',
-      );
+      ..add('${countKey}_unreadable', unreadable.length)
+      ..problems.add('$prefix, $consequence: $common');
     return true;
   }
 
@@ -493,9 +544,9 @@ final class NightlyRun {
     Map<String, StepResult<TriageDecision>> results,
     NightlyReport report,
   ) async {
-    if (_noneReadable('triage', 'triage', results, report)) return;
+    final fault = _batchFault('triage', 'triage', results, report);
     for (final MapEntry(:key, :value) in results.entries) {
-      if (value.waiting) continue;
+      if (value.waiting || (fault && value.unreadable)) continue;
       final decision = value.value;
       if (decision == null) {
         await desk.recordFailure(key, value.error!);
@@ -512,10 +563,10 @@ final class NightlyRun {
     Map<String, StepResult<AssessedDraft>> results,
     NightlyReport report,
   ) async {
-    if (_noneReadable('draft', 'draft', results, report)) return;
+    final fault = _batchFault('draft', 'draft', results, report);
     final model = config.modelFor(AiJob.draft.role);
     for (final MapEntry(:key, :value) in results.entries) {
-      if (value.waiting) continue;
+      if (value.waiting || (fault && value.unreadable)) continue;
       final assessed = value.value;
       if (assessed == null) {
         await desk.recordFailure(key, value.error!);
@@ -542,9 +593,15 @@ final class NightlyRun {
     Map<String, StepResult<FactCheck>> results,
     NightlyReport report,
   ) async {
-    if (_noneReadable('fact check', 'fact_check', results, report)) return;
+    final fault = _batchFault(
+      'fact check',
+      'fact_check',
+      results,
+      report,
+      chargesAttempts: false,
+    );
     for (final MapEntry(:key, :value) in results.entries) {
-      if (value.waiting) continue;
+      if (value.waiting || (fault && value.unreadable)) continue;
       final check = value.value;
       if (check == null) {
         report.add('fact_check_failed');

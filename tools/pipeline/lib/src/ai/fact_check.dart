@@ -122,10 +122,11 @@ FactCheck parseFactCheck(String text, SourceRecord source) {
   return FactCheck([
     for (final claim in readObjects(json, 'claims'))
       () {
-        final field = readText(claim, 'field');
-        if (!_claimFields.contains(field)) {
-          throw FormatException('Unknown claim field $field');
-        }
+        final field = readEnum(
+          claim,
+          'field',
+          (value) => _claimFields.contains(value) ? value : null,
+        );
         final quote = readOptionalText(claim, 'source_quote');
         return CheckedClaim(
           field: field,

@@ -13,9 +13,9 @@ dart run chairside_pipeline:pipeline nightly --skip-intake   # a follow-up: coll
 dart run chairside_pipeline:pipeline nightly --skip-models   # intake only, written to the desk; no Gemini
 ```
 
-Run these from the repository root. `--config <path>` reads a different source list. `nightly` needs `DESK_DATABASE_URL` and, unless `--skip-models` is given, `GEMINI_API_KEY`; `--wait-minutes <n>` sets how long it waits for each new batch (default 10).
+Run these from the repository root. `--config <path>` reads a different source list. `nightly` needs `DESK_DATABASE_URL` and, unless `--skip-models` is given, `GEMINI_API_KEY`; `--wait-minutes <n>` sets how long it waits for each new batch (default 10), and `--retry-unreadable` retries a step even if an earlier run today had an unreadable batch.
 
-Exit codes for `intake`: 0 every source worked, 1 at least one source failed (the others still ran), 64 usage error, 65 invalid source list, 66 unreadable file. For `nightly`: 0 succeeded or stopped by the spend guard, 1 failed (an error, or a batch in which no answer could be read), 69 desk unreachable, 78 a secret is missing or the connection string is unsafe.
+Exit codes for `intake`: 0 every source worked, 1 at least one source failed (the others still ran), 64 usage error, 65 invalid source list, 66 unreadable file. For `nightly`: 0 succeeded or stopped by the spend guard, 1 failed (an error, or an unreadable batch), 69 desk unreachable, 78 a secret is missing or the connection string is unsafe.
 
 ## Layout
 

@@ -451,6 +451,21 @@ void main() {
       expect(results['k1']!.unreadable, isTrue);
       expect(results['k1']!.error, 'Invalid request');
     });
+
+    test(
+      'uses a placeholder for keys stripped empty by answerFields',
+      () async {
+        final steps = AiSteps(
+          runner: runner(
+            FakeBatchApi((_, _, _) => '{"---": 1, "headline": "x"}'),
+          ),
+          prompts: _prompts(),
+        );
+        final results = await steps.triage([_record()]);
+        expect(results['k1']!.unreadable, isTrue);
+        expect(results['k1']!.error, endsWith('(answer fields: ?, headline)'));
+      },
+    );
   });
 
   group('fact check', () {
@@ -498,6 +513,31 @@ void main() {
       expect(check.claims.map((c) => c.flagged), [false, true, true]);
       expect(check.flags, 2);
       expect(check.toJson().first['quote_found'], isTrue);
+    });
+
+    test('refuses an unknown claim field without quoting the value', () {
+      expect(
+        () => parseFactCheck(
+          jsonEncode({
+            'claims': [
+              {
+                'field': 'secret_invented_field',
+                'claim': 'x',
+                'source_quote': '',
+                'supported': false,
+              },
+            ],
+          }),
+          _record().sourceRecord,
+        ),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'message',
+            'field has an unknown value',
+          ),
+        ),
+      );
     });
   });
 

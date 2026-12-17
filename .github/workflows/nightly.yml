@@ -89,6 +89,7 @@ jobs:
           DESK_DATABASE_URL: ${{ secrets.DESK_DATABASE_URL }}
           GEMINI_API_KEY: ${{ steps.plan.outputs.mode != 'intake-only' && secrets.GEMINI_API_KEY || '' }}
           MODE: ${{ steps.plan.outputs.mode }}
+          EVENT: ${{ github.event_name }}
         run: |
           case "$MODE" in
             full) args=() ;;
@@ -96,4 +97,7 @@ jobs:
             intake-only) args=(--skip-models) ;;
             *) echo "Unknown mode: $MODE" >&2; exit 64 ;;
           esac
+          if [ "$EVENT" = "workflow_dispatch" ] && [ "$MODE" != "intake-only" ]; then
+            args+=(--retry-unreadable)
+          fi
           dart run chairside_pipeline:pipeline nightly --wait-minutes 10 "${args[@]}"

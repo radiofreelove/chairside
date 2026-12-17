@@ -68,6 +68,13 @@ Future<void> main(List<String> arguments) async {
       defaultsTo: '10',
     )
     ..addFlag(
+      'retry-unreadable',
+      negatable: false,
+      help:
+          'Send a new batch for a step even if an earlier run today had an '
+          'unreadable batch (still within the daily request limits).',
+    )
+    ..addFlag(
       'via-proxy',
       negatable: false,
       help: 'Development only, as for intake.',
@@ -308,6 +315,7 @@ Future<void> _nightly(SourceList sources, ArgResults options) async {
       prompts: prompts,
       useIntake: !skipIntake,
       useModels: !skipModels,
+      retryUnreadable: options.flag('retry-unreadable'),
       intakeIfStaleAfter: staleHours == null
           ? null
           : Duration(hours: staleHours),

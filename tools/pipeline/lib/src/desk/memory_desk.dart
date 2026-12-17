@@ -478,6 +478,25 @@ final class MemoryDesk implements Desk {
   }
 
   @override
+  Future<Set<AiJob>> unreadableJobsSince(DateTime since) async {
+    bool positive(Map<String, Object?> counts, String key) =>
+        switch (counts[key]) {
+          final int n => n > 0,
+          _ => false,
+        };
+    final jobs = <AiJob>{};
+    for (final run in runs) {
+      if (run.startedAt.isBefore(since)) continue;
+      if (positive(run.counts, 'triage_unreadable')) jobs.add(AiJob.triage);
+      if (positive(run.counts, 'draft_unreadable')) jobs.add(AiJob.draft);
+      if (positive(run.counts, 'fact_check_unreadable')) {
+        jobs.add(AiJob.factCheck);
+      }
+    }
+    return jobs;
+  }
+
+  @override
   Future<int> purgeExpiredText() async {
     var purged = 0;
     final now = _now();
