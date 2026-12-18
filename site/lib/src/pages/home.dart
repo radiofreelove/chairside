@@ -256,10 +256,10 @@ Component _chair() => section([
               'that switch on with your device setting.',
         ),
         (
-          'On device',
+          'Read aloud',
           'Built for VoiceOver',
-          'Every screen is labeled for VoiceOver, and Chairside respects Reduce Motion. A '
-              'Listen button reads stories aloud on your device.',
+          'Every screen will be labeled for VoiceOver, and Chairside will respect Reduce '
+              'Motion. A Listen button will read stories aloud on your device.',
         ),
       ])
         el(
@@ -402,9 +402,9 @@ Component _privacy() => section([
         'div',
         cls: 'label-card',
         children: [
-          p('App Store privacy label', cls: 'eyebrow'),
+          p('Planned App Store privacy label', cls: 'eyebrow'),
           h3('Data Not Collected'),
-          p('Chairside does not collect any data from the app.'),
+          p('Chairside will not collect any data from the app.'),
         ],
       ),
     ],

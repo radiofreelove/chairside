@@ -24,6 +24,6 @@ This wiki is the short tour. The full documentation lives in the repository's [d
 
 ## Where things stand
 
-On 16 December 2026 the website is live, the nightly pipeline runs in shadow mode (drafts nobody outside the desk sees), and the review desk and signed publishing path are built and waiting for their first real edition. The iPhone and iPad app is next. It goes to App Review only after seven editions have been published end to end. The [roadmap](../docs/roadmap.md) has every gate and its evidence.
+On 18 December 2026 the website is live, the nightly pipeline runs in shadow mode (queuing drafts for review in the private desk), and the Editor and signed publishing path are deployed and ready for the first published edition. The iPhone and iPad app is next. It goes to App Review only after seven editions have been published end to end. The [roadmap](../docs/roadmap.md) has every gate and its evidence.
 
 Chairside is educational news. It is not medical advice, and it always points readers back to their care team.

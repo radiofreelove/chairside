@@ -8,7 +8,7 @@ A calm daily edition of cancer research news for people in the infusion chair, a
 
 Chairside is educational news. It is not medical advice, and it always points readers back to their care team.
 
-> **Where things stand (16 December 2026).** The website is live. The nightly pipeline runs in shadow mode, writing drafts that nobody outside the desk sees. The review desk and the signed publishing path are built and waiting for their first real edition. The iPhone and iPad app is next, and it goes to App Review only after seven editions have been published end to end. The [roadmap](docs/roadmap.md) has the details and the evidence for each gate.
+> **Where things stand (18 December 2026).** The website is live. The nightly pipeline runs in shadow mode, queuing drafts for review in the private desk. The Editor and signed publishing path are deployed and ready for the first published edition. The iPhone and iPad app is next, and it goes to App Review only after seven editions have been published end to end. The [roadmap](docs/roadmap.md) has the details and the evidence for each gate.
 
 ## Why it exists
 
