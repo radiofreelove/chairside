@@ -717,6 +717,28 @@ void main() {
       }
     });
 
+    test('the home page shows key facts, ergonomics metrics and a visit list preview', () {
+      final home = _pages['index.html']!;
+      expect(home.querySelectorAll('.hero-facts dt'), hasLength(3));
+      expect(home.querySelectorAll('.feature-card .metric'), hasLength(4));
+      final samplePre = home.querySelector('.visit-sample pre')?.text ?? '';
+      expect(samplePre, contains(sampleStories.first.headline));
+      expect(samplePre, contains(sampleStories.first.sourceUrl));
+    });
+
+    test('card actions place Save for my oncologist first and end card links Visit prep', () {
+      final preview = _pages['index.html']!.querySelector('.device')!;
+      for (final card in preview.querySelectorAll('.card-a, .card-b')) {
+        final pills = card.querySelectorAll('.app-actions .app-pill');
+        expect(pills, hasLength(3));
+        expect(pills.first.classes, contains('pill-save'));
+      }
+      final endVisit = preview.querySelector('.card-end label.end-visit');
+      expect(endVisit, isNotNull);
+      expect(endVisit!.attributes['for'], 'sheet-visit-end');
+      expect(endVisit.text, AppCopy.visitSheetTitle);
+    });
+
     for (final story in sampleStories) {
       test('story ${story.key} passes the editorial limits and language', () {
         final fields = {

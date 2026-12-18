@@ -56,7 +56,7 @@ const visits = [
     then: {
       clicks: ['label[for=pos-end-b]'],
       visible: ['.card-end', '.back-top'],
-      hidden: ['.card-a', '.card-b'],
+      hidden: ['.card-a', '.card-b', '.end-visit'],
       then: { clicks: ['label[for=pos-1]'], visible: ['.card-a'], hidden: ['.card-end'] },
     },
   },
@@ -72,7 +72,15 @@ const visits = [
     clicks: ['label[for=save-a]', 'label[for=sheet-filter]', 'label[for=f-saved]', 'label[for=done-filter]'],
     visible: ['.card-a', '.card-a .when-saved', '.show-f-saved', '.next-end-a'],
     hidden: ['.sheet-filter', '.card-b'],
-    then: { clicks: ['label[for=pos-end-a]'], visible: ['.card-end'] },
+    then: {
+      clicks: ['label[for=pos-end-a]'],
+      visible: ['.card-end', '.end-visit'],
+      then: {
+        clicks: ['label[for=sheet-visit-end]'],
+        visible: ['.sheet-visit', '.visit-a'],
+        hidden: ['.visit-empty'],
+      },
+    },
   },
   {
     path: '/',

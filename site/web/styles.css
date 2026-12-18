@@ -144,11 +144,13 @@ ol {
 .lead {
   font-size: 1.3rem;
   max-width: 38ch;
+  text-wrap: pretty;
 }
 
 .note {
   color: var(--muted);
   font-size: 1rem;
+  text-wrap: pretty;
 }
 
 .wrap {
@@ -158,6 +160,7 @@ ol {
 
 .prose {
   max-width: 70ch;
+  text-wrap: pretty;
 }
 
 /* Skip link */
@@ -316,6 +319,32 @@ main {
   border-left: 4px solid var(--marigold);
 }
 
+.hero-facts {
+  margin: 2rem 0 0;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--line);
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 1.25rem;
+}
+
+.hero-facts dt {
+  font-family: var(--serif);
+  font-weight: 600;
+  font-size: clamp(1.5rem, 1.8vw + 0.9rem, 1.9rem);
+  line-height: 1.15;
+  color: var(--pine);
+  font-variant-numeric: tabular-nums;
+  margin-bottom: 0.25rem;
+}
+
+.hero-facts dd {
+  margin: 0;
+  font-size: 0.95rem;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
 @media (max-width: 900px) {
   .hero {
     grid-template-columns: minmax(0, 1fr);
@@ -326,6 +355,7 @@ main {
 
 .comfort {
   background: var(--panel);
+  border: 1px solid var(--line);
   border-radius: var(--r-lg);
   padding: 1.5rem;
   display: grid;
@@ -650,12 +680,40 @@ main {
   display: none;
 }
 
+.card-end {
+  text-align: center;
+  justify-items: center;
+  padding: 1.75rem 1.25rem;
+  gap: 0.85rem;
+}
+
 .end-title {
   font-family: var(--serif);
   font-weight: 600;
   font-size: calc(1.25rem * var(--app-scale));
   line-height: 1.3;
   margin: 0;
+}
+
+.end-visit {
+  display: none;
+  width: 100%;
+  min-height: 52px;
+  padding: 0.45rem 1rem;
+  border: 1.5px solid var(--app-sage);
+  border-radius: var(--r-sm);
+  background: var(--app-sage);
+  color: var(--app-card);
+  font-size: calc(0.84rem * var(--app-scale));
+  font-weight: 600;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  cursor: pointer;
+}
+
+.device:has(:is(#save-a, #save-b):checked) .end-visit {
+  display: inline-flex;
 }
 
 .app-badges {
@@ -685,6 +743,7 @@ main {
   font-size: calc(0.86rem * var(--app-scale));
   line-height: 1.5;
   margin: 0;
+  text-wrap: pretty;
 }
 
 .app-source {
@@ -707,6 +766,7 @@ main {
 
 .app-notes {
   background: var(--app-well);
+  border: 1px solid var(--app-border);
   border-radius: var(--r-sm);
   padding: 0.2rem 0.8rem;
 }
@@ -754,13 +814,17 @@ main {
   margin: 0;
 }
 
-.app-actions {
+.app-card .app-actions {
   border: 0;
   margin: 0;
   padding: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.45rem;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.app-card .app-actions .pill-save {
+  grid-column: 1 / -1;
 }
 
 .app-pill {
@@ -786,7 +850,20 @@ main {
   cursor: pointer;
 }
 
-.app-pill input:checked + label {
+.app-actions .app-pill label {
+  width: 100%;
+  justify-content: center;
+  text-align: center;
+}
+
+.app-actions .pill-save label {
+  background: var(--app-sage);
+  border-color: var(--app-sage);
+  color: var(--app-card);
+}
+
+.app-pill input:checked + label,
+.app-actions .pill-save input:checked + label {
   border-color: var(--app-sage);
   color: var(--app-sage);
   background: var(--app-well);
@@ -817,6 +894,10 @@ main {
 .app-card:has(.pill-listen input:checked) .when-listening,
 .app-card:has(.pill-nod input:checked) .when-nodded {
   display: block;
+}
+
+.comfort:has(:is(#size-120, #size-140):checked) .app-card .app-actions {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 /* Thumb bar: Next card sits under the chosen hand. */
@@ -863,8 +944,12 @@ main {
 }
 
 /* On a narrow screen the move button takes its own row, nearest the thumb,
-   so the four sheet labels keep whole words. */
+   so the four sheet labels keep whole words, and card actions stack. */
 @container app-screen (max-width: 340px) {
+  .app-card .app-actions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .thumbbar {
     flex-wrap: wrap;
   }
@@ -912,6 +997,7 @@ main {
 .device:has(#sheet-filter:focus-visible) label[for="sheet-filter"],
 .device:has(#sheet-comfort:focus-visible) label[for="sheet-comfort"],
 .device:has(#sheet-visit:focus-visible) label[for="sheet-visit"],
+.device:has(#sheet-visit-end:focus-visible) label[for="sheet-visit-end"],
 .device:has(#sheet-about:focus-visible) label[for="sheet-about"],
 .device:has(.vh input[id^="done-"]:focus-visible) .thumb-sheets,
 .device:has(.vh input[name="preview-sheet"]:focus-visible) .sheet-done {
@@ -949,10 +1035,10 @@ main {
   line-height: 1.45;
 }
 
-.device:has(:is(#sheet-filter, #sheet-comfort, #sheet-visit, #sheet-about):checked) .scrim,
+.device:has(:is(#sheet-filter, #sheet-comfort, #sheet-visit, #sheet-visit-end, #sheet-about):checked) .scrim,
 .device:has(#sheet-filter:checked) .sheet-filter,
 .device:has(#sheet-comfort:checked) .sheet-comfort,
-.device:has(#sheet-visit:checked) .sheet-visit,
+.device:has(:is(#sheet-visit, #sheet-visit-end):checked) .sheet-visit,
 .device:has(#sheet-about:checked) .sheet-about {
   display: block;
 }
@@ -961,7 +1047,7 @@ main {
    accessibility tree (WCAG 2.2 focus not obscured). It is hidden rather than
    dimmed, so no text sits behind the dimmed layer at low contrast. The
    status bar stays above that layer. */
-.device:has(:is(#sheet-filter, #sheet-comfort, #sheet-visit, #sheet-about):checked) :is(.app-scroll, .thumbbar) {
+.device:has(:is(#sheet-filter, #sheet-comfort, #sheet-visit, #sheet-visit-end, #sheet-about):checked) :is(.app-scroll, .thumbbar) {
   visibility: hidden;
 }
 
@@ -1171,6 +1257,7 @@ main {
 
 .trust li {
   background: var(--panel);
+  border: 1px solid var(--line);
   border-radius: var(--r-md);
   padding: 1.25rem 1.4rem;
 }
@@ -1186,18 +1273,45 @@ main {
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
   gap: 1.25rem;
 }
 
 .card {
   background: var(--panel);
+  border: 1px solid var(--line);
   border-radius: var(--r-md);
   padding: 1.5rem;
 }
 
+.card p {
+  text-wrap: pretty;
+}
+
 .card p:last-child {
   margin-bottom: 0;
+}
+
+.feature-card {
+  grid-row: span 3;
+  display: grid;
+  grid-template-rows: auto auto 1fr;
+  grid-template-rows: subgrid;
+  row-gap: 0.45rem;
+}
+
+.feature-card h3 {
+  margin: 0;
+}
+
+.metric {
+  font-family: var(--serif);
+  font-weight: 600;
+  font-size: clamp(1.75rem, 2vw + 0.9rem, 2.2rem);
+  line-height: 1.1;
+  color: var(--pine);
+  font-variant-numeric: tabular-nums;
+  margin: 0;
 }
 
 .steps {
@@ -1213,8 +1327,17 @@ main {
 .steps li {
   counter-increment: step;
   background: var(--panel);
+  border: 1px solid var(--line);
   border-radius: var(--r-md);
   padding: 1.5rem;
+}
+
+.steps li p {
+  text-wrap: pretty;
+}
+
+.steps li p:last-child {
+  margin-bottom: 0;
 }
 
 .steps li::before {
@@ -1239,6 +1362,7 @@ main {
   padding: 1.5rem 1.75rem;
   border-radius: var(--r-md);
   background: var(--panel);
+  border: 1px solid var(--line);
   border-left: 6px solid var(--marigold);
 }
 
@@ -1258,6 +1382,7 @@ main {
 .label-card {
   background: var(--canvas);
   color: var(--ink);
+  border: 1px solid var(--line);
   border-radius: var(--r-md);
   padding: 1.75rem;
   max-width: 420px;
@@ -1269,6 +1394,52 @@ main {
 
 .label-card h3 {
   font-size: 1.6rem;
+}
+
+.visit-sample {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  padding: 1.5rem;
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.visit-sample-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.35rem 1rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.visit-sample-head h3 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.visit-sample-meta {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 0.85rem;
+  color: var(--pine);
+}
+
+.visit-sample pre {
+  margin: 0;
+  padding: 1rem 1.1rem;
+  background: var(--canvas);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 0.88rem;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .ticks {
@@ -1341,7 +1512,8 @@ main {
 @media (prefers-reduced-motion: no-preference) {
   .choice label,
   .screen,
-  .app-pill label {
+  .app-pill label,
+  .end-visit {
     transition: background-color 150ms ease, color 150ms ease;
   }
 }

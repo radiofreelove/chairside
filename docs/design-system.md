@@ -115,6 +115,16 @@ The effective text scale is iOS Dynamic Type multiplied by the in-app comfort sc
 | Corner radius | 12 pt for pills and fields, 18 pt for cards, 24 pt for sheets |
 | Minimum supported screen | 320 by 568 pt, with text at 3.1 times |
 
+### Surface elevation and card hierarchy
+
+Surfaces separate through flat tonal steps (`canvas`, `card`, `well`) and hairline `border` lines rather than drop shadows. Interactive outlines always use `controlBorder` (at least 3.0:1 contrast), never the decorative `border` token.
+
+On a story card, **Save for my oncologist** sits as a full-width primary pill above a two-column row holding **Leave a quiet nod** and **Listen**. When unsaved, the primary pill uses `sage` as its fill with `card` as its text color (at least 7.20:1 contrast in all four palettes); once saved, it shifts to the confirmed `well` fill with `sage` text and border while its wording changes to **Saved for my oncologist**. Above 1.5 times text scale (or on narrow widths where labels would crowd), all three action pills stack in a single column so no label truncates.
+
+The resting end card centers on the reading canvas with generous surrounding space, and shows a full-width **Clinic Visit Prep** pill whenever the reader has saved stories. All five thumb bar slots remain in place on the end card, with **Next card** switching to **Back to top**.
+
+Sheets use Apple system symbols through `cupertino_ui`, keep their height at or below 75 percent of the screen so the top quiet zone stays clear, and size dismiss and primary actions to at least 52 pt. Comfort settings exposes Warm Dark (default) and Warm Paper only; high-contrast palettes activate automatically from iOS Increase Contrast.
+
 ## Motion
 
 Motion is minimal: sheet presentation and a short fade between cards (proposed; confirmed in Phase 5). When iOS Reduce Motion is on, every animation duration is zero. Nothing auto-plays, scrolls itself or pulses.

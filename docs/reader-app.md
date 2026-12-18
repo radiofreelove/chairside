@@ -33,27 +33,30 @@ Speech, sharing and printing use a small Swift bridge in `apps/reader/ios` that 
 - The masthead fills the top quarter of the screen and holds nothing tappable: "Chairside", the presence line "Curated for quiet company in the chair", and the disclaimer "Curated oncology research summaries · Educational only, not medical advice".
 - The edition date, written out ("Tuesday, 15 December").
 - At most six story cards, one at a time in reading order, filtered on the device.
-- The end card: "You're all caught up for today. Rest easy." with the reminder "Bring any questions to your care team."
+- The end card centers on the canvas with generous whitespace: "You're all caught up for today. Rest easy." with the reminder "Bring any questions to your care team." When the reader has saved stories, a full-width "Clinic Visit Prep" pill opens the visit sheet directly, with no numeric count badge.
 
 ### Story card
 
-- Badge, headline, Layer 1 ("why it matters") and the source name with a link.
+- Surfaces step flatly from `canvas` to `card` to `well` with hairline `border` lines and no drop shadows; interactive outlines use `controlBorder`.
+- Badge, headline, Layer 1 ("why it matters") and the source name with a tappable `https` link to the primary record.
 - "Study notes" expands Layer 2, study context and glossary terms. Glossary terms open a short definition sheet.
-- Actions, each at least 52 pt tall: "Leave a quiet nod", "Save for my oncologist", "Listen".
+- Actions, each at least 52 pt tall: "Save for my oncologist" as a full-width primary pill above a two-column row for "Leave a quiet nod" and "Listen". Above 1.5 times text scale, all three pills stack in a single column.
 - "Question for my oncologist": a private text field of up to 280 characters, stored with the saved story.
 - A correction note, when the editor has published one, shown in the `amber` accent above Layer 1.
 
 ### Thumb bar
 
-A 72 pt bar at the bottom with targets of at least 56 pt, aligned to the reader's chosen hand: Filter, Comfort, Visit prep, About, and Next card (which becomes Back to top on the end card).
+A 72 pt bar at the bottom with targets of at least 56 pt, aligned to the reader's chosen hand: Filter, Comfort, Visit prep, About, and Next card (which becomes Back to top on the end card). All five positions stay present on every screen, including the end card, so spatial memory does not shift. On narrow widths or large text scales up to 3.1 times, the bar adapts cleanly (for example moving Next card to its own row nearest the thumb) so whole labels never clip.
 
 ### Sheets
 
+Every sheet caps its height at 75 percent of the screen so the top 25 percent quiet zone stays clear, keeps dismiss and primary actions at least 52 pt tall within comfortable reach, and uses Apple system symbols via `cupertino_ui` rather than third-party icon fonts.
+
 | Sheet | Contents |
 | --- | --- |
-| Diagnosis filter | All Cancer Advances, the 13 cancer tags, Saved |
-| Comfort settings | Palette (Warm Dark or Warm Paper), text comfort scale (1.0, 1.2, 1.4), thumb bar hand (left or right), with a live preview |
-| Clinic Visit Prep | Saved stories with their questions and a free-text visit note; "Share visit list" and "Print visit list" |
+| Diagnosis filter | Single-select list: All Cancer Advances, the 13 cancer tags, Saved |
+| Comfort settings | Palette (Warm Dark default, or Warm Paper; high-contrast pairs follow iOS Increase Contrast automatically), text comfort scale (1.0, 1.2, 1.4), thumb bar hand (left or right), with a live preview |
+| Clinic Visit Prep | Saved stories with their questions, retracted-story notices when applicable, and a free-text visit note; separate "Share visit list" and "Print visit list" actions |
 | About, safety & editorial standards | What Chairside is, the care-team reminder, how stories are made (including AI-assisted drafting and human approval), links to the privacy policy and editorial standards on the website, open-source licenses |
 | Glossary definition | One term and its plain-language definition |
 

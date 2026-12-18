@@ -65,6 +65,13 @@ void main() {
           expect(color.blueExcess, lessThanOrEqualTo(0), reason: color.hex);
         }
       });
+
+      test('$name meets AAA contrast for card text on sage fill', () {
+        expect(
+          palette.card.contrastWith(palette.sage),
+          greaterThanOrEqualTo(7.2),
+        );
+      });
     }
 
     test('the lowest accent contrast is presence on Warm Paper well', () {

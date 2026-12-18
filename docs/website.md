@@ -6,7 +6,7 @@ readchairside.com is the public face of Chairside and, from Phase 4, the address
 
 | Path | File | Purpose |
 | --- | --- | --- |
-| `/` | `index.html` | Home: what Chairside is, the working app preview, the trust strip, the edition that ends on purpose, one-handed ergonomics, Clinic Visit Prep, how a story is made, the Data Not Collected label, and the editorial contact |
+| `/` | `index.html` | Home: what Chairside is with key guarantees, the working app preview, the trust strip, the edition that ends on purpose, one-handed ergonomics cards with headline figures, Clinic Visit Prep with a plain-text visit list preview, how a story is made, the Data Not Collected label, and the editorial contact |
 | `/about` | `about.html` | Who makes Chairside, who edits it (one editor, who is not a clinician, and why the method is built around that), how it is paid for, and a link to the open-source repository |
 | `/editorial-standards` | `editorial-standards.html` | How stories are chosen, drafted (including AI assistance), checked and approved; language rules; corrections and retractions |
 | `/corrections` | `corrections.html` | How to report an error, what the editor does next, and the public log of every correction and retraction (from `site/lib/src/corrections.dart`) |
@@ -50,14 +50,14 @@ What a visitor can do, and what drives it:
 | In the preview | Controls (ids) |
 | --- | --- |
 | Next card, then the end card ("You're all caught up for today. Rest easy."), then Back to top | Radios `pos-1`, `pos-2`, `pos-end-a`, `pos-end-b` |
-| Open and close the Filter, Comfort, Clinic Visit Prep and About sheets | Radios `sheet-closed`, `sheet-*`, `done-*` (one group, so one sheet at a time) |
+| Open and close the Filter, Comfort, Clinic Visit Prep and About sheets (plus direct Clinic Visit Prep trigger on the end card when a story is saved) | Radios `sheet-closed`, `sheet-*`, `sheet-visit-end`, `done-*` (one group, so one sheet at a time) |
 | Filter by All Cancer Advances, the 13 cancer tags, or Saved; an empty topic shows a calm empty card | Radios `f-*` in the Filter sheet |
-| Quiet Nod, Save for my oncologist and Listen on each card; saving adds the story to Saved and to Clinic Visit Prep | Checkboxes `nod-*`, `save-*`, `listen-*` |
+| Save for my oncologist (full-width primary pill) above Leave a quiet nod and Listen; saving adds the story to Saved and to Clinic Visit Prep | Checkboxes `save-*`, `nod-*`, `listen-*` |
 | Study notes and plain-language terms | A `details` element on each card |
 | Clinic Visit Prep: a private question per saved story (up to 280 characters), a visit note, and a plain list to read out | Text areas and a `details` element. They are not inside a form, so nothing can be sent |
 | Warm Dark or Warm Paper, three text sizes, right or left hand, and Increase Contrast (the high-contrast palettes) | The radios and checkbox above the phone, outside the device |
 
-The palettes, text scale and 52 px action targets match [design-system.md](design-system.md). While a sheet is open, the reading screen behind it is hidden (not just dimmed), so focus cannot land behind the sheet (WCAG 2.2 focus not obscured) and no text sits behind the dimmed layer at low contrast. On a screen narrower than 340 px, the thumb bar puts Next card on its own row nearest the thumb, so the sheet labels keep whole words.
+The palettes, text scale and 52 px action targets match [design-system.md](design-system.md). On a narrow screen (below 340 px) or at Larger and Largest comfort text sizes, card action pills stack into one column so labels never crowd. While a sheet is open, the reading screen behind it is hidden (not just dimmed), so focus cannot land behind the sheet (WCAG 2.2 focus not obscured) and no text sits behind the dimmed layer at low contrast. On a screen narrower than 340 px, the thumb bar puts Next card on its own row nearest the thumb, so the sheet labels keep whole words.
 
 ### Sample stories
 
