@@ -6,7 +6,7 @@ readchairside.com is the public face of Chairside and, from Phase 4, the address
 
 | Path | File | Purpose |
 | --- | --- | --- |
-| `/` | `index.html` | Home: what Chairside is with key guarantees, the working app preview, the trust strip, the edition that ends on purpose, one-handed ergonomics cards with headline figures, Clinic Visit Prep with a plain-text visit list preview, how a story is made, the Data Not Collected label, and the editorial contact |
+| `/` | `index.html` | Home: what Chairside is with key guarantees, the working app preview, the trust strip, the edition that ends on purpose, one-handed ergonomics cards with headline figures, Clinic Visit Prep with a plain-text visit list preview, how a story is made, the planned Data Not Collected label, and the editorial contact |
 | `/about` | `about.html` | Who makes Chairside, who edits it (one editor, who is not a clinician, and why the method is built around that), how it is paid for, and a link to the open-source repository |
 | `/editorial-standards` | `editorial-standards.html` | How stories are chosen, drafted (including AI assistance), checked and approved; language rules; corrections and retractions |
 | `/corrections` | `corrections.html` | How to report an error, what the editor does next, and the public log of every correction and retraction (from `site/lib/src/corrections.dart`) |

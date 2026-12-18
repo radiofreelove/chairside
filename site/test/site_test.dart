@@ -720,7 +720,16 @@ void main() {
     test('the home page shows key facts, ergonomics metrics and a visit list preview', () {
       final home = _pages['index.html']!;
       expect(home.querySelectorAll('.hero-facts dt'), hasLength(3));
-      expect(home.querySelectorAll('.feature-card .metric'), hasLength(4));
+      final metrics = [
+        for (final el in home.querySelectorAll('.feature-card .metric'))
+          el.text,
+      ];
+      expect(metrics, hasLength(4));
+      expect(metrics, contains('Read aloud'));
+      expect(
+        home.querySelector('.label-card .eyebrow')?.text,
+        'Planned App Store privacy label',
+      );
       final samplePre = home.querySelector('.visit-sample pre')?.text ?? '';
       expect(samplePre, contains(sampleStories.first.headline));
       expect(samplePre, contains(sampleStories.first.sourceUrl));
