@@ -329,20 +329,20 @@ Component _storyCard(SampleStory story) => el(
       children: [
         el('legend', cls: 'vh', children: [t('Actions for this story')]),
         _pill(
-          'nod-${story.key}',
-          'checkbox',
-          'nod-${story.key}',
-          AppCopy.nodAction,
-          on: AppCopy.nodActiveAction,
-          cls: 'app-pill pill-nod',
-        ),
-        _pill(
           'save-${story.key}',
           'checkbox',
           'save-${story.key}',
           AppCopy.saveAction,
           on: AppCopy.saveActiveAction,
           cls: 'app-pill pill-save',
+        ),
+        _pill(
+          'nod-${story.key}',
+          'checkbox',
+          'nod-${story.key}',
+          AppCopy.nodAction,
+          on: AppCopy.nodActiveAction,
+          cls: 'app-pill pill-nod',
         ),
         _pill(
           'listen-${story.key}',
@@ -643,6 +643,12 @@ Component appPreview() => el(
             ariaLabel: 'Done, close $name',
           ),
         ],
+        _hiddenInput(
+          'sheet-visit-end',
+          'radio',
+          'preview-sheet',
+          ariaLabel: 'Open Clinic Visit Prep',
+        ),
       ],
     ),
     el(
@@ -731,6 +737,12 @@ Component appPreview() => el(
                   children: [
                     p(AppCopy.endCardTitle, cls: 'end-title'),
                     p(AppCopy.endCardReminder, cls: 'app-body'),
+                    el(
+                      'label',
+                      cls: 'end-visit',
+                      attrs: {'for': 'sheet-visit-end'},
+                      children: [t(AppCopy.visitSheetTitle)],
+                    ),
                   ],
                 ),
               ],

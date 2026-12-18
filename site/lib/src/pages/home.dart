@@ -58,6 +58,24 @@ Component _hero(Launch launch) => el(
           'Educational news, not medical advice. Bring your questions to your care team.',
           cls: 'note',
         ),
+        el(
+          'dl',
+          cls: 'hero-facts',
+          children: [
+            for (final (figure, label) in [
+              ('6 max', 'Stories per edition, then rest'),
+              ('0', 'Accounts, ads or tracking'),
+              ('4 steps', 'Source, draft, code check, editor'),
+            ])
+              el(
+                'div',
+                children: [
+                  el('dt', children: [t(figure)]),
+                  el('dd', children: [t(label)]),
+                ],
+              ),
+          ],
+        ),
       ],
     ),
     _comfortPreview(),
@@ -218,65 +236,104 @@ Component _chair() => section([
     'div',
     cls: 'grid',
     children: [
-      for (final (title, body) in [
+      for (final (metric, title, body) in [
         (
+          '56 pt',
           'Controls within reach',
-          'A thumb bar at the bottom of the screen, on the left or the right. Nothing to tap '
-              'at the top. Every button is large and easy to hit.',
+          'A thumb bar at the bottom of the screen, on the left or the right. Nothing tappable '
+              'sits in the top quarter. Every button is large and easy to hit.',
         ),
         (
+          '3.1x',
           'Text that grows with you',
           'Works with your iPhone or iPad text size, up to the largest accessibility sizes, '
               'and adds its own comfort setting on top. Nothing gets cut off.',
         ),
         (
+          '4 palettes',
           'Warm, calm colors',
           'Warm dark and warm paper palettes with no glaring white, plus high-contrast versions '
               'that switch on with your device setting.',
         ),
         (
+          'On device',
           'Built for VoiceOver',
           'Every screen is labeled for VoiceOver, and Chairside respects Reduce Motion. A '
               'Listen button reads stories aloud on your device.',
         ),
       ])
-        el('div', cls: 'card', children: [h3(title), p(body)]),
+        el(
+          'article',
+          cls: 'card feature-card',
+          children: [
+            p(metric, cls: 'metric'),
+            h3(title),
+            p(body),
+          ],
+        ),
     ],
   ),
 ], labelledBy: 'chair-title');
 
-Component _visitPrep() => section([
-  el(
-    'div',
-    cls: 'split',
-    children: [
-      el(
-        'div',
-        children: [
-          h2('Clinic Visit Prep', id: 'visit-title'),
-          p(
-            'Save a story for your oncologist and add a private question to it. Keep a short '
-            'visit note. Before your appointment, share or print one tidy list to bring along.',
-          ),
-          p('All of it stays on your device. Chairside never sees it.'),
-        ],
-      ),
-      el(
-        'ul',
-        cls: 'ticks card',
-        children: [
-          for (final item in [
-            'Save for my oncologist',
-            'A question for each saved story, up to 280 characters',
-            'A visit note for anything else',
-            'Share or print the list for your appointment',
-          ])
-            el('li', children: [t(item)]),
-        ],
-      ),
-    ],
-  ),
-], labelledBy: 'visit-title');
+Component _visitPrep() {
+  final sample = sampleStories.first;
+  final sampleList =
+      'Chairside: Clinic Visit Prep\n'
+      'Saved locally on this device\n\n'
+      '1. ${sample.headline}\n'
+      '${sample.tag} · ${sample.sourceName}\n\n'
+      '${AppCopy.questionLabel}:\n'
+      'Would a structured exercise program make sense after my treatment?\n\n'
+      'Primary source: ${sample.sourceUrl}';
+
+  return section([
+    el(
+      'div',
+      cls: 'split',
+      children: [
+        el(
+          'div',
+          children: [
+            h2('Clinic Visit Prep', id: 'visit-title'),
+            p(
+              'Save a story for your oncologist and add a private question to it. Keep a short '
+              'visit note. Before your appointment, share or print one tidy list to bring along.',
+            ),
+            p('All of it stays on your device. Chairside never sees it.'),
+            el(
+              'ul',
+              cls: 'ticks',
+              children: [
+                for (final item in [
+                  'Save for my oncologist',
+                  'A question for each saved story, up to 280 characters',
+                  'A visit note for anything else',
+                  'Share or print the list for your appointment',
+                ])
+                  el('li', children: [t(item)]),
+              ],
+            ),
+          ],
+        ),
+        el(
+          'article',
+          cls: 'visit-sample',
+          children: [
+            el(
+              'div',
+              cls: 'visit-sample-head',
+              children: [
+                h3('Plain-text visit list preview'),
+                p('Saved locally on device', cls: 'visit-sample-meta'),
+              ],
+            ),
+            el('pre', children: [t(sampleList)]),
+          ],
+        ),
+      ],
+    ),
+  ], labelledBy: 'visit-title');
+}
 
 Component _howItIsMade() => section([
   h2('How a story is made', id: 'how'),

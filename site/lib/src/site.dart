@@ -12,7 +12,7 @@ import 'pages/support.dart';
 final List<SitePage> sitePages = [
   const SitePage(
     path: '/',
-    lastModified: '2026-12-16',
+    lastModified: '2026-12-18',
     file: 'index.html',
     title: '',
     description:
