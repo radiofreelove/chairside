@@ -60,3 +60,11 @@ A second review looked at the app for iPhone and iPad.
 - "You're offline" stayed after the reader came back with a connection, and a return during the first request was forgotten.
 - A long number such as "more than 11 months" left no room for the words under its bar.
 - The app stopped when the filter for saved stories had nothing to show.
+
+A third review looked at the website, the twin, and the workflows.
+
+- The job that updates the corrections page would have run without its key.
+- A retraction that got stuck on its way reached readers a day later, while the corrections page said nothing about it.
+- A retraction that waited for another run could be cancelled by a newer one.
+- Two runs could replace the website at the same time, and the older one could win.
+- Among the saved stories, removing one could open another in place of the story on the screen.

@@ -16,8 +16,12 @@ for log in "$@"; do
       | cut -c1-400 | tail -n 120 | iconv -c -t utf-8)
   fi
   echo "::group::Everything in $log"
-  # A line that starts like a command would be carried out.
-  echo "${problems:-Nothing}" | sed 's/^::/ ::/'
+  # GitHub would carry out a line that looks like one of its commands. Until it
+  # reads the token again, it only shows what it reads.
+  token=$(openssl rand -hex 16)
+  echo "::stop-commands::$token"
+  echo "${problems:-Nothing}"
+  echo "::$token::"
   echo "::endgroup::"
 
   note=$(cut -c1-600 <<<"${problems:-Nothing}" | head -c 4000 | iconv -c -t utf-8)

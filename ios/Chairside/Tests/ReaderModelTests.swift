@@ -278,6 +278,31 @@ final class ReaderModelTests: XCTestCase {
     XCTAssertTrue(model[shows: .everything], "There is always something to show")
   }
 
+  func testAWiderChoiceOfTopicsStartsAtItsFirstStory() async throws {
+    let device = try TestDevice(for: self)
+    await device.server.serve(try samples.first())
+    let model = await device.launch()
+    model.toggleTopic(model.stories[5].cancerTag)
+    XCTAssertLessThan(model.stories.count, 6)
+    model.showEverything()
+    XCTAssertEqual(model.deck, EditionDeck(storyCount: 6))
+  }
+
+  func testTheOpenStoryStaysOpenWhenAnEarlierOneIsRemoved() async throws {
+    let device = try TestDevice(for: self)
+    await device.server.serve(try samples.first())
+    let model = await device.launch()
+    for id in model.stories.prefix(3).map(\.id) { model.toggleSave(id) }
+    model.showSavedOnly()
+    model.turnOn()
+    let open = model.stories[1]
+    model.toggleListening(to: open)
+    model.toggleSave(model.stories[0].id)
+    XCTAssertEqual(model.stories.count, 2)
+    XCTAssertEqual(model.stories[model.deck.index].id, open.id)
+    XCTAssertNotNil(device.voice.lines, "Nobody turned the page")
+  }
+
   func testRemovingTheLastSavedStoryKeepsThePageInRange() async throws {
     let device = try TestDevice(for: self)
     await device.server.serve(try samples.first())

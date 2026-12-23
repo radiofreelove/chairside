@@ -119,8 +119,9 @@ final class ReaderController extends ChangeNotifier {
 
   void _changeFilter(void Function() change) {
     _stopSpeaking();
-    _deck = _deck.toTop();
-    _change(change);
+    change();
+    _deck = EditionDeck(storyCount: stories.length);
+    notifyListeners();
   }
 
   /// Saves a story, or removes it with its question.
@@ -152,9 +153,10 @@ final class ReaderController extends ChangeNotifier {
   );
 
   void _change(void Function() change) {
+    final before = _storyIds;
     final open = _openStory?.id;
     change();
-    _deck = _deck.withStoryCount(stories.length);
+    _deck = _deck.follow(before, _storyIds);
     if (_openStory?.id != open) _stopSpeaking();
     notifyListeners();
   }

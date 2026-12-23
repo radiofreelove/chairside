@@ -260,6 +260,56 @@ void main() {
     expect(reader.device.speaking, isNull);
   });
 
+  testWidgets('the open story stays open when an earlier one is removed', (
+    tester,
+  ) async {
+    final reader = await Reader.open(tester);
+    final [first, second, third, ...] = reader.controller.stories;
+    for (final it in [first, second, third]) {
+      reader.controller.toggleSave(it.id);
+    }
+    reader.controller.showSavedOnly();
+    final [a, b, _] = [...reader.controller.stories];
+    await tester.pumpAndSettle();
+    await reader.turn();
+    await reader.press(AppCopy.listenOff);
+    reader.controller.toggleSave(a.id);
+    await tester.pumpAndSettle();
+    expect(find.text(b.headline), findsOneWidget);
+    expect(find.text(AppCopy.storyPosition(1, 2)), findsOneWidget);
+    expect(reader.device.speaking, isNotNull);
+  });
+
+  testWidgets('a wider choice of topics starts at its first story', (
+    tester,
+  ) async {
+    final reader = await Reader.open(tester);
+    final last = sampleEdition.stories.last;
+    reader.controller
+      ..toggleTopic(last.cancerTag)
+      ..showEverything();
+    await tester.pumpAndSettle();
+    expect(find.text(story.headline), findsOneWidget);
+    expect(find.text(AppCopy.storyPosition(1, 6)), findsOneWidget);
+  });
+
+  testWidgets('a page keeps its place while it fades out', (tester) async {
+    final reader = await Reader.open(tester, reduceMotion: false);
+    final other = sampleEdition.stories.firstWhere(
+      (it) => it.cancerTag != story.cancerTag,
+    );
+    reader.controller.toggleTopic(other.cancerTag);
+    expect(reader.controller.stories, isNot(contains(story)));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(tester.takeException(), isNull);
+    expect(find.text(story.headline), findsOneWidget);
+    expect(find.text(AppCopy.storyPosition(1, 6)), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text(story.headline), findsNothing);
+  });
+
   testWidgets('a retracted story warns on its page and aloud', (tester) async {
     final reader = await Reader.open(
       tester,
