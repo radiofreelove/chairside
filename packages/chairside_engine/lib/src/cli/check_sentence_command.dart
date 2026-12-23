@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:chairside_core/chairside_core.dart';
 import 'package:path/path.dart' as p;
 
+import '../rules/typed_sentence.dart';
 import 'engine_command.dart';
 
 /// Checks one sentence against its source, with no network and no key.
@@ -107,12 +108,12 @@ final class CheckSentenceCommand extends EngineCommand {
   }
 
   static Set<RuleId> _rulesBrokenBy(String sentence, String source) => {
-    for (final finding in _findings(sentence, source)) finding.rule,
+    for (final finding in checkTypedSentence(sentence, source)) finding.rule,
   };
 
   /// Prints what the rules say and returns whether they allow [sentence].
   bool _check(String sentence, String source) {
-    final findings = _findings(sentence, source);
+    final findings = checkTypedSentence(sentence, source);
     context.out.writeln(
       '${findings.isEmpty ? 'Allowed' : 'Refused'}: $sentence',
     );
@@ -121,18 +122,4 @@ final class CheckSentenceCommand extends EngineCommand {
     }
     return findings.isEmpty;
   }
-
-  static List<Finding> _findings(String sentence, String source) =>
-      checkSentence(
-        sentence,
-        SourceRecord(
-          sourceId: 'typed_in',
-          authority: SourceAuthority.peerReviewedJournal,
-          title: '',
-          text: source,
-          url: AppLinks.site,
-          publishedOn: CalendarDate.parse('2027-01-01'),
-          identifiers: const SourceIdentifiers(),
-        ),
-      );
 }

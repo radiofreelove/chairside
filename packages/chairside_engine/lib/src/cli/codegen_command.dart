@@ -1,11 +1,4 @@
-import 'dart:io';
-import 'dart:typed_data';
-
-import 'package:chairside_core/chairside_core.dart';
-import 'package:chairside_core/codegen.dart';
-import 'package:collection/collection.dart';
-import 'package:path/path.dart' as p;
-
+import '../docs/codegen_files.dart';
 import 'engine_command.dart';
 
 /// Writes the code, styles, fonts, and test vectors that come from
@@ -29,91 +22,32 @@ final class CodegenCommand extends EngineCommand {
 
   @override
   Future<int> run() async {
-    final Map<String, Uint8List> files;
-    try {
-      files = await generateFiles(_readInputs());
-    } on CodegenException catch (error) {
-      context.err.writeln(error.message);
-      return 1;
-    } on EditionFormatException catch (error) {
-      context.err.writeln('A file in config/ is broken: $error');
-      return 1;
-    }
-
-    final leftovers = _leftovers(files.keys.toSet());
-    for (final path in leftovers) {
-      context.err.writeln('$path is not generated any more. Delete it.');
-    }
+    final files = await CodegenFiles.of(context.root);
+    final count = files.expected.length;
     if (argResults!.flag('check')) {
-      final problems = [
-        for (final MapEntry(key: path, value: bytes) in files.entries)
-          ?_difference(path, bytes),
-      ];
+      final problems = files.problems;
       problems.forEach(context.err.writeln);
       if (problems.isNotEmpty) {
         context.err.writeln(
           'Run `dart run chairside_engine codegen` and commit the result.',
         );
+        return 1;
       }
-      if (problems.isNotEmpty || leftovers.isNotEmpty) return 1;
-      context.out.writeln('${files.length} generated files are up to date.');
+      context.out.writeln('$count generated files are up to date.');
       return 0;
     }
 
     var written = 0;
-    for (final MapEntry(key: path, value: bytes) in files.entries) {
-      if (_difference(path, bytes) == null) continue;
-      context.file(path)
+    for (final MapEntry(key: path, value: bytes) in files.expected.entries) {
+      if (files.difference(path) == null) continue;
+      files.file(path)
         ..parent.createSync(recursive: true)
         ..writeAsBytesSync(bytes);
       context.out.writeln('Wrote $path.');
       written++;
     }
-    context.out.writeln('$written of ${files.length} generated files changed.');
-    return leftovers.isEmpty ? 0 : 1;
+    context.out.writeln('$written of $count generated files changed.');
+    files.leftovers.forEach(context.err.writeln);
+    return files.leftovers.isEmpty ? 0 : 1;
   }
-
-  CodegenInputs _readInputs() {
-    final tokens = context.file(designTokensPath).readAsStringSync();
-    return CodegenInputs(
-      designTokens: tokens,
-      editionKeys: context.file(editionKeysPath).readAsStringSync(),
-      fonts: {
-        for (final path in fontFilePaths(tokens))
-          if (context.file(path) case final file when file.existsSync())
-            path: file.readAsBytesSync(),
-      },
-    );
-  }
-
-  /// What is wrong with the file at [path], or null when it holds [expected].
-  String? _difference(String path, Uint8List expected) {
-    final file = context.file(path);
-    if (!file.existsSync()) return '$path is missing.';
-    final actual = file.readAsBytesSync();
-    if (const ListEquality<int>().equals(actual, expected)) return null;
-    var at = 0;
-    while (at < actual.length &&
-        at < expected.length &&
-        actual[at] == expected[at]) {
-      at++;
-    }
-    final line = actual.take(at).where((byte) => byte == 0x0a).length + 1;
-    return '$path differs at line $line.';
-  }
-
-  /// Files in folders that only code generation writes to, but that it did not
-  /// write this time.
-  List<String> _leftovers(Set<String> generated) => [
-    for (final folder in generatedFolders)
-      if (context.folder(folder) case final directory
-          when directory.existsSync())
-        for (final file in directory.listSync(recursive: true))
-          if (file is File)
-            if (p
-                    .split(p.relative(file.path, from: context.root.path))
-                    .join('/')
-                case final path when !generated.contains(path))
-              path,
-  ]..sort();
 }
