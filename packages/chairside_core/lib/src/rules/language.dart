@@ -32,6 +32,21 @@ const _symptoms =
 const _immuneCells =
     '(?:white (?:blood )?cells?|blood cells?|cells?|neutrophils?)';
 
+// Two words are a thing only after an article or an adjective. Cells that
+// break through a wall are fine.
+const _breakthrough =
+    r'\b(?:break-?throughs?|break throughs|(?:an?|the|this|another|big(?:gest)?|'
+    r'great(?:est)?|huge|major|medical|new|real|true) break through)\b';
+
+// "Beat chemotherapy for lung cancer" compares two treatments, so no small
+// word may stand between the verb and the illness.
+const _beatingAnIllness =
+    r'\b(?:beat(?:s|en|ing)?|conquer(?:s|ed|ing)?|defeat(?:s|ed|ing)?) '
+    r'(?:(?!(?:and|as|at|by|for|in|of|on|or|than|to|when|with)\b)'
+    r'[\w-]+,? ){0,4}'
+    r'(?:cancers?|carcinomas?|disease|illness|leuka?emias?|lymphomas?|'
+    r'melanomas?|myelomas?|sarcomas?|tumou?rs?)\b';
+
 final _languageRules = <({RuleId id, RegExp pattern, String message})>[
   (
     id: RuleId.hypeCure,
@@ -46,7 +61,7 @@ final _languageRules = <({RuleId id, RegExp pattern, String message})>[
   (
     id: RuleId.hypeBreakthrough,
     pattern: _anyCase(
-      '\\bbreak-?throughs?\\b(?! $_symptoms\\b)(?! therapy designation)',
+      '$_breakthrough(?! $_symptoms\\b)(?! therapy designation)',
     ),
     message:
         'Breakthrough is allowed only for symptoms such as breakthrough pain '
@@ -84,8 +99,10 @@ final _languageRules = <({RuleId id, RegExp pattern, String message})>[
   ),
   (
     id: RuleId.hypeBattling,
-    pattern: _anyCase(r'\bbattl(?:es?|ed|ing)\b'),
-    message: 'Say living with or treated for, not battling.',
+    pattern: _anyCase('\\bbattl(?:es?|ed|ing)\\b|$_beatingAnIllness'),
+    message:
+        'Nobody battles or beats an illness. Say living with, treated for, or '
+        'what the treatment did.',
   ),
   (
     id: RuleId.hypeWarrior,

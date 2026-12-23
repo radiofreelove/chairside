@@ -92,13 +92,13 @@ These run before any model sees a record. When an approved story waits overnight
 | --- | --- |
 | `hypeCure` | The word cure in any form |
 | `hypeMiracle` | The word miracle in any form |
-| `hypeBreakthrough` | The word breakthrough, except for symptoms such as breakthrough pain and for the FDA's Breakthrough Therapy designation |
+| `hypeBreakthrough` | The word breakthrough in any spelling, except for symptoms such as breakthrough pain and for the FDA's Breakthrough Therapy designation |
 | `hypeGameChanger` | Game changer |
 | `hypeMagicBullet` | Magic bullet |
 | `hypeSilverBullet` | Silver bullet |
 | `hypeWarOnCancer` | War on, against, or with |
 | `hypeFighting` | Fighting language about people. Infection-fighting white blood cells are fine. |
-| `hypeBattling` | Battle language about people |
+| `hypeBattling` | Battle language about people, and beating, defeating, or conquering a cancer |
 | `hypeWarrior` | Warrior |
 | `hypeLoseTheBattle` | Any version of losing the battle |
 | `hypeRevolutionary` | Revolutionary and its relatives, except in the name of the company Revolution Medicines |
