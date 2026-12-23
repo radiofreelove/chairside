@@ -19,31 +19,35 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - part: the new tests
+            device: iPhone 17
+            machine: macos-26-intel
+            files: .github/trial/TrialFoldTests.swift .github/trial/LookTests.swift
+            tests: ChairsideCoreParityTests ChairsideUITests/ReaderJourneyTests
+            fades: ChairsideUITests/ReaderJourneyTests/testNotesTypedInASheetStayThere
+            breaks: >-
+              ChairsideCoreParityTests/MeasuredContrastTests ChairsideCoreParityTests/RoomTests
+              ChairsideCoreParityTests/ReadingOrderTests/testWordsInAnOpenSheetGrowWithTheDevice
+          - part: clipped words
+            device: iPhone 17
+            machine: macos-26-intel
+            patch: .github/trial/clip.patch
+            files: .github/trial/TrialClipUI.swift
+            tests: >-
+              ChairsideUITests/TrialClipTests
+              ChairsideUITests/AccessibilityAuditTests/testStandardText
           - part: Done
             device: iPad Pro 13-inch (M5)
             machine: macos-26-intel
-            patch: .github/trial/app.patch
-            files: .github/trial/TrialDoneUI.swift
-            tests: ChairsideCoreParityTests/ThemeTests ChairsideUITests/TrialDoneTests
-          - part: the window
-            device: iPad Pro 13-inch (M5)
-            machine: macos-26-intel
-            patch: .github/trial/window.patch
-            files: .github/trial/TrialWindowUI.swift
-            tests: ChairsideCoreParityTests/ThemeTests ChairsideUITests/TrialWindowTests
-          - part: the look
-            device: iPhone 17
-            machine: macos-26-intel
-            files: .github/trial/TrialLookUI.swift .github/trial/LookTests.swift
-            tests: ChairsideCoreParityTests/LookTests ChairsideUITests/TrialLookTests
-            again: >-
-              ChairsideUITests/TrialLookTests
-              ChairsideUITests/AccessibilityAuditTests/testStandardTextInTheEvening
-              ChairsideUITests/AccessibilityAuditTests/testTheLargestTextInTheEvening
+            tests: >-
+              ChairsideUITests/ReaderJourneyTests/testEverySheetClosesOverAPageWithAField
+              ChairsideUITests/ReaderJourneyTests/testNotesTypedInASheetStayThere
+              ChairsideUITests/AccessibilityAuditTests/testStandardText
     env:
       DEVICE: ${{ matrix.device }}
       TESTS: ${{ matrix.tests }}
-      AGAIN: ${{ matrix.again }}
+      FADES: ${{ matrix.fades }}
+      BREAKS: ${{ matrix.breaks }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -109,12 +113,15 @@ jobs:
             SWIFT_TREAT_WARNINGS_AS_ERRORS="$STRICT" \
             2>&1 | tee build.log | xcbeautify --renderer github-actions
           grep "warning:" build.log | sort -u | cut -c1-400 | head -60 || true
-          sed -n '/Build Timing Summary/,$p' build.log | head -40
 
       - name: Prepare the simulator
         if: (success() || failure()) && steps.build.outcome == 'success'
         run: |
           xcrun simctl bootstatus "$SIMULATOR" | grep -v "Migration\|Reason" || true
+          for look in dark light; do
+            xcrun simctl ui "$SIMULATOR" appearance "$look"
+            sleep 2
+          done
           xcrun simctl spawn "$SIMULATOR" defaults write \
             com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true
 
@@ -140,57 +147,64 @@ jobs:
           done
           exit 1
 
-      - name: Ask for the look from outside, and try again
-        if: matrix.again && (success() || failure()) && steps.build.outcome == 'success'
+      - name: Show what the trial found
+        if: (success() || failure()) && steps.build.outcome == 'success'
+        run: |
+          grep -a "TRIAL\|COMPLAINT\|LET PASS" trial.log | cut -c1-600 | head -500 || true
+          ios/report_crashes.sh
+          ios/report_times.sh trial.log
+          ios/finish_log.sh
+
+      - name: Type in a sheet with cross-fades
+        if: matrix.fades && (success() || failure()) && steps.build.outcome == 'success'
         run: |
           set -o pipefail
-          for look in dark light; do
-            echo "It was $(xcrun simctl ui "$SIMULATOR" appearance)"
-            xcrun simctl ui "$SIMULATOR" appearance "$look"
-            sleep 2
+          for setting in ReduceMotionEnabled ReduceMotionReduceSlideTransitionsPreference; do
+            xcrun simctl spawn "$SIMULATOR" defaults write com.apple.Accessibility "$setting" -bool true
           done
-          echo "It is $(xcrun simctl ui "$SIMULATOR" appearance)"
-          only=()
-          for test in $AGAIN; do only+=("-only-testing:$test"); done
+          xcrun simctl shutdown "$SIMULATOR"
+          xcrun simctl bootstatus "$SIMULATOR" -b | grep -v "Migration\|Reason" || true
           xcodebuild test-without-building \
             -project ios/Chairside.xcodeproj \
             -scheme Chairside \
             -destination "id=$SIMULATOR" \
-            "${only[@]}" \
+            "-only-testing:$FADES" \
             -derivedDataPath ios/DerivedData \
-            -resultBundlePath again.xcresult \
-            2>&1 | tee again.log | xcbeautify --renderer github-actions
+            -resultBundlePath fades.xcresult \
+            2>&1 | tee fades.log | xcbeautify --renderer github-actions
 
-      - name: See the tests of the look fail
-        if: matrix.again && (success() || failure()) && steps.build.outcome == 'success'
+      - name: See the new tests fail
+        if: matrix.breaks && (success() || failure()) && steps.build.outcome == 'success'
         run: |
-          perl -pi -e 's/colorScheme == \.dark/colorScheme == .dark \&\& false/; s/case \.evening: \.dark/case .evening: .unspecified/' \
-            ios/Chairside/App/ReaderWindow.swift
-          git diff ios/Chairside/App
-          xcodebuild test \
-            -project ios/Chairside.xcodeproj \
-            -scheme Chairside \
-            -destination "id=$SIMULATOR" \
-            -only-testing:ChairsideCoreParityTests/LookTests \
-            -derivedDataPath ios/DerivedData \
-            SWIFT_TREAT_WARNINGS_AS_ERRORS=NO \
-            > broken.log 2>&1 || true
-          grep -a "error:\|passed\|failed" broken.log | cut -c1-400 | sort -u | head -40
+          only=()
+          for test in $BREAKS; do only+=("-only-testing:$test"); done
+          .github/trial/break_judge.sh
+          for round in 1 2; do
+            .github/trial/break_app.sh "$round"
+            echo "== Round $round"
+            xcodebuild test \
+              -project ios/Chairside.xcodeproj \
+              -scheme Chairside \
+              -destination "id=$SIMULATOR" \
+              "${only[@]}" \
+              -derivedDataPath ios/DerivedData \
+              COMPILER_INDEX_STORE_ENABLE=NO \
+              SWIFT_TREAT_WARNINGS_AS_ERRORS=NO \
+              > "broken$round.log" 2>&1 || true
+            grep -a "error:\|Test Case.*\(passed\|failed\)\|Executed" "broken$round.log" \
+              | cut -c1-400 | sort -u | head -80
+          done
+          ios/finish_log.sh
 
-      - name: Show what the trial found
+      - name: Show the pictures
         if: (success() || failure()) && steps.build.outcome == 'success'
         run: |
-          grep -a "TRIAL" trial.log | cut -c1-600 | head -400 || true
-          echo "== After asking from outside"
-          grep -a "TRIAL\|COMPLAINT\|LET PASS" again.log | cut -c1-600 | head -400 || true
-          echo "== What the app wrote down"
-          xcrun simctl spawn "$SIMULATOR" log show --last 40m --style compact \
-            --predicate 'eventMessage CONTAINS "TRIAL"' | cut -c1-900 | head -1500 || true
-          ios/report_crashes.sh
-          ios/report_times.sh trial.log again.log
           ios/collect_pictures.sh trial.xcresult pictures/trial
-          ios/collect_pictures.sh again.xcresult pictures/again
+          ios/collect_pictures.sh fades.xcresult pictures/fades
+          ios/finish_log.sh
 
       - name: Show every problem
         if: failure()
-        run: ios/report_problems.sh build.log trial.log again.log
+        run: |
+          ios/report_problems.sh build.log trial.log fades.log
+          ios/finish_log.sh
