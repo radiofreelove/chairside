@@ -67,6 +67,7 @@ Tests on simulators, with Apple's accessibility audit among them, found the rest
 - The lines under the name rested half faded when a reader stopped in the middle of folding the header.
 - VoiceOver called the control for the study notes plain text, and a finger that explores the screen found only its words.
 - On an iPad, `Done` left a sheet open once a story was saved, because the app took a small difference between two sizes for a keyboard.
+- In a small window on an iPad, the buttons of the window covered the first letters of the name.
 
 A third review looked at the website, the twin, and the workflows.
 

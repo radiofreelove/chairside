@@ -8,8 +8,12 @@ set -euo pipefail
 
 for log in "$@"; do
   [ -f "$log" ] || continue
-  problems=$(grep -E "^COMPLAINT |error:|warning:|\*\* (TEST|BUILD|ARCHIVE)|Executed" "$log" \
-    | awk '!seen[$0]++' | iconv -c -t utf-8 || true)
+  # Below its own complaint, Xcode says what it looked for and what it found.
+  problems=$(awk '
+    /^xcodebuild: error:/ { explains = 20 }
+    /^COMPLAINT |error:|warning:|\*\* (TEST|BUILD|ARCHIVE)|Executed/ || explains-- > 0 {
+      if (!seen[$0]++) print
+    }' "$log" | iconv -c -t utf-8 || true)
   if grep -q "FAILED \*\*" "$log" && ! grep -q "error:" "$log"; then
     # A compiler that crashes explains itself only at the end of its output.
     problems+=$'\n'$(grep -v "^ *cd \|^ *builtin-\|^ *export " "$log" \

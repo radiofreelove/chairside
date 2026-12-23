@@ -5,8 +5,8 @@ import XCTest
 
 /// The room that a page or a sheet has, and when a keyboard takes a part of it.
 ///
-/// The sizes of the page and of the sheet on an iPad were measured on simulators
-/// with iOS 26.5.
+/// The sizes of the page, of the sheet on an iPad, and of the buttons of a window
+/// were measured on simulators with iOS 26.5.
 @MainActor
 final class RoomTests: XCTestCase {
   private let openPhone = CGSize(width: 402, height: 778)
@@ -61,6 +61,26 @@ final class RoomTests: XCTestCase {
     XCTAssertFalse(room.isTyping)
     XCTAssertEqual(room.bottom, 21)
   }
+
+  /// iPadOS 26 draws the buttons of a small window over its upper left corner.
+  func testWordsStartBelowTheButtonsOfAWindow() {
+    for width in [375.0, 516, 768] {
+      let room = Room(
+        size: CGSize(width: width, height: 955), insets: insets(top: 10, bottom: 10),
+        windowButtons: windowButtons, openSize: nil, hasKeyboard: false)
+      XCTAssertEqual(room.top, 43, "\(width)")
+      XCTAssertEqual(room.height, 975, "\(width)")
+    }
+  }
+
+  func testWordsBesideTheButtonsOfAWindowStayWhereTheyAre() {
+    let room = Room(
+      size: CGSize(width: 882, height: 1259), insets: insets(top: 32, bottom: 10),
+      windowButtons: windowButtons, openSize: nil, hasKeyboard: false)
+    XCTAssertEqual(room.top, 32)
+  }
+
+  private let windowButtons = CGSize(width: 66, height: 43)
 
   private func insets(top: Double, bottom: Double) -> EdgeInsets {
     EdgeInsets(top: top, leading: 0, bottom: bottom, trailing: 0)

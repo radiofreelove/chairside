@@ -30,6 +30,14 @@ void main() {
     return file.path;
   }
 
+  // Stands in for a tool that only a Mac has.
+  Future<void> tool(String name, String command) async {
+    final file = File(p.join(home.path, 'tools', name))
+      ..createSync(recursive: true)
+      ..writeAsStringSync('#!/bin/bash\n$command\n');
+    await Process.run('chmod', ['+x', file.path]);
+  }
+
   test('a machine without a crash is no failure', () async {
     final result = await run('report_crashes.sh');
     expect(result.stderr, isEmpty);
@@ -78,6 +86,100 @@ void main() {
     }
     final note = lines.singleWhere((it) => it.startsWith('::error '));
     expect(note, contains('too bad%0A::add-mask::'));
+  });
+
+  test('Xcode explains why it found no device', () async {
+    final log = logWith(
+      'Command line invocation:\n'
+      'xcodebuild: error: Unable to find a device matching the provided '
+      'destination specifier:\n'
+      '\t\t{ platform:iOS Simulator, OS:latest, name:iPhone 17 }\n'
+      '\n'
+      '\tThe requested device could not be found because no available devices '
+      'matched the request.\n',
+    );
+    final result = await run('report_problems.sh', [log]);
+    expect(result.exitCode, 0, reason: '${result.stderr}');
+    expect(
+      result.stdout,
+      allOf(contains('name:iPhone 17 }'), contains('no available devices')),
+    );
+    expect(result.stdout, isNot(contains('Command line invocation')));
+  });
+
+  group('a new simulator', () {
+    late File handedOn;
+
+    /// Answers like `xcrun simctl` of a machine that knows iOS only from its
+    /// `from`th answer on. If that is a later one, the first is an error.
+    Future<void> machine({required int from}) async {
+      await tool('sleep', r'echo "$*" >>"$HOME/slept"');
+      await tool('xcrun', '''
+echo "\$*" >>"\$HOME/calls"
+case "\$2" in
+  list)
+    echo >>"\$HOME/asked"
+    asked=\$(wc -l <"\$HOME/asked")
+    if [ "\$asked" -lt $from ]; then
+      [ "\$asked" -gt 1 ] || exit 1
+      echo '{"runtimes": []}'
+    else
+      echo '{"runtimes": [
+        {"platform": "iOS", "isAvailable": true, "version": "26.10", "identifier": "iOS-26-10"},
+        {"platform": "iOS", "isAvailable": true, "version": "26.5", "identifier": "iOS-26-5"},
+        {"platform": "iOS", "isAvailable": false, "version": "27.0", "identifier": "iOS-27-0"},
+        {"platform": "watchOS", "isAvailable": true, "version": "28.0", "identifier": "watchOS-28-0"}]}'
+    fi ;;
+  create) echo "THE-ID" ;;
+esac''');
+    }
+
+    Future<ProcessResult> start() => Process.run(
+      'bash',
+      [p.join(repositoryRoot(), 'ios', 'start_simulator.sh'), 'iPhone 17'],
+      environment: {
+        'HOME': home.path,
+        'GITHUB_ENV': handedOn.path,
+        'PATH': '${home.path}/tools:${Platform.environment['PATH']}',
+      },
+    );
+
+    List<String> linesOf(String name) {
+      final file = File(p.join(home.path, name));
+      return file.existsSync() ? file.readAsLinesSync() : const [];
+    }
+
+    setUp(() => handedOn = File(p.join(home.path, 'env'))..createSync());
+
+    test('has the newest iOS, and later steps learn its id', () async {
+      await machine(from: 1);
+      final result = await start();
+      expect(result.exitCode, 0, reason: '${result.stdout}${result.stderr}');
+      expect(linesOf('calls'), [
+        'simctl list runtimes -j',
+        'simctl create Chairside iPhone 17 iPhone 17 iOS-26-10',
+        'simctl boot THE-ID',
+      ]);
+      expect(handedOn.readAsStringSync(), 'SIMULATOR=THE-ID\n');
+      expect(linesOf('slept'), isEmpty);
+    });
+
+    test('waits for a machine that is still getting ready', () async {
+      await machine(from: 3);
+      final result = await start();
+      expect(result.exitCode, 0, reason: '${result.stdout}${result.stderr}');
+      expect(linesOf('slept'), hasLength(2));
+      expect(handedOn.readAsStringSync(), 'SIMULATOR=THE-ID\n');
+    });
+
+    test('says so when the machine has no iOS at all', () async {
+      await machine(from: 1000000);
+      final result = await start();
+      expect(result.exitCode, 1);
+      expect(result.stdout, contains('::error::'));
+      expect(linesOf('calls'), everyElement('simctl list runtimes -j'));
+      expect(handedOn.readAsStringSync(), isEmpty);
+    });
   });
 
   test('the tests that took longest are named first', () async {
@@ -137,14 +239,6 @@ void main() {
 
     void write(String name, String text) =>
         File(p.join(home.path, name)).writeAsStringSync(text);
-
-    // Stands in for a tool that only a Mac has.
-    Future<void> tool(String name, String command) async {
-      final file = File(p.join(home.path, 'tools', name))
-        ..createSync(recursive: true)
-        ..writeAsStringSync('#!/bin/bash\n$command\n');
-      await Process.run('chmod', ['+x', file.path]);
-    }
 
     setUp(() async {
       app = p.join(home.path, 'Chairside.app');

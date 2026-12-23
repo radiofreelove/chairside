@@ -45,7 +45,8 @@ jobs:
   parity:
     name: Shared vectors and the release build
     runs-on: macos-26
-    timeout-minutes: 45
+    # Some of GitHub's Macs are ten times slower than others (seen 2026-12-23).
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -57,13 +58,17 @@ jobs:
           xcodegen --version
           xcodegen generate --spec ios/project.yml
 
+      # It gets ready while the app is built.
+      - name: Start a new simulator
+        run: ios/start_simulator.sh "iPhone 17"
+
       - name: Replay the vectors
         run: |
           set -o pipefail
           xcodebuild test \
             -project ios/Chairside.xcodeproj \
             -scheme Chairside \
-            -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest' \
+            -destination "id=$SIMULATOR" \
             -only-testing:ChairsideCoreParityTests \
             -derivedDataPath ios/DerivedData \
             2>&1 | tee test.log | xcbeautify --renderer github-actions
@@ -100,7 +105,7 @@ jobs:
     name: Screens on ${{ matrix.device }}
     needs: parity
     runs-on: macos-26
-    timeout-minutes: 90
+    timeout-minutes: 180
     strategy:
       fail-fast: false
       matrix:
@@ -134,12 +139,7 @@ jobs:
       - name: Start a new simulator
         run: |
           defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
-          runtime=$(xcrun simctl list runtimes -j | jq -r '
-            [.runtimes[] | select(.platform == "iOS" and .isAvailable)]
-            | sort_by(.version | split(".") | map(tonumber)) | last | .identifier')
-          id=$(xcrun simctl create "Chairside $DEVICE" "$DEVICE" "$runtime")
-          echo "SIMULATOR=$id" >> "$GITHUB_ENV"
-          xcrun simctl boot "$id"
+          ios/start_simulator.sh "$DEVICE"
 
       - name: Build the app and its tests
         id: build
@@ -240,7 +240,7 @@ jobs:
     needs: [generated, parity, screens]
     if: github.event_name == 'workflow_dispatch' && inputs.build != '' && github.ref == 'refs/heads/main'
     runs-on: macos-26
-    timeout-minutes: 45
+    timeout-minutes: 90
     environment: ios-release
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

@@ -132,6 +132,8 @@ Floors for touch targets are 52, 56, 48, and 8. A token file with less is refuse
 
 On a phone, iOS 26 draws a sheet that is not as tall as the screen 4 percent smaller, together with everything in it (measured on simulators with iOS 26.5). There a main button is 50 points high.
 
+On an iPad, the system draws the buttons of a small window over its upper left corner (66 by 43 points on iPadOS 26.5). The light of the header goes on behind them, and the words start below.
+
 ### Dock
 
 The dock floats 8 points from the edges, is level, and has a corner radius of 34. Its six buttons are Filter, Comfort, Visit prep, About, Previous, and Next story. On the last page the main button reads Back to top.

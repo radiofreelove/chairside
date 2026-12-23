@@ -202,6 +202,26 @@ void main() {
     }
   });
 
+  test('a test on a Mac runs on a simulator that was made for it', () {
+    // A machine that has just started may not know its own simulators yet.
+    for (final job in jobsOf(workflows['ios-ci-release.yml']!)) {
+      final scripts = [
+        for (final step in (job['steps'] as YamlList).cast<YamlMap>())
+          '${step['run'] ?? ''}',
+      ];
+      final tests = scripts.where((it) => it.contains('xcodebuild test'));
+      for (final script in tests) {
+        expect(script, contains(r'-destination "id=$SIMULATOR"'));
+      }
+      expect(
+        scripts.where((it) => it.contains('ios/start_simulator.sh')),
+        hasLength(tests.isEmpty ? 0 : 1),
+        reason: '${job['name']}',
+      );
+      expect(scripts.join(), isNot(contains('platform=iOS Simulator')));
+    }
+  });
+
   test('a step that explains a run on a Mac hands over its whole log', () {
     final steps = [
       for (final step in stepsOf(workflows['ios-ci-release.yml']!))
