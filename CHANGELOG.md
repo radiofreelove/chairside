@@ -26,7 +26,7 @@ The first version. Nothing has run live, and nothing has been published.
 - `chairside_flutter`: a twin of the app that tests every screen on Linux.
 - The design "window light on a folded page", with four palettes and three open fonts.
 - Workflows for tests, the daily edition, the sweep, overrides, costs, the website, the wiki, and releases to TestFlight.
-- Documentation, 12 decision records, a wiki, three guides for maintainers, and ten checks that keep them true.
+- Documentation, 13 decision records, a wiki, three guides for maintainers, and ten checks that keep them true.
 
 ### Changed
 
