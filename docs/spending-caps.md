@@ -1,8 +1,8 @@
 # Spending caps
 
-Gemini Helium is the only part of Chairside that costs money each month. It should cost about $4.85, and code stops it at $15. This page explains every limit between a bug and a bill.
+Gemini Helium is the only part of Chairside that costs money each month. A normal month should cost between $3 and $10, and code stops it at $15. This page explains every limit between a bug and a bill.
 
-No live run has happened yet, so $4.85 is an estimate from planned volumes. [Costs](costs.md) shows how it is made up.
+No live run has happened yet, so the normal month is an estimate. [Costs](costs.md) shows how it is made up.
 
 ## The unit
 
@@ -35,8 +35,8 @@ Two examples:
 
 | Call | Input | Output and thinking | Cost |
 | --- | --- | --- | --- |
-| Sorting a study | 3,000 | 400 | 7,500 micro-dollars, or $0.0075 |
-| Writing a card | 5,000 | 2,400 | 25,500 micro-dollars, or $0.0255 |
+| Sorting a study | 1,900 | 400 | 5,850 micro-dollars, or $0.00585 |
+| Writing a card | 2,600 | 2,400 | 21,900 micro-dollars, or $0.0219 |
 
 `max_output_tokens` limits answer and thinking together. When a model uses it up, the answer comes back as `incomplete`. It is still billed, so it still counts.
 

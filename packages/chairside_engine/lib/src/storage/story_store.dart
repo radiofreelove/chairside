@@ -189,6 +189,14 @@ final class StoryStore {
     return Edition.fromJson(jsonDecode(utf8.decode(payload)));
   }
 
+  /// The id of the key that signed the newest edition.
+  Future<String?> latestKeyId() async {
+    final rows = await _database.run(
+      'SELECT key_id FROM editions ORDER BY edition_date DESC LIMIT 1',
+    );
+    return rows.isEmpty ? null : JsonObject.of(rows.single).text('key_id');
+  }
+
   static String _digest(List<int> bytes) => '${sha256.convert(bytes)}';
 
   /// The [edition] as it would be now.

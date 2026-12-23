@@ -129,7 +129,7 @@ void main() {
     });
 
     test('changes nothing when nothing happened', () async {
-      await publishStored(services.database, edition);
+      await publishStored(services.database, edition, keyId: '2027-02');
       services.requests.clear();
       expect(await publisher().refresh(), isFalse);
       expect(
@@ -139,7 +139,7 @@ void main() {
     });
 
     test('takes a retracted story out and keeps the date', () async {
-      await publishStored(services.database, edition);
+      await publishStored(services.database, edition, keyId: '2027-02');
       await stories.retract(
         (await stories.byId(storyId(1)))!,
         RetractionStatus.retracted,
@@ -160,6 +160,20 @@ void main() {
         now.add(const Duration(seconds: 1)),
         reason: 'an app takes only a newer file',
       );
+      expect(await publisher().refresh(), isFalse);
+    });
+
+    test('signs the same stories again after a change of the key', () async {
+      await publishStored(services.database, edition, keyId: '2027-01');
+      expect(await publisher().refresh(), isTrue);
+      final live = await verifyAndParseEdition(
+        services.liveEdition!,
+        trustedKeys,
+        now: now,
+      );
+      expect(live.envelope.keyId, '2027-02');
+      expect(live.edition.stories, edition.stories);
+      expect(live.edition.publishedAt, now.add(const Duration(seconds: 1)));
       expect(await publisher().refresh(), isFalse);
     });
   });

@@ -109,7 +109,8 @@ final class EditionPublisher {
   }
 
   /// Publishes the newest edition again when one of its stories was retracted
-  /// or corrected since, and returns whether it did.
+  /// or corrected since, or when another key signs now, and returns whether it
+  /// did.
   ///
   /// The edition keeps its date. It also carries every retracted id, so an app
   /// learns of a retraction in a story that it saved long ago.
@@ -117,7 +118,9 @@ final class EditionPublisher {
     final latest = await _stories.latestEdition();
     if (latest == null) return false;
     final revised = await _stories.revise(latest);
-    if (revised == latest) return false;
+    if (revised == latest && await _stories.latestKeyId() == _keyId) {
+      return false;
+    }
     await publish(
       Edition(
         editionDate: revised.editionDate,

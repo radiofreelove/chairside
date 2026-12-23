@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:chairside_core/chairside_core.dart';
 import 'package:chairside_core/samples.dart';
 import 'package:chairside_engine/chairside_engine.dart';
@@ -8,7 +10,11 @@ import 'sources.dart';
 
 /// Puts [edition] and its invented stories into [database], as if they had
 /// been published.
-Future<void> publishStored(FakeD1 database, Edition edition) async {
+Future<void> publishStored(
+  FakeD1 database,
+  Edition edition, {
+  required String keyId,
+}) async {
   final stores = PipelineStores(database.client(), registry);
   final now = edition.publishedAt;
   for (final story in edition.stories) {
@@ -23,6 +29,10 @@ Future<void> publishStored(FakeD1 database, Edition edition) async {
     );
   }
   await stores.stories.recordEdition(
-    SignedEditionEnvelope.fromJson(await signedSample(edition.toJson())),
+    await signEditionPayload(
+      payload: utf8.encode(jsonEncode(edition.toJson())),
+      keyId: keyId,
+      signer: await sampleEditionSigner(),
+    ),
   );
 }
