@@ -1,0 +1,15 @@
+diff -ruN a/ios/Chairside/Views/Room.swift b/ios/Chairside/Views/Room.swift
+--- a/ios/Chairside/Views/Room.swift	2026-12-23 23:48:24.618671414 +0000
++++ b/ios/Chairside/Views/Room.swift	2026-12-23 23:48:24.640075597 +0000
+@@ -90,6 +90,11 @@
+   /// the app fills the screen.
+   private func windowButtons(in proxy: GeometryProxy) -> CGSize {
+     guard #available(iOS 26.0, *) else { return .zero }
++    let kind = String("\(Content.self)".prefix(40))
++    NSLog(
++      "TRIAL corner %@",
++      "\(kind) size \(proxy.size) insets \(proxy.safeAreaInsets) corners \(proxy.containerCornerInsets)"
++        as NSString)
+     return proxy.containerCornerInsets.topLeading
+   }
+ }
