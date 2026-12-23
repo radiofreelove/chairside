@@ -1,0 +1,495 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:chairside_core/chairside_core.dart';
+import 'package:flutter/widgets.dart';
+
+import '../generated/design_tokens.g.dart';
+import '../reader_controller.dart';
+import '../theme/reader_theme.dart';
+import '../theme/whole_words.dart';
+import 'chairside_twin.dart';
+import 'dock.dart';
+import 'masthead.dart';
+import 'panes.dart';
+import 'pressable.dart';
+import 'reader_sheet.dart';
+import 'sheets.dart';
+import 'story_sheet.dart';
+
+/// The whole edition: one story on each page, and rest on the last.
+///
+/// Only buttons turn a page. Nothing depends on a swipe.
+class EditionScreen extends StatefulWidget {
+  /// Creates the screen.
+  const EditionScreen({super.key});
+
+  /// Finds the part where a page fades out behind the dock.
+  static const fadeKey = Key('fade');
+
+  /// Finds what covers the page behind the status bar.
+  static const clockKey = Key('clock');
+
+  @override
+  State<EditionScreen> createState() => _EditionScreenState();
+}
+
+class _EditionScreenState extends State<EditionScreen> {
+  void _openSheet(Widget sheet) =>
+      unawaited(ReaderSheet.open(context, (_) => sheet));
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = ReaderTheme.of(context);
+    final controller = ReaderScope.of(context);
+    final ReaderController(:deck, :stories) = controller;
+    final actions = DockActions(
+      tools: [
+        DockAction(
+          AppCopy.dockFilter,
+          LineIcon.filter,
+          () => _openSheet(const FilterSheet()),
+        ),
+        DockAction(
+          AppCopy.dockComfort,
+          LineIcon.comfort,
+          () => _openSheet(const ComfortSheet()),
+        ),
+        DockAction(
+          AppCopy.dockVisitPrep,
+          LineIcon.visitPrep,
+          () => _openSheet(const VisitPrepSheet()),
+        ),
+        DockAction(
+          AppCopy.dockAbout,
+          LineIcon.about,
+          () => _openSheet(const AboutSheet()),
+        ),
+      ],
+      previous: deck.canGoBack
+          ? DockAction(
+              AppCopy.dockPrevious,
+              LineIcon.previous,
+              controller.previous,
+            )
+          : null,
+      main: switch (deck) {
+        _ when stories.isEmpty => null,
+        EditionDeck(isAtEnd: true) => DockAction(
+          AppCopy.dockTop,
+          LineIcon.top,
+          controller.toTop,
+        ),
+        _ => DockAction(AppCopy.dockNext, LineIcon.next, controller.next),
+      },
+    );
+    final dock = DockShape.of(theme, actions);
+    final after = _AfterPage(
+      room: dock.height == 0
+          ? theme.bottomMargin + ChairsideTokens.spaceXl
+          : dock.height + theme.bottomMargin + ChairsideTokens.spaceXxl,
+      rows: dock.layout == DockLayout.stacked ? DockRows(actions) : null,
+    );
+    final (key, page) = switch (controller.emptyNote) {
+      ReaderNotice.noStories => (
+        'end',
+        _RestingPage(after: after, headline: ReaderNotice.noStories.text),
+      ),
+      _ when stories.isEmpty => ('notice', _NoticePage(after: after)),
+      _ when deck.isAtEnd => (
+        'end',
+        _RestingPage(after: after, headline: AppCopy.endCardHeadline),
+      ),
+      _ => (
+        stories[deck.index].id,
+        _StoryPage(
+          story: stories[deck.index],
+          after: after,
+          onOpenWord: (item) => _openSheet(GlossarySheet(item)),
+        ),
+      ),
+    };
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        ColoredBox(color: theme.palette.canvas),
+        _TurningPages(
+          index: deck.index,
+          child: KeyedSubtree(key: ValueKey(key), child: page),
+        ),
+        if (dock.height > 0) ...[
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: math.max(
+              0,
+              dock.height + theme.bottomMargin - ChairsideTokens.spaceXxl,
+            ),
+            child: IgnorePointer(
+              child: DecoratedBox(
+                key: EditionScreen.fadeKey,
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    stops: const [0, 0.6],
+                    colors: [
+                      theme.palette.canvas.withValues(alpha: 0),
+                      theme.palette.canvas,
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            left: ChairsideTokens.dock.margin,
+            right: ChairsideTokens.dock.margin,
+            bottom: theme.bottomMargin,
+            child: Center(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: theme.columnWidth),
+                child: SizedBox(
+                  height: dock.height,
+                  child: Dock(shape: dock, actions: actions),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// One page dissolves into the next, with a short step in the same direction.
+class _TurningPages extends StatefulWidget {
+  const _TurningPages({required this.index, required this.child});
+
+  final int index;
+  final Widget child;
+
+  @override
+  State<_TurningPages> createState() => _TurningPagesState();
+}
+
+class _TurningPagesState extends State<_TurningPages> {
+  var _direction = 1.0;
+
+  @override
+  void didUpdateWidget(_TurningPages oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.index != oldWidget.index) {
+      _direction = widget.index > oldWidget.index ? 1 : -1;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedSwitcher(
+    duration: ReaderTheme.of(context).duration(MotionToken.advance),
+    switchInCurve: Curves.easeOut,
+    switchOutCurve: Curves.easeOut,
+    layoutBuilder: (current, previous) =>
+        Stack(fit: StackFit.expand, children: [...previous, ?current]),
+    transitionBuilder: (page, animation) {
+      final isArriving = page.key == widget.child.key;
+      return FadeTransition(
+        opacity: animation,
+        child: AnimatedBuilder(
+          animation: animation,
+          builder: (context, page) => Transform.translate(
+            offset: Offset(
+              (1 - animation.value) *
+                  ChairsideTokens.spaceXl *
+                  (isArriving ? _direction : -_direction),
+              0,
+            ),
+            child: page,
+          ),
+          child: page,
+        ),
+      );
+    },
+    child: widget.child,
+  );
+}
+
+/// What stands under the end of a page.
+class _AfterPage {
+  const _AfterPage({required this.room, required this.rows});
+
+  /// The space that the dock covers.
+  final double room;
+
+  /// The buttons that left the dock, if any.
+  final Widget? rows;
+}
+
+/// The reading column of a page, centered on a wide window.
+class _Column extends StatelessWidget {
+  const _Column({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.symmetric(
+      horizontal: ReaderTheme.of(context).columnInset,
+    ),
+    child: child,
+  );
+}
+
+/// A header, and content that scrolls under it.
+class _ScrollingPage extends StatefulWidget {
+  const _ScrollingPage({
+    required this.background,
+    required this.header,
+    required this.child,
+  });
+
+  final Widget background;
+  final MastheadLayout header;
+  final Widget child;
+
+  @override
+  State<_ScrollingPage> createState() => _ScrollingPageState();
+}
+
+class _ScrollingPageState extends State<_ScrollingPage> {
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = ReaderTheme.of(context);
+    final clock = theme.safeArea.top;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        widget.background,
+        CustomScrollView(
+          controller: _scroll,
+          slivers: [
+            MastheadSliver(widget.header),
+            SliverToBoxAdapter(child: widget.child),
+          ],
+        ),
+        // A header that scrolls away leaves the clock over the words.
+        if (widget.header.scrollsAway && clock > 0)
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            height: clock,
+            child: ListenableBuilder(
+              listenable: _scroll,
+              builder: (context, _) => ColoredBox(
+                key: EditionScreen.clockKey,
+                color: theme.palette.canvas.withValues(
+                  alpha: _scroll.hasClients
+                      ? (_scroll.offset / clock).clamp(0, 1)
+                      : 0,
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// A page on the sheet of paper.
+class _SheetPage extends StatelessWidget {
+  const _SheetPage({
+    required this.header,
+    required this.after,
+    required this.children,
+  });
+
+  final MastheadLayout header;
+  final _AfterPage after;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => _ScrollingPage(
+    background: _Column(
+      child: ColoredBox(color: ReaderTheme.of(context).palette.card),
+    ),
+    header: header,
+    child: _Column(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ...children,
+          if (after.rows case final rows?)
+            Inside(top: ChairsideTokens.spaceXxl, child: rows),
+          SizedBox(height: after.room),
+        ],
+      ),
+    ),
+  );
+}
+
+class _StoryPage extends StatelessWidget {
+  const _StoryPage({
+    required this.story,
+    required this.after,
+    required this.onOpenWord,
+  });
+
+  final Story story;
+  final _AfterPage after;
+  final ValueChanged<GlossaryItem> onOpenWord;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = ReaderTheme.of(context);
+    final controller = ReaderScope.of(context);
+    final index = controller.stories.indexWhere((item) => item.id == story.id);
+    final place = EditionPlace.story(index + 1, controller.stories.length);
+    final isFirst = index == 0;
+    final note = isFirst ? controller.editionNote : null;
+    return _SheetPage(
+      header: isFirst
+          ? MastheadLayout.opening(
+              theme,
+              date: controller.state.edition?.editionDate,
+              place: place,
+            )
+          : MastheadLayout.strip(theme, place: place),
+      after: after,
+      children: [
+        if (note != null) ShadedPart(child: _Notice(note)),
+        StorySheet(
+          story: story,
+          controller: controller,
+          onOpenWord: onOpenWord,
+        ),
+      ],
+    );
+  }
+}
+
+/// A calm sentence, and a way to do something about it if there is one.
+class _Notice extends StatelessWidget {
+  const _Notice(this.notice, {this.style = ChairsideType.note});
+
+  final ReaderNotice notice;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = ReaderScope.of(context);
+    final action = switch (notice) {
+      ReaderNotice(canRetry: true) => (
+        AppCopy.retry,
+        () => unawaited(controller.refresh()),
+      ),
+      ReaderNotice.filterEmpty || ReaderNotice.nothingSaved => (
+        AppCopy.filterClear,
+        controller.showEverything,
+      ),
+      _ => null,
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: ChairsideTokens.spaceM,
+      children: [
+        Semantics(
+          liveRegion: true,
+          child: Text(notice.text, style: ReaderTheme.of(context).text(style)),
+        ),
+        if (action case (final label, final onPressed))
+          CapsuleGroup(
+            children: [Capsule(label: label, onPressed: onPressed)],
+          ),
+      ],
+    );
+  }
+}
+
+/// The first page when there is no story to show.
+class _NoticePage extends StatelessWidget {
+  const _NoticePage({required this.after});
+
+  final _AfterPage after;
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = ReaderScope.of(context);
+    return _SheetPage(
+      header: MastheadLayout.opening(
+        ReaderTheme.of(context),
+        date: controller.state.edition?.editionDate,
+      ),
+      after: after,
+      children: [
+        for (final notice in [?controller.editionNote, ?controller.emptyNote])
+          Inside(
+            top: ChairsideTokens.spaceXxl,
+            child: _Notice(notice, style: ChairsideType.lead),
+          ),
+      ],
+    );
+  }
+}
+
+/// The last page. It has nothing left to do.
+class _RestingPage extends StatelessWidget {
+  const _RestingPage({required this.after, required this.headline});
+
+  final _AfterPage after;
+  final String headline;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = ReaderTheme.of(context);
+    final header = MastheadLayout.strip(
+      theme,
+      place: EditionPlace.end(ReaderScope.of(context).stories.length),
+      isClear: true,
+    );
+    return _ScrollingPage(
+      background: const WindowLight(ChairsideTokens.endCardLight),
+      header: header,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          minHeight: math.max(0, theme.screen.height - header.full),
+        ),
+        child: _Column(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              Inside(
+                top: ChairsideTokens.spaceXxxl,
+                child: Semantics(
+                  header: true,
+                  headingLevel: 2,
+                  child: WholeWords(headline, style: ChairsideType.endHeadline),
+                ),
+              ),
+              Inside(
+                top: ChairsideTokens.spaceL,
+                child: Text(
+                  AppCopy.endCardReminder,
+                  style: theme.text(ChairsideType.body),
+                ),
+              ),
+              if (after.rows case final rows?)
+                Inside(top: ChairsideTokens.spaceXxl, child: rows),
+              SizedBox(height: after.room),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

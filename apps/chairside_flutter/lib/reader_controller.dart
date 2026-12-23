@@ -1,0 +1,191 @@
+import 'package:chairside_core/chairside_core.dart';
+import 'package:flutter/foundation.dart';
+
+import 'reader_device.dart';
+
+/// Brings the signed file of the newest edition.
+///
+/// Throws a [NoConnectionException] when there is no way to ask for it.
+typedef FetchEdition = Future<Uint8List> Function();
+
+/// The device has no connection.
+final class NoConnectionException implements Exception {
+  /// Creates the exception.
+  const NoConnectionException();
+}
+
+/// Joins the shared reader logic to the screen.
+///
+/// All behavior lives in [ReaderStateMachine] and [EditionDeck]. This class
+/// only adds what belongs to one visit: the open page, the open study notes,
+/// and whether a story is being read aloud.
+final class ReaderController extends ChangeNotifier {
+  /// Creates a controller that starts from [state].
+  ReaderController({
+    required Map<String, Uint8List> trustedKeys,
+    required this.device,
+    required this._fetch,
+    ReaderState state = const ReaderState(),
+    this._now = DateTime.now,
+  }) : _machine = ReaderStateMachine(trustedKeys: trustedKeys, state: state) {
+    _deck = EditionDeck(storyCount: stories.length);
+  }
+
+  final ReaderStateMachine _machine;
+  final FetchEdition _fetch;
+  final DateTime Function() _now;
+  final _openNotes = <String>{};
+  var _request = EditionRequest.running;
+  late EditionDeck _deck;
+  String? _speakingId;
+
+  /// What the app can ask of the device.
+  final ReaderDevice device;
+
+  /// What the app remembers.
+  ReaderState get state => _machine.state;
+
+  /// The stories to show, after the reader's filter.
+  List<Story> get stories => _machine.visibleStories;
+
+  /// The open page.
+  EditionDeck get deck => _deck;
+
+  /// The reader's own calendar day.
+  CalendarDate get today {
+    final here = _now().toLocal();
+    return CalendarDate.fromInstant(
+      DateTime.utc(here.year, here.month, here.day),
+    );
+  }
+
+  /// What to say about the edition, or null when all is well.
+  ReaderNotice? get editionNote =>
+      editionNotice(request: _request, edition: state.edition, now: _now());
+
+  /// Why there is no story to show, or null when there is one.
+  ReaderNotice? get emptyNote => emptyNotice(state);
+
+  /// Asks for the newest edition and checks it.
+  Future<void> refresh() async {
+    _request = EditionRequest.running;
+    notifyListeners();
+    try {
+      await _machine.verifyAndIngestEdition(await _fetch(), now: _now());
+      _request = EditionRequest.accepted;
+    } on NoConnectionException {
+      _request = EditionRequest.offline;
+    } on Exception {
+      _request = EditionRequest.refused;
+    }
+    _change(() {});
+  }
+
+  /// Opens the next page.
+  void next() => _turnTo(_deck.next());
+
+  /// Opens the previous page.
+  void previous() => _turnTo(_deck.previous());
+
+  /// Opens the first page.
+  void toTop() => _turnTo(_deck.toTop());
+
+  void _turnTo(EditionDeck deck) {
+    _stopSpeaking();
+    _deck = deck;
+    notifyListeners();
+  }
+
+  /// Adds or removes a topic, and starts at the first story that is left.
+  void toggleTopic(CancerTag topic) =>
+      _changeFilter(() => _machine.toggleTopic(topic));
+
+  /// Shows the whole edition from its first story.
+  void showEverything() => _changeFilter(_machine.showEverything);
+
+  /// Shows saved stories only.
+  void showSavedOnly() => _changeFilter(_machine.showSavedOnly);
+
+  void _changeFilter(void Function() change) {
+    _stopSpeaking();
+    _deck = _deck.toTop();
+    _change(change);
+  }
+
+  /// Saves a story, or removes it with its question.
+  void toggleSave(String storyId) =>
+      _change(() => _machine.toggleSave(storyId, on: today));
+
+  /// Sets the private question on a saved story.
+  void updateQuestion(String storyId, String text) =>
+      _change(() => _machine.updateQuestion(storyId, text));
+
+  /// Leaves a quiet nod, or takes it back.
+  void toggleNod(String storyId) => _change(() => _machine.toggleNod(storyId));
+
+  /// Sets the note for the next visit.
+  void updateVisitNote(String text) =>
+      _change(() => _machine.updateVisitNote(text));
+
+  /// Changes how the reader likes to read.
+  void updateComfort({
+    ReaderLook? look,
+    ComfortSize? textSize,
+    ThumbSide? thumbSide,
+  }) => _change(
+    () => _machine.updateComfort(
+      look: look,
+      textSize: textSize,
+      thumbSide: thumbSide,
+    ),
+  );
+
+  void _change(void Function() change) {
+    change();
+    _deck = _deck.withStoryCount(stories.length);
+    notifyListeners();
+  }
+
+  /// Whether the study notes of a story are open.
+  bool hasOpenNotes(String storyId) => _openNotes.contains(storyId);
+
+  /// Opens the study notes of a story, or folds them away.
+  void toggleNotes(String storyId) {
+    if (!_openNotes.remove(storyId)) _openNotes.add(storyId);
+    notifyListeners();
+  }
+
+  /// Whether a story is being read aloud.
+  bool isSpeaking(String storyId) => _speakingId == storyId;
+
+  /// Reads [story] aloud with whatever is open, or stops.
+  void toggleListening(Story story) {
+    if (_speakingId != null) {
+      _stopSpeaking();
+    } else {
+      _speakingId = story.id;
+      device.speak(
+        listenScript(story, withNotes: hasOpenNotes(story.id)),
+        whenDone: () {
+          _speakingId = null;
+          notifyListeners();
+        },
+      );
+    }
+    notifyListeners();
+  }
+
+  void _stopSpeaking() {
+    if (_speakingId == null) return;
+    _speakingId = null;
+    device.stopSpeaking();
+  }
+
+  /// Offers visit prep to other apps as plain text.
+  void shareVisitPrep() =>
+      device.share(formatVisitPrepPlainText(state, today: today));
+
+  /// Prints visit prep in large type.
+  void printVisitPrep() =>
+      device.printPage(formatVisitPrepPrintHtml(state, today: today));
+}

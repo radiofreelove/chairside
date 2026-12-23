@@ -120,6 +120,13 @@ void main() {
       };
     }
 
+    test('lift the words beside the rail level with its panes', () {
+      expect(
+        block(':root {')['--pane-word-shift'],
+        '${RailDrawing(tokens.panes, total: 1).wordShift}px',
+      );
+    });
+
     test('carry every color of every look', () {
       const starts = {
         PaletteId.daylight: ':root {',

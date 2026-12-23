@@ -24,25 +24,22 @@ Component _drawing({
   children,
 );
 
-/// A pane that leans like the light: straight across, slanted on the sides.
-Component _pane({
-  required double left,
-  required double top,
-  required double width,
-  required double height,
-  required double lean,
-  required String classes,
-}) => Component.element(
-  tag: 'path',
-  classes: classes,
-  attributes: {
-    'd':
-        'M${_short(left + lean)} ${_short(top)}'
-        'H${_short(left + lean + width)}'
-        'L${_short(left + width)} ${_short(top + height)}'
-        'H${_short(left)}Z',
-  },
+Component _path(String classes, String data) =>
+    Component.element(tag: 'path', classes: classes, attributes: {'d': data});
+
+Component _pane(Pane corners, String classes) => _path(
+  classes,
+  'M${[for (final corner in corners) _at(corner)].join('L')}Z',
 );
+
+String _line(DrawingLine line) => 'M${_at(line.$1)}L${_at(line.$2)}';
+
+String _at(DrawingPoint point) => '${_short(point.$1)} ${_short(point.$2)}';
+
+String _short(double value) {
+  final text = value.toStringAsFixed(2);
+  return text.replaceFirst(RegExp(r'\.?0+$'), '');
+}
 
 /// One pane for each story in the edition, with a bar under the current one.
 class ProgressRail extends StatelessComponent {
@@ -65,32 +62,15 @@ class ProgressRail extends StatelessComponent {
 
   @override
   Component build(BuildContext context) {
-    final lean = tokens.height * tokens.slant;
-    final step = tokens.width + tokens.gap;
-    final edge = tokens.stroke;
+    final rail = RailDrawing(tokens, total: total);
     return _drawing(
       classes: 'rail-panes',
-      width: total * step - tokens.gap + lean + edge * 2,
-      height: tokens.height + 8,
+      width: rail.width,
+      height: rail.height,
       children: [
-        for (var index = 0; index < total; index++)
-          _pane(
-            left: edge + index * step,
-            top: edge,
-            width: tokens.width,
-            height: tokens.height - edge,
-            lean: lean,
-            classes: index < current ? 'pane is-lit' : 'pane',
-          ),
-        Component.element(
-          tag: 'path',
-          classes: 'rail-mark',
-          attributes: {
-            'd':
-                'M${_short(edge + (current - 1) * step)} '
-                '${_short(tokens.height + 5)}h${_short(tokens.width)}',
-          },
-        ),
+        for (final (index, pane) in rail.panes.indexed)
+          _pane(pane, index < current ? 'pane is-lit' : 'pane'),
+        _path('rail-mark', _line(rail.mark(current))),
       ],
     );
   }
@@ -108,31 +88,19 @@ class EvidenceSteps extends StatelessComponent {
   /// How settled the finding is.
   final EvidenceCertainty certainty;
 
-  static const _width = 9.0;
-  static const _gap = 3.0;
-  static const _height = 17.0;
-  static const _rise = 3.0;
-
   @override
-  Component build(BuildContext context) => _drawing(
-    classes: 'steps',
-    width:
-        EvidenceCertainty.maxSteps * (_width + _gap) + _height * tokens.slant,
-    height: _height + tokens.stroke,
-    children: [
-      for (var step = 0; step < EvidenceCertainty.maxSteps; step++)
-        if (_height - (EvidenceCertainty.maxSteps - 1 - step) * _rise
-            case final height)
-          _pane(
-            left: tokens.stroke + step * (_width + _gap),
-            top: _height - height + tokens.stroke / 2,
-            width: _width,
-            height: height - tokens.stroke / 2,
-            lean: height * tokens.slant,
-            classes: step < certainty.steps ? 'step is-met' : 'step',
-          ),
-    ],
-  );
+  Component build(BuildContext context) {
+    final steps = StepsDrawing(tokens);
+    return _drawing(
+      classes: 'steps',
+      width: steps.width,
+      height: steps.height,
+      children: [
+        for (final (index, pane) in steps.panes.indexed)
+          _pane(pane, index < certainty.steps ? 'step is-met' : 'step'),
+      ],
+    );
+  }
 }
 
 /// Two numbers from one sentence, drawn as bars on the shaded side.
@@ -143,68 +111,37 @@ class ComparisonBars extends StatelessComponent {
   /// The two numbers with captions from the story's own sentence.
   final NumberComparison comparison;
 
+  /// The page stretches the drawing to the width that it has.
+  static const _length = 200.0;
+
   @override
   Component build(BuildContext context) => div(
     classes: 'figures',
     attributes: const {'aria-hidden': 'true'},
     [
-      _bar(comparison.first, isFirst: true),
-      _bar(comparison.second, isFirst: false),
+      _figure(comparison.first, isFirst: true),
+      _figure(comparison.second, isFirst: false),
     ],
   );
 
-  static const _length = 200.0;
-  static const _height = 13.0;
-  static const _lean = 3.0;
-
-  static Component _bar(ComparedNumber number, {required bool isFirst}) {
-    const inside = _length - _lean - 2;
-    final filled = inside * number.share;
+  static Component _figure(ComparedNumber number, {required bool isFirst}) {
+    final bar = BarDrawing(length: _length, share: number.share);
     return div(classes: 'figure', [
       span(classes: 'figure-value', [.text(number.value)]),
       _drawing(
         classes: 'bar',
         width: _length,
-        height: _height,
+        height: BarDrawing.height,
         stretches: true,
         children: [
-          if (isFirst && filled > 0)
-            _pane(
-              left: 1,
-              top: 1,
-              width: filled,
-              height: _height - 2,
-              lean: _lean,
-              classes: 'bar-light',
-            )
-          else if (filled > 0)
-            Component.element(
-              tag: 'path',
-              classes: 'bar-lines',
-              attributes: {
-                'd': [
-                  for (var x = 3.5; x <= filled; x += 3.5)
-                    'M${_short(1 + x)} ${_short(_height - 1)}'
-                        'l${_short(_lean)} ${_short(2 - _height)}',
-                ].join(),
-              },
-            ),
-          _pane(
-            left: 1,
-            top: 1,
-            width: inside,
-            height: _height - 2,
-            lean: _lean,
-            classes: 'bar-outline',
-          ),
+          if (isFirst)
+            _pane(bar.fill, 'bar-light')
+          else if (bar.lines.isNotEmpty)
+            _path('bar-lines', bar.lines.map(_line).join()),
+          _pane(bar.outline, 'bar-outline'),
         ],
       ),
       span(classes: 'figure-caption', [.text(number.caption)]),
     ]);
   }
-}
-
-String _short(double value) {
-  final text = value.toStringAsFixed(2);
-  return text.replaceFirst(RegExp(r'\.?0+$'), '');
 }

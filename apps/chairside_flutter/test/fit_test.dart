@@ -1,0 +1,55 @@
+import 'package:chairside_core/chairside_core.dart';
+import 'package:chairside_core/samples.dart';
+import 'package:chairside_flutter/chairside_flutter.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'support/fit.dart';
+import 'support/reader.dart';
+
+void main() {
+  for (final screen in Screen.values) {
+    for (final scale in const [0.8, 1.0, 1.35, 1.6, 2.0, 2.4, 3.1]) {
+      testWidgets('everything fits on ${screen.name} at $scale', (
+        tester,
+      ) async {
+        final reader = await Reader.open(
+          tester,
+          screen: screen,
+          textScale: scale,
+          state: ReaderState(
+            saved: [
+              SavedStory(
+                story: sampleEdition.stories.first,
+                savedOn: sampleEdition.editionDate,
+                question: 'Is there an exercise program near me?',
+              ),
+            ],
+          ),
+        );
+        // Every story with its notes open, and then rest.
+        for (final story in sampleEdition.stories) {
+          reader.controller.toggleNotes(story.id);
+          await tester.pumpAndSettle();
+          expectEverythingFits(tester, screen);
+          reader.controller.next();
+          await tester.pumpAndSettle();
+        }
+        expect(find.text(AppCopy.railEnd), findsOneWidget);
+        expectEverythingFits(tester, screen);
+
+        for (final tool in const [
+          AppCopy.dockFilter,
+          AppCopy.dockComfort,
+          AppCopy.dockVisitPrep,
+          AppCopy.dockAbout,
+        ]) {
+          await reader.scroll(20000);
+          await reader.press(tool);
+          expect(find.byType(ReaderSheet), findsOneWidget);
+          expectEverythingFits(tester, screen);
+          await reader.press(AppCopy.sheetClose);
+        }
+      });
+    }
+  }
+}

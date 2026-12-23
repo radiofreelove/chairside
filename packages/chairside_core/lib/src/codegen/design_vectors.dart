@@ -1,11 +1,12 @@
 import '../design/color.dart';
 import '../design/design_tokens.dart';
+import '../design/pane_drawings.dart';
 import '../enums/evidence_labels.dart';
 import '../enums/wire_enums.dart';
 import 'number_text.dart';
 
 /// Every palette color with its measured light, the contrast of every pair of
-/// text and surface, and how text grows.
+/// text and surface, how text grows, and the corners of the small drawings.
 Map<String, Object?> designVectors(DesignTokens tokens) {
   final colors = {
     for (final palette in tokens.palettes.values)
@@ -86,8 +87,49 @@ Map<String, Object?> designVectors(DesignTokens tokens) {
               'label': certainty.label,
             },
     ],
+    'drawings': _drawings(tokens.panes),
   };
 }
+
+Map<String, Object?> _drawings(PaneTokens panes) {
+  final steps = StepsDrawing(panes);
+  return {
+    'rails': [
+      for (final (total, current) in const [(1, 1), (3, 2), (6, 6)])
+        if (RailDrawing(panes, total: total) case final rail)
+          {
+            'total': total,
+            'current': current,
+            'width': rail.width,
+            'height': rail.height,
+            'word_shift': rail.wordShift,
+            'panes': _flat(rail.panes.expand((pane) => pane)),
+            'mark': _flat([rail.mark(current).$1, rail.mark(current).$2]),
+          },
+    ],
+    'steps': {
+      'width': steps.width,
+      'height': steps.height,
+      'panes': _flat(steps.panes.expand((pane) => pane)),
+    },
+    'bars': [
+      for (final share in const [0.0, 0.5, 0.803, 1.0])
+        if (BarDrawing(length: 60, share: share) case final bar)
+          {
+            'length': 60,
+            'share': share,
+            'outline': _flat(bar.outline),
+            'fill': _flat(bar.fill),
+            'lines': _flat(bar.lines.expand((line) => [line.$1, line.$2])),
+          },
+    ],
+  };
+}
+
+/// The points one after another as x, y, x, y.
+List<double> _flat(Iterable<DrawingPoint> points) => [
+  for (final (x, y) in points) ...[x, y],
+];
 
 /// The pairs of the accessibility contract, with the least ratio for each.
 List<(PaletteColor, PaletteColor, num)> _pairs(PaletteId id) => [

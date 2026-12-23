@@ -414,12 +414,64 @@ void main() {
         expect(certainty.label, item['label']);
       }
     });
+
+    test('draws the same panes', () {
+      final drawings = file['drawings']! as Map<String, Object?>;
+      double number(Map<String, Object?> item, String key) =>
+          (item[key]! as num).toDouble();
+
+      final rails = _objects(drawings['rails']);
+      expect(rails.map((rail) => rail['total']), containsAll([1, 6]));
+      for (final item in rails) {
+        final rail = RailDrawing(tokens.panes, total: item['total']! as int);
+        expect(rail.width, closeTo(number(item, 'width'), 1e-9));
+        expect(rail.height, number(item, 'height'));
+        expect(rail.wordShift, number(item, 'word_shift'));
+        _expectPoints(rail.panes.expand((pane) => pane), item['panes']);
+        final (from, to) = rail.mark(item['current']! as int);
+        _expectPoints([from, to], item['mark']);
+      }
+
+      final steps = drawings['steps']! as Map<String, Object?>;
+      final expected = StepsDrawing(tokens.panes);
+      expect(expected.width, closeTo(number(steps, 'width'), 1e-9));
+      expect(expected.height, number(steps, 'height'));
+      _expectPoints(expected.panes.expand((pane) => pane), steps['panes']);
+
+      final bars = _objects(drawings['bars']);
+      expect(bars.map((bar) => bar['share']), containsAll([0, 1]));
+      for (final item in bars) {
+        final bar = BarDrawing(
+          length: number(item, 'length'),
+          share: number(item, 'share'),
+        );
+        _expectPoints(bar.outline, item['outline']);
+        _expectPoints(bar.fill, item['fill']);
+        _expectPoints(
+          bar.lines.expand((line) => [line.$1, line.$2]),
+          item['lines'],
+        );
+      }
+    });
   });
 }
 
 Map<String, Object?> _read(String name) => jsonDecode(
   File('${repositoryRoot()}/test_vectors/$name').readAsStringSync(),
 ) as Map<String, Object?>;
+
+/// Compares [points] with corners that are written one after another as
+/// `[x, y, x, y]`.
+void _expectPoints(Iterable<DrawingPoint> points, Object? written) {
+  final numbers = (written! as List<Object?>).cast<num>();
+  final drawn = [
+    for (final (x, y) in points) ...[x, y],
+  ];
+  expect(drawn, hasLength(numbers.length));
+  for (var i = 0; i < drawn.length; i++) {
+    expect(drawn[i], closeTo(numbers[i], 1e-9));
+  }
+}
 
 List<Map<String, Object?>> _objects(Object? value) =>
     (value! as List<Object?>).cast<Map<String, Object?>>();
