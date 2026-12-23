@@ -184,12 +184,16 @@ jobs:
           xcrun simctl shutdown "$SIMULATOR"
           xcrun simctl bootstatus "$SIMULATOR" -b | grep -v "Migration\|Reason" || true
           xcrun simctl ui "$SIMULATOR" increase_contrast enabled
+          audits=()
+          for test in testStandardText testTheLargestText; do
+            audits+=("-only-testing:ChairsideUITests/AccessibilityAuditTests/$test")
+            audits+=("-only-testing:ChairsideUITests/AccessibilityAuditTests/${test}InTheEvening")
+          done
           xcodebuild test-without-building \
             -project ios/Chairside.xcodeproj \
             -scheme Chairside \
             -destination "id=$SIMULATOR" \
-            -only-testing:ChairsideUITests/AccessibilityAuditTests/testStandardText \
-            -only-testing:ChairsideUITests/AccessibilityAuditTests/testTheLargestText \
+            "${audits[@]}" \
             -derivedDataPath ios/DerivedData \
             -resultBundlePath careful.xcresult \
             2>&1 | tee careful.log | xcbeautify --renderer github-actions

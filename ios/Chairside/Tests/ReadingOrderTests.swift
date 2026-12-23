@@ -1,0 +1,197 @@
+import SwiftUI
+import UIKit
+import XCTest
+
+@testable import Chairside
+
+/// What a screen reader meets, from the first word of a page to the last.
+///
+/// A test that uses the app from outside sees the parts of a page sorted from
+/// the back to the front. This one asks the app for the list that VoiceOver
+/// walks through.
+@MainActor
+final class ReadingOrderTests: XCTestCase {
+  private let tools = [
+    ChairsideCopy.dockFilter, ChairsideCopy.dockComfort, ChairsideCopy.dockVisitPrep,
+    ChairsideCopy.dockAbout,
+  ]
+
+  private var window: UIWindow?
+
+  override func setUp() async throws {
+    try describeViews(true)
+  }
+
+  override func tearDown() async throws {
+    window?.isHidden = true
+    window = nil
+    try describeViews(false)
+  }
+
+  // MARK: Order
+
+  func testAPageReadsFromItsNameToTheWayOn() async throws {
+    let model = try await openEdition()
+    try show(ReaderWindow(model: model))
+    try await expectToHear(
+      [
+        ChairsideCopy.mastheadTitle, "Friday, 15 January", ChairsideCopy.mastheadPresenceLine,
+        ChairsideCopy.mastheadDisclaimer, ChairsideCopy.storyPosition(current: 1, total: 6),
+      ], words(of: model.stories[0]), tools, [ChairsideCopy.dockNext])
+  }
+
+  func testALaterPageStartsWithItsNameAndItsPlace() async throws {
+    let model = try await openEdition()
+    try show(ReaderWindow(model: model))
+    model.turnOn()
+    try await expectToHear(
+      [ChairsideCopy.mastheadTitle, ChairsideCopy.storyPosition(current: 2, total: 6)],
+      words(of: model.stories[1]), tools, [ChairsideCopy.dockPrevious, ChairsideCopy.dockNext])
+  }
+
+  func testTheLastPageSaysThatItIsTheEnd() async throws {
+    let model = try await openEdition()
+    for _ in model.stories { model.turnOn() }
+    try show(ReaderWindow(model: model))
+    try await expectToHear(
+      [
+        ChairsideCopy.mastheadTitle, ChairsideCopy.railEnd, ChairsideCopy.endCardHeadline,
+        ChairsideCopy.endCardReminder,
+      ], tools, [ChairsideCopy.dockPrevious, ChairsideCopy.dockTop])
+  }
+
+  func testTheLargestTextIsReadInTheSameOrder() async throws {
+    let model = try await openEdition()
+    model.updateComfort(textSize: .largest)
+    model.turnOn()
+    try show(ReaderWindow(model: model), textSize: .accessibilityExtraExtraExtraLarge)
+    // The tools have left the dock and follow the page, with the way back first.
+    try await expectToHear(
+      [ChairsideCopy.mastheadTitle, ChairsideCopy.storyPosition(current: 2, total: 6)],
+      words(of: model.stories[1]), [ChairsideCopy.dockPrevious], tools,
+      [ChairsideCopy.dockNext])
+  }
+
+  func testASheetStartsWithItsTitleAndEndsWithDone() async throws {
+    let model = try await openEdition()
+    model.toggleSave(model.stories[0].id)
+    let sheets: [(OpenSheet, String)] = [
+      (.filter, ChairsideCopy.filterTitle), (.comfort, ChairsideCopy.comfortTitle),
+      (.visitPrep, ChairsideCopy.visitTitle), (.about, ChairsideCopy.aboutTitle),
+    ]
+    for (sheet, title) in sheets {
+      try show(SheetView(sheet: sheet, model: model))
+      let labels = try await stops().map { label($0) }
+      XCTAssertEqual(labels.first, title)
+      XCTAssertEqual(labels.last, ChairsideCopy.sheetClose, title)
+    }
+  }
+
+  // MARK: Size
+
+  /// VoiceOver finds things under a finger that explores the screen, so
+  /// everything that does something has to be as large as it looks.
+  func testAFingerThatExploresFindsWholeButtons() async throws {
+    let model = try await openEdition()
+    model.toggleSave(model.stories[0].id)
+    model[hasOpenNotes: model.stories[0].id] = true
+    try show(ReaderWindow(model: model))
+    try await expectWholeButtons(
+      tools + [ChairsideCopy.dockNext, ChairsideCopy.saveOn, ChairsideCopy.layerTwoToggle])
+    try show(SheetView(sheet: .filter, model: model))
+    try await expectWholeButtons([ChairsideCopy.filterAll, ChairsideCopy.sheetClose])
+    try show(SheetView(sheet: .comfort, model: model))
+    try await expectWholeButtons([ChairsideCopy.lookEvening, ChairsideCopy.sheetClose])
+    try show(SheetView(sheet: .visitPrep, model: model))
+    try await expectWholeButtons([ChairsideCopy.visitPrint, ChairsideCopy.sheetClose])
+    try show(SheetView(sheet: .about, model: model))
+    try await expectWholeButtons([ChairsideCopy.aboutMethodLink, ChairsideCopy.sheetClose])
+  }
+
+  /// Expects `labels`, and nothing to press that is smaller than a finger.
+  private func expectWholeButtons(
+    _ labels: [String], file: StaticString = #filePath, line: UInt = #line
+  ) async throws {
+    let least = ChairsideLayoutTokens.Target.compact
+    let buttons = try await stops().filter {
+      $0.accessibilityTraits.isDisjoint(with: [.staticText, .header])
+    }
+    let names = buttons.map { label($0) }
+    XCTAssertTrue(Set(names).isSuperset(of: labels), "\(names)", file: file, line: line)
+    for button in buttons {
+      let size = button.accessibilityFrame.size
+      XCTAssertGreaterThanOrEqual(
+        min(size.width, size.height), least, "\(label(button)): \(size)", file: file, line: line)
+    }
+  }
+
+  // MARK: Helpers
+
+  private func openEdition() async throws -> ReaderModel {
+    let device = try TestDevice(for: self)
+    await device.server.serve(try SampleEditions().first())
+    return await device.launch()
+  }
+
+  /// Everything that a page says about a story that nobody has touched.
+  private func words(of story: ChairsideStory) -> [String] {
+    let certainty = ChairsideCertainty.of(story.evidenceStage, story.approvalPathway)
+    var words = [story.badgeLine, story.headline, certainty.text, story.whyItMatters]
+    for takeaway in story.keyTakeaways { words.append("\(takeaway.label) \(takeaway.text)") }
+    words.append(contentsOf: [
+      ChairsideCopy.listenOff, ChairsideCopy.saveOff, ChairsideCopy.nodOff,
+      ChairsideCopy.layerTwoToggle, ChairsideCopy.verificationFooter,
+    ])
+    return words
+  }
+
+  private func show(_ view: some View, textSize: UIContentSizeCategory = .large) throws {
+    window?.isHidden = true
+    let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+    let window = UIWindow(windowScene: try XCTUnwrap(scenes.first))
+    window.traitOverrides.preferredContentSizeCategory = textSize
+    window.rootViewController = UIHostingController(rootView: view)
+    window.makeKeyAndVisible()
+    self.window = window
+  }
+
+  private func expectToHear(
+    _ parts: [String]..., file: StaticString = #filePath, line: UInt = #line
+  ) async throws {
+    let labels = try await stops().map { label($0) }
+    XCTAssertEqual(labels, parts.flatMap { $0 }, file: file, line: line)
+  }
+
+  private func label(_ stop: NSObject) -> String { stop.accessibilityLabel ?? "" }
+
+  /// Everything at which VoiceOver stops, once nothing moves any more.
+  private func stops() async throws -> [NSObject] {
+    let root = try XCTUnwrap(window)
+    var last: [String] = []
+    for _ in 0..<20 {
+      try await Task.sleep(for: .seconds(0.7))
+      let found = stops(in: root)
+      let labels = found.map { label($0) }
+      if !labels.isEmpty, labels == last { return found }
+      last = labels
+    }
+    XCTFail("The page never comes to rest: \(last)")
+    return []
+  }
+
+  private func stops(in object: NSObject) -> [NSObject] {
+    if object.isAccessibilityElement { return [object] }
+    var parts: [Any] = (object as? UIView)?.subviews ?? []
+    if let elements = object.accessibilityElements { parts = elements }
+    return parts.compactMap { $0 as? NSObject }.flatMap { stops(in: $0) }
+  }
+
+  /// Makes SwiftUI describe its views, as it does when VoiceOver is on.
+  ///
+  /// Apple offers no public way to ask for that. Nothing of it is in the app.
+  private func describeViews(_ isOn: Bool) throws {
+    let library = try XCTUnwrap(dlopen("/usr/lib/libAccessibility.dylib", RTLD_NOW))
+    let change = try XCTUnwrap(dlsym(library, "_AXSSetAutomationEnabled"))
+    unsafeBitCast(change, to: (@convention(c) (Int32) -> Void).self)(isOn ? 1 : 0)
+  }
+}

@@ -1,7 +1,7 @@
 import UIKit
 import XCTest
 
-/// Runs Apple's own accessibility audit on every screen, in both looks.
+/// Runs Apple's own accessibility audit on every screen.
 ///
 /// A complaint does not end a test. All of them are listed when it is over, each
 /// with a picture of the part of the screen that it is about. The audit also
@@ -15,6 +15,9 @@ final class AccessibilityAuditTests: XCTestCase {
     .contrast, .dynamicType, .textClipped,
     .all.subtracting([.contrast, .dynamicType, .textClipped]),
   ]
+
+  /// The look of the device while the app is open.
+  private var look = XCUIDevice.Appearance.light
 
   /// The words that stop growing at 56 points.
   private var headlines: Set<String> = []
@@ -31,11 +34,30 @@ final class AccessibilityAuditTests: XCTestCase {
 
   func testAccessibilityText() throws { try auditEverything(at: .accessibilityLarge) }
 
-  /// The device's largest text times the reader's own 1.4, which stops at 3.1.
-  ///
-  /// Nothing grows any further there, so the audit does not look for that.
   func testTheLargestText() throws {
+    // Nothing grows any further there, so the audit does not look for that.
     parts.removeAll { $0 == .dynamicType }
+    try auditTheLargestText()
+  }
+
+  func testStandardTextInTheEvening() throws {
+    wearTheEvening()
+    try auditEverything(at: .large)
+  }
+
+  func testTheLargestTextInTheEvening() throws {
+    wearTheEvening()
+    try auditTheLargestText()
+  }
+
+  /// Sizes and names are the same in both looks. Only the colors change.
+  private func wearTheEvening() {
+    look = .dark
+    parts = [.contrast]
+  }
+
+  /// The device's largest text times the reader's own 1.4, which stops at 3.1.
+  private func auditTheLargestText() throws {
     try auditEverything(at: .accessibilityExtraExtraExtraLarge) { reader in
       reader.press(ChairsideCopy.dockComfort)
       reader.press(ChairsideCopy.textLargest)
@@ -46,7 +68,7 @@ final class AccessibilityAuditTests: XCTestCase {
   private func auditEverything(
     at size: UIContentSizeCategory, preparing prepare: (AppUnderTest) -> Void = { _ in }
   ) throws {
-    let reader = try AppUnderTest(textSize: size)
+    let reader = try AppUnderTest(look: look, textSize: size)
     headlines = Set(
       reader.headlines + [
         ChairsideCopy.filterTitle, ChairsideCopy.comfortTitle, ChairsideCopy.visitTitle,
@@ -93,15 +115,10 @@ final class AccessibilityAuditTests: XCTestCase {
 
   private func audit(_ name: String, in reader: AppUnderTest) throws {
     try checkLayout(of: name, in: reader)
-    for look in [XCUIDevice.Appearance.light, .dark] {
-      reader.wear(look)
-      let screen = try reader.look(at: "\(name), \(look == .light ? "daylight" : "evening")")
-      keep(screen.picture, as: screen.name, quality: .low)
-      // Sizes and names are the same in both looks. Only the colors change.
-      for part in look == .light ? parts : [.contrast] {
-        try audit(part, of: screen, in: reader)
-      }
-    }
+    reader.waitForRest()
+    let screen = try reader.look(at: name)
+    keep(screen.picture, as: screen.name, quality: .low)
+    for part in parts { try audit(part, of: screen, in: reader) }
   }
 
   private func keep(
