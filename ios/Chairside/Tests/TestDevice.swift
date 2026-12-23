@@ -1,0 +1,166 @@
+import Foundation
+import XCTest
+
+@testable import Chairside
+
+/// A web server that answers from memory and writes down what it was asked.
+///
+/// Tests in one class run one after another, so nothing is shared between two
+/// of them at once.
+final class StubServer: URLProtocol, @unchecked Sendable {
+  /// What comes back.
+  struct Answer: Sendable {
+    var status = 200
+    var body = Data()
+    var error: URLError?
+  }
+
+  nonisolated(unsafe) static var answer = Answer()
+  nonisolated(unsafe) static var requests: [URLRequest] = []
+
+  override class func canInit(with request: URLRequest) -> Bool { true }
+
+  override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+  override func startLoading() {
+    Self.requests.append(request)
+    if let error = Self.answer.error {
+      client?.urlProtocol(self, didFailWithError: error)
+      return
+    }
+    guard let url = request.url,
+      let response = HTTPURLResponse(
+        url: url, statusCode: Self.answer.status, httpVersion: "HTTP/1.1", headerFields: nil)
+    else { return }
+    client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+    client?.urlProtocol(self, didLoad: Self.answer.body)
+    client?.urlProtocolDidFinishLoading(self)
+  }
+
+  override func stopLoading() {}
+}
+
+/// A source of editions that counts how often it is asked.
+actor FakeServer {
+  private(set) var requests = 0
+  private var file: Data?
+
+  /// From now on, answers with `file`. Without one there is no connection.
+  func serve(_ file: Data?) { self.file = file }
+
+  /// Answers one request.
+  func answer() throws -> Data {
+    requests += 1
+    guard let file else { throw URLError(.notConnectedToInternet) }
+    return file
+  }
+}
+
+/// The signed sample editions in `test_vectors/`. The second one is newer. It
+/// corrects one story and withdraws two.
+struct SampleEditions {
+  private func file() throws -> VectorObject { try VectorObject(file: "edition_retracted") }
+
+  /// The time at which both are current.
+  func now() throws -> Date { try file().moment("now") }
+
+  /// The public key that signed them.
+  func trustedKeys() throws -> [String: Data] { try file().trustedKeys() }
+
+  /// The first edition, already read.
+  func edition() throws -> ChairsideEdition {
+    try JSONDecoder().decode(
+      ChairsideEdition.self, from: VectorObject(file: "edition_valid_full").json("edition"))
+  }
+
+  /// The signed file of the first edition, with six stories.
+  func first() throws -> Data { try file().object("envelopes").json("first") }
+
+  /// The signed file of the second edition, with three of them.
+  func second() throws -> Data { try file().object("envelopes").json("second") }
+
+  /// The first file with one letter of its payload changed.
+  func changed() throws -> Data {
+    var envelope = try file().object("envelopes").object("first").raw
+    let payload = try XCTUnwrap(envelope["payload"] as? String)
+    envelope["payload"] = payload.replacingOccurrences(
+      of: "A", with: "B", range: payload.range(of: "A"))
+    return try JSONSerialization.data(withJSONObject: envelope)
+  }
+}
+
+extension XCTestCase {
+  /// An empty cache in a folder of its own, which is gone after the test.
+  func temporaryCache() throws -> EditionCache {
+    let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+    return EditionCache(url: folder.appending(path: "edition_cache_v1.json"))
+  }
+
+  /// Empty settings of their own, which are gone after the test.
+  func temporaryDefaults() throws -> UserDefaults {
+    let name = "chairside.test.\(UUID().uuidString)"
+    addTeardownBlock { UserDefaults.standard.removePersistentDomain(forName: name) }
+    return try XCTUnwrap(UserDefaults(suiteName: name))
+  }
+}
+
+/// Reads aloud by writing down.
+@MainActor
+final class RecordingVoice: ReadingVoice {
+  /// What is read now, or nil when it is quiet.
+  private(set) var lines: [String]?
+
+  private var whenDone: (@MainActor () -> Void)?
+
+  func read(_ lines: [String], whenDone: @escaping @MainActor () -> Void) {
+    self.lines = lines
+    self.whenDone = whenDone
+  }
+
+  func stop() { lines = nil }
+
+  /// Reads the last word.
+  func finish() {
+    lines = nil
+    whenDone?()
+  }
+}
+
+/// A reader's device, with a clock, a server, and a voice that a test controls.
+@MainActor
+final class TestDevice {
+  var now: Date
+  let server = FakeServer()
+  let voice = RecordingVoice()
+  let cache: EditionCache
+  let store: LocalStore
+  private let trustedKeys: [String: Data]
+
+  init(for test: XCTestCase) throws {
+    let samples = SampleEditions()
+    now = try samples.now()
+    trustedKeys = try samples.trustedKeys()
+    cache = try test.temporaryCache()
+    store = LocalStore(defaults: try test.temporaryDefaults())
+  }
+
+  /// The app before it has asked for anything.
+  func coldStart() -> ReaderModel {
+    let model = ReaderModel(
+      fetcher: EditionFetcher(
+        trustedKeys: trustedKeys, cache: cache,
+        download: { [server] in try await server.answer() }),
+      store: store, voice: voice, now: { self.now })
+    model.open()
+    return model
+  }
+
+  /// The app after it has asked once.
+  func launch() async -> ReaderModel {
+    let model = coldStart()
+    await model.refresh()
+    return model
+  }
+}
