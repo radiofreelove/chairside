@@ -37,6 +37,9 @@ void main() {
         'time before the cancer grew or spread',
         'people lived without the cancer getting worse',
         'alive without their disease progressing',
+        'alive and free of disease progression',
+        'free from progression',
+        'the cancer had not grown or spread',
         'hazard ratio for progression or death',
         'disease progression or death from any cause',
         'hazard ratio for progression, relapse, or death',
@@ -52,6 +55,12 @@ void main() {
         'recurrence-free survival',
         'metastasis-free survival',
         'alive and cancer-free',
+        'alive and free of cancer',
+        'alive and still free from their disease',
+        'alive without cancer',
+        'alive and without any sign of cancer',
+        'free of cancer',
+        'the cancer stayed away',
         'the cancer had not come back',
         'without the cancer returning',
         'hazard ratio for recurrence or death',
@@ -168,6 +177,17 @@ void main() {
       immatureTrial,
     );
     rejects('At 3 years, 78.1 percent were still alive.', immatureTrial);
+  });
+
+  test('alive and free of cancer is one outcome and not two', () {
+    accepts(
+      'At 3 years, 78.1 percent were alive and free of cancer.',
+      immatureTrial,
+    );
+    final source = record(text: 'The 5-year overall survival was 61%.');
+    rejects('After 5 years, 61 percent were alive and cancer-free.', source);
+    rejects('After 5 years, 61 percent were alive and free of cancer.', source);
+    rejects('After 5 years, 61 percent were alive without cancer.', source);
   });
 
   test('a list of outcomes shares its numbers', () {

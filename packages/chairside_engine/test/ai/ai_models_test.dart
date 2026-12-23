@@ -46,25 +46,31 @@ void main() {
     expect(quotes.stage, 'audit_quotes');
     expect(quotes.maxOutputTokens, 1100);
     expect(quotes.dailyCallCap, 8);
-    expect(quotes.primary.modelId, '@cf/meta/llama-4-scout-17b-16e-instruct');
-    expect(quotes.primary.pricing.neuronsPerMillionInput, 24545);
-    expect(quotes.primary.style, AnswerFormatStyle.jsonSchema);
-    expect(quotes.fallback.modelId, '@cf/meta/llama-3.3-70b-instruct-fp8-fast');
-    expect(quotes.fallback.pricing.neuronsPerMillionOutput, 204805);
+    expect(
+      quotes.models.first.modelId,
+      '@cf/meta/llama-4-scout-17b-16e-instruct',
+    );
+    expect(quotes.models.first.pricing.neuronsPerMillionInput, 24545);
+    expect(quotes.models.first.style, AnswerFormatStyle.jsonSchema);
+    expect(
+      quotes.models.last.modelId,
+      '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+    );
+    expect(quotes.models.last.pricing.neuronsPerMillionOutput, 204805);
 
     final editorial = models.editorialAuditor;
     expect(editorial.maxOutputTokens, 750);
-    expect(editorial.primary.style, AnswerFormatStyle.guidedJson);
-    expect(editorial.fallback.style, AnswerFormatStyle.chatCompletion);
-    expect(editorial.fallback.pricing.neuronsPerMillionInput, 18182);
+    expect(editorial.models.first.style, AnswerFormatStyle.guidedJson);
+    expect(editorial.models.last.style, AnswerFormatStyle.chatCompletion);
+    expect(editorial.models.last.pricing.neuronsPerMillionInput, 18182);
   });
 
   test('the drafter and the two auditors come from three model families', () {
     final models = AiModels.parse(committed);
     final makers = {
       models.draft.modelId.split('-').first,
-      models.quoteAuditor.primary.modelId.split('/')[1],
-      models.editorialAuditor.primary.modelId.split('/')[1],
+      models.quoteAuditor.models.first.modelId.split('/')[1],
+      models.editorialAuditor.models.first.modelId.split('/')[1],
     };
     expect(makers, {'gemini', 'meta', 'mistralai'});
   });

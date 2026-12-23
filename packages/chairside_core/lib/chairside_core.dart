@@ -51,6 +51,7 @@ export 'src/rules/quantities.dart';
 export 'src/rules/quotes.dart';
 export 'src/rules/request_contract.dart';
 export 'src/rules/scoring.dart';
+export 'src/rules/sentence.dart';
 export 'src/rules/source_record.dart';
 export 'src/rules/story_draft.dart';
 export 'src/rules/text.dart';

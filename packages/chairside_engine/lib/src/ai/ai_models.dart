@@ -118,8 +118,7 @@ final class AuditorRole {
   /// Creates a role.
   const AuditorRole({
     required this.stage,
-    required this.primary,
-    required this.fallback,
+    required this.models,
     required this.maxOutputTokens,
     required this.dailyCallCap,
   });
@@ -133,8 +132,10 @@ final class AuditorRole {
     if (maxTokens < 1) json.fail('max_output_tokens', 'expected 1 or more');
     return AuditorRole(
       stage: stage,
-      primary: AuditorModel._from(json),
-      fallback: AuditorModel._from(json, prefix: 'fallback_'),
+      models: [
+        AuditorModel._from(json),
+        AuditorModel._from(json, prefix: 'fallback_'),
+      ],
       maxOutputTokens: maxTokens,
       dailyCallCap: json.count('daily_call_cap'),
     );
@@ -143,11 +144,9 @@ final class AuditorRole {
   /// The name in the ledger.
   final String stage;
 
-  /// The model that is asked first.
-  final AuditorModel primary;
-
-  /// The model that is asked when the first gives no usable answer.
-  final AuditorModel fallback;
+  /// The models in the order in which they are asked. The next one gets its
+  /// turn when the one before gives no usable answer.
+  final List<AuditorModel> models;
 
   /// The most tokens in one answer.
   final int maxOutputTokens;
@@ -204,6 +203,16 @@ final class AiModels {
       ),
     );
   }
+
+  /// The same models with other spending [caps].
+  AiModels withCaps(SpendCaps caps) => AiModels(
+    triage: triage,
+    draft: draft,
+    quoteAuditor: quoteAuditor,
+    editorialAuditor: editorialAuditor,
+    caps: caps,
+    neurons: neurons,
+  );
 
   /// Sorts candidates.
   final GeminiRole triage;

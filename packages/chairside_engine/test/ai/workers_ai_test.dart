@@ -91,7 +91,10 @@ void main() {
     final answer = await ask(
       workers((_) => result({'response': '{"pass": true}', 'usage': usage})),
     );
-    expect(answer, (modelId: models.quoteAuditor.primary.modelId, value: true));
+    expect(answer, (
+      modelId: models.quoteAuditor.models.first.modelId,
+      value: true,
+    ));
     expect(
       sent.single.url.path,
       '/client/v4/accounts/$testAccount/ai/run/'

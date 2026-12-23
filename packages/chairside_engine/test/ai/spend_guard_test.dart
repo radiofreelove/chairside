@@ -224,7 +224,7 @@ void main() {
       AuditorRole? role,
     }) => guard.checkBeforeCall(
       role: role ?? models.quoteAuditor,
-      model: (role ?? models.quoteAuditor).primary,
+      model: (role ?? models.quoteAuditor).models.first,
       requestBytes: 12000,
     );
 
