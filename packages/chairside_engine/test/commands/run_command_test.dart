@@ -145,6 +145,28 @@ void main() {
     });
   });
 
+  test('the site learns of a correction in every mode', () async {
+    room.web.papers.add(1);
+    await room.run(['run', '--live']);
+    final file = room.root.file('config/corrections.json');
+    final empty = file.readAsStringSync();
+    await room.run([
+      'override',
+      '--action=correct',
+      '--story-id=${storyId(1)}',
+      '--note=The trial had 400 people.',
+    ]);
+    final full = file.readAsStringSync();
+    expect(full, isNot(empty));
+    for (final mode in ['live', 'shadow', 'intake-only']) {
+      // Until the change is merged, every run starts with the old file.
+      file.writeAsStringSync(empty);
+      final result = await room.run(['run', '--$mode']);
+      expect(result.exitCode, 0, reason: mode);
+      expect(file.readAsStringSync(), full, reason: mode);
+    }
+  });
+
   test('two modes at once are a mistake, and so is a bare word', () async {
     for (final arguments in [
       ['run', '--live', '--shadow'],

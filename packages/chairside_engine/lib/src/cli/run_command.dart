@@ -1,4 +1,5 @@
 import '../pipeline/daily_run.dart';
+import 'corrections_file.dart';
 import 'engine_command.dart';
 import 'pipeline_setup.dart';
 
@@ -79,7 +80,7 @@ final class RunCommand extends EngineCommand {
         elapsed: context.elapsed,
       );
       await setup.prepareDatabase();
-      await run.run();
+      await withCorrectionsFile(context, setup.stores.stories, run.run);
       return 0;
     });
   }

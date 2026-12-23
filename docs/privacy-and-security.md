@@ -53,7 +53,7 @@ Secrets exist only in GitHub environments and in the owner's password manager. T
 
 Cloudflare's permission for publishing covers every Worker in the account. So the token for the website could also replace the edition file, but without the signing key no app would accept it.
 
-A secret reaches only the one step that needs it, never a whole job. [`workflows_test.dart`](../packages/chairside_engine/test/docs/workflows_test.dart) checks that. The Gemini key goes into the header `x-goog-api-key` and never into an address, because addresses end up in logs.
+A secret reaches only the one step that needs it, never a whole job. [`workflows_test.dart`](../packages/chairside_engine/test/docs/workflows_test.dart) checks that. A workflow that starts another one names the single secret it hands over. The Gemini key goes into the header `x-goog-api-key` and never into an address, because addresses end up in logs.
 
 GitHub scans every push for known kinds of secrets. Our own check looks for private keys, tokens, and `.env` files on top of that.
 

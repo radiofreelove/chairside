@@ -45,17 +45,21 @@ final class OverrideCommand extends EngineCommand {
       // A wrong key must show before the database says that all is done.
       if (action != OverrideAction.dismissFlag) await setup.publisher();
       await setup.prepareDatabase();
-      await EditorialOverride(
+      final override = EditorialOverride(
         runId: setup.runId,
         stores: setup.stores,
         newPublisher: setup.publisher,
         log: context.out,
         now: context.now,
-      ).run(action, storyId: storyId, note: argResults!.option('note')!);
-      await updateCorrectionsFile(
+      );
+      final note = argResults!.option('note')!;
+      await withCorrectionsFile(
         context,
         setup.stores.stories,
-        justCorrected: action == OverrideAction.correct ? storyId : null,
+        () => override.run(action, storyId: storyId, note: note),
+        newNote: action == OverrideAction.correct
+            ? (storyId: storyId, words: note.trim())
+            : null,
       );
       return 0;
     });

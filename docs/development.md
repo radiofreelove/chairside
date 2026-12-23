@@ -90,7 +90,7 @@ If you changed a screen, also run `flutter test` in `apps/chairside_flutter`. If
 | [`spend-watchdog.yml`](../.github/workflows/spend-watchdog.yml) | 22:00 UTC every day | Looks at costs and schedules |
 | [`retraction-sweep.yml`](../.github/workflows/retraction-sweep.yml) | Mondays at 09:23 UTC | Looks for retractions |
 | [`editorial-override.yml`](../.github/workflows/editorial-override.yml) | By hand | Corrects or retracts a story |
-| [`publish-corrections.yml`](../.github/workflows/publish-corrections.yml) | Called by the sweep and the override | Updates the corrections page and offers a branch |
+| [`publish-corrections.yml`](../.github/workflows/publish-corrections.yml) | Called by the daily run, the sweep, and the override | Updates the corrections page and offers a branch |
 | [`site-deploy.yml`](../.github/workflows/site-deploy.yml) | By hand, or after a merge once it is switched on | Publishes the website |
 | [`wiki-sync.yml`](../.github/workflows/wiki-sync.yml) | Changes to `wiki/` on `main` | Copies the wiki to GitHub |
 

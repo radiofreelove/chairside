@@ -19,7 +19,7 @@ final class SweepCommand extends EngineCommand {
   @override
   Future<int> run() => PipelineSetup.use(context, (setup) async {
     await setup.prepareDatabase();
-    await RetractionSweep(
+    final sweep = RetractionSweep(
       runId: setup.runId,
       stores: setup.stores,
       integrity: setup.integrity,
@@ -27,8 +27,8 @@ final class SweepCommand extends EngineCommand {
       alerts: setup.alerts,
       log: context.out,
       now: context.now,
-    ).run();
-    await updateCorrectionsFile(context, setup.stores.stories);
+    );
+    await withCorrectionsFile(context, setup.stores.stories, sweep.run);
     return 0;
   });
 }

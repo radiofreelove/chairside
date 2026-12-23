@@ -41,11 +41,11 @@ Everything in an issue is public. The pipeline fills in links, ids, names of rul
    - For `correct` and `retract`, say in at most 80 words what was wrong and what is right. Readers see it, so it has to pass the same language rules as a story.
    - For `dismiss-flag`, write the name of the notice that you have read. The issue shows it, for example `expressionOfConcern`. Nobody else sees this note. A notice that arrived in the meantime keeps waiting.
 5. Wait until the run is green. It has then read the new edition back from the website. Phones may keep the old file for up to five minutes.
-6. Open the branch that the run offers in its summary, and merge it the same day. Until then `deploy-site` refuses to publish a website that would leave out the change.
+6. Open the branch that the run offers in its summary, and merge it the same day. Until then `deploy-site` refuses to publish a website that would leave out the change, and every daily run publishes the corrections page with the change again. If two branches are open, merge the newer one. It holds both changes.
 
-Start one override at a time and let it finish. GitHub keeps only one waiting run, so a third one would push out the second.
+Overrides, sweeps, and daily runs wait in line for each other, and none is dropped. An override that waits starts by itself.
 
-If a run stops in the middle, start it again with the same input. It finishes what is missing and changes nothing twice. A retracted story cannot be brought back.
+If a run stops in the middle, start it again with the same input. It finishes what is missing and changes nothing twice. The corrections page is updated even when the edition got stuck on its way. A retracted story cannot be brought back.
 
 ## Stopping everything
 

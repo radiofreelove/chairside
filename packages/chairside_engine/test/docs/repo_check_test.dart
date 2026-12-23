@@ -768,6 +768,29 @@ jobs:
       );
     });
 
+    test('only a workflow of ours can be handed a secret, by name', () async {
+      Future<List<String>> call(String workflow, String secrets) => check('''
+on: push
+permissions:
+  contents: read
+jobs:
+  corrections:
+    uses: $workflow
+    secrets:$secrets
+''');
+      const ours = './.github/workflows/publish-corrections.yml';
+      const byName = '\n      TOKEN: \${{ secrets.TOKEN }}';
+      expect(await call(ours, byName), isEmpty);
+      expect(await call(ours, ' inherit'), [
+        '.github/workflows/ci.yml: The job corrections hands over every '
+            'secret. Name the ones it needs.',
+      ]);
+      expect(await call('stranger/work/.github/a.yml@$sha # v1', byName), [
+        '.github/workflows/ci.yml: The job corrections reads TOKEN without '
+            'naming an environment.',
+      ]);
+    });
+
     test('code from a stranger never meets a secret', () async {
       expect(
         await check('''

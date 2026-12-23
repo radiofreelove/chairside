@@ -1,9 +1,13 @@
 name: Publish corrections
 
-# The sweep and the override call this after they changed the list of
-# corrections. The list is their artifact named corrections.
+# The daily run, the sweep, and the override call this when the list of
+# corrections changed. The list is their artifact named corrections.
 on:
   workflow_call:
+    secrets:
+      CLOUDFLARE_API_TOKEN:
+        description: The token of the environment site, which may replace the website
+        required: true
 
 permissions:
   contents: read
@@ -16,6 +20,11 @@ jobs:
     environment:
       name: site
       url: https://readchairside.com/corrections
+    # The same line as site-deploy.yml. An older website must not arrive last.
+    concurrency:
+      group: website
+      cancel-in-progress: false
+      queue: max
     permissions:
       actions: read
       contents: read
@@ -40,7 +49,8 @@ jobs:
         run: dart run chairside_engine deploy-site
 
   # The website shows the change already. This branch keeps it there: until it
-  # is merged, deploy-site refuses to publish a website without the change.
+  # is merged, deploy-site refuses to publish a website without the change. Its
+  # name comes from the list, so later runs with the same list add nothing.
   branch:
     name: Offer the list for merging
     runs-on: ubuntu-24.04
@@ -59,11 +69,13 @@ jobs:
         run: |
           rm config/corrections.json
           gh run download "$GITHUB_RUN_ID" --name corrections --dir config
-          branch="corrections/$GITHUB_RUN_ID"
-          git switch --create "$branch"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit --quiet --message "Record a correction or retraction" config/corrections.json
           gh auth setup-git
-          git push --quiet origin "$branch"
+          branch="corrections/$(git hash-object config/corrections.json | cut -c1-12)"
+          if ! git ls-remote --exit-code origin "refs/heads/$branch" > /dev/null; then
+            git switch --create "$branch"
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit --quiet --message "Record a correction or retraction" config/corrections.json
+            git push --quiet origin "$branch"
+          fi
           echo "[Open a pull request]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/main...$branch?expand=1) and merge it today." >> "$GITHUB_STEP_SUMMARY"
