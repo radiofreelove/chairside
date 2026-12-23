@@ -207,9 +207,16 @@ private struct Fold: View {
         DisclosureGroup(isExpanded: configuration.$isExpanded) {
           EmptyView()
         } label: {
+          // By itself only the words would answer a finger that explores.
           configuration.label
+            .frame(
+              maxWidth: .infinity, minHeight: ChairsideLayoutTokens.Target.primaryHeight,
+              maxHeight: .infinity, alignment: .leading
+            )
+            .contentShape(.accessibility, Rectangle())
         }
         .disclosureGroupStyle(.automatic)
+        .accessibilityAddTraits(.isButton)
       }
       if configuration.isExpanded {
         configuration.content

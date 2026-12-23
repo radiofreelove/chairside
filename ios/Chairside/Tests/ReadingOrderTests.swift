@@ -108,6 +108,35 @@ final class ReadingOrderTests: XCTestCase {
     try await expectWholeButtons([ChairsideCopy.aboutMethodLink, ChairsideCopy.sheetClose])
   }
 
+  /// A reader can change the text size of the device while a sheet is open.
+  func testWordsInAnOpenSheetGrowWithTheDevice() async throws {
+    let model = try await openEdition()
+    model.toggleSave(model.stories[0].id)
+    try show(ReaderWindow(model: model))
+    for tool in tools {
+      try await press(tool)
+      let before = try await rooms()
+      window?.traitOverrides.preferredContentSizeCategory = .accessibilityLarge
+      let after = try await rooms()
+      XCTAssertEqual(Set(before.keys), Set(after.keys), tool)
+      for (words, room) in before {
+        XCTAssertGreaterThan(after[words] ?? 0, room, "\(tool): \(words)")
+      }
+      window?.traitOverrides.preferredContentSizeCategory = .large
+      try await press(ChairsideCopy.sheetClose)
+    }
+  }
+
+  /// How much room each stop takes, in square points.
+  private func rooms() async throws -> [String: Double] {
+    var rooms: [String: Double] = [:]
+    for stop in try await stops() {
+      let size = stop.accessibilityFrame.size
+      rooms[label(stop)] = Double(size.width * size.height)
+    }
+    return rooms
+  }
+
   /// Expects `labels`, and nothing to press that is smaller than a finger.
   private func expectWholeButtons(
     _ labels: [String], file: StaticString = #filePath, line: UInt = #line
@@ -164,16 +193,24 @@ final class ReadingOrderTests: XCTestCase {
 
   private func label(_ stop: NSObject) -> String { stop.accessibilityLabel ?? "" }
 
-  /// Everything at which VoiceOver stops, once nothing moves any more.
+  /// Presses what says `label`, as VoiceOver does after two taps.
+  private func press(_ label: String) async throws {
+    let stop = try await stops().first { self.label($0) == label }
+    XCTAssertTrue(try XCTUnwrap(stop, label).accessibilityActivate(), label)
+  }
+
+  /// Everything at which VoiceOver stops, once nothing moves any more. While a
+  /// sheet is open, that is only the sheet.
   private func stops() async throws -> [NSObject] {
     let root = try XCTUnwrap(window)
     var last: [String] = []
     for _ in 0..<20 {
       try await Task.sleep(for: .seconds(0.7))
-      let found = stops(in: root)
-      let labels = found.map { label($0) }
-      if !labels.isEmpty, labels == last { return found }
-      last = labels
+      let sheet = root.rootViewController?.presentedViewController?.view
+      let found = stops(in: sheet ?? root)
+      let places = found.map { "\(label($0)) \($0.accessibilityFrame)" }
+      if !places.isEmpty, places == last { return found }
+      last = places
     }
     XCTFail("The page never comes to rest: \(last)")
     return []

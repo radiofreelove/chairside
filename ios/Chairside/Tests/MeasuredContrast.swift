@@ -39,11 +39,11 @@ enum MeasuredContrast {
   /// stands out most and fills a two-hundredth of the square. The result is nil
   /// when less than a twentieth stands out at all, because the edge of a letter
   /// that is cut off says nothing about its color.
-  private static func contrast(in square: [Shade: Int]) -> Double? {
-    guard let paper = square.max(by: { $0.value < $1.value })?.key.color else { return nil }
-    let total = square.values.reduce(0, +)
-    let shades = square.map { shade, count in
-      (contrast: paper.contrast(with: shade.color), count: count)
+  private static func contrast(in square: Cells.Square) -> Double? {
+    guard let paper = square.values.max(by: { $0.count < $1.count })?.color else { return nil }
+    let total = square.values.reduce(0) { $0 + $1.count }
+    let shades = square.values.map { shade in
+      (contrast: paper.contrast(with: shade.color), count: shade.count)
     }
     .sorted { $0.contrast > $1.contrast }
     let standingOut = shades.prefix { $0.contrast >= 1.3 }.reduce(0) { $0 + $1.count }
@@ -55,25 +55,39 @@ enum MeasuredContrast {
     }?.contrast
   }
 
-  /// A color with 32 steps for each channel, so that close colors count as one.
-  private struct Shade: Hashable {
-    let steps: UInt16
+  /// Pixels of nearly the same color.
+  private struct Shade {
+    private(set) var count = 0
+    private var sums = SIMD3<Int>.zero
 
-    init(red: UInt8, green: UInt8, blue: UInt8) {
-      steps = UInt16(red >> 3) << 10 | UInt16(green >> 3) << 5 | UInt16(blue >> 3)
+    /// The color that they have on average.
+    var color: WcagColor {
+      let middle = (sums &+ count / 2) / count
+      return WcagColor(UInt32(middle.x << 16 | middle.y << 8 | middle.z))
     }
 
-    var color: WcagColor {
-      let channels = [10, 5, 0].map { UInt32(steps >> $0 & 31) * 8 + 4 }
-      return WcagColor(channels[0] << 16 | channels[1] << 8 | channels[2])
+    mutating func add(red: UInt8, green: UInt8, blue: UInt8) {
+      count += 1
+      sums &+= SIMD3(Int(red), Int(green), Int(blue))
+    }
+
+    static func + (one: Shade, other: Shade) -> Shade {
+      var sum = one
+      sum.count += other.count
+      sum.sums &+= other.sums
+      return sum
     }
   }
 
   /// The colors in small cells. Four neighbors make one square.
   private struct Cells {
+    /// Every shade in a part of the picture. A key has 32 steps for each channel,
+    /// so that close colors count as one.
+    typealias Square = [UInt16: Shade]
+
     let rows: Int
     let columns: Int
-    private var colors: [[Shade: Int]]
+    private var colors: [Square]
 
     init(of image: CGImage, side: Int) {
       let (width, height) = (image.width, image.height)
@@ -91,14 +105,16 @@ enum MeasuredContrast {
       for y in 0..<height {
         for x in 0..<width {
           let at = (y * width + x) * 4
-          let shade = Shade(red: bytes[at], green: bytes[at + 1], blue: bytes[at + 2])
-          colors[y / side * columns + x / side][shade, default: 0] += 1
+          let (red, green, blue) = (bytes[at], bytes[at + 1], bytes[at + 2])
+          let key = UInt16(red >> 3) << 10 | UInt16(green >> 3) << 5 | UInt16(blue >> 3)
+          colors[y / side * columns + x / side][key, default: Shade()]
+            .add(red: red, green: green, blue: blue)
         }
       }
     }
 
-    func square(row: Int, column: Int) -> [Shade: Int] {
-      var sum: [Shade: Int] = [:]
+    func square(row: Int, column: Int) -> Square {
+      var sum: Square = [:]
       for y in row...min(row + 1, rows - 1) {
         for x in column...min(column + 1, columns - 1) {
           sum.merge(colors[y * columns + x], uniquingKeysWith: +)

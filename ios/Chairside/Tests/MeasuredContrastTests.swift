@@ -39,6 +39,19 @@ final class MeasuredContrastTests: XCTestCase {
     XCTAssertEqual(found.upperBound, ink.contrast(with: paper), accuracy: 0.8)
   }
 
+  func testTheFloorIsMeasuredExactly() throws {
+    // Both have nearly 4.5 to 1. Only the second one reaches it.
+    let words = "Automated cancer"
+    let tooPale = picture(on: WcagColor(0xF0F0F0)) {
+      self.write(WcagColor(0x6F6F6F), words, points: 24)
+    }
+    XCTAssertNil(verdict(on: tooPale))
+    let darkEnough = picture(on: WcagColor(0xF7F7F7)) {
+      self.write(WcagColor(0x707070), words, points: 24)
+    }
+    XCTAssertNotNil(verdict(on: darkEnough))
+  }
+
   func testAPartWithoutWordsSaysNothing() {
     XCTAssertNil(MeasuredContrast.range(in: whole, of: picture()))
     XCTAssertNil(
@@ -71,13 +84,27 @@ final class MeasuredContrastTests: XCTestCase {
     XCTAssertNil(verdict(on: button(pale), isControl: true))
   }
 
+  func testPaleWordsOnAFilledButtonCount() {
+    let fill = WcagColor(0x3D2A40)
+    func button(_ words: WcagColor) -> UIImage {
+      picture {
+        fill.shown.setFill()
+        UIBezierPath(roundedRect: self.whole, cornerRadius: 20).fill()
+        self.write(words, "Done", points: 17, at: 100)
+      }
+    }
+    XCTAssertNotNil(verdict(on: button(paper), isControl: true))
+    // The corners show the page beside the button, and the page is pale enough.
+    XCTAssertNil(verdict(on: button(WcagColor(0x7A6480)), isControl: true))
+  }
+
   func testOnlyWordsInTheOpenCount() {
     let header = AuditedScreen.Cover(
       frame: CGRect(x: 0, y: 0, width: 240, height: 72), labels: ["Chairside"])
     let dock = AuditedScreen.Cover(
       frame: CGRect(x: 8, y: 400, width: 224, height: 68), labels: ["Filter"])
     let screen = AuditedScreen(
-      name: "A page", picture: picture(), hasSheet: false, covers: [header, dock])
+      name: "A page", picture: picture(height: 480), hasSheet: false, covers: [header, dock])
     func open(_ y: Double, _ height: Double, _ label: String = "A story") -> CGRect {
       screen.partInTheOpen(of: CGRect(x: 20, y: y, width: 200, height: height), label: label)
     }
@@ -85,6 +112,10 @@ final class MeasuredContrastTests: XCTestCase {
     XCTAssertEqual(open(50, 50), CGRect(x: 20, y: 72, width: 200, height: 28))
     XCTAssertEqual(open(380, 50), CGRect(x: 20, y: 380, width: 200, height: 20))
     XCTAssertEqual(open(20, 420), CGRect(x: 20, y: 72, width: 200, height: 328))
+    XCTAssertEqual(
+      open(300, 900), CGRect(x: 20, y: 300, width: 200, height: 100), "Runs past the end")
+    XCTAssertEqual(
+      open(-500, 650), CGRect(x: 20, y: 72, width: 200, height: 78), "Began further up")
     XCTAssertEqual(open(410, 20).height, 0, "Behind the dock")
     XCTAssertEqual(open(410, 20, "Filter").height, 20, "On the dock")
     XCTAssertEqual(open(20, 30, "Chairside").height, 30, "On the header")
@@ -92,6 +123,20 @@ final class MeasuredContrastTests: XCTestCase {
       screen.excuse(
         forPaleWords: "A story", in: CGRect(x: 20, y: 390, width: 200, height: 50),
         isControl: false), "hardly in sight")
+  }
+
+  func testOnlyHeadlinesAndTheTitleOfASheetMayStopGrowing() {
+    func excuse(_ words: String, hasSheet: Bool) -> String? {
+      AuditedScreen(
+        name: "A page", picture: picture(), hasSheet: hasSheet, covers: [],
+        headlines: ["A story"], sheetTitles: ["Comfort"]
+      ).excuse(forWordsThatStopGrowing: words)
+    }
+    XCTAssertNotNil(excuse("A story", hasSheet: false))
+    XCTAssertNotNil(excuse("Comfort", hasSheet: true))
+    // Without a sheet, that is a button in the dock, and it has to grow.
+    XCTAssertNil(excuse("Comfort", hasSheet: false))
+    XCTAssertNil(excuse("Text size", hasSheet: true))
   }
 
   private func verdict(on picture: UIImage, isControl: Bool = false) -> String? {
@@ -112,13 +157,16 @@ final class MeasuredContrastTests: XCTestCase {
   }
 
   /// A piece of paper with whatever `draw` puts on it.
-  private func picture(scale: Double = 2, draw: () -> Void = {}) -> UIImage {
+  private func picture(
+    scale: Double = 2, height: Double = 40, on color: WcagColor? = nil, draw: () -> Void = {}
+  ) -> UIImage {
     let format = UIGraphicsImageRendererFormat()
     format.scale = scale
     format.preferredRange = .standard
-    return UIGraphicsImageRenderer(size: whole.size, format: format).image { context in
-      paper.shown.setFill()
-      context.fill(whole)
+    let page = CGRect(x: 0, y: 0, width: whole.width, height: height)
+    return UIGraphicsImageRenderer(size: page.size, format: format).image { context in
+      (color ?? paper).shown.setFill()
+      context.fill(page)
       draw()
     }
   }

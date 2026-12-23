@@ -22,6 +22,29 @@ struct Room: Equatable, Sendable {
   let isTyping: Bool
 }
 
+extension Room {
+  /// Works out the room from the `size` between the safe edges, the `insets`
+  /// around it, and the `openSize` that there would be without a keyboard.
+  ///
+  /// Only `hasKeyboard` tells whether there is one. For a tall sheet on an iPad
+  /// SwiftUI gives an `openSize` that is larger than the sheet (seen on iPadOS
+  /// 26.5), although nothing covers it.
+  init(size: CGSize, insets: EdgeInsets, openSize: CGSize?, hasKeyboard: Bool) {
+    // A size from before the device was turned says nothing about a keyboard.
+    var covered = 0.0
+    if hasKeyboard, let openSize, openSize.width == size.width {
+      covered = max(0, Double(openSize.height - size.height))
+    }
+    self.init(
+      width: Double(size.width + insets.leading + insets.trailing),
+      height: Double(size.height + insets.top + insets.bottom),
+      top: Double(insets.top),
+      bottom: max(0, Double(insets.bottom) - covered),
+      sides: Double(max(insets.leading, insets.trailing)),
+      isTyping: covered > 1)
+  }
+}
+
 /// Measures the room that its content has.
 ///
 /// The first frame already knows its size, so nothing jumps into place. A
@@ -32,31 +55,23 @@ struct RoomReader<Content: View>: View {
   /// The size between the safe edges, as if there were no keyboard.
   @State private var openSize: CGSize?
 
+  /// Whether the system shows a keyboard, until it is completely gone.
+  @State private var hasKeyboard = false
+
   var body: some View {
     GeometryReader { proxy in
-      content(room(in: proxy))
+      content(
+        Room(
+          size: proxy.size, insets: proxy.safeAreaInsets, openSize: openSize,
+          hasKeyboard: hasKeyboard))
     }
     .background {
       Color.clear
         .onGeometryChange(for: CGSize.self) { $0.size } action: { openSize = $0 }
         .ignoresSafeArea(.keyboard)
     }
-  }
-
-  private func room(in proxy: GeometryProxy) -> Room {
-    let insets = proxy.safeAreaInsets
-    // A size from before the device was turned says nothing about a keyboard.
-    var keyboard = 0.0
-    if let openSize, openSize.width == proxy.size.width {
-      keyboard = max(0, Double(openSize.height - proxy.size.height))
-    }
-    return Room(
-      width: Double(proxy.size.width + insets.leading + insets.trailing),
-      height: Double(proxy.size.height + insets.top + insets.bottom),
-      top: Double(insets.top),
-      bottom: max(0, Double(insets.bottom) - keyboard),
-      sides: Double(max(insets.leading, insets.trailing)),
-      isTyping: keyboard > 1)
+    .onReceive(Keyboard.arrives) { _ in hasKeyboard = true }
+    .onReceive(Keyboard.isGone) { _ in hasKeyboard = false }
   }
 }
 
@@ -84,6 +99,14 @@ extension ChairsideTheme {
 /// The keyboard on the screen.
 @MainActor
 enum Keyboard {
+  /// Says that a keyboard is about to appear.
+  static let arrives = NotificationCenter.default.publisher(
+    for: UIResponder.keyboardWillShowNotification)
+
+  /// Says that the keyboard has left the screen.
+  static let isGone = NotificationCenter.default.publisher(
+    for: UIResponder.keyboardDidHideNotification)
+
   /// Puts the keyboard away and keeps what was typed.
   static func hide() {
     UIApplication.shared.sendAction(

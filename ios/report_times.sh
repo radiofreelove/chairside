@@ -19,8 +19,12 @@ for log in "$@"; do
       step = substr(step, 1, 90); last = now
       next
     }
-    /^Test Case .* (passed|failed) \(/ { step = ""; print "TIME " $0 }
+    # A line such as: Test Case -[Suite test] passed (1.234 seconds).
+    /^Test Case .* (passed|failed) \(/ {
+      step = ""; gsub(/[^A-Za-z0-9_. ]/, " ")
+      printf "TIME %8.1f s: %s %s %s\n", $6, $3, $4, $5
+    }
     END { for (step in total) printf "STEP %8.1f s in %5d times: %s\n", total[step], times[step], step }
-  ' "$log" | sort -k1,1r -k2,2nr | sed -n 1,60p
+  ' "$log" | sort -k1,1r -k2,2nr | awk '$1 != kind { kind = $1; count = 0 } ++count <= 40'
   echo "::endgroup::"
 done

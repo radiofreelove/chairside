@@ -156,7 +156,7 @@ final class AppUnderTest {
   /// Ends the test, with a note and a picture of what was there instead.
   private func fail(_ problem: String, file: StaticString, line: UInt) {
     let state = app.state == .runningForeground ? "The app is open" : "The app is gone"
-    let labels = (try? heard())?.prefix(60).joined(separator: " | ") ?? "nothing"
+    let labels = (try? shown())?.prefix(60).joined(separator: " | ") ?? "nothing"
     let picture = XCTAttachment(image: XCUIScreen.main.screenshot().image, quality: .low)
     picture.name = "Problem"
     picture.lifetime = .keepAlways
@@ -265,7 +265,10 @@ final class AppUnderTest {
     } else {
       func search(_ node: any XCUIElementSnapshot) {
         if ["header", "dock"].contains(node.identifier) {
-          covers.append(AuditedScreen.Cover(frame: node.frame, labels: Self.labels(in: node)))
+          var frame = node.frame
+          // The page fades out behind the dock and does not come back under it.
+          if node.identifier == "dock" { frame.size.height = window.maxY - frame.minY }
+          covers.append(AuditedScreen.Cover(frame: frame, labels: Self.labels(in: node)))
         }
         for child in node.children { search(child) }
       }
@@ -273,15 +276,20 @@ final class AppUnderTest {
     }
     return AuditedScreen(
       name: name, picture: XCUIScreen.main.screenshot().image, hasSheet: hasSheet,
-      covers: covers)
+      covers: covers, headlines: Set(headlines),
+      sheetTitles: [
+        ChairsideCopy.filterTitle, ChairsideCopy.comfortTitle, ChairsideCopy.visitTitle,
+        ChairsideCopy.aboutTitle,
+      ])
   }
 
   private static func labels(in node: any XCUIElementSnapshot) -> Set<String> {
     node.children.reduce(into: [node.label]) { $0.formUnion(labels(in: $1)) }
   }
 
-  /// What assistive technology meets, from the first thing to the last.
-  func heard() throws -> [String] {
+  /// Everything on the screen that has words, sorted from the back to the front.
+  /// VoiceOver reads in another order, which `ReadingOrderTests` checks.
+  private func shown() throws -> [String] {
     var labels: [String] = []
     func listen(to node: any XCUIElementSnapshot) {
       let speaks: [XCUIElement.ElementType] = [

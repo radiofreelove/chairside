@@ -25,26 +25,6 @@ final class ReaderJourneyTests: XCTestCase {
     reader.expect(reader.text(ChairsideCopy.storyPosition(current: 1, total: 6)))
   }
 
-  func testAPageReadsFromItsNameToTheWayOn() throws {
-    let reader = try AppUnderTest()
-    reader.expect(reader.button(ChairsideCopy.listenOff))
-    let heard = try reader.heard()
-    let expected = [
-      ChairsideCopy.mastheadTitle, "Friday, 15 January", ChairsideCopy.mastheadPresenceLine,
-      ChairsideCopy.mastheadDisclaimer, ChairsideCopy.storyPosition(current: 1, total: 6),
-      "Strong evidence, step 3 of 4", ChairsideCopy.listenOff, ChairsideCopy.saveOff,
-      ChairsideCopy.nodOff, ChairsideCopy.layerTwoToggle, ChairsideCopy.verificationFooter,
-      ChairsideCopy.dockFilter, ChairsideCopy.dockComfort, ChairsideCopy.dockVisitPrep,
-      ChairsideCopy.dockAbout, ChairsideCopy.dockNext,
-    ]
-    let met = heard.filter(expected.contains)
-    if met != expected {
-      // The whole tree shows why.
-      for line in reader.app.debugDescription.split(separator: "\n") { print("COMPLAINT \(line)") }
-    }
-    XCTAssertEqual(met, expected)
-  }
-
   func testStudyNotesOpenAndExplainAWord() throws {
     let reader = try AppUnderTest()
     let notes = reader.any(ChairsideCopy.layerTwoToggle)
@@ -80,6 +60,28 @@ final class ReaderJourneyTests: XCTestCase {
     XCTAssertEqual(saved.value as? String, question)
     second.press(ChairsideCopy.visitRemove)
     second.expect(second.text(ChairsideCopy.visitEmpty))
+  }
+
+  /// While the keyboard is up, `Done` puts it away before it closes the sheet.
+  func testNotesTypedInASheetStayThere() throws {
+    let notes = "Ask how to sleep better"
+    let reader = try AppUnderTest()
+    reader.press(ChairsideCopy.dockVisitPrep)
+    let field = reader.field(ChairsideCopy.visitNoteLabel)
+    reader.press(field)
+    field.typeText(notes)
+    let keyboard = reader.app.keyboards.firstMatch
+    reader.expect(keyboard)
+    reader.press(ChairsideCopy.sheetClose)
+    reader.expectGone(keyboard)
+    // The keyboard of a large iPad can leave the sheet free, which then closes
+    // at the first press.
+    reader.wait(1)
+    if field.exists { reader.closeSheet() }
+
+    reader.press(ChairsideCopy.dockVisitPrep)
+    reader.expect(field)
+    XCTAssertEqual(field.value as? String, notes)
   }
 
   /// A saved story brings a field onto the page below the sheets.
