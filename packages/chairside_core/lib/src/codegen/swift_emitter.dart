@@ -570,7 +570,9 @@ void _writeLinks(StringBuffer swift) {
     );
 }
 
-String _escape(String text) =>
-    text.replaceAll(r'\', r'\\').replaceAll('"', r'\"');
+String _escape(String text) => text
+    .replaceAll(r'\', r'\\')
+    .replaceAll('"', r'\"')
+    .replaceAll('\u00A0', r'\u{A0}');
 
 String _hex(RgbColor color) => '0x${color.hex.substring(1)}';

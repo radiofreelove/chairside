@@ -33,7 +33,7 @@ void main() {
       'text: ${AppCopy.mastheadPresenceLine}',
       'text: ${AppCopy.mastheadDisclaimer}',
       'news: Story 1 of 6',
-      'text: ${story.badge}',
+      'text: ${story.badgeLine}',
       'heading 2: ${story.headline}',
       'text: Strong evidence, step 3 of 4',
       'text: ${story.whyItMatters}',

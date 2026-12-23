@@ -26,6 +26,12 @@ void main() {
     expect(jsonEncode(edition.toJson()), jsonEncode(json));
   });
 
+  test('no line on a screen can start with the dot of a badge', () {
+    final story = Edition.fromJson(specificationEdition()).stories.single;
+    expect(story.badge, 'Phase 3 trial · Nausea prevention');
+    expect(story.badgeLine, 'Phase 3 trial\u00A0· Nausea prevention');
+  });
+
   test('equal content means equal values', () {
     final a = Edition.fromJson(specificationEdition());
     final b = Edition.fromJson(specificationEdition());

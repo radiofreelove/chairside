@@ -82,6 +82,22 @@ final class ThemeTests: XCTestCase {
     }
   }
 
+  func testNoLineStartsWithTheDotOfABadge() throws {
+    let theme = scaled(small, by: 3.1)
+    for story in try SampleEditions().edition().stories {
+      let line = story.badgeLine
+      XCTAssertFalse(line.contains(" ·"), line)
+      XCTAssertEqual(line.replacingOccurrences(of: "\u{A0}", with: " "), story.badge)
+      let points = theme.pointsForWholeWords(
+        line, in: ChairsideType.badge, room: theme.textWidth)
+      for part in line.split(separator: " ") {
+        XCTAssertLessThanOrEqual(
+          theme.width(of: String(part), in: ChairsideType.badge, points: points),
+          theme.textWidth, String(part))
+      }
+    }
+  }
+
   func testShortLabelsTryToStayOnOneLine() {
     let theme = scaled(small, by: 3.1)
     let words = ChairsideCopy.storyPosition(current: 5, total: 6)

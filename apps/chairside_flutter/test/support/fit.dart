@@ -27,6 +27,13 @@ void _expectReadableWords(WidgetTester tester, Screen screen) {
       isTrue,
       reason: 'beside the screen: $words at $place',
     );
+    for (final dot in '·'.allMatches(words)) {
+      expect(
+        _lineOf(paragraph, dot.start),
+        _lineOf(paragraph, dot.start - 2),
+        reason: 'a line starts with a dot: $words',
+      );
+    }
     if (!paragraph.softWrap) {
       final needed = paragraph.getMaxIntrinsicWidth(double.infinity);
       expect(
@@ -51,6 +58,15 @@ void _expectReadableWords(WidgetTester tester, Screen screen) {
     }
   }
 }
+
+/// The top of the line on which the letter at [index] stands.
+int _lineOf(RenderParagraph paragraph, int index) => paragraph
+    .getBoxesForSelection(
+      TextSelection(baseOffset: index, extentOffset: index + 1),
+    )
+    .single
+    .top
+    .round();
 
 void _expectPressableControls(WidgetTester tester, Screen screen) {
   const target = ChairsideTokens.target;

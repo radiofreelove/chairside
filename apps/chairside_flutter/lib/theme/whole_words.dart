@@ -21,12 +21,13 @@ Size measureText(
 
 /// The width of the longest word in [text].
 ///
-/// A line can also break after a hyphen, so the parts count as words.
+/// A line can also break after a hyphen, so the parts count as words. It never
+/// breaks at a no-break space.
 double widestWord(String text, TextStyle style) => [
   for (final word in text.split(_betweenWords)) measureText(word, style).width,
 ].fold(0, math.max);
 
-final _betweenWords = RegExp(r'\s+|(?<=-)');
+final _betweenWords = RegExp(r'[^\S\u00A0]+|(?<=-)');
 
 /// A headline or a label. Its words stay whole at every text size.
 ///

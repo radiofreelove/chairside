@@ -7,7 +7,8 @@ const _contract = {
   'mastheadTitle': 'Chairside',
   'mastheadPresenceLine': 'Quiet company in the chair',
   'mastheadDisclaimer':
-      'Automated cancer research news · Educational only, not medical advice',
+      'Automated cancer research news\u00A0· Educational only, not medical '
+      'advice',
   'endCardHeadline': "You're all caught up for today. Rest easy.",
   'endCardReminder': 'Bring any questions to your care team.',
   'saveOff': 'Save for my oncologist',
@@ -20,7 +21,8 @@ const _contract = {
   'privateNoteLabel':
       'Question for my oncologist (up to 280 characters, private)',
   'verificationFooter':
-      'Source-checked by code and cross-family AI audit · Not medical advice',
+      'Source-checked by code and cross-family AI audit\u00A0· Not medical '
+      'advice',
   'dockFilter': 'Filter',
   'dockComfort': 'Comfort',
   'dockVisitPrep': 'Visit prep',
@@ -59,6 +61,12 @@ void main() {
   test('keeps every string in house style', () {
     for (final MapEntry(:key, :value) in AppCopy.all.entries) {
       expect(houseStyleProblems(value), isEmpty, reason: '$key: $value');
+    }
+  });
+
+  test('no line can start with the dot between two parts', () {
+    for (final MapEntry(:key, :value) in AppCopy.all.entries) {
+      expect(value, isNot(contains(' ·')), reason: key);
     }
   });
 

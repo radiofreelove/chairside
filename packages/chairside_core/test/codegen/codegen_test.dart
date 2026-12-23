@@ -368,8 +368,10 @@ void main() {
 
     test('says every fixed string', () {
       final copy = body('enum ChairsideCopy');
-      for (final MapEntry(:key, value: words) in AppCopy.all.entries) {
-        final blanks = copyBlanks(words);
+      for (final MapEntry(:key, :value) in AppCopy.all.entries) {
+        // A space that never breaks has to be seen in the code.
+        final words = value.replaceAll('\u00A0', r'\u{A0}');
+        final blanks = copyBlanks(value);
         if (blanks.isEmpty) {
           expect(copy, contains('  static let $key = "$words"\n'));
           continue;

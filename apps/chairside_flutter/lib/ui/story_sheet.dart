@@ -49,7 +49,7 @@ class StorySheet extends StatelessWidget {
         Inside(
           top: ChairsideTokens.spaceXxl,
           child: WholeWords(
-            story.badge,
+            story.badgeLine,
             style: ChairsideType.badge,
             color: palette.secondaryText,
           ),

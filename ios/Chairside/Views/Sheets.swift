@@ -186,7 +186,7 @@ private struct SavedStoryCard: View {
     let story = saved.story
     VStack(alignment: .leading, spacing: Tokens.Space.m) {
       SheetHeading(words: story.headline)
-      Words(story.badge, ChairsideType.badge, .secondary)
+      Words(story.badgeLine, ChairsideType.badge, .secondary)
       if saved.isRetracted {
         Words(ChairsideCopy.retractedSaved, ChairsideType.bodyStrong, .attention)
       }
