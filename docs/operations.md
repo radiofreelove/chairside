@@ -7,16 +7,16 @@ What has to be done, when, and what to do in an emergency. A normal month takes 
 | When | What | Who |
 | --- | --- | --- |
 | Every day, 08:17 UTC | Read, write, check, publish | `daily-edition.yml` |
-| Every day, 22:00 UTC | Check costs and whether the daily run works | `spend-watchdog.yml` |
+| Every day, 22:07 UTC | Check costs and whether the daily run works | `spend-watchdog.yml` |
 | Mondays, 09:23 UTC | Check the stories of the past year for retractions | `retraction-sweep.yml` |
 | When an issue or an update arrives | Sort it, fix it, open a pull request | Agent |
 | First of the month | Compare 5 live stories with their sources. Compare `spend-report` with the page on spending in AI Studio. Run `dart pub outdated`. | Agent, then the owner looks for 5 minutes |
 | January, April, July, October | Look for retired models at Google and Cloudflare, new SDK rules and picture sizes at Apple, and changed terms of the sources. Update every check date in the documents. | Agent |
 | Once a year | Replace both Cloudflare tokens, publish the website again so that `security.txt` stays valid, renew the domain and the Apple membership, and change the signing key | Owner, with a pull request by the agent |
 
-GitHub pauses scheduled workflows in a public repository after 60 days without activity (unverified). The monthly work normally prevents that. If it happens, the watchdog is paused as well and cannot tell you, so an old date in the app is the sign. Open the workflow under Actions and enable it again.
+GitHub switches scheduled workflows off in a public repository that saw no activity for 60 days ([GitHub on schedules](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule), checked 2026-12-23). The monthly work normally prevents that. If it happens, the watchdog is paused as well and cannot tell you, so an old date in the app is the sign. Open the workflow under Actions and enable it again.
 
-GitHub can start a schedule late when it is busy (unverified). An edition at 08:50 is no problem.
+The same page says that a schedule can start late when GitHub is busy, above all at the full hour, and that a run can be left out. That is why no time here is a full hour. An edition at 08:50 is no problem. When a run is left out, readers keep the edition of the day before. After 48 hours without a working run the watchdog opens an issue.
 
 ## When something goes wrong
 

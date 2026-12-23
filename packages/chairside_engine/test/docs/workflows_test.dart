@@ -189,6 +189,19 @@ void main() {
     }
   });
 
+  // GitHub drops runs when too many start at once, above all at the full hour:
+  // https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule
+  test('no schedule starts at the full hour', () {
+    for (final MapEntry(key: name, value: workflow) in workflows.entries) {
+      final events = workflow['on'];
+      final schedules = events is YamlMap ? events['schedule'] : null;
+      for (final entry in (schedules as YamlList?) ?? const <Object?>[]) {
+        final minute = '${(entry as YamlMap)['cron']}'.split(' ').first;
+        expect(int.parse(minute), greaterThan(0), reason: name);
+      }
+    }
+  });
+
   test('the last check waits for every other one', () {
     final jobs = workflows['ci.yml']!['jobs'] as YamlMap;
     final last = jobs['passed'] as YamlMap;

@@ -8,7 +8,7 @@ Chairside is free, and it has no ads and no sponsors. The owner pays for it. Thi
 | --- | --- |
 | Gemini Helium, the model that writes | $3 to $10 a month, out of a $40 credit in a Google plan that the owner already has |
 | The two auditors, the database, and the website | $0, on Cloudflare's free plan |
-| Tests on GitHub | $0, because the project is public (unverified) |
+| Tests on GitHub | $0, because the project is public |
 | Apple's developer program | $99 a year |
 
 Nothing has run live yet, so the first line is an estimate from the size of real requests. [Costs](../docs/costs.md) shows the math.

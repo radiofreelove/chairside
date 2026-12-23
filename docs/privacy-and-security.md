@@ -14,6 +14,7 @@ Apple counts data as collected when it leaves the device in a way that lets the 
 | Every reader gets the same file, so the request does not say what someone wants to read. | [Edition format](edition-format.md) |
 | Topics, saved stories, questions, notes, and nods stay in the app's own storage. | [`LocalStore.swift`](../ios/Chairside/Services/LocalStore.swift) |
 | There is no code from other companies in the app, and no analytics, ads, or crash reporter. | [`project.yml`](../ios/project.yml), [`PrivacyInfo.xcprivacy`](../ios/Chairside/Resources/PrivacyInfo.xcprivacy) |
+| The app never asks the system for things that could tell one device from another, such as the time of its last start or its free space. The only call for which Apple wants a reason is the one that keeps the app's own settings. | [`check_release.sh`](../ios/check_release.sh) looks inside every finished app |
 | The website has no scripts, cookies, or forms, and the browser is told to refuse all of them. | [`site_headers`](../edge/site_headers) |
 | The pipeline has no way to receive anything from readers. | [Autonomous pipeline](autonomous-pipeline.md) |
 

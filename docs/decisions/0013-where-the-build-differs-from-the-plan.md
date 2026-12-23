@@ -143,6 +143,7 @@ Each table says what was decided, why, and what it costs if the decision is wron
 | Each new notice about a story opens an issue. A dismissed one stays quiet. Closed issues stay closed, except the one about the pipeline. Issues are built from fixed parts and take no free text. | The plan did not say how often, and issues are public. | One more issue a week. |
 | An FDA item whose label contradicts the source opens an issue. | An approval must not vanish in silence. | A few extra issues. |
 | A run in which no source answers has failed. The watchdog also reports 48 hours without a working run, and two weeks without a sweep. | An empty day must not look healthy. | An unneeded issue. |
+| The watchdog starts at 22:07 UTC and not at 22:00. | GitHub says that runs at the full hour can be late or left out. | One number. |
 | The sweep on Mondays may take 20 minutes. | A full year of stories needs 9 minutes of pauses alone. | A stuck sweep ends 10 minutes later. |
 | Everything that can change the live edition waits in one line. | A run must not stop between upload and check. | A slow day ends early. |
 | `review-packet` makes a private worksheet, and `check-sentence` takes your own sentence. | Phase 4 and the form for rules need them. | Two things to delete. |
@@ -167,6 +168,8 @@ Each table says what was decided, why, and what it costs if the decision is wron
 | Whatever a test may set in the app stands in one file of debug builds. A script searches each release build for it. | The plan forbids hidden modes. | A test setting ships. The script is tried against a debug build each time. |
 | The release is signed with a certificate and a profile that the owner makes once. | Apple's other way needs a key with more rights. | The owner renews both once in a while. |
 | Complaints of Apple's audit are judged as [Accessibility](../accessibility.md#when-apples-audit-is-wrong) says. | It guesses colors, and was wrong about words with 9 to 1. | A pale word could pass there. The twin measures every word too. |
+| The audit sees the evening colors at two text sizes, and the high contrast ones only on a device that asks for more contrast. | The plan wants all four palettes at every size. Colors do not change with the size, and every pair of them is checked by numbers. | A fault that shows only at a middle size in the evening is left to the twin. |
+| The order in which VoiceOver reads is asked inside the app. | A test from outside gets a list of its own, in another order. | The question needs a private switch of the simulator. Without it the test fails and says so. |
 | Contrast in the twin is measured from the design's own colors against the pixels around a word. | Flutter's check reads thin letters as paler than they are. | Nothing. It is stricter. |
 | Tests on the Mac make a simulator for each size and change its own settings for motion and contrast. Small pictures are printed into the log. | The image has no iPhone SE, and nothing in the app should pretend. | One line for each device. |
 | XcodeGen comes from Homebrew without a fixed version. | It installs in seconds, and only the project file depends on it. | A version to fix. |

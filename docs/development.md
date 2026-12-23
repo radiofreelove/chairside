@@ -87,7 +87,7 @@ If you changed a screen, also run `flutter test` in `apps/chairside_flutter`. If
 | [`ci.yml`](../.github/workflows/ci.yml) | Every push and pull request | Everything above, on Linux |
 | [`ios-ci-release.yml`](../.github/workflows/ios-ci-release.yml) | Changes to the app or the shared files | Builds and uses the app on simulators |
 | [`daily-edition.yml`](../.github/workflows/daily-edition.yml) | 08:17 UTC every day, or by hand with a mode | [The daily run](autonomous-pipeline.md) |
-| [`spend-watchdog.yml`](../.github/workflows/spend-watchdog.yml) | 22:00 UTC every day | Looks at costs and schedules |
+| [`spend-watchdog.yml`](../.github/workflows/spend-watchdog.yml) | 22:07 UTC every day | Looks at costs and schedules |
 | [`retraction-sweep.yml`](../.github/workflows/retraction-sweep.yml) | Mondays at 09:23 UTC | Looks for retractions |
 | [`editorial-override.yml`](../.github/workflows/editorial-override.yml) | By hand | Corrects or retracts a story |
 | [`publish-corrections.yml`](../.github/workflows/publish-corrections.yml) | Called by the daily run, the sweep, and the override | Updates the corrections page and offers a branch |

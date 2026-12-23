@@ -16,6 +16,7 @@ The first version. Nothing has run live, and nothing has been published.
 - Four spending caps, with a ledger that must answer before a call goes out.
 - The web client accepts only public addresses, `https`, and port 443, and checks each redirect again.
 - Every GitHub Action is pinned to a commit. Secrets reach single steps and only on `main`.
+- Each build of the app is searched for test code, sample stories, code from other companies, and calls that could tell one device from another.
 
 ### Added
 

@@ -10,7 +10,7 @@ Chairside should cost its owner nothing new each month. Two things have a price 
 | Auditors on Workers AI | Free, 10,000 Neurons a day | $0 | [Cloudflare's prices](https://developers.cloudflare.com/workers-ai/platform/pricing/) |
 | Database on D1 | Free, 5 million rows read and 100,000 written a day | $0 | [Limits](https://developers.cloudflare.com/d1/platform/limits/) |
 | Website and edition | Free, no charge for requests to static files | $0 | [Static files](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/) |
-| GitHub, with Linux and Mac machines | Free for public repositories (unverified) | $0 | [GitHub's page](https://docs.github.com/en/billing/concepts/product-billing/github-actions), not opened |
+| GitHub, with Linux and Mac machines | Standard machines are free for public repositories | $0 | [GitHub's billing page](https://docs.github.com/en/billing/concepts/product-billing/github-actions) |
 | **New money each month** | | **$0** | |
 
 ## Every year
