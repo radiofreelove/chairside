@@ -1,6 +1,8 @@
 import Foundation
 import XCTest
 
+@testable import Chairside
+
 /// One JSON object from a file in `test_vectors/`.
 ///
 /// Every read either gives a value of exactly the requested kind or fails the
