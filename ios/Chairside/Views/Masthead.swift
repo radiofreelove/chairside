@@ -42,6 +42,7 @@ struct MastheadLayout: Equatable, Sendable {
     let style: ChairsideTypeStyle
     let ink: Ink
     let top: Double
+    let bottom: Double
   }
 
   /// The height before anything folds.
@@ -71,7 +72,10 @@ struct MastheadLayout: Equatable, Sendable {
   /// The reader's place, or nil when there is no story.
   let place: EditionPlace?
 
-  /// The size of the words that say the place.
+  /// The height of the panes and the words that say the place.
+  let placeHeight: Double
+
+  /// The size of those words.
   let placePoints: Double
 
   /// Whether those words stand beside the panes and not under them.
@@ -146,6 +150,7 @@ struct MastheadLayout: Equatable, Sendable {
       }
     }
     placeIsBesidePanes = isBesidePanes
+    self.placeHeight = placeHeight
 
     // The strip. One that scrolls away can give large letters room to breathe.
     let railGap = theme.isVeryLarge ? Space.m : Space.xs
@@ -161,9 +166,9 @@ struct MastheadLayout: Equatable, Sendable {
     nameTop = theme.safeTop + (theme.height < 600 ? Space.m : Space.xl)
     var bottom = nameTop + nameHeight(namePoints)
     lines = words.map { text, style, ink in
-      let line = Line(text: text, style: style, ink: ink, top: bottom + Space.xs)
-      bottom = line.top + theme.height(of: text, in: style, room: room)
-      return line
+      let top = bottom + Space.xs
+      bottom = top + theme.height(of: text, in: style, room: room)
+      return Line(text: text, style: style, ink: ink, top: top, bottom: bottom)
     }
     linesBottom = bottom
     let openPlace = place == nil ? 0 : Space.xl + placeHeight
@@ -173,10 +178,40 @@ struct MastheadLayout: Equatable, Sendable {
   private static let stripTop: Double = 2
 
   /// The space under the place in the strip.
-  static let stripBottom: Double = 11
+  private static let stripBottom: Double = 11
 
   /// The space under the place on an open header.
-  static let railBottom = ChairsideLayoutTokens.Space.l
+  private static let railBottom = ChairsideLayoutTokens.Space.l
+}
+
+// MARK: - Folding
+
+extension MastheadLayout {
+  /// The height when it has folded by `distance` points.
+  func height(foldedBy distance: Double) -> Double {
+    max(full - max(0, distance), strip)
+  }
+
+  /// How far open it still is, from 0 for the strip to 1.
+  func openness(foldedBy distance: Double) -> Double {
+    full > strip ? (height(foldedBy: distance) - strip) / (full - strip) : 0
+  }
+
+  /// The space under the reader's place.
+  func spaceUnderPlace(foldedBy distance: Double) -> Double {
+    Self.stripBottom
+      + (Self.railBottom - Self.stripBottom) * openness(foldedBy: distance)
+  }
+
+  /// The lines that the reader's place has not reached yet.
+  ///
+  /// A line is all there until then, and goes at once. The reader can stop
+  /// anywhere, so nothing may rest half faded.
+  func linesLeft(foldedBy distance: Double) -> [Line] {
+    var end = height(foldedBy: distance)
+    if place != nil { end -= spaceUnderPlace(foldedBy: distance) + placeHeight }
+    return lines.filter { $0.bottom + Space.xs <= end }
+  }
 }
 
 /// The name of the edition and the reader's place in it.
@@ -201,13 +236,9 @@ struct Masthead: View {
 
   @Environment(\.theme) private var theme
 
-  /// How far open the header is when its lines have faded away.
-  private static let linesGoneAt = 0.4
-
   var body: some View {
-    let foldable = layout.full - layout.strip
-    let height = max(layout.full - max(0, foldedBy), layout.strip)
-    let open = foldable > 0 ? (height - layout.strip) / foldable : 0
+    let open = layout.openness(foldedBy: foldedBy)
+    let shown = layout.linesLeft(foldedBy: foldedBy)
     let side = theme.columnInset + theme.gutter
     func between(_ folded: Double, _ opened: Double) -> Double {
       folded + (opened - folded) * open
@@ -221,23 +252,22 @@ struct Masthead: View {
       name(points: between(layout.stripNamePoints, layout.namePoints))
         .padding(.top, between(layout.stripNameTop, layout.nameTop))
         .padding(.horizontal, side)
-      if open > Self.linesGoneAt {
-        lines
-          .padding(.horizontal, side)
-          .opacity((open - Self.linesGoneAt) / (1 - Self.linesGoneAt))
-      }
+      lines(shown)
+        .padding(.horizontal, side)
+        .animation(theme.animation(ChairsideLayoutTokens.Motion.press), value: shown)
       if let place = layout.place {
         position(place)
           .padding(.horizontal, side)
-          .padding(.bottom, between(MastheadLayout.stripBottom, MastheadLayout.railBottom))
+          .padding(.bottom, layout.spaceUnderPlace(foldedBy: foldedBy))
           .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
       }
     }
     .frame(maxWidth: .infinity, alignment: .topLeading)
-    .frame(height: height, alignment: .top)
+    .frame(height: layout.height(foldedBy: foldedBy), alignment: .top)
     .background(layout.isClear ? .clear : Color(token: theme.palette.canvas))
     .clipped()
     .accessibilityElement(children: .contain)
+    .accessibilityIdentifier("header")
   }
 
   private func name(points: Double) -> some View {
@@ -248,11 +278,12 @@ struct Masthead: View {
       .accessibilityHeading(.h1)
   }
 
-  private var lines: some View {
+  private func lines(_ shown: [MastheadLayout.Line]) -> some View {
     ZStack(alignment: .topLeading) {
-      ForEach(layout.lines, id: \.self) { line in
+      ForEach(shown, id: \.self) { line in
         Words(line.text, line.style, line.ink)
           .padding(.top, line.top)
+          .transition(.opacity)
       }
     }
   }

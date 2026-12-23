@@ -88,7 +88,7 @@ All three families are under the SIL Open Font License 1.1. IBM reserves the nam
 
 An edition is a short stack of pages, one story on each, with the resting card as the last page. Nothing scrolls without end. Pages turn with the buttons in the dock. There is no swipe between pages to learn, or to set off by accident.
 
-The first page opens with the masthead and room to breathe: name, date, presence line, and the notice that this is automated and educational. It is under a quarter of the smallest screen. As the reader scrolls it collapses to a 72 point strip with the name and the rail. Later pages start with that strip, so their stories get the space. Above 2.0 times text size the strip scrolls away with the page.
+The first page opens with the masthead and room to breathe: name, date, presence line, and the notice that this is automated and educational. It is under a quarter of the smallest screen. As the reader scrolls it collapses to a 72 point strip with the name and the rail. A line stays in full strength until the rail comes near and then goes at once, because a reader can stop anywhere and nothing may rest half faded. Later pages start with that strip, so their stories get the space. Above 2.0 times text size the strip scrolls away with the page.
 
 Text runs in one column of at most 680 points. Below 360 points the side margin drops from 20 to 16.
 

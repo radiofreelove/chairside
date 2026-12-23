@@ -59,7 +59,11 @@ A second review looked at the app for iPhone and iPad.
 - On a full device the new edition was lost, and the older one was refused at the next start without a connection.
 - "You're offline" stayed after the reader came back with a connection, and a return during the first request was forgotten.
 - A long number such as "more than 11 months" left no room for the words under its bar.
+
+Tests on simulators, with Apple's accessibility audit among them, found the rest.
+
 - The app stopped when the filter for saved stories had nothing to show.
+- The lines under the name rested half faded when a reader stopped in the middle of folding the header.
 
 A third review looked at the website, the twin, and the workflows.
 

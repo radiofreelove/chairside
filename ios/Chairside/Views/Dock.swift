@@ -150,6 +150,7 @@ struct Dock: View {
           .allowsHitTesting(false)
       }
       .accessibilityElement(children: .contain)
+      .accessibilityIdentifier("dock")
   }
 
   @ViewBuilder

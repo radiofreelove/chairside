@@ -122,7 +122,6 @@ struct EditionScreen: View {
   }
 }
 
-
 /// What every page needs to know about the window around it.
 private struct PageFrame {
   /// The name of the page.

@@ -1,6 +1,6 @@
 diff -ru a/ios/Chairside/App/ReaderModel.swift b/ios/Chairside/App/ReaderModel.swift
---- a/ios/Chairside/App/ReaderModel.swift	2026-12-23 21:13:41.235113326 +0000
-+++ b/ios/Chairside/App/ReaderModel.swift	2026-12-23 21:13:41.229978195 +0000
+--- a/ios/Chairside/App/ReaderModel.swift	2026-12-23 21:30:41.639512821 +0000
++++ b/ios/Chairside/App/ReaderModel.swift	2026-12-23 21:30:41.646715816 +0000
 @@ -141,7 +141,7 @@
      isAsking = false
      // iOS cuts the connection of an app that leaves the screen. When the reader
@@ -30,8 +30,8 @@ diff -ru a/ios/Chairside/App/ReaderModel.swift b/ios/Chairside/App/ReaderModel.s
      store.state = state
    }
 diff -ru a/ios/Chairside/Core/EditionDeck.swift b/ios/Chairside/Core/EditionDeck.swift
---- a/ios/Chairside/Core/EditionDeck.swift	2026-12-23 21:13:41.235223505 +0000
-+++ b/ios/Chairside/Core/EditionDeck.swift	2026-12-23 21:13:41.212680070 +0000
+--- a/ios/Chairside/Core/EditionDeck.swift	2026-12-23 21:30:41.639644108 +0000
++++ b/ios/Chairside/Core/EditionDeck.swift	2026-12-23 21:30:41.646715816 +0000
 @@ -171,10 +171,7 @@
      if state.filter.savedOnly { return state.saved.isEmpty ? .nothingSaved : nil }
      guard let edition = state.edition else { return nil }
@@ -45,8 +45,8 @@ diff -ru a/ios/Chairside/Core/EditionDeck.swift b/ios/Chairside/Core/EditionDeck
      return state.visibleStories.isEmpty ? .filterEmpty : nil
    }
 diff -ru a/ios/Chairside/Core/StoryText.swift b/ios/Chairside/Core/StoryText.swift
---- a/ios/Chairside/Core/StoryText.swift	2026-12-23 21:13:41.235234887 +0000
-+++ b/ios/Chairside/Core/StoryText.swift	2026-12-23 21:13:41.214480962 +0000
+--- a/ios/Chairside/Core/StoryText.swift	2026-12-23 21:30:41.639656336 +0000
++++ b/ios/Chairside/Core/StoryText.swift	2026-12-23 21:30:41.646761469 +0000
 @@ -38,7 +38,7 @@
    /// The warning about a retracted story comes first, as it does on the page.
    /// The study notes are read only when the reader has opened them.
@@ -57,8 +57,8 @@ diff -ru a/ios/Chairside/Core/StoryText.swift b/ios/Chairside/Core/StoryText.swi
        script.append("\(ChairsideCopy.correctionLabel). \(correctionNote)")
      }
 diff -ru a/ios/Chairside/Services/EditionFetcher.swift b/ios/Chairside/Services/EditionFetcher.swift
---- a/ios/Chairside/Services/EditionFetcher.swift	2026-12-23 21:13:41.235150287 +0000
-+++ b/ios/Chairside/Services/EditionFetcher.swift	2026-12-23 21:13:41.214480962 +0000
+--- a/ios/Chairside/Services/EditionFetcher.swift	2026-12-23 21:30:41.639569530 +0000
++++ b/ios/Chairside/Services/EditionFetcher.swift	2026-12-23 21:30:41.646761469 +0000
 @@ -228,10 +228,7 @@
    /// older file makes way first, because the app has seen a newer edition and
    /// would refuse the older one from now on.
@@ -72,13 +72,27 @@ diff -ru a/ios/Chairside/Services/EditionFetcher.swift b/ios/Chairside/Services/
      var values = URLResourceValues()
      values.isExcludedFromBackup = true
 diff -ru a/ios/Chairside/Theme/LayoutMath.swift b/ios/Chairside/Theme/LayoutMath.swift
---- a/ios/Chairside/Theme/LayoutMath.swift	2026-12-23 21:13:41.235267030 +0000
-+++ b/ios/Chairside/Theme/LayoutMath.swift	2026-12-23 21:13:41.214480962 +0000
+--- a/ios/Chairside/Theme/LayoutMath.swift	2026-12-23 21:30:41.639689991 +0000
++++ b/ios/Chairside/Theme/LayoutMath.swift	2026-12-23 21:30:41.646761469 +0000
 @@ -41,7 +41,6 @@
      scale: Double, width: Double, value: Double, room: Double, gap: Double
    ) -> Bool {
      stacksRows(scale: scale, width: width)
 -      || room - value - gap < captionBesideNumber * scale
+   }
+ }
+ 
+diff -ru a/ios/Chairside/Views/Masthead.swift b/ios/Chairside/Views/Masthead.swift
+--- a/ios/Chairside/Views/Masthead.swift	2026-12-23 21:30:41.639849229 +0000
++++ b/ios/Chairside/Views/Masthead.swift	2026-12-23 21:30:41.667965151 +0000
+@@ -208,9 +208,7 @@
+   /// A line is all there until then, and goes at once. The reader can stop
+   /// anywhere, so nothing may rest half faded.
+   func linesLeft(foldedBy distance: Double) -> [Line] {
+-    var end = height(foldedBy: distance)
+-    if place != nil { end -= spaceUnderPlace(foldedBy: distance) + placeHeight }
+-    return lines.filter { $0.bottom + Space.xs <= end }
++    openness(foldedBy: distance) > 0.4 ? lines : []
    }
  }
  
