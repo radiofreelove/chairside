@@ -1,5 +1,16 @@
-import Foundation
-import Observation
+import SwiftUI
+
+/// One switch of the filter.
+enum FilterChoice: Hashable {
+  /// Every topic, saved or not.
+  case everything
+
+  /// Only what the reader saved.
+  case saved
+
+  /// One topic. Several can be on at once.
+  case topic(CancerTag)
+}
 
 /// Joins the shared reader logic to the screen and to the device.
 ///
@@ -132,6 +143,28 @@ final class ReaderModel {
 
   // MARK: The reader's choices
 
+  /// Whether a choice of the filter is on. A switch can hold on to it.
+  ///
+  /// Every change starts at the first story that is left. Something is always
+  /// on: without a topic, the edition shows everything.
+  subscript(shows choice: FilterChoice) -> Bool {
+    get {
+      switch choice {
+      case .everything: state.filter.isEverything
+      case .saved: state.filter.savedOnly
+      case .topic(let topic): state.filter.topics.contains(topic)
+      }
+    }
+    set {
+      guard newValue != self[shows: choice] else { return }
+      switch choice {
+      case .saved where newValue: showSavedOnly()
+      case .everything, .saved: showEverything()
+      case .topic(let topic): toggleTopic(topic)
+      }
+    }
+  }
+
   /// Adds or removes a topic, and starts at the first story that is left.
   func toggleTopic(_ topic: CancerTag) { changeFilter { $0.toggleTopic(topic) } }
 
@@ -182,12 +215,12 @@ final class ReaderModel {
 
   // MARK: One story
 
-  /// Whether the study notes of a story are open.
-  func hasOpenNotes(_ storyID: String) -> Bool { openNotes.contains(storyID) }
-
-  /// Opens the study notes of a story, or folds them away.
-  func setNotes(of storyID: String, open: Bool) {
-    if open { openNotes.insert(storyID) } else { openNotes.remove(storyID) }
+  /// Whether the study notes of a story are open. A fold can hold on to it.
+  subscript(hasOpenNotes storyID: String) -> Bool {
+    get { openNotes.contains(storyID) }
+    set {
+      if newValue { openNotes.insert(storyID) } else { openNotes.remove(storyID) }
+    }
   }
 
   /// Whether a story is being read aloud.
@@ -197,7 +230,7 @@ final class ReaderModel {
   func toggleListening(to story: ChairsideStory) {
     guard storyReadAloud == nil else { return stopReading() }
     storyReadAloud = story.id
-    voice.read(story.listenScript(withNotes: hasOpenNotes(story.id))) { [weak self] in
+    voice.read(story.listenScript(withNotes: self[hasOpenNotes: story.id])) { [weak self] in
       self?.storyReadAloud = nil
     }
   }

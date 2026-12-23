@@ -166,6 +166,30 @@ final class ReaderModelTests: XCTestCase {
     XCTAssertEqual(model.deck, EditionDeck(storyCount: 6))
   }
 
+  func testTheSwitchesOfTheFilterTellAndChangeWhatIsShown() async throws {
+    let device = try TestDevice(for: self)
+    await device.server.serve(try samples.first())
+    let model = await device.launch()
+    XCTAssertTrue(model[shows: .everything])
+
+    let topic = model.stories[1].cancerTag
+    model[shows: .topic(topic)] = true
+    XCTAssertTrue(model[shows: .topic(topic)])
+    XCTAssertFalse(model[shows: .everything])
+    XCTAssertEqual(model.stories.count, 1)
+    model[shows: .topic(topic)] = false
+    XCTAssertTrue(model[shows: .everything], "No topic means every topic")
+
+    model[shows: .saved] = true
+    XCTAssertTrue(model[shows: .saved])
+    XCTAssertEqual(model.emptyNotice, .nothingSaved)
+    model[shows: .saved] = false
+    XCTAssertTrue(model[shows: .everything])
+
+    model[shows: .everything] = false
+    XCTAssertTrue(model[shows: .everything], "There is always something to show")
+  }
+
   func testRemovingTheLastSavedStoryKeepsThePageInRange() async throws {
     let device = try TestDevice(for: self)
     await device.server.serve(try samples.first())
@@ -249,7 +273,7 @@ final class ReaderModelTests: XCTestCase {
     device.voice.finish()
     XCTAssertFalse(model.isReadingAloud(story.id))
 
-    model.setNotes(of: story.id, open: true)
+    model[hasOpenNotes: story.id] = true
     model.toggleListening(to: story)
     XCTAssertEqual(device.voice.lines, story.listenScript(withNotes: true))
   }

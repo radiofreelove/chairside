@@ -44,23 +44,16 @@ private struct SheetHeading: View {
 
 /// Chooses which topics to see. The choice stays on the device.
 private struct FilterSheet: View {
-  let model: ReaderModel
+  @Bindable var model: ReaderModel
 
   var body: some View {
-    let filter = model.state.filter
     ReaderSheet(title: ChairsideCopy.filterTitle) {
       Words(ChairsideCopy.filterIntro, ChairsideType.note)
       CapsuleGroup {
-        CapsuleToggle(label: ChairsideCopy.filterAll, isOn: filter.isEverything) {
-          model.showEverything()
-        }
-        CapsuleToggle(label: ChairsideCopy.filterSaved, isOn: filter.savedOnly) {
-          if filter.savedOnly { model.showEverything() } else { model.showSavedOnly() }
-        }
+        CapsuleToggle(label: ChairsideCopy.filterAll, isOn: $model[shows: .everything])
+        CapsuleToggle(label: ChairsideCopy.filterSaved, isOn: $model[shows: .saved])
         ForEach(CancerTag.allCases, id: \.self) { topic in
-          CapsuleToggle(label: topic.rawValue, isOn: filter.topics.contains(topic)) {
-            model.toggleTopic(topic)
-          }
+          CapsuleToggle(label: topic.rawValue, isOn: $model[shows: .topic(topic)])
         }
       }
     }
