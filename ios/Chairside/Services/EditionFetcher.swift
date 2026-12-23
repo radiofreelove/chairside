@@ -149,48 +149,148 @@ enum WatermarkGuard {
   }
 }
 
-/// Brings the edition file.
+/// Brings the edition file, and nothing else.
+///
+/// This is the only request the app makes. It goes to one fixed address with no
+/// parameter, no header of its own, no cookie, and no account, and it leaves no
+/// trace on the device. Any task can use it, because it never changes.
 struct EditionDownload: Sendable {
-  static var configuration: URLSessionConfiguration { .ephemeral }
+  /// Settings for a session that stores nothing and never waits for a signal.
+  static var configuration: URLSessionConfiguration {
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.waitsForConnectivity = false
+    configuration.timeoutIntervalForRequest = 15
+    // A connection that only trickles has to end as well.
+    configuration.timeoutIntervalForResource = 60
+    configuration.httpShouldSetCookies = false
+    configuration.httpCookieAcceptPolicy = .never
+    configuration.httpCookieStorage = nil
+    configuration.urlCache = nil
+    configuration.urlCredentialStorage = nil
+    return configuration
+  }
 
-  init(configuration: URLSessionConfiguration = EditionDownload.configuration) {}
+  private let session: URLSession
 
-  func file() async throws -> Data { Data() }
+  /// Creates a download that uses `configuration`.
+  init(configuration: URLSessionConfiguration = EditionDownload.configuration) {
+    session = URLSession(configuration: configuration)
+  }
+
+  /// The bytes of the newest edition file.
+  ///
+  /// Throws a `URLError` without a working connection, and `NoEdition` when the
+  /// answer cannot be an edition.
+  func file() async throws -> Data {
+    guard let address = URL(string: ChairsideLinks.editionURL) else { throw NoEdition() }
+    let (bytes, response) = try await session.bytes(from: address, delegate: StayingPut())
+    defer { bytes.task.cancel() }
+    guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw NoEdition() }
+    var file = Data()
+    for try await byte in bytes {
+      guard file.count < ChairsideLimits.maxEnvelopeBytes else { throw NoEdition() }
+      file.append(byte)
+    }
+    return file
+  }
 }
 
-/// Follows no redirect.
+/// The server answered with something other than an edition.
+struct NoEdition: Error {}
+
+/// Follows no redirect, so that one request goes to one address.
 final class StayingPut: NSObject, URLSessionTaskDelegate {
   func urlSession(
     _ session: URLSession, task: URLSessionTask,
     willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest
-  ) async -> URLRequest? { request }
+  ) async -> URLRequest? { nil }
 }
 
-/// The last good edition.
+/// The last good edition file, so that reading works without a connection.
+///
+/// iOS may delete it whenever it needs the room, and backups leave it out.
+/// Nothing trusts it: it passes the same checks as a fresh download each time
+/// the app starts.
 struct EditionCache: Sendable {
-  static let standard = EditionCache(url: URL.temporaryDirectory)
+  /// The file that the app uses.
+  static let standard = EditionCache(
+    url: URL.cachesDirectory.appending(path: "edition_cache_v1.json"))
 
+  /// Where the file is.
   let url: URL
 
-  func file() -> Data? { nil }
+  /// The file as it was downloaded, or nil.
+  func file() -> Data? { try? Data(contentsOf: url) }
 
-  func keep(_ file: Data) {}
+  /// Keeps `file` in place of the one before it.
+  ///
+  /// A device without room keeps the older file, and reading goes on.
+  func keep(_ file: Data) {
+    guard (try? file.write(to: url, options: .atomic)) != nil else { return }
+    var place = url
+    var values = URLResourceValues()
+    values.isExcludedFromBackup = true
+    try? place.setResourceValues(values)
+  }
 }
 
-/// What came of asking for an edition.
+/// What came of asking for the newest edition.
 enum EditionAnswer: Equatable, Sendable {
+  /// An edition that passed every check. It is in the cache already.
   case accepted(ChairsideEdition)
+
+  /// There was no working connection.
   case offline
+
+  /// Something arrived, and it was not an edition to trust.
   case refused
 }
 
-/// Asks for the newest edition.
+/// Asks for the newest edition and lets nothing through that fails a check.
+///
+/// The work happens away from the main actor, so a page never stutters while a
+/// signature is checked.
 struct EditionFetcher: Sendable {
+  /// The public keys that may sign an edition, by key id.
   let trustedKeys: [String: Data]
+
+  /// Where the last good file is kept.
   let cache: EditionCache
+
+  /// Brings the newest file.
   let download: @Sendable () async throws -> Data
 
-  func cached(after last: EditionWatermark?, now: Date) -> ChairsideEdition? { nil }
+  /// The last good edition, checked again, unless it is older than `last`.
+  func cached(after last: EditionWatermark?, now: Date) -> ChairsideEdition? {
+    cache.file().flatMap { edition(in: $0, after: last, now: now) }
+  }
 
-  func newest(after last: EditionWatermark?, now: Date) async -> EditionAnswer { .offline }
+  /// Asks for the newest edition once.
+  ///
+  /// A good one is in the cache before anybody hears of it. The app remembers
+  /// its watermark only afterward, so an app that is closed in between never
+  /// expects an edition that it no longer has.
+  func newest(after last: EditionWatermark?, now: Date) async -> EditionAnswer {
+    let file: Data
+    do {
+      file = try await download()
+    } catch is URLError {
+      return .offline
+    } catch {
+      return .refused
+    }
+    guard let edition = edition(in: file, after: last, now: now) else { return .refused }
+    cache.keep(file)
+    return .accepted(edition)
+  }
+
+  private func edition(
+    in file: Data, after last: EditionWatermark?, now: Date
+  ) -> ChairsideEdition? {
+    guard
+      let edition = try? EditionVerifier.edition(from: file, trustedKeys: trustedKeys, now: now),
+      WatermarkGuard.accepts(EditionWatermark(of: edition), after: last)
+    else { return nil }
+    return edition
+  }
 }

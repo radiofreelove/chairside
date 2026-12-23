@@ -1,27 +1,76 @@
 import Foundation
 
-/// What stays on the device.
+/// What stays on the device between two visits.
+///
+/// Everything here lives in the app's own settings and is never sent anywhere.
+/// A value that cannot be read counts as missing, so damage never stops the
+/// app. The store belongs to the main actor, like the screen that uses it.
 @MainActor
 struct LocalStore {
-  init(defaults: UserDefaults = .standard) {}
+  private enum Key {
+    static let state = "chairside.state.v1"
+    static let editionArrivedAt = "chairside.edition_arrived_at.v1"
+    static let reviewTiming = "chairside.review_timing.v1"
+  }
 
+  private let defaults: UserDefaults
+
+  /// Creates a store in `defaults`.
+  init(defaults: UserDefaults = .standard) {
+    self.defaults = defaults
+  }
+
+  /// What the reader saved, wrote, and chose, without the edition itself.
   var state: ReaderState {
-    get { ReaderState() }
-    nonmutating set {}
+    get { value(for: Key.state) ?? ReaderState() }
+    nonmutating set { keep(newValue, for: Key.state) }
   }
 
+  /// When the last edition arrived.
   var editionArrivedAt: Date? {
-    get { nil }
-    nonmutating set {}
+    get { defaults.object(forKey: Key.editionArrivedAt) as? Date }
+    nonmutating set { defaults.set(newValue, forKey: Key.editionArrivedAt) }
   }
 
+  /// When it is fair to ask for a review.
   var reviewTiming: ReviewTiming {
-    get { ReviewTiming() }
-    nonmutating set {}
+    get { value(for: Key.reviewTiming) ?? ReviewTiming() }
+    nonmutating set { keep(newValue, for: Key.reviewTiming) }
+  }
+
+  private func value<Value: Decodable>(for key: String) -> Value? {
+    defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(Value.self, from: $0) }
+  }
+
+  private func keep(_ value: some Encodable, for key: String) {
+    guard let data = try? JSONEncoder().encode(value) else { return }
+    defaults.set(data, forKey: key)
   }
 }
 
 /// When it is fair to ask for a review.
+///
+/// The app asks after five different days that ended with the resting card, and
+/// at most once in 365 days. The count never leaves the device.
 struct ReviewTiming: Codable, Hashable, Sendable {
-  mutating func rest(on day: ChairsideDate) -> Bool { false }
+  private static let daysNeeded = 5
+  private static let daysBetween = 365
+
+  /// The latest days of rest since the app last asked, as day numbers.
+  private var restDays: [Int] = []
+
+  private var askedOn: Int?
+
+  /// Counts `day` as a day of rest, and says whether to ask now.
+  mutating func rest(on day: ChairsideDate) -> Bool {
+    let today = day.dayNumber
+    if !restDays.contains(today) {
+      restDays = restDays.suffix(Self.daysNeeded - 1) + [today]
+    }
+    let isTooSoon = askedOn.map { today - $0 < Self.daysBetween } ?? false
+    guard restDays.count == Self.daysNeeded, !isTooSoon else { return false }
+    restDays = []
+    askedOn = today
+    return true
+  }
 }

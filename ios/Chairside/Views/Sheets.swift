@@ -1,0 +1,242 @@
+import SwiftUI
+import UIKit
+
+/// A sheet that can be open.
+enum OpenSheet: Hashable, Identifiable {
+  case filter
+  case comfort
+  case visitPrep
+  case about
+  case word(ChairsideGlossaryItem)
+
+  var id: OpenSheet { self }
+}
+
+/// The sheet that `sheet` names.
+struct SheetView: View {
+  let sheet: OpenSheet
+  let model: ReaderModel
+
+  var body: some View {
+    switch sheet {
+    case .filter: FilterSheet(model: model)
+    case .comfort: ComfortSheet(model: model)
+    case .visitPrep: VisitPrepSheet(model: model)
+    case .about: AboutSheet()
+    case .word(let item):
+      ReaderSheet(title: item.term) { Words(item.definition, ChairsideType.body) }
+    }
+  }
+}
+
+/// A heading inside a sheet.
+private struct SheetHeading: View {
+  let words: String
+
+  @Environment(\.theme) private var theme
+
+  var body: some View {
+    WholeWords(words, ChairsideType.bodyStrong, room: theme.textWidth)
+      .accessibilityAddTraits(.isHeader)
+      .accessibilityHeading(.h2)
+  }
+}
+
+/// Chooses which topics to see. The choice stays on the device.
+private struct FilterSheet: View {
+  let model: ReaderModel
+
+  var body: some View {
+    let filter = model.state.filter
+    ReaderSheet(title: ChairsideCopy.filterTitle) {
+      Words(ChairsideCopy.filterIntro, ChairsideType.note)
+      CapsuleGroup {
+        CapsuleToggle(label: ChairsideCopy.filterAll, isOn: filter.isEverything) {
+          model.showEverything()
+        }
+        CapsuleToggle(label: ChairsideCopy.filterSaved, isOn: filter.savedOnly) {
+          if filter.savedOnly { model.showEverything() } else { model.showSavedOnly() }
+        }
+        ForEach(CancerTag.allCases, id: \.self) { topic in
+          CapsuleToggle(label: topic.rawValue, isOn: filter.topics.contains(topic)) {
+            model.toggleTopic(topic)
+          }
+        }
+      }
+    }
+  }
+}
+
+/// Changes the look, the text size, and the side of the main button.
+private struct ComfortSheet: View {
+  let model: ReaderModel
+
+  var body: some View {
+    let comfort = model.state.comfort
+    ReaderSheet(title: ChairsideCopy.comfortTitle) {
+      Choices(
+        title: ChairsideCopy.comfortLook, chosen: comfort.look,
+        names: [
+          (.match, ChairsideCopy.lookMatch), (.daylight, ChairsideCopy.lookDaylight),
+          (.evening, ChairsideCopy.lookEvening),
+        ]
+      ) { model.updateComfort(look: $0) }
+      Choices(
+        title: ChairsideCopy.comfortText, chosen: comfort.textSize,
+        names: [
+          (.standard, ChairsideCopy.textStandard), (.larger, ChairsideCopy.textLarger),
+          (.largest, ChairsideCopy.textLargest),
+        ]
+      ) { model.updateComfort(textSize: $0) }
+      Choices(
+        title: ChairsideCopy.comfortHand, chosen: comfort.thumbSide,
+        names: [(.right, ChairsideCopy.handRight), (.left, ChairsideCopy.handLeft)]
+      ) { model.updateComfort(thumbSide: $0) }
+    }
+  }
+}
+
+/// One question with one answer.
+private struct Choices<Value: Hashable>: View {
+  let title: String
+  let chosen: Value
+  let names: [(value: Value, name: String)]
+  let choose: @MainActor (Value) -> Void
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: ChairsideLayoutTokens.Space.s) {
+      SheetHeading(words: title)
+      CapsuleGroup {
+        ForEach(names, id: \.value) { value, name in
+          CapsuleButton(label: name, isLit: value == chosen) { choose(value) }
+            .accessibilityAddTraits(value == chosen ? .isSelected : [])
+        }
+      }
+    }
+  }
+}
+
+/// Saved stories, private questions, and a note for the next visit.
+///
+/// Nothing here is sent anywhere. The reader can hand the page to another app
+/// or to a printer, and the system asks where it should go.
+private struct VisitPrepSheet: View {
+  let model: ReaderModel
+
+  var body: some View {
+    let state = model.state
+    ReaderSheet(title: ChairsideCopy.visitTitle) {
+      Words(ChairsideCopy.visitIntro, ChairsideType.note)
+      if state.saved.isEmpty { Words(ChairsideCopy.visitEmpty, ChairsideType.body) }
+      ForEach(state.saved) { SavedStoryCard(saved: $0, model: model) }
+      PrivateField(
+        label: ChairsideCopy.visitNoteLabel, text: state.visitNote,
+        limit: ChairsideLimits.maxVisitNoteLength
+      ) { model.updateVisitNote($0) }
+      if !model.visitPrep.isEmpty {
+        CapsuleGroup {
+          ShareLink(item: model.visitPrep.plainText) {
+            CapsuleFace(label: ChairsideCopy.visitShare)
+          }
+          .buttonStyle(PressStyle())
+          PrintButton(model: model)
+        }
+      }
+    }
+  }
+}
+
+/// Prints visit prep in large type.
+private struct PrintButton: View {
+  /// Where the button is, because the print sheet of an iPad points at it.
+  @MainActor
+  final class Place {
+    weak var view: UIView?
+  }
+
+  let model: ReaderModel
+
+  @State private var place = Place()
+
+  var body: some View {
+    CapsuleButton(label: ChairsideCopy.visitPrint) {
+      PagePrinter.printPage(
+        model.visitPrep.printHTML, named: ChairsideCopy.visitTitle, from: place.view)
+    }
+    .background(PlaceReader(place: place))
+  }
+
+  private struct PlaceReader: UIViewRepresentable {
+    let place: Place
+
+    func makeUIView(context: Context) -> UIView {
+      let view = UIView()
+      view.isUserInteractionEnabled = false
+      place.view = view
+      return view
+    }
+
+    func updateUIView(_ view: UIView, context: Context) {}
+  }
+}
+
+/// A saved story with its private question.
+private struct SavedStoryCard: View {
+  private typealias Tokens = ChairsideLayoutTokens
+
+  let saved: SavedStory
+  let model: ReaderModel
+
+  @Environment(\.theme) private var theme
+
+  var body: some View {
+    let story = saved.story
+    VStack(alignment: .leading, spacing: Tokens.Space.m) {
+      SheetHeading(words: story.headline)
+      Words(story.badge, ChairsideType.badge, .secondary)
+      if saved.isRetracted {
+        Words(ChairsideCopy.retractedSaved, ChairsideType.bodyStrong, .attention)
+      }
+      PrivateField(
+        label: ChairsideCopy.privateNoteLabel, text: saved.question,
+        limit: ChairsideLimits.maxQuestionLength, showsCount: true
+      ) { model.updateQuestion(story.id, $0) }
+      CapsuleGroup {
+        CapsuleButton(label: ChairsideCopy.visitRemove) { model.toggleSave(story.id) }
+      }
+    }
+    .padding(Tokens.Space.l)
+    .background(
+      Color(token: theme.palette.inset), in: RoundedRectangle(cornerRadius: Tokens.Radius.paper))
+    .environment(\.theme, themeOnCard)
+  }
+
+  private var themeOnCard: ChairsideTheme {
+    var copy = theme
+    copy.cardMargin = Tokens.Space.l
+    return copy
+  }
+}
+
+/// What Chairside is, how a story is made, and where to read more.
+private struct AboutSheet: View {
+  var body: some View {
+    ReaderSheet(title: ChairsideCopy.aboutTitle) {
+      ForEach(
+        [
+          ChairsideCopy.aboutWhat, ChairsideCopy.aboutMethod, ChairsideCopy.aboutPeople,
+          ChairsideCopy.aboutPrivacy, ChairsideCopy.aboutReminder,
+        ], id: \.self
+      ) { Words($0, ChairsideType.body) }
+      CapsuleGroup {
+        CapsuleLink(label: ChairsideCopy.aboutMethodLink, address: ChairsideLinks.methodURL)
+        CapsuleLink(
+          label: ChairsideCopy.aboutCorrectionsLink, address: ChairsideLinks.correctionsURL)
+        CapsuleLink(label: ChairsideCopy.aboutPrivacyLink, address: ChairsideLinks.privacyURL)
+        CapsuleLink(
+          label: ChairsideCopy.aboutReport, address: "mailto:\(ChairsideLinks.reportEmail)",
+          hint: "")
+      }
+    }
+  }
+}

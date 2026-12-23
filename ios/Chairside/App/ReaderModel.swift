@@ -1,48 +1,228 @@
 import Foundation
 import Observation
 
-/// The app without its screen.
+/// Joins the shared reader logic to the screen and to the device.
+///
+/// All behavior lives in `ReaderStateMachine` and `EditionDeck`. This class only
+/// adds what belongs to one visit: the open page, the open study notes, the
+/// request that is running, and the story that is being read aloud. It belongs
+/// to the main actor, and every change is saved on the device at once. Nothing
+/// that a reader saves, writes, or chooses is ever sent.
 @MainActor
 @Observable
 final class ReaderModel {
-  let state = ReaderState()
-  let deck = EditionDeck(storyCount: 0)
-  let editionNotice: ReaderNotice? = nil
-  let emptyNotice: ReaderNotice? = nil
-  var stories: [ChairsideStory] { state.visibleStories }
-  var visitPrep: VisitPrep { VisitPrep(state: state, today: ChairsideDate(dayNumber: 0)) }
+  /// The open page.
+  private(set) var deck = EditionDeck(storyCount: 0)
 
+  private var machine: ReaderStateMachine
+  private var request = EditionRequest.running
+  private var openNotes: Set<String> = []
+  private var storyReadAloud: String?
+
+  @ObservationIgnored private var isOpen = false
+  @ObservationIgnored private var isAsking = false
+  private let fetcher: EditionFetcher
+  private let store: LocalStore
+  private let voice: any ReadingVoice
+  private let now: @MainActor () -> Date
+
+  /// Creates a model that has not read anything from the device yet.
   init(
     fetcher: EditionFetcher, store: LocalStore, voice: any ReadingVoice,
-    now: @escaping @MainActor () -> Date
-  ) {}
+    now: @escaping @MainActor () -> Date = { Date() }
+  ) {
+    self.fetcher = fetcher
+    self.store = store
+    self.voice = voice
+    self.now = now
+    machine = ReaderStateMachine(trustedKeys: fetcher.trustedKeys)
+  }
 
-  func open() {}
-  func refresh() async {}
-  func comeBack() async {}
-  func leave() {}
-  func turnOn() {}
-  func turnBack() {}
-  func turnToTop() {}
-  func toggleTopic(_ topic: CancerTag) {}
-  func showEverything() {}
-  func showSavedOnly() {}
-  func toggleSave(_ storyID: String) {}
-  func updateQuestion(_ storyID: String, _ text: String) {}
-  func hasNod(_ storyID: String) -> Bool { false }
-  func toggleNod(_ storyID: String) {}
-  func updateVisitNote(_ text: String) {}
+  /// What the app remembers.
+  var state: ReaderState { machine.state }
+
+  /// The stories to show, after the reader's filter.
+  var stories: [ChairsideStory] { machine.visibleStories }
+
+  /// The open story, or nil on the resting card.
+  var openStory: ChairsideStory? {
+    stories.indices.contains(deck.index) ? stories[deck.index] : nil
+  }
+
+  /// What to say about the edition, or nil when all is well.
+  var editionNotice: ReaderNotice? {
+    ReaderNotice.about(state.edition, after: request, now: now())
+  }
+
+  /// Why there is no story to show, or nil when there is one.
+  var emptyNotice: ReaderNotice? { ReaderNotice.aboutEmptyPages(of: state) }
+
+  /// The page for the next visit, dated with the reader's own day.
+  var visitPrep: VisitPrep { VisitPrep(state: state, today: today) }
+
+  private var today: ChairsideDate { ChairsideDate(of: now(), in: .current) }
+
+  // MARK: Editions
+
+  /// Reads what the device remembers, and checks the last edition again.
+  ///
+  /// The first screen calls this, and not the launch of the app. iOS can launch
+  /// an app before the device was ever unlocked, when its settings look empty.
+  /// Saving at that moment would erase what the reader kept.
+  func open() {
+    guard !isOpen else { return }
+    isOpen = true
+    let state = store.state
+    machine = ReaderStateMachine(trustedKeys: fetcher.trustedKeys, state: state)
+    if let edition = fetcher.cached(after: state.watermark, now: now()) { take(edition) }
+  }
+
+  /// Asks for the newest edition, unless that is happening already.
+  func refresh() async {
+    guard !isAsking else { return }
+    isAsking = true
+    defer { isAsking = false }
+    request = .running
+    switch await fetcher.newest(after: state.watermark, now: now()) {
+    case .accepted(let edition):
+      take(edition)
+      request = .accepted
+      store.editionArrivedAt = now()
+    case .offline: request = .offline
+    case .refused: request = .refused
+    }
+  }
+
+  /// Asks again when the reader comes back after more than 3 hours.
+  func comeBack() async {
+    let arrival = state.edition == nil ? nil : store.editionArrivedAt
+    guard EditionTiming.shouldRefetch(cachedAt: arrival, now: now()) else { return }
+    await refresh()
+  }
+
+  /// Falls silent when the app leaves the screen.
+  func leave() { stopReading() }
+
+  /// Takes in an edition that passed every check.
+  private func take(_ edition: ChairsideEdition) {
+    let before = stories.map(\.id)
+    let story = openStory
+    // The fetcher compared it with the same watermark, so it is never refused.
+    try? machine.ingest(edition)
+    deck = deck.follow(from: before, to: stories.map(\.id))
+    if openStory != story { stopReading() }
+    store.state = state
+  }
+
+  // MARK: Pages
+
+  /// Opens the next page.
+  func turnOn() { turn(to: deck.next()) }
+
+  /// Opens the previous page.
+  func turnBack() { turn(to: deck.previous()) }
+
+  /// Opens the first page.
+  func turnToTop() { turn(to: deck.toTop()) }
+
+  private func turn(to page: EditionDeck) {
+    stopReading()
+    deck = page
+  }
+
+  // MARK: The reader's choices
+
+  /// Adds or removes a topic, and starts at the first story that is left.
+  func toggleTopic(_ topic: CancerTag) { changeFilter { $0.toggleTopic(topic) } }
+
+  /// Shows the whole edition from its first story.
+  func showEverything() { changeFilter { $0.showEverything() } }
+
+  /// Shows saved stories only.
+  func showSavedOnly() { changeFilter { $0.showSavedOnly() } }
+
+  private func changeFilter(_ filter: (inout ReaderStateMachine) -> Void) {
+    turnToTop()
+    change(filter)
+  }
+
+  /// Saves a story, or removes it with its question.
+  func toggleSave(_ storyID: String) { change { $0.toggleSave(storyID, on: today) } }
+
+  /// Sets the private question on a saved story.
+  func updateQuestion(_ storyID: String, _ text: String) {
+    change { $0.updateQuestion(storyID, text) }
+  }
+
+  /// Whether a story has a quiet nod.
+  func hasNod(_ storyID: String) -> Bool { state.nods.contains(storyID) }
+
+  /// Leaves a quiet nod, or takes it back.
+  func toggleNod(_ storyID: String) { change { $0.toggleNod(storyID) } }
+
+  /// Sets the note for the next visit.
+  func updateVisitNote(_ text: String) { change { $0.updateVisitNote(text) } }
+
+  /// Changes one or more comfort choices.
   func updateComfort(
-    look: ChairsideReaderLook? = nil, textSize: ChairsideComfortSize? = nil,
+    look: ChairsideReaderLook? = nil,
+    textSize: ChairsideComfortSize? = nil,
     thumbSide: ChairsideThumbSide? = nil
-  ) {}
-  func setNotes(of storyID: String, open: Bool) {}
-  func isReadingAloud(_ storyID: String) -> Bool { false }
-  func toggleListening(to story: ChairsideStory) {}
-  func rest() -> Bool { false }
+  ) {
+    change { $0.updateComfort(look: look, textSize: textSize, thumbSide: thumbSide) }
+  }
+
+  private func change(_ change: (inout ReaderStateMachine) -> Void) {
+    let story = openStory?.id
+    change(&machine)
+    deck = deck.withStoryCount(stories.count)
+    if openStory?.id != story { stopReading() }
+    store.state = state
+  }
+
+  // MARK: One story
+
+  /// Whether the study notes of a story are open.
+  func hasOpenNotes(_ storyID: String) -> Bool { openNotes.contains(storyID) }
+
+  /// Opens the study notes of a story, or folds them away.
+  func setNotes(of storyID: String, open: Bool) {
+    if open { openNotes.insert(storyID) } else { openNotes.remove(storyID) }
+  }
+
+  /// Whether a story is being read aloud.
+  func isReadingAloud(_ storyID: String) -> Bool { storyReadAloud == storyID }
+
+  /// Reads `story` aloud with whatever is open, or stops.
+  func toggleListening(to story: ChairsideStory) {
+    guard storyReadAloud == nil else { return stopReading() }
+    storyReadAloud = story.id
+    voice.read(story.listenScript(withNotes: hasOpenNotes(story.id))) { [weak self] in
+      self?.storyReadAloud = nil
+    }
+  }
+
+  private func stopReading() {
+    guard storyReadAloud != nil else { return }
+    storyReadAloud = nil
+    voice.stop()
+  }
+
+  // MARK: Rest
+
+  /// Counts a day that ended with the resting card, and says whether this is a
+  /// fair moment to ask for a review.
+  func rest() -> Bool {
+    var timing = store.reviewTiming
+    defer { store.reviewTiming = timing }
+    return timing.rest(on: today)
+  }
 }
 
 extension ChairsideDate {
   /// The calendar day of `moment` in `zone`.
-  init(of moment: Date, in zone: TimeZone) { self.init(dayNumber: 0) }
+  init(of moment: Date, in zone: TimeZone) {
+    let seconds = moment.timeIntervalSince1970 + Double(zone.secondsFromGMT(for: moment))
+    self.init(dayNumber: Int((seconds / 86_400).rounded(.down)))
+  }
 }

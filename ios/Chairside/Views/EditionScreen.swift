@@ -1,0 +1,429 @@
+import StoreKit
+import SwiftUI
+import UIKit
+
+/// The whole edition: one story on each page, and rest on the last.
+///
+/// Only buttons turn a page. Nothing depends on a swipe. When a page has
+/// turned, assistive technology lands on the reader's new place in the edition.
+struct EditionScreen: View {
+  private typealias Tokens = ChairsideLayoutTokens
+
+  /// The edition and the reader's choices.
+  let model: ReaderModel
+
+  /// Whether a keyboard covers the bottom of the window.
+  let isTyping: Bool
+
+  @State private var sheet: OpenSheet?
+
+  /// The side from which the next page arrives: 1 from the right, -1 from the
+  /// left.
+  @State private var direction = 1.0
+
+  @AccessibilityFocusState private var focus: String?
+  @Environment(\.theme) private var theme
+
+  var body: some View {
+    let buttons = dockActions
+    let dock = DockShape(theme, hasTurns: buttons.main != nil)
+    let frame = PageFrame(
+      name: page.name, focus: $focus, bottomRoom: bottomRoom(above: dock),
+      isTyping: isTypingOnPage, rows: dock.layout == .stacked ? buttons : nil)
+    ZStack(alignment: .bottom) {
+      Color(token: theme.palette.canvas)
+      ZStack {
+        content(of: page, in: frame)
+          .id(page)
+          .transition(turning)
+      }
+      .animation(theme.animation(Tokens.Motion.advance), value: page)
+      if dock.height > 0, !isTypingOnPage {
+        DockFade(height: dock.height + theme.bottomMargin - Tokens.Space.xxl)
+        Dock(shape: dock, actions: buttons)
+          .padding(.bottom, theme.bottomMargin)
+      }
+    }
+    // A keyboard that belongs to a sheet moves nothing on the page below.
+    .ignoresSafeArea(sheet == nil ? .container : .all)
+    .sheet(item: $sheet) { SheetView(sheet: $0, model: model) }
+  }
+
+  /// Whether the reader is typing on the page itself, and not in a sheet.
+  private var isTypingOnPage: Bool { isTyping && sheet == nil }
+
+  /// The space at the end of a page that the dock covers.
+  private func bottomRoom(above dock: DockShape) -> Double {
+    dock.height == 0
+      ? theme.bottomMargin + Tokens.Space.xl
+      : dock.height + theme.bottomMargin + Tokens.Space.xxl
+  }
+
+  // MARK: Pages
+
+  private var page: Page {
+    if model.emptyNotice == .noStories { return .end }
+    if model.stories.isEmpty { return .notice }
+    if let story = model.openStory { return .story(story.id) }
+    return .end
+  }
+
+  @ViewBuilder
+  private func content(of page: Page, in frame: PageFrame) -> some View {
+    switch page {
+    case .story(let id):
+      if let index = model.stories.firstIndex(where: { $0.id == id }) {
+        StoryPage(index: index, model: model, frame: frame) { sheet = .word($0) }
+      }
+    case .notice: NoticePage(model: model, frame: frame)
+    case .end: RestingPage(model: model, frame: frame)
+    }
+  }
+
+  /// One page fades into the next, with a short step in the same direction.
+  private var turning: AnyTransition {
+    .asymmetric(
+      insertion: .offset(x: direction * Tokens.Space.xl).combined(with: .opacity),
+      removal: .opacity)
+  }
+
+  private func turn(toward side: Double, _ change: @MainActor () -> Void) {
+    direction = side
+    change()
+    let name = page.name
+    Task {
+      // The new page has to stand still before anything can land on it.
+      try? await Task.sleep(for: .seconds(theme.reducesMotion ? 0.1 : 0.5))
+      focus = name
+    }
+  }
+
+  // MARK: Buttons
+
+  private var dockActions: DockActions {
+    var actions = DockActions(tools: [
+      DockAction(label: ChairsideCopy.dockFilter, symbol: .filter) { sheet = .filter },
+      DockAction(label: ChairsideCopy.dockComfort, symbol: .comfort) { sheet = .comfort },
+      DockAction(label: ChairsideCopy.dockVisitPrep, symbol: .visitPrep) { sheet = .visitPrep },
+      DockAction(label: ChairsideCopy.dockAbout, symbol: .about) { sheet = .about },
+    ])
+    guard !model.stories.isEmpty else { return actions }
+    if model.deck.canGoBack {
+      actions.previous = DockAction(label: ChairsideCopy.dockPrevious, symbol: .previous) {
+        turn(toward: -1) { model.turnBack() }
+      }
+    }
+    actions.main =
+      model.deck.isAtEnd
+      ? DockAction(label: ChairsideCopy.dockTop, symbol: .top) {
+        turn(toward: -1) { model.turnToTop() }
+      }
+      : DockAction(label: ChairsideCopy.dockNext, symbol: .next) {
+        turn(toward: 1) { model.turnOn() }
+      }
+    return actions
+  }
+}
+
+/// A page of the edition.
+private enum Page: Hashable {
+  /// The page of one story.
+  case story(String)
+
+  /// The first page when there is no story to show.
+  case notice
+
+  /// The last page.
+  case end
+
+  /// A name for the page. The id of a story is a UUID, so none is the same.
+  var name: String {
+    switch self {
+    case .story(let id): id
+    case .notice: "notice"
+    case .end: "end"
+    }
+  }
+}
+
+/// What every page needs to know about the window around it.
+private struct PageFrame {
+  /// The name of the page.
+  let name: String
+
+  /// Receives the focus of assistive technology when a page has turned.
+  let focus: AccessibilityFocusState<String?>.Binding
+
+  /// The space that the dock covers.
+  let bottomRoom: Double
+
+  /// Whether the reader is typing on the page.
+  let isTyping: Bool
+
+  /// The buttons that left the dock, if any.
+  let rows: DockActions?
+}
+
+/// The canvas behind the dock, so that words fade out before they reach it.
+private struct DockFade: View {
+  let height: Double
+
+  @Environment(\.theme) private var theme
+
+  var body: some View {
+    let canvas = Color(token: theme.palette.canvas)
+    LinearGradient(
+      stops: [
+        Gradient.Stop(color: canvas.opacity(0), location: 0),
+        Gradient.Stop(color: canvas, location: 0.6),
+      ], startPoint: .top, endPoint: .bottom
+    )
+    .frame(height: max(0, height))
+    .allowsHitTesting(false)
+    .accessibilityHidden(true)
+  }
+}
+
+// MARK: - Scrolling
+
+/// How far the reader has scrolled one page. Only the header reads it, so
+/// nothing else is drawn again while the page moves.
+@MainActor
+@Observable
+private final class PageScroll {
+  private(set) var offset = 0.0
+
+  /// Takes note of a new `offset`. Beyond `limit` nothing changes any more.
+  func move(to offset: Double, limit: Double) {
+    let next = min(max(0, offset), limit)
+    if next != self.offset { self.offset = next }
+  }
+}
+
+/// The name of the space in which a page measures its own scrolling.
+private let pageSpace = "page"
+
+/// A header, and content that scrolls under it.
+private struct ScrollingPage<Background: View, Content: View>: View {
+  /// The sizes of the header.
+  let header: MastheadLayout
+
+  /// The window around the page.
+  let frame: PageFrame
+
+  /// What stands behind everything.
+  @ViewBuilder let background: Background
+
+  /// The page below its header.
+  @ViewBuilder let content: Content
+
+  @State private var scroll = PageScroll()
+  @Environment(\.theme) private var theme
+
+  var body: some View {
+    // Whatever stays at the top of the window covers the page under it.
+    let cover = header.scrollsAway ? theme.safeTop : header.strip
+    let limit = header.scrollsAway ? theme.safeTop : header.full - header.strip
+    ZStack(alignment: .top) {
+      background
+      ScrollView {
+        VStack(spacing: 0) {
+          if header.scrollsAway {
+            Masthead(layout: header, foldedBy: 0, page: frame.name, focus: frame.focus)
+              .padding(.top, -cover)
+          } else {
+            Color.clear.frame(height: limit)
+          }
+          content
+        }
+        .onGeometryChange(for: Double.self) {
+          Double($0.frame(in: .named(pageSpace)).minY)
+        } action: { top in
+          scroll.move(to: cover - top, limit: limit)
+        }
+      }
+      .scrollDismissesKeyboard(.interactively)
+      .safeAreaPadding(.top, cover)
+      .safeAreaPadding(.bottom, frame.isTyping ? 0 : frame.bottomRoom)
+      .safeAreaInset(edge: .bottom, spacing: 0) {
+        if frame.isTyping {
+          DoneBar(surface: theme.palette.canvas, isTyping: true) { Keyboard.hide() }
+        }
+      }
+      if header.scrollsAway {
+        ClockCover(scroll: scroll)
+      } else {
+        FoldingHeader(layout: header, frame: frame, scroll: scroll)
+          .accessibilitySortPriority(1)
+      }
+    }
+    .coordinateSpace(.named(pageSpace))
+    .accessibilityElement(children: .contain)
+  }
+}
+
+/// The header of a page that scrolls under it.
+private struct FoldingHeader: View {
+  let layout: MastheadLayout
+  let frame: PageFrame
+  let scroll: PageScroll
+
+  var body: some View {
+    Masthead(layout: layout, foldedBy: scroll.offset, page: frame.name, focus: frame.focus)
+      // A finger that starts on the header scrolls the page.
+      .allowsHitTesting(false)
+  }
+}
+
+/// Covers the page behind the clock once the header has scrolled away.
+private struct ClockCover: View {
+  let scroll: PageScroll
+
+  @Environment(\.theme) private var theme
+
+  var body: some View {
+    let share = theme.safeTop > 0 ? scroll.offset / theme.safeTop : 0
+    Color(token: theme.palette.canvas)
+      .opacity(share)
+      .frame(height: theme.safeTop)
+      .allowsHitTesting(false)
+  }
+}
+
+/// A page on the sheet of paper.
+private struct SheetPage<Content: View>: View {
+  let header: MastheadLayout
+  let frame: PageFrame
+  @ViewBuilder let content: Content
+
+  @Environment(\.theme) private var theme
+
+  var body: some View {
+    ScrollingPage(header: header, frame: frame) {
+      Color(token: theme.palette.card)
+        .frame(width: theme.columnWidth)
+    } content: {
+      VStack(alignment: .leading, spacing: 0) {
+        content
+        if let rows = frame.rows {
+          DockRows(actions: rows).inside(top: ChairsideLayoutTokens.Space.xxl)
+        }
+      }
+      .frame(width: theme.columnWidth, alignment: .leading)
+    }
+  }
+}
+
+// MARK: - The three kinds of pages
+
+private struct StoryPage: View {
+  let index: Int
+  let model: ReaderModel
+  let frame: PageFrame
+  let openWord: @MainActor (ChairsideGlossaryItem) -> Void
+
+  @Environment(\.theme) private var theme
+
+  var body: some View {
+    let place = EditionPlace.story(index + 1, of: model.stories.count)
+    let isFirst = index == 0
+    let header =
+      isFirst
+      ? MastheadLayout.opening(theme, date: model.state.edition?.editionDate, place: place)
+      : MastheadLayout.strip(theme, place: place)
+    SheetPage(header: header, frame: frame) {
+      if isFirst, let notice = model.editionNotice {
+        ShadedPart { NoticeText(notice: notice, model: model) }
+      }
+      StoryView(story: model.stories[index], model: model, openWord: openWord)
+    }
+  }
+}
+
+/// The first page when there is no story to show.
+private struct NoticePage: View {
+  let model: ReaderModel
+  let frame: PageFrame
+
+  @Environment(\.theme) private var theme
+
+  var body: some View {
+    let header = MastheadLayout.opening(
+      theme, date: model.state.edition?.editionDate, place: nil)
+    let notices = [model.editionNotice, model.emptyNotice].compactMap { $0 }
+    SheetPage(header: header, frame: frame) {
+      ForEach(notices, id: \.self) { notice in
+        NoticeText(notice: notice, style: ChairsideType.lead, model: model)
+          .inside(top: ChairsideLayoutTokens.Space.xxl)
+      }
+    }
+  }
+}
+
+/// A calm sentence, and a way to do something about it if there is one.
+private struct NoticeText: View {
+  let notice: ReaderNotice
+  var style = ChairsideType.note
+  let model: ReaderModel
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: ChairsideLayoutTokens.Space.m) {
+      Words(notice.text, style)
+        .onChange(of: notice, initial: true) { _, notice in
+          UIAccessibility.post(notification: .announcement, argument: notice.text)
+        }
+      if notice.canRetry {
+        CapsuleGroup {
+          CapsuleButton(label: ChairsideCopy.retry) { Task { await model.refresh() } }
+        }
+      } else if notice == .filterEmpty || notice == .nothingSaved {
+        CapsuleGroup {
+          CapsuleButton(label: ChairsideCopy.filterClear) { model.showEverything() }
+        }
+      }
+    }
+  }
+}
+
+/// The last page. It has nothing left to do.
+///
+/// Now and then, after a reader has rested here on five different days, the
+/// system may ask for a review. It decides by itself whether it really asks.
+private struct RestingPage: View {
+  private typealias Space = ChairsideLayoutTokens.Space
+
+  let model: ReaderModel
+  let frame: PageFrame
+
+  @Environment(\.theme) private var theme
+  @Environment(\.requestReview) private var requestReview
+
+  var body: some View {
+    let header = MastheadLayout.strip(
+      theme, place: .end(of: model.stories.count), isClear: true)
+    let headline = model.emptyNotice?.text ?? ChairsideCopy.endCardHeadline
+    ScrollingPage(header: header, frame: frame) {
+      WindowLight(panes: ChairsideLayoutTokens.endCardLight)
+    } content: {
+      VStack(alignment: .leading, spacing: 0) {
+        WholeWords(headline, ChairsideType.endHeadline, room: theme.textWidth)
+          .accessibilityAddTraits(.isHeader)
+          .accessibilityHeading(.h2)
+          .inside(top: Space.xxxl)
+        Words(ChairsideCopy.endCardReminder, ChairsideType.body)
+          .inside(top: Space.l)
+        if let rows = frame.rows {
+          DockRows(actions: rows).inside(top: Space.xxl)
+        }
+      }
+      .frame(width: theme.columnWidth, alignment: .leading)
+      .frame(
+        minHeight: max(0, theme.height - header.full - frame.bottomRoom), alignment: .bottom)
+    }
+    .task {
+      guard model.emptyNotice == nil else { return }
+      try? await Task.sleep(for: .seconds(2))
+      if !Task.isCancelled, model.rest() { requestReview() }
+    }
+  }
+}
