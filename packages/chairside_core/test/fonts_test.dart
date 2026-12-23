@@ -100,6 +100,21 @@ void main() {
         }
       });
 
+      test('lets its lines stand as close as the design wants', () {
+        // SwiftUI can add space between two lines and never take it away.
+        const oneLine = {
+          'masthead', 'figure', 'control', 'dock_label', 'dock_primary', //
+        };
+        for (final MapEntry(key: name, value: style) in tokens.type.entries) {
+          if (style.font.id != id || oneLine.contains(name)) continue;
+          expect(
+            font.lineHeight,
+            lessThanOrEqualTo(style.lineHeight),
+            reason: name,
+          );
+        }
+      });
+
       test('names its upstream project and what was changed', () {
         expect(family.text('upstream_url'), startsWith('https://github.com/'));
         expect(isPlainHttpsUrl(family.text('obtained_from')), isTrue);

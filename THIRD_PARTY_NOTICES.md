@@ -14,13 +14,13 @@ Every file is a changed copy: fewer weights, fewer characters, and a new name. T
 - Upstream project: <https://github.com/huertatipografica/piazzolla>
 - Source used: <https://registry.npmjs.org/@fontsource-variable/piazzolla/-/piazzolla-5.3.1.tgz>. Fontsource repackages the Google Fonts release of the upstream project.
 - Reserved font names: none
-- Changes: Fixed the optical size at 28, limited weight to 400 through 700, kept Latin letters and symbols, removed hinting, and renamed.
+- Changes: Fixed the optical size at 28, limited weight to 400 through 700, kept Latin letters and symbols, set lines closer together, removed hinting, and renamed.
 - License text: [`assets/fonts/display/OFL.txt`](assets/fonts/display/OFL.txt)
 
 | File | SHA-256 |
 | --- | --- |
-| `assets/fonts/display/ChairsideDisplay-Variable.ttf` | `afd8d042785ab700818cd103517775b2018a7f98cbfca372de298dfcce7f2950` |
-| `assets/fonts/display/ChairsideDisplay-Variable.woff2` | `3517db9a2fc54ffe96ab0d5934191a08246ea858543488c2a60dfe762255a778` |
+| `assets/fonts/display/ChairsideDisplay-Variable.ttf` | `0a6763e9e4c378aa6daa40ae5ae7d892e28e0a8480d15191e2ae839e40b774b5` |
+| `assets/fonts/display/ChairsideDisplay-Variable.woff2` | `63fd64dab9563fcedbc5a4d892b6c4dc4e1726c6369b3789869a7fe48bba50f6` |
 
 ### Chairside Text, made from IBM Plex Sans
 

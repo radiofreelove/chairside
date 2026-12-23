@@ -4,8 +4,8 @@ import 'dart:typed_data';
 
 /// Reads the few TrueType tables that the font tests need.
 ///
-/// Layouts follow the OpenType specification: `name`, `fvar`, and `cmap`
-/// subtable formats 4 and 12.
+/// Layouts follow the OpenType specification: `head`, `hhea`, `name`, `fvar`,
+/// and `cmap` subtable formats 4 and 12.
 final class FontFile {
   FontFile._(this._data, this._tables);
 
@@ -31,6 +31,16 @@ final class FontFile {
 
   /// The least and greatest value of each variation axis.
   late final Map<String, (double, double)> axes = _readAxes();
+
+  /// The height that the font itself asks for one line, as a multiple of its
+  /// size.
+  double get lineHeight {
+    final table = _tables['hhea']!;
+    final ascent = _data.getInt16(table + 4);
+    final descent = _data.getInt16(table + 6);
+    final gap = _data.getInt16(table + 8);
+    return (ascent - descent + gap) / _data.getUint16(_tables['head']! + 18);
+  }
 
   /// Every character that has its own glyph.
   late final Set<int> characters = _readCharacters();

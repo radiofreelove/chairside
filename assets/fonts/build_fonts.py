@@ -34,6 +34,11 @@ SOURCES = {
     "mono": ("RedHatMono-VF.ttf", {"wght": (400, 700)}),
 }
 
+# The room above and below the baseline, in thousandths of the size, for a font
+# whose source keeps lines further apart than the design does. SwiftUI can add
+# space between two lines and never take it away. Accents still fit.
+ROOM = {"display": (905, -235)}
+
 CHARACTERS = [
     *range(0x20, 0x7F),  # Basic Latin
     *range(0xA0, 0x180),  # Latin-1 Supplement and Latin Extended-A
@@ -123,6 +128,12 @@ def build(family, source_folder):
     subsetter = subset.Subsetter(options)
     subsetter.populate(unicodes=CHARACTERS)
     subsetter.subset(font)
+
+    if family["id"] in ROOM:
+        hhea, typo = font["hhea"], font["OS/2"]
+        hhea.ascent, hhea.descent = ROOM[family["id"]]
+        typo.sTypoAscender, typo.sTypoDescender = ROOM[family["id"]]
+        hhea.lineGap = typo.sTypoLineGap = 0
 
     rename(font, family)
     font["head"].modified = font["head"].created
