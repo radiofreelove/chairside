@@ -21,7 +21,7 @@ Each table says what was decided, why, and what it costs if the decision is wron
 | The expected cost is $3 to $10 a month. | The plan said $4.85. Real requests with real abstracts measured more. See [Spending caps](../spending-caps.md). | The rehearsal replaces the number. |
 | On phones the dock has two level rows. | Six buttons of 56 points with 8 points between them need 404 points. Only the largest iPhone is that wide. | 64 points of a phone's screen. |
 | Headlines stop growing at 56 points. All other text grows 3.1 times. | A word such as "chemotherapy" would be wider than the smallest screen. | Very large headlines are smaller than the reader's setting asks for. |
-| Header rules of the website go to Cloudflare as part of the settings, not as a file. | Cloudflare leaves that file out, and the security headers would be missing. | The check after each deployment would say so. |
+| Header rules of the website go to Cloudflare as part of the settings, not as a file. `deploy-site` then looks at the live answer. | Cloudflare leaves that file out, and the security headers would be missing. | The check after each deployment would say so. |
 | The website is built by `dart run chairside_site`, and the code pages by `tool/api_docs.sh`. | The two commands in the plan do not work in a workspace. | Two names in the documents. |
 | The smallest screen, 320 by 568 points, is tested in a smaller window of a debug build. | The iPhone SE in the plan measures 375 by 667. The smaller size is its Display Zoom, which a simulator cannot turn on. | The smallest size is tested through a debug setting. |
 | The App Store gets pictures of the usual iPhone size, the largest iPhone, and the 13-inch iPad. | Apple now asks for the usual size, and the plan named only the largest. See [App Store](../app-store.md). | One set of pictures too many. |
@@ -36,7 +36,7 @@ Each table says what was decided, why, and what it costs if the decision is wron
 | Decision | Why | If it is wrong |
 | --- | --- | --- |
 | One story stands on each page. Buttons turn the page, and no swipe does. | Nothing can be set off by a tired or numb hand, and the end is always near. | Readers who like to scroll through everything cannot. |
-| From 600 points on the dock is one row. Above 2.0 times text size only the main button stays in it, and the others follow the story. | Four full labels need room. | A condition for each platform. |
+| From 600 points on the dock is one row. Above 2.0 times text size only the main button stays in it, and the others follow the story. For the left hand its two halves trade places. | Four full labels need room. | A condition for each platform. |
 | Only the first story opens under the full header. Later ones start with the strip of 72 points. | It gives the space of the second dock row back to the story. | One condition for each platform. |
 | A line of the header stays in full strength until the rail comes near, and then goes at once. | A reader can stop anywhere, and half faded words miss the contrast floors. | Three words disappear at once and not softly. |
 | Stories fade out behind the dock, and long sheets above `Done`. At very large text the area behind the clock is covered only while the page moves. | Cut letters looked broken. | Cosmetic. |
@@ -108,6 +108,8 @@ Each table says what was decided, why, and what it costs if the decision is wron
 | A DOI that Crossref does not know waits. Unknown kinds of notices count as corrections. | Being careful costs little. | A paper from another agency is never covered. |
 | A title that starts with "Retracted" is believed. A sentence such as "This is a protocol for" stops a record. | Both appeared in real records. | None known. |
 | `sources.json` also holds the publisher, whether it is a regulator, and the pause between requests. | Pages and programs have to say the same. | A small edit. |
+| Reasons for a refusal, dismissed notices, and the kinds of a paper are stored beside other facts in the database. | The plan's tables have no columns for them. | One migration. |
+| The terms of Europe PMC link to EMBL-EBI, which runs it. | Its own page refuses automatic reading. | One address. |
 
 ### Models and money
 
@@ -122,7 +124,7 @@ Each table says what was decided, why, and what it costs if the decision is wron
 | A study with an unusable answer gets one more try on another day. | The plan only said when a stage stops. | One more paid call. |
 | Code checks each part of the sorting answer against the source. | The plan asked for checks without listing them. | A real study is dropped. |
 | The first auditor writes one short entry for each sentence. | Its limit of 1,100 tokens is tight. | A long card fails safely. The remedy is one number. |
-| `smoke` also tries the two stand-in auditors. | A retired model would show only when it is needed. | About 40 Neurons more. |
+| `smoke` is a mode of the daily workflow, and also tries the two stand-in auditors. The settings name their answer formats and prices. | A retired model would show only when it is needed. | About 40 Neurons more. |
 | Quotes from abstracts are deleted with the abstract after 14 days, at the start of a run. | They are words of the source. | Less to look back on. |
 | Errors of models and of the database keep only a code in the log. | Their messages can repeat the text that was sent, and the log is public. | A maintainer looks the code up. |
 | The standards page names both stand-ins and their makers. | A fourth company may see drafts on a bad day. | One line too much. |
@@ -135,10 +137,10 @@ Each table says what was decided, why, and what it costs if the decision is wron
 | An edition is recorded before its upload. The next run sends it again when readers do not have it. | A retraction always has to find a story that may be live. | After an outage, readers could see the stories of one day twice. |
 | The live edition is always rebuilt from the database, also on days without news and after a change of keys. | A retraction must reach readers without waiting for a person. | One more upload. |
 | Stories that waited overnight are checked again. | A notice can appear in between. | A few more requests. |
-| The daily run, the sweep, and an override all update the page with corrections, and offer a branch with the changed list. | A correction that stands only in a database would be lost with the next website. | One more job may push a branch. Until it is merged, the page is published again each day. |
+| The daily run, the sweep, and an override all update the page with corrections, and offer a branch with the changed list. Words that the owner improved there are kept. | A correction that stands only in a database would be lost with the next website. | One more job may push a branch. Until it is merged, the page is published again each day. |
 | `deploy-site` refuses a website that leaves out a correction of the live edition. | An old branch could erase one. | A deployment waits for a merge. |
 | An override works only on published stories. Dismissing a notice needs its name. | Nobody can have reported a story that waits, and no notice may be dismissed unread. | One more field to fill in. |
-| Each new notice about a story opens an issue. A dismissed one stays quiet. Closed issues stay closed, except the one about the pipeline. | The plan did not say how often. | One more issue a week. |
+| Each new notice about a story opens an issue. A dismissed one stays quiet. Closed issues stay closed, except the one about the pipeline. Issues are built from fixed parts and take no free text. | The plan did not say how often, and issues are public. | One more issue a week. |
 | An FDA item whose label contradicts the source opens an issue. | An approval must not vanish in silence. | A few extra issues. |
 | A run in which no source answers has failed. The watchdog also reports 48 hours without a working run, and two weeks without a sweep. | An empty day must not look healthy. | An unneeded issue. |
 | The sweep on Mondays may take 20 minutes. | A full year of stories needs 9 minutes of pauses alone. | A stuck sweep ends 10 minutes later. |
@@ -166,6 +168,8 @@ Each table says what was decided, why, and what it costs if the decision is wron
 | The release is signed with a certificate and a profile that the owner makes once. | Apple's other way needs a key with more rights. | The owner renews both once in a while. |
 | Complaints of Apple's audit are judged as [Accessibility](../accessibility.md#when-apples-audit-is-wrong) says. | It guesses colors, and was wrong about words with 9 to 1. | A pale word could pass there. The twin measures every word too. |
 | Contrast in the twin is measured from the design's own colors against the pixels around a word. | Flutter's check reads thin letters as paler than they are. | Nothing. It is stricter. |
+| Tests on the Mac make a simulator for each size and change its own settings for motion and contrast. Small pictures are printed into the log. | The image has no iPhone SE, and nothing in the app should pretend. | One line for each device. |
+| XcodeGen comes from Homebrew without a fixed version. | It installs in seconds, and only the project file depends on it. | A version to fix. |
 | 41 pictures show each screen once, and measurements cover all combinations. A difference of 8 of 255 in a color passes. | Nobody can look through hundreds of pictures. | A purely visual flaw is found later. |
 | The folding iPhone and a small phone on its side are tested too. | Apple sells the first and will ask for its pictures. | 40 seconds. |
 | The twin has no folders for platforms and uses one package from the Flutter team. | It never ships. | One more command to look at it. |
@@ -173,6 +177,9 @@ Each table says what was decided, why, and what it costs if the decision is wron
 | CI ends in one job, `All checks`. Every workflow sets Flutter up in the same way. | One name to require. | A rename. |
 | `yaml` and `sqlite3` were added for checks and tests. `intl` and `jaspr_builder` were left out. | The checks read workflows, and the tests run real SQL. | A line for each. |
 | `codegen` writes 21 files where the plan named 3. | One command keeps every copy the same. | A larger set to review. |
+| The script that builds the fonts is written in Python. | The font tools are. It runs only when a font changes. | One foreign file. |
+| Patterns that Dart and Swift share spell out where a word ends. | The two languages read the short form differently. | Longer patterns. |
+| Packages are credited by owner and license, without version numbers. | The notices would otherwise change every week. | A version has to be looked up. |
 | The checks also read comments in code, compare the colors on the design page, and refuse advertising words in the listing. | Such things grow old first. | A rule to loosen. |
 | The guides for maintainers were tried step by step by the builder, not by a second agent. | The owner had not asked for one. | A gap shows when the next maintainer uses them. |
 | The points of health journalism were written from general knowledge. | Both websites were out of reach. The page marks them as unverified. | One table to correct. |
