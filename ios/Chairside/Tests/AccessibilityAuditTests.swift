@@ -16,8 +16,8 @@ final class AccessibilityAuditTests: XCTestCase {
     .all.subtracting([.contrast, .dynamicType, .textClipped]),
   ]
 
-  /// The look of the device while the app is open.
-  private var look = XCUIDevice.Appearance.light
+  /// Whether the reader chooses the evening look first.
+  private var isEvening = false
 
   private var complaints: [String] = []
 
@@ -38,18 +38,18 @@ final class AccessibilityAuditTests: XCTestCase {
   }
 
   func testStandardTextInTheEvening() throws {
-    wearTheEvening()
+    waitForTheEvening()
     try auditEverything(at: .large)
   }
 
   func testTheLargestTextInTheEvening() throws {
-    wearTheEvening()
+    waitForTheEvening()
     try auditTheLargestText()
   }
 
   /// Sizes and names are the same in both looks. Only the colors change.
-  private func wearTheEvening() {
-    look = .dark
+  private func waitForTheEvening() {
+    isEvening = true
     parts = [.contrast]
   }
 
@@ -65,8 +65,9 @@ final class AccessibilityAuditTests: XCTestCase {
   private func auditEverything(
     at size: UIContentSizeCategory, preparing prepare: (AppUnderTest) -> Void = { _ in }
   ) throws {
-    let reader = try AppUnderTest(look: look, textSize: size)
+    let reader = try AppUnderTest(textSize: size)
     prepare(reader)
+    if isEvening { reader.chooseEvening() }
     try audit("First story", in: reader)
 
     reader.press(ChairsideCopy.dockAbout)

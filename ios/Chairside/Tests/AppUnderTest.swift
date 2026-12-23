@@ -31,11 +31,11 @@ final class AppUnderTest {
   /// The headlines of the sample edition.
   let headlines: [String]
 
-  /// Starts the app on a device with this `look` and `textSize`. With `remembers`
-  /// it still knows what the last start saved.
+  /// Starts the app by day on a device with this `textSize`. With `remembers` it
+  /// still knows what the last start saved.
   init(
-    answer: Answer = .edition, look: XCUIDevice.Appearance = .light,
-    textSize: UIContentSizeCategory = .large, remembers: Bool = false
+    answer: Answer = .edition, textSize: UIContentSizeCategory = .large,
+    remembers: Bool = false
   ) throws {
     let file = try Self.sampleFile()
     let envelope = try XCTUnwrap((file["envelopes"] as? [String: Any])?["first"])
@@ -58,9 +58,9 @@ final class AppUnderTest {
     settings["CHAIRSIDE_TEST_WINDOW"] = Self.machine["CHAIRSIDE_WINDOW"]
     app.launchEnvironment = settings
     app.launchArguments = ["-UIPreferredContentSizeCategoryName", textSize.rawValue]
-    XCUIDevice.shared.appearance = look
+    XCUIDevice.shared.appearance = .light
     app.launch()
-    expectLook(look)
+    expectLook(.light)
 
     // One run turns on every setting that asks for less motion and more
     // contrast. If the device did not take them, that run would prove nothing.
@@ -221,6 +221,18 @@ final class AppUnderTest {
       text(ChairsideCopy.storyPosition(current: story, total: 6)), file: file, line: line)
   }
 
+  /// Chooses the evening look, as a reader does.
+  ///
+  /// The device is no help here. A simulator can say that it is dark while every
+  /// app on it stays light (seen on iOS 26.5). That the app follows the device is
+  /// the business of `LookTests`.
+  func chooseEvening(file: StaticString = #filePath, line: UInt = #line) {
+    press(ChairsideCopy.dockComfort, file: file, line: line)
+    press(ChairsideCopy.lookEvening, file: file, line: line)
+    closeSheet(file: file, line: line)
+    expectLook(.dark, file: file, line: line)
+  }
+
   // MARK: Looking
 
   /// Expects the app to wear `look` within a few seconds. A test of the evening
@@ -233,7 +245,7 @@ final class AppUnderTest {
       if (Self.brightness() > 0.3) == (look == .light) { return }
       wait(0.2)
     }
-    fail("The app does not wear the look of the device", file: file, line: line)
+    fail("The app is not \(look == .light ? "light" : "dark")", file: file, line: line)
   }
 
   /// Waits until nothing on the screen moves any more.

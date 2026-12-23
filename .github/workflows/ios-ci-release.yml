@@ -155,12 +155,6 @@ jobs:
       - name: Prepare the simulator
         run: |
           xcrun simctl bootstatus "$SIMULATOR" | grep -v "Migration\|Reason" || true
-          # A new simulator says that it is dark when a test asks for that, and
-          # stays light. It listens once its look has been changed from here.
-          for look in dark light; do
-            xcrun simctl ui "$SIMULATOR" appearance "$look"
-            sleep 2
-          done
           # The lesson on sliding across the keys would cover the keyboard.
           xcrun simctl spawn "$SIMULATOR" defaults write \
             com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true
