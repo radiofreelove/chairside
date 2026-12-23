@@ -32,6 +32,7 @@ Automatic publishing starts only after all of this:
 ## What waits for the owner
 
 - [ ] Make two signing keys and hand over the public halves. [Accounts](setup/accounts.md#4-make-the-signing-keys) shows how.
+- [ ] On GitHub, make **All checks** a required check for `main`, and create the labels `rules`, `a11y`, `release-blocker`, `operations`, `spend`, and `task` ([Accounts](setup/accounts.md#3-github)). Both were missing on 2026-12-23.
 - [ ] Merge the first version into `main`. The live workflows can use their secrets only from there.
 - [ ] Approve the first deployment of the website.
 - [ ] Sign the review of 30 stories.
