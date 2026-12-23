@@ -169,6 +169,63 @@ void main() {
     expect(reader.device.speaking, isNull);
   });
 
+  testWidgets('listening stops when a newer edition changes the open story', (
+    tester,
+  ) async {
+    Edition later(int minutes, List<Story> stories) => Edition(
+      editionDate: sampleEdition.editionDate,
+      publishedAt: sampleEdition.publishedAt.add(Duration(minutes: minutes)),
+      stories: stories,
+      retractedIds: const [],
+    );
+    final stories = sampleEdition.stories;
+    var edition = sampleEdition;
+    final reader = await Reader.open(tester, fetch: () => signed(edition));
+    Future<void> comeBack() async {
+      await tester.runAsync(reader.controller.refresh);
+      await tester.pumpAndSettle();
+    }
+
+    await reader.press(AppCopy.listenOff);
+    edition = later(1, stories);
+    await comeBack();
+    expect(reader.device.speaking, isNotNull, reason: 'The story is the same');
+
+    edition = later(2, [
+      story.withCorrection(
+        note: 'An earlier version gave the wrong year.',
+        updatedAt: sampleEdition.publishedAt.add(const Duration(minutes: 2)),
+      ),
+      ...stories.skip(1),
+    ]);
+    await comeBack();
+    expect(reader.device.speaking, isNull, reason: 'Its words have changed');
+
+    await reader.press(AppCopy.listenOff);
+    edition = later(3, stories.sublist(1));
+    await comeBack();
+    expect(reader.device.speaking, isNull, reason: 'It is gone');
+    expect(reader.button(AppCopy.listenOff), findsOneWidget);
+  });
+
+  testWidgets('listening stops when the open story is no longer saved', (
+    tester,
+  ) async {
+    final reader = await Reader.open(tester);
+    await reader.press(AppCopy.saveOff);
+    await reader.press(AppCopy.listenOff);
+    await reader.press(AppCopy.saveOn);
+    expect(reader.device.speaking, isNotNull, reason: 'It is still open');
+    await reader.press(AppCopy.listenOn);
+
+    await reader.press(AppCopy.saveOff);
+    reader.controller.showSavedOnly();
+    await tester.pumpAndSettle();
+    await reader.press(AppCopy.listenOff);
+    await reader.press(AppCopy.saveOn);
+    expect(reader.device.speaking, isNull);
+  });
+
   testWidgets('a correction stands before the story', (tester) async {
     final corrected = sampleEdition.stories.first.withCorrection(
       note: 'An earlier version gave the wrong year.',

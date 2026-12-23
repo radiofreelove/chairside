@@ -68,6 +68,9 @@ final class ReaderController extends ChangeNotifier {
 
   List<String> get _storyIds => [for (final story in stories) story.id];
 
+  Story? get _openStory =>
+      _deck.index < stories.length ? stories[_deck.index] : null;
+
   /// Asks for the newest edition and checks it.
   Future<void> refresh() async {
     _request = EditionRequest.running;
@@ -75,8 +78,10 @@ final class ReaderController extends ChangeNotifier {
     try {
       final file = await _fetch();
       final before = _storyIds;
+      final open = _openStory;
       await _machine.verifyAndIngestEdition(file, now: _now());
       _deck = _deck.follow(before, _storyIds);
+      if (_openStory != open) _stopSpeaking();
       _request = EditionRequest.accepted;
     } on NoConnectionException {
       _request = EditionRequest.offline;
@@ -146,8 +151,10 @@ final class ReaderController extends ChangeNotifier {
   );
 
   void _change(void Function() change) {
+    final open = _openStory?.id;
     change();
     _deck = _deck.withStoryCount(stories.length);
+    if (_openStory?.id != open) _stopSpeaking();
     notifyListeners();
   }
 
