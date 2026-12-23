@@ -19,18 +19,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - part: the small window
-            device: iPad Pro 13-inch (M5)
+          - part: the evening
+            device: iPhone 17
             machine: macos-26-intel
-            patch: .github/trial/window.patch
-            files: .github/trial/TrialWindowUI.swift
             tests: >-
-              ChairsideCoreParityTests/RoomTests
-              ChairsideUITests/ReaderJourneyTests/testTheButtonsOfAWindowCoverNoWords
-              ChairsideUITests/TrialWindowTests
-            breaks: >-
-              ChairsideCoreParityTests/RoomTests
-              ChairsideUITests/ReaderJourneyTests/testTheButtonsOfAWindowCoverNoWords
+              ChairsideCoreParityTests/LookTests
+              ChairsideUITests/AccessibilityAuditTests/testStandardTextInTheEvening
+              ChairsideUITests/AccessibilityAuditTests/testTheLargestTextInTheEvening
     env:
       DEVICE: ${{ matrix.device }}
       TESTS: ${{ matrix.tests }}
@@ -99,10 +94,6 @@ jobs:
         if: (success() || failure()) && steps.build.outcome == 'success'
         run: |
           xcrun simctl bootstatus "$SIMULATOR" | grep -v "Migration\|Reason" || true
-          for look in dark light; do
-            xcrun simctl ui "$SIMULATOR" appearance "$look"
-            sleep 2
-          done
           xcrun simctl spawn "$SIMULATOR" defaults write \
             com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true
 
