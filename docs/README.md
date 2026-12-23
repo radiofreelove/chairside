@@ -72,6 +72,7 @@ Each record says what was decided, why, and what was turned down. A decision is 
 | [ADR-0010](decisions/0010-public-text-only-and-zero-storage.md) | Models see public text only, and nothing is stored on request |
 | [ADR-0011](decisions/0011-jaspr-zero-js-static-site-and-direct-upload.md) | A website without scripts, published from Dart |
 | [ADR-0012](decisions/0012-claude-to-antigravity-autonomous-handoff.md) | How one agent hands the project to the next |
+| [ADR-0013](decisions/0013-where-the-build-differs-from-the-plan.md) | Where the first version differs from its plan, and why |
 
 ## Rules for these pages
 
