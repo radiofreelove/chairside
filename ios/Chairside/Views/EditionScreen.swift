@@ -73,7 +73,10 @@ struct EditionScreen: View {
     switch page {
     case .story(let id):
       if let index = model.stories.firstIndex(where: { $0.id == id }) {
-        StoryPage(index: index, model: model, frame: frame) { sheet = .word($0) }
+        StoryPage(
+          story: model.stories[index], place: .story(index + 1, of: model.stories.count),
+          model: model, frame: frame
+        ) { sheet = .word($0) }
       }
     case .notice: NoticePage(model: model, frame: frame)
     case .end: RestingPage(model: model, frame: frame)
@@ -321,8 +324,13 @@ private struct SheetPage<Content: View>: View {
 
 // MARK: - The three kinds of pages
 
+/// The page of one story.
+///
+/// It holds the story itself and not its number in the list. A page is drawn
+/// again while it leaves, and by then the filter can have emptied the list.
 private struct StoryPage: View {
-  let index: Int
+  let story: ChairsideStory
+  let place: EditionPlace
   let model: ReaderModel
   let frame: PageFrame
   let openWord: @MainActor (ChairsideGlossaryItem) -> Void
@@ -330,8 +338,7 @@ private struct StoryPage: View {
   @Environment(\.theme) private var theme
 
   var body: some View {
-    let place = EditionPlace.story(index + 1, of: model.stories.count)
-    let isFirst = index == 0
+    let isFirst = place.current == 1
     let header =
       isFirst
       ? MastheadLayout.opening(theme, date: model.state.edition?.editionDate, place: place)
@@ -340,7 +347,7 @@ private struct StoryPage: View {
       if isFirst, let notice = model.editionNotice {
         ShadedPart { NoticeText(notice: notice, model: model) }
       }
-      StoryView(story: model.stories[index], model: model, openWord: openWord)
+      StoryView(story: story, model: model, openWord: openWord)
     }
   }
 }

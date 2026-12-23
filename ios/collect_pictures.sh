@@ -33,9 +33,15 @@ jq -r '
     target="$folder/${test%%(*} - $name.$kind"
     [ ! -e "$target" ] || target="$folder/${test%%(*} - $name ${file%%.*}.$kind"
     cp "$exported/$file" "$target"
-    sips -s format jpeg -s formatOptions 40 -Z 900 "$target" --out "$small/copy.jpg" >/dev/null
+    copy="$small/copy.jpg"
+    # Colors can only be measured on a picture that nobody has made smaller.
+    if [[ "$name" == Complaint* && $(wc -c <"$target") -lt 40000 ]]; then
+      copy=$target
+    else
+      sips -s format jpeg -s formatOptions 40 -Z 900 "$target" --out "$copy" >/dev/null
+    fi
     echo "PICTURE ${target#"$folder"/}"
-    base64 -i "$small/copy.jpg" | fold -w 4000
+    base64 -i "$copy" | fold -w 4000
     echo
     echo "END"
   done
