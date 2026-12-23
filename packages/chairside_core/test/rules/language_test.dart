@@ -93,6 +93,36 @@ void main() {
     ]);
   });
 
+  test('nobody beats, defeats, or conquers a cancer', () {
+    flags(RuleId.hypeBattling, [
+      'The drug beats lung cancer.',
+      'She beat the disease.',
+      'Fewer than half had beaten their cancer.',
+      'A new way of beating leukemia.',
+      'The drug defeats tumors.',
+      'Defeating an advanced, aggressive sarcoma takes time.',
+      'It conquered a fast-growing melanoma.',
+    ]);
+    allows([
+      'People had a faster heart beat.',
+      'A heartbeat over 100 was more common with the drug.',
+      'The drug beat chemotherapy for lung cancer on one measure.',
+      'It did not beat standard treatment in people with lymphoma.',
+    ]);
+  });
+
+  test('a break through is refused only as a thing, not as a movement', () {
+    flags(RuleId.hypeBreakthrough, [
+      'A break through for lung cancer care.',
+      'Doctors call it the biggest break through in years.',
+      'These break throughs are rare.',
+    ]);
+    allows([
+      'The tumor did not break through the wall of the bowel.',
+      'Cells that break through the skin can bleed.',
+    ]);
+  });
+
   test('punctuation follows house style', () {
     flags(RuleId.formExclamationMark, ['Good news!', '¡Good news']);
     flags(RuleId.formLongDash, [

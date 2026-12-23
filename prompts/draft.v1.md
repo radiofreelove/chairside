@@ -53,7 +53,7 @@ Name the exact outcome the source measured.
 ## Never
 
 - Never give advice, instructions, or doses. The only suggestion allowed is a sentence such as "Ask your care team whether this applies to you."
-- Never write cure, miracle, breakthrough, game changer, magic bullet, silver bullet, war on cancer, fighting, battling, warrior, lose the battle, or revolutionary. The only exceptions are the FDA term "Breakthrough Therapy designation", phrases such as "breakthrough pain", and "infection-fighting" white blood cells.
+- Never write cure, miracle, breakthrough, game changer, magic bullet, silver bullet, war on cancer, fighting, battling, warrior, lose the battle, or revolutionary. The only exceptions are the FDA term "Breakthrough Therapy designation", phrases such as "breakthrough pain", and "infection-fighting" white blood cells. Never write that a person or a drug beats, defeats, or conquers a cancer.
 - Never use an abbreviation in `headline`, `why_it_matters`, or `key_takeaways` unless you spell it out at first use. FDA, US, UK, EU, and NHS are fine.
 - Never promise, predict, or say what a reader should expect for themselves.
 - Never cover more than one study or decision.
