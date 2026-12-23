@@ -1,6 +1,7 @@
 import 'package:args/command_runner.dart';
 
 import '../logging/public_exception.dart';
+import 'check_command.dart';
 import 'check_sentence_command.dart';
 import 'codegen_command.dart';
 import 'deploy_site_command.dart';
@@ -11,6 +12,7 @@ import 'run_command.dart';
 import 'smoke_command.dart';
 import 'spend_report_command.dart';
 import 'sweep_command.dart';
+import 'wiki_export_command.dart';
 
 /// The exit code for a wrong command line, from `sysexits.h`.
 const usageExitCode = 64;
@@ -29,6 +31,8 @@ Future<int> runEngine(List<String> arguments, EngineContext context) async {
     ..addCommand(ReviewPacketCommand(context))
     ..addCommand(CheckSentenceCommand(context))
     ..addCommand(CodegenCommand(context))
+    ..addCommand(CheckCommand(context))
+    ..addCommand(WikiExportCommand(context))
     ..addCommand(DeploySiteCommand(context));
   try {
     return await runner.run(arguments) ?? 0;

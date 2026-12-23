@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
+import 'package:test/test.dart';
 
 /// The top folder of the repository.
 ///
@@ -38,6 +39,25 @@ Directory copyOfRepository(List<String> paths) {
     }
   }
   return copy;
+}
+
+/// Makes a small repository that holds nothing but [files], by path.
+///
+/// Its folder is gone when the test ends.
+Directory newRepository(Map<String, String> files) {
+  final folder = Directory.systemTemp.createTempSync('chairside_test_');
+  addTearDown(() => folder.deleteSync(recursive: true));
+  final made = Process.runSync('git', [
+    'init',
+    '--quiet',
+  ], workingDirectory: folder.path);
+  expect(made.exitCode, 0, reason: '${made.stderr}');
+  for (final MapEntry(key: path, value: text) in files.entries) {
+    File(p.join(folder.path, path))
+      ..createSync(recursive: true)
+      ..writeAsStringSync(text);
+  }
+  return folder;
 }
 
 void _copy(File file, String to) {
