@@ -1,4 +1,5 @@
 import 'findings.dart';
+import 'language.dart';
 import 'source_record.dart';
 import 'story_draft.dart';
 import 'text.dart';
@@ -57,6 +58,38 @@ List<Finding> checkQuestionLength(String question) {
       ),
   ];
 }
+
+/// Checks the public note on a corrected or retracted story.
+///
+/// It is one line of at most 80 words in house style.
+List<Finding> checkCorrectionNote(String note) {
+  const field = 'correction_note';
+  final words = countWords(note);
+  final limit = _wordLimits[field]!;
+  return [
+    if (note.trim().isEmpty)
+      const Finding(
+        RuleId.requiredField,
+        'Say what was wrong and what is right.',
+        field: field,
+      ),
+    if (words > limit)
+      Finding(
+        RuleId.wordLimit,
+        'Use at most $limit words. This has $words.',
+        field: field,
+      ),
+    if (_controlCharacter.hasMatch(note))
+      const Finding(
+        RuleId.formPlaceholder,
+        'Write the note on one line, with no hidden characters.',
+        field: field,
+      ),
+    ...checkLanguage(note, field: field),
+  ];
+}
+
+final _controlCharacter = RegExp(r'\p{C}', unicode: true);
 
 Iterable<Finding> _checkRequired(StoryDraft draft) => [
   for (final MapEntry(key: field, value: text) in draft.allFields.entries)
