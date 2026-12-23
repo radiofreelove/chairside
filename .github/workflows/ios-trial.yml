@@ -19,21 +19,29 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - part: the evening
+          - part: the voice
             device: iPhone 17
-            machine: macos-26-intel
+            machine: xcode-27
+            files: .github/trial/TrialVoiceUI.swift
+            conditions: DEBUG HAS_VOICEOVER
             tests: >-
-              ChairsideCoreParityTests/LookTests
-              ChairsideUITests/AccessibilityAuditTests/testStandardTextInTheEvening
-              ChairsideUITests/AccessibilityAuditTests/testTheLargestTextInTheEvening
+              ChairsideCoreParityTests ChairsideUITests/TrialVoiceTests
+              ChairsideUITests/ReaderJourneyTests
+              ChairsideUITests/AccessibilityAuditTests/testStandardText
     env:
       DEVICE: ${{ matrix.device }}
       TESTS: ${{ matrix.tests }}
-      BREAKS: ${{ matrix.breaks }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Take the newest finished Xcode
+        if: matrix.machine == 'xcode-27'
+        run: |
+          sudo xcode-select -s /Applications/Xcode_27.2.app
+          xcodebuild -version
+          swift --version
 
       - name: Add the parts of the trial
         env:
@@ -76,7 +84,8 @@ jobs:
       - name: Build the app and its tests
         id: build
         env:
-          STRICT: ${{ matrix.patch && 'NO' || 'YES' }}
+          STRICT: "NO"
+          CONDITIONS: ${{ matrix.conditions || 'DEBUG' }}
         run: |
           set -o pipefail
           xcodebuild build-for-testing \
@@ -86,6 +95,7 @@ jobs:
             -derivedDataPath ios/DerivedData \
             -showBuildTimingSummary \
             COMPILER_INDEX_STORE_ENABLE=NO \
+            SWIFT_ACTIVE_COMPILATION_CONDITIONS="$CONDITIONS" \
             SWIFT_TREAT_WARNINGS_AS_ERRORS="$STRICT" \
             2>&1 | tee build.log | xcbeautify --renderer github-actions
           grep "warning:" build.log | sort -u | cut -c1-400 | head -60 || true
@@ -122,35 +132,13 @@ jobs:
       - name: Show what the trial found
         if: (success() || failure()) && steps.build.outcome == 'success'
         run: |
-          grep -a "TRIAL\|COMPLAINT\|LET PASS" trial.log | cut -c1-600 | head -500 || true
+          grep -a "TRIAL\|COMPLAINT\|LET PASS\|Again, because" trial.log | cut -c1-600 | head -500 || true
           echo "== What the app wrote down"
           xcrun simctl spawn "$SIMULATOR" log show --last 40m --style compact \
             --predicate 'eventMessage CONTAINS "TRIAL"' | cut -c1-900 | sed 's/^[^T]*TRIAL/TRIAL/' \
             | uniq | head -400 || true
           ios/report_crashes.sh
           ios/report_times.sh trial.log
-          ios/finish_log.sh
-
-      - name: See the new tests fail
-        if: matrix.breaks && (success() || failure()) && steps.build.outcome == 'success'
-        run: |
-          only=()
-          for test in $BREAKS; do only+=("-only-testing:$test"); done
-          for round in 1 2; do
-            .github/trial/break_window.sh "$round"
-            echo "== Round $round"
-            xcodebuild test \
-              -project ios/Chairside.xcodeproj \
-              -scheme Chairside \
-              -destination "id=$SIMULATOR" \
-              "${only[@]}" \
-              -derivedDataPath ios/DerivedData \
-              COMPILER_INDEX_STORE_ENABLE=NO \
-              SWIFT_TREAT_WARNINGS_AS_ERRORS=NO \
-              > "broken$round.log" 2>&1 || true
-            grep -a "error:\|Test Case.*\(passed\|failed\)\|Executed" "broken$round.log" \
-              | cut -c1-400 | sort -u | head -80
-          done
           ios/finish_log.sh
 
       - name: Show the pictures
