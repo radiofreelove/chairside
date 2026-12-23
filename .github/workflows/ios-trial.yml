@@ -18,17 +18,20 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [the window]
-        device: ["iPad Pro 13-inch (M5)", iPhone 17]
-        machine: [macos-26]
+        part: [typing and shapes]
+        device: [iPhone 17]
+        machine: [macos-26-intel, macos-26]
         include:
-          - part: the window
+          - part: typing and shapes
             patch: .github/trial/window.patch
-            files: .github/trial/TrialWindowUI.swift
-            tests: ChairsideUITests/TrialWindowTests
+            files: .github/trial/TrialFadeUI.swift .github/trial/TrialShapeTests.swift
+            tests: ChairsideCoreParityTests/TrialShapeTests ChairsideUITests/TrialFadeTests
+            careful: >-
+              ChairsideUITests/TrialFadeTests ChairsideUITests/ReaderJourneyTests
     env:
       DEVICE: ${{ matrix.device }}
       TESTS: ${{ matrix.tests }}
+      CAREFUL: ${{ matrix.careful }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -44,6 +47,8 @@ jobs:
           for file in $FILES; do
             cp "$file" ios/Chairside/Tests/
             name=$(basename "$file")
+            # Unit tests are found by themselves.
+            case "$name" in *UI.swift) ;; *) continue ;; esac
             perl -pi -e \
               's|^(\s+- (?:path: Chairside/Tests/)?)AppUnderTest.swift$|$1AppUnderTest.swift\n$1'"$name"'|' \
               ios/project.yml
@@ -117,17 +122,44 @@ jobs:
             -resultBundlePath trial.xcresult \
             2>&1 | tee trial.log | xcbeautify --renderer github-actions
 
+      - name: Look for calls that need a reason
+        if: (success() || failure()) && steps.build.outcome == 'success'
+        run: .github/trial/calls.sh
+
+      - name: Use the app with less motion and cross-fades
+        if: (success() || failure()) && steps.build.outcome == 'success'
+        run: |
+          set -o pipefail
+          for setting in ReduceMotionEnabled ReduceMotionReduceSlideTransitionsPreference; do
+            xcrun simctl spawn "$SIMULATOR" defaults write com.apple.Accessibility "$setting" -bool true
+          done
+          xcrun simctl shutdown "$SIMULATOR"
+          xcrun simctl bootstatus "$SIMULATOR" -b | grep -v "Migration\|Reason" || true
+          only=()
+          for test in $CAREFUL; do only+=("-only-testing:$test"); done
+          xcodebuild test-without-building \
+            -project ios/Chairside.xcodeproj \
+            -scheme Chairside \
+            -destination "id=$SIMULATOR" \
+            "${only[@]}" \
+            -derivedDataPath ios/DerivedData \
+            -resultBundlePath careful.xcresult \
+            2>&1 | tee careful.log | xcbeautify --renderer github-actions
+
       - name: Show what the trial found
         if: (success() || failure()) && steps.build.outcome == 'success'
         run: |
           grep -a "TRIAL" trial.log | cut -c1-600 | head -400 || true
+          echo "== With less motion and cross-fades"
+          grep -a "TRIAL" careful.log | cut -c1-600 | head -400 || true
           echo "== What the app wrote down"
           xcrun simctl spawn "$SIMULATOR" log show --last 40m --style compact \
             --predicate 'eventMessage CONTAINS "TRIAL"' | cut -c1-900 | head -1500 || true
           ios/report_crashes.sh
-          ios/report_times.sh trial.log
+          ios/report_times.sh trial.log careful.log
           ios/collect_pictures.sh trial.xcresult pictures/trial
+          ios/collect_pictures.sh careful.xcresult pictures/careful
 
       - name: Show every problem
         if: failure()
-        run: ios/report_problems.sh build.log trial.log
+        run: ios/report_problems.sh build.log trial.log careful.log
