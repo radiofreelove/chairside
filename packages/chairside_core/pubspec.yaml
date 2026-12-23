@@ -1,0 +1,20 @@
+name: chairside_core
+description: Shared wire models, editorial rules, signature checks, spend math, and code generation for Chairside.
+publish_to: none
+version: 1.0.0
+repository: https://github.com/radiofreelove/chairside
+
+environment:
+  sdk: ^3.14.0
+
+resolution: workspace
+
+dependencies:
+  collection: ^1.19.1
+  crypto: ^3.0.8
+  cryptography: ^2.9.0
+  meta: ^1.19.0
+
+dev_dependencies:
+  lints: ^6.1.0
+  test: ^1.31.0

@@ -1,0 +1,15 @@
+{
+  "format": "chairside.edition-keys",
+  "version": 1,
+  "note": "Raw 32-byte Ed25519 public keys in standard base64. A key listed in placeholder_key_ids is a marked empty slot: code generation leaves it out of the trusted keys, so nothing can verify against it until the owner supplies the real public key.",
+  "active_key_id": "2027-01",
+  "next_key_id": "2027-02",
+  "placeholder_key_ids": [
+    "2027-01",
+    "2027-02"
+  ],
+  "keys": {
+    "2027-01": "UExBQ0VIT0xERVIgMjAyNy0wMSBBV0FJVFMgT1dORVI=",
+    "2027-02": "UExBQ0VIT0xERVIgMjAyNy0wMiBBV0FJVFMgT1dORVI="
+  }
+}

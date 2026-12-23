@@ -1,0 +1,56 @@
+{
+  "format": "chairside.app-store-listing",
+  "version": 1,
+  "checked_on": "2026-12-23",
+  "bundle_id": "com.readchairside.app",
+  "home_screen_name": "Chairside",
+  "name": "Chairside: Cancer News",
+  "fallback_name": "Chairside",
+  "subtitle": "Daily research, in plain words",
+  "primary_category": "News",
+  "secondary_category": null,
+  "availability": [
+    "US"
+  ],
+  "price": "Free",
+  "keywords": "oncology,chemo,infusion,caregiver,trial,clinical,approval,patient,breast,lung,lymphoma,survivor",
+  "promotional_text": "A short daily edition of cancer research news, written plainly and checked against each source. Six stories at most, then rest. No account. Nothing tracked.",
+  "description": "Chairside is a short daily edition of cancer research news for adults in treatment and the people who care for them. Six stories at most, written in plain words, and then a resting card. It is educational news, not medical advice. Bring any questions to your care team.\n\nWHAT EACH STORY GIVES YOU\n\nEach story opens with the finding, why it matters, and two or three key points. When the source reports side effects or limits, the story says so. Open the study notes to read how a treatment works, what is still unknown, and what the clinical words mean. Every story links to its primary source.\n\nMADE FOR THE INFUSION CHAIR\n\nLow-glare daylight and evening colors, a higher-contrast version of each, text that grows with your settings, and controls that can sit under either thumb. Listen to a story read aloud on your device. The edition ends on purpose, so there is always a place to stop.\n\nREADY FOR YOUR NEXT VISIT\n\nSave a story for your oncologist, write a private question, add a visit note, and then print or share the list when you want to.\n\nHOW STORIES ARE MADE\n\nEach morning Chairside gathers updates from public primary sources, including the FDA, European and UK regulators, major oncology journals, the National Cancer Institute and ClinicalTrials.gov. Gemini Helium drafts concise, plain-language summaries solely from public source text with server-side storage disabled. Open-source verification code checks every number, unit, endpoint, comparison and survival claim against the primary source, and two independent non-Google AI auditors on Cloudflare verify every factual claim against verbatim source quotes and clinical balance criteria. A story publishes automatically only when every check passes unanimously; anything uncertain is held back. Automated weekly sweeps check for retractions, and a human editor handles corrections, retractions and escalated exceptions. The complete open-source method, spending limits and calibration record are at readchairside.com/editorial-standards.\n\nPRIVATE BY CONSTRUCTION\n\nNo account, no ads, no notifications and no analytics. The app makes one kind of request: an anonymous download of the signed daily edition. Topics, saved stories, questions and notes stay on your device.\n\nMEDICAL QUESTIONS\n\nChairside does not diagnose, recommend treatment or give dosing advice. Your care team knows your situation. In an emergency in the United States, call 911.",
+  "urls": {
+    "support": "https://readchairside.com/support",
+    "marketing": "https://readchairside.com/",
+    "privacy": "https://readchairside.com/privacy",
+    "accessibility": "https://readchairside.com/accessibility"
+  },
+  "app_privacy_label": "Data Not Collected",
+  "accessibility_nutrition_labels": {
+    "status": "not_claimed",
+    "claim_rule": "Claim a label only after the Phase 5 automated audit and the physical TestFlight walkthrough both pass.",
+    "candidates": [
+      "VoiceOver",
+      "Voice Control",
+      "Larger Text",
+      "Dark Interface",
+      "Differentiate Without Color Alone",
+      "Sufficient Contrast",
+      "Reduced Motion"
+    ]
+  },
+  "age_rating": {
+    "expected": [
+      "16+",
+      "18+"
+    ],
+    "medical_or_treatment_information": "yes",
+    "user_generated_content": "no",
+    "unrestricted_web_access": "no",
+    "advertising": "no",
+    "messaging_or_chat": "no",
+    "gambling": "no"
+  },
+  "export_compliance": {
+    "uses_non_exempt_encryption": false,
+    "reason": "Standard HTTPS through URLSession, plus Ed25519 signature verification. No payload encryption."
+  },
+  "review_notes": "Chairside is a daily edition of at most six plain-language cancer research news stories for adults in treatment and caregivers (Category: News). It is educational journalism, not medical advice: the care-team reminder appears on the masthead, end card and About sheet (Guideline 1.4.1). Stories come strictly from primary public medical sources (FDA, EMA, MHRA, PubMed major oncology journals, NCI, ClinicalTrials.gov Phase 3) and every story links directly to its primary source. On our automated backend (never inside the app), Google Gemini Helium drafts summaries strictly from public text with store=false; open-source Dart rules check every number, unit, endpoint and survival claim deterministically; and two independent non-Google open-weight auditors (Meta Llama 4 Scout and Mistral Small 3.1 on Cloudflare Workers AI) verify verbatim source quotes and clinical balance unanimously before publication. Automated weekly sweeps check for retractions, and a human editor handles corrections and exceptions. Full methodology and calibration results live at https://readchairside.com/editorial-standards. Readers cannot prompt AI or generate content (Guideline 1.2 UGC/AI creation does not apply), there is no sign-in or demo account needed, and the app collects zero data (one anonymous signed static JSON file; all saved items and questions stay on device). The edition ends intentionally after at most six stories with a resting card. A live edition is served daily during review."
+}

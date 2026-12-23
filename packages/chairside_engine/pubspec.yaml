@@ -1,0 +1,32 @@
+name: chairside_engine
+description: The autonomous Chairside pipeline, spend guard, deployer, and repository checks.
+publish_to: none
+version: 1.0.0
+repository: https://github.com/radiofreelove/chairside
+
+environment:
+  sdk: ^3.14.0
+
+resolution: workspace
+
+executables:
+  chairside_engine:
+
+dependencies:
+  args: ^2.7.0
+  chairside_core:
+    path: ../chairside_core
+  collection: ^1.19.1
+  crypto: ^3.0.8
+  cryptography: ^2.9.0
+  hashlib: ^4.2.4
+  html: ^0.15.8
+  http: ^1.7.0
+  meta: ^1.19.0
+  path: ^1.9.1
+  xml: ^7.2.0
+  yaml: ^3.1.4
+
+dev_dependencies:
+  lints: ^6.1.0
+  test: ^1.31.0

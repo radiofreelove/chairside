@@ -1,0 +1,22 @@
+name: chairside_flutter
+description: Design twin and Linux accessibility test harness for the Chairside iOS app. Never shipped to a store.
+publish_to: none
+version: 1.0.0
+repository: https://github.com/radiofreelove/chairside
+
+environment:
+  sdk: ^3.14.0
+  flutter: ^3.50.0
+
+resolution: workspace
+
+dependencies:
+  chairside_core:
+    path: ../../packages/chairside_core
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  lints: ^6.1.0

@@ -1,0 +1,64 @@
+{
+  "verified_on": "2026-12-23",
+  "pricing_sources": {
+    "gemini": "https://aistudio.google.com/docs/pricing",
+    "cloudflare_workers_ai": "https://developers.cloudflare.com/workers-ai/platform/pricing/"
+  },
+  "gemini_spend_caps_micro_usd": {
+    "currency": "USD_MICRO_1E6",
+    "ultra_monthly_credit_micro_usd": 40000000,
+    "ai_studio_project_cap_micro_usd": 20000000,
+    "monthly_hard_stop_micro_usd": 15000000,
+    "monthly_warn_micro_usd": 12000000,
+    "daily_hard_stop_micro_usd": 750000,
+    "per_call_hard_stop_micro_usd": 50000
+  },
+  "cloudflare_neuron_budget": {
+    "daily_free_quota_neurons": 10000,
+    "daily_soft_stop_neurons": 8000
+  },
+  "roles": {
+    "triage": {
+      "provider": "google_gemini",
+      "endpoint": "https://generativelanguage.googleapis.com/v1/interactions",
+      "model_id": "gemini-helium",
+      "store": false,
+      "thinking_level": "low",
+      "max_output_tokens": 400,
+      "price_micro_usd_per_1m_input": 1500000,
+      "price_micro_usd_per_1m_output_and_thought": 7500000,
+      "daily_call_cap": 40
+    },
+    "draft": {
+      "provider": "google_gemini",
+      "endpoint": "https://generativelanguage.googleapis.com/v1/interactions",
+      "model_id": "gemini-helium",
+      "store": false,
+      "thinking_level": "medium",
+      "max_output_tokens": 2400,
+      "price_micro_usd_per_1m_input": 1500000,
+      "price_micro_usd_per_1m_output_and_thought": 7500000,
+      "daily_call_cap": 13
+    },
+    "audit_quotes": {
+      "provider": "cloudflare_workers_ai",
+      "model_id": "@cf/meta/llama-4-scout-17b-16e-instruct",
+      "fallback_model_id": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+      "neurons_per_m_input": 24545,
+      "neurons_per_m_output": 77273,
+      "max_output_tokens": 1100,
+      "temperature": 0.0,
+      "daily_call_cap": 8
+    },
+    "audit_editorial": {
+      "provider": "cloudflare_workers_ai",
+      "model_id": "@cf/mistralai/mistral-small-3.1-24b-instruct",
+      "fallback_model_id": "@cf/openai/gpt-oss-20b",
+      "neurons_per_m_input": 31876,
+      "neurons_per_m_output": 50488,
+      "max_output_tokens": 750,
+      "temperature": 0.0,
+      "daily_call_cap": 8
+    }
+  }
+}

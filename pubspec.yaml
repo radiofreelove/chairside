@@ -1,0 +1,20 @@
+name: chairside_workspace
+description: Workspace root for Chairside, a calm daily edition of cancer research news.
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+
+workspace:
+  - packages/chairside_core
+  - packages/chairside_engine
+  - apps/chairside_site
+  - apps/chairside_flutter
+
+# The root depends on the engine so that `dart run chairside_engine ...` works
+# from the repository root, and on test so that `dart test` runs every suite.
+dev_dependencies:
+  chairside_engine:
+    path: packages/chairside_engine
+  lints: ^6.1.0
+  test: ^1.31.0

@@ -1,0 +1,39 @@
+# Dart and Flutter build output
+.dart_tool/
+.packages
+build/
+doc/api/
+*.dill
+coverage/
+
+# Flutter plugin files, which are generated and never needed here
+.flutter-plugins-dependencies
+apps/chairside_flutter/test/**/failures/
+
+# Xcode project and build output (generated from ios/project.yml)
+ios/*.xcodeproj/
+ios/DerivedData/
+ios/build/
+*.xcresult
+*.ipa
+
+# Secrets and private keys never belong in this repository
+*.pem
+*.p8
+*.p12
+*.key
+*.mobileprovision
+.env
+.env.*
+
+# Private review packets and local scratch
+private/
+review-packet/
+/dist/
+
+# Editors and operating systems
+.DS_Store
+.idea/
+.vscode/
+*.iml
+.superpowers/
