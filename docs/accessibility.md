@@ -26,7 +26,7 @@ The page for readers is [readchairside.com/accessibility](https://readchairside.
 | [Token checks](../packages/chairside_core/test/design_test.dart) | Contrast, blue ceiling, target sizes, and text scale in every palette |
 | [Design twin](../apps/chairside_flutter/README.md) on Linux | Every screen on 7 screen sizes and at 7 text sizes, a folding phone and a small phone on its side among them: nothing cut off, no broken words, targets large enough. Labels, order, and states for screen readers. Every page can be reached with a keyboard. |
 | [iOS app](../ios/Chairside/Tests/AccessibilityAuditTests.swift) on simulators | Apple's `performAccessibilityAudit()` on 11 screens: by day at 5 text sizes, in the evening look at the usual and the largest of them, and at those two again with less motion and more contrast. Nothing leaves the window, and every button measures 48 points or more. |
-| [Inside the iOS app](../ios/Chairside/Tests/ReadingOrderTests.swift) | The order in which VoiceOver reads a page and a sheet, at the usual and the largest text size, and whether a finger that explores the screen finds each button at its full size |
+| [Inside the iOS app](../ios/Chairside/Tests/ReadingOrderTests.swift) | The order in which VoiceOver reads a page and a sheet, at the usual and the largest text size. Whether a finger that explores the screen finds each button at its full size. Whether the words in an open sheet grow when the reader changes the text size of the device. |
 | [Website](../apps/chairside_site/test/site_test.dart) | Headings, landmarks, labels, links, and contrast on every page, without scripts |
 | Every pull request | All of the above. iOS runs when the app or the shared files change. |
 

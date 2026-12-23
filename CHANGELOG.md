@@ -65,6 +65,8 @@ Tests on simulators, with Apple's accessibility audit among them, found the rest
 
 - The app stopped when the filter for saved stories had nothing to show.
 - The lines under the name rested half faded when a reader stopped in the middle of folding the header.
+- VoiceOver called the control for the study notes plain text, and a finger that explores the screen found only its words.
+- On an iPad, `Done` left a sheet open once a story was saved, because the app took a small difference between two sizes for a keyboard.
 
 A third review looked at the website, the twin, and the workflows.
 
