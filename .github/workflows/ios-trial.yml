@@ -12,58 +12,65 @@ permissions:
 
 jobs:
   trial:
-    name: Trial of the ${{ matrix.part }}
+    name: Trial of ${{ matrix.part }} on ${{ matrix.machine }}
     runs-on: ${{ matrix.machine }}
     timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
+        part: [Done, the tests]
+        machine: [macos-26-intel, macos-26]
         include:
-          - part: look
-            machine: macos-26-intel
+          - part: Done
+            device: iPad Pro 13-inch (M5)
+            patch: .github/trial/app.patch
+            files: .github/trial/TrialDoneUI.swift
+            tests: ChairsideUITests/TrialDoneTests
+          - part: the tests
             device: iPhone 17
-            conditions: DEBUG
-            strict: "YES"
-            tests: ChairsideCoreParityTests ChairsideUITests/TrialLookTests
-          - part: voice
-            machine: xcode-27
-            device: iPhone 17
-            conditions: DEBUG HAS_VOICEOVER
-            strict: "NO"
             tests: >-
-              ChairsideCoreParityTests ChairsideUITests/TrialVoiceTests
-              ChairsideUITests/TrialLookTests ChairsideUITests/ReaderJourneyTests
+              ChairsideCoreParityTests ChairsideUITests/ReaderJourneyTests
+              ChairsideUITests/AccessibilityAuditTests/testStandardTextInTheEvening
+              ChairsideUITests/AccessibilityAuditTests/testStandardText
     env:
       DEVICE: ${{ matrix.device }}
-      PART: ${{ matrix.part }}
       TESTS: ${{ matrix.tests }}
-      CONDITIONS: ${{ matrix.conditions }}
-      STRICT: ${{ matrix.strict }}
-      TEST_RUNNER_CHAIRSIDE_STORE: "yes"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Take the newest finished Xcode
-        if: matrix.machine == 'xcode-27'
+      - name: Add the parts of the trial
+        if: matrix.patch
+        env:
+          PATCH: ${{ matrix.patch }}
+          FILES: ${{ matrix.files }}
         run: |
-          sudo xcode-select -s /Applications/Xcode_27.2.app
-          xcodebuild -version
-          swift --version
-
-      - name: Generate the Xcode project
-        run: |
-          cp .github/trial/*.swift ios/Chairside/Tests/
-          for file in .github/trial/*UI.swift; do
+          git apply "$PATCH"
+          for file in $FILES; do
+            cp "$file" ios/Chairside/Tests/
             name=$(basename "$file")
             perl -pi -e \
               's|^(\s+- (?:path: Chairside/Tests/)?)AppUnderTest.swift$|$1AppUnderTest.swift\n$1'"$name"'|' \
               ios/project.yml
           done
           git diff ios/project.yml
-          brew install xcodegen
-          xcodegen generate --spec ios/project.yml
+
+      - name: Generate the Xcode project
+        run: |
+          # Homebrew would build XcodeGen from source on an Intel Mac, which
+          # takes ten minutes.
+          tool="$RUNNER_TEMP/xcodegen/bin/xcodegen"
+          if [ "$(uname -m)" = x86_64 ]; then
+            curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" \
+              https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip \
+              && unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP" || true
+          fi
+          if ! "$tool" --version; then
+            brew install xcodegen
+            tool=xcodegen
+          fi
+          "$tool" generate --spec ios/project.yml
 
       - name: Start a new simulator
         run: |
@@ -78,6 +85,8 @@ jobs:
 
       - name: Build the app and its tests
         id: build
+        env:
+          STRICT: ${{ matrix.patch && 'NO' || 'YES' }}
         run: |
           set -o pipefail
           xcodebuild build-for-testing \
@@ -85,10 +94,12 @@ jobs:
             -scheme Chairside \
             -destination "id=$SIMULATOR" \
             -derivedDataPath ios/DerivedData \
-            SWIFT_ACTIVE_COMPILATION_CONDITIONS="$CONDITIONS" \
+            -showBuildTimingSummary \
+            COMPILER_INDEX_STORE_ENABLE=NO \
             SWIFT_TREAT_WARNINGS_AS_ERRORS="$STRICT" \
             2>&1 | tee build.log | xcbeautify --renderer github-actions
           grep "warning:" build.log | sort -u | cut -c1-400 | head -60 || true
+          sed -n '/Build Timing Summary/,$p' build.log | head -40
 
       - name: Prepare the simulator
         if: (success() || failure()) && steps.build.outcome == 'success'
@@ -109,18 +120,20 @@ jobs:
             -destination "id=$SIMULATOR" \
             "${only[@]}" \
             -derivedDataPath ios/DerivedData \
-            -resultBundlePath "$PART.xcresult" \
-            2>&1 | tee "$PART.log" | xcbeautify --renderer github-actions
+            -resultBundlePath trial.xcresult \
+            2>&1 | tee trial.log | xcbeautify --renderer github-actions
 
       - name: Show what the trial found
         if: (success() || failure()) && steps.build.outcome == 'success'
         run: |
-          grep "TRIAL\|ORDER" "$PART.log" | cut -c1-600 | head -1500 || true
-          sleep 5
+          grep -a "TRIAL" trial.log | cut -c1-600 | head -400 || true
+          echo "== What the app wrote down"
+          xcrun simctl spawn "$SIMULATOR" log show --last 40m --style compact \
+            --predicate 'eventMessage CONTAINS "TRIAL"' | cut -c1-900 | head -1500 || true
           ios/report_crashes.sh
-          ios/report_times.sh "$PART.log"
-          ios/collect_pictures.sh "$PART.xcresult" "pictures/$PART"
+          ios/report_times.sh trial.log
+          ios/collect_pictures.sh trial.xcresult pictures/trial
 
       - name: Show every problem
         if: failure()
-        run: ios/report_problems.sh build.log "$PART.log"
+        run: ios/report_problems.sh build.log trial.log

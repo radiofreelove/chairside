@@ -31,9 +31,11 @@ final class AppUnderTest {
   /// The headlines of the sample edition.
   let headlines: [String]
 
-  /// Starts the app. With `remembers` it still knows what the last start saved.
+  /// Starts the app on a device with this `look` and `textSize`. With `remembers`
+  /// it still knows what the last start saved.
   init(
-    answer: Answer = .edition, textSize: UIContentSizeCategory = .large, remembers: Bool = false
+    answer: Answer = .edition, look: XCUIDevice.Appearance = .light,
+    textSize: UIContentSizeCategory = .large, remembers: Bool = false
   ) throws {
     let file = try Self.sampleFile()
     let envelope = try XCTUnwrap((file["envelopes"] as? [String: Any])?["first"])
@@ -56,7 +58,9 @@ final class AppUnderTest {
     settings["CHAIRSIDE_TEST_WINDOW"] = Self.machine["CHAIRSIDE_WINDOW"]
     app.launchEnvironment = settings
     app.launchArguments = ["-UIPreferredContentSizeCategoryName", textSize.rawValue]
+    XCUIDevice.shared.appearance = look
     app.launch()
+    expectLook(look)
 
     // One run turns on every setting that asks for less motion and more
     // contrast. If the device did not take them, that run would prove nothing.
@@ -119,13 +123,14 @@ final class AppUnderTest {
     // A sheet that is still on its way takes no touches yet.
     let patience = Date(timeIntervalSinceNow: 3)
     while !element.isHittable, Date() < patience { wait(0.2) }
-    for _ in 0..<60 where !element.isHittable {
+    for _ in 0..<60 {
+      if element.isHittable { return }
       guard element.exists else {
         return fail("\(element) went away", file: file, line: line)
       }
       movePage(by: app.windows.firstMatch.frame.midY - element.frame.midY)
     }
-    if !element.isHittable { fail("\(element) is out of reach", file: file, line: line) }
+    fail("\(element) is out of reach", file: file, line: line)
   }
 
   /// Drags the page by `distance` points, or as far as one drag can.
@@ -202,21 +207,29 @@ final class AppUnderTest {
 
   // MARK: Looking
 
-  /// Gives the device another look, and waits until the app wears it and
-  /// nothing on the screen changes any more.
-  func wear(
+  /// Expects the app to wear `look` within a few seconds. A test of the evening
+  /// that sees the day would prove nothing.
+  func expectLook(
     _ look: XCUIDevice.Appearance, file: StaticString = #filePath, line: UInt = #line
   ) {
-    XCUIDevice.shared.appearance = look
     let patience = Date(timeIntervalSinceNow: 10)
+    while Date() < patience {
+      if (Self.brightness() > 0.3) == (look == .light) { return }
+      wait(0.2)
+    }
+    fail("The app does not wear the look of the device", file: file, line: line)
+  }
+
+  /// Waits until nothing on the screen moves any more.
+  func waitForRest() {
+    let patience = Date(timeIntervalSinceNow: 5)
     var last = -1.0
     while Date() < patience {
       let now = Self.brightness()
-      if abs(now - last) < 0.002, (now > 0.3) == (look == .light) { return }
+      if abs(now - last) < 0.002 { return }
       last = now
       wait(0.2)
     }
-    fail("The app does not follow the look of the device", file: file, line: line)
   }
 
   /// How bright the whole screen is, from 0 to 1.

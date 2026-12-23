@@ -145,7 +145,6 @@ final class StoreScreenshotTests: XCTestCase {
   }
 
   func testFiveScenes() throws {
-    XCUIDevice.shared.appearance = .light
     let reader = try AppUnderTest()
     reader.expect(reader.text(ChairsideCopy.storyPosition(current: 1, total: 6)))
     take("1-first-story")
