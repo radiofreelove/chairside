@@ -48,7 +48,7 @@ enum TokenRule {
   /// Text is large enough to read and uses the bundled weights.
   typeStyle,
 
-  /// Window light always has one pane per possible story.
+  /// Window light and the icon have one pane per possible story.
   windowLight,
 
   /// Every slot of the interface names a real string.
@@ -95,11 +95,16 @@ List<TokenFinding> validateDesignTokens(DesignTokens tokens) => [
   ..._checkType(tokens),
   ..._checkTextScale(tokens.textScale),
   ..._checkMotion(tokens.motion),
-  for (final MapEntry(key: place, value: panes) in tokens.windowLight.entries)
+  ..._checkIconColors(tokens.icon),
+  for (final (name, panes) in [
+    for (final place in WindowLightPlace.values)
+      (place.wire, tokens.windowLight[place]!),
+    ('icon', tokens.icon.panes),
+  ])
     if (panes.length != 6 || panes.any((pane) => pane.length != 4))
       TokenFinding(
         TokenRule.windowLight,
-        '${place.wire} needs six panes with four corners each.',
+        '$name needs six panes with four corners each.',
       ),
   for (final MapEntry(key: slot, value: key) in tokens.copy.entries)
     if (!AppCopy.all.containsKey(key))
@@ -190,6 +195,19 @@ Iterable<TokenFinding> _checkColor(String name, RgbColor color) sync* {
   }
 }
 
+Iterable<TokenFinding> _checkIconColors(IconTokens icon) sync* {
+  for (final MapEntry(key: look, value: colors) in icon.looks.entries) {
+    for (final (part, color) in [
+      ('left', colors.left),
+      ('right', colors.right),
+      ('left_light', colors.leftLight),
+      ('right_light', colors.rightLight),
+    ]) {
+      yield* _checkColor('${look.wire} icon $part', color);
+    }
+  }
+}
+
 Iterable<TokenFinding> _checkBlue(String name, RgbColor color) sync* {
   if (!passesBlueCeiling(color)) {
     yield TokenFinding(
@@ -249,19 +267,49 @@ Iterable<TokenFinding> _checkSizes(DesignTokens tokens) sync* {
 
 Iterable<TokenFinding> _checkType(DesignTokens tokens) sync* {
   for (final style in tokens.type.values) {
-    final least = style.id.startsWith('body') || style.id == 'lead' ? 17 : 12;
-    if (style.size < least) {
+    yield* _checkStyle(
+      style.id,
+      size: style.size,
+      least: style.id.startsWith('body') || style.id == 'lead' ? 17 : 12,
+      weight: style.weight,
+      lineHeight: style.lineHeight,
+    );
+  }
+  for (final style in tokens.webType.values) {
+    yield* _checkStyle(
+      'web ${style.id}',
+      size: style.smallSize,
+      least: style.id == 'body' || style.id == 'lead' ? 17 : 15,
+      weight: style.weight,
+      lineHeight: style.lineHeight,
+    );
+    if (style.largeSize < style.smallSize) {
       yield TokenFinding(
         TokenRule.typeStyle,
-        '${style.id} is ${style.size} points, below $least.',
+        'web ${style.id} shrinks on a wide window.',
       );
     }
-    if (style.weight < 400 || style.weight > 700 || style.lineHeight < 1.05) {
-      yield TokenFinding(
-        TokenRule.typeStyle,
-        '${style.id} has a weight or line height outside the bundled range.',
-      );
-    }
+  }
+}
+
+Iterable<TokenFinding> _checkStyle(
+  String name, {
+  required double size,
+  required double least,
+  required int weight,
+  required double lineHeight,
+}) sync* {
+  if (size < least) {
+    yield TokenFinding(
+      TokenRule.typeStyle,
+      '$name has a size of $size, below $least.',
+    );
+  }
+  if (weight < 400 || weight > 700 || lineHeight < 1.05) {
+    yield TokenFinding(
+      TokenRule.typeStyle,
+      '$name has a weight or line height outside the bundled range.',
+    );
   }
 }
 

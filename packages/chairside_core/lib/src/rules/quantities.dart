@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:collection/collection.dart';
 import 'package:meta/meta.dart';
 
 import 'text.dart';
@@ -101,8 +102,13 @@ final class Quantity {
   /// The value and unit together.
   String get key => '$value|$unit';
 
-  Quantity _with({String? unit, bool? isInherited, bool? isAge}) => Quantity(
-    value,
+  Quantity _with({
+    String? value,
+    String? unit,
+    bool? isInherited,
+    bool? isAge,
+  }) => Quantity(
+    value ?? this.value,
     unit ?? this.unit,
     start: start,
     end: end,
@@ -273,9 +279,12 @@ final _scanner = RegExp(
         r'(?:day|daily|week|weekly|month|monthly|year|yearly)\b)?)',
     r'(?<vague>\b(?:[Dd]ozens|[Hh]undreds|[Tt]housands|[Mm]illions|'
         r'[Bb]illions)\b)',
-    // 48 of 95, 1 in 4, 48/95
+    // 48 of 95, 728 per 1000, 1 in 4, 48/95
     '(?<pair>(?<![\\w./-])(?<part>$_number)(?: out of | of )'
         '(?:(?:the|every|all|these) )?(?<whole>$_number)(?![\\d%]|\\.\\d|/)|'
+        '(?<![\\w./-])(?<part4>$_number) per (?:every )?(?<whole4>$_number)'
+        '(?![\\d%]|\\.\\d|/| ?(?:$_timeUnits)\\b| (?:person|patient|'
+        'participant|woman|treatment)s?[- ](?:years?|months?|days?)\\b)|'
         '(?<![\\w./-])(?<part2>[1-9]|${_eitherCase('one|two|three|four|five|six|seven|eight|nine')}) in '
         '(?:every )?(?<whole2>\\d{1,2}|100|${_eitherCase(_below100)})'
         '(?![\\d%]|\\.\\d| ?(?:$_timeUnits)\\b)|'
@@ -372,8 +381,13 @@ Iterable<Quantity> _read(RegExpMatch match, String sentence) sync* {
   } else if (group('vague') != null) {
     yield make(match[0]!.toLowerCase(), QuantityUnit.vague);
   } else if (group('pair') != null) {
-    final part = group('part') ?? group('part2') ?? group('part3')!;
-    final whole = group('whole') ?? group('whole2') ?? group('whole3')!;
+    final part =
+        group('part') ?? group('part2') ?? group('part3') ?? group('part4')!;
+    final whole =
+        group('whole') ??
+        group('whole2') ??
+        group('whole3') ??
+        group('whole4')!;
     yield make(
       '${_numberValue(part)}/${_numberValue(whole)}',
       QuantityUnit.pair,
@@ -541,6 +555,22 @@ List<Quantity> _inheritUnits(List<Quantity> found, String sentence) {
     }
   }
   for (var i = 1; i < result.length; i++) {
+    final current = result[i];
+    if (current.unit == QuantityUnit.none &&
+        _changesThatTo.hasMatch(textBefore(sentence, current.start))) {
+      final pair = result
+          .take(i)
+          .lastWhereOrNull((earlier) => earlier.unit == QuantityUnit.pair);
+      if (pair != null) {
+        final whole = pair.value.split('/').last;
+        result[i] = current._with(
+          value: '${current.value}/$whole',
+          unit: QuantityUnit.pair,
+        );
+      }
+    }
+  }
+  for (var i = 1; i < result.length; i++) {
     final isSpan = isList(result[i - 1], result[i]);
     if (isSpan && result[i - 1].isAge) {
       result[i] = result[i]._with(isAge: true);
@@ -550,6 +580,11 @@ List<Quantity> _inheritUnits(List<Quantity> found, String sentence) {
   }
   return result;
 }
+
+/// `728 per 1000 would develop it, and cooling would reduce this to 444`.
+final _changesThatTo = RegExp(
+  r'\b(?:reduc|lower|cut|decreas|rais|increas)[a-z]* (?:this|that|it) to $',
+);
 
 /// The normalized sentences of a clinical text.
 List<String> clinicalSentences(String text) => [

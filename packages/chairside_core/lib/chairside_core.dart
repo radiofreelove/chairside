@@ -6,9 +6,12 @@
 library;
 
 export 'src/crypto/ed25519.dart';
+export 'src/crypto/edition_keyring.dart';
 export 'src/crypto/edition_verifier.dart';
 export 'src/crypto/encoding.dart';
+export 'src/crypto/trusted_keys.dart';
 export 'src/design/app_copy.dart';
+export 'src/design/app_links.dart';
 export 'src/design/color.dart';
 export 'src/design/design_tokens.dart';
 export 'src/design/house_style.dart';
@@ -22,6 +25,12 @@ export 'src/model/json_object.dart';
 export 'src/model/signed_edition_envelope.dart';
 export 'src/model/story.dart';
 export 'src/model/wire_patterns.dart';
+export 'src/reader/comparison.dart';
+export 'src/reader/dates.dart';
+export 'src/reader/edition_deck.dart';
+export 'src/reader/reader_state.dart';
+export 'src/reader/reader_state_machine.dart';
+export 'src/reader/visit_prep.dart';
 export 'src/rules/badge.dart';
 export 'src/rules/balance.dart';
 export 'src/rules/dedupe.dart';

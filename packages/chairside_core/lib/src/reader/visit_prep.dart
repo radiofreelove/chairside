@@ -1,0 +1,131 @@
+import '../design/app_copy.dart';
+import '../model/calendar_date.dart';
+import '../model/story.dart';
+import 'dates.dart';
+import 'reader_state.dart';
+
+/// Visit prep as plain text, for the share sheet.
+String formatVisitPrepPlainText(
+  ReaderState state, {
+  required CalendarDate today,
+}) {
+  final out = StringBuffer()
+    ..writeln(AppCopy.visitTitle)
+    ..writeln(AppCopy.visitMade(formatLongDate(today)))
+    ..writeln();
+  if (state.saved.isEmpty && state.visitNote.isEmpty) {
+    out
+      ..writeln(AppCopy.visitEmpty)
+      ..writeln();
+  }
+  if (state.saved.isNotEmpty) {
+    out
+      ..writeln(AppCopy.visitStories)
+      ..writeln();
+    for (final (index, saved) in state.saved.indexed) {
+      final story = saved.story;
+      out
+        ..writeln('${index + 1}. ${story.headline}')
+        ..writeln(story.badge)
+        ..writeln(
+          '${AppCopy.sourceHeading}: ${story.primarySource.publisher}, '
+          '${story.primarySource.url}',
+        );
+      if (saved.isRetracted) out.writeln(AppCopy.retractedSaved);
+      if (saved.question.isNotEmpty) {
+        out.writeln('${AppCopy.visitQuestion}: ${saved.question}');
+      }
+      out.writeln();
+    }
+  }
+  if (state.visitNote.isNotEmpty) {
+    out
+      ..writeln(AppCopy.visitNotes)
+      ..writeln()
+      ..writeln(state.visitNote)
+      ..writeln();
+  }
+  out.writeln(AppCopy.aboutReminder);
+  return out.toString();
+}
+
+/// The style of the printed page: large type, plain, and all in one column.
+const visitPrepPrintStyle =
+    'body{margin:0;color:#1C121D;font:16pt/1.5 Georgia,serif}'
+    'h1{margin:0;font-size:26pt;line-height:1.2}'
+    'h2{margin:24pt 0 8pt;font-size:20pt}'
+    'h3{margin:18pt 0 4pt;font-size:17pt;line-height:1.3}'
+    'p{margin:0 0 8pt}'
+    '.question{padding-left:12pt;border-left:3pt solid #58495A}';
+
+/// Visit prep as one complete HTML page, for printing.
+///
+/// Every word that a reader typed or a source wrote is escaped.
+String formatVisitPrepPrintHtml(
+  ReaderState state, {
+  required CalendarDate today,
+}) {
+  final body = <String>[
+    '<h1>${escapeHtml(AppCopy.visitTitle)}</h1>',
+    '<p>${escapeHtml(AppCopy.visitMade(formatLongDate(today)))}</p>',
+    if (state.saved.isEmpty && state.visitNote.isEmpty)
+      '<p>${escapeHtml(AppCopy.visitEmpty)}</p>',
+    if (state.saved.isNotEmpty) '<h2>${escapeHtml(AppCopy.visitStories)}</h2>',
+    for (final (index, saved) in state.saved.indexed) ...[
+      '<h3>${index + 1}. ${escapeHtml(saved.story.headline)}</h3>',
+      '<p>${escapeHtml(saved.story.badge)}</p>',
+      if (saved.isRetracted)
+        '<p><strong>${escapeHtml(AppCopy.retractedSaved)}</strong></p>',
+      if (saved.question.isNotEmpty)
+        '<p class="question"><strong>${escapeHtml(AppCopy.visitQuestion)}:'
+            '</strong> ${_lines(saved.question)}</p>',
+      '<p>${escapeHtml(AppCopy.sourceHeading)}: '
+          '${escapeHtml(saved.story.primarySource.publisher)}, '
+          '${escapeHtml(saved.story.primarySource.url)}</p>',
+    ],
+    if (state.visitNote.isNotEmpty) ...[
+      '<h2>${escapeHtml(AppCopy.visitNotes)}</h2>',
+      '<p>${_lines(state.visitNote)}</p>',
+    ],
+    '<p>${escapeHtml(AppCopy.aboutReminder)}</p>',
+  ];
+  return [
+    '<!doctype html>',
+    '<html lang="en">',
+    '<head>',
+    '<meta charset="utf-8">',
+    '<title>${escapeHtml(AppCopy.visitTitle)}</title>',
+    '<style>$visitPrepPrintStyle</style>',
+    '</head>',
+    '<body>',
+    ...body,
+    '</body>',
+    '</html>',
+    '',
+  ].join('\n');
+}
+
+String _lines(String text) => escapeHtml(text).replaceAll('\n', '<br>');
+
+/// Makes [text] safe inside HTML text and quoted attributes.
+String escapeHtml(String text) => text
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+
+/// What the read-aloud button says, one entry per breath.
+///
+/// The study notes are read only [withNotes], when the reader has opened them.
+List<String> listenScript(Story story, {required bool withNotes}) => [
+  story.headline,
+  if (story.correctionNote case final note?)
+    '${AppCopy.correctionLabel}. $note',
+  '${AppCopy.whyItMatters}. ${story.whyItMatters}',
+  for (final item in story.keyTakeaways) '${item.label}. ${item.text}',
+  if (withNotes) ...[
+    '${AppCopy.howItWorks}. ${story.howItWorks}',
+    '${AppCopy.whatsMissing}. ${story.whatsMissing}',
+  ],
+];

@@ -115,6 +115,17 @@
     "date": { "font": "mono", "size": 14.5, "line_height": 1.35, "weight": 500, "tracking": 0 },
     "figure": { "font": "mono", "size": 21, "line_height": 1.2, "weight": 500, "tracking": 0 }
   },
+  "web_type": {
+    "hero": { "font": "display", "small_size": 40, "large_size": 64, "line_height": 1.05, "weight": 600, "tracking": -0.014 },
+    "title": { "font": "display", "small_size": 34, "large_size": 50, "line_height": 1.08, "weight": 600, "tracking": -0.012 },
+    "section": { "font": "display", "small_size": 26, "large_size": 34, "line_height": 1.15, "weight": 600, "tracking": -0.008 },
+    "subsection": { "font": "display", "small_size": 20, "large_size": 22, "line_height": 1.25, "weight": 600, "tracking": -0.004 },
+    "lead": { "font": "body", "small_size": 19, "large_size": 21, "line_height": 1.5, "weight": 400, "tracking": 0 },
+    "body": { "font": "body", "small_size": 17, "large_size": 18, "line_height": 1.6, "weight": 400, "tracking": 0 },
+    "control": { "font": "body", "small_size": 17, "large_size": 17, "line_height": 1.25, "weight": 550, "tracking": 0 },
+    "note": { "font": "body", "small_size": 15, "large_size": 15.5, "line_height": 1.5, "weight": 400, "tracking": 0 },
+    "figure": { "font": "mono", "small_size": 15, "large_size": 16, "line_height": 1.5, "weight": 500, "tracking": 0 }
+  },
   "text_scale": {
     "min": 0.85,
     "max": 3.1,
@@ -165,6 +176,23 @@
       [[0.3558, 0.404], [0.6815, 0.4406], [0.4084, 0.932], [0.0827, 0.8954]],
       [[0.7095, 0.4437], [1.0352, 0.4803], [0.7621, 0.9717], [0.4364, 0.9351]]
     ]
+  },
+  "icon": {
+    "size": 1024,
+    "fold": 512,
+    "panes": [
+      [[186, 226], [492, 268], [492, 436], [186, 394]],
+      [[186, 440], [492, 482], [492, 650], [186, 608]],
+      [[186, 654], [492, 696], [492, 864], [186, 822]],
+      [[532, 262], [838, 150], [838, 318], [532, 430]],
+      [[532, 476], [838, 364], [838, 532], [532, 644]],
+      [[532, 690], [838, 578], [838, 746], [532, 858]]
+    ],
+    "looks": {
+      "standard": { "left": "#2F2131", "right": "#3D2C3F", "left_light": "#F3DFB2", "right_light": "#DDBF86" },
+      "dark": { "left": "#1A141B", "right": "#251D27", "left_light": "#EBCB92", "right_light": "#C9A970" },
+      "tinted": { "left": "#161616", "right": "#222222", "left_light": "#EDEDED", "right_light": "#BFBFBF" }
+    }
   },
   "copy": {
     "masthead.title": "mastheadTitle",
