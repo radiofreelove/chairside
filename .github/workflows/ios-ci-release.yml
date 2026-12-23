@@ -51,9 +51,108 @@ jobs:
 
       - name: Report problems in one note
         if: failure()
+        run: ios/report_problems.sh xcodebuild.log
+
+  screens:
+    name: Screens on ${{ matrix.device }}
+    runs-on: macos-26
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - device: iPhone 17
+    env:
+      DEVICE: ${{ matrix.device }}
+      TEST_RUNNER_CHAIRSIDE_WINDOW: ${{ matrix.window }}
+      TEST_RUNNER_CHAIRSIDE_STORE: ${{ matrix.store }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Generate the Xcode project
         run: |
-          grep -E "error:|warning:|\*\* TEST|Executed" xcodebuild.log | sort -u | head -c 60000 > problems.txt
-          python3 - <<'PYTHON'
-          text = open("problems.txt").read().replace("%", "%25").replace("\r", "").replace("\n", "%0A")
-          print("::error title=Everything xcodebuild said::" + (text or "Nothing"))
-          PYTHON
+          brew install xcodegen
+          xcodegen generate --spec ios/project.yml
+
+      - name: Start a new simulator
+        run: |
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+          runtime=$(xcrun simctl list runtimes -j | jq -r '
+            [.runtimes[] | select(.platform == "iOS" and .isAvailable)]
+            | sort_by(.version | split(".") | map(tonumber)) | last | .identifier')
+          id=$(xcrun simctl create "Chairside $DEVICE" "$DEVICE" "$runtime")
+          echo "SIMULATOR=$id" >> "$GITHUB_ENV"
+          xcrun simctl bootstatus "$id" -b
+          # The lesson on sliding across the keys would cover the keyboard.
+          xcrun simctl spawn "$id" defaults write \
+            com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true
+          xcrun simctl status_bar "$id" override --time 9:41 \
+            --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4
+
+      - name: Build the app and its tests
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing \
+            -project ios/Chairside.xcodeproj \
+            -scheme Chairside \
+            -destination "id=$SIMULATOR" \
+            -derivedDataPath ios/DerivedData \
+            2>&1 | tee build.log | xcbeautify --renderer github-actions
+
+      - name: Use every screen
+        run: |
+          set -o pipefail
+          xcodebuild test-without-building \
+            -project ios/Chairside.xcodeproj \
+            -scheme Chairside \
+            -destination "id=$SIMULATOR" \
+            -only-testing:ChairsideUITests \
+            -derivedDataPath ios/DerivedData \
+            -resultBundlePath standard.xcresult \
+            2>&1 | tee standard.log | xcbeautify --renderer github-actions
+
+      - name: Use every screen with less motion and more contrast
+        if: success() || failure()
+        env:
+          TEST_RUNNER_CHAIRSIDE_CAREFUL: "yes"
+          TEST_RUNNER_CHAIRSIDE_STORE: ""
+        run: |
+          set -o pipefail
+          for setting in ReduceMotionEnabled EnhancedBackgroundContrastEnabled DarkenSystemColors; do
+            xcrun simctl spawn "$SIMULATOR" defaults write com.apple.Accessibility "$setting" -bool true
+          done
+          xcrun simctl shutdown "$SIMULATOR"
+          xcrun simctl bootstatus "$SIMULATOR" -b
+          xcrun simctl ui "$SIMULATOR" increase_contrast enabled
+          xcodebuild test-without-building \
+            -project ios/Chairside.xcodeproj \
+            -scheme Chairside \
+            -destination "id=$SIMULATOR" \
+            -only-testing:ChairsideUITests/AccessibilityAuditTests/testStandardText \
+            -only-testing:ChairsideUITests/AccessibilityAuditTests/testTheLargestText \
+            -derivedDataPath ios/DerivedData \
+            -resultBundlePath careful.xcresult \
+            2>&1 | tee careful.log | xcbeautify --renderer github-actions
+
+      - name: Collect the pictures
+        if: success() || failure()
+        run: |
+          mkdir -p pictures
+          for run in standard careful; do
+            if [ -d "$run.xcresult" ]; then
+              xcrun xcresulttool export attachments --path "$run.xcresult" --output-path "pictures/$run"
+            fi
+          done
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: success() || failure()
+        with:
+          name: pictures-${{ strategy.job-index }}
+          path: pictures
+          retention-days: 14
+
+      - name: Report problems in one note
+        if: failure()
+        run: ios/report_problems.sh build.log standard.log careful.log
