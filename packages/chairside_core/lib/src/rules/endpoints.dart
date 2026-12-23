@@ -1,0 +1,388 @@
+import 'package:meta/meta.dart';
+
+import 'findings.dart';
+import 'numbers.dart';
+import 'quantities.dart';
+import 'source_record.dart';
+import 'story_draft.dart';
+
+/// What a cancer trial measured.
+enum Endpoint {
+  /// Time before the cancer grew or spread.
+  progressionFree('time before the cancer grew'),
+
+  /// Time before the cancer came back, or another set event.
+  eventFree('time before the cancer came back'),
+
+  /// How long people lived.
+  overallSurvival('how long people lived'),
+
+  /// Cancer that can no longer be seen on tests.
+  completeResponse('cancer that could no longer be seen'),
+
+  /// Tumors shrinking by a set amount, including those that disappear.
+  response('tumors that shrank'),
+
+  /// Side effects.
+  safety('side effects');
+
+  const Endpoint(this.description);
+
+  /// The outcome in plain words.
+  final String description;
+
+  /// Whether the outcome is a length of time until an event.
+  bool get isTimeToEvent =>
+      this == progressionFree || this == eventFree || this == overallSurvival;
+}
+
+/// A phrase that names an outcome, with its place in a sentence.
+@immutable
+final class EndpointMention {
+  /// Creates a mention.
+  const EndpointMention(this.endpoint, this.start, this.end);
+
+  /// The outcome.
+  final Endpoint endpoint;
+
+  /// Where the phrase starts.
+  final int start;
+
+  /// Where the phrase ends.
+  final int end;
+}
+
+/// The outcome that [phrase] is about, or null when it names none.
+///
+/// The order is fixed. Specific phrases about progression come first, then
+/// event-free survival, progression-free survival, overall survival, response,
+/// and side effects, so `progression or death` never counts as survival.
+Endpoint? endpointOf(String phrase) {
+  final text = normalizedPhrase(phrase);
+  for (final (endpoint, pattern) in _patterns) {
+    if (pattern.hasMatch(text)) return endpoint;
+  }
+  return null;
+}
+
+/// Every outcome named in a normalized [sentence], in reading order.
+List<EndpointMention> endpointMentions(String sentence) {
+  final mentions = <EndpointMention>[];
+  for (final (endpoint, pattern) in _patterns) {
+    for (final match in pattern.allMatches(sentence)) {
+      final overlaps = mentions.any(
+        (other) => match.start < other.end && other.start < match.end,
+      );
+      if (!overlaps) {
+        mentions.add(EndpointMention(endpoint, match.start, match.end));
+      }
+    }
+  }
+  return mentions..sort((a, b) => a.start.compareTo(b.start));
+}
+
+const _disease =
+    '(?:cancers?|disease|tumou?rs?|leuka?emia|lymphoma|myeloma|melanoma)';
+const _few = r'(?:[\w-]+ ){0,4}?';
+
+/// The end of a combined outcome, such as `recurrence, a new cancer, or death`.
+///
+/// Death inside a combined outcome says nothing on its own about how long
+/// people lived.
+const _orDeath = r'[^.;()\d]{0,80}?\bor death(?: from any cause)?';
+const _event =
+    '(?:recurrence|relapse|metastas[ie]s|invasive disease|'
+    '(?:new|second) (?:primary )?cancers?)';
+
+final _patterns = <(Endpoint, RegExp)>[
+  (
+    Endpoint.progressionFree,
+    _anyCase(
+      '\\b(?:hazard ratio for )?(?:disease )?progression\\b$_orDeath\\b|'
+      r'\bhazard ratio for (?:disease )?progression\b|'
+      '\\bwithout $_few(?:growing|growth|getting worse|progress\\w*|spreading|'
+      'worsening)\\b|'
+      '\\b(?:stay(?:ed|s|ing)?|kept|keeps?|keeping|held|holds?) $_few'
+      '(?:in check|under control|stable|at bay|from growing|from getting worse|'
+      'from spreading)\\b|'
+      '\\bbefore $_few$_disease $_few(?:grew|grows?|spread|progressed|'
+      'got worse|worsened)\\b|'
+      '\\b$_disease $_few(?:grew|got worse|progressed|worsened|growing|'
+      'getting worse)\\b|'
+      '\\bcontroll?(?:ed|s|ing)? (?:the |their )?$_disease\\b|'
+      '\\bslowed $_few$_disease\\b',
+    ),
+  ),
+  (
+    Endpoint.eventFree,
+    _anyCase(
+      '\\b(?:hazard ratio for )?(?:disease )?$_event\\b$_orDeath\\b|'
+      r'\balive (?:and|but) (?:cancer|disease)[- ]free\b|'
+      r'\balive (?:with no|without) (?:any )?(?:signs?|evidence) of '
+      '$_few$_disease\\b|'
+      r'\b(?:invasive |distant )?(?:disease|event|relapse|recurrence|'
+      r'metastasis|cancer)[- ]free(?: survival)?\b|\b[DEIR]*(?:DFS|EFS|RFS)\b|'
+      '\\bwithout $_few(?:returning|coming back|recurr\\w*|relaps\\w*)\\b|'
+      '\\b$_disease $_few(?:came back|come back|coming back|returned|'
+      'returning|recurred)\\b|'
+      r'\bcome back\b|\bcoming back\b|\brecurrences?\b|\brelapses?\b',
+    ),
+  ),
+  (
+    Endpoint.progressionFree,
+    RegExp(r'\b[Pp]rogression-free(?: survival)?\b|\br?PFS\b'),
+  ),
+  (
+    Endpoint.overallSurvival,
+    RegExp(
+      r'\b[Oo]verall [Ss]urvival\b|\bOS\b|\b[Ss]till alive\b|\balive\b|'
+      r'\b[Dd]ied\b|\bdying\b|\b[Dd]eaths?(?: from any cause)?\b|'
+      r'\b[Ll]ived\b(?! (?:with|in|near|alone|at home)\b)|'
+      r'\b(?:live|living) (?:\w+ ){0,3}?longer\b|\b[Ss]urvived?\b|'
+      r'\bmortality\b|\b[Mm]edian survival\b',
+    ),
+  ),
+  (
+    Endpoint.completeResponse,
+    RegExp(
+      r'\b(?:[Pp]athologic(?:al)? )?[Cc]omplete (?:tumou?r |metabolic |'
+      r'molecular )?(?:response|remission)s?(?: rates?)?\b|\b(?:pCR|CRR?)\b|'
+      r'\b[Pp]athologic(?:al)? (?:response|remission)s?\b|'
+      r'(?<!\b(?:objective|overall|partial) )\b[Rr]emissions?\b|'
+      '\\b$_disease $_few(?:gone|disappeared|vanished|undetectable)\\b|'
+      '\\bno (?:\\w+ )?(?:signs?|trace|evidence) of (?:\\w+ )?'
+      '(?:$_disease|it)\\b|'
+      '\\bno (?:detectable|visible|remaining|residual) $_disease\\b',
+    ),
+  ),
+  (
+    Endpoint.response,
+    RegExp(
+      r'\b(?:[Oo]bjective|[Oo]verall|[Pp]artial) (?:tumou?r )?'
+      r'(?:remission|response)s?(?: rates?)?\b|'
+      r'\b[Rr]espon(?:ses?|ded|ders?)\b(?: rates?)?|\b(?:ORR|PR)\b|'
+      '\\b$_disease (?:\\w+ ){0,3}?(?:shrank|shrunk|shrink|shrinking|shrinks)\\b|'
+      r'\bshr[aiu]nk(?:s|ing|age)?\b',
+    ),
+  ),
+  (
+    Endpoint.safety,
+    _anyCase(
+      r'\badverse (?:events?|effects?|reactions?)\b|\bside effects?\b|'
+      r'\btoxicit(?:y|ies)\b|\btoxic effects?\b|\bgrade [3-5]\b|'
+      r'\bstopped (?:\w+ ){0,3}?because of\b|'
+      r'\bdiscontinu\w+ (?:\w+ ){0,3}?(?:due to|because of)\b',
+    ),
+  ),
+];
+
+/// Numbers in a sentence with the outcomes they belong to.
+typedef AttributedQuantity = ({Quantity quantity, Set<Endpoint> endpoints});
+
+/// Links every quantity in a normalized [sentence] to the outcome it reports.
+///
+/// The sentence is cut at commas, semicolons, and joining words. A number
+/// belongs to the outcome named in its own piece, or else in the nearest piece
+/// before it, or else after it. Outcomes that are listed together share their
+/// numbers.
+List<AttributedQuantity> attributeEndpoints(String sentence) {
+  final quantities = parseQuantities(sentence);
+  if (quantities.isEmpty) return const [];
+  final groups = _groupMentions(endpointMentions(sentence), sentence);
+  final cuts = _cuts(sentence, groups);
+
+  int pieceOf(int position) =>
+      cuts.lastIndexWhere((cut) => cut <= position) + 1;
+  final byPiece = <int, Set<Endpoint>>{};
+  for (final group in groups) {
+    // A piece with two separate outcomes keeps the later one only when the
+    // number follows it, so each group is stored with its position instead.
+    byPiece.putIfAbsent(pieceOf(group.start), () => {}).addAll(group.endpoints);
+  }
+
+  Set<Endpoint> endpointsFor(Quantity quantity) {
+    final piece = pieceOf(quantity.start);
+    final inPiece = [
+      for (final group in groups)
+        if (pieceOf(group.start) == piece) group,
+    ];
+    if (inPiece.isNotEmpty) {
+      final before = inPiece.where((group) => group.end <= quantity.start);
+      return (before.isEmpty ? inPiece.first : before.last).endpoints;
+    }
+    final earlier = byPiece.keys.where((key) => key < piece);
+    if (earlier.isNotEmpty) {
+      return byPiece[earlier.reduce((a, b) => a > b ? a : b)]!;
+    }
+    final later = byPiece.keys.where((key) => key > piece);
+    if (later.isNotEmpty) {
+      return byPiece[later.reduce((a, b) => a < b ? a : b)]!;
+    }
+    return const {};
+  }
+
+  return [
+    for (final quantity in quantities)
+      (quantity: quantity, endpoints: endpointsFor(quantity)),
+  ];
+}
+
+typedef _MentionGroup = ({int start, int end, Set<Endpoint> endpoints});
+
+final _joinsMentions = RegExp(
+  r'^(?:[ ,/]|\band\b|\bor\b|\bmedian\b|\bthe\b|\d+-(?:year|month)\b)+$',
+);
+
+/// Joins outcomes that are listed together, such as `PFS and OS`.
+List<_MentionGroup> _groupMentions(
+  List<EndpointMention> mentions,
+  String sentence,
+) {
+  final groups = <_MentionGroup>[];
+  for (final mention in mentions) {
+    final previous = groups.lastOrNull;
+    if (previous != null &&
+        _joinsMentions.hasMatch(
+          sentence.substring(previous.end, mention.start),
+        )) {
+      groups.last = (
+        start: previous.start,
+        end: mention.end,
+        endpoints: {...previous.endpoints, mention.endpoint},
+      );
+    } else {
+      groups.add((
+        start: mention.start,
+        end: mention.end,
+        endpoints: {mention.endpoint},
+      ));
+    }
+  }
+  return groups;
+}
+
+final _cut = RegExp(
+  r'[;,:](?!\d)|\band\b|\bbut\b|\bwhile\b|\bwhereas\b|\balthough\b',
+);
+
+List<int> _cuts(String sentence, List<_MentionGroup> groups) => [
+  for (final match in _cut.allMatches(sentence))
+    if (!groups.any(
+      (group) => match.start >= group.start && match.start < group.end,
+    ))
+      match.end,
+];
+
+final _timePoint = RegExp(
+  r'\b(?:after|at|within|during|over|by|every|in the first|the first|for the '
+  r'first|follow-up (?:of|was|lasted)|followed (?:\w+ ){0,4}for)'
+  r'(?: (?:a |the )?(?:about|around|nearly|almost|roughly|median of|median|'
+  r'average of|up to))* $',
+  caseSensitive: false,
+);
+final _atLeast = RegExp(r'\bat (?:least|most) $', caseSensitive: false);
+final _treatmentTime = RegExp(
+  r'\b(?:took|take|taking|treated|treatment|given|received?|receiving|used|'
+  r'using|therapy|followed|tracked|watched|infusions?|pills?|exercis\w+|'
+  r'program)\b[^,;.]{0,60}\bfor (?:about |up to |at least |a median of )?$',
+  caseSensitive: false,
+);
+final _treatmentAfter = RegExp(
+  r'^ (?:of|on) (?:\w+ ){0,3}?(?:treatment|therapy|chemotherapy|exercise|'
+  r'follow-up|care|radiation|\w+ine|\w+ab)\b|^-? ?(?:course|follow-up|program)',
+);
+
+/// Whether [quantity] says when something was measured or how long treatment
+/// lasted, and so is not a result.
+bool isTimeOrTreatmentMarker(Quantity quantity, String sentence) {
+  if (!QuantityUnit.time.contains(quantity.unit)) return false;
+  if (quantity.isAdjective || quantity.isAge) return true;
+  final before = textBefore(sentence, quantity.start);
+  final after = textAfter(sentence, quantity.end);
+  return (_timePoint.hasMatch(before) && !_atLeast.hasMatch(before)) ||
+      _treatmentTime.hasMatch(before) ||
+      _treatmentAfter.hasMatch(after);
+}
+
+/// Whether [quantity] can be a result: a rate, a length of time, a difference,
+/// or a hazard ratio.
+bool _isResult(Quantity quantity, String sentence) => switch (quantity.unit) {
+  QuantityUnit.percent ||
+  QuantityUnit.percentagePoint ||
+  QuantityUnit.pair => true,
+  final unit when QuantityUnit.time.contains(unit) => !isTimeOrTreatmentMarker(
+    quantity,
+    sentence,
+  ),
+  QuantityUnit.none =>
+    quantity.value.contains('.') &&
+        relativeRatiosIn(sentence).contains(double.parse(quantity.value)),
+  _ => false,
+};
+
+/// Checks that every result in the story keeps the outcome it has in the
+/// source.
+List<Finding> checkEndpoints(StoryDraft draft, SourceRecord source) {
+  final numbers = SourceNumbers.of(source);
+  final outcomes = <String, Set<Endpoint>>{};
+  for (final sentence in clinicalSentences(source.groundingText)) {
+    for (final (:quantity, :endpoints) in attributeEndpoints(sentence)) {
+      outcomes.putIfAbsent(quantity.key, () => {}).addAll(endpoints);
+      if (quantity.isInherited) {
+        outcomes.putIfAbsent('${quantity.value}|', () => {}).addAll(endpoints);
+      }
+    }
+  }
+
+  Set<Endpoint>? outcomesOf(Quantity quantity) {
+    if (outcomes[quantity.key] case final direct?) return direct;
+    if (quantity.isInherited) return outcomes['${quantity.value}|'];
+    if (numbers.ratioBehind(quantity) case final ratio?) {
+      return outcomes['${canonicalDecimal('$ratio')}|'];
+    }
+    return null;
+  }
+
+  return [
+    for (final MapEntry(key: field, value: text) in draft.claimFields.entries)
+      for (final sentence in clinicalSentences(text))
+        for (final (:quantity, :endpoints) in attributeEndpoints(sentence))
+          if (_isResult(quantity, sentence))
+            if (outcomesOf(quantity) case final sourceOutcomes?)
+              for (final claimed in endpoints)
+                if (_conflicts(claimed, sourceOutcomes, endpoints))
+                  Finding(
+                    RuleId.endpointMismatch,
+                    'The source does not report this number as '
+                    '${claimed.description}. It belongs to '
+                    '${_describe(sourceOutcomes)}.',
+                    field: field,
+                    excerpt: quantity.text,
+                  ),
+  ];
+}
+
+bool _conflicts(
+  Endpoint claimed,
+  Set<Endpoint> sourceOutcomes,
+  Set<Endpoint> allClaimed,
+) {
+  if (sourceOutcomes.contains(claimed)) return false;
+  // Cancer that is gone has also shrunk. The reverse is not true.
+  if (claimed == Endpoint.response &&
+      sourceOutcomes.contains(Endpoint.completeResponse)) {
+    return false;
+  }
+  // A list of outcomes shares its numbers, so one match is enough.
+  if (allClaimed.any(sourceOutcomes.contains)) return false;
+  return sourceOutcomes.isNotEmpty || claimed.isTimeToEvent;
+}
+
+String _describe(Set<Endpoint> endpoints) => endpoints.isEmpty
+    ? 'no outcome that the source names'
+    : endpoints.map((endpoint) => endpoint.description).join(' or ');
+
+/// [phrase] with the typography of a normalized sentence.
+String normalizedPhrase(String phrase) => clinicalSentences(phrase).join(' ');
+
+RegExp _anyCase(String pattern) => RegExp(pattern, caseSensitive: false);

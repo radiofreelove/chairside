@@ -1,0 +1,162 @@
+import 'package:chairside_core/chairside_core.dart';
+import 'package:test/test.dart';
+
+Set<RuleId> rulesIn(String text) => {
+  for (final finding in checkLanguage(text, field: 'sentence')) finding.rule,
+};
+
+void main() {
+  void flags(RuleId rule, List<String> sentences) {
+    for (final sentence in sentences) {
+      expect(rulesIn(sentence), contains(rule), reason: sentence);
+    }
+  }
+
+  void allows(List<String> sentences) {
+    for (final sentence in sentences) {
+      expect(rulesIn(sentence), isEmpty, reason: sentence);
+    }
+  }
+
+  test('cure words have no exceptions', () {
+    flags(RuleId.hypeCure, [
+      'This could cure leukemia.',
+      'Some patients were cured.',
+      'Curative surgery came first.',
+      'The cancer is not curable.',
+      'It is an incurable disease.',
+    ]);
+    allows(['The current plan is secure.', 'Doctors procured the drug.']);
+  });
+
+  test('miracle words have no exceptions', () {
+    flags(RuleId.hypeMiracle, ['A miracle drug.', 'A miraculous result.']);
+  });
+
+  test('breakthrough is allowed only for symptoms and the FDA term', () {
+    flags(RuleId.hypeBreakthrough, [
+      'A breakthrough in lung cancer.',
+      'Doctors hail a break-through.',
+      'It is a breakthrough therapy for many.',
+      'Breakthroughs keep coming.',
+    ]);
+    allows([
+      'The spray eased breakthrough pain.',
+      'It helped with breakthrough cancer pain.',
+      'Fewer people had breakthrough nausea.',
+      'Fewer people had breakthrough bleeding.',
+      'The FDA gave it Breakthrough Therapy designation.',
+    ]);
+  });
+
+  test('slogans are refused in every spelling', () {
+    flags(RuleId.hypeGameChanger, [
+      'A game changer.',
+      'A game-changing drug.',
+      'Two gamechangers.',
+    ]);
+    flags(RuleId.hypeMagicBullet, ['No magic bullet exists.']);
+    flags(RuleId.hypeSilverBullet, ['Not a silver-bullet.']);
+    flags(RuleId.hypeWarOnCancer, [
+      'The war on cancer.',
+      'A war against cancer.',
+    ]);
+    flags(RuleId.hypeWarrior, ['She is a warrior.', 'Cancer warriors.']);
+    flags(RuleId.hypeRevolutionary, [
+      'A revolutionary drug.',
+      'It will revolutionize care.',
+      'A revolution in care.',
+    ]);
+    allows(['The trial was funded by Revolution Medicines.']);
+  });
+
+  test('fighting is allowed only for infection-fighting cells', () {
+    flags(RuleId.hypeFighting, [
+      'People fighting cancer.',
+      'Fight back.',
+      'She fought hard.',
+      'An infection-fighting plan.',
+    ]);
+    allows([
+      'It lowered infection-fighting white blood cells.',
+      'It lowered infection-fighting neutrophils.',
+      'Levels of infection-fighting cells dropped.',
+    ]);
+  });
+
+  test('battle language is refused', () {
+    flags(RuleId.hypeBattling, ['Patients battling cancer.', 'A long battle.']);
+    flags(RuleId.hypeLoseTheBattle, [
+      'He lost his battle.',
+      'People who lose the fight.',
+      'She is losing her battle.',
+    ]);
+  });
+
+  test('punctuation follows house style', () {
+    flags(RuleId.formExclamationMark, ['Good news!', '¡Good news']);
+    flags(RuleId.formLongDash, [
+      'It worked \u2014 mostly.',
+      'From 5\u20137 days.',
+      'A \u2012 b \u2015 c.',
+    ]);
+    flags(RuleId.formCurlyQuote, [
+      'It\u2019s new.',
+      '\u201cYes\u201d',
+      '5\u2032 tall',
+    ]);
+    allows(['A well-known drug isn\'t "new" at all.', 'About 5-7 days.']);
+  });
+
+  test('placeholders are refused', () {
+    flags(RuleId.formPlaceholder, [
+      'It helped [number] people.',
+      'Dose: TBD.',
+      'TODO check this.',
+      'XXX patients',
+      'Lorem ipsum dolor.',
+      'Value {x} here.',
+    ]);
+    allows(['Todd took the drug.']);
+  });
+
+  group('omnibus headlines', () {
+    Set<RuleId> headline(String text) => {
+      for (final finding in checkHeadlineShape(text)) finding.rule,
+    };
+
+    test('roundups are refused', () {
+      for (final text in [
+        'Three new treatments for lung cancer arrive.',
+        'Several studies show promise in leukemia.',
+        '5 advances in cancer care this year.',
+        'Weekly roundup: cancer news.',
+        'New drug approved; screening advice changes.',
+        'Lung cancer drug works, and other news.',
+      ]) {
+        expect(
+          headline(text),
+          contains(RuleId.formOmnibusHeadline),
+          reason: text,
+        );
+      }
+    });
+
+    test('one finding about two medicines is fine', () {
+      for (final text in [
+        'Two drugs together slowed kidney cancer in a large trial.',
+        'Adding a second drug helped people with lung cancer live longer.',
+        'Three months of treatment worked as well as six.',
+      ]) {
+        expect(headline(text), isEmpty, reason: text);
+      }
+    });
+  });
+
+  test('every finding names its field and shows a short excerpt', () {
+    final finding = checkLanguage('A miracle.', field: 'headline').single;
+    expect(finding.field, 'headline');
+    expect(finding.excerpt, 'miracle');
+    expect(finding.toString(), contains('hypeMiracle'));
+  });
+}

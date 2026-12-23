@@ -1,0 +1,227 @@
+import 'package:chairside_core/chairside_core.dart';
+import 'package:test/test.dart';
+
+import '../support/records.dart';
+import '../support/rule_sources.dart';
+
+Set<RuleId> rulesFor(SourceRecord source) => {
+  for (final finding in checkPrefilter(source)) finding.rule,
+};
+
+void main() {
+  void blocks(RuleId rule, List<SourceRecord> records) {
+    for (final source in records) {
+      expect(
+        rulesFor(source),
+        contains(rule),
+        reason: '${source.title} | ${source.text}',
+      );
+    }
+  }
+
+  void passes(List<SourceRecord> records) {
+    for (final source in records) {
+      expect(
+        rulesFor(source),
+        isEmpty,
+        reason: '${source.title} | ${source.text}',
+      );
+    }
+  }
+
+  test('ordinary trial records pass', () {
+    passes([record(), lungTrial, immatureTrial]);
+  });
+
+  test('errata and corrections are blocked', () {
+    blocks(RuleId.prefilterErratumOrCorrection, [
+      record(title: 'Erratum: A study medicine for symptoms'),
+      record(title: 'Correction to: Zelvorafine in lung cancer'),
+      record(title: 'Correction: Zelvorafine in lung cancer'),
+      record(title: 'Corrigendum to "Zelvorafine in lung cancer"'),
+      record(title: 'Author Correction: Zelvorafine in lung cancer'),
+      record(title: 'Retraction: Zelvorafine in lung cancer'),
+      record(title: 'RETRACTED: Zelvorafine in lung cancer'),
+      record(title: 'Expression of Concern: Zelvorafine in lung cancer'),
+      record(publicationTypes: ['Journal Article', 'Published Erratum']),
+      record(publicationTypes: ['Retracted Publication']),
+    ]);
+    passes([record(title: 'Correction of anemia in adults with cancer')]);
+  });
+
+  test('commentary and opinion are blocked', () {
+    blocks(RuleId.prefilterCommentaryOrOpinion, [
+      record(publicationTypes: ['Editorial']),
+      record(publicationTypes: ['Comment']),
+      record(publicationTypes: ['Journal Article', 'Letter']),
+      record(title: 'Commentary: What the zelvorafine trial means'),
+      record(title: 'Reply to Lee and colleagues'),
+      record(title: 'Letter to the editor about zelvorafine'),
+      record(title: 'Viewpoint: Rethinking trial design'),
+    ]);
+    passes([
+      record(title: 'Patient perspectives on symptoms: a randomized trial'),
+      record(publicationTypes: ['Randomized Controlled Trial']),
+    ]);
+  });
+
+  group('press releases', () {
+    test('wires, tickers, and investor language are blocked', () {
+      blocks(RuleId.prefilterPressRelease, [
+        record(text: 'BOSTON, Jan. 10 /PRNewswire/ $plainTrialText'),
+        record(text: 'BOSTON (BUSINESS WIRE) $plainTrialText'),
+        record(text: 'BOSTON (GLOBE NEWSWIRE) $plainTrialText'),
+        record(text: 'Example Bio (Nasdaq: EXBI) said so. $plainTrialText'),
+        record(text: 'Example Bio (NYSE: EXB) said so. $plainTrialText'),
+        record(text: '$plainTrialText This has forward-looking statements.'),
+        record(text: 'Example Bio today announced results. $plainTrialText'),
+        record(url: 'https://www.prnewswire.com/news-releases/example.html'),
+        record(url: 'https://www.globenewswire.com/en/news-release/1'),
+      ]);
+    });
+
+    test('a regulator may announce its own decision', () {
+      const text =
+          'The U.S. Food and Drug Administration today announced the approval '
+          'of a study medicine for adults with cancer. $plainTrialText';
+      passes([fdaRecord(title: 'FDA approves a study medicine', text: text)]);
+      blocks(RuleId.prefilterPressRelease, [
+        fdaRecord(
+          title: 'FDA approves a study medicine',
+          text: '$text (NASDAQ: EXBI)',
+        ),
+      ]);
+    });
+  });
+
+  test('hubs and roundups are blocked', () {
+    blocks(RuleId.prefilterHubOrRoundup, [
+      record(title: 'FDA Roundup: January 8, 2027'),
+      record(title: 'This week in cancer research'),
+      record(title: 'Highlights from the annual oncology meeting'),
+      record(title: 'Meeting highlights from the human medicines committee'),
+      record(title: 'Year in review: cancer care'),
+      record(title: 'Top cancer stories of 2026'),
+      record(
+        title:
+            'Oncology (Cancer)/Hematologic Malignancies Approval Notifications',
+      ),
+      record(title: 'In case you missed it: January research news'),
+    ]);
+    passes([record(title: 'A year of exercise after colon cancer treatment')]);
+  });
+
+  test('administrative notices are blocked', () {
+    blocks(RuleId.prefilterAdministrative, [
+      record(title: 'NCI names new deputy director'),
+      record(title: 'Jane Example appointed to lead oncology office'),
+      record(title: 'Public workshop on endpoints in cancer trials'),
+      record(title: 'Advisory committee meeting announcement'),
+      record(title: 'Funding opportunity for cancer researchers'),
+      record(title: 'Request for applications: symptom science'),
+      record(title: 'Draft guidance for industry on oncology trials'),
+      record(title: 'Fiscal year 2027 budget proposal'),
+      record(title: 'Webinar: applying for cancer grants'),
+    ]);
+    passes([
+      record(title: 'A meeting-based walking program for adults with cancer'),
+    ]);
+  });
+
+  test('hospital promotion is blocked', () {
+    blocks(RuleId.prefilterHospitalPromotion, [
+      record(title: 'Example Health opens new cancer center'),
+      record(text: '$plainTrialText Call today to schedule an appointment.'),
+      record(text: 'We are ranked among the best hospitals. $plainTrialText'),
+      record(text: 'Named a top-ranked cancer center. $plainTrialText'),
+      record(
+        text:
+            'It is the first hospital in the region to offer it. '
+            '$plainTrialText',
+      ),
+    ]);
+    passes([record(text: 'Fifteen hospitals took part. $plainTrialText')]);
+  });
+
+  test('cancer risk scares are blocked', () {
+    blocks(RuleId.prefilterEpidemiologyScare, [
+      record(title: 'Popular snack causes cancer, study says'),
+      record(title: 'Night shifts linked to higher risk of breast cancer'),
+      record(title: 'Sweetener associated with increased risk of cancer'),
+      record(text: 'The additive is carcinogenic. $plainTrialText'),
+      record(title: 'Cancer-causing chemical found in shampoo'),
+      record(title: 'Red meat raises the risk of bowel cancer'),
+    ]);
+    passes([
+      record(
+        text:
+            'The medicine was linked to a higher risk of bleeding than '
+            'placebo. $plainTrialText',
+      ),
+      fdaRecord(
+        title: 'FDA adds a warning about second cancers after a cell therapy',
+        text:
+            'The treatment was associated with an increased risk of a second '
+            'blood cancer. $plainTrialText',
+      ),
+    ]);
+  });
+
+  test('protocols without results are blocked', () {
+    blocks(RuleId.prefilterProtocolWithoutResults, [
+      record(title: 'A walking program during chemotherapy: study protocol'),
+      record(title: 'Protocol for a randomized trial of zelvorafine'),
+      record(title: 'Rationale and design of the EXAMPLE trial'),
+      record(title: 'Trial in progress: zelvorafine in lung cancer'),
+      record(
+        text:
+            'Patients will be randomized to a study medicine or placebo. The '
+            'primary end point will be quality of life at 12 weeks. We will '
+            'enroll 300 adults with cancer at 12 hospitals over two years and '
+            'follow them until the final visit is complete.',
+      ),
+    ]);
+    passes([
+      record(
+        text:
+            '$plainTrialText Patients will be followed for survival, and the '
+            'results so far were significant.',
+      ),
+    ]);
+  });
+
+  test('animal and laboratory studies are blocked', () {
+    blocks(RuleId.prefilterAnimalOrCellLineOnly, [
+      record(
+        title: 'Zelvorafine slows tumors in mice',
+        text:
+            'Mice bearing patient-derived xenografts received zelvorafine or '
+            'a vehicle for four weeks. Tumors grew more slowly in treated '
+            'animals. In vitro, the compound reduced growth in lung cancer '
+            'cell lines and organoids. The findings point to a pathway that '
+            'deserves more study in the laboratory over the coming years.',
+      ),
+    ]);
+    passes([
+      record(
+        text:
+            '$plainTrialText Earlier work in mice pointed to the same '
+            'pathway.',
+      ),
+    ]);
+  });
+
+  test('paywall teasers are blocked', () {
+    final words = List.filled(39, 'word').join(' ');
+    blocks(RuleId.prefilterPaywallTeaser, [
+      record(text: words),
+      record(text: '$plainTrialText Subscribe to continue reading.'),
+      record(text: '$plainTrialText Log in to read the full article.'),
+      record(text: '$plainTrialText Purchase access to this article.'),
+    ]);
+    expect(
+      rulesFor(record(text: '$words word')),
+      isNot(contains(RuleId.prefilterPaywallTeaser)),
+    );
+  });
+}
