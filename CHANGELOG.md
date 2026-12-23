@@ -43,3 +43,11 @@ A review with fresh eyes found faults in the pipeline before its first live run.
 - A false "this was not reported" did not stop a card, even when an auditor had noticed it.
 - An earlier trial could be called phase 3 because its text said that a phase 3 trial was planned.
 - A study that was still looking for people could pass as news when it mentioned earlier results.
+- A notice that names a full and an accelerated approval could get the label of the full one on a model's word.
+- A study could wait so long for its turn that it was no longer news.
+- The second paper about a trial was lost, or had its own story next to the first one.
+- Tables from ClinicalTrials.gov were counted out of the wrong number of people, and long ones pushed out side effects and deaths.
+- An edition whose upload could not be confirmed was forgotten, together with its stories. The next run now sends it again.
+- A second notice about the same story opened no issue, and dismissing the first one dismissed both.
+- One damaged page or one failed secure connection ended the whole run, and two broken pages hid the rest of their source for weeks.
+- The cap for a single call in the settings file could not be lowered.

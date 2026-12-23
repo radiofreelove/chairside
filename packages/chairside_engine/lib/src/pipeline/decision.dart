@@ -3,6 +3,7 @@ import 'package:meta/meta.dart';
 
 import '../ai/answers.dart';
 import '../storage/study.dart';
+import 'approval_pathway.dart';
 
 /// A gate turned a study down.
 final class TurnedDown implements Exception {
@@ -99,7 +100,7 @@ EditorialDecision settleDecision(TriageAnswer answer, SourceRecord source) {
   final decision = EditorialDecision(
     stage: stage,
     pathway: stage == EvidenceStage.regulatoryDecision
-        ? _pathwayIn(source, answer.approvalPathway)
+        ? approvalPathwayIn(source, claimed: answer.approvalPathway)
         : ApprovalPathway.none,
     jurisdiction:
         source.regulator ??
@@ -119,28 +120,3 @@ EditorialDecision settleDecision(TriageAnswer answer, SourceRecord source) {
   }
   return decision;
 }
-
-/// The approval route in the regulator's own words.
-///
-/// A route that rests on early results must never look like a full approval, so
-/// those words count even when the model missed them.
-ApprovalPathway _pathwayIn(SourceRecord source, ApprovalPathway claimed) {
-  final text = source.groundingText;
-  final isEarly = _earlyApproval.hasMatch(text);
-  final isFull = _fullApproval.hasMatch(text);
-  if (isEarly && isFull) return claimed;
-  if (isEarly) return ApprovalPathway.accelerated;
-  return isFull ? ApprovalPathway.regular : ApprovalPathway.none;
-}
-
-final _earlyApproval = RegExp(
-  r'\baccelerated approval\b'
-  r'|\bconditional (?:marketing )?(?:authori[sz]ation|approval)\b'
-  r'|\bnotice of compliance with conditions\b',
-  caseSensitive: false,
-);
-final _fullApproval = RegExp(
-  r'\b(?:regular|traditional|full) approval\b'
-  r'|\bstandard marketing authori[sz]ation\b',
-  caseSensitive: false,
-);

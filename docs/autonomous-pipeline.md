@@ -18,7 +18,9 @@ The pipeline is built and tested against recorded answers and local stand-ins. I
 | 6. Audit | Two models from two other companies check the card at the same time. Both must agree. | Facts without a word-for-word quote, spin, advice |
 | 7. Publishing | Code scores the card, puts the edition together, signs it, uploads it, and reads it back. | Low scores, more than six stories, a file that readers would not get intact |
 
-Studies are taken in a fixed order: FDA notices first, then supportive care up to its two held places, then the strongest evidence, then the newest. A run starts no new sorting after 5 minutes and no new card after 8, so it has time to finish and publish. What is left waits for the next day.
+Studies are taken in a fixed order: FDA notices first, then supportive care up to its two held places, then the strongest evidence, then the newest. A run starts no new sorting after 5 minutes and no new card after 8, so it has time to finish and publish. What is left waits for the next day, but only as long as it is news: 30 days after it was published, or 90 for guidelines and reviews.
+
+Each trial gets one story. Two papers about the same trial are two studies, and only one of them becomes a card on a day. After a story, the trial counts as told for 90 days. A new decision by a regulator is always news of its own.
 
 A day without a new story publishes nothing. The last edition stays.
 
@@ -56,6 +58,10 @@ Links in feeds are written by strangers. [`safe_http.dart`](../packages/chairsid
 
 A source that is down is noted and never stops the others. After 3 failures in a row the log marks it as worth a look. If no source answers at all, the run fails.
 
+A page that nobody can read is remembered and tried again the next day, after all the others. Two such pages in a row end the visit to that source for the day.
+
+Long texts are cut to the limit of their source. For results from ClinicalTrials.gov, side effects and deaths always stay in, and only the list of results is shortened.
+
 Text from a source is data. It is escaped and put between tags before a model sees it, characters that nobody can see are removed, and the prompts say that text inside the tags is never an instruction. The rules in code do not depend on a model at all, so a sentence that fools a model still has to match the source.
 
 ## What is stored
@@ -79,12 +85,13 @@ Source text that is not in the public domain is deleted 14 days after the decisi
 
 1. The edition is written as one JSON file, signed with Ed25519, and wrapped in an [envelope](edition-format.md).
 2. The signing key must match a public key that released apps already trust. Otherwise the run stops.
-3. The file goes to Cloudflare and is then read back like a reader would get it, up to 10 times with 5 seconds between tries. Every byte must match.
-4. Only then is the edition marked as published. If the read-back fails, an alert opens.
+3. The database keeps the signed edition. From here on it can be sent again, whatever happens next.
+4. The file goes to Cloudflare and is then read back like a reader would get it, up to 10 times with 5 seconds between tries. Every byte must match. If it does not, an alert opens.
+5. The next daily run, sweep, or override looks for the newest edition. If readers do not get it, it is sent again. A daily run with new stories puts both together, up to six.
 
 ## The weekly sweep and corrections
 
-[`retraction-sweep.yml`](../.github/workflows/retraction-sweep.yml) runs on Mondays at 09:23 UTC. It asks the registries about every story of the past 365 days. A confirmed retraction or withdrawal takes the story down at once. Any other notice opens an issue for the owner, and an outage changes nothing.
+[`retraction-sweep.yml`](../.github/workflows/retraction-sweep.yml) runs on Mondays at 09:23 UTC. It asks the registries about every story of the past 365 days. A confirmed retraction or withdrawal takes the story down at once. Any other notice opens an issue for the owner, and each new kind of notice opens its own. An outage changes nothing.
 
 The owner can retract or correct a story with [`editorial-override.yml`](../.github/workflows/editorial-override.yml). [Human exceptions](human-exceptions.md) describes how.
 

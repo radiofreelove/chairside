@@ -150,16 +150,19 @@ void main() {
       expect(studyKeys(const SourceIdentifiers()), isEmpty);
     });
 
-    test('the cluster key prefers the DOI, then the trial, then PubMed', () {
+    test('the cluster key prefers the DOI, then PubMed, then the page', () {
       String key(SourceIdentifiers identifiers) =>
           clusterKey(record(identifiers: identifiers));
       expect(key(ids), 'doi:10.5555/abc.1');
       expect(
         key(const SourceIdentifiers(nct: 'NCT05550604', pmid: '1')),
-        'nct:NCT05550604',
+        'pmid:1',
       );
-      expect(key(const SourceIdentifiers(pmid: '1')), 'pmid:1');
-      expect(key(const SourceIdentifiers()), startsWith('url:'));
+      expect(
+        key(const SourceIdentifiers(nct: 'NCT05550604')),
+        startsWith('url:'),
+        reason: 'one trial can make news more than once',
+      );
     });
 
     test('a regulator decision is keyed by its own page', () {
@@ -271,6 +274,61 @@ void main() {
 
       final withApproval = clusterStudies([journal, approval]);
       expect(withApproval.single.primary.title, 'Approval');
+    });
+
+    test('two papers about one trial stay two studies', () {
+      SourceRecord paper(String title, String doi) => record(
+        title: title,
+        url: 'https://doi.org/$doi',
+        identifiers: SourceIdentifiers(doi: doi, nct: 'NCT05550604'),
+      );
+      final first = paper('First', '10.5555/abc.1');
+      final second = paper('Second', '10.5555/abc.2');
+      final registry = record(
+        title: 'Registry',
+        url: 'https://clinicaltrials.gov/study/NCT05550604',
+        authority: SourceAuthority.secondary,
+        identifiers: const SourceIdentifiers(nct: 'NCT05550604'),
+      );
+      List<List<String>> joined(List<SourceRecord> records) => [
+        for (final cluster in clusterStudies(records))
+          [
+            for (final source in [cluster.primary, ...cluster.others])
+              source.title,
+          ],
+      ];
+      expect(joined([first, second]), [
+        ['First'],
+        ['Second'],
+      ]);
+      expect(joined([first, second, registry]), [
+        ['First', 'Registry'],
+        ['Second'],
+      ]);
+      expect(joined([registry, first, second]), [
+        ['First', 'Registry'],
+        ['Second'],
+      ]);
+    });
+
+    test('a paper brings its trial along when an index names it later', () {
+      SourceRecord from(String host, {String? nct}) => record(
+        title: host,
+        url: 'https://$host/1',
+        identifiers: SourceIdentifiers(doi: '10.5555/abc.1', nct: nct),
+      );
+      final clusters = clusterStudies([
+        record(
+          title: 'Registry',
+          url: 'https://clinicaltrials.gov/study/NCT05550604',
+          authority: SourceAuthority.secondary,
+          identifiers: const SourceIdentifiers(nct: 'NCT05550604'),
+        ),
+        from('one.example'),
+        from('two.example', nct: 'NCT05550604'),
+      ]);
+      expect(clusters.single.primary.title, 'one.example');
+      expect(clusters.single.others, hasLength(2));
     });
   });
 

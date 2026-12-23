@@ -37,7 +37,9 @@ Everything in an issue is public. The pipeline fills in links, ids, names of rul
    | `retract` | The story disappears from the edition, and saved copies get a warning |
    | `dismiss-flag` | The story stays as it is. Works only while a notice waits. |
 
-4. Write a note of at most 80 words that says what was wrong and what is right. Readers see it, so it has to pass the same language rules as a story. For `dismiss-flag` the note is optional and stays private.
+4. Write the note:
+   - For `correct` and `retract`, say in at most 80 words what was wrong and what is right. Readers see it, so it has to pass the same language rules as a story.
+   - For `dismiss-flag`, write the name of the notice that you have read. The issue shows it, for example `expressionOfConcern`. Nobody else sees this note. A notice that arrived in the meantime keeps waiting.
 5. Wait until the run is green. It has then read the new edition back from the website. Phones may keep the old file for up to five minutes.
 6. Open the branch that the run offers in its summary, and merge it the same day. Until then `deploy-site` refuses to publish a website that would leave out the change.
 

@@ -261,6 +261,104 @@ void main() {
     });
   });
 
+  test('a study that waited too long is no longer news', () async {
+    room.listFdaNotice(1);
+    await room.run(hasModels: false);
+    room.sources.listings.clear();
+    services.onTriage = (_) => fdaTriage();
+
+    addDays(26);
+    expect(await room.run(), RunStatus.succeeded);
+    expect(room.standing(), {'notice-1': 'rejected'});
+    expect(why('notice-1'), 'rejected: freshnessStale');
+    expect(services.aiCalls, isEmpty);
+    expect(await room.liveEdition(), isNull);
+  });
+
+  group('two papers about one trial', () {
+    const nct = 'NCT01234567';
+
+    test('make one story, and the other paper is a repeat', () async {
+      room
+        ..listStudy(1, nct: nct)
+        ..listStudy(3, nct: 'NCT07654321');
+      room.unreachable.add('10.5555/example.1');
+      await room.run();
+      expect(room.standing(), {'study-1': 'pending', 'study-3': 'published'});
+
+      // The first paper is still waiting when the second one comes in.
+      addDays(1);
+      room
+        ..unreachable.clear()
+        ..listStudy(2, nct: nct);
+      await room.run();
+      expect(
+        room.standing().values,
+        unorderedEquals(['published', 'pending', 'published']),
+      );
+
+      addDays(1);
+      await room.run();
+      expect(
+        room.standing().values,
+        unorderedEquals(['published', 'rejected', 'published']),
+      );
+      expect(services.aiCalls.where((it) => it == 'draft'), hasLength(2));
+    });
+
+    test('leave the second its chance when the first is no news', () async {
+      room.listStudy(1, nct: nct);
+      services.onTriage = (_) => triageJson(isPatientNews: false);
+      await room.run();
+
+      services.onTriage = (_) => triageJson();
+      addDays(1);
+      room.listStudy(2, nct: nct);
+      await room.run();
+      expect(room.standing(), {'study-1': 'not_news', 'study-2': 'published'});
+    });
+
+    test('leave the second its chance when the first card fails', () async {
+      room.listStudy(1, nct: nct);
+      room.unreachable.add('10.5555/example.1');
+      await room.run();
+      addDays(1);
+      room
+        ..unreachable.clear()
+        ..listStudy(2, nct: nct);
+      services.onEditorial = (_) => {
+        ...verdictJson(),
+        'no_medical_advice': false,
+      };
+      await room.run();
+      expect(
+        room.standing().values,
+        unorderedEquals(['quarantined', 'pending']),
+      );
+
+      services.onEditorial = (_) => verdictJson();
+      addDays(1);
+      await room.run();
+      expect(
+        room.standing().values,
+        unorderedEquals(['quarantined', 'published']),
+      );
+    });
+
+    test('do not hold back the decision of a regulator', () async {
+      room.listStudy(1, nct: nct);
+      await room.run();
+      addDays(1);
+      room.listFdaNotice(2, nct: nct);
+      services.onTriage = (_) => fdaTriage();
+      await room.run();
+      expect(room.standing(), {
+        'study-1': 'published',
+        'notice-2': 'published',
+      });
+    });
+  });
+
   test('an outage changes nothing about a study', () async {
     room.listStudy(1);
     services.onTriage = (_) => http.Response('', 503);
@@ -554,18 +652,31 @@ void main() {
       expect(lastRun()['status'], 'failed');
       expect(lastRun()['error_summary'], 'DeployException');
       expect(room.alerts(), isEmpty);
-      expect(
-        await room.stores.stories.waiting(),
-        hasLength(1),
-        reason: 'the story goes out with the next run',
-      );
 
       await expectLater(room.run(), throwsA(isA<DeployException>()));
       expect(room.alerts(), ['The daily run failed twice in a row']);
 
       services.refusesUploads = false;
       expect(await room.run(), RunStatus.succeeded);
-      expect((await room.liveEdition())!.stories, hasLength(1));
+      expect(
+        (await room.liveEdition())!.stories,
+        hasLength(1),
+        reason: 'the story goes out with the next run that can',
+      );
+    });
+
+    test('keeps its stories for the edition of the next day', () async {
+      room.listStudy(1);
+      services.refusesUploads = true;
+      await expectLater(room.run(), throwsA(isA<DeployException>()));
+
+      services.refusesUploads = false;
+      addDays(1);
+      room.listStudy(2);
+      expect(await room.run(), RunStatus.succeeded);
+      final live = (await room.liveEdition())!;
+      expect(live.editionDate, CalendarDate.parse('2027-01-16'));
+      expect(live.stories.map((it) => it.id), [storyId(1), storyId(2)]);
     });
 
     test('asks no model when the database is down', () async {
@@ -577,9 +688,16 @@ void main() {
 
     test('says when readers did not get the new edition', () async {
       room.listStudy(1);
-      services.staleReads = 100;
+      services.staleReads = 10;
       await expectLater(room.run(), throwsA(isA<ReadBackException>()));
       expect(room.alerts(), ['The live edition could not be confirmed']);
+
+      addDays(1);
+      room.listStudy(2);
+      await room.run();
+      expect((await room.liveEdition())!.stories.map((it) => it.id), [
+        storyId(2),
+      ], reason: 'readers did get the first story, only a little later');
     });
 
     test('because no source answered', () async {

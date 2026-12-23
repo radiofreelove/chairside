@@ -294,7 +294,10 @@ void main() {
     });
 
     test('a flag is raised, and a person can dismiss it', () async {
-      const notices = {IntegritySignal.expressionOfConcern};
+      const notices = {
+        IntegritySignal.expressionOfConcern,
+        IntegritySignal.trialSuspended,
+      };
       var found = (await store.byId(story.id))!;
       await store.flag(found, notices, now: now);
       found = (await store.byId(story.id))!;
@@ -303,7 +306,14 @@ void main() {
       expect(found.dismissed, isEmpty);
       expect(await store.publishedSince(day('2027-01-15')), hasLength(1));
 
-      await store.dismissFlag(found, now: now);
+      await store.dismiss(found, const {
+        IntegritySignal.trialSuspended,
+      }, now: now);
+      found = (await store.byId(story.id))!;
+      expect(found.status, RetractionStatus.flagged);
+      expect(found.notices, {IntegritySignal.expressionOfConcern});
+
+      await store.dismiss(found, found.notices, now: now);
       found = (await store.byId(story.id))!;
       expect(found.status, RetractionStatus.clear);
       expect(found.notices, isEmpty);

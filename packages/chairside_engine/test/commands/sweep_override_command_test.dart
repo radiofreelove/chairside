@@ -117,7 +117,9 @@ void main() {
       room.web.notices[FakeWeb.doi(1)] = ['expression_of_concern'];
       await room.run(['sweep']);
       final before = room.services.liveEdition;
-      final result = await room.run(command('dismiss-flag', storyId(1), ''));
+      final result = await room.run(
+        command('dismiss-flag', storyId(1), 'expressionOfConcern'),
+      );
       expect(result.exitCode, 0);
       expect(room.services.liveEdition, same(before));
       expect(corrections().entries, isEmpty);

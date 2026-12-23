@@ -39,6 +39,7 @@ void main() {
         'In all, 92 patients randomized 2:1 received drug A or placebo.',
         'An open, randomized clinical trial was conducted in 4 hospitals.',
         'ALPHA was a European multicentre, randomised controlled trial.',
+        'This randomized trial studies two doses of drug A.',
         'Not every trial helps. Patients were randomly assigned to drug A.',
       ], isRandomized: true);
     });
@@ -169,6 +170,7 @@ void main() {
       expect(phasesIn('ALPHA was a double-blind, phase 3 trial.'), {3});
       expect(phasesIn('Design: Multicenter phase 2 trial.'), {2});
       expect(phasesIn('This phase 1b/2 trial had 40 people.'), {1, 2});
+      expect(phasesIn('This phase 2/3 trial studies two doses.'), {2, 3});
       expect(
         phasesIn(
           'BACKGROUND: In a phase 2 trial, drug A slowed the cancer.\n'

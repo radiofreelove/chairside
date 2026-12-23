@@ -206,9 +206,14 @@ void main() {
     });
 
     test('a repository variable can lower a cap and never raise it', () {
-      final lowered = caps.loweredBy(perDayMicroUsd: 100000);
+      final lowered = caps.loweredBy(
+        perCallMicroUsd: 20000,
+        perDayMicroUsd: 100000,
+      );
+      expect(lowered.perCallMicroUsd, 20000);
       expect(lowered.perDayMicroUsd, 100000);
       final raised = caps.loweredBy(
+        perCallMicroUsd: 9000000,
         perDayMicroUsd: 9000000,
         perMonthMicroUsd: 90000000,
         warnMonthMicroUsd: 90000000,

@@ -2,6 +2,7 @@
 library;
 
 import 'dart:async';
+import 'dart:io';
 
 import 'package:chairside_engine/chairside_engine.dart';
 import 'package:http/http.dart' as http;
@@ -109,6 +110,41 @@ void main() {
       timeout: const Duration(milliseconds: 100),
     );
     await expectLater(api.send(get), throwsA(isA<ApiUnreachableException>()));
+  });
+
+  group('reports an answer that nobody can read', () {
+    Future<void> isReported(Uri url) async {
+      final client = http.Client();
+      addTearDown(client.close);
+      final waits = <Duration>[];
+      final api = ApiClient(client, wait: (it) async => waits.add(it));
+      await expectLater(
+        api.send(() => http.Request('GET', url), attempts: 2),
+        throwsA(isA<ApiUnreachableException>()),
+      );
+      expect(waits, hasLength(1), reason: 'the next try may work');
+    }
+
+    test('because it was damaged on the way', () async {
+      final raw = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => raw.close(force: true));
+      raw.listen((request) async {
+        request.response.headers.set('content-encoding', 'gzip');
+        request.response.write('This was never packed.');
+        await request.response.close();
+      });
+      await isReported(Uri.parse('http://127.0.0.1:${raw.port}/x'));
+    });
+
+    test('because no secure connection came about', () async {
+      final raw = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(raw.close);
+      raw.listen((socket) {
+        socket.write('This is no secure connection.');
+        unawaited(socket.close());
+      });
+      await isReported(Uri.parse('https://127.0.0.1:${raw.port}/x'));
+    });
   });
 
   test('tries again after a broken connection, then reports it', () async {

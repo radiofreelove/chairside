@@ -83,6 +83,23 @@ void main() {
     expect((await room.liveEdition())!.retractedIds, [storyId(1)]);
   });
 
+  test('works on an edition that nobody saw arrive', () async {
+    room
+      ..services.staleReads = 10
+      ..listStudy(2);
+    await expectLater(room.run(), throwsA(isA<ReadBackException>()));
+    expect((await room.liveEdition())!.stories.single.id, storyId(2));
+
+    await room.override(
+      OverrideAction.retract,
+      storyId(2),
+      note: 'The story named the wrong medicine.',
+    );
+    final live = (await room.liveEdition())!;
+    expect(live.stories, isEmpty);
+    expect(live.retractedIds, [storyId(2)]);
+  });
+
   test('a story from an older edition is retracted too', () async {
     room.listStudy(2);
     await room.run();
@@ -98,7 +115,7 @@ void main() {
 
   test('dismiss-flag needs a notice and changes nothing public', () async {
     await expectLater(
-      room.override(OverrideAction.dismissFlag, storyId(1)),
+      room.override(OverrideAction.dismissFlag, storyId(1), note: 'correction'),
       refused,
     );
     await room.stores.stories.flag(
@@ -107,12 +124,50 @@ void main() {
       now: room.now,
     );
     final live = room.services.liveEdition;
-    await room.override(OverrideAction.dismissFlag, storyId(1));
+    await room.override(
+      OverrideAction.dismissFlag,
+      storyId(1),
+      note: 'correction',
+    );
     expect(room.services.liveEdition, same(live));
     expect(await room.stores.stories.corrections(), isEmpty);
     expect((await room.stores.stories.byId(storyId(1)))!.dismissed, const {
       IntegritySignal.correction,
     });
+  });
+
+  test('dismiss-flag takes only a notice that was read', () async {
+    final stories = room.stores.stories;
+    const waiting = {
+      IntegritySignal.expressionOfConcern,
+      IntegritySignal.trialSuspended,
+    };
+    await stories.flag(
+      (await stories.byId(storyId(1)))!,
+      waiting,
+      now: room.now,
+    );
+    for (final note in ['', 'I read it.', 'correction', 'trialSuspended, x']) {
+      await expectLater(
+        room.override(OverrideAction.dismissFlag, storyId(1), note: note),
+        throwsA(
+          isA<OverrideException>().having(
+            (it) => it.message,
+            'message',
+            contains('expressionOfConcern, trialSuspended'),
+          ),
+        ),
+        reason: note,
+      );
+    }
+    expect((await stories.byId(storyId(1)))!.notices, waiting);
+
+    await room.override(
+      OverrideAction.dismissFlag,
+      storyId(1),
+      note: 'Expression of concern, trialSuspended',
+    );
+    expect((await stories.byId(storyId(1)))!.status, RetractionStatus.clear);
   });
 
   test('says what is wrong with a decision and does nothing', () async {

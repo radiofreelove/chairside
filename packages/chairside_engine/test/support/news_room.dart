@@ -67,6 +67,7 @@ final class NewsRoom {
     int number, {
     String publishedOn = '2027-01-10',
     String text = inventedAbstract,
+    String? nct,
   }) => _list(
     'journal',
     studyRecord(
@@ -75,7 +76,7 @@ final class NewsRoom {
       text: text,
       url: 'https://one.example.org/study-$number',
       publishedOn: publishedOn,
-      identifiers: SourceIdentifiers(doi: '10.5555/example.$number'),
+      identifiers: SourceIdentifiers(doi: '10.5555/example.$number', nct: nct),
       licenseTier: LicenseTier.openAccess,
     ),
   );
@@ -85,6 +86,7 @@ final class NewsRoom {
     int number, {
     String text = inventedAbstract,
     String? doi,
+    String? nct,
   }) => _list(
     'fda',
     fdaRecord(
@@ -92,7 +94,7 @@ final class NewsRoom {
       title: 'Notice $number: FDA approves zelvorafine for lung cancer',
       text: text,
       url: 'https://two.example.org/notice-$number',
-      identifiers: SourceIdentifiers(doi: doi),
+      identifiers: SourceIdentifiers(doi: doi, nct: nct),
     ),
   );
 
@@ -190,11 +192,24 @@ final class NewsRoom {
     ).run();
   }
 
-  FetchedPage _registryAnswer(Uri url) {
-    final doi = url.pathSegments.skip(1).join('/');
-    if (url.host != 'api.crossref.org') {
-      throw StateError('Not expected: $url');
-    }
+  FetchedPage _registryAnswer(Uri url) => switch (url.host) {
+    'api.crossref.org' => _paper(url.pathSegments.skip(1).join('/')),
+    'clinicaltrials.gov' => _trial(url.pathSegments.last),
+    _ => throw StateError('Not expected: $url'),
+  };
+
+  static FetchedPage _trial(String nct) => fakePage({
+    'protocolSection': {
+      'identificationModule': {'nctId': nct},
+      'statusModule': {'overallStatus': 'COMPLETED'},
+      'designModule': {
+        'phases': ['PHASE3'],
+        'designInfo': {'allocation': 'RANDOMIZED'},
+      },
+    },
+  });
+
+  FetchedPage _paper(String doi) {
     if (unreachable.contains(doi)) {
       throw const PageFetchException('No answer.');
     }

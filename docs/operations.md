@@ -70,7 +70,7 @@ The yearly change of the key goes the same way, without the hurry.
 
 ### 6. An upload cannot be confirmed
 
-The issue is called "The live edition could not be confirmed". Open [the edition](https://readchairside.com/edition/v1/latest.json) and [verify it](verify-an-edition.md). If it is the new one, the file was only slow to arrive, and the next run puts the record right. If it is an old or a strange file, start the daily workflow by hand with the mode `live`. If that fails too, look at the status page of Cloudflare.
+The issue is called "The live edition could not be confirmed". Open [the edition](https://readchairside.com/edition/v1/latest.json) and [verify it](verify-an-edition.md). If it is the new one, the file was only slow to arrive, and nothing is left to do. If it is an old or a strange file, start the daily workflow by hand with the mode `live`. It looks for the newest edition and sends it again if readers do not get it. If that fails too, look at the status page of Cloudflare.
 
 ## Numbers to compare each month
 

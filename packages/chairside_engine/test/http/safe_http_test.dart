@@ -131,6 +131,20 @@ void main() {
       );
     });
 
+    test('that was damaged on the way is given up', () async {
+      final client = await start(
+        (_) => reply(
+          200,
+          'This was never packed.',
+          headers: {'content-encoding': 'gzip'},
+        ),
+      );
+      await expectLater(
+        client.fetch(Uri.parse('https://www.fda.gov/x')),
+        refuses('www.fda.gov sent a damaged page'),
+      );
+    });
+
     test('that never ends is given up', () async {
       final never = Completer<FakeReply>();
       final client = await start(

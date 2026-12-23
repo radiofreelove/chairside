@@ -37,6 +37,8 @@ Many large trials of supportive care have no phase. They get the label `Randomiz
 | Systematic review | `Systematic review` | 3, strong evidence | 20 |
 | Phase 2 trial | `Phase 2 trial` | 1, early evidence | 16 when randomized, otherwise 12 |
 
+Code reads the route of an approval in the regulator's own words. A notice that names both routes gets the label for a full approval only when every accelerated approval in it is an earlier one, as in "received accelerated approval in 2021". In any other case the label says accelerated. [`approval_pathway.dart`](../packages/chairside_engine/lib/src/pipeline/approval_pathway.dart) holds the details.
+
 Decisions from the European Medicines Agency, the British MHRA, and Health Canada carry that agency's name in place of FDA. A phase 2 trial can never reach the evidence score of 20 that automatic publication needs, so no card about one goes out on its own.
 
 Topics come from a fixed list of 13: breast, lung, colorectal and other digestive cancers, blood and marrow, prostate, gynecologic, melanoma, kidney and bladder, brain, head and neck, sarcoma, other or several cancers, and supportive care.
@@ -76,7 +78,7 @@ These run before any model sees a record. When an approved story waits overnight
 | `freshnessStale` | A record older than 30 days, or 90 days for guidelines and systematic reviews |
 | `freshnessFutureDate` | A record dated more than 1 day ahead |
 | `dedupeUrlSeen` | A page that an earlier run already read |
-| `dedupeStudySeen` | A study that an earlier run already covered |
+| `dedupeStudySeen` | A paper that an earlier run already covered, or a trial that had a story in the past 90 days |
 | `integrityRetractedOrTerminated` | A paper or trial with a retraction, a withdrawal, a concern, or an early stop, and any study that could not be checked |
 
 ### Structure, link, and length

@@ -62,16 +62,23 @@ final class FakeServices {
   /// The header rules that came with the last upload.
   String? liveHeaders;
 
-  /// How many times readers still get the old file after an upload.
+  /// How many times readers still get the old file after the next upload.
   int staleReads = 0;
 
   /// Whether Cloudflare refuses every upload.
   bool refusesUploads = false;
 
+  /// Whether the public address gives no edition at all.
+  bool isSiteDown = false;
+
+  /// Called before every look at the public address.
+  void Function() onLook = () {};
+
   static const _smokeTest = 'Connection test';
 
   Uint8List? _uploaded;
   Uint8List? _before;
+  int _staleLeft = 0;
 
   /// Answers one request.
   Future<http.Response> answer(http.Request request) async {
@@ -186,6 +193,8 @@ final class FakeServices {
               as String?;
       _before = liveEdition;
       liveEdition = _uploaded;
+      _staleLeft = staleReads;
+      staleReads = 0;
     }
     return _json({'success': true, 'result': result});
   }
@@ -200,8 +209,10 @@ final class FakeServices {
     if (request.url.path != '/edition/v1/latest.json') {
       throw StateError('Not expected: ${request.url}');
     }
-    final file = staleReads > 0 ? _before : liveEdition;
-    if (staleReads > 0) staleReads--;
+    onLook();
+    if (isSiteDown) return http.Response('Unavailable', 503);
+    final file = _staleLeft > 0 ? _before : liveEdition;
+    if (_staleLeft > 0) _staleLeft--;
     return file == null
         ? http.Response('Not found', 404)
         : http.Response.bytes(file, 200);

@@ -233,6 +233,8 @@ final class SafeHttpClient implements PageFetcher {
         continue;
       } on IOException {
         break;
+      } on FormatException {
+        throw PageFetchException('${url.host} sent a damaged page.');
       } finally {
         client.close(force: true);
       }

@@ -1,5 +1,6 @@
 import 'package:chairside_core/chairside_core.dart';
 import 'package:chairside_core/chairside_core.dart' as core show clusterKey;
+import 'package:collection/collection.dart';
 import 'package:meta/meta.dart';
 
 import '../integrity/integrity_checker.dart';
@@ -16,12 +17,19 @@ enum SeenStatus {
   accepted('accepted'),
 
   /// Another page describes the same study.
-  duplicateStudy('duplicate_study');
+  duplicateStudy('duplicate_study'),
+
+  /// The page could not be read. It is tried again after all the others.
+  unreadable('unreadable');
 
   const SeenStatus(this.wire);
 
   /// The name in the database.
   final String wire;
+
+  /// The status named [wire], or null when there is none.
+  static SeenStatus? tryParse(String wire) =>
+      values.firstWhereOrNull((status) => status.wire == wire);
 }
 
 /// Where a study stands in the pipeline.
