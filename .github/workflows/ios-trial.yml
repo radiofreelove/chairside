@@ -19,34 +19,21 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - part: the new tests
-            device: iPhone 17
-            machine: macos-26-intel
-            files: .github/trial/TrialFoldTests.swift .github/trial/LookTests.swift
-            tests: ChairsideCoreParityTests ChairsideUITests/ReaderJourneyTests
-            fades: ChairsideUITests/ReaderJourneyTests/testNotesTypedInASheetStayThere
-            breaks: >-
-              ChairsideCoreParityTests/MeasuredContrastTests ChairsideCoreParityTests/RoomTests
-              ChairsideCoreParityTests/ReadingOrderTests/testWordsInAnOpenSheetGrowWithTheDevice
-          - part: clipped words
-            device: iPhone 17
-            machine: macos-26-intel
-            patch: .github/trial/clip.patch
-            files: .github/trial/TrialClipUI.swift
-            tests: >-
-              ChairsideUITests/TrialClipTests
-              ChairsideUITests/AccessibilityAuditTests/testStandardText
-          - part: Done
+          - part: the small window
             device: iPad Pro 13-inch (M5)
             machine: macos-26-intel
+            patch: .github/trial/window.patch
+            files: .github/trial/TrialWindowUI.swift
             tests: >-
-              ChairsideUITests/ReaderJourneyTests/testEverySheetClosesOverAPageWithAField
-              ChairsideUITests/ReaderJourneyTests/testNotesTypedInASheetStayThere
-              ChairsideUITests/AccessibilityAuditTests/testStandardText
+              ChairsideCoreParityTests/RoomTests
+              ChairsideUITests/ReaderJourneyTests/testTheButtonsOfAWindowCoverNoWords
+              ChairsideUITests/TrialWindowTests
+            breaks: >-
+              ChairsideCoreParityTests/RoomTests
+              ChairsideUITests/ReaderJourneyTests/testTheButtonsOfAWindowCoverNoWords
     env:
       DEVICE: ${{ matrix.device }}
       TESTS: ${{ matrix.tests }}
-      FADES: ${{ matrix.fades }}
       BREAKS: ${{ matrix.breaks }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -89,13 +76,7 @@ jobs:
       - name: Start a new simulator
         run: |
           defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
-          runtime=$(xcrun simctl list runtimes -j | jq -r '
-            [.runtimes[] | select(.platform == "iOS" and .isAvailable)]
-            | sort_by(.version | split(".") | map(tonumber)) | last | .identifier')
-          echo "$runtime"
-          id=$(xcrun simctl create "Chairside $DEVICE" "$DEVICE" "$runtime")
-          echo "SIMULATOR=$id" >> "$GITHUB_ENV"
-          xcrun simctl boot "$id"
+          ios/start_simulator.sh "$DEVICE"
 
       - name: Build the app and its tests
         id: build
@@ -151,36 +132,21 @@ jobs:
         if: (success() || failure()) && steps.build.outcome == 'success'
         run: |
           grep -a "TRIAL\|COMPLAINT\|LET PASS" trial.log | cut -c1-600 | head -500 || true
+          echo "== What the app wrote down"
+          xcrun simctl spawn "$SIMULATOR" log show --last 40m --style compact \
+            --predicate 'eventMessage CONTAINS "TRIAL"' | cut -c1-900 | sed 's/^[^T]*TRIAL/TRIAL/' \
+            | uniq | head -400 || true
           ios/report_crashes.sh
           ios/report_times.sh trial.log
           ios/finish_log.sh
-
-      - name: Type in a sheet with cross-fades
-        if: matrix.fades && (success() || failure()) && steps.build.outcome == 'success'
-        run: |
-          set -o pipefail
-          for setting in ReduceMotionEnabled ReduceMotionReduceSlideTransitionsPreference; do
-            xcrun simctl spawn "$SIMULATOR" defaults write com.apple.Accessibility "$setting" -bool true
-          done
-          xcrun simctl shutdown "$SIMULATOR"
-          xcrun simctl bootstatus "$SIMULATOR" -b | grep -v "Migration\|Reason" || true
-          xcodebuild test-without-building \
-            -project ios/Chairside.xcodeproj \
-            -scheme Chairside \
-            -destination "id=$SIMULATOR" \
-            "-only-testing:$FADES" \
-            -derivedDataPath ios/DerivedData \
-            -resultBundlePath fades.xcresult \
-            2>&1 | tee fades.log | xcbeautify --renderer github-actions
 
       - name: See the new tests fail
         if: matrix.breaks && (success() || failure()) && steps.build.outcome == 'success'
         run: |
           only=()
           for test in $BREAKS; do only+=("-only-testing:$test"); done
-          .github/trial/break_judge.sh
           for round in 1 2; do
-            .github/trial/break_app.sh "$round"
+            .github/trial/break_window.sh "$round"
             echo "== Round $round"
             xcodebuild test \
               -project ios/Chairside.xcodeproj \
@@ -200,11 +166,10 @@ jobs:
         if: (success() || failure()) && steps.build.outcome == 'success'
         run: |
           ios/collect_pictures.sh trial.xcresult pictures/trial
-          ios/collect_pictures.sh fades.xcresult pictures/fades
           ios/finish_log.sh
 
       - name: Show every problem
         if: failure()
         run: |
-          ios/report_problems.sh build.log trial.log fades.log
+          ios/report_problems.sh build.log trial.log
           ios/finish_log.sh
