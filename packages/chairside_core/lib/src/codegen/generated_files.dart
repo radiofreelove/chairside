@@ -6,6 +6,7 @@ import 'package:meta/meta.dart';
 import '../crypto/edition_keyring.dart';
 import '../design/design_tokens.dart';
 import '../design/token_validator.dart';
+import 'color_set_emitter.dart';
 import 'css_emitter.dart';
 import 'flutter_emitter.dart';
 import 'icon_emitter.dart';
@@ -19,12 +20,18 @@ const designTokensPath = 'config/design_tokens.json';
 /// The planned signing keys.
 const editionKeysPath = 'config/edition_keys.json';
 
+/// The color that the iOS launch screen shows.
+const launchBackgroundPath =
+    'ios/Chairside/Resources/Assets.xcassets/LaunchBackground.colorset/'
+    'Contents.json';
+
 /// Folders that hold generated files and nothing else.
 const generatedFolders = [
   'apps/chairside_flutter/fonts',
   'apps/chairside_flutter/lib/generated',
   'apps/chairside_site/web/fonts',
   'ios/Chairside/Generated',
+  'ios/Chairside/Resources/Assets.xcassets/LaunchBackground.colorset',
   'ios/Chairside/Resources/Fonts',
   'test_vectors',
 ];
@@ -92,6 +99,7 @@ Future<Map<String, Uint8List>> generateFiles(CodegenInputs inputs) async {
       tokens,
       keyring,
     ),
+    launchBackgroundPath: emitLaunchBackground(tokens),
     'packages/chairside_core/lib/src/crypto/trusted_keys.g.dart':
         emitTrustedKeys(keyring),
     ...await emitTestVectors(tokens),
