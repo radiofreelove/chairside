@@ -132,7 +132,7 @@ class SupportPage extends StatelessComponent {
     bool isShown = true,
   }) => isShown
       ? details([
-          summary([.text(question), StudioIcon.unfold.draw(classes: 'unfold')]),
+          summary([.text(question), LineIcon.unfold.draw(classes: 'unfold')]),
           paragraph(answer),
         ])
       : const Component.empty();

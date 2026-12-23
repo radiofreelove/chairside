@@ -15,6 +15,7 @@ export 'src/design/app_links.dart';
 export 'src/design/color.dart';
 export 'src/design/design_tokens.dart';
 export 'src/design/house_style.dart';
+export 'src/design/line_icons.dart';
 export 'src/design/token_validator.dart';
 export 'src/enums/evidence_labels.dart';
 export 'src/enums/wire_enums.dart';
