@@ -148,3 +148,49 @@ enum WatermarkGuard {
     return incoming >= last
   }
 }
+
+/// Brings the edition file.
+struct EditionDownload: Sendable {
+  static var configuration: URLSessionConfiguration { .ephemeral }
+
+  init(configuration: URLSessionConfiguration = EditionDownload.configuration) {}
+
+  func file() async throws -> Data { Data() }
+}
+
+/// Follows no redirect.
+final class StayingPut: NSObject, URLSessionTaskDelegate {
+  func urlSession(
+    _ session: URLSession, task: URLSessionTask,
+    willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest
+  ) async -> URLRequest? { request }
+}
+
+/// The last good edition.
+struct EditionCache: Sendable {
+  static let standard = EditionCache(url: URL.temporaryDirectory)
+
+  let url: URL
+
+  func file() -> Data? { nil }
+
+  func keep(_ file: Data) {}
+}
+
+/// What came of asking for an edition.
+enum EditionAnswer: Equatable, Sendable {
+  case accepted(ChairsideEdition)
+  case offline
+  case refused
+}
+
+/// Asks for the newest edition.
+struct EditionFetcher: Sendable {
+  let trustedKeys: [String: Data]
+  let cache: EditionCache
+  let download: @Sendable () async throws -> Data
+
+  func cached(after last: EditionWatermark?, now: Date) -> ChairsideEdition? { nil }
+
+  func newest(after last: EditionWatermark?, now: Date) async -> EditionAnswer { .offline }
+}

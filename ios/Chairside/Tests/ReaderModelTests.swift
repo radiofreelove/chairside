@@ -1,0 +1,285 @@
+import Foundation
+import XCTest
+
+@testable import Chairside
+
+/// The app without its screen.
+@MainActor
+final class ReaderModelTests: XCTestCase {
+  private let samples = SampleEditions()
+
+  // MARK: Editions
+
+  func testTheFirstLaunchSaysThatItIsLoading() throws {
+    let model = try TestDevice(for: self).coldStart()
+    XCTAssertEqual(model.editionNotice, .loading)
+    XCTAssertNil(model.emptyNotice)
+    XCTAssertTrue(model.stories.isEmpty)
+  }
+
+  func testAnEditionOpensAtItsFirstStory() async throws {
+    let device = try TestDevice(for: self)
+    await device.server.serve(try samples.first())
+    let model = await device.launch()
+    XCTAssertEqual(model.stories.count, 6)
+    XCTAssertEqual(model.deck, EditionDeck(storyCount: 6))
+    XCTAssertNil(model.editionNotice)
+  }
+
+  func testASecondTryBringsTheEdition() async throws {
+    let device = try TestDevice(for: self)
+    let model = await device.launch()
+    XCTAssertEqual(model.editionNotice, .offlineEmpty)
+    await device.server.serve(try samples.first())
+    await model.refresh()
+    XCTAssertNil(model.editionNotice)
+    XCTAssertEqual(model.deck.storyCount, 6)
+  }
+
+  func testAColdStartShowsTheLastEditionAtOnce() async throws {
+    let device = try TestDevice(for: self)
+    await device.server.serve(try samples.first())
+    _ = await device.launch()
+
+    await device.server.serve(nil)
+    let model = device.coldStart()
+    XCTAssertEqual(model.stories.count, 6)
+    XCTAssertNil(model.editionNotice, "Nothing is said while the request runs")
+    await model.refresh()
+    XCTAssertEqual(model.editionNotice, .offlineCached)
+    XCTAssertEqual(model.stories.count, 6)
+  }
+
+  func testAColdStartDoesNotTrustAChangedCache() async throws {
+    let device = try TestDevice(for: self)
+    await device.server.serve(try samples.first())
+    _ = await device.launch()
+    device.cache.keep(try samples.changed())
+    XCTAssertTrue(device.coldStart().stories.isEmpty)
+  }
+
+  func testAChangedFileIsRefusedAndTheLastGoodEditionStays() async throws {
+    let device = try TestDevice(for: self)
+    await device.server.serve(try samples.first())
+    let model = await device.launch()
+    await device.server.serve(try samples.changed())
+    await model.refresh()
+    XCTAssertEqual(model.editionNotice, .verifyFailed)
+    XCTAssertEqual(model.stories.count, 6)
+  }
+
+  func testAnOldEditionNeverReplacesANewerOne() async throws {
+    let device = try TestDevice(for: self)
+    await device.server.serve(try samples.second())
+    _ = await device.launch()
+
+    await device.server.serve(try samples.first())
+    let model = await device.launch()
+    XCTAssertEqual(model.editionNotice, .verifyFailed)
+    XCTAssertEqual(model.stories.count, 3)
+  }
+
+  func testALateEditionIsCalledLate() async throws {
+    let device = try TestDevice(for: self)
+    await device.server.serve(try samples.first())
+    device.now.addTimeInterval(2 * 86_400)
+    let model = await device.launch()
+    XCTAssertEqual(model.editionNotice, .stale)
+  }
+
+  func testComingBackAsksAgainOnlyAfterThreeHours() async throws {
+    let device = try TestDevice(for: self)
+    await device.server.serve(try samples.first())
+    let model = await device.launch()
+    device.now.addTimeInterval(3 * 3_600)
+    await model.comeBack()
+    var requests = await device.server.requests
+    XCTAssertEqual(requests, 1)
+    device.now.addTimeInterval(1)
+    await model.comeBack()
+    requests = await device.server.requests
+    XCTAssertEqual(requests, 2)
+    await model.comeBack()
+    requests = await device.server.requests
+    XCTAssertEqual(requests, 2)
+  }
+
+  func testComingBackWithoutAnEditionAsksAgain() async throws {
+    let device = try TestDevice(for: self)
+    let model = await device.launch()
+    await model.comeBack()
+    let requests = await device.server.requests
+    XCTAssertEqual(requests, 2)
+  }
+
+  func testTwoRequestsNeverRunAtOnce() async throws {
+    let device = try TestDevice(for: self)
+    let model = device.coldStart()
+    async let first: Void = model.refresh()
+    async let second: Void = model.refresh()
+    _ = await (first, second)
+    let requests = await device.server.requests
+    XCTAssertEqual(requests, 1)
+  }
+
+  // MARK: Pages
+
+  func testPagesTurnAndStayWithTheirStory() async throws {
+    let device = try TestDevice(for: self)
+    await device.server.serve(try samples.first())
+    let model = await device.launch()
+    model.turnBack()
+    XCTAssertEqual(model.deck.index, 0)
+    model.turnOn()
+    model.turnOn()
+    let open = model.stories[model.deck.index].id
+
+    await device.server.serve(try samples.second())
+    await model.refresh()
+    XCTAssertEqual(model.stories.count, 3)
+    XCTAssertEqual(model.stories[model.deck.index].id, open)
+
+    model.turnOn()
+    model.turnOn()
+    XCTAssertTrue(model.deck.isAtEnd)
+    model.turnBack()
+    XCTAssertEqual(model.deck.index, 2)
+    model.turnToTop()
+    XCTAssertEqual(model.deck.index, 0)
+  }
+
+  func testAFilterStartsAtItsFirstStory() async throws {
+    let device = try TestDevice(for: self)
+    await device.server.serve(try samples.first())
+    let model = await device.launch()
+    model.turnOn()
+    let topic = model.stories[1].cancerTag
+    model.toggleTopic(topic)
+    XCTAssertEqual(model.deck.index, 0)
+    XCTAssertEqual(model.deck.storyCount, model.stories.count)
+    XCTAssertTrue(model.stories.allSatisfy { $0.cancerTag == topic || $0.isSupportiveCare })
+
+    model.showSavedOnly()
+    XCTAssertEqual(model.emptyNotice, .nothingSaved)
+    XCTAssertEqual(model.deck.storyCount, 0)
+    model.showEverything()
+    XCTAssertEqual(model.deck, EditionDeck(storyCount: 6))
+  }
+
+  func testRemovingTheLastSavedStoryKeepsThePageInRange() async throws {
+    let device = try TestDevice(for: self)
+    await device.server.serve(try samples.first())
+    let model = await device.launch()
+    let ids = model.stories.prefix(2).map(\.id)
+    for id in ids { model.toggleSave(id) }
+    model.showSavedOnly()
+    model.turnOn()
+    for id in ids { model.toggleSave(id) }
+    XCTAssertEqual(model.deck, EditionDeck(storyCount: 0))
+  }
+
+  // MARK: What the reader leaves
+
+  func testSavedThingsSurviveAColdStart() async throws {
+    let device = try TestDevice(for: self)
+    await device.server.serve(try samples.first())
+    let model = await device.launch()
+    let story = model.stories[0]
+    model.toggleSave(story.id)
+    model.updateQuestion(story.id, "Would a program like this suit me?")
+    model.toggleNod(story.id)
+    model.updateVisitNote("Ask about sleep.")
+    model.updateComfort(look: .evening, thumbSide: .left)
+
+    let next = device.coldStart()
+    XCTAssertEqual(next.state, model.state)
+    let saved = try XCTUnwrap(next.state.savedStory(story.id))
+    XCTAssertEqual(saved.question, "Would a program like this suit me?")
+    XCTAssertTrue(next.hasNod(story.id))
+    XCTAssertEqual(next.state.comfort.look, .evening)
+    XCTAssertEqual(next.state.comfort.thumbSide, .left)
+  }
+
+  func testVisitPrepUsesTheReadersOwnDay() throws {
+    let moment = Date(timeIntervalSince1970: 1_800_000_000)  // 2027-01-15T08:00:00Z
+    func day(in zone: String) throws -> String {
+      ChairsideDate(of: moment, in: try XCTUnwrap(TimeZone(identifier: zone))).text
+    }
+    XCTAssertEqual(try day(in: "UTC"), "2027-01-15")
+    XCTAssertEqual(try day(in: "Pacific/Honolulu"), "2027-01-14")
+    XCTAssertEqual(try day(in: "Pacific/Kiritimati"), "2027-01-15")
+
+    let device = try TestDevice(for: self)
+    let model = device.coldStart()
+    XCTAssertEqual(model.visitPrep.today, ChairsideDate(of: device.now, in: .current))
+  }
+
+  // MARK: Reading aloud
+
+  func testReadingAloudStopsWhenThePageChanges() async throws {
+    let device = try TestDevice(for: self)
+    await device.server.serve(try samples.first())
+    let model = await device.launch()
+    let story = model.stories[0]
+    let changes: [(String, @MainActor () async -> Void)] = [
+      ("the reader stops it", { model.toggleListening(to: story) }),
+      ("a page turns", { model.turnOn() }),
+      ("the edition starts again", { model.turnToTop() }),
+      ("the filter changes", { model.showSavedOnly() }),
+      ("the filter opens", { model.showEverything() }),
+      ("the app leaves the screen", { model.leave() }),
+    ]
+    for (reason, change) in changes {
+      model.toggleListening(to: story)
+      XCTAssertTrue(model.isReadingAloud(story.id), reason)
+      XCTAssertNotNil(device.voice.lines, reason)
+      await change()
+      XCTAssertNil(device.voice.lines, reason)
+      XCTAssertFalse(model.isReadingAloud(story.id), reason)
+    }
+  }
+
+  func testReadingAloudEndsByItself() async throws {
+    let device = try TestDevice(for: self)
+    await device.server.serve(try samples.first())
+    let model = await device.launch()
+    let story = model.stories[0]
+    model.toggleListening(to: story)
+    XCTAssertEqual(device.voice.lines, story.listenScript(withNotes: false))
+    device.voice.finish()
+    XCTAssertFalse(model.isReadingAloud(story.id))
+
+    model.setNotes(of: story.id, open: true)
+    model.toggleListening(to: story)
+    XCTAssertEqual(device.voice.lines, story.listenScript(withNotes: true))
+  }
+
+  func testReadingAloudStopsWhenItsStoryIsWithdrawn() async throws {
+    let device = try TestDevice(for: self)
+    await device.server.serve(try samples.first())
+    let model = await device.launch()
+    model.toggleListening(to: model.stories[0])
+    await device.server.serve(try samples.second())
+    await model.refresh()
+    XCTAssertNil(device.voice.lines)
+
+    // The open story is still there, so nothing interrupts it.
+    model.toggleListening(to: model.stories[0])
+    await model.refresh()
+    XCTAssertNotNil(device.voice.lines)
+  }
+
+  // MARK: Asking for a review
+
+  func testRestIsCountedOnceADay() async throws {
+    let device = try TestDevice(for: self)
+    let model = device.coldStart()
+    var asked = 0
+    for _ in 0..<5 {
+      if model.rest() { asked += 1 }
+      if model.rest() { asked += 1 }
+      device.now.addTimeInterval(86_400)
+    }
+    XCTAssertEqual(asked, 1)
+  }
+}
