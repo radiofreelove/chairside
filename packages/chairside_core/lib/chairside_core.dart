@@ -30,6 +30,8 @@ export 'src/model/wire_patterns.dart';
 export 'src/reader/comparison.dart';
 export 'src/reader/dates.dart';
 export 'src/reader/edition_deck.dart';
+export 'src/reader/model_names.dart';
+export 'src/reader/notices.dart';
 export 'src/reader/reader_state.dart';
 export 'src/reader/reader_state_machine.dart';
 export 'src/reader/visit_prep.dart';

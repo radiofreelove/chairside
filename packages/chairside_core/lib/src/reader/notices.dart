@@ -1,0 +1,90 @@
+import '../design/app_copy.dart';
+import '../model/edition.dart';
+import 'edition_deck.dart';
+import 'reader_state.dart';
+import 'reader_state_machine.dart';
+
+/// How the latest request for the edition went.
+enum EditionRequest {
+  /// It has not ended yet.
+  running,
+
+  /// An edition arrived and passed every check.
+  accepted,
+
+  /// There was no connection.
+  offline,
+
+  /// Something arrived, and it was not an edition that passes every check.
+  refused,
+}
+
+/// Something calm to say when the day's stories are not simply there.
+enum ReaderNotice {
+  /// The first edition is on its way.
+  loading(AppCopy.loading),
+
+  /// The saved edition shows, because there is no connection.
+  offlineCached(AppCopy.offlineCached),
+
+  /// There is no connection and no saved edition.
+  offlineEmpty(AppCopy.offlineEmpty),
+
+  /// What arrived did not pass the checks.
+  verifyFailed(AppCopy.verifyFailed),
+
+  /// The newest edition is a late one.
+  stale(AppCopy.staleOver36h),
+
+  /// The edition has no stories.
+  noStories(AppCopy.noStories),
+
+  /// No story matches the chosen topics.
+  filterEmpty(AppCopy.filterEmpty),
+
+  /// The reader asked for saved stories and has none.
+  nothingSaved(AppCopy.visitEmpty);
+
+  const ReaderNotice(this.text);
+
+  /// What the reader sees and hears.
+  final String text;
+
+  /// Whether asking for the edition again can help.
+  bool get canRetry =>
+      this == offlineCached || this == offlineEmpty || this == verifyFailed;
+}
+
+/// What to say about the edition itself, above its stories.
+///
+/// Null means that nothing needs to be said. A refresh in the background stays
+/// quiet, so words never appear and vanish while somebody reads.
+ReaderNotice? editionNotice({
+  required EditionRequest request,
+  required Edition? edition,
+  required DateTime now,
+}) => switch (request) {
+  EditionRequest.running when edition == null => ReaderNotice.loading,
+  EditionRequest.running => null,
+  EditionRequest.offline when edition == null => ReaderNotice.offlineEmpty,
+  EditionRequest.offline => ReaderNotice.offlineCached,
+  EditionRequest.refused => ReaderNotice.verifyFailed,
+  EditionRequest.accepted when edition == null => null,
+  EditionRequest.accepted =>
+    isEditionStale(edition!, now: now) ? ReaderNotice.stale : null,
+};
+
+/// Why there is no story to show, or null when there is one.
+///
+/// Before the first edition arrives, [editionNotice] says all there is to say.
+ReaderNotice? emptyNotice(ReaderState state) {
+  if (state.filter.savedOnly) {
+    return state.saved.isEmpty ? ReaderNotice.nothingSaved : null;
+  }
+  final stories = state.edition?.stories;
+  if (stories == null) return null;
+  if (stories.isEmpty) return ReaderNotice.noStories;
+  return filterStories(stories, state.filter).isEmpty
+      ? ReaderNotice.filterEmpty
+      : null;
+}

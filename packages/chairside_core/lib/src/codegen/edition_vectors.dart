@@ -11,6 +11,7 @@ import '../model/edition.dart';
 import '../model/story.dart';
 import '../reader/comparison.dart';
 import '../reader/dates.dart';
+import '../reader/model_names.dart';
 import '../reader/visit_prep.dart';
 import 'number_text.dart';
 import 'reader_script.dart';
@@ -47,11 +48,7 @@ Map<String, Object?> _display(Story story, int position, int total) {
     'published': AppCopy.published(
       formatLongDate(story.primarySource.publishedOn),
     ),
-    'audit': AppCopy.auditStamp(
-      drafter: story.audit.drafterModel,
-      rules: story.audit.rulesPassed,
-      auditors: story.audit.auditorModels,
-    ),
+    'audit': auditLine(story.audit),
     'comparison': comparisonJson(findComparison(story.whyItMatters)),
     'listen': listenScript(story, withNotes: false),
     'listen_with_notes': listenScript(story, withNotes: true),

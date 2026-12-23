@@ -13,6 +13,7 @@ import '../model/wire_patterns.dart';
 import '../reader/comparison.dart';
 import '../reader/dates.dart';
 import '../reader/edition_deck.dart';
+import '../reader/model_names.dart';
 import '../reader/reader_state.dart';
 import '../reader/reader_state_machine.dart';
 import '../reader/visit_prep.dart';
@@ -343,6 +344,11 @@ void _writeLayout(StringBuffer swift, DesignTokens tokens) {
     ..writeln('    static let least: Double = ${numberText(scale.min)}')
     ..writeln('    static let most: Double = ${numberText(scale.max)}')
     ..writeln(
+      '    static let stopGrowingAt: Double = '
+      '${numberText(scale.stopGrowingAt)}',
+    )
+    ..writeln('    static let fitFloor: Double = ${numberText(scale.fitFloor)}')
+    ..writeln(
       '    static let stackRowsAbove: Double = '
       '${numberText(scale.stackRowsAbove)}',
     )
@@ -545,6 +551,14 @@ void _writeLinks(StringBuffer swift) {
   }
   swift
     ..writeln('}')
+    ..writeln()
+    ..writeln('/// What readers call each model, by its identifier.')
+    ..writeln('let chairsideModelNames: [String: String] = [');
+  for (final MapEntry(key: id, value: name) in modelNames.entries) {
+    swift.writeln('  "$id": "$name",');
+  }
+  swift
+    ..writeln(']')
     ..writeln()
     ..writeln('/// The style of the printed visit prep page.')
     ..writeln(

@@ -980,6 +980,8 @@ enum ChairsideLayoutTokens {
   enum TextScale {
     static let least: Double = 0.85
     static let most: Double = 3.1
+    static let stopGrowingAt: Double = 56
+    static let fitFloor: Double = 1.75
     static let stackRowsAbove: Double = 1.5
     static let stackRowsBelowWidth: Double = 340
 
@@ -1441,6 +1443,15 @@ enum ChairsideLinks {
   /// Where readers report an error.
   static let reportEmail = "editorial@readchairside.com"
 }
+
+/// What readers call each model, by its identifier.
+let chairsideModelNames: [String: String] = [
+  "gemini-helium": "Gemini Helium",
+  "@cf/meta/llama-4-scout-17b-16e-instruct": "Llama 4 Scout",
+  "@cf/meta/llama-3.3-70b-instruct-fp8-fast": "Llama 3.3",
+  "@cf/mistralai/mistral-small-3.1-24b-instruct": "Mistral Small 3.1",
+  "@cf/openai/gpt-oss-20b": "gpt-oss-20b",
+]
 
 /// The style of the printed visit prep page.
 let chairsideVisitPrepPrintStyle = "body{margin:0;color:#1C121D;font:16pt/1.5 Georgia,serif}h1{margin:0;font-size:26pt;line-height:1.2}h2{margin:24pt 0 8pt;font-size:20pt}h3{margin:18pt 0 4pt;font-size:17pt;line-height:1.3}p{margin:0 0 8pt}.question{padding-left:12pt;border-left:3pt solid #58495A}"

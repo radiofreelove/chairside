@@ -86,6 +86,8 @@ void _writeTokens(StringBuffer dart, DesignTokens tokens) {
   constant('How text grows.', 'textScale = TextScaleTokens', [
     'min: ${numberText(scale.min)}',
     'max: ${numberText(scale.max)}',
+    'stopGrowingAt: ${numberText(scale.stopGrowingAt)}',
+    'fitFloor: ${numberText(scale.fitFloor)}',
     'comfort: ${_map(comfort)}',
     'stackRowsAbove: ${numberText(scale.stackRowsAbove)}',
     'stackRowsBelowWidth: ${numberText(scale.stackRowsBelowWidth)}',

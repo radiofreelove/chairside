@@ -7,6 +7,7 @@ import '../design/design_tokens.dart';
 import '../enums/wire_enums.dart';
 import '../model/calendar_date.dart';
 import '../reader/comparison.dart';
+import '../reader/notices.dart';
 import '../reader/reader_state.dart';
 import '../reader/reader_state_machine.dart';
 import '../reader/visit_prep.dart';
@@ -128,6 +129,7 @@ final class ReaderScript {
   /// What the app shows and stores now.
   Map<String, Object?> expected({String? today, bool withState = true}) => {
     'visible': [for (final story in _machine.visibleStories) story.id],
+    'notice': emptyNotice(_machine.state)?.name,
     if (withState) 'state': _machine.state.toJson(),
     if (!withState) ...{
       'nod_count': _machine.state.nods.length,

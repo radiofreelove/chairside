@@ -51,6 +51,30 @@ Map<String, Object?> designVectors(DesignTokens tokens) {
           for (final width in const [320.0, 393.0])
             _textScale(tokens, device, comfort, width),
     ],
+    'fitted_text': [
+      for (final (size, scale, word, room) in const [
+        (24.0, 3.1, 200.0, 288.0),
+        (24.0, 3.1, 288.0, 288.0),
+        (24.0, 3.1, 320.0, 288.0),
+        (24.0, 3.1, 900.0, 288.0),
+        (24.0, 1.5, 900.0, 288.0),
+        (24.0, 1.0, 900.0, 288.0),
+        (16.0, 3.1, 235.0, 200.0),
+        (34.0, 2.3, 400.0, 361.0),
+      ])
+        {
+          'size': size,
+          'scale': scale,
+          'word': word,
+          'room': room,
+          'expected': tokens.textScale.fittedSize(
+            size,
+            scale: scale,
+            word: word,
+            room: room,
+          ),
+        },
+    ],
     'certainty': [
       for (final stage in EvidenceStage.values)
         for (final pathway in ApprovalPathway.values)
@@ -104,5 +128,9 @@ Map<String, Object?> _textScale(
         .layoutFor(width: width, scale: scale, target: tokens.target)
         .name,
     'gutter': tokens.layout.gutterFor(width),
+    'sizes': {
+      for (final MapEntry(key: name, value: style) in tokens.type.entries)
+        name: tokens.textScale.pointSize(style.size, scale: scale),
+    },
   };
 }

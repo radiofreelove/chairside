@@ -399,6 +399,50 @@ void main() {
       expect(scale.effective(double.nan, ComfortSize.standard), 1.0);
     });
 
+    test('lets paragraphs grow in full and stops headlines at 56 points', () {
+      final type = DesignTokens.parse(_tokenFile()).type;
+      double size(String style) =>
+          scale.pointSize(type[style]!.size, scale: 3.1);
+      expect(size('body'), closeTo(52.7, 1e-9));
+      expect(size('lead'), closeTo(55.8, 1e-9));
+      expect(size('headline'), 56);
+      expect(size('figure'), 56);
+    });
+
+    test('never stops text before it has doubled', () {
+      expect(scale.pointSize(34, scale: 2), 68);
+      expect(scale.pointSize(34, scale: 3.1), 68);
+      expect(scale.pointSize(34, scale: 0.85), closeTo(28.9, 1e-9));
+    });
+
+    test('shrinks a headline until its longest word fits', () {
+      double fitted(double word) =>
+          scale.fittedSize(24, scale: 3.1, word: word, room: 288);
+      expect(fitted(200), 56);
+      expect(fitted(288), 56);
+      expect(fitted(320), closeTo(50.4, 1e-9));
+    });
+
+    test('never shrinks text below 1.75 times its size, or enlarges it', () {
+      double fitted(double at) =>
+          scale.fittedSize(24, scale: at, word: 900, room: 288);
+      expect(fitted(3.1), 42);
+      expect(fitted(1.5), 36);
+      expect(fitted(1), 24);
+    });
+
+    test('a token file may not let headlines shrink further', () {
+      expect(_rulesFor(_broken('text_scale/fit_floor', 1.7)), {
+        TokenRule.textScale,
+      });
+    });
+
+    test('a token file may not stop paragraphs early', () {
+      expect(_rulesFor(_broken('text_scale/stop_growing_at', 55)), {
+        TokenRule.textScale,
+      });
+    });
+
     test('stacks action rows above 1.5 or on a container under 340', () {
       expect(scale.stacksRows(scale: 1.5, width: 340), isFalse);
       expect(scale.stacksRows(scale: 1.51, width: 340), isTrue);

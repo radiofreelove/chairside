@@ -386,6 +386,8 @@ void main() {
         'static let httpsURL = ##"$httpsUrlPattern"##',
         'static let comparedQuantity = ##"$comparedQuantityPattern"##',
         'static let editionURL = "${AppLinks.editionUrl}"',
+        for (final MapEntry(key: id, value: name) in modelNames.entries)
+          '  "$id": "$name",',
       ]) {
         expect(swift, contains('$line\n'), reason: line);
       }

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:chairside_core/chairside_core.dart';
+import 'package:chairside_core/samples.dart';
 import 'package:collection/collection.dart';
 import 'package:test/test.dart';
 
@@ -96,11 +97,7 @@ void main() {
             EvidenceCertainty.maxSteps,
           ),
           'published': AppCopy.published(formatLongDate(source.publishedOn)),
-          'audit': AppCopy.auditStamp(
-            drafter: story.audit.drafterModel,
-            rules: story.audit.rulesPassed,
-            auditors: story.audit.auditorModels,
-          ),
+          'audit': auditLine(story.audit),
           'comparison': _comparison(story.whyItMatters),
           'listen': listenScript(story, withNotes: false),
           'listen_with_notes': listenScript(story, withNotes: true),
@@ -180,6 +177,14 @@ void main() {
           ),
           item['expected'],
         );
+      }
+    });
+
+    test('calls every model by the same name', () {
+      final cases = _objects(file['model_names']);
+      expect(cases.map((item) => item['id']), containsAll(modelNames.keys));
+      for (final item in cases) {
+        expect(modelName(item['id']! as String), item['name']);
       }
     });
 
@@ -278,6 +283,27 @@ void main() {
     });
   });
 
+  test('says the same calm things about an edition', () {
+    final cases = _objects(
+      _read('reader_filter_visit_prep.json')['edition_notices'],
+    );
+    expect(
+      {for (final item in cases) item['request']},
+      {for (final request in EditionRequest.values) request.name},
+    );
+    for (final item in cases) {
+      expect(
+        editionNotice(
+          request: EditionRequest.values.byName(item['request']! as String),
+          edition: item['has_edition']! as bool ? sampleEdition : null,
+          now: DateTime.parse(item['now']! as String),
+        )?.name,
+        item['expected'],
+        reason: '$item',
+      );
+    }
+  });
+
   group('design_wcag_vectors.json', () {
     final file = _read('design_wcag_vectors.json');
     final tokens = DesignTokens.parse(
@@ -342,6 +368,34 @@ void main() {
           item['dock'],
         );
         expect(tokens.layout.gutterFor(width), item['gutter']);
+        final sizes = item['sizes']! as Map<String, Object?>;
+        expect(sizes.keys, unorderedEquals(tokens.type.keys));
+        for (final MapEntry(key: style, value: size) in sizes.entries) {
+          expect(
+            tokens.textScale.pointSize(tokens.type[style]!.size, scale: scale),
+            closeTo((size! as num).toDouble(), 1e-9),
+            reason: style,
+          );
+        }
+      }
+    });
+
+    test('fits long words the same way', () {
+      final cases = _objects(file['fitted_text']);
+      expect(cases, hasLength(greaterThan(4)));
+      double number(Map<String, Object?> item, String key) =>
+          (item[key]! as num).toDouble();
+      for (final item in cases) {
+        expect(
+          tokens.textScale.fittedSize(
+            number(item, 'size'),
+            scale: number(item, 'scale'),
+            word: number(item, 'word'),
+            room: number(item, 'room'),
+          ),
+          closeTo(number(item, 'expected'), 1e-9),
+          reason: '$item',
+        );
       }
     });
 
@@ -464,6 +518,7 @@ void _expectState(ReaderStateMachine machine, Map<String, Object?> expected) {
     expect(jsonDecode(jsonEncode(machine.state.toJson())), state);
   }
   expect(machine.visibleStories.map((story) => story.id), expected['visible']);
+  expect(emptyNotice(machine.state)?.name, expected['notice']);
   if (expected['nod_count'] case final int count) {
     expect(machine.state.nods, hasLength(count));
     expect(machine.state.nods.first, expected['oldest_nod']);
