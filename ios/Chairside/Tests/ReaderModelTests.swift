@@ -269,6 +269,23 @@ final class ReaderModelTests: XCTestCase {
     XCTAssertNotNil(device.voice.lines)
   }
 
+  func testReadingAloudStopsWhenItsSavedStoryIsRemoved() async throws {
+    let device = try TestDevice(for: self)
+    await device.server.serve(try samples.first())
+    let model = await device.launch()
+    let story = model.stories[0]
+    model.toggleSave(story.id)
+    model.toggleListening(to: story)
+    model.toggleSave(story.id)
+    XCTAssertNotNil(device.voice.lines, "The story is still on the page")
+
+    model.toggleSave(story.id)
+    model.showSavedOnly()
+    model.toggleListening(to: story)
+    model.toggleSave(story.id)
+    XCTAssertNil(device.voice.lines)
+  }
+
   // MARK: Asking for a review
 
   func testRestIsCountedOnceADay() async throws {
