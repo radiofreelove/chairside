@@ -86,6 +86,9 @@ schemes:
       config: Debug
     test:
       config: Debug
+      # A film of every test would slow the simulator down. The tests take the
+      # pictures that matter.
+      captureScreenshotsAutomatically: false
       # The first tests run inside the app, which must not reach the network.
       environmentVariables:
         CHAIRSIDE_TEST_ANSWER: offline

@@ -226,6 +226,17 @@ private struct ScrollingPage<Background: View, Content: View>: View {
     let limit = header.scrollsAway ? theme.safeTop : header.full - header.strip
     ZStack(alignment: .top) {
       background
+      // The header is named first, because a page is heard in this order. The
+      // index puts it in front of the page all the same.
+      Group {
+        if header.scrollsAway {
+          ClockCover(scroll: scroll)
+        } else {
+          FoldingHeader(layout: header, frame: frame, scroll: scroll)
+            .accessibilitySortPriority(1)
+        }
+      }
+      .zIndex(1)
       ScrollView {
         VStack(spacing: 0) {
           if header.scrollsAway {
@@ -249,12 +260,6 @@ private struct ScrollingPage<Background: View, Content: View>: View {
         if frame.isTyping {
           DoneBar(surface: theme.palette.canvas, isTyping: true) { Keyboard.hide() }
         }
-      }
-      if header.scrollsAway {
-        ClockCover(scroll: scroll)
-      } else {
-        FoldingHeader(layout: header, frame: frame, scroll: scroll)
-          .accessibilitySortPriority(1)
       }
     }
     .coordinateSpace(.named(pageSpace))
