@@ -1,0 +1,441 @@
+import '../rules/limits.dart';
+
+/// Every fixed string that a reader sees or hears in the app.
+///
+/// Dart reads these constants directly. Code generation copies [all] into
+/// `ChairsideContract.swift`, so both platforms say exactly the same thing. A
+/// word in braces, such as `{total}`, is a blank that a method below fills.
+abstract final class AppCopy {
+  /// The name under the Home Screen icon.
+  static const homeScreenName = 'Chairside';
+
+  /// The name at the top of the edition.
+  static const mastheadTitle = 'Chairside';
+
+  /// The line under the name.
+  static const mastheadPresenceLine = 'Quiet company in the chair';
+
+  /// The notice at the top of every edition.
+  static const mastheadDisclaimer =
+      'Automated cancer research news · Educational only, not medical advice';
+
+  /// Where the reader is in the edition.
+  static const storyPositionTemplate = 'Story {current} of {total}';
+
+  /// The rail text on the resting end card.
+  static const railEnd = "End of today's edition";
+
+  /// The bold lead of the first paragraph.
+  static const whyItMatters = 'Why it matters';
+
+  /// The evidence meter in words.
+  static const evidenceStepTemplate = '{label}, step {step} of {steps}';
+
+  /// The save button before saving.
+  static const saveOff = 'Save for my oncologist';
+
+  /// The save button after saving.
+  static const saveOn = 'Saved for my oncologist';
+
+  /// The quiet nod before it is left.
+  static const nodOff = 'Leave a quiet nod';
+
+  /// The quiet nod after it is left.
+  static const nodOn = 'Noted quietly';
+
+  /// The read-aloud button when silent.
+  static const listenOff = 'Listen';
+
+  /// The read-aloud button while speaking.
+  static const listenOn = 'Stop listening';
+
+  /// The control that opens the second layer.
+  static const layerTwoToggle = 'Go deeper: study notes';
+
+  /// The heading over the explanation.
+  static const howItWorks = 'How it works';
+
+  /// The heading over limits and open questions.
+  static const whatsMissing = "What we still don't know";
+
+  /// The heading over the glossary.
+  static const glossaryHeading = 'Words to know';
+
+  /// What a glossary word does when it is pressed.
+  static const glossaryHint = 'Shows what this word means';
+
+  /// The heading over the primary source.
+  static const sourceHeading = 'Source';
+
+  /// The link to the primary source.
+  static const sourceLink = 'Read the original source';
+
+  /// What the source link does.
+  static const sourceLinkHint = 'Opens in your browser';
+
+  /// When the source was published.
+  static const publishedTemplate = 'Published {date}';
+
+  /// The label on a correction note.
+  static const correctionLabel = 'Correction';
+
+  /// Who drafted a story and what checked it.
+  static const auditStampTemplate =
+      'Drafted by {drafter}. Checked by {rules} code rules, {auditors}.';
+
+  /// The label of the private question field.
+  static const privateNoteLabel =
+      'Question for my oncologist (up to 280 characters, private)';
+
+  /// How much of the question field is used.
+  static const questionCountTemplate = '{count} of {limit} characters';
+
+  /// The line at the foot of every story.
+  static const verificationFooter =
+      'Source-checked by code and cross-family AI audit · Not medical advice';
+
+  /// The dock button that opens the tools.
+  static const dockMenu = 'Menu';
+
+  /// The dock button that closes the tools.
+  static const dockMenuClose = 'Close';
+
+  /// The dock button for topics.
+  static const dockFilter = 'Filter';
+
+  /// The dock button for reading comfort.
+  static const dockComfort = 'Comfort';
+
+  /// The dock button for saved stories and questions.
+  static const dockVisitPrep = 'Visit prep';
+
+  /// The dock button for the publication's own facts.
+  static const dockAbout = 'About';
+
+  /// The dock button that goes back one story.
+  static const dockPrevious = 'Previous';
+
+  /// The dock button that goes on one story.
+  static const dockNext = 'Next story';
+
+  /// The dock button on the end card.
+  static const dockTop = 'Back to top';
+
+  /// The resting headline at the end of the edition.
+  static const endCardHeadline = "You're all caught up for today. Rest easy.";
+
+  /// The reminder at the end of the edition.
+  static const endCardReminder = 'Bring any questions to your care team.';
+
+  /// Shown while the first edition loads.
+  static const loading = "Getting today's edition";
+
+  /// Shown over a saved edition when there is no connection.
+  static const offlineCached =
+      "You're offline. This is the latest edition you have.";
+
+  /// Shown when there is no connection and nothing saved.
+  static const offlineEmpty =
+      "You're offline, and no edition has been saved on this device yet.";
+
+  /// Shown when a signature or the content does not check out.
+  static const verifyFailed =
+      "Today's edition couldn't be checked. Please try again later.";
+
+  /// Shown over an edition more than 36 hours old.
+  static const staleOver36h =
+      "Today's edition isn't ready yet. Here is the latest one.";
+
+  /// The button that asks for the edition again.
+  static const retry = 'Try again';
+
+  /// Shown when an edition has no stories.
+  static const noStories =
+      'There are no stories today. The next edition comes tomorrow.';
+
+  /// The title of the topics sheet.
+  static const filterTitle = 'Choose topics';
+
+  /// How the topics sheet works.
+  static const filterIntro =
+      'You will see stories on the topics you choose. With none chosen, you '
+      'see every story. Your choices stay on this device.';
+
+  /// The button that clears every topic.
+  static const filterClear = 'Show every topic';
+
+  /// Shown when no story matches the chosen topics.
+  static const filterEmpty = 'No story today matches your topics.';
+
+  /// The title of the comfort sheet.
+  static const comfortTitle = 'Comfort';
+
+  /// The heading over daylight and evening.
+  static const comfortLook = 'Look';
+
+  /// Follows the device's own light or dark setting.
+  static const lookMatch = 'Match this device';
+
+  /// The light look.
+  static const lookDaylight = 'Daylight';
+
+  /// The dark look.
+  static const lookEvening = 'Evening';
+
+  /// The heading over text sizes.
+  static const comfortText = 'Text size';
+
+  /// The first text size.
+  static const textStandard = 'Standard';
+
+  /// The second text size.
+  static const textLarger = 'Larger';
+
+  /// The third text size.
+  static const textLargest = 'Largest';
+
+  /// The heading over left and right.
+  static const comfortHand = 'Thumb side';
+
+  /// Keeps the main button under the right thumb.
+  static const handRight = 'Right hand';
+
+  /// Keeps the main button under the left thumb.
+  static const handLeft = 'Left hand';
+
+  /// The title of the visit prep sheet.
+  static const visitTitle = 'Visit prep';
+
+  /// What the visit prep sheet holds.
+  static const visitIntro =
+      'Stories you saved and questions you wrote. Everything here stays on '
+      'this device unless you share or print it.';
+
+  /// Shown when nothing is saved.
+  static const visitEmpty =
+      'Nothing saved yet. Save a story to bring it to your next visit.';
+
+  /// The label of the free-text visit note.
+  static const visitNoteLabel = 'Notes for this visit (private)';
+
+  /// The button that shares visit prep as text.
+  static const visitShare = 'Share';
+
+  /// The button that prints visit prep.
+  static const visitPrint = 'Print';
+
+  /// The button that removes a saved story.
+  static const visitRemove = 'Remove';
+
+  /// The heading over saved stories in the printed page.
+  static const visitStories = 'Saved stories';
+
+  /// The label before a question in the printed page.
+  static const visitQuestion = 'My question';
+
+  /// The heading over the visit note in the printed page.
+  static const visitNotes = 'Notes for this visit';
+
+  /// When the printed page was made.
+  static const visitMadeTemplate = 'Made with Chairside on {date}';
+
+  /// Shown on a saved story whose source changed.
+  static const retractedSaved =
+      'This story was retracted after its source changed. Do not rely on it; '
+      'remove it when ready.';
+
+  /// The title of the about sheet.
+  static const aboutTitle = 'About Chairside';
+
+  /// What Chairside is.
+  static const aboutWhat =
+      'Chairside is a short daily edition of cancer research news for people '
+      'in treatment and the people beside them. It holds six stories at most, '
+      'and then it ends.';
+
+  /// How a story is made.
+  static const aboutMethod =
+      'Gemini Helium drafts each story from public source text. Open-source '
+      'code checks every number, unit, endpoint, and comparison against that '
+      'source. Two independent AI auditors that Google did not make check the '
+      'claims and the balance. A story is published only when every check '
+      'passes.';
+
+  /// What people do and do not do.
+  static const aboutPeople =
+      'No person reads each story before it is published. A human editor '
+      'handles corrections, retractions, and errors that readers report.';
+
+  /// What happens to reader data.
+  static const aboutPrivacy =
+      'What you save, write, and choose stays on this device. The app makes '
+      'one request, for the daily edition, and it sends nothing about you.';
+
+  /// The care-team reminder in the about sheet.
+  static const aboutReminder =
+      'Chairside is educational and is not medical advice. Bring any questions '
+      'to your care team.';
+
+  /// The link to the full method.
+  static const aboutMethodLink = 'Read the full method';
+
+  /// The link to published corrections.
+  static const aboutCorrectionsLink = 'See corrections';
+
+  /// The link to the privacy policy.
+  static const aboutPrivacyLink = 'Read the privacy policy';
+
+  /// The link that opens a new email about an error.
+  static const aboutReport = 'Report an error by email';
+
+  /// The button that closes a sheet.
+  static const sheetClose = 'Done';
+
+  /// Where the reader is, such as `Story 2 of 5`.
+  static String storyPosition(int current, int total) => fillCopy(
+    storyPositionTemplate,
+    {'current': '$current', 'total': '$total'},
+  );
+
+  /// The evidence meter in words, such as `Strong evidence, step 3 of 4`.
+  static String evidenceStep(String label, int step, int steps) => fillCopy(
+    evidenceStepTemplate,
+    {'label': label, 'step': '$step', 'steps': '$steps'},
+  );
+
+  /// When the source was published, such as `Published 5 June 2025`.
+  static String published(String date) =>
+      fillCopy(publishedTemplate, {'date': date});
+
+  /// When the printed page was made.
+  static String visitMade(String date) =>
+      fillCopy(visitMadeTemplate, {'date': date});
+
+  /// How many characters of the question are used.
+  static String questionCount(int count) => fillCopy(questionCountTemplate, {
+    'count': '$count',
+    'limit': '$maxQuestionLength',
+  });
+
+  /// Who drafted a story and what checked it.
+  static String auditStamp({
+    required String drafter,
+    required int rules,
+    required List<String> auditors,
+  }) => fillCopy(auditStampTemplate, {
+    'drafter': drafter,
+    'rules': '$rules',
+    'auditors': auditors.length < 2
+        ? 'and ${auditors.join()}'
+        : '${auditors.take(auditors.length - 1).join(', ')}, and '
+              '${auditors.last}',
+  });
+
+  /// Every string by its key, in the order that generated files use.
+  static const all = <String, String>{
+    'homeScreenName': homeScreenName,
+    'mastheadTitle': mastheadTitle,
+    'mastheadPresenceLine': mastheadPresenceLine,
+    'mastheadDisclaimer': mastheadDisclaimer,
+    'storyPosition': storyPositionTemplate,
+    'railEnd': railEnd,
+    'whyItMatters': whyItMatters,
+    'evidenceStep': evidenceStepTemplate,
+    'saveOff': saveOff,
+    'saveOn': saveOn,
+    'nodOff': nodOff,
+    'nodOn': nodOn,
+    'listenOff': listenOff,
+    'listenOn': listenOn,
+    'layerTwoToggle': layerTwoToggle,
+    'howItWorks': howItWorks,
+    'whatsMissing': whatsMissing,
+    'glossaryHeading': glossaryHeading,
+    'glossaryHint': glossaryHint,
+    'sourceHeading': sourceHeading,
+    'sourceLink': sourceLink,
+    'sourceLinkHint': sourceLinkHint,
+    'published': publishedTemplate,
+    'correctionLabel': correctionLabel,
+    'auditStamp': auditStampTemplate,
+    'privateNoteLabel': privateNoteLabel,
+    'questionCount': questionCountTemplate,
+    'verificationFooter': verificationFooter,
+    'dockMenu': dockMenu,
+    'dockMenuClose': dockMenuClose,
+    'dockFilter': dockFilter,
+    'dockComfort': dockComfort,
+    'dockVisitPrep': dockVisitPrep,
+    'dockAbout': dockAbout,
+    'dockPrevious': dockPrevious,
+    'dockNext': dockNext,
+    'dockTop': dockTop,
+    'endCardHeadline': endCardHeadline,
+    'endCardReminder': endCardReminder,
+    'loading': loading,
+    'offlineCached': offlineCached,
+    'offlineEmpty': offlineEmpty,
+    'verifyFailed': verifyFailed,
+    'staleOver36h': staleOver36h,
+    'retry': retry,
+    'noStories': noStories,
+    'filterTitle': filterTitle,
+    'filterIntro': filterIntro,
+    'filterClear': filterClear,
+    'filterEmpty': filterEmpty,
+    'comfortTitle': comfortTitle,
+    'comfortLook': comfortLook,
+    'lookMatch': lookMatch,
+    'lookDaylight': lookDaylight,
+    'lookEvening': lookEvening,
+    'comfortText': comfortText,
+    'textStandard': textStandard,
+    'textLarger': textLarger,
+    'textLargest': textLargest,
+    'comfortHand': comfortHand,
+    'handRight': handRight,
+    'handLeft': handLeft,
+    'visitTitle': visitTitle,
+    'visitIntro': visitIntro,
+    'visitEmpty': visitEmpty,
+    'visitNoteLabel': visitNoteLabel,
+    'visitShare': visitShare,
+    'visitPrint': visitPrint,
+    'visitRemove': visitRemove,
+    'visitStories': visitStories,
+    'visitQuestion': visitQuestion,
+    'visitNotes': visitNotes,
+    'visitMade': visitMadeTemplate,
+    'retractedSaved': retractedSaved,
+    'aboutTitle': aboutTitle,
+    'aboutWhat': aboutWhat,
+    'aboutMethod': aboutMethod,
+    'aboutPeople': aboutPeople,
+    'aboutPrivacy': aboutPrivacy,
+    'aboutReminder': aboutReminder,
+    'aboutMethodLink': aboutMethodLink,
+    'aboutCorrectionsLink': aboutCorrectionsLink,
+    'aboutPrivacyLink': aboutPrivacyLink,
+    'aboutReport': aboutReport,
+    'sheetClose': sheetClose,
+  };
+}
+
+final _blank = RegExp(r'\{([a-z]+)\}');
+
+/// The names of the blanks in [template], in order.
+List<String> copyBlanks(String template) => [
+  for (final match in _blank.allMatches(template)) match[1]!,
+];
+
+/// Fills every blank in [template] from [values].
+///
+/// Throws an [ArgumentError] when a blank has no value or a value has no
+/// blank. Text inside a value is never treated as another blank.
+String fillCopy(String template, Map<String, String> values) {
+  final blanks = copyBlanks(template).toSet();
+  if (blanks.length != values.length || !blanks.every(values.containsKey)) {
+    throw ArgumentError.value(values, 'values', 'expected exactly $blanks');
+  }
+  return template.replaceAllMapped(_blank, (match) => values[match[1]]!);
+}

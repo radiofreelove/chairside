@@ -1,0 +1,130 @@
+import 'package:chairside_core/chairside_core.dart';
+import 'package:test/test.dart';
+
+/// The copy contract, word for word.
+const _contract = {
+  'homeScreenName': 'Chairside',
+  'mastheadTitle': 'Chairside',
+  'mastheadPresenceLine': 'Quiet company in the chair',
+  'mastheadDisclaimer':
+      'Automated cancer research news · Educational only, not medical advice',
+  'endCardHeadline': "You're all caught up for today. Rest easy.",
+  'endCardReminder': 'Bring any questions to your care team.',
+  'saveOff': 'Save for my oncologist',
+  'saveOn': 'Saved for my oncologist',
+  'nodOff': 'Leave a quiet nod',
+  'nodOn': 'Noted quietly',
+  'listenOff': 'Listen',
+  'listenOn': 'Stop listening',
+  'layerTwoToggle': 'Go deeper: study notes',
+  'privateNoteLabel':
+      'Question for my oncologist (up to 280 characters, private)',
+  'verificationFooter':
+      'Source-checked by code and cross-family AI audit · Not medical advice',
+  'dockFilter': 'Filter',
+  'dockComfort': 'Comfort',
+  'dockVisitPrep': 'Visit prep',
+  'dockAbout': 'About',
+  'dockNext': 'Next story',
+  'dockTop': 'Back to top',
+  'offlineCached': "You're offline. This is the latest edition you have.",
+  'offlineEmpty':
+      "You're offline, and no edition has been saved on this device yet.",
+  'verifyFailed':
+      "Today's edition couldn't be checked. Please try again later.",
+  'staleOver36h': "Today's edition isn't ready yet. Here is the latest one.",
+  'retractedSaved':
+      'This story was retracted after its source changed. Do not rely on it; '
+      'remove it when ready.',
+  'retry': 'Try again',
+};
+
+void main() {
+  test('holds every string of the copy contract, word for word', () {
+    for (final MapEntry(:key, :value) in _contract.entries) {
+      expect(AppCopy.all[key], value, reason: key);
+    }
+  });
+
+  test('lists each string once under a plain identifier', () {
+    final identifier = RegExp(r'^[a-z][A-Za-z0-9]*$');
+    expect(AppCopy.all, isNotEmpty);
+    for (final MapEntry(:key, :value) in AppCopy.all.entries) {
+      expect(key, matches(identifier));
+      expect(value.trim(), value, reason: key);
+      expect(value, isNotEmpty, reason: key);
+    }
+  });
+
+  test('keeps every string in house style', () {
+    for (final MapEntry(:key, :value) in AppCopy.all.entries) {
+      expect(houseStyleProblems(value), isEmpty, reason: '$key: $value');
+    }
+  });
+
+  test('fills the blanks of a template', () {
+    expect(AppCopy.storyPosition(2, 5), 'Story 2 of 5');
+    expect(
+      AppCopy.evidenceStep('Strong evidence', 3, 4),
+      'Strong evidence, step 3 of 4',
+    );
+    expect(AppCopy.questionCount(12), '12 of 280 characters');
+    expect(AppCopy.published('5 June 2025'), 'Published 5 June 2025');
+    expect(
+      AppCopy.auditStamp(
+        drafter: 'gemini-helium',
+        rules: 57,
+        auditors: ['Llama 4 Scout', 'Mistral Small 3.1'],
+      ),
+      'Drafted by gemini-helium. Checked by 57 code rules, Llama 4 Scout, and '
+      'Mistral Small 3.1.',
+    );
+  });
+
+  test('refuses to fill a template with a missing or extra blank', () {
+    const template = 'Story {current} of {total}';
+    expect(fillCopy(template, {'current': '2', 'total': '5'}), 'Story 2 of 5');
+    expect(
+      () => fillCopy(template, {'current': '2'}),
+      throwsA(isA<ArgumentError>()),
+    );
+    expect(
+      () => fillCopy(template, {'current': '2', 'total': '5', 'extra': ''}),
+      throwsA(isA<ArgumentError>()),
+    );
+  });
+
+  test('never expands a blank inside a value that was filled in', () {
+    expect(fillCopy('{a} {b}', {'a': '{b}', 'b': 'x'}), '{b} x');
+  });
+
+  test('says the care-team reminder in the About text', () {
+    expect(AppCopy.aboutReminder, contains('care team'));
+    expect(AppCopy.aboutReminder, contains('not medical advice'));
+  });
+
+  group('house style', () {
+    test('accepts plain sentences', () {
+      for (final good in [
+        "You're all caught up for today. Rest easy.",
+        'It cost \$15 (about 12 pounds).',
+        'Use x != y in code.',
+        'Phase 3 · Colon',
+        'Temperatures of 5 °C, 50% of people, café, Łódź, α and ≥ 7.0:1.',
+      ]) {
+        expect(houseStyleProblems(good), isEmpty, reason: good);
+      }
+    });
+
+    test('names each kind of problem', () {
+      expect(houseStyleProblems('Rest \u2014 easy'), ['long dash']);
+      expect(houseStyleProblems('Pages 3\u20134'), ['long dash']);
+      expect(houseStyleProblems('It\u2019s here'), ['curly quote']);
+      expect(houseStyleProblems('\u201cRest\u201d'), ['curly quote']);
+      expect(houseStyleProblems('Rest easy!'), ['exclamation mark']);
+      expect(houseStyleProblems('Rest easy \u{1F642}'), ['emoji']);
+      expect(houseStyleProblems('Done \u2705'), ['emoji']);
+      expect(houseStyleProblems('Love \u2764\uFE0F'), ['emoji']);
+    });
+  });
+}

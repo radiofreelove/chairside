@@ -1,0 +1,90 @@
+{
+  "format": "chairside.fonts",
+  "version": 1,
+  "license": "OFL-1.1",
+  "note": "Three variable fonts under the SIL Open Font License 1.1. build_fonts.py makes the files below from the named sources. Checks compare every digest on each change.",
+  "families": [
+    {
+      "id": "display",
+      "family": "Chairside Display",
+      "derived_from": "Piazzolla",
+      "upstream_url": "https://github.com/huertatipografica/piazzolla",
+      "obtained_from": "https://registry.npmjs.org/@fontsource-variable/piazzolla/-/piazzolla-5.3.1.tgz",
+      "obtained_integrity": "sha512-vsbemx62AoOM7fAgyAXlbcYO1BBl9GUDl5m13ZUr/ttjEutX7GhIlN8mm74YM8fk2W2wf4HkKt8r/RrTWoEprQ==",
+      "source_note": "Fontsource repackages the Google Fonts release of the upstream project.",
+      "source_sha256": "68a923967d95c2be7dd1bea73162f8050b67ce628fc8e12af1d9f0f5bfa37bac",
+      "copyright": "Copyright 2018 The Piazzolla Project Authors (https://github.com/huertatipografica/piazzolla)",
+      "reserved_font_names": [],
+      "changes": "Fixed the optical size at 28, limited weight to 400 through 700, kept Latin letters and symbols, removed hinting, and renamed.",
+      "license_file": "display/OFL.txt",
+      "files": [
+        {
+          "path": "display/ChairsideDisplay-Variable.ttf",
+          "bytes": 55832,
+          "sha256": "afd8d042785ab700818cd103517775b2018a7f98cbfca372de298dfcce7f2950"
+        },
+        {
+          "path": "display/ChairsideDisplay-Variable.woff2",
+          "bytes": 26356,
+          "sha256": "3517db9a2fc54ffe96ab0d5934191a08246ea858543488c2a60dfe762255a778"
+        }
+      ]
+    },
+    {
+      "id": "body",
+      "family": "Chairside Text",
+      "derived_from": "IBM Plex Sans",
+      "upstream_url": "https://github.com/IBM/plex",
+      "obtained_from": "https://registry.npmjs.org/@ibm/plex-sans-variable/-/plex-sans-variable-1.0.0.tgz",
+      "obtained_integrity": "sha512-+BiIcXBdHsJ7cO/sBw9xba70239q7nSdfIXjrs3yuRm67CZG4wIbbeVd4Gvtf41KivXXGBI8Fdw61cDRWwB67g==",
+      "source_note": "IBM publishes this package from the upstream repository.",
+      "source_sha256": "9f48cc6cb70120b9951d554c60efa51d77c93baf792761fe2e46d9d7fd2c73cc",
+      "copyright": "Copyright © 2017 IBM Corp. with Reserved Font Name \"Plex\"",
+      "reserved_font_names": [
+        "Plex"
+      ],
+      "changes": "Fixed the width at 100, limited weight to 400 through 700, kept Latin letters and symbols, removed hinting, and renamed.",
+      "license_file": "body/OFL.txt",
+      "files": [
+        {
+          "path": "body/ChairsideText-Variable.ttf",
+          "bytes": 109516,
+          "sha256": "c19de9a9b254ff0b90501653e934d4c079b889e5b691f7978883fd97d72dbf18"
+        },
+        {
+          "path": "body/ChairsideText-Variable.woff2",
+          "bytes": 42032,
+          "sha256": "159350b5b3731d2936bcb8ce5329d64a4e09ac2947e277346c41a384777c27ab"
+        }
+      ]
+    },
+    {
+      "id": "mono",
+      "family": "Chairside Figures",
+      "derived_from": "Red Hat Mono",
+      "upstream_url": "https://github.com/RedHatOfficial/RedHatFont",
+      "obtained_from": "https://github.com/RedHatOfficial/RedHatFont/raw/6bb1048a6402b0076ea04f42951ec66263cd1437/fonts/Mono/RedHatMono/variable/RedHatMono-VF.ttf",
+      "obtained_integrity": "git commit 6bb1048a6402b0076ea04f42951ec66263cd1437",
+      "source_note": "Taken from the upstream repository at the pinned commit.",
+      "source_sha256": "a6c66688b8ca0b4cadd3272ce4cd051b4d1d4150803f3814c5bf3947565c04c5",
+      "copyright": "Copyright 2021 Red Hat, Inc., with Reserved Font Name Red Hat.",
+      "reserved_font_names": [
+        "Red Hat"
+      ],
+      "changes": "Limited weight to 400 through 700, kept Latin letters and symbols, removed hinting, and renamed.",
+      "license_file": "mono/OFL.txt",
+      "files": [
+        {
+          "path": "mono/ChairsideFigures-Variable.ttf",
+          "bytes": 44700,
+          "sha256": "31ef62da063982be48d7699cee08fdfe661f916d1b640246915d741ee18753f9"
+        },
+        {
+          "path": "mono/ChairsideFigures-Variable.woff2",
+          "bytes": 20124,
+          "sha256": "2f5dc105769eb825e7a3643791360e7b06a28239c303d7302617866303792e6c"
+        }
+      ]
+    }
+  ]
+}
