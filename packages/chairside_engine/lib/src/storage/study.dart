@@ -124,6 +124,7 @@ final class Study {
     required this.clusterKey,
     required this.source,
     required this.fetchedAt,
+    this.tries = 0,
   });
 
   /// Makes one study of the records that describe it.
@@ -151,6 +152,9 @@ final class Study {
   /// When the record was read.
   final DateTime fetchedAt;
 
+  /// On how many days a model gave no usable answer about it.
+  final int tries;
+
   /// Returns a copy with the trial that the integrity [report] found.
   Study withCheck(IntegrityReport report) => Study(
     clusterKey: clusterKey,
@@ -158,5 +162,6 @@ final class Study {
         .withPage(text: source.text, identifiers: report.identifiers)
         .withRegistry(report.registry),
     fetchedAt: fetchedAt,
+    tries: tries,
   );
 }

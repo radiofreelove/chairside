@@ -236,6 +236,20 @@ void main() {
     expect(column('integrity_status'), 'clear');
   });
 
+  test('remembers that a study gets one more try', () async {
+    await save([study(studyRecord())]);
+    final [first] = await store.pending();
+    expect(first.tries, 0);
+
+    await store.tryLater(first);
+    final [second] = await store.pending();
+    expect(second.tries, 1);
+
+    // An integrity check in between must not start the count again.
+    await store.recordCheck(second, IntegrityStatus.clear);
+    expect((await store.pending()).single.tries, 1);
+  });
+
   test('a study from a source that is gone is left alone', () async {
     await save([study(studyRecord(sourceId: 'a_former_source'))]);
     expect(await store.pending(), isEmpty);

@@ -5,7 +5,6 @@ import 'package:http/http.dart' as http;
 
 import '../http/api_client.dart';
 import '../json/json_at.dart';
-import '../logging/public_text.dart';
 import '../storage/spend_ledger.dart';
 import 'ai_answer_exception.dart';
 import 'ai_models.dart';
@@ -45,14 +44,16 @@ final class GeminiHelium {
 
   Duration _nextStart = Duration.zero;
 
-  /// Sends [input] with the instructions in [prompt] and returns the answer.
+  /// Sends [input] with the instructions in [prompt] and reads the answer with
+  /// [read].
   ///
   /// Throws an [AiAnswerException] when there is no usable answer.
-  Future<JsonObject> ask({
+  Future<T> ask<T>({
     required GeminiRole role,
     required String stage,
     required PromptContract prompt,
     required String input,
+    required T Function(JsonObject json) read,
     int? stageCap,
   }) async {
     final body = <String, Object?>{
@@ -112,11 +113,9 @@ final class GeminiHelium {
       } else {
         await guard.settle(call, null, AiCallStatus.apiError);
       }
+      final reason = ['HTTP ${response.statusCode}', ?_errorCode(json)];
       throw AiAnswerException(
-        [
-          'Gemini refused the request (HTTP ${response.statusCode}).',
-          ?_errorIn(json),
-        ].join(' '),
+        'Gemini refused the request (${reason.join(', ')}).',
         isOutage: true,
       );
     }
@@ -129,11 +128,11 @@ final class GeminiHelium {
       isComplete ? AiCallStatus.completed : AiCallStatus.incomplete,
     );
     if (!isComplete) {
-      final word = _statusWord.hasMatch(status ?? '') ? status : 'no status';
+      final word = _plainWord(status) ?? 'no status';
       throw AiAnswerException('Gemini stopped early ($word).');
     }
     try {
-      return JsonObject.of(jsonDecode(_textOf(json)));
+      return read(JsonObject.of(jsonDecode(_textOf(json))));
     } on EditionFormatException {
       throw _unknownShape;
     } on FormatException {
@@ -144,8 +143,6 @@ final class GeminiHelium {
   static const _unknownShape = AiAnswerException(
     'Gemini gave an answer in an unknown shape.',
   );
-
-  static final _statusWord = RegExp(r'^[a-z_]{1,30}$');
 
   Future<void> _takeTurn() async {
     final now = _elapsed();
@@ -165,10 +162,21 @@ final class GeminiHelium {
     ].join();
   }
 
-  String? _errorIn(Object? json) {
-    final message =
-        jsonAt<String>(json, 'error.message') ??
-        jsonAt<String>(json, '0.error.message');
-    return message == null ? null : publicText(message, secrets: [_key]);
+  /// The code word of an error.
+  ///
+  /// The message can quote the request, so it never reaches a log.
+  static String? _errorCode(Object? json) {
+    for (final path in ['error', '0.error']) {
+      for (final name in ['code', 'status']) {
+        final word = _plainWord(jsonAt<String>(json, '$path.$name'));
+        if (word != null) return word;
+      }
+    }
+    return null;
   }
+
+  static String? _plainWord(String? text) =>
+      _word.hasMatch(text ?? '') ? text : null;
+
+  static final _word = RegExp(r'^[A-Za-z_]{1,40}$');
 }

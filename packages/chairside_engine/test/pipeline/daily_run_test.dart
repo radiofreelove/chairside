@@ -1,0 +1,612 @@
+import 'dart:convert';
+
+import 'package:chairside_core/chairside_core.dart';
+import 'package:chairside_engine/chairside_engine.dart';
+import 'package:http/http.dart' as http;
+import 'package:test/test.dart';
+
+import '../support/ai_answers.dart';
+import '../support/fake_github.dart';
+import '../support/fake_services.dart';
+import '../support/news_room.dart';
+import '../support/sample_stories.dart';
+import '../support/study_records.dart';
+
+void main() {
+  late NewsRoom room;
+  late FakeServices services;
+  setUp(() {
+    room = NewsRoom();
+    services = room.services;
+  });
+  tearDown(() => room.close());
+
+  Map<String, Object?> lastRun() => room.database
+      .rows('SELECT * FROM pipeline_runs ORDER BY rowid DESC LIMIT 1')
+      .single;
+
+  String why(String page) =>
+      room.database
+              .rows(
+                'SELECT drop_reason FROM seen_urls '
+                "WHERE canonical_url LIKE '%/$page'",
+              )
+              .single['drop_reason']!
+          as String;
+
+  void addDays(int days) => room.now = room.now.add(Duration(days: days));
+
+  /// The FDA's answer in triage. The invented text fits every other rule.
+  Map<String, Object?> fdaTriage() =>
+      triageJson(stage: 'regulatory_decision', jurisdiction: 'us');
+
+  test('a good study is in the edition a few minutes later', () async {
+    room.listStudy(1);
+    expect(await room.run(), RunStatus.succeeded);
+    expect(services.aiCalls, ['triage', 'draft', 'quotes', 'editorial']);
+
+    final edition = await room.liveEdition();
+    expect(edition!.editionDate, CalendarDate.parse('2027-01-15'));
+    expect(edition.publishedAt, room.now);
+    expect(edition.retractedIds, isEmpty);
+    expect(edition.stories.single.id, storyId(1));
+    expect(room.standing(), {'study-1': 'published'});
+    expect(room.alerts(), isEmpty);
+
+    final run = lastRun();
+    expect(run['job_type'], 'daily');
+    expect(run['status'], 'succeeded');
+    expect(run['gemini_micro_usd'], greaterThan(0));
+    expect(run['workers_ai_neurons'], greaterThan(0));
+    expect(jsonDecode(run['counts_json']! as String), {
+      'purged': 0,
+      'listed': 1,
+      'new_studies': 1,
+      'dropped': 0,
+      'checked': 1,
+      'sorted': 1,
+      'drafted': 1,
+      'approved': 1,
+      'published': 1,
+    });
+  });
+
+  group('a slow day', () {
+    test('leaves the live edition as it is', () async {
+      room.listStudy(1);
+      await room.run();
+      final before = services.liveEdition;
+      services.requests.clear();
+
+      addDays(1);
+      room.listStudy(2);
+      services.onTriage = (_) => triageJson(isPatientNews: false);
+      expect(await room.run(), RunStatus.succeeded);
+      expect(services.liveEdition, same(before));
+      expect(
+        services.requests.where((it) => it.url.path.contains('/workers/')),
+        isEmpty,
+      );
+      expect(room.standing(), {'study-1': 'published', 'study-2': 'not_news'});
+      expect(room.alerts(), isEmpty);
+    });
+
+    test('is a healthy run even when nothing is listed', () async {
+      expect(await room.run(), RunStatus.succeeded);
+      expect(services.aiCalls, isEmpty);
+      expect(services.liveEdition, isNull);
+    });
+  });
+
+  test('a rehearsal goes through every gate and publishes nothing', () async {
+    room.listStudy(1);
+    expect(await room.run(isLive: false), RunStatus.succeeded);
+    expect(room.standing(), {'study-1': 'approved'});
+    expect(services.liveEdition, isNull);
+    expect(await room.stores.stories.rehearsed(), hasLength(1));
+
+    addDays(1);
+    room.listStudy(2);
+    await room.run();
+    expect((await room.liveEdition())!.stories.map((it) => it.id), [
+      storyId(2),
+    ], reason: 'a rehearsed story never goes live');
+  });
+
+  test('a run that only reads asks no model', () async {
+    room.listStudy(1);
+    expect(await room.run(hasModels: false), RunStatus.succeeded);
+    expect(services.aiCalls, isEmpty);
+    expect(room.standing(), {'study-1': 'pending'});
+  });
+
+  group('integrity', () {
+    test('a retracted paper is never sorted', () async {
+      room
+        ..listStudy(1)
+        ..notices['10.5555/example.1'] = ['retraction'];
+      await room.run();
+      expect(services.aiCalls, isEmpty);
+      expect(room.standing(), {'study-1': 'quarantined'});
+      expect(why('study-1'), 'quarantined: integrityRetractedOrTerminated');
+      expect(room.database.rows('SELECT integrity_status FROM studies'), [
+        {'integrity_status': 'retracted'},
+      ]);
+      expect(room.alerts(), isEmpty);
+    });
+
+    test('a paper that nobody could check waits', () async {
+      room
+        ..listStudy(1)
+        ..unreachable.add('10.5555/example.1');
+      await room.run();
+      expect(services.aiCalls, isEmpty);
+      expect(room.standing(), {'study-1': 'pending'});
+
+      room.unreachable.clear();
+      addDays(1);
+      await room.run();
+      expect(room.standing(), {'study-1': 'published'});
+    });
+
+    test('an FDA notice about a retracted paper is reported', () async {
+      room
+        ..listFdaNotice(1, doi: '10.5555/example.1')
+        ..notices['10.5555/example.1'] = ['withdrawal'];
+      await room.run();
+      expect(room.alerts(), [
+        'FDA notice held back: https://two.example.org/notice-1',
+      ]);
+      expect(
+        services.gitHub.issues.single['body'],
+        contains('integrityRetractedOrTerminated'),
+      );
+    });
+  });
+
+  group('the order', () {
+    List<String> asked(String call) => [
+      for (final input in services.aiInputs[call] ?? const <String>[])
+        RegExp(r'<title>(\w+ \d+)').firstMatch(input)![1]!,
+    ];
+
+    test('is the FDA first, then the newest', () async {
+      room
+        ..listStudy(1, publishedOn: '2027-01-08')
+        ..listStudy(2, publishedOn: '2027-01-12')
+        ..listFdaNotice(3);
+      await room.run();
+      expect(asked('triage'), ['Notice 3', 'Study 2', 'Study 1']);
+    });
+
+    test('holds the first places for the FDA and supportive care', () async {
+      for (var number = 1; number <= 4; number++) {
+        room.listStudy(number);
+      }
+      room.listFdaNotice(5);
+      services.onTriage = (input) => input.contains('Notice')
+          ? fdaTriage()
+          : triageJson(
+              isSupportiveCare: input.contains('Study 4'),
+              tag: 'Lung',
+            );
+      await room.run();
+      expect(asked('draft').take(2), ['Notice 5', 'Study 4']);
+    });
+  });
+
+  group('an answer that nobody can use', () {
+    test('gets one more try on another day', () async {
+      room.listStudy(1);
+      services.onTriage = (_) => {'no': 'sense'};
+      await room.run();
+      expect(room.standing(), {'study-1': 'pending'});
+
+      services.onTriage = (_) => triageJson();
+      addDays(1);
+      await room.run();
+      expect(room.standing(), {'study-1': 'published'});
+    });
+
+    test('ends the wait the second time', () async {
+      room.listFdaNotice(1);
+      services.onTriage = (_) => {'no': 'sense'};
+      await room.run();
+      expect(room.alerts(), isEmpty);
+      addDays(1);
+      await room.run();
+      expect(room.standing(), {'notice-1': 'quarantined'});
+      expect(why('notice-1'), 'quarantined: no_usable_answer');
+      expect(room.alerts(), [
+        'FDA notice held back: https://two.example.org/notice-1',
+      ]);
+      expect(
+        services.gitHub.issues.single['body'],
+        contains('no usable answer'),
+      );
+    });
+
+    test('comes after every other study', () async {
+      room.listStudy(1, publishedOn: '2027-01-12');
+      services.onTriage = (_) => {'no': 'sense'};
+      await room.run();
+      services
+        ..onTriage = ((_) => triageJson())
+        ..aiInputs.clear();
+      room.listStudy(2, publishedOn: '2027-01-08');
+      addDays(1);
+      await room.run();
+      expect(services.aiInputs['triage']!.map((it) => it.contains('Study 1')), [
+        false,
+        true,
+      ]);
+    });
+  });
+
+  test('an outage changes nothing about a study', () async {
+    room.listStudy(1);
+    services.onTriage = (_) => http.Response('', 503);
+    for (var i = 0; i < 3; i++) {
+      await room.run();
+      expect(room.standing(), {'study-1': 'pending'});
+      addDays(1);
+    }
+  });
+
+  test('two failures in a row stop a stage and raise an alert', () async {
+    for (var number = 1; number <= 20; number++) {
+      room.listStudy(number);
+    }
+    services.onTriage = (_) => http.Response('', 503);
+    expect(await room.run(), RunStatus.succeeded);
+    // One failure is allowed, and four calls can be on their way by then.
+    expect(services.aiCalls.length, lessThanOrEqualTo(5));
+    expect(room.alerts(), ['Gemini failed twice in a row']);
+    expect('${room.log}', contains('Gemini refused the request (HTTP 503).'));
+  });
+
+  group('a spending stop', () {
+    void spent(int microUsd, {String day = '2027-01-15'}) =>
+        room.database.execute(
+          'INSERT INTO ai_spend_ledger (utc_month, utc_day, run_id, provider, '
+          'stage, model_id, thinking_level, store_flag, input_tokens, '
+          'output_tokens, thought_tokens, billable_output_tokens, '
+          'cost_micro_usd, status, created_at) '
+          "VALUES (substr(?, 1, 7), ?, 'x', 'google_gemini', 'smoke', 'x', "
+          "'low', 0, 0, 0, 0, 0, ?, 'completed', 'x')",
+          [day, day, microUsd],
+        );
+
+    test('for the month ends the calls and tells the owner', () async {
+      spent(14999000, day: '2027-01-03');
+      room.listStudy(1);
+      expect(await room.run(), RunStatus.stoppedBudget);
+      expect(services.aiCalls, isEmpty);
+      expect(room.standing(), {'study-1': 'pending'});
+      expect(lastRun()['status'], 'stopped_budget');
+      expect(room.alerts(), [
+        r'Gemini spending passed $12.00 in 2027-01',
+        'Gemini calls are stopped for 2027-01',
+      ]);
+    });
+
+    test('for the day only leaves a line in the log', () async {
+      spent(749000);
+      room.listStudy(1);
+      expect(await room.run(), RunStatus.stoppedBudget);
+      expect(services.aiCalls, isEmpty);
+      expect(room.alerts(), isEmpty);
+      expect('${room.log}', contains('::warning::'));
+      expect('${room.log}', contains('over_daily_cap'));
+    });
+
+    test('still publishes what passed every gate before', () async {
+      room
+        ..listStudy(1)
+        ..listStudy(2);
+      services.onDraft = (input) {
+        if (!input.contains('Study 2')) return draftJson();
+        // The repair finds the day's money gone.
+        spent(749000);
+        return {...draftJson(), 'headline': 'A miracle for lung cancer.'};
+      };
+      expect(await room.run(), RunStatus.stoppedBudget);
+      expect(room.standing(), {'study-1': 'published', 'study-2': 'pending'});
+      expect((await room.liveEdition())!.stories, hasLength(1));
+    });
+
+    test('for one call sets that study aside and goes on', () async {
+      room
+        ..listStudy(1, text: '$inventedAbstract ${'Longer text. ' * 20000}')
+        ..listStudy(2);
+      expect(await room.run(), RunStatus.succeeded);
+      expect(room.standing(), {
+        'study-1': 'quarantined',
+        'study-2': 'published',
+      });
+      expect(why('study-1'), 'quarantined: over_per_call_cap');
+    });
+
+    test('is not needed to warn at the warning line', () async {
+      spent(12000000, day: '2027-01-03');
+      room.listStudy(1);
+      expect(await room.run(), RunStatus.succeeded);
+      expect(room.alerts(), [r'Gemini spending passed $12.00 in 2027-01']);
+    });
+  });
+
+  test('the soft stop of Workers AI ends the audits', () async {
+    room.database.execute(
+      'INSERT INTO neuron_ledger (utc_day, run_id, stage, model_id, '
+      'input_tokens, output_tokens, neurons_used, created_at) '
+      "VALUES ('2027-01-15', 'x', 'x', 'x', 0, 0, 7950, 'x')",
+    );
+    room.listStudy(1);
+    expect(await room.run(), RunStatus.succeeded);
+    expect(room.standing(), {'study-1': 'pending'});
+    expect(room.alerts(), ['Workers AI reached the daily soft stop']);
+  });
+
+  test('writes no card that could not be audited today', () async {
+    for (var number = 1; number <= 10; number++) {
+      room.listStudy(number);
+    }
+    expect(await room.run(), RunStatus.succeeded);
+    expect(services.aiCalls.where((it) => it == 'draft'), hasLength(8));
+    expect(services.aiCalls.where((it) => it == 'quotes'), hasLength(8));
+    final standing = room.standing().values;
+    expect(standing.where((it) => it == 'published'), hasLength(6));
+    expect(standing.where((it) => it == 'approved'), hasLength(2));
+    expect(standing.where((it) => it == 'pending'), hasLength(2));
+  });
+
+  test('a card that fails early leaves its audit to the next', () async {
+    for (var number = 1; number <= 9; number++) {
+      room.listStudy(number);
+    }
+    services
+      ..onDraft = ((input) => input.contains('Study 5 ')
+          ? {...draftJson(), 'headline': 'A miracle for lung cancer.'}
+          : draftJson())
+      ..onRepair = (_) => {
+        ...draftJson(),
+        'headline': 'A miracle for lung cancer.',
+      };
+    await room.run();
+    expect(services.aiCalls.where((it) => it == 'draft'), hasLength(9));
+    expect(services.aiCalls.where((it) => it == 'quotes'), hasLength(8));
+    expect(why('study-5'), contains('hypeMiracle'));
+  });
+
+  test('starts nothing new when the time is nearly up', () async {
+    room
+      ..listStudy(1)
+      ..elapsed = const Duration(minutes: 9);
+    expect(await room.run(), RunStatus.succeeded);
+    expect(services.aiCalls, isEmpty);
+    expect(room.standing(), {'study-1': 'pending'});
+    expect('${room.log}', contains('time for this run is up'));
+  });
+
+  test('an FDA notice that fails a rule twice is reported', () async {
+    room.listFdaNotice(1);
+    services
+      ..onTriage = ((_) => fdaTriage())
+      ..onDraft = ((_) => {
+        ...draftJson(),
+        'headline': 'A miracle drug for lung cancer.',
+      })
+      ..onRepair = (_) => {
+        ...draftJson(),
+        'headline': 'A miracle drug for lung cancer.',
+      };
+    await room.run();
+    expect(room.standing(), {'notice-1': 'rejected'});
+    expect(services.gitHub.issues.single['labels'], ['tier1-quarantine']);
+    expect(
+      services.gitHub.issues.single['body'],
+      allOf(
+        contains('https://two.example.org/notice-1'),
+        contains('hypeMiracle'),
+      ),
+    );
+  });
+
+  test('an FDA notice that is not news is not reported', () async {
+    room.listFdaNotice(1);
+    services.onTriage = (_) => triageJson(isPatientNews: false);
+    await room.run();
+    expect(room.alerts(), isEmpty);
+  });
+
+  test('an FDA notice that a model took for a trial is reported', () async {
+    room.listFdaNotice(1);
+    services.onTriage = (_) => triageJson();
+    await room.run();
+    expect(why('notice-1'), 'rejected: stage_not_confirmed');
+    expect(room.alerts(), hasLength(1));
+  });
+
+  group('a story that waited overnight', () {
+    /// Leaves story 7 and 8 waiting: only six fit in one edition.
+    Future<Set<String>> fillTheFirstDay() async {
+      for (var number = 1; number <= 8; number++) {
+        room.listStudy(number);
+      }
+      await room.run();
+      final waiting = await room.stores.stories.waiting();
+      expect(waiting, hasLength(2));
+      addDays(1);
+      return {
+        for (final it in waiting) it.story.primarySource.identifiers.doi!,
+      };
+    }
+
+    test('goes into the next edition', () async {
+      await fillTheFirstDay();
+      await room.run();
+      expect((await room.liveEdition())!.stories, hasLength(2));
+      expect(services.aiCalls.where((it) => it == 'draft'), hasLength(8));
+    });
+
+    test('is dropped when its paper was retracted', () async {
+      final [first, second] = [...await fillTheFirstDay()];
+      room.notices[first] = ['retraction'];
+      await room.run();
+      final live = (await room.liveEdition())!.stories.single;
+      expect(live.primarySource.identifiers.doi, second);
+      expect(await room.stores.stories.waiting(), isEmpty);
+    });
+
+    test('waits longer when nobody could check it', () async {
+      final [first, _] = [...await fillTheFirstDay()];
+      room.unreachable.add(first);
+      await room.run();
+      expect((await room.liveEdition())!.stories, hasLength(1));
+      final [left] = await room.stores.stories.waiting();
+      expect(left.story.primarySource.identifiers.doi, first);
+    });
+
+    test('is dropped when it is no longer news', () async {
+      await fillTheFirstDay();
+      final before = services.liveEdition;
+      addDays(30);
+      await room.run();
+      expect(services.liveEdition, same(before));
+      expect(await room.stores.stories.waiting(), isEmpty);
+    });
+  });
+
+  test('a second run on the same day adds to the edition', () async {
+    room.listStudy(1);
+    await room.run();
+    final first = (await room.liveEdition())!;
+
+    room
+      ..now = room.now.subtract(const Duration(seconds: 5))
+      ..listStudy(2);
+    await room.run();
+    final second = (await room.liveEdition())!;
+    expect(second.stories.map((it) => it.id), [storyId(1), storyId(2)]);
+    expect(second.editionDate, first.editionDate);
+    expect(
+      second.publishedAt,
+      first.publishedAt.add(const Duration(seconds: 1)),
+      reason: 'an app takes only a newer file',
+    );
+  });
+
+  test('a full edition on the same day stays as it is', () async {
+    services.onTriage = (_) => triageJson(isSupportiveCare: false);
+    for (var number = 1; number <= 6; number++) {
+      room.listStudy(number);
+    }
+    await room.run();
+    final before = services.liveEdition;
+    services.onTriage = (_) => triageJson();
+    room.listStudy(7);
+    expect(await room.run(), RunStatus.succeeded);
+    expect(services.liveEdition, same(before));
+  });
+
+  group('a run that breaks', () {
+    test('is on record, and the second one in a row is reported', () async {
+      room.listStudy(1);
+      services.refusesUploads = true;
+      await expectLater(room.run(), throwsA(isA<DeployException>()));
+      expect(lastRun()['status'], 'failed');
+      expect(lastRun()['error_summary'], 'DeployException');
+      expect(room.alerts(), isEmpty);
+      expect(
+        await room.stores.stories.waiting(),
+        hasLength(1),
+        reason: 'the story goes out with the next run',
+      );
+
+      await expectLater(room.run(), throwsA(isA<DeployException>()));
+      expect(room.alerts(), ['The daily run failed twice in a row']);
+
+      services.refusesUploads = false;
+      expect(await room.run(), RunStatus.succeeded);
+      expect((await room.liveEdition())!.stories, hasLength(1));
+    });
+
+    test('asks no model when the database is down', () async {
+      room.listStudy(1);
+      room.database.isDown = true;
+      await expectLater(room.run(), throwsA(isA<CloudflareException>()));
+      expect(services.aiCalls, isEmpty);
+    });
+
+    test('says when readers did not get the new edition', () async {
+      room.listStudy(1);
+      services.staleReads = 100;
+      await expectLater(room.run(), throwsA(isA<ReadBackException>()));
+      expect(room.alerts(), ['The live edition could not be confirmed']);
+    });
+
+    test('because no source answered', () async {
+      room.sources.listings['journal'] = const PageFetchException('No.');
+      room.sources.listings['fda'] = const PageFetchException('No.');
+      await expectLater(room.run(), throwsA(isA<NoSourceException>()));
+      expect(lastRun()['status'], 'failed');
+    });
+  });
+
+  test('deletes journal text even on a day that fails later', () async {
+    room.database.execute(
+      'INSERT INTO studies (cluster_key, primary_source_id, authority, '
+      'license_tier, primary_url, title, published_on, source_text, '
+      'registry_metadata_json, source_fetched_at, integrity_status, '
+      'pipeline_status, decision_at) '
+      "VALUES ('doi:x', 'journal', 'x', 'abstract_only', 'https://x.example', "
+      "'x', '2026-12-01', 'Old words.', '{}', '2026-12-20T08:00:00Z', "
+      "'clear', 'rejected', '2026-12-21T08:00:00Z')",
+    );
+    room.sources.listings['journal'] = const PageFetchException('No.');
+    room.sources.listings['fda'] = const PageFetchException('No.');
+    await expectLater(room.run(), throwsA(isA<NoSourceException>()));
+    expect(room.database.rows('SELECT source_text FROM studies'), [
+      {'source_text': null},
+    ]);
+  });
+
+  test('a source that keeps failing gets a line in the log', () async {
+    room.sources.listings['journal'] = const PageFetchException('No.');
+    for (var i = 0; i < 3; i++) {
+      expect('${room.log}', isNot(contains('::warning::')));
+      await room.run();
+      addDays(1);
+    }
+    expect('${room.log}', contains('::warning::'));
+    expect('${room.log}', contains('journal'));
+  });
+
+  test('the public log holds counts and nothing from a study', () async {
+    room
+      ..listStudy(1)
+      ..listStudy(2)
+      ..listFdaNotice(3);
+    services
+      ..onTriage = ((input) =>
+          input.contains('Notice') ? fdaTriage() : triageJson())
+      ..onEditorial = ((input) => input.contains('Study 2')
+          ? {...verdictJson(), 'no_medical_advice': false}
+          : verdictJson());
+    await room.run();
+    final log = '${room.log}';
+    expect(log, contains('3 new'));
+    expect(log, contains('auditorConsensusFailed'));
+    for (final secret in [
+      'zelvorafine',
+      'example.org',
+      '10.5555',
+      inventedAbstract.substring(0, 30),
+      testGeminiKey,
+      testGitHubToken,
+      storyId(1),
+    ]) {
+      expect(log.toLowerCase(), isNot(contains(secret.toLowerCase())));
+    }
+  });
+}

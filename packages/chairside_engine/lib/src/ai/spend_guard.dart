@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:chairside_core/chairside_core.dart';
+import 'package:collection/collection.dart';
 import 'package:meta/meta.dart';
 
 import '../storage/spend_ledger.dart';
@@ -98,6 +99,20 @@ final class SpendBudgetGuard {
   /// What this run has cost.
   int get spentByRunMicroUsd => _month.own;
 
+  /// How many more calls [stage] can make today.
+  Future<int> callsLeft({required GeminiRole role, required String stage}) =>
+      _turns.take(() async {
+        final use = await _ledger.geminiUse(now: _now());
+        return math.max(0, role.dailyCallCap - _madeWith(stage, use.calls));
+      });
+
+  int _made(String stage, Map<String, int> calls) =>
+      (_calls[stage] ??= _Tally()).read(calls[stage] ?? 0);
+
+  /// The calls of [stage] and of every stage that shares its cap.
+  int _madeWith(String stage, Map<String, int> calls) =>
+      [for (final each in stagesOf(stage)) _made(each, calls)].sum;
+
   /// Reserves a call of [requestBytes] for [stage].
   ///
   /// Calls that arrive together are decided one after another, so two of them
@@ -113,12 +128,8 @@ final class SpendBudgetGuard {
     final use = await _ledger.geminiUse(now: now);
     final today = _today.read(use.today);
     final month = _month.read(use.month);
-    int made(String stage) =>
-        (_calls[stage] ??= _Tally()).read(use.calls[stage] ?? 0);
-    final stages = stagesOf(stage);
-    if (stages.map(made).fold(0, (sum, calls) => sum + calls) >=
-            role.dailyCallCap ||
-        (stageCap != null && made(stage) >= stageCap)) {
+    if (_madeWith(stage, use.calls) >= role.dailyCallCap ||
+        (stageCap != null && _made(stage, use.calls) >= stageCap)) {
       throw CallCapException(stage);
     }
 
@@ -243,6 +254,15 @@ final class NeuronBudgetGuard {
   /// What this run has used.
   int get usedByRunNeurons => _today.own;
 
+  /// How many more calls the auditor in [role] can make today.
+  Future<int> callsLeft(AuditorRole role) => _turns.take(() async {
+    final use = await _ledger.neuronUse(now: _now());
+    return math.max(0, role.dailyCallCap - _made(role.stage, use.calls));
+  });
+
+  int _made(String stage, Map<String, int> calls) =>
+      (_calls[stage] ??= _Tally()).read(calls[stage] ?? 0);
+
   /// Reserves a call of [requestBytes] to [model].
   Future<ReservedNeurons> checkBeforeCall({
     required AuditorRole role,
@@ -252,8 +272,7 @@ final class NeuronBudgetGuard {
     final now = _now();
     final use = await _ledger.neuronUse(now: now);
     final stage = role.stage;
-    final made = _calls[stage] ??= _Tally();
-    if (made.read(use.calls[stage] ?? 0) >= role.dailyCallCap) {
+    if (_made(stage, use.calls) >= role.dailyCallCap) {
       throw CallCapException(stage);
     }
     final inputTokens = estimateMaxInputTokens(requestBytes);
@@ -274,7 +293,7 @@ final class NeuronBudgetGuard {
       now: now,
     );
     _today.add(neurons);
-    made.add(1);
+    _calls[stage]!.add(1);
     return ReservedNeurons._(id, model.pricing, neurons);
   });
 

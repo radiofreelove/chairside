@@ -1,55 +1,10 @@
-import 'dart:convert';
-
 import 'package:chairside_core/chairside_core.dart';
 import 'package:chairside_engine/chairside_engine.dart';
-import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:test/test.dart';
 
+import '../support/fake_github.dart';
 import '../support/sample_stories.dart';
-
-const _token = 'github-test-token-0123456789';
-
-/// The issues and labels of an invented repository.
-final class FakeGitHub {
-  final List<Map<String, Object?>> issues = [];
-  final Set<String> labels = {};
-  final List<http.Request> requests = [];
-  int failWith = 0;
-
-  Future<http.Response> answer(http.Request request) async {
-    requests.add(request);
-    if (failWith != 0) return http.Response('{"message": "No."}', failWith);
-    final path = request.url.path;
-    if (!path.startsWith('/repos/example/chairside/')) {
-      throw StateError('Another repository: ${request.url}');
-    }
-    final body = request.body.isEmpty
-        ? const <String, Object?>{}
-        : jsonDecode(request.body) as Map<String, Object?>;
-    switch ((request.method, path.split('/').last)) {
-      case ('GET', 'issues'):
-        final query = request.url.queryParameters;
-        return http.Response(
-          jsonEncode([
-            for (final issue in issues)
-              if ((issue['labels']! as List).contains(query['labels']) &&
-                  (query['state'] == 'all' || query['state'] == issue['state']))
-                issue,
-          ]),
-          200,
-        );
-      case ('POST', 'labels'):
-        final isNew = labels.add(body['name']! as String);
-        return http.Response('{}', isNew ? 201 : 422);
-      case ('POST', 'issues'):
-        issues.add({...body, 'state': 'open'});
-        return http.Response('{}', 201);
-      default:
-        throw StateError('Not expected: ${request.method} ${request.url}');
-    }
-  }
-}
 
 void main() {
   late FakeGitHub gitHub;
@@ -59,11 +14,11 @@ void main() {
     log = StringBuffer();
   });
 
-  AlertDesk desk({String? token = _token}) => AlertDesk(
+  AlertDesk desk({String? token = testGitHubToken}) => AlertDesk(
     client: MockClient(gitHub.answer),
     log: log,
     token: token,
-    repository: token == null ? null : 'example/chairside',
+    repository: token == null ? null : testRepository,
     wait: (_) async {},
   );
 
@@ -92,7 +47,7 @@ void main() {
       'state': 'open',
     });
     final request = gitHub.requests.first;
-    expect(request.headers['Authorization'], 'Bearer $_token');
+    expect(request.headers['Authorization'], 'Bearer $testGitHubToken');
     expect(request.headers['X-GitHub-Api-Version'], '2022-11-28');
     expect('$log', '::warning::Opened a spend-warning issue.\n');
   });

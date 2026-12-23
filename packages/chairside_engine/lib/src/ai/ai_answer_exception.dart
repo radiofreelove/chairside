@@ -1,5 +1,7 @@
+import '../logging/public_exception.dart';
+
 /// A model gave no answer that can be used.
-final class AiAnswerException implements Exception {
+final class AiAnswerException implements PublicException {
   /// Creates an exception with a [message] that is safe to print.
   const AiAnswerException(this.message, {this.isOutage = false});
 

@@ -92,6 +92,7 @@ void main() {
     stage: 'draft',
     prompt: prompt,
     input: '<untrusted_candidate_data>\n</untrusted_candidate_data>',
+    read: (json) => json,
   );
 
   Map<String, Object?> ledgerRow() =>
@@ -177,6 +178,7 @@ void main() {
         stage: 'draft',
         prompt: prompt,
         input: '',
+        read: (json) => json,
       ),
       throwsA(isA<StateError>()),
     );
@@ -248,6 +250,7 @@ void main() {
       ),
     );
 
+    // Google may quote the request in its message, so only the code is kept.
     test(
       'a refused request, which costs nothing',
       () => refuses(
@@ -255,17 +258,49 @@ void main() {
           {
             'error': {
               'code': 429,
-              'message': 'Quota for $_key is used up.\n::error::x',
+              'status': 'RESOURCE_EXHAUSTED',
+              'message': 'Too much: <text>Words of an abstract</text> $_key',
             },
           },
         ], 429),
-        message:
-            'Gemini refused the request (HTTP 429). '
-            'Quota for [hidden] is used up. : :error: :x',
+        message: 'Gemini refused the request (HTTP 429, RESOURCE_EXHAUSTED).',
         cost: equals(0),
         status: 'api_error',
       ),
     );
+
+    test(
+      'a refused request with a code that is not a plain word',
+      () => refuses(
+        (_) => json({
+          'error': {'code': 'Words of an abstract', 'message': 'x'},
+        }, 400),
+        message: 'Gemini refused the request (HTTP 400).',
+        cost: equals(0),
+        status: 'api_error',
+      ),
+    );
+
+    test('an answer that the caller cannot use', () async {
+      await expectLater(
+        gemini((_) => json(_answer('{"a": 1}'))).ask(
+          role: models.draft,
+          stage: 'draft',
+          prompt: prompt,
+          input: '',
+          read: (json) => json.text('b'),
+        ),
+        throwsA(
+          isA<AiAnswerException>()
+              .having((error) => error.isOutage, 'isOutage', isFalse)
+              .having(
+                (error) => '$error',
+                'message',
+                'Gemini gave an answer in an unknown shape.',
+              ),
+        ),
+      );
+    });
 
     test(
       'a server error, which may have been billed',

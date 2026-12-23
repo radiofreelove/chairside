@@ -15,42 +15,67 @@ const maxFutureDays = 1;
 List<Finding> checkFreshness(
   SourceRecord source, {
   required CalendarDate today,
+}) => checkAge(
+  source.publishedOn,
+  isReview: isGuidelineOrReview(source),
+  today: today,
+);
+
+/// Checks that something from [publishedOn] is still news [today].
+///
+/// A guideline or a review of trials stays news for longer.
+List<Finding> checkAge(
+  CalendarDate publishedOn, {
+  required bool isReview,
+  required CalendarDate today,
 }) {
-  final age = today.differenceInDays(source.publishedOn);
-  final limit = isGuidelineOrReview(source) ? maxReviewAgeDays : maxAgeDays;
+  final age = today.differenceInDays(publishedOn);
+  final limit = isReview ? maxReviewAgeDays : maxAgeDays;
   return [
     if (age > limit)
       Finding(
         RuleId.freshnessStale,
         'The record is $age days old. The limit is $limit.',
-        excerpt: '${source.publishedOn}',
+        excerpt: '$publishedOn',
       ),
     if (age < -maxFutureDays)
       Finding(
         RuleId.freshnessFutureDate,
         'The record is dated ${-age} days in the future.',
-        excerpt: '${source.publishedOn}',
+        excerpt: '$publishedOn',
       ),
   ];
 }
 
 /// Whether [source] is a practice guideline or a systematic review.
 bool isGuidelineOrReview(SourceRecord source) =>
+    isGuideline(source) || isSystematicReview(source);
+
+/// Whether [source] gives recommendations for practice.
+bool isGuideline(SourceRecord source) =>
+    _hasType(source, _guidelineTypes) || _guidelineTitle.hasMatch(source.title);
+
+/// Whether [source] sums up several trials by a set method.
+bool isSystematicReview(SourceRecord source) =>
     source.sourceId == 'pubmed_cochrane' ||
-    source.publicationTypes.any(
-      (type) => _reviewTypes.contains(type.toLowerCase()),
-    ) ||
+    _hasType(source, _reviewTypes) ||
     _reviewTitle.hasMatch(source.title);
 
-const _reviewTypes = {
+bool _hasType(SourceRecord source, Set<String> types) =>
+    source.publicationTypes.any((type) => types.contains(type.toLowerCase()));
+
+const _guidelineTypes = {
   'guideline',
   'practice guideline',
   'consensus development conference',
+};
+const _reviewTypes = {
   'systematic review',
   'meta-analysis',
   'network meta-analysis',
 };
+final _guidelineTitle = RegExp(r'\bguidelines?\b', caseSensitive: false);
 final _reviewTitle = RegExp(
-  r'\bguidelines?\b|\bsystematic review\b|\bmeta-analysis\b',
+  r'\bsystematic review\b|\bmeta-analysis\b',
   caseSensitive: false,
 );

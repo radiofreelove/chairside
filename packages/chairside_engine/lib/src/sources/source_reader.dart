@@ -11,17 +11,33 @@ import 'pubmed.dart';
 import 'rss.dart';
 import 'source_visit.dart';
 
+/// Lists and opens the items of a source.
+abstract interface class SourceLibrary {
+  /// The items that [source] lists, at most [SourceConfig.maxItems].
+  ///
+  /// Throws a [SourceFormatException] or a [PageFetchException] when the
+  /// source cannot be read today.
+  Future<List<ListedItem>> list(
+    SourceConfig source, {
+    required CalendarDate today,
+  });
+
+  /// The record of [item] with its full public text.
+  ///
+  /// Gives null when there is nothing to read: the page is gone, was withdrawn,
+  /// moved to another site, or holds no text. Throws when the page may be back
+  /// tomorrow.
+  Future<SourceRecord?> open(SourceConfig source, ListedItem item);
+}
+
 /// Reads the public sources in `config/sources.json`.
-final class SourceReader {
+final class SourceReader implements SourceLibrary {
   /// Creates a reader that gets its pages from [_pages].
   const SourceReader(this._pages);
 
   final PageFetcher _pages;
 
-  /// The items that [source] lists, at most [SourceConfig.maxItems].
-  ///
-  /// Throws a [SourceFormatException] or a [PageFetchException] when the
-  /// source cannot be read today.
+  @override
   Future<List<ListedItem>> list(
     SourceConfig source, {
     required CalendarDate today,
@@ -38,11 +54,7 @@ final class SourceReader {
     return items.take(source.maxItems).toList();
   }
 
-  /// The record of [item] with its full public text.
-  ///
-  /// Gives null when there is nothing to read: the page is gone, was withdrawn,
-  /// moved to another site, or holds no text. Throws when the page may be back
-  /// tomorrow.
+  @override
   Future<SourceRecord?> open(SourceConfig source, ListedItem item) async {
     final address = item.page;
     if (address == null) return item.record;

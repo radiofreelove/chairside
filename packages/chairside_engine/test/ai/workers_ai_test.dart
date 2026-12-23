@@ -44,7 +44,7 @@ void main() {
     jsonEncode({
       'success': false,
       'errors': [
-        {'code': 5028, 'message': 'This model was deprecated.'},
+        {'code': 5028, 'message': 'Bad input: Words of an abstract'},
       ],
     }),
     status,
@@ -252,6 +252,30 @@ void main() {
         ),
       );
       expect(sent, hasLength(2));
+    }
+  });
+
+  test('an error message never repeats what Cloudflare said', () async {
+    for (final (answer, message) in [
+      (
+        (int _) => refusal(410),
+        'An auditor could not be reached (HTTP 410, code 5028).',
+      ),
+      (
+        (int _) => throw http.ClientException('reset'),
+        'An auditor could not be reached (no answer).',
+      ),
+    ]) {
+      await expectLater(
+        ask(workers(answer)),
+        throwsA(
+          isA<AiAnswerException>().having(
+            (error) => '$error',
+            'message',
+            message,
+          ),
+        ),
+      );
     }
   });
 
