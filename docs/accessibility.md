@@ -24,7 +24,7 @@ The page for readers is [readchairside.com/accessibility](https://readchairside.
 | Where | What |
 | --- | --- |
 | [Token checks](../packages/chairside_core/test/design_test.dart) | Contrast, blue ceiling, target sizes, and text scale in every palette |
-| [Design twin](../apps/chairside_flutter/README.md) on Linux | Every screen on 4 screen sizes and at 7 text sizes: nothing cut off, no broken words, targets large enough. Labels, order, and states for screen readers. Every page can be reached with a keyboard. |
+| [Design twin](../apps/chairside_flutter/README.md) on Linux | Every screen on 7 screen sizes and at 7 text sizes, a folding phone and a small phone on its side among them: nothing cut off, no broken words, targets large enough. Labels, order, and states for screen readers. Every page can be reached with a keyboard. |
 | [iOS app](../ios/Chairside/Tests/ChairsideUITests.swift) on simulators | Apple's `performAccessibilityAudit()` on 11 screens at 5 text sizes, in light and dark, and again with less motion and more contrast |
 | [Website](../apps/chairside_site/test/site_test.dart) | Headings, landmarks, labels, links, and contrast on every page, without scripts |
 | Every pull request | All of the above. iOS runs when the app or the shared files change. |

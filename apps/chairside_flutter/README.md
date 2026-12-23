@@ -15,8 +15,8 @@ flutter test
 
 | Test | What it proves |
 | --- | --- |
-| `fit_test.dart` | On 4 screens and 7 text sizes, up to 3.1 times on an iPhone SE, nothing is cut off, no word of a heading or a button is broken, every control is at least 52 points high (56 in the dock), and controls are at least 8 points apart. |
-| `looks_test.dart` | On 4 screens, in all 4 palettes, with and without Reduce Motion and Reduce Transparency, everything fits, text has a contrast of at least 6 to 1 (7 to 1 in the high contrast palettes), every control has a label, and nothing moves when motion is reduced. |
+| `fit_test.dart` | On 7 screens, from an iPhone SE upright and on its side to a folding phone and a 13-inch iPad, and at 7 text sizes up to 3.1 times, nothing is cut off, no word of a heading or a button is broken, every control is at least 52 points high (56 in the dock), and controls are at least 8 points apart. |
+| `looks_test.dart` | On the same 7 screens, in all 4 palettes, with and without Reduce Motion and Reduce Transparency, everything fits, text has a contrast of at least 6 to 1 (7 to 1 in the high contrast palettes), every control has a label, and nothing moves when motion is reduced. |
 | `semantics_test.dart` | A screen reader hears each page in order, with headings, roles, and states, and a keyboard reaches everything. |
 | `pictures_test.dart` | Every screen still looks like its picture in `test/pictures/`. |
 | the others | The dock, the masthead, the stories, the sheets, and the notices do what ADR-0006 says. |
