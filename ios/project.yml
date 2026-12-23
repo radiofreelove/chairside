@@ -48,6 +48,7 @@ targets:
         excludes:
           - AppUnderTest.swift
           - ChairsideUITests.swift
+          - TrialUITests.swift
       - path: ../test_vectors
         buildPhase: resources
     dependencies:
@@ -65,6 +66,7 @@ targets:
     sources:
       - path: Chairside/Tests/AppUnderTest.swift
       - path: Chairside/Tests/ChairsideUITests.swift
+      - path: Chairside/Tests/TrialUITests.swift
       - path: Chairside/Generated/ChairsideContract.swift
       - path: ../test_vectors/edition_retracted.json
         buildPhase: resources

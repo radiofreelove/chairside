@@ -171,11 +171,9 @@ final class AppUnderTest {
   func expectGone(
     _ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line
   ) {
-    let isGone = XCTNSPredicateExpectation(
-      predicate: NSPredicate(format: "exists == false"), object: element)
-    XCTAssertEqual(
-      XCTWaiter().wait(for: [isGone], timeout: 10), .completed, "\(element) is still there",
-      file: file, line: line)
+    if !element.waitForNonExistence(withTimeout: 10) {
+      fail("\(element) is still there", file: file, line: line)
+    }
   }
 
   /// Closes the open sheet.
@@ -190,6 +188,42 @@ final class AppUnderTest {
     press(ChairsideCopy.dockNext, file: file, line: line)
     expect(
       text(ChairsideCopy.storyPosition(current: story, total: 6)), file: file, line: line)
+  }
+
+  // MARK: Looking
+
+  /// Gives the device another look, and waits until the app wears it and
+  /// nothing on the screen changes any more.
+  func wear(
+    _ look: XCUIDevice.Appearance, file: StaticString = #filePath, line: UInt = #line
+  ) {
+    XCUIDevice.shared.appearance = look
+    let patience = Date(timeIntervalSinceNow: 10)
+    var last = -1.0
+    while Date() < patience {
+      let now = Self.brightness()
+      if abs(now - last) < 0.002, (now > 0.3) == (look == .light) { return }
+      last = now
+      wait(0.2)
+    }
+    fail("The app does not follow the look of the device", file: file, line: line)
+  }
+
+  /// How bright the whole screen is, from 0 to 1.
+  private static func brightness() -> Double {
+    guard let picture = XCUIScreen.main.screenshot().image.cgImage else { return 0 }
+    // Drawn this small, each dot is the average of a large part of the screen.
+    let side = 16
+    var dots = [UInt8](repeating: 0, count: side * side)
+    dots.withUnsafeMutableBytes { memory in
+      let context = CGContext(
+        data: memory.baseAddress, width: side, height: side, bitsPerComponent: 8,
+        bytesPerRow: side, space: CGColorSpaceCreateDeviceGray(),
+        bitmapInfo: CGImageAlphaInfo.none.rawValue)
+      context?.interpolationQuality = .high
+      context?.draw(picture, in: CGRect(x: 0, y: 0, width: side, height: side))
+    }
+    return Double(dots.reduce(0) { $0 + Int($1) }) / Double(dots.count * 255)
   }
 
   /// What assistive technology meets, from the first thing to the last.

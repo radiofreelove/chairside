@@ -137,7 +137,7 @@ final class ReaderJourneyTests: XCTestCase {
 /// Runs Apple's own accessibility audit on every screen, in both looks.
 ///
 /// A complaint does not end a test. All of them are listed when it is over, each
-/// with a picture of its screen.
+/// with a picture of the part of the screen that it is about.
 @MainActor
 final class AccessibilityAuditTests: XCTestCase {
   private var complaints: [String] = []
@@ -214,21 +214,29 @@ final class AccessibilityAuditTests: XCTestCase {
   private func audit(_ screen: String, in reader: AppUnderTest) throws {
     try checkLayout(of: screen, in: reader)
     for look in [XCUIDevice.Appearance.light, .dark] {
-      XCUIDevice.shared.appearance = look
+      reader.wear(look)
       let name = "\(screen), \(look == .light ? "daylight" : "evening")"
-      let picture = XCTAttachment(image: XCUIScreen.main.screenshot().image, quality: .low)
-      picture.name = name
-      picture.lifetime = .keepAlways
-      add(picture)
+      let picture = XCUIScreen.main.screenshot().image
+      keep(picture, as: name, quality: .low)
       // Sizes and names are the same in both looks. Only the colors change.
       for part in look == .light ? Self.parts : [.contrast] {
-        try audit(part, of: name, in: reader)
+        try audit(part, of: name, on: picture, in: reader)
       }
     }
   }
 
+  private func keep(
+    _ picture: UIImage, as name: String, quality: XCTAttachment.ImageQuality
+  ) {
+    let attachment = XCTAttachment(image: picture, quality: quality)
+    attachment.name = name
+    attachment.lifetime = .keepAlways
+    add(attachment)
+  }
+
   private func audit(
-    _ part: XCUIAccessibilityAuditType, of name: String, in reader: AppUnderTest
+    _ part: XCUIAccessibilityAuditType, of name: String, on picture: UIImage,
+    in reader: AppUnderTest
   ) throws {
     for attempt in 1...4 {
       do {
@@ -237,7 +245,8 @@ final class AccessibilityAuditTests: XCTestCase {
             "\($0.elementType.rawValue) \"\($0.label)\" \($0.frame)"
           }
           self?.complain(
-            "\(name): \(issue.compactDescription) | \(issue.detailedDescription) | \(place ?? "")")
+            "\(name): \(issue.compactDescription) | \(issue.detailedDescription) | \(place ?? "")",
+            about: issue.element?.frame, on: picture)
           return true
         }
       } catch let error as NSError where error.code == Self.ranOutOfTime && attempt < 4 {
@@ -249,10 +258,21 @@ final class AccessibilityAuditTests: XCTestCase {
   /// The code of the error "Audit failed to complete in time".
   private static let ranOutOfTime = -56
 
-  private func complain(_ problem: String) {
+  private func complain(
+    _ problem: String, about place: CGRect? = nil, on picture: UIImage? = nil
+  ) {
     guard !complaints.contains(problem) else { return }
     complaints.append(problem)
-    print("COMPLAINT \(problem)")
+    print("COMPLAINT \(complaints.count). \(problem)")
+    guard let place, let picture else { return }
+    let part = place.intersection(CGRect(origin: .zero, size: picture.size))
+    guard !part.isNull, !part.isEmpty else { return }
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = picture.scale
+    let detail = UIGraphicsImageRenderer(size: part.size, format: format).image { _ in
+      picture.draw(at: CGPoint(x: -part.minX, y: -part.minY))
+    }
+    keep(detail, as: "Complaint \(complaints.count)", quality: .original)
   }
 
   /// Nothing may leave the window sideways, and every button has to be large
@@ -288,7 +308,7 @@ final class StoreScreenshotTests: XCTestCase {
   override func setUp() async throws {
     continueAfterFailure = false
     guard AppUnderTest.machine["CHAIRSIDE_STORE"] != nil else {
-      throw XCTSkip("Only the two sizes that the App Store asks for take pictures.")
+      throw XCTSkip("Only the sizes for the App Store take pictures.")
     }
   }
 

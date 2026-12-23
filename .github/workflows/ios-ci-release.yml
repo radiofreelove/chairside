@@ -92,46 +92,6 @@ jobs:
         if: failure()
         run: ios/report_problems.sh test.log archive.log
 
-      # TRIAL: leaves the workflow again once the release tools are known to work.
-      - name: Try the release tools with a throwaway certificate
-        if: success() || failure()
-        run: |
-          set +e
-          xcrun altool --help 2>&1 | head -200
-          xcodebuild -help 2>&1 | sed -n '/exportOptionsPlist/,$p' | head -120
-          which -a openssl; openssl version; /usr/bin/openssl version
-          mkdir -p "$RUNNER_TEMP/trial" && cd "$RUNNER_TEMP/trial"
-          openssl req -x509 -newkey rsa:2048 -nodes -days 2 -keyout key.pem -out cert.pem \
-            -subj "/CN=Apple Distribution: Trial (TRIAL12345)/OU=TRIAL12345" -addext "extendedKeyUsage=codeSigning"
-          openssl pkcs12 -export -legacy -inkey key.pem -in cert.pem -out legacy.p12 -passout pass:trial
-          openssl pkcs12 -export -inkey key.pem -in cert.pem -out modern.p12 -passout pass:trial
-          cat > profile.plist <<PLIST
-          <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-          <plist version="1.0"><dict>
-          <key>UUID</key><string>00000000-0000-4000-8000-000000000000</string>
-          <key>Name</key><string>Trial</string>
-          <key>TeamIdentifier</key><array><string>TRIAL12345</string></array>
-          <key>ExpirationDate</key><date>2027-12-01T00:00:00Z</date>
-          <key>Entitlements</key><dict><key>application-identifier</key><string>TRIAL12345.com.readchairside.app</string></dict>
-          </dict></plist>
-          PLIST
-          openssl smime -sign -in profile.plist -signer cert.pem -inkey key.pem -outform der -nodetach -binary -out trial.mobileprovision
-          for kind in legacy modern; do
-            echo "== $kind"
-            CERTIFICATE_P12=$(base64 -i $kind.p12) CERTIFICATE_PASSWORD=trial \
-              PROVISIONING_PROFILE=$(base64 -i trial.mobileprovision) GITHUB_ENV="$RUNNER_TEMP/trial/env" \
-              "$GITHUB_WORKSPACE/ios/prepare_signing.sh"
-            echo "ended with $?"
-            security find-identity -p codesigning "$RUNNER_TEMP/signing.keychain-db"
-            cp /bin/echo ./tool && codesign --force -s "Apple Distribution" --keychain "$RUNNER_TEMP/signing.keychain-db" ./tool && codesign -dvv ./tool
-            security delete-keychain "$RUNNER_TEMP/signing.keychain-db"
-          done
-          cat env; cat "$RUNNER_TEMP/export.plist"
-          ls -la "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles" "$HOME/Library/MobileDevice/Provisioning Profiles"
-          rm -rf "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles/00000000-0000-4000-8000-000000000000.mobileprovision"
-          exit 0
-
   screens:
     name: Screens on ${{ matrix.device }}
     runs-on: macos-26
