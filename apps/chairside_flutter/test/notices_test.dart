@@ -1,0 +1,139 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:chairside_core/chairside_core.dart';
+import 'package:chairside_core/samples.dart';
+import 'package:chairside_flutter/chairside_flutter.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'support/reader.dart';
+
+void main() {
+  Future<Never> noConnection() async => throw const NoConnectionException();
+
+  testWidgets('without a connection and without an edition it says so', (
+    tester,
+  ) async {
+    final reader = await Reader.open(tester, fetch: noConnection);
+    expect(find.text(AppCopy.offlineEmpty), findsOneWidget);
+    expect(reader.button(AppCopy.retry), findsOneWidget);
+    // Nothing leads anywhere yet, and nothing pretends to be a story.
+    expect(reader.button(AppCopy.dockNext), findsNothing);
+    expect(reader.button(AppCopy.dockTop), findsNothing);
+    expect(find.byKey(StorySheet.headlineKey), findsNothing);
+    expect(reader.button(AppCopy.dockVisitPrep), findsOneWidget);
+  });
+
+  testWidgets('a second try brings the edition', (tester) async {
+    var isOnline = false;
+    final reader = await Reader.open(
+      tester,
+      fetch: () => isOnline ? signed(sampleEdition) : noConnection(),
+    );
+    isOnline = true;
+    await tester.runAsync(() async {
+      await tester.tap(reader.button(AppCopy.retry));
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    });
+    await tester.pumpAndSettle();
+    expect(find.text(AppCopy.offlineEmpty), findsNothing);
+    expect(find.text(AppCopy.storyPosition(1, 6)), findsOneWidget);
+  });
+
+  testWidgets('a changed file is refused, and the last good edition stays', (
+    tester,
+  ) async {
+    var isChanged = false;
+    final reader = await Reader.open(
+      tester,
+      fetch: () async {
+        final file = await signed(sampleEdition);
+        if (!isChanged) return file;
+        final text = utf8.decode(file);
+        return utf8.encode(text.replaceFirst('"payload":"ey', '"payload":"eZ'));
+      },
+    );
+    isChanged = true;
+    await tester.runAsync(reader.controller.refresh);
+    await tester.pumpAndSettle();
+    expect(find.text(AppCopy.verifyFailed), findsOneWidget);
+    expect(find.text(AppCopy.storyPosition(1, 6)), findsOneWidget);
+    expect(find.text(sampleEdition.stories.first.headline), findsOneWidget);
+  });
+
+  testWidgets('a late edition is called late', (tester) async {
+    await Reader.open(tester, now: sampleNow.add(const Duration(days: 2)));
+    expect(find.text(AppCopy.staleOver36h), findsOneWidget);
+  });
+
+  testWidgets('a notice stands on the first page only', (tester) async {
+    final reader = await Reader.open(
+      tester,
+      now: sampleNow.add(const Duration(days: 2)),
+    );
+    await reader.turn();
+    expect(find.text(AppCopy.staleOver36h), findsNothing);
+  });
+
+  testWidgets('while the first edition loads it says so', (tester) async {
+    final file = Completer<Never>();
+    final controller = ReaderController(
+      trustedKeys: const {},
+      fetch: () => file.future,
+      device: RecordingDevice(),
+      now: () => sampleNow,
+    );
+    addTearDown(controller.dispose);
+    unawaited(controller.refresh());
+    await tester.pumpWidget(ChairsideTwin(controller: controller));
+    expect(find.text(AppCopy.loading), findsOneWidget);
+  });
+
+  testWidgets('a day without news ends at once', (tester) async {
+    final reader = await Reader.open(
+      tester,
+      fetch: () => signed(
+        Edition(
+          editionDate: sampleEdition.editionDate,
+          publishedAt: sampleEdition.publishedAt,
+          stories: const [],
+          retractedIds: const [],
+        ),
+      ),
+    );
+    expect(find.text(AppCopy.noStories), findsOneWidget);
+    expect(find.text(AppCopy.endCardReminder), findsOneWidget);
+    expect(reader.button(AppCopy.dockTop), findsNothing);
+  });
+
+  testWidgets('a filter without a match offers every topic', (tester) async {
+    final reader = await Reader.open(
+      tester,
+      state: const ReaderState(
+        filter: StoryFilter(topics: {CancerTag.sarcoma}),
+      ),
+    );
+    expect(find.text(AppCopy.filterEmpty), findsOneWidget);
+    await reader.press(AppCopy.filterClear);
+    expect(find.text(AppCopy.storyPosition(1, 6)), findsOneWidget);
+  });
+
+  testWidgets('nothing saved yet', (tester) async {
+    final reader = await Reader.open(
+      tester,
+      state: const ReaderState(filter: StoryFilter(savedOnly: true)),
+    );
+    expect(find.text(AppCopy.visitEmpty), findsOneWidget);
+    await reader.press(AppCopy.filterClear);
+    expect(find.text(AppCopy.storyPosition(1, 6)), findsOneWidget);
+  });
+
+  testWidgets('the edition ends with rest', (tester) async {
+    final reader = await Reader.open(tester);
+    await reader.turn(6);
+    expect(find.text(AppCopy.endCardHeadline), findsOneWidget);
+    expect(find.text(AppCopy.endCardReminder), findsOneWidget);
+    expect(find.text(AppCopy.railEnd), findsOneWidget);
+    expect(find.byType(WindowLight), findsOneWidget);
+  });
+}

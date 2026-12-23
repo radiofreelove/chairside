@@ -1,4 +1,5 @@
 import '../design/design_tokens.dart';
+import '../design/pane_drawings.dart';
 import 'number_text.dart';
 
 /// The narrow end of the website's fluid type, in CSS pixels.
@@ -55,6 +56,7 @@ String emitCss(DesignTokens tokens) {
     '--pane-height': _px(tokens.panes.height),
     '--pane-stroke': _px(tokens.panes.stroke),
     '--pane-lean': _px(tokens.panes.slant * tokens.panes.height),
+    '--pane-word-shift': _px(RailDrawing(tokens.panes, total: 1).wordShift),
     ..._motion(tokens, reduceMotion: false),
     for (final style in tokens.webType.values) ...{
       '--web-${style.id}':

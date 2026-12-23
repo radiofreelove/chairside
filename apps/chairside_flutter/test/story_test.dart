@@ -1,0 +1,229 @@
+import 'package:chairside_core/chairside_core.dart';
+import 'package:chairside_core/samples.dart';
+import 'package:chairside_flutter/chairside_flutter.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'support/reader.dart';
+
+void main() {
+  final story = sampleEdition.stories.first;
+
+  testWidgets('a story shows its first layer at once', (tester) async {
+    await Reader.open(tester, screen: Screen.tablet);
+    final certainty = evidenceCertainty(
+      story.evidenceStage,
+      pathway: story.approvalPathway,
+    );
+    for (final words in [
+      story.badge,
+      story.headline,
+      AppCopy.evidenceStep(certainty.label, certainty.steps, 4),
+      story.whyItMatters,
+      AppCopy.verificationFooter,
+    ]) {
+      expect(find.text(words), findsOneWidget, reason: words);
+    }
+    for (final item in story.keyTakeaways) {
+      expect(
+        find.text('${item.label} ${item.text}', findRichText: true),
+        findsOneWidget,
+      );
+    }
+    expect(find.text(story.howItWorks), findsNothing);
+  });
+
+  testWidgets('the study notes unfold and fold again', (tester) async {
+    final reader = await Reader.open(tester);
+    await reader.press(AppCopy.layerTwoToggle);
+    for (final words in [
+      AppCopy.howItWorks,
+      story.howItWorks,
+      AppCopy.whatsMissing,
+      story.whatsMissing,
+      AppCopy.glossaryHeading,
+      AppCopy.sourceHeading,
+      story.primarySource.title,
+      AppCopy.auditStamp(
+        drafter: 'Gemini Helium',
+        rules: 57,
+        auditors: ['Llama 4 Scout', 'Mistral Small 3.1'],
+      ),
+    ]) {
+      expect(find.text(words), findsOneWidget, reason: words);
+    }
+    await reader.press(AppCopy.layerTwoToggle);
+    expect(find.text(story.howItWorks), findsNothing);
+  });
+
+  testWidgets('notes stay open when the reader comes back', (tester) async {
+    final reader = await Reader.open(tester);
+    await reader.press(AppCopy.layerTwoToggle);
+    await reader.turn();
+    expect(find.text(AppCopy.howItWorks), findsNothing);
+    await reader.press(AppCopy.dockPrevious);
+    expect(find.text(story.howItWorks), findsOneWidget);
+  });
+
+  testWidgets('a word opens its meaning in a sheet', (tester) async {
+    final reader = await Reader.open(tester);
+    await reader.press(AppCopy.layerTwoToggle);
+    final word = story.glossary.first;
+    await reader.press(word.term);
+    expect(find.text(word.definition), findsOneWidget);
+    await reader.press(AppCopy.sheetClose);
+    expect(find.text(word.definition), findsNothing);
+  });
+
+  testWidgets('the source opens outside the app', (tester) async {
+    final reader = await Reader.open(tester);
+    await reader.press(AppCopy.layerTwoToggle);
+    await reader.press(AppCopy.sourceLink);
+    expect(reader.device.opened, [story.primarySource.url]);
+  });
+
+  testWidgets('two compared numbers become bars that only repeat the text', (
+    tester,
+  ) async {
+    await Reader.open(tester, screen: Screen.tablet);
+    final numbers = findComparison(story.whyItMatters)!;
+    final bars = find.byType(ComparisonBars);
+    expect(bars, findsOneWidget);
+    for (final side in [numbers.first, numbers.second]) {
+      expect(
+        find.descendant(of: bars, matching: find.text(side.value)),
+        findsOneWidget,
+      );
+      expect(story.whyItMatters, contains(side.caption));
+      expect(find.bySemanticsLabel(side.caption), findsNothing);
+    }
+  });
+
+  testWidgets('saving opens a private question that stays with the story', (
+    tester,
+  ) async {
+    final reader = await Reader.open(tester);
+    expect(find.byType(CupertinoTextField), findsNothing);
+    await reader.press(AppCopy.saveOff);
+    expect(reader.button(AppCopy.saveOn), findsOneWidget);
+    expect(find.text(AppCopy.privateNoteLabel), findsOneWidget);
+
+    final field = find.byType(CupertinoTextField);
+    await tester.ensureVisible(field);
+    await tester.enterText(field, 'Is a walking plan safe for me?');
+    await tester.pumpAndSettle();
+    expect(find.text(AppCopy.questionCount(30)), findsOneWidget);
+    expect(
+      reader.controller.state.saved.single.question,
+      'Is a walking plan safe for me?',
+    );
+    await reader.turn();
+    await reader.press(AppCopy.dockPrevious);
+    expect(find.text('Is a walking plan safe for me?'), findsOneWidget);
+
+    await reader.press(AppCopy.saveOn);
+    expect(reader.controller.state.saved, isEmpty);
+    expect(field, findsNothing);
+  });
+
+  testWidgets('a question ends at 280 characters', (tester) async {
+    final reader = await Reader.open(tester);
+    await reader.press(AppCopy.saveOff);
+    final field = find.byType(CupertinoTextField);
+    await tester.ensureVisible(field);
+    await tester.enterText(field, '\u{1F469}\u{1F3FD}' * 200);
+    await tester.pumpAndSettle();
+    expect(find.text(AppCopy.questionCount(280)), findsOneWidget);
+    final typed = tester.widget<CupertinoTextField>(field).controller!.text;
+    expect(typed.runes, hasLength(280));
+  });
+
+  testWidgets('a quiet nod stays on the device and can be taken back', (
+    tester,
+  ) async {
+    final reader = await Reader.open(tester);
+    await reader.press(AppCopy.nodOff);
+    expect(reader.controller.state.nods, [story.id]);
+    await reader.press(AppCopy.nodOn);
+    expect(reader.controller.state.nods, isEmpty);
+  });
+
+  testWidgets('listening reads what is open and stops on every way out', (
+    tester,
+  ) async {
+    final reader = await Reader.open(tester);
+    await reader.press(AppCopy.listenOff);
+    expect(reader.device.speaking, listenScript(story, withNotes: false));
+    await reader.press(AppCopy.listenOn);
+    expect(reader.device.speaking, isNull);
+
+    await reader.press(AppCopy.layerTwoToggle);
+    await reader.press(AppCopy.listenOff);
+    expect(reader.device.speaking, listenScript(story, withNotes: true));
+    reader.device.finishSpeaking();
+    await tester.pumpAndSettle();
+    expect(reader.button(AppCopy.listenOff), findsOneWidget);
+
+    await reader.press(AppCopy.listenOff);
+    await reader.turn();
+    expect(reader.device.speaking, isNull);
+  });
+
+  testWidgets('a correction stands before the story', (tester) async {
+    final corrected = sampleEdition.stories.first.withCorrection(
+      note: 'An earlier version gave the wrong year.',
+      updatedAt: sampleEdition.publishedAt,
+    );
+    await Reader.open(
+      tester,
+      screen: Screen.tablet,
+      fetch: () => signed(
+        Edition(
+          editionDate: sampleEdition.editionDate,
+          publishedAt: sampleEdition.publishedAt,
+          stories: [corrected],
+          retractedIds: const [],
+        ),
+      ),
+    );
+    final note = find.textContaining('gave the wrong year', findRichText: true);
+    expect(note, findsOneWidget);
+    expect(
+      tester.getRect(note).bottom,
+      lessThan(tester.getRect(find.text(story.whyItMatters)).top),
+    );
+  });
+
+  testWidgets('actions stand in rows, and in one column when text is large '
+      'or the page is narrow', (tester) async {
+    final wide = await Reader.open(tester);
+    expect(wide.place(AppCopy.listenOff).top, wide.place(AppCopy.saveOff).top);
+    await tester.pumpWidget(const SizedBox());
+
+    for (final (screen, scale) in [(Screen.small, 1.0), (Screen.phone, 1.6)]) {
+      final reader = await Reader.open(
+        tester,
+        screen: screen,
+        textScale: scale,
+      );
+      final rows = [
+        for (final name in [AppCopy.listenOff, AppCopy.saveOff, AppCopy.nodOff])
+          reader.place(name),
+      ];
+      expect({for (final row in rows) row.left}, hasLength(1));
+      expect({for (final row in rows) row.width}, hasLength(1));
+      for (final row in rows) {
+        expect(row.height, greaterThanOrEqualTo(52));
+      }
+      expect(rows[1].top - rows[0].bottom, closeTo(8, 0.01));
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('text runs in one column of at most 680 points', (tester) async {
+    await Reader.open(tester, screen: Screen.tablet);
+    final why = tester.getRect(find.text(story.whyItMatters));
+    expect(why.width, lessThanOrEqualTo(680));
+    expect(why.left, greaterThanOrEqualTo((1024 - 680) / 2));
+  });
+}

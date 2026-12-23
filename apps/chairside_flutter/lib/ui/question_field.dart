@@ -1,0 +1,120 @@
+import 'package:chairside_core/chairside_core.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:flutter/services.dart';
+
+import '../generated/design_tokens.g.dart';
+import '../theme/reader_theme.dart';
+
+/// A private text field with its label above it.
+class PrivateField extends StatefulWidget {
+  /// Creates a field that holds [text] and at most [limit] characters.
+  const PrivateField({
+    required this.label,
+    required this.text,
+    required this.limit,
+    required this.onChanged,
+    this.showsCount = false,
+    super.key,
+  });
+
+  /// What the field is for.
+  final String label;
+
+  /// The text so far.
+  final String text;
+
+  /// The most characters, counted as Unicode scalar values.
+  final int limit;
+
+  /// Receives every change.
+  final ValueChanged<String> onChanged;
+
+  /// Whether it shows how much of the limit is used.
+  final bool showsCount;
+
+  @override
+  State<PrivateField> createState() => _PrivateFieldState();
+}
+
+class _PrivateFieldState extends State<PrivateField> {
+  late final _controller = TextEditingController(text: widget.text);
+
+  @override
+  void didUpdateWidget(PrivateField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // The same question can be open on the story and in visit prep.
+    if (_controller.text != widget.text) _controller.text = widget.text;
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = ReaderTheme.of(context);
+    final palette = theme.palette;
+    final caption = theme.text(
+      ChairsideType.caption,
+      color: palette.secondaryText,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: ChairsideTokens.spaceS,
+      children: [
+        ExcludeSemantics(
+          child: Text(widget.label, style: theme.text(ChairsideType.note)),
+        ),
+        Semantics(
+          label: widget.label,
+          child: CupertinoTextField(
+            controller: _controller,
+            onChanged: widget.onChanged,
+            inputFormatters: [_CleanText(widget.limit)],
+            minLines: 3,
+            maxLines: null,
+            textCapitalization: TextCapitalization.sentences,
+            style: theme.text(ChairsideType.body),
+            cursorColor: palette.primaryText,
+            padding: const EdgeInsets.all(ChairsideTokens.spaceM),
+            decoration: BoxDecoration(
+              color: palette.card,
+              border: Border.all(color: palette.controlBorder, width: 1.25),
+              borderRadius: BorderRadius.circular(ChairsideTokens.radiusSheet),
+            ),
+          ),
+        ),
+        if (widget.showsCount)
+          Text(
+            AppCopy.questionCount(widget.text.runes.length),
+            style: caption,
+            textAlign: TextAlign.end,
+          ),
+      ],
+    );
+  }
+}
+
+/// Keeps what a reader types inside the shared rules.
+class _CleanText extends TextInputFormatter {
+  _CleanText(this.limit);
+
+  final int limit;
+
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    final clean = cleanReaderText(newValue.text, limit: limit);
+    if (clean == newValue.text) return newValue;
+    return TextEditingValue(
+      text: clean,
+      selection: TextSelection.collapsed(
+        offset: newValue.selection.end.clamp(0, clean.length),
+      ),
+    );
+  }
+}

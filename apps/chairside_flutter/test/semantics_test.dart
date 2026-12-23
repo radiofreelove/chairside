@@ -1,0 +1,200 @@
+import 'package:chairside_core/chairside_core.dart';
+import 'package:chairside_core/samples.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'support/reader.dart';
+
+/// Tall enough that a screen reader has a whole page before it.
+Future<Reader> _open(WidgetTester tester, {ReaderState? state}) async {
+  final reader = await Reader.open(tester, state: state ?? const ReaderState());
+  tester.view.physicalSize = const Size(393, 6000);
+  await tester.pumpAndSettle();
+  return reader;
+}
+
+const _tools = [
+  'button: ${AppCopy.dockFilter}',
+  'button: ${AppCopy.dockComfort}',
+  'button: ${AppCopy.dockVisitPrep}',
+  'button: ${AppCopy.dockAbout}',
+];
+
+void main() {
+  final story = sampleEdition.stories.first;
+
+  testWidgets('a page reads from its name to the way on', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final reader = await _open(tester);
+    expect(reader.heard, [
+      'heading 1: ${AppCopy.mastheadTitle}',
+      'text: Friday, 15 January',
+      'text: ${AppCopy.mastheadPresenceLine}',
+      'text: ${AppCopy.mastheadDisclaimer}',
+      'news: Story 1 of 6',
+      'text: ${story.badge}',
+      'heading 2: ${story.headline}',
+      'text: Strong evidence, step 3 of 4',
+      'text: ${story.whyItMatters}',
+      for (final item in story.keyTakeaways) 'text: ${item.label} ${item.text}',
+      'button: ${AppCopy.listenOff}',
+      'button: ${AppCopy.saveOff}',
+      'button: ${AppCopy.nodOff}',
+      'folded button: ${AppCopy.layerTwoToggle}',
+      'text: ${AppCopy.verificationFooter}',
+      ..._tools,
+      'button: ${AppCopy.dockNext}',
+    ]);
+    semantics.dispose();
+  });
+
+  testWidgets('open notes have headings, and words say what they do', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final reader = await _open(tester);
+    await reader.press(AppCopy.layerTwoToggle);
+    final source = story.primarySource;
+    final heard = reader.heard;
+    final from = heard.indexOf('open button: ${AppCopy.layerTwoToggle}');
+    expect(heard.sublist(from + 1, heard.length - 6), [
+      'heading 3: ${AppCopy.howItWorks}',
+      'text: ${story.howItWorks}',
+      'heading 3: ${AppCopy.whatsMissing}',
+      'text: ${story.whatsMissing}',
+      'heading 3: ${AppCopy.glossaryHeading}',
+      for (final item in story.glossary)
+        'button: ${item.term} (${AppCopy.glossaryHint})',
+      'heading 3: ${AppCopy.sourceHeading}',
+      'text: ${source.title}',
+      'text: The New England Journal of Medicine. Published 1 June 2025.',
+      'link: ${AppCopy.sourceLink} (${AppCopy.sourceLinkHint})',
+      'text: ${auditLine(story.audit)}',
+    ]);
+    semantics.dispose();
+  });
+
+  testWidgets('the dock reads the same for either hand', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final reader = await _open(tester);
+    await reader.turn();
+    const dock = [
+      ..._tools,
+      'button: ${AppCopy.dockPrevious}',
+      'button: ${AppCopy.dockNext}',
+    ];
+    List<String> lastSix() => reader.heard.sublist(reader.heard.length - 6);
+    expect(lastSix(), dock);
+    reader.controller.updateComfort(thumbSide: ThumbSide.left);
+    await tester.pumpAndSettle();
+    expect(lastSix(), dock);
+    semantics.dispose();
+  });
+
+  testWidgets('a new page says where the reader is', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final reader = await _open(tester);
+    await reader.turn();
+    expect(reader.heard, contains('news: Story 2 of 6'));
+    await reader.turn(5);
+    expect(reader.heard, [
+      'heading 1: ${AppCopy.mastheadTitle}',
+      'news: ${AppCopy.railEnd}',
+      'heading 2: ${AppCopy.endCardHeadline}',
+      'text: ${AppCopy.endCardReminder}',
+      ..._tools,
+      'button: ${AppCopy.dockPrevious}',
+      'button: ${AppCopy.dockTop}',
+    ]);
+    semantics.dispose();
+  });
+
+  testWidgets('a sheet keeps a screen reader inside, and says Done once', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final reader = await _open(tester);
+    await reader.press(AppCopy.layerTwoToggle);
+    final word = story.glossary.first;
+    await reader.press(word.term);
+    expect(reader.heard, [
+      'heading 1: ${word.term}',
+      'text: ${word.definition}',
+      'button: ${AppCopy.sheetClose}',
+    ]);
+    semantics.dispose();
+  });
+
+  testWidgets('choices say what is chosen', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final reader = await _open(tester);
+    await reader.press(AppCopy.dockComfort);
+    expect(reader.heard, [
+      'heading 1: ${AppCopy.comfortTitle}',
+      'heading 2: ${AppCopy.comfortLook}',
+      'chosen: ${AppCopy.lookMatch}',
+      'choice: ${AppCopy.lookDaylight}',
+      'choice: ${AppCopy.lookEvening}',
+      'heading 2: ${AppCopy.comfortText}',
+      'chosen: ${AppCopy.textStandard}',
+      'choice: ${AppCopy.textLarger}',
+      'choice: ${AppCopy.textLargest}',
+      'heading 2: ${AppCopy.comfortHand}',
+      'chosen: ${AppCopy.handRight}',
+      'choice: ${AppCopy.handLeft}',
+      'button: ${AppCopy.sheetClose}',
+    ]);
+    await reader.press(AppCopy.sheetClose);
+
+    await reader.press(AppCopy.dockFilter);
+    expect(reader.heard, contains('on: ${AppCopy.filterAll}'));
+    await reader.press(CancerTag.lung.wire);
+    expect(reader.heard, contains('off: ${AppCopy.filterAll}'));
+    expect(reader.heard, contains('on: ${CancerTag.lung.wire}'));
+    semantics.dispose();
+  });
+
+  testWidgets('a private question has a name', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final reader = await _open(tester);
+    await reader.press(AppCopy.saveOff);
+    expect(
+      reader.heard,
+      containsAllInOrder([
+        'field: ${AppCopy.privateNoteLabel}',
+        'text: ${AppCopy.questionCount(0)}',
+      ]),
+    );
+    semantics.dispose();
+  });
+
+  testWidgets(
+    'everything works from a keyboard, with a ring around the focus',
+    (tester) async {
+      final reader = await Reader.open(tester);
+      bool hasRing(String label) =>
+          tester
+              .widget<CustomPaint>(
+                find
+                    .descendant(
+                      of: reader.button(label),
+                      matching: find.byType(CustomPaint),
+                    )
+                    .first,
+              )
+              .foregroundPainter !=
+          null;
+
+      for (var i = 0; i < 40 && !hasRing(AppCopy.dockNext); i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pumpAndSettle();
+      }
+      expect(hasRing(AppCopy.dockNext), isTrue);
+      expect(hasRing(AppCopy.dockFilter), isFalse);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(find.text(AppCopy.storyPosition(2, 6)), findsOneWidget);
+    },
+  );
+}

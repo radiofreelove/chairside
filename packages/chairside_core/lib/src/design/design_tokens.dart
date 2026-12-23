@@ -386,7 +386,12 @@ final class TextScaleTokens {
   }) {
     final full = pointSize(size, scale: scale);
     if (word <= room) return full;
-    return math.max(full * room / word, size * math.min(scale, fitFloor));
+    // Half a percent to spare, because a word is not always drawn exactly as
+    // much narrower as its size is smaller.
+    return math.max(
+      full * room / word * 0.995,
+      size * math.min(scale, fitFloor),
+    );
   }
 
   /// Whether a row of actions should become one column.

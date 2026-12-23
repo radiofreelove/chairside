@@ -420,7 +420,9 @@ void main() {
           scale.fittedSize(24, scale: 3.1, word: word, room: 288);
       expect(fitted(200), 56);
       expect(fitted(288), 56);
-      expect(fitted(320), closeTo(50.4, 1e-9));
+      // A little less than 50.4, because a drawn word can be a hair wider than
+      // its size says.
+      expect(fitted(320), closeTo(50.148, 1e-9));
     });
 
     test('never shrinks text below 1.75 times its size, or enlarges it', () {

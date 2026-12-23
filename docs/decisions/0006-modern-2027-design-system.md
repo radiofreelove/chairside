@@ -86,7 +86,7 @@ All three families are under the SIL Open Font License 1.1. IBM reserves the nam
 
 ### Page
 
-An edition is a short stack of pages, one story on each, with the resting card as the last page. Nothing scrolls without end.
+An edition is a short stack of pages, one story on each, with the resting card as the last page. Nothing scrolls without end. Pages turn with the buttons in the dock. There is no swipe between pages to learn, or to set off by accident.
 
 The first page opens with the masthead and room to breathe: name, date, presence line, and the notice that this is automated and educational. It is under a quarter of the smallest screen. As the reader scrolls it collapses to a 72 point strip with the name and the rail. Later pages start with that strip, so their stories get the space. Above 2.0 times text size the strip scrolls away with the page.
 
@@ -103,14 +103,14 @@ It holds six buttons, each at least 56 points wide and high with 8 points betwee
 | Room | Arrangement |
 | --- | --- |
 | A phone held upright | Two rows. The four tools stand above `Previous` and the main button. |
-| 600 points of width or more | One row. |
+| 600 points of width or more | The same two groups side by side. On the first story, the main button also fills the place of `Previous`. |
 | Text above 2.0 times, or too little width for four full labels | The main button stays in the dock by itself. The other five follow the story as full-width rows. |
 
 Six buttons of that size need a screen 404 points wide before their words need any more, so they cannot share one row on most phones. `DockTokens.layoutFor` holds the rule, and the shared test vectors carry it to the iOS app.
 
-The main button sits on the side of the reader's thumb. The tools stay where they are, so a reader can learn their places.
+The main button sits on the side of the reader's thumb. For the left hand, `Previous` and the main button trade places on a phone, and the two groups trade places on a wide screen. The tools keep their order, and none of them moves from one page to the next, so a reader can learn their places. A screen reader hears the tools, `Previous`, and the main button in that order for either hand.
 
-The dock is slightly translucent, and solid when Reduce Transparency is on. A story fades out behind it and never shows below it.
+The dock is slightly translucent, and solid when Reduce Transparency is on. A story fades out behind it and never shows below it. A long sheet fades out the same way above `Done`.
 
 ### Motion
 
@@ -131,7 +131,7 @@ It has a standard, a dark, and a tinted version, because iOS asks for all three.
 
 ## Consequences
 
-- One file, `config/design_tokens.json`, feeds the website, the Flutter design twin, and the iOS app through generated code.
+- One file, `config/design_tokens.json`, feeds the website, the Flutter design twin, and the iOS app through generated code. The panes and the line icons are drawn from one list of shapes in `chairside_core`, and the shared test vectors carry the panes to the iOS app.
 - The token file has to pass sixteen design rules before a change can merge.
 - The panes carry meaning, so they never appear as decoration elsewhere.
 - Two rows take 64 points more of a phone than one row would. The short strip on later pages gives that space back to the story.

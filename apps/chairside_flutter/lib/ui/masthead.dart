@@ -1,0 +1,407 @@
+import 'dart:math' as math;
+import 'dart:ui' show lerpDouble;
+
+import 'package:chairside_core/chairside_core.dart';
+import 'package:flutter/widgets.dart';
+
+import '../generated/design_tokens.g.dart';
+import '../theme/reader_theme.dart';
+import '../theme/whole_words.dart';
+import 'panes.dart';
+
+/// Where the reader is in the edition, in words and in panes.
+@immutable
+final class EditionPlace {
+  /// The story at [current] of [total], counted from 1.
+  EditionPlace.story(int this.current, this.total)
+    : words = AppCopy.storyPosition(current, total);
+
+  /// The end of an edition of [total] stories.
+  const EditionPlace.end(this.total) : current = null, words = AppCopy.railEnd;
+
+  /// The open story, or null at the end.
+  final int? current;
+
+  /// The number of stories.
+  final int total;
+
+  /// What the reader sees and hears.
+  final String words;
+
+  /// Whether there is a pane for every story.
+  ///
+  /// An edition always has one. A long list of saved stories does not.
+  bool get hasPanes => total > 0 && total <= Edition.maxStories;
+}
+
+/// The name of the edition and the reader's place in it.
+///
+/// The first page opens with all of it, over window light. While the reader
+/// scrolls it folds into a strip with the name and the place, and later pages
+/// start with that strip.
+class Masthead extends StatelessWidget {
+  /// Creates a header that is [shrunkBy] points shorter than its full size.
+  const Masthead(this.layout, {this.shrunkBy = 0, super.key});
+
+  /// Finds the outside of the header.
+  static const shapeKey = Key('masthead');
+
+  /// The sizes for this width and text.
+  final MastheadLayout layout;
+
+  /// How far it has folded already.
+  final double shrunkBy;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = ReaderTheme.of(context);
+    final MastheadLayout(:full, :strip, :details) = layout;
+    final foldable = full - strip;
+    final height = math.max(full - shrunkBy, strip);
+    final open = foldable > 0 ? (height - strip) / foldable : 0.0;
+    final side = theme.columnInset + theme.gutter;
+    double between(double folded, double opened) =>
+        lerpDouble(folded, opened, open)!;
+
+    final nameTop = between(layout.stripNameTop, layout.nameTop);
+    final nameStyle = theme.text(
+      ChairsideType.masthead,
+      size: between(layout.stripNameSize, layout.nameSize),
+    );
+    final detailsTop = layout.nameTop + layout.nameHeight + _lineGap;
+    return SizedBox(
+      key: shapeKey,
+      height: height,
+      child: ColoredBox(
+        color: layout.isClear ? const Color(0x00000000) : theme.palette.canvas,
+        child: ClipRect(
+          child: Stack(
+            children: [
+              if (open > 0 && details.isNotEmpty)
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  height: full,
+                  child: Opacity(opacity: open, child: const _ArrivingLight()),
+                ),
+              Positioned(
+                top: nameTop,
+                left: side,
+                right: side,
+                child: Semantics(
+                  header: true,
+                  headingLevel: 1,
+                  child: Text(
+                    AppCopy.mastheadTitle,
+                    style: nameStyle,
+                    maxLines: 1,
+                  ),
+                ),
+              ),
+              if (open > _detailsGoneAt)
+                Positioned(
+                  top: detailsTop,
+                  left: side,
+                  right: side,
+                  child: Opacity(
+                    opacity: (open - _detailsGoneAt) / (1 - _detailsGoneAt),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: _lineGap,
+                      children: [
+                        for (final line in details)
+                          Text(line.text, style: line.style),
+                      ],
+                    ),
+                  ),
+                ),
+              if (layout.place case final place?)
+                Positioned(
+                  left: side,
+                  right: side,
+                  bottom: between(_stripBottom, _railBottom),
+                  child: _Place(layout, place),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  static const _lineGap = ChairsideTokens.spaceXs;
+  static const _railTop = ChairsideTokens.spaceXl;
+  static const _railBottom = ChairsideTokens.spaceL;
+  static const _stripTop = 2.0;
+  static const _stripBottom = 11.0;
+  static const _detailsGoneAt = 0.4;
+}
+
+/// The panes and the words that say where the reader is.
+class _Place extends StatelessWidget {
+  const _Place(this.layout, this.place);
+
+  final MastheadLayout layout;
+  final EditionPlace place;
+
+  @override
+  Widget build(BuildContext context) {
+    final words = Semantics(
+      liveRegion: true,
+      child: Text(place.words, style: layout.placeStyle),
+    );
+    if (!place.hasPanes) return words;
+    final rail = ProgressRail(current: place.current, total: place.total);
+    if (!layout.placeIsOneLine) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: ChairsideTokens.spaceXs,
+        children: [rail, words],
+      );
+    }
+    // The mark under the open pane is not part of its height.
+    final lift =
+        ProgressRail.shapeFor(place.total).wordShift *
+        ReaderTheme.of(context).drawingScale;
+    return Row(
+      spacing: ChairsideTokens.spaceM,
+      children: [
+        rail,
+        Transform.translate(offset: Offset(0, -lift), child: words),
+      ],
+    );
+  }
+}
+
+/// The light arrives once, when an edition opens.
+class _ArrivingLight extends StatelessWidget {
+  const _ArrivingLight();
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder(
+    tween: Tween<double>(begin: 0, end: 1),
+    duration: ReaderTheme.of(context).duration(MotionToken.lightArrives),
+    curve: Curves.easeOut,
+    builder: (context, arrived, light) => Opacity(
+      opacity: arrived,
+      child: FractionalTranslation(
+        translation: Offset((arrived - 1) * 0.05, 0),
+        child: light,
+      ),
+    ),
+    child: const WindowLight(ChairsideTokens.mastheadLight),
+  );
+}
+
+/// The heights and text sizes of a [Masthead].
+@immutable
+final class MastheadLayout {
+  const MastheadLayout._({
+    required this.full,
+    required this.strip,
+    required this.nameTop,
+    required this.nameHeight,
+    required this.nameSize,
+    required this.stripNameTop,
+    required this.stripNameSize,
+    required this.details,
+    required this.place,
+    required this.placeStyle,
+    required this.placeIsOneLine,
+    required this.isClear,
+    required this.scrollsAway,
+  });
+
+  /// The header of the first page, with the day of the edition.
+  factory MastheadLayout.opening(
+    ReaderThemeData theme, {
+    required CalendarDate? date,
+    EditionPlace? place,
+  }) => MastheadLayout._measured(
+    theme,
+    place: place,
+    lines: [
+      if (date != null)
+        (text: formatEditionDate(date), style: theme.text(ChairsideType.date)),
+      (
+        text: AppCopy.mastheadPresenceLine,
+        style: theme.text(ChairsideType.note),
+      ),
+      (
+        text: AppCopy.mastheadDisclaimer,
+        style: theme.text(
+          ChairsideType.caption,
+          color: theme.palette.secondaryText,
+        ),
+      ),
+    ],
+  );
+
+  /// The strip of a later page. A clear one lets the light behind it show.
+  factory MastheadLayout.strip(
+    ReaderThemeData theme, {
+    required EditionPlace? place,
+    bool isClear = false,
+  }) => MastheadLayout._measured(
+    theme,
+    place: place,
+    lines: const [],
+    isClear: isClear,
+  );
+
+  factory MastheadLayout._measured(
+    ReaderThemeData theme, {
+    required EditionPlace? place,
+    required List<({String text, TextStyle style})> lines,
+    bool isClear = false,
+  }) {
+    final room = theme.textWidth;
+    final safeTop = theme.safeArea.top;
+    final name = theme.text(ChairsideType.masthead);
+    final stripSize = theme.text(ChairsideType.sheetTitle).fontSize!;
+    double nameHeight(double size) => measureText(
+      AppCopy.mastheadTitle,
+      theme.text(ChairsideType.masthead, size: size),
+    ).height;
+
+    final words = place?.words ?? '';
+    final placeStyle = theme.wholeWords(
+      words,
+      ChairsideType.date,
+      room: room,
+      onOneLine: true,
+    );
+    var placeIsOneLine = true;
+    var placeHeight = 0.0;
+    if (place != null) {
+      final text = measureText(words, placeStyle, maxWidth: room);
+      placeHeight = text.height;
+      if (place.hasPanes) {
+        final rail = ProgressRail.shapeFor(place.total);
+        final width = rail.width * theme.drawingScale;
+        final height = rail.height * theme.drawingScale;
+        placeIsOneLine = width + ChairsideTokens.spaceM + text.width <= room;
+        placeHeight = placeIsOneLine
+            ? math.max(height, text.height)
+            : height + ChairsideTokens.spaceXs + text.height;
+      }
+    }
+
+    // A strip that scrolls away can give large letters room to breathe.
+    final railGap = theme.isVeryLarge
+        ? ChairsideTokens.spaceM
+        : ChairsideTokens.spaceXs;
+    final strip =
+        safeTop +
+        math.max(
+          ChairsideTokens.layout.mastheadMinHeight,
+          Masthead._stripTop +
+              nameHeight(stripSize) +
+              (place == null ? 0 : railGap + placeHeight) +
+              Masthead._stripBottom,
+        );
+    final nameTop =
+        safeTop + (theme.screen.height < 600 ? 12 : ChairsideTokens.spaceXl);
+    final fullNameHeight = nameHeight(name.fontSize!);
+    final full = lines.isEmpty
+        ? strip
+        : nameTop +
+              fullNameHeight +
+              [
+                for (final line in lines)
+                  Masthead._lineGap +
+                      measureText(line.text, line.style, maxWidth: room).height,
+              ].fold(0.0, (sum, height) => sum + height) +
+              (place == null ? 0 : Masthead._railTop + placeHeight) +
+              Masthead._railBottom;
+    return MastheadLayout._(
+      full: math.max(full, strip),
+      strip: strip,
+      nameTop: nameTop,
+      nameHeight: fullNameHeight,
+      nameSize: name.fontSize!,
+      stripNameTop: safeTop + Masthead._stripTop,
+      stripNameSize: stripSize,
+      details: lines,
+      place: place,
+      placeStyle: placeStyle,
+      placeIsOneLine: placeIsOneLine,
+      isClear: isClear,
+      scrollsAway: isClear || theme.isVeryLarge,
+    );
+  }
+
+  /// The height before anything folds.
+  final double full;
+
+  /// The height after everything has folded.
+  final double strip;
+
+  /// Where the name starts on an open header.
+  final double nameTop;
+
+  /// The height of the name on an open header.
+  final double nameHeight;
+
+  /// The size of the name on an open header.
+  final double nameSize;
+
+  /// Where the name starts in the strip.
+  final double stripNameTop;
+
+  /// The size of the name in the strip.
+  final double stripNameSize;
+
+  /// The lines under the name.
+  final List<({String text, TextStyle style})> details;
+
+  /// The reader's place, or null when there is no story.
+  final EditionPlace? place;
+
+  /// The style of the words that say the place.
+  final TextStyle placeStyle;
+
+  /// Whether those words stand beside the panes and not under them.
+  final bool placeIsOneLine;
+
+  /// Whether the page behind it shows through.
+  final bool isClear;
+
+  /// Whether it leaves with the page. The header of a story folds and stays
+  /// until text is very large.
+  final bool scrollsAway;
+}
+
+/// A [Masthead] at the top of a page that scrolls.
+class MastheadSliver extends StatelessWidget {
+  /// Creates the header with this [layout].
+  const MastheadSliver(this.layout, {super.key});
+
+  /// The sizes for this width and text.
+  final MastheadLayout layout;
+
+  @override
+  Widget build(BuildContext context) => layout.scrollsAway
+      ? SliverToBoxAdapter(child: Masthead(layout))
+      : SliverPersistentHeader(pinned: true, delegate: _Folding(layout));
+}
+
+class _Folding extends SliverPersistentHeaderDelegate {
+  const _Folding(this.layout);
+
+  final MastheadLayout layout;
+
+  @override
+  double get maxExtent => layout.full;
+
+  @override
+  double get minExtent => layout.strip;
+
+  @override
+  Widget build(BuildContext context, double shrinkOffset, bool _) =>
+      Masthead(layout, shrunkBy: shrinkOffset);
+
+  @override
+  bool shouldRebuild(_Folding old) => old.layout != layout;
+}

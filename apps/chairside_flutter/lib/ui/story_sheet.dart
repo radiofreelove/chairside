@@ -1,0 +1,262 @@
+import 'package:chairside_core/chairside_core.dart';
+import 'package:flutter/widgets.dart';
+
+import '../generated/design_tokens.g.dart';
+import '../reader_controller.dart';
+import '../theme/reader_theme.dart';
+import '../theme/whole_words.dart';
+import 'panes.dart';
+import 'pressable.dart';
+import 'question_field.dart';
+import 'study_notes.dart';
+
+/// One story: what happened, what it means, and what to do with it.
+class StorySheet extends StatelessWidget {
+  /// Creates the sheet for [story].
+  const StorySheet({
+    required this.story,
+    required this.controller,
+    required this.onOpenWord,
+    super.key,
+  });
+
+  /// Finds the headline.
+  static const headlineKey = Key('headline');
+
+  /// The story.
+  final Story story;
+
+  /// What the reader has done with it.
+  final ReaderController controller;
+
+  /// Opens the meaning of a word.
+  final ValueChanged<GlossaryItem> onOpenWord;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = ReaderTheme.of(context);
+    final palette = theme.palette;
+    final certainty = evidenceCertainty(
+      story.evidenceStage,
+      pathway: story.approvalPathway,
+    );
+    final saved = controller.state.savedStory(story.id);
+    final isSpeaking = controller.isSpeaking(story.id);
+    final hasNod = controller.state.hasNod(story.id);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Inside(
+          top: ChairsideTokens.spaceXxl,
+          child: WholeWords(
+            story.badge,
+            style: ChairsideType.badge,
+            color: palette.secondaryText,
+          ),
+        ),
+        Inside(
+          top: ChairsideTokens.spaceM,
+          child: Semantics(
+            header: true,
+            headingLevel: 2,
+            child: WholeWords(
+              story.headline,
+              key: headlineKey,
+              style: ChairsideType.headline,
+            ),
+          ),
+        ),
+        Inside(
+          top: ChairsideTokens.spaceL,
+          child: Wrap(
+            spacing: ChairsideTokens.spaceM,
+            runSpacing: ChairsideTokens.spaceXs,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              EvidenceSteps(certainty),
+              Text(
+                AppCopy.evidenceStep(
+                  certainty.label,
+                  certainty.steps,
+                  EvidenceCertainty.maxSteps,
+                ),
+                style: theme.text(
+                  ChairsideType.note,
+                  color: palette.secondaryText,
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (saved?.isRetracted ?? false)
+          Inside(
+            top: ChairsideTokens.spaceL,
+            child: Text(
+              AppCopy.retractedSaved,
+              style: theme.text(
+                ChairsideType.bodyStrong,
+                color: palette.accentAttention,
+              ),
+            ),
+          ),
+        if (story.correctionNote case final note?)
+          Inside(
+            top: ChairsideTokens.spaceL,
+            child: BoldLead(
+              AppCopy.correctionLabel,
+              note,
+              leadColor: palette.accentAttention,
+            ),
+          ),
+        Inside(
+          top: ChairsideTokens.spaceL,
+          child: Text(
+            story.whyItMatters,
+            style: theme.text(ChairsideType.lead),
+          ),
+        ),
+        if (findComparison(story.whyItMatters) case final numbers?)
+          Padding(
+            padding: const EdgeInsets.only(top: ChairsideTokens.spaceXl),
+            child: ShadedPart(child: ComparisonBars(numbers)),
+          ),
+        for (final (index, item) in story.keyTakeaways.indexed)
+          Inside(
+            top: index == 0 ? ChairsideTokens.spaceXl : ChairsideTokens.spaceM,
+            child: BoldLead(item.label, item.text),
+          ),
+        Inside(
+          top: ChairsideTokens.spaceXxl,
+          child: CapsuleGroup(
+            children: [
+              Capsule(
+                label: isSpeaking ? AppCopy.listenOn : AppCopy.listenOff,
+                isOn: isSpeaking,
+                hasCheckMark: false,
+                onPressed: () => controller.toggleListening(story),
+              ),
+              Capsule(
+                label: saved == null ? AppCopy.saveOff : AppCopy.saveOn,
+                isOn: saved != null,
+                onPressed: () => controller.toggleSave(story.id),
+              ),
+              Capsule(
+                label: hasNod ? AppCopy.nodOn : AppCopy.nodOff,
+                isOn: hasNod,
+                onPressed: () => controller.toggleNod(story.id),
+              ),
+            ],
+          ),
+        ),
+        if (saved != null)
+          Inside(
+            top: ChairsideTokens.spaceXl,
+            child: PrivateField(
+              label: AppCopy.privateNoteLabel,
+              text: saved.question,
+              limit: maxQuestionLength,
+              showsCount: true,
+              onChanged: (text) => controller.updateQuestion(story.id, text),
+            ),
+          ),
+        Padding(
+          padding: const EdgeInsets.only(top: ChairsideTokens.spaceXxl),
+          child: ShadedPart(
+            child: StudyNotes(
+              story: story,
+              controller: controller,
+              onOpenWord: onOpenWord,
+            ),
+          ),
+        ),
+        Inside(
+          top: ChairsideTokens.spaceXl,
+          child: Text(
+            AppCopy.verificationFooter,
+            style: theme.text(
+              ChairsideType.caption,
+              color: palette.secondaryText,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Keeps [child] inside the margins of the sheet.
+class Inside extends StatelessWidget {
+  /// Creates a part of the sheet with [top] points above it.
+  const Inside({required this.child, this.top = 0, super.key});
+
+  /// The space above.
+  final double top;
+
+  /// The content.
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final gutter = ReaderTheme.of(context).gutter;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(gutter, top, gutter, 0),
+      child: child,
+    );
+  }
+}
+
+/// A part of the sheet on the shaded side of the crease, from edge to edge.
+class ShadedPart extends StatelessWidget {
+  /// Shades [child].
+  const ShadedPart({required this.child, super.key});
+
+  /// The content.
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = ReaderTheme.of(context);
+    return ColoredBox(
+      color: theme.palette.inset,
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: theme.gutter,
+          vertical: ChairsideTokens.spaceXl,
+        ),
+        child: child,
+      ),
+    );
+  }
+}
+
+/// A paragraph that starts with a bold label.
+class BoldLead extends StatelessWidget {
+  /// Creates a paragraph from a [label] and its [text].
+  const BoldLead(this.label, this.text, {this.leadColor, super.key});
+
+  /// The bold words.
+  final String label;
+
+  /// The words after them.
+  final String text;
+
+  /// The color of the bold words, or null for the primary text color.
+  final Color? leadColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = ReaderTheme.of(context);
+    return Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(
+            text: label,
+            style: theme.text(ChairsideType.bodyStrong, color: leadColor),
+          ),
+          TextSpan(text: ' $text'),
+        ],
+      ),
+      style: theme.text(ChairsideType.body),
+    );
+  }
+}

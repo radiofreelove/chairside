@@ -25,7 +25,9 @@ abstract final class AppCopy {
   /// The rail text on the resting end card.
   static const railEnd = "End of today's edition";
 
-  /// The bold lead of the first paragraph.
+  /// What the voice says before the first paragraph.
+  ///
+  /// The page shows that paragraph without a label, in larger type.
   static const whyItMatters = 'Why it matters';
 
   /// The evidence meter in words.

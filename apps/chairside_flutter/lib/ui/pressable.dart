@@ -1,0 +1,340 @@
+import 'package:chairside_core/chairside_core.dart';
+import 'package:flutter/semantics.dart';
+import 'package:flutter/widgets.dart';
+
+import '../generated/design_tokens.g.dart';
+import '../theme/reader_theme.dart';
+import '../theme/whole_words.dart';
+import 'line_drawing.dart';
+
+/// What a control is to assistive technology.
+enum ControlKind {
+  /// It does something at once.
+  button,
+
+  /// It opens a page outside the app.
+  link,
+
+  /// It is on or off by itself.
+  toggle,
+
+  /// It is one of several, and only one can be chosen.
+  choice,
+
+  /// It opens a part of the page and folds it away.
+  disclosure,
+}
+
+/// Anything that can be pressed, with a finger, a key, or assistive
+/// technology.
+class Pressable extends StatefulWidget {
+  /// Creates a control that says [label] and looks like [child].
+  const Pressable({
+    required this.label,
+    required this.onPressed,
+    required this.child,
+    this.kind = ControlKind.button,
+    this.isOn = false,
+    this.hint,
+    this.order,
+    super.key,
+  });
+
+  /// What it says. The same words are always visible too.
+  final String label;
+
+  /// What it does.
+  final VoidCallback onPressed;
+
+  /// How it looks.
+  final Widget child;
+
+  /// What it is.
+  final ControlKind kind;
+
+  /// Whether it is chosen, on, or open.
+  final bool isOn;
+
+  /// What happens when it is pressed, if the words leave that open.
+  final String? hint;
+
+  /// When a screen reader comes to it in its group, if not by its place.
+  final int? order;
+
+  @override
+  State<Pressable> createState() => _PressableState();
+}
+
+class _PressableState extends State<Pressable> {
+  var _isPressed = false;
+  var _hasFocus = false;
+
+  void _setPressed(bool isPressed) => setState(() => _isPressed = isPressed);
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = ReaderTheme.of(context);
+    final Pressable(:kind, :isOn, :order, :onPressed) = widget;
+    return Semantics(
+      container: true,
+      label: widget.label,
+      hint: widget.hint,
+      sortKey: order == null ? null : OrdinalSortKey(order.toDouble()),
+      button: switch (kind) {
+        ControlKind.link || ControlKind.choice => null,
+        _ => true,
+      },
+      link: kind == ControlKind.link ? true : null,
+      toggled: kind == ControlKind.toggle ? isOn : null,
+      inMutuallyExclusiveGroup: kind == ControlKind.choice ? true : null,
+      checked: kind == ControlKind.choice ? isOn : null,
+      expanded: kind == ControlKind.disclosure ? isOn : null,
+      onTap: onPressed,
+      child: FocusableActionDetector(
+        mouseCursor: SystemMouseCursors.click,
+        onShowFocusHighlight: (hasFocus) =>
+            setState(() => _hasFocus = hasFocus),
+        actions: {
+          ActivateIntent: CallbackAction<ActivateIntent>(
+            onInvoke: (_) {
+              onPressed();
+              return null;
+            },
+          ),
+        },
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          excludeFromSemantics: true,
+          onTap: onPressed,
+          onTapDown: (_) => _setPressed(true),
+          onTapUp: (_) => _setPressed(false),
+          onTapCancel: () => _setPressed(false),
+          child: ExcludeSemantics(
+            child: CustomPaint(
+              foregroundPainter: _hasFocus
+                  ? _FocusRing(theme.palette.primaryText)
+                  : null,
+              child: AnimatedOpacity(
+                opacity: _isPressed ? 0.7 : 1,
+                duration: theme.duration(MotionToken.press),
+                child: widget.child,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _FocusRing extends CustomPainter {
+  const _FocusRing(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) => canvas.drawRRect(
+    RRect.fromRectAndRadius(
+      (Offset.zero & size).inflate(4.5),
+      const Radius.circular(ChairsideTokens.radiusControl + 4.5),
+    ),
+    Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3,
+  );
+
+  @override
+  bool shouldRepaint(_FocusRing old) => old.color != color;
+}
+
+/// A round control with an outline. A chosen one is lit and has a check mark.
+class Capsule extends StatelessWidget {
+  /// Creates a capsule that says [label].
+  const Capsule({
+    required this.label,
+    required this.onPressed,
+    this.kind = ControlKind.button,
+    this.isOn = false,
+    this.hasCheckMark = true,
+    this.hint,
+    this.icon,
+    super.key,
+  });
+
+  /// What it says.
+  final String label;
+
+  /// What it does.
+  final VoidCallback onPressed;
+
+  /// What it is.
+  final ControlKind kind;
+
+  /// Whether it is chosen, on, or open.
+  final bool isOn;
+
+  /// Whether a chosen capsule shows a check mark.
+  final bool hasCheckMark;
+
+  /// What happens when it is pressed, if the words leave that open.
+  final String? hint;
+
+  /// A drawing before the words.
+  final LineIcon? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = ReaderTheme.of(context);
+    final palette = theme.palette;
+    final isDisclosure = kind == ControlKind.disclosure;
+    final isLit = isOn && !isDisclosure;
+    final leading = isLit && hasCheckMark ? LineIcon.chosen : icon;
+    final iconSize = LineIcon.size * theme.drawingScale;
+    return Pressable(
+      label: label,
+      hint: hint,
+      kind: kind,
+      isOn: isOn,
+      onPressed: onPressed,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: isLit ? palette.wash : null,
+          border: Border.all(
+            color: isLit ? palette.primaryText : palette.controlBorder,
+            width: 1.25,
+          ),
+          borderRadius: BorderRadius.circular(ChairsideTokens.radiusControl),
+        ),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            minHeight: ChairsideTokens.target.primaryHeight,
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: ChairsideTokens.spaceXl,
+              vertical: ChairsideTokens.spaceS,
+            ),
+            child: Row(
+              mainAxisSize: isDisclosure || theme.stacksRows
+                  ? MainAxisSize.max
+                  : MainAxisSize.min,
+              spacing: ChairsideTokens.spaceS,
+              children: [
+                if (leading != null)
+                  LineDrawing(
+                    leading,
+                    color: palette.primaryText,
+                    size: iconSize,
+                  ),
+                Flexible(
+                  fit: isDisclosure ? FlexFit.tight : FlexFit.loose,
+                  child: WholeWords(label, style: ChairsideType.control),
+                ),
+                if (isDisclosure)
+                  AnimatedRotation(
+                    turns: isOn ? 0.5 : 0,
+                    duration: theme.duration(MotionToken.unfold),
+                    child: LineDrawing(
+                      LineIcon.unfold,
+                      color: palette.primaryText,
+                      size: iconSize,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Capsules in rows that wrap, or in one column when there is less room.
+class CapsuleGroup extends StatelessWidget {
+  /// Creates a group of [children].
+  const CapsuleGroup({required this.children, super.key});
+
+  /// The capsules.
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final gap = ChairsideTokens.target.gap;
+    return ReaderTheme.of(context).stacksRows
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: gap,
+            children: children,
+          )
+        : Wrap(spacing: gap, runSpacing: gap, children: children);
+  }
+}
+
+/// The filled button for the one thing that most readers want next.
+class MainButton extends StatelessWidget {
+  /// Creates a main button that says [label].
+  const MainButton({
+    required this.label,
+    required this.onPressed,
+    this.icon,
+    this.order,
+    super.key,
+  });
+
+  /// What it says.
+  final String label;
+
+  /// What it does.
+  final VoidCallback onPressed;
+
+  /// A drawing after the words.
+  final LineIcon? icon;
+
+  /// When a screen reader comes to it in its group, if not by its place.
+  final int? order;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = ReaderTheme.of(context).palette;
+    return Pressable(
+      label: label,
+      order: order,
+      onPressed: onPressed,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: palette.primaryFill,
+          borderRadius: BorderRadius.circular(ChairsideTokens.radiusControl),
+        ),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            minHeight: ChairsideTokens.target.dockPrimary,
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: ChairsideTokens.spaceL,
+              vertical: ChairsideTokens.spaceS,
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              spacing: ChairsideTokens.spaceS,
+              children: [
+                Flexible(
+                  child: WholeWords(
+                    label,
+                    style: ChairsideType.dockPrimary,
+                    color: palette.primaryLabel,
+                    textAlign: TextAlign.center,
+                    onOneLine: true,
+                  ),
+                ),
+                if (icon case final icon?)
+                  LineDrawing(icon, color: palette.primaryLabel),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

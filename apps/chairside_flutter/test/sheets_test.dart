@@ -1,0 +1,244 @@
+import 'package:chairside_core/chairside_core.dart';
+import 'package:chairside_core/samples.dart';
+import 'package:chairside_flutter/chairside_flutter.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'support/reader.dart';
+
+void main() {
+  group('Filter', () {
+    testWidgets('shows every topic and narrows the edition', (tester) async {
+      final reader = await Reader.open(tester);
+      await reader.turn(2);
+      await reader.press(AppCopy.dockFilter);
+      expect(find.text(AppCopy.filterTitle), findsOneWidget);
+      for (final topic in CancerTag.values) {
+        expect(reader.button(topic.wire), findsOneWidget);
+      }
+      await reader.press(CancerTag.lung.wire);
+      await reader.press(AppCopy.sheetClose);
+
+      final lung = [
+        for (final story in sampleEdition.stories)
+          if (story.cancerTag == CancerTag.lung) story,
+      ];
+      expect(find.text(lung.first.headline), findsOneWidget);
+      expect(find.text(AppCopy.storyPosition(1, lung.length)), findsOneWidget);
+    });
+
+    testWidgets('lists everything, then saved stories, then the topics', (
+      tester,
+    ) async {
+      final reader = await Reader.open(tester);
+      await reader.press(AppCopy.dockFilter);
+      final choices = tester.widgetList<Capsule>(
+        find.descendant(
+          of: find.byType(ReaderSheet),
+          matching: find.byType(Capsule),
+        ),
+      );
+      expect(choices.map((choice) => choice.label), [
+        AppCopy.filterAll,
+        AppCopy.filterSaved,
+        for (final topic in CancerTag.values) topic.wire,
+      ]);
+    });
+
+    testWidgets('one press shows everything again', (tester) async {
+      final reader = await Reader.open(
+        tester,
+        state: const ReaderState(filter: StoryFilter(topics: {CancerTag.lung})),
+      );
+      await reader.press(AppCopy.dockFilter);
+      await reader.press(AppCopy.filterAll);
+      await reader.press(AppCopy.sheetClose);
+      expect(find.text(AppCopy.storyPosition(1, 6)), findsOneWidget);
+    });
+
+    testWidgets('can show saved stories only', (tester) async {
+      final reader = await Reader.open(tester);
+      await reader.press(AppCopy.saveOff);
+      await reader.press(AppCopy.dockFilter);
+      await reader.press(AppCopy.filterSaved);
+      await reader.press(AppCopy.sheetClose);
+      expect(find.text(AppCopy.storyPosition(1, 1)), findsOneWidget);
+    });
+  });
+
+  testWidgets('Comfort changes the look, the text, and the thumb side', (
+    tester,
+  ) async {
+    final reader = await Reader.open(tester);
+    await reader.press(AppCopy.dockComfort);
+    await reader.press(AppCopy.lookEvening);
+    await reader.press(AppCopy.textLargest);
+    await reader.press(AppCopy.handLeft);
+    await reader.press(AppCopy.sheetClose);
+    expect(
+      reader.controller.state.comfort,
+      const ComfortPreferences(
+        look: ReaderLook.evening,
+        textSize: ComfortSize.largest,
+        thumbSide: ThumbSide.left,
+      ),
+    );
+    final theme = ReaderTheme.of(
+      tester.element(find.byKey(StorySheet.headlineKey)),
+    );
+    expect(theme.palette, ChairsidePalette.evening);
+    expect(theme.scale, closeTo(1.4, 1e-9));
+  });
+
+  group('Visit prep', () {
+    testWidgets('is empty at first', (tester) async {
+      final reader = await Reader.open(tester);
+      await reader.press(AppCopy.dockVisitPrep);
+      expect(find.text(AppCopy.visitEmpty), findsOneWidget);
+    });
+
+    testWidgets('holds saved stories, questions, and a note', (tester) async {
+      final reader = await Reader.open(tester);
+      final story = sampleEdition.stories.first;
+      await reader.press(AppCopy.saveOff);
+      await reader.press(AppCopy.dockVisitPrep);
+      expect(
+        find.descendant(
+          of: find.byType(ReaderSheet),
+          matching: find.text(story.headline),
+        ),
+        findsOneWidget,
+      );
+      final fields = find.descendant(
+        of: find.byType(ReaderSheet),
+        matching: find.byType(CupertinoTextField),
+      );
+      expect(fields, findsNWidgets(2));
+      await tester.enterText(fields.first, 'Could this help me?');
+      await tester.ensureVisible(fields.last);
+      await tester.enterText(fields.last, 'Bring the pill list.');
+      await tester.pumpAndSettle();
+
+      await reader.press(AppCopy.visitShare);
+      await reader.press(AppCopy.visitPrint);
+      final today = CalendarDate.parse('2027-01-15');
+      expect(reader.device.shared, [
+        formatVisitPrepPlainText(reader.controller.state, today: today),
+      ]);
+      expect(reader.device.shared.single, contains('Could this help me?'));
+      expect(reader.device.shared.single, contains('Bring the pill list.'));
+      expect(reader.device.printed, [
+        formatVisitPrepPrintHtml(reader.controller.state, today: today),
+      ]);
+
+      await reader.press(AppCopy.visitRemove);
+      expect(reader.controller.state.saved, isEmpty);
+      expect(find.text(AppCopy.visitEmpty), findsOneWidget);
+    });
+
+    testWidgets('warns about a story that was retracted', (tester) async {
+      final reader = await Reader.open(
+        tester,
+        state: ReaderState(
+          saved: [
+            SavedStory(
+              story: sampleEdition.stories.last,
+              savedOn: CalendarDate.parse('2027-01-10'),
+              isRetracted: true,
+            ),
+          ],
+        ),
+      );
+      await reader.press(AppCopy.dockVisitPrep);
+      expect(find.text(AppCopy.retractedSaved), findsOneWidget);
+    });
+  });
+
+  testWidgets('About says what Chairside is and opens the longer pages', (
+    tester,
+  ) async {
+    final reader = await Reader.open(tester);
+    await reader.press(AppCopy.dockAbout);
+    for (final words in [
+      AppCopy.aboutTitle,
+      AppCopy.aboutWhat,
+      AppCopy.aboutMethod,
+      AppCopy.aboutPeople,
+      AppCopy.aboutPrivacy,
+      AppCopy.aboutReminder,
+    ]) {
+      expect(find.text(words), findsOneWidget, reason: words);
+    }
+    for (final link in [
+      AppCopy.aboutMethodLink,
+      AppCopy.aboutCorrectionsLink,
+      AppCopy.aboutPrivacyLink,
+      AppCopy.aboutReport,
+    ]) {
+      await reader.press(link);
+    }
+    expect(reader.device.opened, [
+      AppLinks.methodUrl,
+      AppLinks.correctionsUrl,
+      AppLinks.privacyUrl,
+      'mailto:${AppLinks.reportEmail}',
+    ]);
+  });
+
+  testWidgets('a long sheet fades out above Done, and its last words do not', (
+    tester,
+  ) async {
+    final reader = await Reader.open(tester);
+    await reader.press(AppCopy.dockFilter);
+    final done = reader.place(AppCopy.sheetClose);
+    final fade = tester.getRect(find.byKey(ReaderSheet.fadeKey));
+    expect(done.top - fade.bottom, 8);
+    // It leaves the outline of the sheet alone.
+    final sheet = tester.getRect(find.byKey(ReaderSheet.shapeKey));
+    expect(fade.left - sheet.left, 4);
+    expect(sheet.right - fade.right, 4);
+    final box = tester.widget<DecoratedBox>(find.byKey(ReaderSheet.fadeKey));
+    final gradient = (box.decoration as BoxDecoration).gradient!;
+    expect(gradient.colors.first.a, 0);
+    expect(gradient.colors.last, ChairsidePalette.daylight.card);
+
+    await tester.drag(
+      find.descendant(
+        of: find.byType(ReaderSheet),
+        matching: find.byType(SingleChildScrollView),
+      ),
+      const Offset(0, -2000),
+    );
+    await tester.pumpAndSettle();
+    final last = reader.place(CancerTag.values.last.wire);
+    expect(last.bottom, lessThanOrEqualTo(fade.top));
+  });
+
+  testWidgets('a sheet leaves the place in the edition in sight, and closes '
+      'from the bottom, from outside, or with Escape', (tester) async {
+    final reader = await Reader.open(tester, screen: Screen.small);
+    Future<Rect> open() async {
+      await reader.press(AppCopy.dockAbout);
+      return tester.getRect(find.byKey(ReaderSheet.shapeKey));
+    }
+
+    final sheet = await open();
+    expect(sheet.top, greaterThanOrEqualTo(72));
+    final done = reader.place(AppCopy.sheetClose);
+    expect(done.height, greaterThanOrEqualTo(56));
+    expect(done.bottom, lessThanOrEqualTo(568 - 8));
+    await reader.press(AppCopy.sheetClose);
+    expect(find.byType(ReaderSheet), findsNothing);
+
+    await open();
+    await tester.tapAt(const Offset(160, 30));
+    await tester.pumpAndSettle();
+    expect(find.byType(ReaderSheet), findsNothing);
+
+    await open();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byType(ReaderSheet), findsNothing);
+  });
+}
