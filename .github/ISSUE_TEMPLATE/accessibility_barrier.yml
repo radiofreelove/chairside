@@ -1,0 +1,48 @@
+name: Something is hard or impossible to use
+description: An accessibility barrier in the app or on the website. Every confirmed one blocks the next release.
+labels: [a11y, release-blocker]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please leave out any personal or health information. Public GitHub issues can be read by anyone.
+
+        You can also write to editorial@readchairside.com. You do not have to explain why you use a setting.
+  - type: dropdown
+    id: setting
+    attributes:
+      label: What do you use?
+      multiple: true
+      options:
+        - VoiceOver
+        - Dynamic Type / AX5
+        - Increase Contrast
+        - Reduce Motion
+        - Reduce Transparency
+        - Switch Control
+        - Voice Control
+        - Listen / AVSpeech
+        - A keyboard
+        - Something else, or none of these
+    validations:
+      required: true
+  - type: input
+    id: place
+    attributes:
+      label: Where is it?
+      placeholder: The Visit prep sheet, or a page of the website
+    validations:
+      required: true
+  - type: textarea
+    id: barrier
+    attributes:
+      label: What gets in your way?
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device and version
+      placeholder: iPhone SE, iOS 26.5, version 1.0 (1)
+    validations:
+      required: false

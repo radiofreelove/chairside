@@ -5,6 +5,7 @@ import 'package:chairside_core/chairside_core.dart';
 import 'package:test/test.dart';
 
 import 'support/repository.dart';
+import 'support/story_fixtures.dart';
 
 const _id = '5b0e6c52-7a1f-4d0e-9c1b-2f6a8d3e4b01';
 
@@ -122,6 +123,40 @@ void main() {
         ]),
       ),
       throwsA(isA<EditionFormatException>()),
+    );
+  });
+
+  test('finds the changes in an edition that it says nothing about', () {
+    final corrected = Story.fromJson(specificationStory()..['id'] = storyId(1))
+        .withCorrection(
+          note: 'The trial had 380 adults.',
+          updatedAt: DateTime.utc(2027, 1, 16, 9),
+        );
+    final edition = Edition(
+      editionDate: CalendarDate.parse('2027-01-15'),
+      publishedAt: DateTime.utc(2027, 1, 16, 9),
+      stories: [Story.fromJson(specificationStory()), corrected],
+      retractedIds: [storyId(2)],
+    );
+    final correction = _entry({'date': '2027-01-16', 'story_id': storyId(1)});
+    final retraction = _entry({
+      'kind': 'retraction',
+      'date': '2027-01-02',
+      'story_id': storyId(2),
+    });
+    List<String> missing(List<Map<String, Object?>> entries) =>
+        CorrectionsLog.fromJson(_log(entries)).missingFrom(edition);
+
+    expect(missing([]), [storyId(1), storyId(2)]);
+    expect(missing([correction]), [storyId(2)]);
+    expect(missing([correction, retraction]), isEmpty);
+    expect(
+      missing([
+        {...correction, 'date': '2027-01-12'},
+        {...retraction, 'kind': 'correction'},
+      ]),
+      [storyId(1), storyId(2)],
+      reason: 'an older correction, and a correction of a withdrawn story',
     );
   });
 

@@ -40,11 +40,13 @@ final class CheckCommand extends EngineCommand {
       problems.forEach(context.err.writeln);
       if (problems.isNotEmpty) failed++;
     }
-    context.out.writeln(
-      failed == 0
-          ? 'All ${names.length} checks passed.'
-          : '$failed of ${names.length} checks failed.',
-    );
+    if (names.length > 1) {
+      context.out.writeln(
+        failed == 0
+            ? 'All ${names.length} checks passed.'
+            : '$failed of ${names.length} checks failed.',
+      );
+    }
     return failed == 0 ? 0 : 1;
   }
 

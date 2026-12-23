@@ -1,0 +1,60 @@
+name: Retraction sweep
+
+on:
+  schedule:
+    - cron: "23 9 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One run at a time may spend money or change the live edition.
+concurrency:
+  group: chairside-gemini-spend
+  cancel-in-progress: false
+
+jobs:
+  sweep:
+    name: Look for retractions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: publish
+    permissions:
+      contents: read
+      issues: write
+    outputs:
+      changed: ${{ steps.corrections.outputs.changed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/set-up-dart
+
+      - name: Ask the registries about every story of the past year
+        timeout-minutes: 20
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_D1_DATABASE_ID: ${{ vars.CLOUDFLARE_D1_DATABASE_ID }}
+          EDITION_SIGNING_KEY: ${{ secrets.EDITION_SIGNING_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: dart run chairside_engine sweep
+
+      - name: See whether the public list of corrections changed
+        id: corrections
+        run: git diff --quiet config/corrections.json || echo "changed=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.corrections.outputs.changed == 'true'
+        with:
+          name: corrections
+          path: config/corrections.json
+          if-no-files-found: error
+
+  corrections:
+    name: Corrections
+    needs: sweep
+    if: needs.sweep.outputs.changed == 'true'
+    permissions:
+      actions: read
+      contents: write
+    uses: ./.github/workflows/publish-corrections.yml

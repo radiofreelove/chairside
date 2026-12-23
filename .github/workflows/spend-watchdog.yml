@@ -1,0 +1,39 @@
+name: Spend watchdog
+
+on:
+  schedule:
+    - cron: "0 22 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: spend-watchdog
+  cancel-in-progress: false
+
+jobs:
+  report:
+    name: Read the ledgers
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: publish
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/set-up-dart
+
+      - name: Compare them with the limits
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_D1_DATABASE_ID: ${{ vars.CLOUDFLARE_D1_DATABASE_ID }}
+          GEMINI_DAILY_HARD_CAP_MICRO_USD: ${{ vars.GEMINI_DAILY_HARD_CAP_MICRO_USD }}
+          GEMINI_MONTHLY_HARD_CAP_MICRO_USD: ${{ vars.GEMINI_MONTHLY_HARD_CAP_MICRO_USD }}
+          GEMINI_MONTHLY_WARN_MICRO_USD: ${{ vars.GEMINI_MONTHLY_WARN_MICRO_USD }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: dart run chairside_engine spend-report --check-thresholds

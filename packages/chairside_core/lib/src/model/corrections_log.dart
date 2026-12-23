@@ -5,6 +5,7 @@ import 'package:meta/meta.dart';
 
 import '../rules/limits.dart';
 import 'calendar_date.dart';
+import 'edition.dart';
 import 'edition_format_exception.dart';
 import 'json_object.dart';
 import 'wire_patterns.dart';
@@ -136,6 +137,26 @@ final class CorrectionsLog {
   /// The words of the note do not matter. Somebody may have improved them.
   bool tellsOf(CorrectionEntry entry) =>
       entries.any((old) => _isSameChange(old, entry));
+
+  /// The ids of stories that [edition] corrects or withdraws while this log
+  /// says nothing about it.
+  List<String> missingFrom(Edition edition) => [
+    for (final story in edition.stories)
+      if (story.correctionNote != null)
+        if (!entries.any(
+          (entry) =>
+              entry.kind == CorrectionKind.correction &&
+              entry.storyId == story.id &&
+              entry.date == CalendarDate.fromInstant(story.updatedAt),
+        ))
+          story.id,
+    for (final id in edition.retractedIds)
+      if (!entries.any(
+        (entry) =>
+            entry.kind == CorrectionKind.retraction && entry.storyId == id,
+      ))
+        id,
+  ];
 
   static bool _isSameChange(CorrectionEntry a, CorrectionEntry b) =>
       a.kind == b.kind && a.date == b.date && a.storyId == b.storyId;

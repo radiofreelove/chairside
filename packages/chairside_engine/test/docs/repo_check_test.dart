@@ -61,6 +61,14 @@ void main() {
     expect(result.out, endsWith('All 10 checks passed.\n'));
   });
 
+  test('one check alone needs no total', () async {
+    final result = await runInProcess([
+      'check',
+      'fonts_and_notices_integrity',
+    ], root: Directory(repositoryRoot()));
+    expect(result.out, 'passed  fonts_and_notices_integrity\n');
+  });
+
   test('a check that does not exist is a wrong command line', () async {
     final result = await runInProcess([
       'check',

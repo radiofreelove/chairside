@@ -1,0 +1,63 @@
+name: A rule got a sentence wrong
+description: The code allowed a sentence that it should refuse, or refused one that it should allow
+labels: [rules]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please leave out any personal or health information. Public GitHub issues can be read by anyone.
+
+        Paste only a sentence or two of public text. Journal abstracts are usually under copyright.
+  - type: dropdown
+    id: direction
+    attributes:
+      label: What went wrong?
+      options:
+        - It allowed a sentence that it should refuse
+        - It refused a sentence that it should allow
+    validations:
+      required: true
+  - type: textarea
+    id: draft_sentence
+    attributes:
+      label: The sentence
+      description: One sentence as it stands in a card, or as you would write it.
+    validations:
+      required: true
+  - type: textarea
+    id: public_source_text
+    attributes:
+      label: What the source says
+      description: The sentence in the source that settles it.
+    validations:
+      required: true
+  - type: input
+    id: source_link
+    attributes:
+      label: Link to the source
+      placeholder: https://doi.org/...
+    validations:
+      required: true
+  - type: input
+    id: rule
+    attributes:
+      label: Which rule?
+      description: The name from docs/editorial-rules.md, if you know it.
+      placeholder: endpointMismatch
+    validations:
+      required: false
+  - type: textarea
+    id: why
+    attributes:
+      label: Why is it wrong?
+      description: What a patient could misunderstand, or why the sentence is fine.
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: What the tool says
+      description: "Optional. The output of: dart run chairside_engine check-sentence --sentence \"...\" --source-text \"...\""
+      render: text
+    validations:
+      required: false

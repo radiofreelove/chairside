@@ -1,0 +1,58 @@
+name: Daily edition
+
+on:
+  schedule:
+    - cron: "17 8 * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: How far the run goes
+        type: choice
+        options: [shadow, intake-only, live, smoke]
+        default: shadow
+
+permissions:
+  contents: read
+
+# One run at a time may spend money or change the live edition.
+concurrency:
+  group: chairside-gemini-spend
+  cancel-in-progress: false
+
+jobs:
+  edition:
+    name: Read, write, check, and publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: publish
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/set-up-dart
+
+      # A scheduled run has no mode. It publishes only when AUTOPUBLISH_ENABLED
+      # is exactly true, and is a rehearsal otherwise.
+      - name: Run
+        timeout-minutes: 12
+        env:
+          MODE: ${{ inputs.mode }}
+          AUTOPUBLISH_ENABLED: ${{ vars.AUTOPUBLISH_ENABLED }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_D1_DATABASE_ID: ${{ vars.CLOUDFLARE_D1_DATABASE_ID }}
+          EDITION_SIGNING_KEY: ${{ secrets.EDITION_SIGNING_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_DAILY_HARD_CAP_MICRO_USD: ${{ vars.GEMINI_DAILY_HARD_CAP_MICRO_USD }}
+          GEMINI_MONTHLY_HARD_CAP_MICRO_USD: ${{ vars.GEMINI_MONTHLY_HARD_CAP_MICRO_USD }}
+          GEMINI_MONTHLY_WARN_MICRO_USD: ${{ vars.GEMINI_MONTHLY_WARN_MICRO_USD }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          case "$MODE" in
+            "") dart run chairside_engine run ;;
+            smoke) dart run chairside_engine smoke ;;
+            *) dart run chairside_engine run "--$MODE" ;;
+          esac

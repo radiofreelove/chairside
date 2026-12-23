@@ -178,7 +178,8 @@ const _mayWrite = {
   'daily-edition.yml': {'issues'},
   'retraction-sweep.yml': {'issues', 'contents'},
   'spend-watchdog.yml': {'issues'},
-  'editorial-override.yml': {'issues', 'contents'},
+  'editorial-override.yml': {'contents'},
+  'publish-corrections.yml': {'contents'},
 };
 
 /// Every action that is not pinned, and every job that may do more than it

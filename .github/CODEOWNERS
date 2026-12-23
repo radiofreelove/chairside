@@ -1,0 +1,16 @@
+# High-risk cryptographic, spending, editorial, privacy, and CI surfaces require owner review.
+AGENTS.md @radiofreelove
+CLAUDE.md @radiofreelove
+SECURITY.md @radiofreelove
+config/** @radiofreelove
+prompts/** @radiofreelove
+edge/** @radiofreelove
+migrations/** @radiofreelove
+.github/** @radiofreelove
+packages/chairside_core/lib/src/crypto/** @radiofreelove
+packages/chairside_core/lib/src/spend/** @radiofreelove
+packages/chairside_core/lib/src/rules/** @radiofreelove
+packages/chairside_engine/lib/src/ai/** @radiofreelove
+ios/Chairside/Generated/** @radiofreelove
+ios/Chairside/Services/EditionFetcher.swift @radiofreelove
+ios/Chairside/Resources/PrivacyInfo.xcprivacy @radiofreelove

@@ -1,0 +1,50 @@
+name: Website
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - apps/chairside_site/**
+      - assets/fonts/**
+      - config/**
+      - edge/site_headers
+      - packages/**
+      - pubspec.lock
+      - .github/workflows/site-deploy.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: website
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Build, publish, and check
+    # The owner starts the first deployment by hand. After that, setting the
+    # variable lets every merge update the website.
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' || vars.SITE_AUTODEPLOY_ENABLED == 'true')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment:
+      name: site
+      url: https://readchairside.com
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/set-up-dart
+
+      - name: Test every page
+        run: dart test apps/chairside_site
+      - name: Build the website
+        run: dart run chairside_site
+      - name: Publish it and check it live
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: dart run chairside_engine deploy-site

@@ -1,0 +1,5 @@
+dartdoc:
+  # The README links to files outside of this package, and the tool cannot link
+  # to a library with a dot in its name. Everything else still counts.
+  ignore:
+    - broken-link

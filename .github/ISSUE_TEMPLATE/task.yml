@@ -1,0 +1,39 @@
+name: Task
+description: A piece of work from the roadmap
+labels: [task]
+body:
+  - type: markdown
+    attributes:
+      value: Please leave out any personal or health information. Public GitHub issues can be read by anyone.
+  - type: dropdown
+    id: phase
+    attributes:
+      label: Phase
+      options:
+        - 0. Foundation
+        - 1. Design and core
+        - 2. Website
+        - 3. Pipeline
+        - 4. Rehearsal and review
+        - 5. Apps
+        - 6. App Store
+        - 7. Upkeep
+    validations:
+      required: true
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+      description: What is different for a reader or a maintainer once this is done?
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: Done when
+      value: |
+        - [ ] A test failed before the change and passes after it
+        - [ ] `docs/` and `wiki/` say what is true now
+        - [ ] `dart run chairside_engine check` passes
+    validations:
+      required: true
