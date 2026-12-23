@@ -1,15 +1,14 @@
-import 'package:args/command_runner.dart';
 import 'package:http/http.dart' as http;
 
 import '../deploy/cf_direct.dart';
 import '../deploy/live_site_check.dart';
 import '../deploy/static_files.dart';
-import 'engine_context.dart';
+import 'engine_command.dart';
 
 /// Publishes the built website and checks what readers then receive.
-final class DeploySiteCommand extends Command<int> {
+final class DeploySiteCommand extends EngineCommand {
   /// Creates the command.
-  DeploySiteCommand(this._context) {
+  DeploySiteCommand(super.context) {
     argParser
       ..addOption(
         'folder',
@@ -23,8 +22,6 @@ final class DeploySiteCommand extends Command<int> {
       );
   }
 
-  final EngineContext _context;
-
   @override
   String get name => 'deploy-site';
 
@@ -34,13 +31,13 @@ final class DeploySiteCommand extends Command<int> {
 
   @override
   Future<int> run() async {
-    final client = _context.newClient();
+    final client = context.newClient();
     try {
       final content = _readSite(argResults!.option('folder')!);
       if (!argResults!.flag('check-only')) await _publish(content, client);
       return await _check(content, client);
     } on DeployException catch (error) {
-      _context.err.writeln(error.message);
+      context.err.writeln(error.message);
       return 1;
     } finally {
       client.close();
@@ -48,7 +45,7 @@ final class DeploySiteCommand extends Command<int> {
   }
 
   StaticFiles _readSite(String path) {
-    final folder = _context.folder(path);
+    final folder = context.folder(path);
     if (!folder.existsSync()) {
       throw DeployException(
         '$path does not exist. Run `dart run chairside_site` first.',
@@ -56,7 +53,7 @@ final class DeploySiteCommand extends Command<int> {
     }
     final content = StaticFiles.readFolder(folder);
     if (content.headers !=
-        _context.file('edge/site_headers').readAsStringSync()) {
+        context.file('edge/site_headers').readAsStringSync()) {
       throw DeployException(
         'The header rules in $path differ from edge/site_headers.',
       );
@@ -70,12 +67,12 @@ final class DeploySiteCommand extends Command<int> {
 
   Future<void> _publish(StaticFiles content, http.Client client) async {
     final report = await DirectUpload(
-      accountId: _context.require('CLOUDFLARE_ACCOUNT_ID'),
-      apiToken: _context.require('CLOUDFLARE_API_TOKEN'),
+      accountId: context.require('CLOUDFLARE_ACCOUNT_ID'),
+      apiToken: context.require('CLOUDFLARE_API_TOKEN'),
       client: client,
-      wait: _context.wait,
+      wait: context.wait,
     ).deploy(StaticWorker.site, content);
-    _context.out.writeln(
+    context.out.writeln(
       'Published ${report.fileCount} files. '
       '${report.uploadedCount} of them were new or changed.',
     );
@@ -85,11 +82,11 @@ final class DeploySiteCommand extends Command<int> {
     final problems = await checkLiveSite(
       content,
       client: client,
-      wait: _context.wait,
+      wait: context.wait,
     );
-    problems.forEach(_context.err.writeln);
+    problems.forEach(context.err.writeln);
     if (problems.isNotEmpty) return 1;
-    _context.out.writeln(
+    context.out.writeln(
       'The live site matches the build on ${liveSiteHosts.join(' and ')}, '
       'with its security headers, no scripts, and no cookies.',
     );

@@ -4,11 +4,12 @@ import 'package:chairside_core/chairside_core.dart';
 import 'package:collection/collection.dart';
 import 'package:meta/meta.dart';
 
+import '../logging/public_exception.dart';
 import '../storage/spend_ledger.dart';
 import 'ai_models.dart';
 
 /// A paid call was not sent, because it could have passed a spending cap.
-final class BudgetStopException implements Exception {
+final class BudgetStopException implements PublicException {
   /// Creates an exception for [decision].
   const BudgetStopException(this.decision);
 
@@ -21,7 +22,7 @@ final class BudgetStopException implements Exception {
 }
 
 /// A Workers AI call was not sent, because the day's Neurons are used up.
-final class NeuronStopException implements Exception {
+final class NeuronStopException implements PublicException {
   /// Creates an exception.
   const NeuronStopException(this.softStop);
 
@@ -33,7 +34,7 @@ final class NeuronStopException implements Exception {
 }
 
 /// A stage has made all the calls that one day allows.
-final class CallCapException implements Exception {
+final class CallCapException implements PublicException {
   /// Creates an exception for [stage].
   const CallCapException(this.stage);
 

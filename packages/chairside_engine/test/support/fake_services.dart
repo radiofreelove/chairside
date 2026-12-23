@@ -19,13 +19,17 @@ typedef FakeAnswer = Object Function(String input);
 /// Gemini, Workers AI, D1, Cloudflare's upload API, GitHub, and the live
 /// edition all answer the way the real ones do.
 final class FakeServices {
+  /// Creates the services. Without [schema] the database is still empty.
+  FakeServices({bool schema = true}) : database = FakeD1(schema: schema);
+
   /// The private database.
-  final FakeD1 database = FakeD1();
+  final FakeD1 database;
 
   /// The alerts.
   final FakeGitHub gitHub = FakeGitHub();
 
-  /// Every AI call in order: triage, draft, repair, quotes, or editorial.
+  /// Every AI call in order: triage, draft, repair, quotes, editorial, or
+  /// smoke.
   final List<String> aiCalls = [];
 
   /// What each model was given to read, by the same names.
@@ -49,6 +53,9 @@ final class FakeServices {
   /// What the editorial auditor says.
   FakeAnswer onEditorial = (_) => verdictJson();
 
+  /// What a model says when somebody only tests the connection to it.
+  Object Function(String modelId) onSmoke = (_) => {'ok': true};
+
   /// The file that readers get.
   Uint8List? liveEdition;
 
@@ -60,6 +67,8 @@ final class FakeServices {
 
   /// Whether Cloudflare refuses every upload.
   bool refusesUploads = false;
+
+  static const _smokeTest = 'Connection test';
 
   Uint8List? _uploaded;
   Uint8List? _before;
@@ -85,9 +94,12 @@ final class FakeServices {
     }
     final body = jsonDecode(request.body) as Map<String, Object?>;
     final input = body['input']! as String;
-    final isTriage = '${body['system_instruction']}'.contains('Triage prompt');
+    final task = '${body['system_instruction']}';
+    final isTriage = task.contains('Triage prompt');
     final isRepair = input.contains('<previous_draft>');
-    final (name, reply) = isTriage
+    final (name, reply) = task.startsWith(_smokeTest)
+        ? ('smoke', (String _) => onSmoke('${body['model']}'))
+        : isTriage
         ? ('triage', onTriage)
         : isRepair
         ? ('repair', onRepair)
@@ -117,12 +129,14 @@ final class FakeServices {
     final body = jsonDecode(request.body) as Map<String, Object?>;
     final [system, user] = (body['messages']! as List<Object?>)
         .cast<Map<String, Object?>>();
-    final isQuotes = '${system['content']}'.contains('Quote audit prompt');
-    final answer = _ask(
-      isQuotes ? 'quotes' : 'editorial',
-      '${user['content']}',
-      isQuotes ? onQuotes : onEditorial,
-    );
+    final task = '${system['content']}';
+    final modelId = request.url.path.split('/ai/run/').last;
+    final (name, reply) = task.startsWith(_smokeTest)
+        ? ('smoke', (String _) => onSmoke(modelId))
+        : task.contains('Quote audit prompt')
+        ? ('quotes', onQuotes)
+        : ('editorial', onEditorial);
+    final answer = _ask(name, '${user['content']}', reply);
     if (answer is http.Response) return answer;
     return _json({
       'success': true,

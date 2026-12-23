@@ -23,8 +23,8 @@ final class WorkersAi {
   /// Sends [input] to the auditor in [role] and reads its answer with [read].
   ///
   /// When the first model gives no usable answer, the second one is asked
-  /// once. Throws an [AiAnswerException] when neither helps. It counts as an
-  /// outage if at least one of the two could not be reached.
+  /// once. Throws an [AiAnswerException] when no model helps. It counts as an
+  /// outage if at least one of them could not be reached.
   Future<({String modelId, T value})> ask<T>({
     required AuditorRole role,
     required PromptContract prompt,
@@ -32,7 +32,7 @@ final class WorkersAi {
     required T Function(JsonObject json) read,
   }) async {
     AiAnswerException? outage;
-    for (final model in [role.primary, role.fallback]) {
+    for (final model in role.models) {
       try {
         final json = await _askModel(role, model, prompt, input);
         return (modelId: model.modelId, value: read(JsonObject.of(json)));

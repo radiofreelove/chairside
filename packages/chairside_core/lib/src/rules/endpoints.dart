@@ -85,6 +85,10 @@ const _disease =
     '(?:cancers?|disease|tumou?rs?|leuka?emia|lymphoma|myeloma|melanoma)';
 const _few = r'(?:[\w-]+ ){0,4}?';
 
+/// The words between `free of` or `without` and the name of the disease.
+const _noTrace =
+    r'(?:any |their |the )?(?:(?:signs?|evidence) of (?:\w+ ){0,4}?)?';
+
 /// The end of a combined outcome, such as `recurrence, a new cancer, or death`.
 ///
 /// Death inside a combined outcome says nothing on its own about how long
@@ -108,7 +112,9 @@ final _patterns = <(Endpoint, RegExp)>[
       '\\bbefore $_few$_disease $_few(?:grew|grows?|spread|progressed|'
       'got worse|worsened)\\b|'
       '\\b$_disease $_few(?:grew|got worse|progressed|worsened|growing|'
-      'getting worse)\\b|'
+      'getting worse|not grown)\\b|'
+      r'\b(?:alive (?:and|but) )?(?:still )?free (?:of|from) (?:\w+ ){0,2}?'
+      r'progression\b|'
       '\\bcontroll?(?:ed|s|ing)? (?:the |their )?$_disease\\b|'
       '\\bslowed $_few$_disease\\b',
     ),
@@ -117,14 +123,15 @@ final _patterns = <(Endpoint, RegExp)>[
     Endpoint.eventFree,
     _anyCase(
       '\\b(?:hazard ratio for )?(?:disease )?$_event\\b$_orDeath\\b|'
-      r'\balive (?:and|but) (?:cancer|disease)[- ]free\b|'
-      r'\balive (?:with no|without) (?:any )?(?:signs?|evidence) of '
-      '$_few$_disease\\b|'
+      r'\balive (?:and|but) (?:still )?(?:cancer|disease)[- ]free\b|'
+      r'\b(?:alive (?:(?:and|but) )?)?(?:still )?free (?:of|from) '
+      '$_noTrace$_disease\\b|'
+      '\\balive (?:(?:and|but) )?(?:with no|without) $_noTrace$_disease\\b|'
       r'\b(?:invasive |distant )?(?:disease|event|relapse|recurrence|'
       r'metastasis|cancer)[- ]free(?: survival)?\b|\b[DEIR]*(?:DFS|EFS|RFS)\b|'
       '\\bwithout $_few(?:returning|coming back|recurr\\w*|relaps\\w*)\\b|'
       '\\b$_disease $_few(?:came back|come back|coming back|returned|'
-      'returning|recurred)\\b|'
+      'returning|recurred|stay(?:ed|s|ing)? away)\\b|'
       r'\bcome back\b|\bcoming back\b|\brecurrences?\b|\brelapses?\b',
     ),
   ),

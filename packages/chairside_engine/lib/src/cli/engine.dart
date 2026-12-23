@@ -1,8 +1,16 @@
 import 'package:args/command_runner.dart';
 
+import '../logging/public_exception.dart';
+import 'check_sentence_command.dart';
 import 'codegen_command.dart';
 import 'deploy_site_command.dart';
 import 'engine_context.dart';
+import 'override_command.dart';
+import 'review_packet_command.dart';
+import 'run_command.dart';
+import 'smoke_command.dart';
+import 'spend_report_command.dart';
+import 'sweep_command.dart';
 
 /// The exit code for a wrong command line, from `sysexits.h`.
 const usageExitCode = 64;
@@ -13,6 +21,13 @@ const usageExitCode = 64;
 /// a problem, which it has printed. A wrong command line gives [usageExitCode].
 Future<int> runEngine(List<String> arguments, EngineContext context) async {
   final runner = _EngineRunner(context)
+    ..addCommand(RunCommand(context))
+    ..addCommand(SweepCommand(context))
+    ..addCommand(OverrideCommand(context))
+    ..addCommand(SpendReportCommand(context))
+    ..addCommand(SmokeCommand(context))
+    ..addCommand(ReviewPacketCommand(context))
+    ..addCommand(CheckSentenceCommand(context))
     ..addCommand(CodegenCommand(context))
     ..addCommand(DeploySiteCommand(context));
   try {
@@ -20,7 +35,7 @@ Future<int> runEngine(List<String> arguments, EngineContext context) async {
   } on UsageException catch (error) {
     context.err.writeln(error);
     return usageExitCode;
-  } on MissingVariableException catch (error) {
+  } on PublicException catch (error) {
     context.err.writeln(error);
     return 1;
   } on Object catch (error, stackTrace) {

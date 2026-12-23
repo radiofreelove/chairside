@@ -130,12 +130,22 @@ final class RunLog {
       'WHERE job_type = ? AND status IN (?, ?)',
       [job.name, RunStatus.succeeded.wire, RunStatus.stoppedBudget.wire],
     );
-    return switch (rows) {
-      [{'at': null}] => null,
-      [{'at': final String at}] => parseUtcTimestamp(at),
-      _ => throw unknownDatabaseAnswer,
-    };
+    return _timeIn(rows);
   }
+
+  /// When the first run of any kind began, or null when there was none.
+  Future<DateTime?> firstStart() async {
+    final rows = await _database.run(
+      'SELECT min(started_at) AS at FROM pipeline_runs',
+    );
+    return _timeIn(rows);
+  }
+
+  static DateTime? _timeIn(List<Row> rows) => switch (rows) {
+    [{'at': null}] => null,
+    [{'at': final String at}] => parseUtcTimestamp(at),
+    _ => throw unknownDatabaseAnswer,
+  };
 
   /// Notes one visit to a source and returns its failures in a row.
   ///
