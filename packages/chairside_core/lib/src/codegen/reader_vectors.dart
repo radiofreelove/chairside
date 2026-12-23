@@ -4,6 +4,8 @@ import '../model/edition.dart';
 import '../reader/comparison.dart';
 import '../reader/dates.dart';
 import '../reader/edition_deck.dart';
+import '../reader/model_names.dart';
+import '../reader/notices.dart';
 import '../reader/reader_state_machine.dart';
 import '../rules/limits.dart';
 import 'number_text.dart';
@@ -163,6 +165,10 @@ Future<Map<String, Object?>> readerVectors() async {
           'expected': cleanReaderText(input, limit: limit),
         },
     ],
+    'model_names': [
+      for (final id in [...modelNames.keys, '@cf/maker/some-model-9', 'other'])
+        {'id': id, 'name': modelName(id)},
+    ],
     'comparisons': [
       for (final text in _comparisonTexts)
         {'text': text, 'expected': comparisonJson(findComparison(text))},
@@ -251,6 +257,21 @@ Future<Map<String, Object?>> readerVectors() async {
             now: parseUtcTimestamp(now)!,
           ),
         },
+    ],
+    'edition_notices': [
+      for (final request in EditionRequest.values)
+        for (final edition in [null, sampleEdition])
+          for (final now in ['2027-01-15T09:00:00Z', '2027-01-17T09:00:00Z'])
+            {
+              'request': request.name,
+              'has_edition': edition != null,
+              'now': now,
+              'expected': editionNotice(
+                request: request,
+                edition: edition,
+                now: parseUtcTimestamp(now)!,
+              )?.name,
+            },
     ],
     'stale': [
       for (final now in [

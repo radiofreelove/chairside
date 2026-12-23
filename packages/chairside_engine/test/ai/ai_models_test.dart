@@ -28,6 +28,19 @@ void main() {
     return AiModels.parse(jsonEncode(json));
   }
 
+  test('readers can be told the name of every model in use', () {
+    final models = AiModels.parse(committed);
+    expect(
+      modelNames.keys,
+      unorderedEquals({
+        models.triage.modelId,
+        models.draft.modelId,
+        for (final role in [models.quoteAuditor, models.editorialAuditor])
+          for (final model in role.models) model.modelId,
+      }),
+    );
+  });
+
   test('the committed settings are the ones in the plan', () {
     final models = AiModels.parse(committed);
     expect(models.triage.modelId, 'gemini-helium');

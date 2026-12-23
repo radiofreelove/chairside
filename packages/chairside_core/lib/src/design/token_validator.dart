@@ -93,7 +93,7 @@ List<TokenFinding> validateDesignTokens(DesignTokens tokens) => [
     ..._checkWebPalette(web, tokens.palettes[web.id]!),
   ..._checkSizes(tokens),
   ..._checkType(tokens),
-  ..._checkTextScale(tokens.textScale, tokens.dock),
+  ..._checkTextScale(tokens),
   ..._checkMotion(tokens.motion),
   ..._checkIconColors(tokens.icon),
   for (final (name, panes) in [
@@ -313,16 +313,24 @@ Iterable<TokenFinding> _checkStyle(
   }
 }
 
-Iterable<TokenFinding> _checkTextScale(
-  TextScaleTokens scale,
-  DockTokens dock,
-) sync* {
+Iterable<TokenFinding> _checkTextScale(DesignTokens tokens) sync* {
+  final DesignTokens(textScale: scale, :dock) = tokens;
+  for (final name in const ['lead', 'body', 'body_strong']) {
+    final size = tokens.type[name]!.size;
+    if (scale.pointSize(size, scale: scale.max) < size * scale.max) {
+      yield TokenFinding(
+        TokenRule.textScale,
+        'The $name style must grow to ${scale.max} times its size.',
+      );
+    }
+  }
   final isAsPromised =
       scale.min == 0.85 &&
       scale.max == 3.1 &&
       scale.comfort[ComfortSize.standard] == 1.0 &&
       scale.comfort[ComfortSize.larger] == 1.2 &&
       scale.comfort[ComfortSize.largest] == 1.4 &&
+      scale.fitFloor >= 1.75 &&
       scale.stackRowsAbove == 1.5 &&
       scale.stackRowsBelowWidth == 340 &&
       dock.stackAbove == 2.0;
@@ -330,8 +338,8 @@ Iterable<TokenFinding> _checkTextScale(
     yield const TokenFinding(
       TokenRule.textScale,
       'Text must scale from 0.85 to 3.1 with comfort steps of 1.0, 1.2, and '
-      '1.4, stack rows above 1.5 or under 340 points, and wrap the dock '
-      'above 2.0.',
+      '1.4, never shrink a headline below 1.75, stack rows above 1.5 or '
+      'under 340 points, and wrap the dock above 2.0.',
     );
   }
 }

@@ -6,9 +6,18 @@ doc/api/
 *.dill
 coverage/
 
-# Flutter plugin files, which are generated and never needed here
+# Flutter files that are generated and never needed here. The twin has no
+# platform folder of its own, and `flutter` run at the root takes ios/ for one.
 .flutter-plugins-dependencies
 apps/chairside_flutter/test/**/failures/
+apps/chairside_flutter/android/
+apps/chairside_flutter/ios/
+apps/chairside_flutter/linux/
+apps/chairside_flutter/macos/
+apps/chairside_flutter/web/
+apps/chairside_flutter/windows/
+ios/Flutter/
+ios/Runner/
 
 # Xcode project and build output (generated from ios/project.yml)
 ios/*.xcodeproj/

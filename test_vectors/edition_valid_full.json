@@ -389,7 +389,7 @@
         "position": "Story 1 of 6",
         "certainty": "Strong evidence, step 3 of 4",
         "published": "Published 1 June 2025",
-        "audit": "Drafted by gemini-helium. Checked by 57 code rules, @cf/meta/llama-4-scout-17b-16e-instruct, and @cf/mistralai/mistral-small-3.1-24b-instruct.",
+        "audit": "Drafted by Gemini Helium. Checked by 57 code rules, Llama 4 Scout, and Mistral Small 3.1.",
         "comparison": {
           "first": {
             "value": "80.3%",
@@ -423,7 +423,7 @@
         "position": "Story 2 of 6",
         "certainty": "Promising, more proof needed, step 2 of 4",
         "published": "Published 17 November 2026",
-        "audit": "Drafted by gemini-helium. Checked by 57 code rules, @cf/meta/llama-4-scout-17b-16e-instruct, and @cf/mistralai/mistral-small-3.1-24b-instruct.",
+        "audit": "Drafted by Gemini Helium. Checked by 57 code rules, Llama 4 Scout, and Mistral Small 3.1.",
         "comparison": null,
         "listen": [
           "The FDA granted accelerated approval to neladalkib for some adults with ALK-positive lung cancer.",
@@ -446,7 +446,7 @@
         "position": "Story 3 of 6",
         "certainty": "Strong evidence, step 3 of 4",
         "published": "Published 14 February 2017",
-        "audit": "Drafted by gemini-helium. Checked by 57 code rules, @cf/meta/llama-4-scout-17b-16e-instruct, and @cf/mistralai/mistral-small-3.1-24b-instruct.",
+        "audit": "Drafted by Gemini Helium. Checked by 57 code rules, Llama 4 Scout, and Mistral Small 3.1.",
         "comparison": {
           "first": {
             "value": "48 of 95",
@@ -480,7 +480,7 @@
         "position": "Story 4 of 6",
         "certainty": "Strong evidence, step 3 of 4",
         "published": "Published 22 October 2020",
-        "audit": "Drafted by gemini-helium. Checked by 57 code rules, @cf/meta/llama-4-scout-17b-16e-instruct, and @cf/mistralai/mistral-small-3.1-24b-instruct.",
+        "audit": "Drafted by Gemini Helium. Checked by 57 code rules, Llama 4 Scout, and Mistral Small 3.1.",
         "comparison": null,
         "listen": [
           "The UK medicines regulator advises testing for an enzyme shortage before some chemotherapy drugs are given.",
@@ -503,7 +503,7 @@
         "position": "Story 5 of 6",
         "certainty": "Strong evidence, step 3 of 4",
         "published": "Published 23 December 2015",
-        "audit": "Drafted by gemini-helium. Checked by 57 code rules, @cf/meta/llama-4-scout-17b-16e-instruct, and @cf/mistralai/mistral-small-3.1-24b-instruct.",
+        "audit": "Drafted by Gemini Helium. Checked by 57 code rules, Llama 4 Scout, and Mistral Small 3.1.",
         "comparison": {
           "first": {
             "value": "about 444 of 1,000",
@@ -537,7 +537,7 @@
         "position": "Story 6 of 6",
         "certainty": "Well-established evidence, step 4 of 4",
         "published": "Published 16 May 2022",
-        "audit": "Drafted by gemini-helium. Checked by 57 code rules, @cf/meta/llama-4-scout-17b-16e-instruct, and @cf/mistralai/mistral-small-3.1-24b-instruct.",
+        "audit": "Drafted by Gemini Helium. Checked by 57 code rules, Llama 4 Scout, and Mistral Small 3.1.",
         "comparison": null,
         "listen": [
           "A US cancer doctors' group advises regular exercise during active cancer treatment.",

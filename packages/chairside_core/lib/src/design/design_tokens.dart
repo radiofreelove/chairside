@@ -331,6 +331,8 @@ final class TextScaleTokens {
   const TextScaleTokens({
     required this.min,
     required this.max,
+    required this.stopGrowingAt,
+    required this.fitFloor,
     required this.comfort,
     required this.stackRowsAbove,
     required this.stackRowsBelowWidth,
@@ -341,6 +343,13 @@ final class TextScaleTokens {
 
   /// The largest effective scale.
   final double max;
+
+  /// The size in points at which large text stops growing.
+  final double stopGrowingAt;
+
+  /// How far large text may shrink again to keep its longest word whole, as a
+  /// multiple of its size.
+  final double fitFloor;
 
   /// The factor for each comfort choice.
   final Map<ComfortSize, double> comfort;
@@ -356,6 +365,28 @@ final class TextScaleTokens {
   double effective(double deviceScale, ComfortSize choice) {
     final base = deviceScale.isNaN ? 1.0 : deviceScale;
     return math.min(math.max(base * comfort[choice]!, min), max);
+  }
+
+  /// The size of a text style that measures [size] points at a scale of 1.
+  ///
+  /// Paragraphs grow in full. A headline stops at [stopGrowingAt] points, and
+  /// never before it has doubled, so its longest word still has room.
+  double pointSize(double size, {required double scale}) =>
+      math.min(size * scale, math.max(size * 2, stopGrowingAt));
+
+  /// The size at which the longest word of a headline or a label stays whole.
+  ///
+  /// [word] is the width of that word at [pointSize], and [room] is the width
+  /// of the column. Paragraphs do not use this: they keep the reader's size.
+  double fittedSize(
+    double size, {
+    required double scale,
+    required double word,
+    required double room,
+  }) {
+    final full = pointSize(size, scale: scale);
+    if (word <= room) return full;
+    return math.max(full * room / word, size * math.min(scale, fitFloor));
   }
 
   /// Whether a row of actions should become one column.
@@ -656,6 +687,8 @@ final class DesignTokens {
       textScale: TextScaleTokens(
         min: scale.number('min'),
         max: scale.number('max'),
+        stopGrowingAt: scale.number('stop_growing_at'),
+        fitFloor: scale.number('fit_floor'),
         comfort: _byToken(
           scale.object('comfort'),
           ComfortSize.values,

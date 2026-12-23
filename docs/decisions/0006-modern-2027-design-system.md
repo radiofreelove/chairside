@@ -78,6 +78,8 @@ Ten display, seventeen body, and five monospace families under the SIL Open Font
 
 The blur test is a comparison made for this project on drawn letters. It is not a study with readers.
 
+In the app, text grows to 3.1 times its size. Paragraphs grow in full. A headline stops at 56 points, and never before it has doubled. When its longest word is wider than the column, a headline or the label of a button shrinks until that word fits, to 1.75 times its size at the least, so that words stay whole. `TextScaleTokens` holds both rules, and the shared test vectors carry them to the iOS app.
+
 The website sets the same three families larger. Body text runs from 17 to 18 pixels and grows with the window, and the main headline runs from 40 to 64. Nothing on the website is smaller than 15 pixels.
 
 All three families are under the SIL Open Font License 1.1. IBM reserves the name `Plex` and Red Hat reserves the name `Red Hat`, so the shortened copies carry new names. Digests, sources, and changes are in [`assets/fonts/fonts.json`](../../assets/fonts/fonts.json), and [`fonts_test.dart`](../../packages/chairside_core/test/fonts_test.dart) reads the names out of the files.

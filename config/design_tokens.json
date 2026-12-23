@@ -129,6 +129,8 @@
   "text_scale": {
     "min": 0.85,
     "max": 3.1,
+    "stop_growing_at": 56,
+    "fit_floor": 1.75,
     "comfort": { "standard": 1.0, "larger": 1.2, "largest": 1.4 },
     "stack_rows_above": 1.5
   },

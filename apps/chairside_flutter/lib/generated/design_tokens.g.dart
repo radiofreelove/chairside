@@ -163,6 +163,8 @@ abstract final class ChairsideTokens {
   static const textScale = TextScaleTokens(
     min: 0.85,
     max: 3.1,
+    stopGrowingAt: 56,
+    fitFloor: 1.75,
     comfort: {
       ComfortSize.standard: 1,
       ComfortSize.larger: 1.2,
