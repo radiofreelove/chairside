@@ -74,7 +74,8 @@ final class EditionPublisher {
   final DateTime Function() _now;
   final Wait _wait;
 
-  static const _looks = 10;
+  static const _looksAfterUpload = 10;
+  static const _looksBeforeWork = 3;
   static const _pause = Duration(seconds: 5);
   static const _sameBytes = ListEquality<int>();
 
@@ -89,42 +90,58 @@ final class EditionPublisher {
     throw const UntrustedKeyException();
   }
 
-  /// Publishes [edition] and remembers it once readers get it.
+  /// Publishes [edition] and waits until readers get it.
+  ///
+  /// The edition is on record before it is uploaded. From then on a retraction
+  /// or a correction finds its stories, even if this run ends early or nobody
+  /// sees the file arrive.
   Future<void> publish(Edition edition) async {
     final envelope = await signEditionPayload(
       payload: utf8.encode(jsonEncode(edition.toJson())),
       keyId: _keyId,
       signer: _signer,
     );
-    final file = utf8.encode(jsonEncode(envelope.toJson()));
+    final file = _fileOf(envelope);
     await verifyAndParseEdition(file, _trustedKeys, now: _now());
 
-    final url = Uri.parse(AppLinks.editionUrl);
+    await _stories.recordEdition(envelope);
     await _upload.deploy(
       StaticWorker.edition,
-      StaticFiles(files: {url.path: file}, headers: _headers),
+      StaticFiles(files: {_address.path: file}, headers: _headers),
     );
-    await _readBack(url, file);
-    await _stories.recordEdition(envelope);
+    if (!await _comesBack(file, looks: _looksAfterUpload)) {
+      throw const ReadBackException();
+    }
+  }
+
+  /// Whether readers get the newest edition on record.
+  ///
+  /// They do not when its upload failed. Without an answer it counts as
+  /// missing, because sending it once more does no harm.
+  Future<bool> hasArrived() async {
+    final latest = await _stories.latest();
+    return latest == null ||
+        await _comesBack(_fileOf(latest.envelope), looks: _looksBeforeWork);
   }
 
   /// Publishes the newest edition again when one of its stories was retracted
-  /// or corrected since, or when another key signs now, and returns whether it
-  /// did.
+  /// or corrected since, when another key signs now, or when readers never got
+  /// it, and returns whether it did.
   ///
   /// The edition keeps its date. It also carries every retracted id, so an app
   /// learns of a retraction in a story that it saved long ago.
   Future<bool> refresh() async {
-    final latest = await _stories.latestEdition();
+    final latest = await _stories.latest();
     if (latest == null) return false;
-    final revised = await _stories.revise(latest);
-    if (revised == latest && await _stories.latestKeyId() == _keyId) {
+    final (:envelope, :edition) = latest;
+    final revised = await _stories.revise(edition);
+    if (revised == edition && envelope.keyId == _keyId && await hasArrived()) {
       return false;
     }
     await publish(
       Edition(
         editionDate: revised.editionDate,
-        publishedAt: publishTimeAfter(latest, _now()),
+        publishedAt: publishTimeAfter(edition, _now()),
         stories: revised.stories,
         retractedIds: revised.retractedIds,
       ),
@@ -132,19 +149,25 @@ final class EditionPublisher {
     return true;
   }
 
-  /// Waits until [url] gives back exactly the bytes in [file].
-  Future<void> _readBack(Uri url, Uint8List file) async {
+  static final _address = Uri.parse(AppLinks.editionUrl);
+
+  static Uint8List _fileOf(SignedEditionEnvelope envelope) =>
+      utf8.encode(jsonEncode(envelope.toJson()));
+
+  /// Whether readers get exactly the bytes in [file] after a few [looks].
+  Future<bool> _comesBack(Uint8List file, {required int looks}) async {
     for (var look = 1; ; look++) {
-      if (await _isLive(url, file)) return;
-      if (look == _looks) throw const ReadBackException();
+      if (await _isLive(file)) return true;
+      if (look == looks) return false;
       await _wait(_pause);
     }
   }
 
-  Future<bool> _isLive(Uri url, Uint8List file) async {
+  Future<bool> _isLive(Uint8List file) async {
     try {
       final response = await _live.send(
-        () => http.Request('GET', url)..headers['Cache-Control'] = 'no-cache',
+        () => http.Request('GET', _address)
+          ..headers['Cache-Control'] = 'no-cache',
       );
       return response.statusCode == 200 &&
           _sameBytes.equals(response.bytes, file);

@@ -1,6 +1,7 @@
 import 'package:chairside_core/chairside_core.dart';
 import 'package:collection/collection.dart';
 
+import '../alerts/alert.dart' show namesOfNotices;
 import '../logging/public_exception.dart';
 import '../storage/pipeline_stores.dart';
 import '../storage/run_log.dart';
@@ -62,9 +63,10 @@ final class EditorialOverride {
 
   /// Carries out [action] on the story [storyId].
   ///
-  /// Readers see the [note]. A dismissed notice is not public, so
-  /// [OverrideAction.dismissFlag] does not use one. Throws an
-  /// [OverrideException] when the decision does not fit the story.
+  /// Readers see the [note]. Only with [OverrideAction.dismissFlag] it stays
+  /// private and names the notices that the owner has read, so that one that
+  /// came later cannot be dismissed unseen. Throws an [OverrideException] when
+  /// the decision does not fit the story.
   Future<void> run(
     OverrideAction action, {
     required String storyId,
@@ -134,8 +136,21 @@ final class EditorialOverride {
             'No notice about this story waits for a decision.',
           );
         }
-        await stories.dismissFlag(it, now: _now());
-        _log.writeln('The notice is dismissed. The story stands as it is.');
+        final read = _noticesIn(note);
+        if (read.isEmpty || !it.notices.containsAll(read)) {
+          throw OverrideException(
+            'Write in the note which notice you have read. Waiting for a '
+            'decision: ${namesOfNotices(it.notices)}.',
+          );
+        }
+        await stories.dismiss(it, read, now: _now());
+        final left = it.notices.difference(read);
+        _log.writeln(
+          left.isEmpty
+              ? 'The notice is dismissed. The story stands as it is.'
+              : 'The notice is dismissed. Still waiting for a decision: '
+                    '${namesOfNotices(left)}.',
+        );
         return {action.wire: 1};
     }
     final isRefreshed = await (await _newPublisher()).refresh();
@@ -146,4 +161,19 @@ final class EditorialOverride {
     );
     return {action.wire: 1, if (isRefreshed) 'refreshed': 1};
   }
+
+  /// The notices that [note] lists, or none when a part of it is not a notice.
+  static Set<IntegritySignal> _noticesIn(String note) {
+    final named = {
+      for (final part in note.split(',')) _noticesByName[_letters(part)],
+    };
+    return named.contains(null) ? const {} : named.nonNulls.toSet();
+  }
+
+  static final _noticesByName = {
+    for (final notice in IntegritySignal.values) _letters(notice.name): notice,
+  };
+
+  static String _letters(String text) =>
+      text.toLowerCase().replaceAll(RegExp('[^a-z]'), '');
 }

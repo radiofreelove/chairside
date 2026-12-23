@@ -1,5 +1,4 @@
 import 'package:chairside_core/chairside_core.dart';
-import 'package:collection/collection.dart';
 
 import '../alerts/alert.dart';
 import '../alerts/alert_desk.dart';
@@ -76,15 +75,15 @@ final class RetractionSweep {
       case RetractionStatus.clear:
         return null;
       case RetractionStatus.flagged:
-        final notices = open.difference(const {IntegritySignal.unreachable});
-        if (!const SetEquality<IntegritySignal>().equals(it.notices, notices)) {
-          await _stores.stories.flag(it, {
-            ...it.notices,
-            ...notices,
-          }, now: _now());
+        final waiting = {
+          ...it.notices,
+          ...open.difference(const {IntegritySignal.unreachable}),
+        };
+        if (waiting.length > it.notices.length) {
+          await _stores.stories.flag(it, waiting, now: _now());
         }
         await _alerts.raise(
-          Alert.needsHumanReview(story: it.story, notices: notices),
+          Alert.needsHumanReview(story: it.story, notices: waiting),
         );
         return 'flagged';
       case RetractionStatus.retracted || RetractionStatus.withdrawn:

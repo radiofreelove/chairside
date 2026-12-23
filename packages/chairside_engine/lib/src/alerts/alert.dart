@@ -79,7 +79,8 @@ enum PipelineProblem {
   /// The live edition did not match the signed one.
   readBackFailed(
     'The live edition could not be confirmed',
-    'The upload was sent, but the live file did not match in time.',
+    'The upload was sent, but the live file did not match in time. The next '
+        'run looks again and sends the edition once more if it is missing.',
   );
 
   const PipelineProblem(this.title, this.advice);
@@ -90,6 +91,13 @@ enum PipelineProblem {
   /// What to look at.
   final String advice;
 }
+
+/// The names of [notices] in one order, as the owner writes them back.
+String namesOfNotices(Set<IntegritySignal> notices) =>
+    _inOrder(notices).map((notice) => notice.name).join(', ');
+
+Iterable<IntegritySignal> _inOrder(Set<IntegritySignal> notices) =>
+    IntegritySignal.values.where(notices.contains);
 
 /// Something the owner should know.
 ///
@@ -174,17 +182,16 @@ final class Alert {
     required Set<IntegritySignal> notices,
   }) => Alert._(
     label: AlertLabel.needsHumanReview,
-    title: 'Read a notice about story ${story.id}',
+    // With the notices in the title, one that comes later opens another issue.
+    title: 'Read a notice about story ${story.id}: ${_inWords(notices)}',
     body: _body(
       'A journal or registry published something about the study behind a '
           'live story. The story is still live.',
-      {
-        'Story': story.id,
-        'Notice': [for (final notice in notices) notice.description].join(', '),
-        ..._studyLinks(story),
-      },
+      {'Story': story.id, 'Notice': _inWords(notices), ..._studyLinks(story)},
       'Read the notice. Then run the editorial override workflow with this '
-          'story id and choose correct, retract, or dismiss-flag.',
+          'story id. Choose correct or retract with a note for readers. Or '
+          'choose dismiss-flag and write what you read in the note: '
+          '${namesOfNotices(notices)}',
     ),
     // Notices that a person dismissed are not reported again. So another
     // report is about a new notice, or about one that nobody decided on.
@@ -221,6 +228,9 @@ final class Alert {
 
   /// Whether the same thing may be reported again after its issue was closed.
   final bool canRepeat;
+
+  static String _inWords(Set<IntegritySignal> notices) =>
+      _inOrder(notices).map((notice) => notice.description).join(', ');
 
   static String _dollars(int microUsd) {
     final text = formatMicroUsd(microUsd);

@@ -117,12 +117,17 @@ SourceRecord? openTrialResults(
     ..._posted(study, 'SECONDARY').take(_maxSecondaryOutcomes),
   ];
   if (outcomes.isEmpty) return null;
-  final text = [
-    record.text,
-    for (final outcome in outcomes) ..._describe(outcome),
-    ..._harms(study),
-  ].join('\n');
-  return record.withPage(text: shorten(text, visit.source.maxTextCharacters));
+  // Long tables may lose their end, but never the side effects and deaths.
+  final most = visit.source.maxTextCharacters;
+  final harms = shorten(_harms(study).join('\n'), most ~/ 4);
+  final results = shorten(
+    [
+      record.text,
+      for (final outcome in outcomes) ..._describe(outcome),
+    ].join('\n'),
+    most - harms.length - 1,
+  );
+  return record.withPage(text: '$results\n$harms'.trim());
 }
 
 const _maxPrimaryOutcomes = 4;
@@ -148,21 +153,31 @@ List<String> _describe(Object? outcome) {
     for (final group in jsonListAt(outcome, 'groups'))
       jsonAt<String>(group, 'id'): _tidy(jsonAt(group, 'title') ?? ''),
   };
-  final people = {
-    for (final count in jsonListAt(outcome, 'denoms.0.counts'))
-      jsonAt<String>(count, 'groupId'): jsonAt<String>(count, 'value'),
-  };
+  final everybody = _peopleIn(outcome) ?? const {};
   return [
     for (final row in jsonListAt(outcome, 'classes'))
       for (final category in jsonListAt(row, 'categories'))
-        if (_values(outcome, category, groups, people) case final values
-            when values.isNotEmpty)
+        if (_values(outcome, category, groups, _peopleIn(row) ?? everybody)
+            case final values when values.isNotEmpty)
           '${[kind, title, ?_name(row), ?_name(category)].join(', ')}: ${values.join('; ')}.',
     for (final analysis in jsonListAt(outcome, 'analyses'))
       ?_analysis(analysis, title),
     if (jsonAt<String>(outcome, 'timeFrame') case final frame?)
       'Time frame for $title: ${_tidy(frame)}.',
   ];
+}
+
+/// How many people were counted in each group, or null when [part] does not
+/// say. A row of a table can count fewer people than the whole outcome.
+Map<String?, String?>? _peopleIn(Object? part) {
+  final sizes = jsonListAt(part, 'denoms');
+  if (sizes.isEmpty) return null;
+  return {
+    for (final size in sizes)
+      if (jsonAt<String>(size, 'units')?.toLowerCase() == 'participants')
+        for (final count in jsonListAt(size, 'counts'))
+          jsonAt<String>(count, 'groupId'): jsonAt<String>(count, 'value'),
+  };
 }
 
 String? _name(Object? row) => switch (jsonAt<String>(row, 'title')) {

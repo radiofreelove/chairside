@@ -90,7 +90,7 @@ void main() {
     expect(await stories.latestEdition(), isNotNull);
   });
 
-  test('gives up after ten looks and remembers nothing', () async {
+  test('gives up after ten looks, but knows what it sent', () async {
     services
       ..liveEdition = utf8.encode('{"old": true}')
       ..staleReads = 100;
@@ -100,7 +100,21 @@ void main() {
       hasLength(10),
     );
     expect(waits, hasLength(9));
-    expect(await stories.latestEdition(), isNull);
+    expect(
+      (await stories.latestEdition())!.toJson(),
+      edition.toJson(),
+      reason: 'readers may get it a minute later',
+    );
+  });
+
+  test('uploads nothing that the database does not know', () async {
+    services.database.isDown = true;
+    await expectLater(publish(edition), throwsA(isA<CloudflareException>()));
+    expect(
+      services.requests.where((it) => it.url.path != FakeD1.path),
+      isEmpty,
+    );
+    expect(services.liveEdition, isNull);
   });
 
   test('never asks a cache for the file', () async {
@@ -119,7 +133,6 @@ void main() {
       ..refusesUploads = true;
     await expectLater(publish(edition), throwsA(isA<DeployException>()));
     expect(utf8.decode(services.liveEdition!), '{"old": true}');
-    expect(await stories.latestEdition(), isNull);
   });
 
   group('bringing the live edition up to date', () {
@@ -128,14 +141,48 @@ void main() {
       expect(services.liveEdition, isNull);
     });
 
-    test('changes nothing when nothing happened', () async {
-      await publishStored(services.database, edition, keyId: '2027-02');
-      services.requests.clear();
+    test('changes nothing when readers have it', () async {
+      await publish(edition);
+      final live = services.liveEdition;
       expect(await publisher().refresh(), isFalse);
-      expect(
-        services.requests.where((it) => it.url.path != FakeD1.path),
-        isEmpty,
-      );
+      expect(services.liveEdition, same(live));
+    });
+
+    test('changes nothing when readers got it a little later', () async {
+      services.staleReads = 10;
+      await expectLater(publish(edition), throwsA(isA<ReadBackException>()));
+      final live = services.liveEdition;
+      expect(await publisher().refresh(), isFalse);
+      expect(services.liveEdition, same(live));
+    });
+
+    test('sends an edition again that readers did not get', () async {
+      services
+        ..liveEdition = utf8.encode('{"old": true}')
+        ..refusesUploads = true;
+      await expectLater(publish(edition), throwsA(isA<DeployException>()));
+
+      services.refusesUploads = false;
+      expect(await publisher().refresh(), isTrue);
+      final live = (await verifyAndParseEdition(
+        services.liveEdition!,
+        trustedKeys,
+        now: now,
+      )).edition;
+      expect(live.stories, edition.stories);
+      expect(live.editionDate, edition.editionDate);
+      expect(await publisher().refresh(), isFalse);
+    });
+
+    test('looks three times before it sends an edition again', () async {
+      await publish(edition);
+      final live = services.liveEdition;
+      waits.clear();
+      var looks = 0;
+      services.onLook = () => services.isSiteDown = ++looks < 3;
+      expect(await publisher().refresh(), isFalse);
+      expect(waits, hasLength(2));
+      expect(services.liveEdition, same(live));
     });
 
     test('takes a retracted story out and keeps the date', () async {

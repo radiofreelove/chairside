@@ -40,6 +40,9 @@ final class StoredStory {
   final Set<IntegritySignal> dismissed;
 }
 
+/// An edition together with the signed envelope around it.
+typedef SignedEdition = ({SignedEditionEnvelope envelope, Edition edition});
+
 /// Remembers approved stories and signed editions.
 final class StoryStore {
   /// Creates a store in [_database].
@@ -171,8 +174,11 @@ final class StoryStore {
     ],
   );
 
-  /// The newest edition that was seen live, or null when there is none.
-  Future<Edition?> latestEdition() async {
+  /// What the newest edition says, or null when there is none.
+  Future<Edition?> latestEdition() async => (await latest())?.edition;
+
+  /// The newest edition that was signed, or null when there is none.
+  Future<SignedEdition?> latest() async {
     final rows = await _database.run(
       'SELECT payload_sha256, envelope_json FROM editions '
       'ORDER BY edition_date DESC LIMIT 1',
@@ -186,15 +192,10 @@ final class StoryStore {
     if (_digest(payload) != row.text('payload_sha256')) {
       throw unknownDatabaseAnswer;
     }
-    return Edition.fromJson(jsonDecode(utf8.decode(payload)));
-  }
-
-  /// The id of the key that signed the newest edition.
-  Future<String?> latestKeyId() async {
-    final rows = await _database.run(
-      'SELECT key_id FROM editions ORDER BY edition_date DESC LIMIT 1',
+    return (
+      envelope: envelope,
+      edition: Edition.fromJson(jsonDecode(utf8.decode(payload))),
     );
-    return rows.isEmpty ? null : JsonObject.of(rows.single).text('key_id');
   }
 
   static String _digest(List<int> bytes) => '${sha256.convert(bytes)}';
@@ -273,7 +274,7 @@ final class StoryStore {
       JsonObject.of(row).text('story_id'),
   ];
 
-  /// Saves the signed edition in [envelope] after it was read back live.
+  /// Saves the signed edition in [envelope] before it goes to readers.
   Future<void> recordEdition(SignedEditionEnvelope envelope) {
     final payload = base64.decode(envelope.payload);
     final edition = Edition.fromJson(jsonDecode(utf8.decode(payload)));
@@ -365,15 +366,23 @@ final class StoryStore {
     now: now,
   );
 
-  /// Notes that a person read the notices about a story and let it stand.
-  Future<void> dismissFlag(StoredStory story, {required DateTime now}) =>
-      _setNotices(
-        story,
-        RetractionStatus.clear,
-        notices: const {},
-        dismissed: {...story.dismissed, ...story.notices},
-        now: now,
-      );
+  /// Notes that a person has [read] some notices and let the story stand.
+  ///
+  /// The story stays flagged as long as another notice waits.
+  Future<void> dismiss(
+    StoredStory story,
+    Set<IntegritySignal> read, {
+    required DateTime now,
+  }) {
+    final left = story.notices.difference(read);
+    return _setNotices(
+      story,
+      left.isEmpty ? RetractionStatus.clear : RetractionStatus.flagged,
+      notices: left,
+      dismissed: {...story.dismissed, ...read},
+      now: now,
+    );
+  }
 
   Future<void> _setNotices(
     StoredStory story,

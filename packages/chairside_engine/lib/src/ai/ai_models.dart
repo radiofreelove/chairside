@@ -191,6 +191,7 @@ final class AiModels {
         roles.object('audit_editorial'),
       ),
       caps: SpendCaps.standard.loweredBy(
+        perCallMicroUsd: caps.count('per_call_hard_stop_micro_usd'),
         perDayMicroUsd: caps.count('daily_hard_stop_micro_usd'),
         perMonthMicroUsd: caps.count('monthly_hard_stop_micro_usd'),
         warnMonthMicroUsd: caps.count('monthly_warn_micro_usd'),

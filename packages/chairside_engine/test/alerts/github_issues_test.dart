@@ -74,9 +74,8 @@ void main() {
     Alert notice(IntegritySignal signal) =>
         Alert.needsHumanReview(story: inventedStory(1), notices: {signal});
     await desk().raise(notice(IntegritySignal.correction));
-    gitHub.issues.single['state'] = 'closed';
     await desk().raise(notice(IntegritySignal.expressionOfConcern));
-    expect(gitHub.issues, hasLength(2));
+    expect(gitHub.issues, hasLength(2), reason: 'the first is still open');
   });
 
   test('a label that exists is used as it is', () async {
@@ -130,18 +129,28 @@ void main() {
     test('a notice that needs a person', () {
       final alert = Alert.needsHumanReview(
         story: inventedStory(1),
-        notices: const {IntegritySignal.expressionOfConcern},
+        notices: const {
+          IntegritySignal.trialSuspended,
+          IntegritySignal.expressionOfConcern,
+        },
       );
-      expect(alert.title, 'Read a notice about story ${storyId(1)}');
+      expect(
+        alert.title,
+        'Read a notice about story ${storyId(1)}: the journal published an '
+        'expression of concern, the trial is listed as suspended',
+      );
       expect(
         alert.body,
         'A journal or registry published something about the study behind a '
         'live story. The story is still live.\n\n'
         '- Story: ${storyId(1)}\n'
-        '- Notice: the journal published an expression of concern\n'
+        '- Notice: the journal published an expression of concern, the trial '
+        'is listed as suspended\n'
         '- Paper: https://doi.org/10.5555/example.1\n\n'
         'Read the notice. Then run the editorial override workflow with this '
-        'story id and choose correct, retract, or dismiss-flag.',
+        'story id. Choose correct or retract with a note for readers. Or '
+        'choose dismiss-flag and write what you read in the note: '
+        'expressionOfConcern, trialSuspended',
       );
     });
 

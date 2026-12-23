@@ -123,8 +123,14 @@ void main() {
     sources.pages['https://one.example.org/item-1'] = const PageFetchException(
       'No answer.',
     );
-    await run([sourceJson('one')]);
-    expect(seen(), {'item-2': 'accepted'});
+    final report = await run([sourceJson('one')]);
+    expect(seen(), {'item-1': 'unreadable', 'item-2': 'accepted'});
+    expect(report.counts, {
+      'listed': 2,
+      'new_studies': 1,
+      'dropped': 0,
+      'unreadable': 1,
+    });
     sources.pages.clear();
     await run([sourceJson('one')]);
     expect(seen(), {'item-1': 'accepted', 'item-2': 'accepted'});
@@ -137,7 +143,11 @@ void main() {
           const PageFetchException('No answer.');
     }
     final report = await run([sourceJson('one')]);
-    expect(seen(), {'item-1': 'accepted'});
+    expect(seen(), {
+      'item-1': 'accepted',
+      'item-2': 'unreadable',
+      'item-3': 'unreadable',
+    });
     expect(sources.asked, hasLength(4));
     expect(report.troubledSources, {'one': 1});
     expect(report.isBlind, isFalse);
@@ -149,6 +159,29 @@ void main() {
         {'consecutive_failures': 1, 'last_error': 'No answer.'},
       ],
     );
+  });
+
+  test('pages that failed come last the next day', () async {
+    sources.listings['one'] = [for (var i = 1; i < 6; i++) item(i)];
+    for (final number in [2, 3]) {
+      sources.pages['https://one.example.org/item-$number'] =
+          const PageFetchException('This page is broken for good.');
+    }
+    await run([sourceJson('one')]);
+    sources.asked.clear();
+    await run([sourceJson('one')]);
+    expect(sources.asked, [
+      'list one',
+      for (final number in [4, 5, 2, 3])
+        'open https://one.example.org/item-$number',
+    ]);
+    expect(seen(), {
+      'item-1': 'accepted',
+      'item-2': 'unreadable',
+      'item-3': 'unreadable',
+      'item-4': 'accepted',
+      'item-5': 'accepted',
+    });
   });
 
   test('one source that is down does not stop the others', () async {

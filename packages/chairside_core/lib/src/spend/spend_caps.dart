@@ -77,9 +77,10 @@ final class SpendCaps {
 
   /// Returns caps that are the lower of these and the given values.
   ///
-  /// Repository variables go through here, so a mistyped or hostile variable
-  /// can stop spending but can never raise a cap.
+  /// The settings file and the repository variables go through here, so a
+  /// mistyped or hostile value can stop spending but can never raise a cap.
   SpendCaps loweredBy({
+    int? perCallMicroUsd,
     int? perDayMicroUsd,
     int? perMonthMicroUsd,
     int? warnMonthMicroUsd,
@@ -91,7 +92,11 @@ final class SpendCaps {
     }
 
     return SpendCaps(
-      perCallMicroUsd: perCallMicroUsd,
+      perCallMicroUsd: lower(
+        'perCallMicroUsd',
+        this.perCallMicroUsd,
+        perCallMicroUsd,
+      ),
       perDayMicroUsd: lower(
         'perDayMicroUsd',
         this.perDayMicroUsd,

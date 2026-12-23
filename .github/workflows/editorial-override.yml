@@ -13,7 +13,7 @@ on:
         type: string
         required: true
       note:
-        description: What readers see, in at most 80 words. Leave it empty for dismiss-flag.
+        description: What readers see, in at most 80 words. For dismiss-flag, the name of the notice from the issue.
         type: string
         required: false
 

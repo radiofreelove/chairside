@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
@@ -109,6 +110,11 @@ final class ApiClient {
       throw ApiUnreachableException('$host did not answer in time.');
     } on http.ClientException {
       throw ApiUnreachableException('The connection to $host failed.');
+    } on IOException {
+      // The client passes a failed handshake on as it is.
+      throw ApiUnreachableException('The connection to $host failed.');
+    } on FormatException {
+      throw ApiUnreachableException('$host sent a damaged answer.');
     }
   }
 

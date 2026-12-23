@@ -112,11 +112,15 @@ final class Intake {
         now: _now(),
       );
     }
+    final unreadable = seen
+        .where((page) => page.status == SeenStatus.unreadable)
+        .length;
     return IntakeReport(
       counts: {
         'listed': visits.map((visit) => visit.listed).sum,
         'new_studies': fresh.length,
-        'dropped': seen.length - fresh.length,
+        'dropped': seen.length - fresh.length - unreadable,
+        if (unreadable > 0) 'unreadable': unreadable,
       },
       sourceCount: visits.length,
       troubledSources: {
@@ -152,12 +156,17 @@ final class Intake {
     final today = CalendarDate.fromInstant(_now());
     final items = await _library.list(visit.source, today: today);
     visit.listed = items.length;
-    final known = await _studies.seenPages([
+    final seen = await _studies.seenPages([
       for (final item in items) item.record.url,
     ]);
+    SeenStatus? before(ListedItem item) =>
+        seen[urlFingerprint(item.record.url)];
     var failures = 0;
-    for (final item in items) {
-      if (known.contains(urlFingerprint(item.record.url))) continue;
+    for (final item in [
+      ...items.where((item) => before(item) == null),
+      // Last, so that a page that is broken for good never hides the others.
+      ...items.where((item) => before(item) == SeenStatus.unreadable),
+    ]) {
       final old = checkFreshness(item.record, today: today);
       if (old.isNotEmpty) {
         visit.drop(item.record, SeenStatus.droppedStale, _rulesIn(old));
@@ -168,10 +177,10 @@ final class Intake {
         failures = 0;
         _sort(visit, item, record, today);
       } on Exception catch (error) {
-        // A page that fails once is tried again tomorrow.
         if (error is! SourceFormatException && error is! PageFetchException) {
           rethrow;
         }
+        visit.drop(item.record, SeenStatus.unreadable);
         if (++failures == _maxFailuresInARow) rethrow;
       }
     }
@@ -224,7 +233,7 @@ final class _Visit {
   int failuresInARow = 0;
   String? problem;
 
-  void drop(SourceRecord record, SeenStatus status, String reason) =>
+  void drop(SourceRecord record, SeenStatus status, [String? reason]) =>
       dropped.add(
         SeenPage(
           sourceId: record.sourceId,

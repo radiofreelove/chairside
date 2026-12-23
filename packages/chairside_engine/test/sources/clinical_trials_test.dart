@@ -292,6 +292,77 @@ void main() {
     );
   });
 
+  test('counts each row of a table out of the people in that row', () async {
+    Map<String, Object?> row(String title, {List<Object?>? denoms}) => {
+      'title': title,
+      'denoms': ?denoms,
+      'categories': [
+        {
+          'measurements': [
+            {'groupId': 'OG000', 'value': '12'},
+            {'groupId': 'OG001', 'value': '9'},
+          ],
+        },
+      ],
+    };
+    Map<String, Object?> size(String units, String a, String b) => {
+      'units': units,
+      'counts': [
+        {'groupId': 'OG000', 'value': a},
+        {'groupId': 'OG001', 'value': b},
+      ],
+    };
+    final record = await _open(
+      _study([
+        _outcome(
+          title: 'Hair Kept',
+          paramType: 'COUNT_OF_PARTICIPANTS',
+          unit: 'Participants',
+          dispersion: null,
+          classes: [
+            row('All'),
+            row('Women', denoms: [size('Participants', '57', '60')]),
+            row(
+              'Samples',
+              denoms: [
+                size('Scalps', '80', '90'),
+                size('Participants', '17', '18'),
+              ],
+            ),
+            row('Unknown', denoms: [size('Scalps', '80', '90')]),
+          ],
+        ),
+      ]),
+    );
+    for (final line in [
+      'Hair Kept, All: Drug A, 12 of 101 people; Placebo, 9 of 99 people.',
+      'Hair Kept, Women: Drug A, 12 of 57 people; Placebo, 9 of 60 people.',
+      'Hair Kept, Samples: Drug A, 12 of 17 people; Placebo, 9 of 18 people.',
+      'Hair Kept, Unknown: Drug A, 12 Participants; Placebo, 9 Participants.',
+    ]) {
+      expect(record!.text, contains(line));
+    }
+  });
+
+  test('keeps side effects and deaths when the results are long', () async {
+    final record = await _open(
+      _study([
+        for (var i = 0; i < 4; i++)
+          _outcome(title: 'Outcome $i, ${'with a long name, ' * 150}'),
+      ]),
+    );
+    expect(record!.text.length, lessThanOrEqualTo(_source.maxTextCharacters));
+    expect(record.text, contains('Primary outcome, Outcome 0'));
+    expect(
+      record.text,
+      endsWith(
+        'Serious adverse events: Drug A, 20 of 101 people; Placebo, 11 of 99 '
+        'people.\n'
+        'Deaths from any cause: Drug A, 3 of 101 people.',
+      ),
+    );
+  });
+
   test('names the rows of a table', () async {
     final record = await _open(
       _study([

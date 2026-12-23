@@ -22,7 +22,9 @@ final class OverrideCommand extends EngineCommand {
       ..addOption(
         'note',
         defaultsTo: '',
-        help: 'What readers see, in at most 80 words.',
+        help:
+            'What readers see, in at most 80 words. For dismiss-flag, the '
+            'notice from the issue.',
       );
   }
 

@@ -133,8 +133,23 @@ void main() {
       });
       expect(
         await store.seenPages([url, 'https://www.ema.europa.eu/en/other']),
-        {urlFingerprint(url)},
+        {urlFingerprint(url): SeenStatus.droppedPrefilter},
       );
+    });
+
+    test('keep their first answer, unless nobody could read them', () async {
+      Future<SeenStatus?> after(SeenStatus status) async {
+        await save(
+          [],
+          seen: [SeenPage(sourceId: 'ema_news', url: url, status: status)],
+        );
+        return (await store.seenPages([url]))[urlFingerprint(url)];
+      }
+
+      expect(await after(SeenStatus.unreadable), SeenStatus.unreadable);
+      expect(await after(SeenStatus.accepted), SeenStatus.accepted);
+      expect(await after(SeenStatus.unreadable), SeenStatus.accepted);
+      expect(await after(SeenStatus.droppedStale), SeenStatus.accepted);
     });
 
     test('nothing is asked for an empty list', () async {
@@ -157,21 +172,51 @@ void main() {
       'doi:10.5555/other',
     };
 
-    test('are found by every identifier', () async {
-      await save([study(studyRecord(identifiers: ids))]);
-      expect(
-        await store.knownStudyKeys(keys, now: now),
-        keys.difference({'doi:10.5555/other'}),
-      );
+    const paper = {'doi:10.5555/example.1', 'pmid:40000001'};
+    final it = study(studyRecord(identifiers: ids));
+
+    test('are found by the numbers of their paper', () async {
+      await save([it]);
+      for (final status in StudyStatus.values) {
+        await store.decide(it, status, now: now);
+        expect(
+          await store.knownStudyKeys(keys, now: now),
+          containsAll(paper),
+          reason: status.wire,
+        );
+      }
+    });
+
+    test('are found by their trial once it has a story', () async {
+      await save([it]);
+      for (final status in StudyStatus.values) {
+        await store.decide(it, status, now: now);
+        expect(await store.knownStudyKeys(keys, now: now), switch (status) {
+          StudyStatus.approved ||
+          StudyStatus.published => {...paper, 'nct:NCT01234567'},
+          _ => paper,
+        }, reason: status.wire);
+      }
     });
 
     test('a trial can make news again after three months', () async {
-      final longAgo = now.subtract(const Duration(days: 91));
-      await save([study(studyRecord(identifiers: ids), at: longAgo)]);
-      expect(await store.knownStudyKeys(keys, now: now), {
-        'doi:10.5555/example.1',
-        'pmid:40000001',
-      });
+      await save([it]);
+      await store.decide(it, StudyStatus.published, now: now);
+      Future<Set<String>> after(int days) =>
+          store.knownStudyKeys(keys, now: now.add(Duration(days: days)));
+      expect(await after(89), contains('nct:NCT01234567'));
+      expect(await after(91), paper);
+    });
+
+    test('two pages about one trial are two studies', () async {
+      const trial = SourceIdentifiers(nct: 'NCT01234567');
+      await save([
+        study(studyRecord(url: 'https://a.example/1', identifiers: trial)),
+      ]);
+      await save([
+        study(studyRecord(url: 'https://b.example/2', identifiers: trial)),
+      ]);
+      expect(await store.pending(), hasLength(2));
     });
 
     test('a page without identifiers is found by its address', () async {

@@ -194,7 +194,7 @@ final _named = _anyCase(
   '(?:^|: )(?:an? )?$_designs\$|\\b(?:was|is) an? (?:[\\w-]+,? )?$_designs\$',
 );
 final _plural = _anyCase(
-  '^(?:,| and|, and)? ?$_designs(?:[\\w-]+ ){0,2}?'
+  '^(?:,| and|, and)? ?$_designs(?:(?!trial|study)[\\w-]+ ){0,2}?'
   '(?:trials|studies|comparisons|evidence|data)\\b',
 );
 

@@ -89,15 +89,17 @@ void main() {
   });
 
   test('settings can lower a spending cap and never raise it', () {
-    AiModels withDayCap(int microUsd) => changed(
-      'gemini_spend_caps_micro_usd.daily_hard_stop_micro_usd',
-      microUsd,
-    );
-    expect(withDayCap(100).caps.perDayMicroUsd, 100);
-    expect(
-      withDayCap(99000000).caps.perDayMicroUsd,
-      SpendCaps.standard.perDayMicroUsd,
-    );
+    for (final (name, cap) in <(String, int Function(SpendCaps caps))>[
+      ('per_call_hard_stop_micro_usd', (caps) => caps.perCallMicroUsd),
+      ('daily_hard_stop_micro_usd', (caps) => caps.perDayMicroUsd),
+      ('monthly_hard_stop_micro_usd', (caps) => caps.perMonthMicroUsd),
+      ('monthly_warn_micro_usd', (caps) => caps.warnMonthMicroUsd),
+    ]) {
+      int after(int microUsd) =>
+          cap(changed('gemini_spend_caps_micro_usd.$name', microUsd).caps);
+      expect(after(100), 100, reason: name);
+      expect(after(99000000), cap(SpendCaps.standard), reason: name);
+    }
     expect(
       changed(
         'cloudflare_neuron_budget.daily_soft_stop_neurons',

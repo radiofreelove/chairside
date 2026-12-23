@@ -94,7 +94,8 @@ final class DailyRun {
       );
       await _readSources();
       if (_desk case final desk?) {
-        final studies = await _checkIntegrity(await _nextStudies(desk));
+        final checked = await _checkIntegrity(await _nextStudies(desk));
+        final studies = await _withoutRepeats(checked);
         await _write(desk, await _sort(desk, studies));
         await _reportStops(desk);
       }
@@ -134,9 +135,21 @@ final class DailyRun {
   }
 
   /// The studies that can still be sorted today, the most pressing first.
+  ///
+  /// A study was fresh when it came in. If it had to wait until it is no longer
+  /// news, its wait ends here.
   Future<List<Study>> _nextStudies(EditorialDesk desk) async {
-    final waiting = await _stores.studies.pending();
-    return waiting
+    final today = CalendarDate.fromInstant(_now());
+    final fresh = <Study>[];
+    for (final study in await _stores.studies.pending()) {
+      final findings = checkFreshness(study.source, today: today);
+      if (findings.isEmpty) {
+        fresh.add(study);
+      } else {
+        await _turnDown(study, TurnedDown.by(findings, StudyStatus.rejected));
+      }
+    }
+    return fresh
         .sorted(
           (a, b) => _firstDifference([
             a.tries.compareTo(b.tries),
@@ -180,6 +193,31 @@ final class DailyRun {
     return clear;
   }
 
+  /// Turns down every paper about a trial that already has a story.
+  ///
+  /// This comes after gate 2, because that is where a paper without a trial
+  /// number gets one.
+  Future<List<Study>> _withoutRepeats(List<Study> studies) async {
+    final told = await _stores.studies.knownStudyKeys({
+      for (final study in studies)
+        if (study.source.identifiers.nct case final nct?) trialKey(nct),
+    }, now: _now());
+    final others = <Study>[];
+    for (final study in studies) {
+      final findings = checkDuplicates(
+        study.source,
+        seenUrlHashes: const {},
+        seenStudyKeys: told,
+      );
+      if (findings.isEmpty) {
+        others.add(study);
+      } else {
+        await _turnDown(study, TurnedDown.by(findings, StudyStatus.rejected));
+      }
+    }
+    return others;
+  }
+
   /// Gate 3.
   Future<List<_Candidate>> _sort(
     EditorialDesk desk,
@@ -209,11 +247,18 @@ final class DailyRun {
     // started that could not be audited today.
     var auditsLeft = await desk.auditsLeft();
     var inHand = 0;
+    final trials = <String>{};
     _isStageOver = _budgetStop != null;
     await _together(() async {
       while (queue.isNotEmpty && inHand < auditsLeft && _hasTime(_lastDraft)) {
         if (_isStageOver || _isAnyBroken(desk)) return;
         final (:study, :decision) = queue.removeFirst();
+        // Another paper about the same trial waits until tomorrow. By then it
+        // is clear whether this one became a story.
+        if (study.source.identifiers.nct case final nct?
+            when !trials.add(nct) && !study.source.isRegulator) {
+          continue;
+        }
         inHand++;
         await _step(study, () async {
           final card = await desk.draft(study, decision);
@@ -396,7 +441,11 @@ final class DailyRun {
         if (areReady[index]) it.story,
     ];
     final latest = await stories.latestEdition();
-    final alreadyLive = latest != null && latest.editionDate == today
+    // The stories of an edition that never reached readers come with this one.
+    final isOpen =
+        latest != null &&
+        (latest.editionDate == today || !await publisher.hasArrived());
+    final alreadyLive = isOpen
         ? (await stories.revise(latest)).stories
         : const <Story>[];
     final chosen = selectStories(approved: approved, alreadyLive: alreadyLive);

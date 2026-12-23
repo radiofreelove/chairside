@@ -150,10 +150,51 @@ void main() {
       );
     });
 
-    test('is the model\'s to choose when both are mentioned', () {
-      const both = '$traditional It had accelerated approval before.';
-      expect(pathway(both, claimed: 'regular'), ApprovalPathway.regular);
-      expect(pathway(both), ApprovalPathway.none);
+    test('is the full one when it takes the place of an early one', () {
+      for (final earlier in [
+        'It had accelerated approval before.',
+        'It had received accelerated approval for the same use.',
+        'Zelvorafine was granted accelerated approval in 2020.',
+        'In April 2021, zelvorafine received accelerated approval for adults '
+            'who had already been treated with two medicines.',
+        'The trial was needed to confirm the 2020 accelerated approval.',
+        'The FDA previously granted accelerated approval to zelvorafine.',
+        'Previously, zelvorafine received accelerated approval for adults.',
+        'It originally received accelerated approval for this use.',
+        'This converts the accelerated approval to traditional approval.',
+      ]) {
+        for (final claimed in ['regular', 'none']) {
+          expect(
+            pathway('$traditional $earlier', claimed: claimed),
+            ApprovalPathway.regular,
+            reason: '$earlier, claimed: $claimed',
+          );
+        }
+        expect(
+          pathway('$traditional $earlier', claimed: 'accelerated'),
+          ApprovalPathway.accelerated,
+          reason: 'the model read it another way: $earlier',
+        );
+      }
+    });
+
+    test('is the early one when a notice grants both', () {
+      for (final other in [
+        'The FDA also granted accelerated approval to zelvorafine for children.',
+        'On January 8, 2027, the FDA granted accelerated approval for a second '
+            'use, based on a trial that began in 2019.',
+        'It received accelerated approval for adults who were previously '
+            'treated with two medicines.',
+        'The FDA granted accelerated approval for a second use. It had '
+            'accelerated approval for a third use before.',
+        'The second use has accelerated approval, and more proof is needed.',
+      ]) {
+        expect(
+          pathway('$traditional $other', claimed: 'regular'),
+          ApprovalPathway.accelerated,
+          reason: other,
+        );
+      }
     });
 
     test('exists only for an approval', () {

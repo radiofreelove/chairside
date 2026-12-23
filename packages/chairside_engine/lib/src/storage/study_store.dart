@@ -9,7 +9,7 @@ import 'study.dart';
 /// How long journal text may be kept after a decision.
 const sourceTextDays = 14;
 
-/// How long a trial number alone marks a study as a repeat.
+/// How long another paper about a trial counts as a repeat of its story.
 const repeatedTrialDays = 90;
 
 /// The most undecided studies that one run looks at.
@@ -23,24 +23,28 @@ final class StudyStore {
   final D1Client _database;
   final SourceRegistry _sources;
 
-  /// Which of [urls] were handled in an earlier run, as fingerprints.
-  Future<Set<String>> seenPages(Iterable<String> urls) async {
+  /// What became of those [urls] that an earlier run opened, by fingerprint.
+  Future<Map<String, SeenStatus>> seenPages(Iterable<String> urls) async {
     final hashes = {for (final url in urls) urlFingerprint(url)};
     if (hashes.isEmpty) return const {};
-    return _texts(
-      await _database.run(
-        'SELECT url_hash AS it FROM seen_urls '
-        'WHERE url_hash IN (SELECT value FROM json_each(?))',
-        [
-          jsonEncode([...hashes]),
-        ],
-      ),
+    final rows = await _database.run(
+      'SELECT url_hash, status FROM seen_urls '
+      'WHERE url_hash IN (SELECT value FROM json_each(?))',
+      [
+        jsonEncode([...hashes]),
+      ],
     );
+    return {
+      for (final row in rows.map(JsonObject.of))
+        row.text('url_hash'): row.choice('status', SeenStatus.tryParse),
+    };
   }
 
   /// Which of [keys] belong to a study from an earlier run.
   ///
-  /// A trial number counts for [repeatedTrialDays] only. The same trial can
+  /// The number of a paper always counts. The number of a trial counts only for
+  /// [repeatedTrialDays] after a story about it was approved: a side paper that
+  /// was turned down must not hold back the main one, and the same trial can
   /// make news again, for example with its final survival results.
   Future<Set<String>> knownStudyKeys(
     Set<String> keys, {
@@ -57,10 +61,12 @@ final class StudyStore {
         "UNION SELECT 'pmid:' || pmid FROM studies "
         "WHERE 'pmid:' || pmid IN wanted "
         "UNION SELECT 'nct:' || nct FROM studies "
-        "WHERE 'nct:' || nct IN wanted AND "
-        'datetime(source_fetched_at) > datetime(?, ?)',
+        "WHERE 'nct:' || nct IN wanted AND pipeline_status IN (?, ?) "
+        'AND datetime(decision_at) > datetime(?, ?)',
         [
           jsonEncode([...keys]),
+          StudyStatus.approved.wire,
+          StudyStatus.published.wire,
           formatUtcTimestamp(now),
           '-$repeatedTrialDays days',
         ],
@@ -70,7 +76,8 @@ final class StudyStore {
 
   /// Saves what one run found: every page it [seen], and the new [studies].
   ///
-  /// Pages and studies that are already there stay as they are.
+  /// Pages and studies that are already there stay as they are. Only a page that
+  /// nobody could read takes its new answer.
   Future<void> saveIntake({
     required List<Study> studies,
     required List<SeenPage> seen,
@@ -80,7 +87,9 @@ final class StudyStore {
       Sql(
         'INSERT INTO seen_urls (url_hash, source_id, canonical_url, '
         'first_seen_at, status, drop_reason) SELECT ${_fields(_seenFields)} '
-        'FROM json_each(?) WHERE true ON CONFLICT (url_hash) DO NOTHING',
+        'FROM json_each(?) WHERE true ON CONFLICT (url_hash) DO UPDATE SET '
+        'status = excluded.status, drop_reason = excluded.drop_reason '
+        "WHERE seen_urls.status = '${SeenStatus.unreadable.wire}'",
         [
           jsonEncode([
             for (final page in seen)

@@ -95,7 +95,10 @@ void main() {
       await room.sweep();
       await room.sweep();
       expect(room.services.liveEdition, same(before));
-      expect(room.alerts(), ['Read a notice about story $id']);
+      expect(room.alerts(), [
+        'Read a notice about story $id: the journal published an expression '
+            'of concern',
+      ]);
       final stored = (await room.stores.stories.byId(id))!;
       expect(stored.status, RetractionStatus.flagged);
       expect(stored.notices, {IntegritySignal.expressionOfConcern});
@@ -116,7 +119,11 @@ void main() {
       final id = await storyAbout(1);
       room.notices[doi(1)] = ['expression_of_concern'];
       await room.sweep();
-      await room.override(OverrideAction.dismissFlag, id);
+      await room.override(
+        OverrideAction.dismissFlag,
+        id,
+        note: 'expressionOfConcern',
+      );
       room.services.gitHub.issues.single['state'] = 'closed';
       await room.sweep();
       expect(room.alerts(), hasLength(1));
@@ -128,6 +135,33 @@ void main() {
       room.notices[doi(1)] = ['expression_of_concern', 'partial_retraction'];
       await room.sweep();
       expect(room.alerts(), hasLength(2), reason: 'this one is new');
+    });
+
+    test('never hides another one that came later', () async {
+      await publishTwoStudies();
+      final id = await storyAbout(1);
+      room.notices[doi(1)] = ['expression_of_concern'];
+      await room.sweep();
+      room.notices[doi(1)] = ['expression_of_concern', 'partial_retraction'];
+      await room.sweep();
+      expect(
+        room.alerts(),
+        hasLength(2),
+        reason: 'the first issue is still open and names only one of them',
+      );
+
+      Future<StoredStory> afterReading(String notice) async {
+        await room.override(OverrideAction.dismissFlag, id, note: notice);
+        return (await room.stores.stories.byId(id))!;
+      }
+
+      final first = await afterReading('expressionOfConcern');
+      expect(first.status, RetractionStatus.flagged);
+      expect(first.notices, {IntegritySignal.partialRetraction});
+      expect(first.dismissed, {IntegritySignal.expressionOfConcern});
+      final second = await afterReading('partialRetraction');
+      expect(second.status, RetractionStatus.clear);
+      expect(second.notices, isEmpty);
     });
 
     test('ends in a retraction when the journal goes that far', () async {
