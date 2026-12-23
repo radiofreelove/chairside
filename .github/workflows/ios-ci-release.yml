@@ -1,0 +1,57 @@
+name: iOS
+
+on:
+  push:
+    branches: [main, "claude/**"]
+    paths:
+      - ios/**
+      - test_vectors/**
+      - .github/workflows/ios-ci-release.yml
+  pull_request:
+    paths:
+      - ios/**
+      - test_vectors/**
+      - .github/workflows/ios-ci-release.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  parity:
+    name: Shared vectors in Swift
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Generate the Xcode project
+        run: |
+          brew install xcodegen
+          xcodegen --version
+          xcodegen generate --spec ios/project.yml
+
+      - name: Replay the vectors
+        run: |
+          set -o pipefail
+          xcodebuild test \
+            -project ios/Chairside.xcodeproj \
+            -scheme Chairside \
+            -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest' \
+            -only-testing:ChairsideCoreParityTests \
+            -derivedDataPath ios/DerivedData \
+            2>&1 | tee xcodebuild.log | xcbeautify --renderer github-actions
+
+      - name: Report problems in one note
+        if: failure()
+        run: |
+          grep -E "error:|warning:|\*\* TEST|Executed" xcodebuild.log | sort -u | head -c 60000 > problems.txt
+          python3 - <<'PYTHON'
+          text = open("problems.txt").read().replace("%", "%25").replace("\r", "").replace("\n", "%0A")
+          print("::error title=Everything xcodebuild said::" + (text or "Nothing"))
+          PYTHON
