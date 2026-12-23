@@ -55,6 +55,20 @@ final class EditionDeck {
   EditionDeck withStoryCount(int count) =>
       EditionDeck(storyCount: count, index: index > count ? count : index);
 
+  /// The place to open when the stories change from [before] to [after].
+  ///
+  /// A reader stays with the open story while it is still there. When a new day
+  /// has replaced it, reading starts again from the first story, so nobody
+  /// lands in the middle of an edition they have not seen.
+  /// When stories were only withdrawn, the page stays where it is.
+  EditionDeck follow(List<String> before, List<String> after) {
+    final place = index < before.length ? after.indexOf(before[index]) : -1;
+    if (place >= 0) return EditionDeck(storyCount: after.length, index: place);
+    return after.every(before.contains)
+        ? withStoryCount(after.length)
+        : EditionDeck(storyCount: after.length);
+  }
+
   EditionDeck _at(int page) => EditionDeck(storyCount: storyCount, index: page);
 
   @override

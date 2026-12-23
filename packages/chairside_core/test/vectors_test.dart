@@ -255,6 +255,20 @@ void main() {
       }
     });
 
+    test('finds the same place in another edition', () {
+      final cases = _objects(file['deck_follows']);
+      expect(cases, hasLength(greaterThan(5)));
+      for (final item in cases) {
+        final before = _texts(item['before']);
+        final deck = EditionDeck(
+          storyCount: before.length,
+          index: item['page']! as int,
+        ).follow(before, _texts(item['after']));
+        expect(deck.storyCount, _texts(item['after']).length);
+        expect(deck.index, item['expected'], reason: '$item');
+      }
+    });
+
     test('asks for a new edition at the same times', () {
       for (final item in _objects(file['refetch'])) {
         final cachedAt = item['cached_at'] as String?;

@@ -75,6 +75,37 @@ void main() {
     expect(find.text(AppCopy.staleOver36h), findsNothing);
   });
 
+  testWidgets('a new day opens at its first story', (tester) async {
+    Edition day(int number, List<Story> stories) => Edition(
+      editionDate: sampleEdition.editionDate,
+      publishedAt: sampleEdition.publishedAt.add(Duration(minutes: number)),
+      stories: stories,
+      retractedIds: const [],
+    );
+    final stories = sampleEdition.stories;
+    var edition = day(1, stories.sublist(0, 3));
+    final reader = await Reader.open(tester, fetch: () => signed(edition));
+    Future<void> comeBack() async {
+      await tester.runAsync(reader.controller.refresh);
+      await tester.pumpAndSettle();
+    }
+
+    await reader.turn();
+    await reader.turn();
+    expect(find.text(AppCopy.storyPosition(3, 3)), findsOneWidget);
+
+    // The open story is still there, so the reader stays with it.
+    edition = day(2, stories.sublist(1, 3));
+    await comeBack();
+    expect(find.text(AppCopy.storyPosition(2, 2)), findsOneWidget);
+    expect(find.text(stories[2].headline), findsOneWidget);
+
+    edition = day(3, stories.sublist(3));
+    await comeBack();
+    expect(find.text(AppCopy.storyPosition(1, 3)), findsOneWidget);
+    expect(find.text(stories[3].headline), findsOneWidget);
+  });
+
   testWidgets('while the first edition loads it says so', (tester) async {
     final file = Completer<Never>();
     final controller = ReaderController(

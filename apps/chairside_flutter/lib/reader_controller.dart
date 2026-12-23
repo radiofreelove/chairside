@@ -66,19 +66,24 @@ final class ReaderController extends ChangeNotifier {
   /// Why there is no story to show, or null when there is one.
   ReaderNotice? get emptyNote => emptyNotice(state);
 
+  List<String> get _storyIds => [for (final story in stories) story.id];
+
   /// Asks for the newest edition and checks it.
   Future<void> refresh() async {
     _request = EditionRequest.running;
     notifyListeners();
     try {
-      await _machine.verifyAndIngestEdition(await _fetch(), now: _now());
+      final file = await _fetch();
+      final before = _storyIds;
+      await _machine.verifyAndIngestEdition(file, now: _now());
+      _deck = _deck.follow(before, _storyIds);
       _request = EditionRequest.accepted;
     } on NoConnectionException {
       _request = EditionRequest.offline;
     } on Exception {
       _request = EditionRequest.refused;
     }
-    _change(() {});
+    notifyListeners();
   }
 
   /// Opens the next page.

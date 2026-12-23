@@ -1746,6 +1746,120 @@
       }
     }
   ],
+  "deck_follows": [
+    {
+      "before": [],
+      "page": 0,
+      "after": [
+        "a",
+        "b"
+      ],
+      "expected": 0
+    },
+    {
+      "before": [
+        "a",
+        "b",
+        "c"
+      ],
+      "page": 2,
+      "after": [
+        "a",
+        "b",
+        "c"
+      ],
+      "expected": 2
+    },
+    {
+      "before": [
+        "a",
+        "b",
+        "c"
+      ],
+      "page": 1,
+      "after": [
+        "d",
+        "b"
+      ],
+      "expected": 1
+    },
+    {
+      "before": [
+        "a",
+        "b",
+        "c"
+      ],
+      "page": 2,
+      "after": [
+        "d",
+        "e",
+        "f"
+      ],
+      "expected": 0
+    },
+    {
+      "before": [
+        "a",
+        "b",
+        "c"
+      ],
+      "page": 3,
+      "after": [
+        "d",
+        "e",
+        "f"
+      ],
+      "expected": 0
+    },
+    {
+      "before": [
+        "a",
+        "b",
+        "c"
+      ],
+      "page": 1,
+      "after": [
+        "a",
+        "c"
+      ],
+      "expected": 1
+    },
+    {
+      "before": [
+        "a",
+        "b",
+        "c"
+      ],
+      "page": 2,
+      "after": [
+        "a",
+        "b"
+      ],
+      "expected": 2
+    },
+    {
+      "before": [
+        "a",
+        "b",
+        "c"
+      ],
+      "page": 3,
+      "after": [
+        "a",
+        "c"
+      ],
+      "expected": 2
+    },
+    {
+      "before": [
+        "a",
+        "b"
+      ],
+      "page": 1,
+      "after": [],
+      "expected": 0
+    }
+  ],
   "refetch": [
     {
       "cached_at": null,

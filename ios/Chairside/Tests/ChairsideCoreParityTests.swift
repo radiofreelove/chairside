@@ -220,6 +220,19 @@ final class ChairsideCoreParityTests: XCTestCase {
     }
   }
 
+  func testThePlaceInAnotherEditionIsTheSame() throws {
+    let cases = try VectorObject(file: "reader_filter_visit_prep").objects("deck_follows")
+    XCTAssertGreaterThan(cases.count, 5)
+    for item in cases {
+      let before = try item.texts("before")
+      let after = try item.texts("after")
+      let deck = EditionDeck(storyCount: before.count, index: try item.integer("page"))
+        .follow(from: before, to: after)
+      XCTAssertEqual(deck.storyCount, after.count, "\(item.raw)")
+      XCTAssertEqual(deck.index, try item.integer("expected"), "\(item.raw)")
+    }
+  }
+
   func testEditionsAreAskedForAndCalledLateAtTheSameTimes() throws {
     let file = try VectorObject(file: "reader_filter_visit_prep")
     for item in try file.objects("refetch") {
@@ -369,7 +382,7 @@ final class ChairsideCoreParityTests: XCTestCase {
     for item in rails {
       let rail = RailDrawing(total: try item.integer("total"))
       XCTAssertEqual(rail.width, try item.number("width"), accuracy: 1e-9)
-      XCTAssertEqual(rail.height, try item.number("height"))
+      XCTAssertEqual(RailDrawing.height, try item.number("height"))
       XCTAssertEqual(RailDrawing.wordShift, try item.number("word_shift"))
       assertPoints(rail.panes.flatMap(\.corners), match: try item.numbers("panes"))
       let mark = rail.mark(under: try item.integer("current"))
