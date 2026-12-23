@@ -1,0 +1,264 @@
+import 'dart:convert';
+
+import 'package:chairside_core/chairside_core.dart';
+import 'package:chairside_core/samples.dart';
+import 'package:chairside_engine/chairside_engine.dart';
+import 'package:test/test.dart';
+
+import '../support/fake_d1.dart';
+import '../support/sample_stories.dart';
+import '../support/sources.dart';
+
+void main() {
+  late FakeD1 database;
+  late StudyStore studies;
+  late StoryStore store;
+  setUp(() {
+    database = FakeD1();
+    final client = database.client();
+    studies = StudyStore(client, registry);
+    store = StoryStore(client);
+  });
+  tearDown(() => database.close());
+
+  final now = DateTime.utc(2027, 1, 15, 8, 20);
+
+  Future<Story> approve(
+    int number, {
+    bool isLive = true,
+    int score = 90,
+    bool isSupportiveCare = false,
+    DateTime? at,
+  }) async {
+    final study = studyFor(number, fetchedAt: at ?? now);
+    final story = inventedStory(
+      number,
+      score: score,
+      isSupportiveCare: isSupportiveCare,
+    );
+    await studies.saveIntake(studies: [study], seen: const [], now: at ?? now);
+    await store.approve(
+      story,
+      study: study,
+      audit: const {
+        'claims': [
+          {'claim': 'A claim.'},
+        ],
+        'quotes': ['Words from the abstract.'],
+      },
+      isLive: isLive,
+      now: at ?? now,
+    );
+    return story;
+  }
+
+  Edition edition(
+    List<Story> stories, {
+    String day = '2027-01-15',
+    String at = '2027-01-15T08:25:00Z',
+    List<String> retracted = const [],
+  }) => Edition(
+    editionDate: CalendarDate.parse(day),
+    publishedAt: parseUtcTimestamp(at)!,
+    stories: stories,
+    retractedIds: retracted,
+  );
+
+  Future<void> publish(Edition edition) async => store.recordEdition(
+    SignedEditionEnvelope.fromJson(await signedSample(edition.toJson())),
+  );
+
+  test('an approved story waits for an edition', () async {
+    final story = await approve(1, score: 88, isSupportiveCare: true);
+    final [waiting] = await store.waiting();
+    expect(waiting.story, story);
+    expect(waiting.clusterKey, 'doi:10.5555/example.1');
+    expect(waiting.approvedOn, day('2027-01-15'));
+    expect(waiting.status, RetractionStatus.clear);
+    expect(await studies.pending(), isEmpty);
+    final row = database.rows('SELECT * FROM published_stories').single;
+    expect(row['composite_score'], 88);
+    expect(row['is_supportive_care'], 1);
+    expect(jsonDecode(row['audit_json']! as String), {
+      'mode': 'live',
+      'claims': [
+        {'claim': 'A claim.'},
+      ],
+      'quotes': ['Words from the abstract.'],
+    });
+  });
+
+  test('a rehearsal story is kept apart and never waits', () async {
+    await approve(1, isLive: false);
+    expect(await store.waiting(), isEmpty);
+    expect((await store.rehearsed()).single.story.id, storyId(1));
+    await approve(2);
+    expect((await store.waiting()).single.story.id, storyId(2));
+    expect(await store.rehearsed(), hasLength(1));
+  });
+
+  test('a waiting story that is turned down never comes back', () async {
+    await approve(1);
+    final [waiting] = await store.waiting();
+    await store.turnDown(
+      waiting,
+      IntegrityStatus.quarantined,
+      now: now.add(const Duration(days: 1)),
+    );
+    expect(await store.waiting(), isEmpty);
+    expect(
+      database.rows('SELECT pipeline_status, integrity_status FROM studies'),
+      [
+        {'pipeline_status': 'quarantined', 'integrity_status': 'quarantined'},
+      ],
+    );
+  });
+
+  test('there is no edition at first', () async {
+    expect(await store.latestEdition(), isNull);
+    expect(await store.retractedIds(), isEmpty);
+  });
+
+  test('an edition turns waiting stories into published ones', () async {
+    final first = await approve(1, at: DateTime.utc(2027, 1, 14, 9));
+    await approve(2);
+    final live = edition([first]);
+    await publish(live);
+    expect(await store.latestEdition(), live);
+    expect((await store.waiting()).single.story.id, storyId(2));
+    final [published] = await store.publishedSince(day('2027-01-15'));
+    expect(published.story, first);
+    expect(database.rows('SELECT edition_date, story_count FROM editions'), [
+      {'edition_date': '2027-01-15', 'story_count': 1},
+    ]);
+  });
+
+  test('a second edition on the same day replaces the first', () async {
+    final first = await approve(1);
+    final second = await approve(2);
+    await publish(edition([first]));
+    final merged = edition([first, second], at: '2027-01-15T11:00:00Z');
+    await publish(merged);
+    expect(await store.latestEdition(), merged);
+    expect(database.rows('SELECT * FROM editions'), hasLength(1));
+  });
+
+  test('the latest edition is the one for the newest day', () async {
+    final first = await approve(1);
+    final second = await approve(2);
+    await publish(edition([first]));
+    final next = edition(
+      [second],
+      day: '2027-01-16',
+      at: '2027-01-16T08:25:00Z',
+    );
+    await publish(next);
+    expect(await store.latestEdition(), next);
+  });
+
+  test('an edition that was changed in the database is refused', () async {
+    await publish(edition([await approve(1)]));
+    database.execute(
+      "UPDATE editions SET payload_sha256 = 'x' WHERE story_count = 1",
+    );
+    await expectLater(
+      store.latestEdition(),
+      throwsA(isA<CloudflareException>()),
+    );
+  });
+
+  group('after publication', () {
+    late Story story;
+    setUp(() async {
+      story = await approve(1);
+      await publish(edition([story]));
+    });
+
+    test('a story can be found by its id', () async {
+      expect((await store.byId(story.id))?.story, story);
+      expect(await store.byId(storyId(99)), isNull);
+    });
+
+    test('the sweep looks back over the days it asks for', () async {
+      expect(await store.publishedSince(day('2027-01-15')), hasLength(1));
+      expect(await store.publishedSince(day('2027-01-16')), isEmpty);
+    });
+
+    test('a retraction moves the story to the retracted ids', () async {
+      final found = await store.byId(story.id);
+      await store.retract(
+        found!,
+        RetractionStatus.retracted,
+        note: 'The journal retracted the paper.',
+        now: now,
+      );
+      expect(await store.retractedIds(), [story.id]);
+      expect(await store.publishedSince(day('2027-01-15')), isEmpty);
+      final after = await store.byId(story.id);
+      expect(after?.status, RetractionStatus.retracted);
+      expect(
+        database.rows(
+          'SELECT retracted_at, correction_note FROM published_stories',
+        ),
+        [
+          {
+            'retracted_at': '2027-01-15T08:20:00Z',
+            'correction_note': 'The journal retracted the paper.',
+          },
+        ],
+      );
+      expect(
+        database.rows('SELECT integrity_status FROM studies').single.values,
+        ['retracted'],
+      );
+    });
+
+    test('a correction changes the stored story', () async {
+      final found = await store.byId(story.id);
+      final later = now.add(const Duration(hours: 1));
+      final corrected = await store.correct(
+        found!,
+        note: 'The trial had 400 people.',
+        now: later,
+      );
+      expect(corrected.correctionNote, 'The trial had 400 people.');
+      expect(corrected.updatedAt, later);
+      expect((await store.byId(story.id))?.story, corrected);
+    });
+
+    test('a flag is raised, and a person can dismiss it', () async {
+      const notices = {IntegritySignal.expressionOfConcern};
+      var found = (await store.byId(story.id))!;
+      await store.flag(found, notices, now: now);
+      found = (await store.byId(story.id))!;
+      expect(found.status, RetractionStatus.flagged);
+      expect(found.notices, notices);
+      expect(found.dismissed, isEmpty);
+      expect(await store.publishedSince(day('2027-01-15')), hasLength(1));
+
+      await store.dismissFlag(found, now: now);
+      found = (await store.byId(story.id))!;
+      expect(found.status, RetractionStatus.clear);
+      expect(found.notices, isEmpty);
+      expect(found.dismissed, notices);
+    });
+  });
+
+  test('the purge also deletes the quotes of the auditor', () async {
+    await approve(1, at: now.subtract(const Duration(days: 14)));
+    await approve(2, at: now.subtract(const Duration(days: 13)));
+    expect(await studies.purgeExpiredSourceText(now: now), 1);
+    expect(
+      [
+        for (final row in database.rows(
+          'SELECT audit_json FROM published_stories ORDER BY story_id',
+        ))
+          (jsonDecode(row['audit_json']! as String) as Map).keys.toList(),
+      ],
+      [
+        ['mode', 'claims'],
+        ['mode', 'claims', 'quotes'],
+      ],
+    );
+  });
+}

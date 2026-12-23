@@ -56,6 +56,15 @@ final class FetchedPage {
       ? latin1.decode(bytes)
       : utf8.decode(bytes, allowMalformed: true);
 
+  /// The body as JSON, or null when it is not JSON.
+  Object? get json {
+    try {
+      return jsonDecode(text);
+    } on FormatException {
+      return null;
+    }
+  }
+
   static final _isLatin1 = RegExp(
     'charset="?(?:iso-8859-1|latin-?1|windows-1252)',
     caseSensitive: false,

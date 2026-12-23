@@ -1,0 +1,147 @@
+import 'dart:convert';
+
+import 'package:chairside_core/chairside_core.dart';
+
+import 'd1_client.dart';
+
+/// The kinds of runs.
+enum JobType {
+  /// Finds, writes, checks, and publishes the day's stories.
+  daily,
+
+  /// Looks for retractions among the stories of the past year.
+  sweep,
+
+  /// Carries out one decision by the owner.
+  override,
+
+  /// Notices when the daily run did not happen.
+  watchdog,
+}
+
+/// How a run stands.
+enum RunStatus {
+  /// It started and has not finished.
+  running('running'),
+
+  /// It did its work, even if there was nothing to publish.
+  succeeded('succeeded'),
+
+  /// It stopped before it could pass a spending cap.
+  stoppedBudget('stopped_budget'),
+
+  /// It broke.
+  failed('failed');
+
+  const RunStatus(this.wire);
+
+  /// The name in the database.
+  final String wire;
+}
+
+/// Remembers each run, and how well each source answered.
+final class RunLog {
+  /// Creates a log in [_database].
+  RunLog(this._database);
+
+  final D1Client _database;
+
+  /// Notes that the run [id] has begun.
+  Future<void> start(String id, JobType job, {required DateTime now}) =>
+      _database.run(
+        'INSERT INTO pipeline_runs (run_id, job_type, started_at, status, '
+        "counts_json) VALUES (?, ?, ?, 'running', '{}') "
+        'ON CONFLICT (run_id) DO NOTHING',
+        [id, job.name, formatUtcTimestamp(now)],
+      );
+
+  /// Notes how the run [id] ended.
+  Future<void> finish(
+    String id,
+    RunStatus status, {
+    required DateTime now,
+    required Map<String, int> counts,
+    int geminiMicroUsd = 0,
+    int neurons = 0,
+    String? problem,
+  }) => _database.run(
+    'UPDATE pipeline_runs SET finished_at = ?, status = ?, counts_json = ?, '
+    'gemini_micro_usd = ?, workers_ai_neurons = ?, error_summary = ? '
+    'WHERE run_id = ?',
+    [
+      formatUtcTimestamp(now),
+      status.wire,
+      jsonEncode(counts),
+      geminiMicroUsd,
+      neurons,
+      problem,
+      id,
+    ],
+  );
+
+  /// How many of the newest runs of [job] failed, one after another.
+  ///
+  /// A run that never finished counts as failed. The run [except] is the one
+  /// that asks, so it is left out.
+  Future<int> failuresInARow(JobType job, {String? except}) async {
+    final rows = await _database.run(
+      'SELECT status FROM pipeline_runs WHERE job_type = ? AND run_id != ? '
+      'ORDER BY started_at DESC LIMIT 20',
+      [job.name, except ?? ''],
+    );
+    final failed = {RunStatus.failed.wire, RunStatus.running.wire};
+    return rows.takeWhile((row) => failed.contains(row['status'])).length;
+  }
+
+  /// When [job] last finished well, or null if it never did.
+  Future<DateTime?> lastSuccess(JobType job) async {
+    final rows = await _database.run(
+      'SELECT max(finished_at) AS at FROM pipeline_runs '
+      "WHERE job_type = ? AND status = 'succeeded'",
+      [job.name],
+    );
+    return switch (rows) {
+      [{'at': null}] => null,
+      [{'at': final String at}] => parseUtcTimestamp(at),
+      _ => throw unknownDatabaseAnswer,
+    };
+  }
+
+  /// Notes one visit to a source and returns its failures in a row.
+  ///
+  /// The visit went well when [problem] is null.
+  Future<int> recordSource(
+    String sourceId, {
+    required DateTime now,
+    int? items,
+    String? problem,
+  }) async {
+    final at = formatUtcTimestamp(now);
+    final isFine = problem == null;
+    final rows = await _database.run(
+      'INSERT INTO source_health (source_id, last_attempted_at, '
+      'last_succeeded_at, consecutive_failures, last_item_count, last_error) '
+      'VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (source_id) DO UPDATE SET '
+      'last_attempted_at = excluded.last_attempted_at, '
+      'last_succeeded_at = '
+      'coalesce(excluded.last_succeeded_at, last_succeeded_at), '
+      'consecutive_failures = iif(excluded.consecutive_failures = 0, 0, '
+      'consecutive_failures + 1), '
+      'last_item_count = iif(excluded.last_error IS NULL, '
+      'excluded.last_item_count, last_item_count), '
+      'last_error = excluded.last_error RETURNING consecutive_failures',
+      [
+        sourceId,
+        at,
+        if (isFine) at else null,
+        if (isFine) 0 else 1,
+        items ?? 0,
+        problem,
+      ],
+    );
+    return switch (rows) {
+      [{'consecutive_failures': final int failures}] => failures,
+      _ => throw unknownDatabaseAnswer,
+    };
+  }
+}

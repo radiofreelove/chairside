@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:chairside_core/chairside_core.dart';
 import 'package:meta/meta.dart';
 
@@ -57,15 +55,10 @@ final class SourceVisit {
   Future<Map<String, Object?>> getJson(Uri url) async => jsonOf(await get(url));
 
   /// The JSON object on [page].
-  Map<String, Object?> jsonOf(FetchedPage page) {
-    try {
-      final value = jsonDecode(page.text);
-      if (value is Map<String, Object?>) return value;
-    } on FormatException {
-      // Reported below with every other surprise.
-    }
-    failShape();
-  }
+  Map<String, Object?> jsonOf(FetchedPage page) => switch (page.json) {
+    final Map<String, Object?> value => value,
+    _ => failShape(),
+  };
 
   /// The address behind [link], or null when it leaves the source's own site.
   ///

@@ -1,0 +1,330 @@
+import 'dart:convert';
+
+import 'package:chairside_core/chairside_core.dart';
+import 'package:crypto/crypto.dart';
+import 'package:meta/meta.dart';
+
+import 'd1_client.dart';
+import 'study.dart';
+
+/// An approved story with everything the pipeline remembers about it.
+@immutable
+final class StoredStory {
+  /// Creates a stored story.
+  const StoredStory({
+    required this.story,
+    required this.clusterKey,
+    required this.approvedOn,
+    required this.status,
+    required this.notices,
+    required this.dismissed,
+  });
+
+  /// The story as readers get it.
+  final Story story;
+
+  /// The study that it was written from.
+  final String clusterKey;
+
+  /// The day of its approval, and later the day of its edition.
+  final CalendarDate approvedOn;
+
+  /// Whether a notice stands against it.
+  final RetractionStatus status;
+
+  /// Notices that wait for a person.
+  final Set<IntegritySignal> notices;
+
+  /// Notices that a person has read and dismissed.
+  final Set<IntegritySignal> dismissed;
+}
+
+/// Remembers approved stories and signed editions.
+final class StoryStore {
+  /// Creates a store in [_database].
+  StoryStore(this._database);
+
+  final D1Client _database;
+
+  /// Saves a [story] that passed every gate.
+  ///
+  /// The [audit] record stays private. With [isLive] false the story belongs
+  /// to a rehearsal and can never enter an edition.
+  Future<void> approve(
+    Story story, {
+    required Study study,
+    required Map<String, Object?> audit,
+    required bool isLive,
+    required DateTime now,
+  }) {
+    final at = formatUtcTimestamp(now);
+    return _database.batch([
+      Sql(
+        'INSERT INTO published_stories (story_id, cluster_key, edition_date, '
+        'story_json, audit_json, composite_score, is_supportive_care, '
+        'updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) '
+        'ON CONFLICT (story_id) DO NOTHING',
+        [
+          story.id,
+          study.clusterKey,
+          '${CalendarDate.fromInstant(now)}',
+          jsonEncode(story.toJson()),
+          jsonEncode({'mode': isLive ? _live : _rehearsal, ...audit}),
+          story.audit.compositeScore,
+          if (story.isSupportiveCare) 1 else 0,
+          at,
+        ],
+      ),
+      Sql(
+        'UPDATE studies SET pipeline_status = ?, decision_at = ? '
+        'WHERE cluster_key = ?',
+        [StudyStatus.approved.wire, at, study.clusterKey],
+      ),
+    ]);
+  }
+
+  static const _live = 'live';
+  static const _rehearsal = 'shadow';
+
+  static const _stories =
+      'SELECT p.* FROM published_stories p '
+      'JOIN studies s ON s.cluster_key = p.cluster_key '
+      "WHERE json_extract(p.audit_json, '\$.mode') = ?";
+
+  /// Stories that passed every gate and are not in an edition, oldest first.
+  Future<List<StoredStory>> waiting() => _find(
+    '$_stories AND s.pipeline_status = ? AND p.retraction_status = ? '
+    'ORDER BY p.edition_date, p.story_id',
+    [_live, StudyStatus.approved.wire, RetractionStatus.clear.wire],
+  );
+
+  /// Stories from rehearsals, newest first.
+  Future<List<StoredStory>> rehearsed() => _find(
+    '$_stories ORDER BY p.edition_date DESC, p.story_id LIMIT 200',
+    [_rehearsal],
+  );
+
+  /// Published stories from [day] on that have not been retracted.
+  Future<List<StoredStory>> publishedSince(CalendarDate day) => _find(
+    '$_stories AND s.pipeline_status = ? AND p.edition_date >= ? '
+    'AND p.retraction_status IN (?, ?) ORDER BY p.edition_date, p.story_id',
+    [
+      _live,
+      StudyStatus.published.wire,
+      '$day',
+      RetractionStatus.clear.wire,
+      RetractionStatus.flagged.wire,
+    ],
+  );
+
+  /// The published or waiting story [id], or null when there is none.
+  Future<StoredStory?> byId(String id) async =>
+      (await _find('$_stories AND p.story_id = ?', [_live, id])).firstOrNull;
+
+  Future<List<StoredStory>> _find(String sql, List<Object?> values) async => [
+    for (final row in await _database.run(sql, values))
+      _storyFrom(JsonObject.of(row)),
+  ];
+
+  static StoredStory _storyFrom(JsonObject row) {
+    final audit = JsonObject.of(
+      jsonDecode(row.text('audit_json')),
+      path: 'audit_json',
+    );
+    Set<IntegritySignal> signals(String key) => {
+      if (audit.raw.containsKey(key))
+        for (final name in audit.texts(key))
+          IntegritySignal.values.byName(name),
+    };
+    return StoredStory(
+      story: Story.fromJson(
+        jsonDecode(row.text('story_json')),
+        path: 'story_json',
+      ),
+      clusterKey: row.text('cluster_key'),
+      approvedOn: row.date('edition_date'),
+      status: row.choice('retraction_status', RetractionStatus.tryParse),
+      notices: signals('notices'),
+      dismissed: signals('dismissed'),
+    );
+  }
+
+  /// Takes a waiting story out for good.
+  Future<void> turnDown(
+    StoredStory story,
+    IntegrityStatus integrity, {
+    required DateTime now,
+  }) => _database.run(
+    'UPDATE studies SET pipeline_status = ?, integrity_status = ?, '
+    'decision_at = ? WHERE cluster_key = ?',
+    [
+      if (integrity == IntegrityStatus.clear)
+        StudyStatus.rejected.wire
+      else
+        StudyStatus.quarantined.wire,
+      integrity.name,
+      formatUtcTimestamp(now),
+      story.clusterKey,
+    ],
+  );
+
+  /// The newest edition that was seen live, or null when there is none.
+  Future<Edition?> latestEdition() async {
+    final rows = await _database.run(
+      'SELECT payload_sha256, envelope_json FROM editions '
+      'ORDER BY edition_date DESC LIMIT 1',
+    );
+    if (rows.isEmpty) return null;
+    final row = JsonObject.of(rows.single);
+    final envelope = SignedEditionEnvelope.fromJson(
+      jsonDecode(row.text('envelope_json')),
+    );
+    final payload = base64.decode(envelope.payload);
+    if (_digest(payload) != row.text('payload_sha256')) {
+      throw unknownDatabaseAnswer;
+    }
+    return Edition.fromJson(jsonDecode(utf8.decode(payload)));
+  }
+
+  static String _digest(List<int> bytes) => '${sha256.convert(bytes)}';
+
+  /// Every story id that was published and later retracted, oldest first.
+  Future<List<String>> retractedIds() async => [
+    for (final row in await _database.run(
+      '$_stories AND s.pipeline_status = ? AND p.retraction_status IN (?, ?) '
+      'ORDER BY p.retracted_at, p.story_id',
+      [
+        _live,
+        StudyStatus.published.wire,
+        RetractionStatus.retracted.wire,
+        RetractionStatus.withdrawn.wire,
+      ],
+    ))
+      JsonObject.of(row).text('story_id'),
+  ];
+
+  /// Saves the signed edition in [envelope] after it was read back live.
+  Future<void> recordEdition(SignedEditionEnvelope envelope) {
+    final payload = base64.decode(envelope.payload);
+    final edition = Edition.fromJson(jsonDecode(utf8.decode(payload)));
+    final day = '${edition.editionDate}';
+    final ids = jsonEncode([for (final story in edition.stories) story.id]);
+    return _database.batch([
+      Sql(
+        'INSERT INTO editions (edition_date, published_at, key_id, '
+        'story_count, payload_sha256, envelope_json) VALUES (?, ?, ?, ?, ?, ?) '
+        'ON CONFLICT (edition_date) DO UPDATE SET '
+        'published_at = excluded.published_at, key_id = excluded.key_id, '
+        'story_count = excluded.story_count, '
+        'payload_sha256 = excluded.payload_sha256, '
+        'envelope_json = excluded.envelope_json',
+        [
+          day,
+          formatUtcTimestamp(edition.publishedAt),
+          envelope.keyId,
+          edition.stories.length,
+          _digest(payload),
+          jsonEncode(envelope.toJson()),
+        ],
+      ),
+      Sql(
+        'UPDATE published_stories SET edition_date = ? '
+        'WHERE story_id IN (SELECT value FROM json_each(?))',
+        [day, ids],
+      ),
+      Sql(
+        'UPDATE studies SET pipeline_status = ? WHERE cluster_key IN '
+        '(SELECT cluster_key FROM published_stories WHERE story_id IN '
+        '(SELECT value FROM json_each(?)))',
+        [StudyStatus.published.wire, ids],
+      ),
+    ]);
+  }
+
+  /// Marks a published story as [status], which must end its life.
+  Future<void> retract(
+    StoredStory story,
+    RetractionStatus status, {
+    required String note,
+    required DateTime now,
+  }) {
+    final at = formatUtcTimestamp(now);
+    return _database.batch([
+      Sql(
+        'UPDATE published_stories SET retraction_status = ?, retracted_at = ?, '
+        'correction_note = ?, updated_at = ? WHERE story_id = ?',
+        [status.wire, at, note, at, story.story.id],
+      ),
+      Sql('UPDATE studies SET integrity_status = ? WHERE cluster_key = ?', [
+        IntegrityStatus.retracted.name,
+        story.clusterKey,
+      ]),
+    ]);
+  }
+
+  /// Adds a correction [note] to a story and returns the new version.
+  Future<Story> correct(
+    StoredStory story, {
+    required String note,
+    required DateTime now,
+  }) async {
+    final corrected = story.story.withCorrection(note: note, updatedAt: now);
+    await _database.run(
+      'UPDATE published_stories SET story_json = ?, correction_note = ?, '
+      'updated_at = ? WHERE story_id = ?',
+      [
+        jsonEncode(corrected.toJson()),
+        note,
+        formatUtcTimestamp(now),
+        corrected.id,
+      ],
+    );
+    return corrected;
+  }
+
+  /// Asks for a person to look at [notices] about a story.
+  Future<void> flag(
+    StoredStory story,
+    Set<IntegritySignal> notices, {
+    required DateTime now,
+  }) => _setNotices(
+    story,
+    RetractionStatus.flagged,
+    notices: notices,
+    dismissed: story.dismissed,
+    now: now,
+  );
+
+  /// Notes that a person read the notices about a story and let it stand.
+  Future<void> dismissFlag(StoredStory story, {required DateTime now}) =>
+      _setNotices(
+        story,
+        RetractionStatus.clear,
+        notices: const {},
+        dismissed: {...story.dismissed, ...story.notices},
+        now: now,
+      );
+
+  Future<void> _setNotices(
+    StoredStory story,
+    RetractionStatus status, {
+    required Set<IntegritySignal> notices,
+    required Set<IntegritySignal> dismissed,
+    required DateTime now,
+  }) {
+    String names(Set<IntegritySignal> signals) =>
+        jsonEncode([for (final signal in signals) signal.name]);
+    return _database.run(
+      'UPDATE published_stories SET retraction_status = ?, updated_at = ?, '
+      "audit_json = json_set(audit_json, '\$.notices', json(?), "
+      "'\$.dismissed', json(?)) WHERE story_id = ?",
+      [
+        status.wire,
+        formatUtcTimestamp(now),
+        names(notices),
+        names(dismissed),
+        story.story.id,
+      ],
+    );
+  }
+}

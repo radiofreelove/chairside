@@ -1,0 +1,189 @@
+import 'package:chairside_core/chairside_core.dart';
+import 'package:chairside_engine/chairside_engine.dart';
+import 'package:test/test.dart';
+
+import '../support/fake_d1.dart';
+
+void main() {
+  late FakeD1 database;
+  late SpendLedger ledger;
+  setUp(() {
+    database = FakeD1();
+    ledger = SpendLedger(database.client());
+  });
+  tearDown(() => database.close());
+
+  final now = DateTime.utc(2027, 1, 15, 8, 20);
+
+  GeminiCharge charge({int input = 1000, int output = 200, int cost = 3000}) =>
+      GeminiCharge(
+        inputTokens: input,
+        outputTokens: output,
+        thoughtTokens: 0,
+        billableOutputTokens: output,
+        costMicroUsd: cost,
+      );
+
+  Future<int> reserve({DateTime? at, int cost = 3000}) => ledger.reserveGemini(
+    runId: 'run-1',
+    stage: 'draft',
+    modelId: 'gemini-helium',
+    thinkingLevel: 'medium',
+    worstCase: charge(cost: cost),
+    now: at ?? now,
+  );
+
+  test('starts at zero', () async {
+    expect(await ledger.geminiSpent(now: now), (today: 0, month: 0));
+    expect(await ledger.neuronsUsed(now: now), 0);
+  });
+
+  test('counts the worst case until the real cost is known', () async {
+    final id = await reserve(cost: 40000);
+    expect(await ledger.geminiSpent(now: now), (today: 40000, month: 40000));
+    await ledger.settleGemini(
+      id,
+      charge: const GeminiCharge(
+        inputTokens: 900,
+        outputTokens: 100,
+        thoughtTokens: 50,
+        billableOutputTokens: 150,
+        costMicroUsd: 2475,
+      ),
+      status: AiCallStatus.completed,
+    );
+    expect(await ledger.geminiSpent(now: now), (today: 2475, month: 2475));
+    expect(database.rows('SELECT * FROM ai_spend_ledger').single, {
+      'id': id,
+      'utc_month': '2027-01',
+      'utc_day': '2027-01-15',
+      'run_id': 'run-1',
+      'provider': 'google_gemini',
+      'stage': 'draft',
+      'model_id': 'gemini-helium',
+      'thinking_level': 'medium',
+      'store_flag': 0,
+      'input_tokens': 900,
+      'output_tokens': 100,
+      'thought_tokens': 50,
+      'billable_output_tokens': 150,
+      'cost_micro_usd': 2475,
+      'status': 'completed',
+      'created_at': '2027-01-15T08:20:00Z',
+    });
+  });
+
+  test('a call that never came back stays an error at full cost', () async {
+    await reserve(cost: 40000);
+    expect(
+      database.rows('SELECT status, cost_micro_usd FROM ai_spend_ledger'),
+      [
+        {'status': 'api_error', 'cost_micro_usd': 40000},
+      ],
+    );
+  });
+
+  test('adds up the UTC day and the UTC month', () async {
+    await reserve(at: DateTime.utc(2026, 12, 31, 23, 59), cost: 1);
+    await reserve(at: DateTime.utc(2027), cost: 10);
+    await reserve(at: DateTime.utc(2027, 1, 14, 23, 59, 59), cost: 100);
+    await reserve(at: DateTime.utc(2027, 1, 15), cost: 1000);
+    expect(await ledger.geminiSpent(now: now), (today: 1000, month: 1110));
+  });
+
+  test('refuses to guess when a total makes no sense', () async {
+    database.execute(
+      'INSERT INTO ai_spend_ledger (utc_month, utc_day, run_id, provider, '
+      'stage, model_id, thinking_level, store_flag, input_tokens, '
+      'output_tokens, thought_tokens, billable_output_tokens, cost_micro_usd, '
+      "status, created_at) VALUES ('2027-01', '2027-01-15', 'x', 'x', 'x', "
+      "'x', 'x', 0, 0, 0, 0, 0, -5, 'x', 'x')",
+    );
+    await expectLater(
+      ledger.geminiSpent(now: now),
+      throwsA(isA<CloudflareException>()),
+    );
+  });
+
+  test('keeps the Neurons of each day the same way', () async {
+    final id = await ledger.reserveNeurons(
+      runId: 'run-1',
+      stage: 'audit_quotes',
+      modelId: '@cf/model',
+      inputTokens: 5000,
+      outputTokens: 1100,
+      neurons: 208,
+      now: now,
+    );
+    expect(await ledger.neuronsUsed(now: now), 208);
+    await ledger.settleNeurons(
+      id,
+      inputTokens: 2000,
+      outputTokens: 300,
+      neurons: 73,
+    );
+    expect(await ledger.neuronsUsed(now: now), 73);
+    expect(await ledger.neuronsUsed(now: now.add(const Duration(days: 1))), 0);
+    expect(database.rows('SELECT * FROM neuron_ledger').single, {
+      'id': id,
+      'utc_day': '2027-01-15',
+      'run_id': 'run-1',
+      'stage': 'audit_quotes',
+      'model_id': '@cf/model',
+      'input_tokens': 2000,
+      'output_tokens': 300,
+      'neurons_used': 73,
+      'created_at': '2027-01-15T08:20:00Z',
+    });
+  });
+
+  test('counts the calls of each stage today', () async {
+    await reserve(at: now.subtract(const Duration(days: 1)));
+    await reserve();
+    await reserve();
+    await ledger.reserveNeurons(
+      runId: 'run-1',
+      stage: 'audit_quotes',
+      modelId: '@cf/model',
+      inputTokens: 1,
+      outputTokens: 1,
+      neurons: 1,
+      now: now,
+    );
+    expect(await ledger.callsToday(now: now), {'draft': 2, 'audit_quotes': 1});
+  });
+
+  test('sums up a month for the report', () async {
+    await reserve(at: DateTime.utc(2027, 1, 3), cost: 500);
+    final id = await reserve(at: DateTime.utc(2027, 1, 14), cost: 900);
+    await ledger.settleGemini(
+      id,
+      charge: charge(cost: 700),
+      status: AiCallStatus.incomplete,
+    );
+    await reserve(cost: 1000);
+    await reserve(at: DateTime.utc(2027, 2), cost: 7);
+    for (final day in [14, 15]) {
+      await ledger.reserveNeurons(
+        runId: 'run-1',
+        stage: 'audit_quotes',
+        modelId: '@cf/model',
+        inputTokens: 1,
+        outputTokens: 1,
+        neurons: day,
+        now: DateTime.utc(2027, 1, day),
+      );
+    }
+    final month = await ledger.month('2027-01');
+    expect(month.microUsd, 2200);
+    expect(month.calls, 3);
+    expect(month.unfinishedCalls, 3);
+    expect(month.byDay, {
+      '2027-01-03': 500,
+      '2027-01-14': 700,
+      '2027-01-15': 1000,
+    });
+    expect(month.neurons, 29);
+    expect(month.neuronsByDay, {'2027-01-14': 14, '2027-01-15': 15});
+  });
+}
