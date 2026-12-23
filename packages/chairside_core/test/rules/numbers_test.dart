@@ -181,6 +181,26 @@ void main() {
     ungrounded('It helped 47 of 95 women.', '48 of 95 women, 0 of 47');
   });
 
+  test('a rate per thousand is a count out of a thousand', () {
+    const review =
+        'Where 728 per 1000 would develop sores, cooling would reduce this to '
+        '444 (95% CI 379 to 524).';
+    grounded('It affects 728 of 1,000 people.', review);
+    grounded('It affects 728 of every 1,000 people.', review);
+    grounded('It affects 728 per 1,000 people.', '728 of 1000 people');
+    grounded('With cooling it would affect 444 of 1,000 people.', review);
+    ungrounded('It affects 379 of 1,000 people.', review);
+    ungrounded(
+      'It affects 444 of 1,000 people.',
+      'It affects 728 per 1000 people. We studied 444 people.',
+    );
+    ungrounded(
+      'It affects 3.2 of 100 people.',
+      'The rate was 3.2 per 100 person-years.',
+    );
+    ungrounded('It affects 3 of 2 people.', 'They came 3 per 2 weeks.');
+  });
+
   test('ages match with or without the word years', () {
     grounded('It enrolled people 65 and older.', 'aged 65 years or older');
     grounded('It enrolled people aged 65 or older.', 'aged ≥65 years');

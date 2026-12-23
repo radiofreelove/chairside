@@ -1,0 +1,68 @@
+import 'package:meta/meta.dart';
+
+import '../model/edition.dart';
+
+/// The app asks for a new edition on resume only after this long.
+const refetchAfter = Duration(hours: 3);
+
+/// An edition older than this is shown with a calm notice.
+const staleAfter = Duration(hours: 36);
+
+/// Whether to ask for the edition again when the app comes back.
+///
+/// A clock that moved backward also asks again.
+bool shouldRefetchEdition({
+  required DateTime? cachedAt,
+  required DateTime now,
+}) {
+  if (cachedAt == null) return true;
+  final age = now.difference(cachedAt);
+  return age.isNegative || age > refetchAfter;
+}
+
+/// Whether [edition] is late enough to say so.
+bool isEditionStale(Edition edition, {required DateTime now}) =>
+    now.difference(edition.publishedAt) > staleAfter;
+
+/// The pages of an edition: one per story, then the resting card.
+@immutable
+final class EditionDeck {
+  /// Creates a deck open at the page [index].
+  const EditionDeck({required this.storyCount, this.index = 0});
+
+  /// How many stories there are.
+  final int storyCount;
+
+  /// The open page, from 0. The resting card is at [storyCount].
+  final int index;
+
+  /// Whether the resting card is open.
+  bool get isAtEnd => index >= storyCount;
+
+  /// Whether there is an earlier page.
+  bool get canGoBack => index > 0;
+
+  /// The next page. The resting card is the last one.
+  EditionDeck next() => isAtEnd ? this : _at(index + 1);
+
+  /// The previous page. The first story has none before it.
+  EditionDeck previous() => canGoBack ? _at(index - 1) : this;
+
+  /// The first page.
+  EditionDeck toTop() => _at(0);
+
+  /// The same place in an edition with a different number of stories.
+  EditionDeck withStoryCount(int count) =>
+      EditionDeck(storyCount: count, index: index > count ? count : index);
+
+  EditionDeck _at(int page) => EditionDeck(storyCount: storyCount, index: page);
+
+  @override
+  bool operator ==(Object other) =>
+      other is EditionDeck &&
+      other.storyCount == storyCount &&
+      other.index == index;
+
+  @override
+  int get hashCode => Object.hash(storyCount, index);
+}

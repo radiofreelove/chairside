@@ -1,0 +1,205 @@
+import 'dart:typed_data';
+
+import '../crypto/edition_verifier.dart';
+import '../design/design_tokens.dart';
+import '../enums/wire_enums.dart';
+import '../model/calendar_date.dart';
+import '../model/edition.dart';
+import '../model/story.dart';
+import '../rules/limits.dart';
+import 'reader_state.dart';
+
+/// The most quiet nods kept on a device. The oldest go first.
+const maxNods = 500;
+
+/// The most characters in the visit note, counted as Unicode scalar values.
+const maxVisitNoteLength = 4000;
+
+/// The stories that [filter] lets through.
+///
+/// With no topic chosen, every story in [stories] shows. The topic for
+/// supportive care also matches any story marked as supportive care. When the
+/// reader asks for saved stories, the copies in [saved] show instead.
+List<Story> filterStories(
+  List<Story> stories,
+  StoryFilter filter, {
+  List<SavedStory> saved = const [],
+}) {
+  if (filter.savedOnly) return [for (final item in saved) item.story];
+  if (filter.topics.isEmpty) return stories;
+  return [
+    for (final story in stories)
+      if (filter.topics.contains(story.cancerTag) ||
+          (story.isSupportiveCare &&
+              filter.topics.contains(CancerTag.supportiveCare)))
+        story,
+  ];
+}
+
+/// Cleans text that a reader typed and keeps its first [limit] characters.
+///
+/// Line endings become `\n`, and other control characters except tabs are
+/// removed. Characters are Unicode scalar values.
+String cleanReaderText(String text, {required int limit}) {
+  final clean = text
+      .replaceAll('\r\n', '\n')
+      .replaceAll('\r', '\n')
+      .replaceAll(_controlCharacters, '');
+  return String.fromCharCodes(clean.runes.take(limit));
+}
+
+final _controlCharacters = RegExp('[\u0000-\u0008\u000b-\u001f\u007f]');
+
+/// The whole behavior of the reader app, without a screen or a network.
+///
+/// Every method replaces [state] with a new value. The Flutter design twin
+/// runs this class. The iOS app has the same behavior in Swift, and the shared
+/// test vectors hold the two together.
+final class ReaderStateMachine {
+  /// Creates a machine that trusts [trustedKeys] and starts from [state].
+  ReaderStateMachine({
+    required this.trustedKeys,
+    this.state = const ReaderState(),
+  });
+
+  /// The public keys that may sign an edition.
+  final Map<String, Uint8List> trustedKeys;
+
+  /// What the app remembers now.
+  ReaderState state;
+
+  /// The stories to show, after the reader's filter.
+  List<Story> get visibleStories => filterStories(
+    state.edition?.stories ?? const [],
+    state.filter,
+    saved: state.saved,
+  );
+
+  /// Checks a signed edition file and takes it in.
+  ///
+  /// Nothing changes unless the signature, the format, and the watermark are
+  /// all good. Saved copies then receive corrections and retractions.
+  ///
+  /// Throws an [EditionVerificationException] when the file is refused.
+  Future<void> verifyAndIngestEdition(
+    Uint8List rawJson, {
+    DateTime? now,
+  }) async {
+    final verified = await verifyAndParseEdition(
+      rawJson,
+      trustedKeys,
+      now: now,
+    );
+    final edition = verified.edition;
+    final incoming = EditionWatermark.of(edition);
+    if (!WatermarkGuard.accepts(
+      persisted: state.watermark,
+      incoming: incoming,
+    )) {
+      throw const EditionVerificationException(EditionRejection.rolledBack);
+    }
+    state = state.copyWith(
+      edition: edition,
+      watermark: incoming,
+      saved: [for (final item in state.saved) _refresh(item, edition)],
+    );
+  }
+
+  static SavedStory _refresh(SavedStory item, Edition edition) {
+    if (edition.retractedIds.contains(item.story.id)) {
+      return item.copyWith(isRetracted: true);
+    }
+    for (final story in edition.stories) {
+      if (story.id == item.story.id &&
+          story.updatedAt.isAfter(item.story.updatedAt)) {
+        return item.copyWith(story: story);
+      }
+    }
+    return item;
+  }
+
+  /// Adds or removes [topic] from the filter.
+  void toggleTopic(CancerTag topic) {
+    final topics = {...state.filter.topics};
+    if (!topics.remove(topic)) topics.add(topic);
+    state = state.copyWith(filter: StoryFilter(topics: topics));
+  }
+
+  /// Shows every story in the edition.
+  void showEverything() {
+    state = state.copyWith(filter: const StoryFilter());
+  }
+
+  /// Shows the reader's saved stories.
+  void showSavedOnly() {
+    state = state.copyWith(filter: const StoryFilter(savedOnly: true));
+  }
+
+  /// Saves the story with [storyId], or removes it with its question.
+  void toggleSave(String storyId, {required CalendarDate on}) {
+    if (state.isSaved(storyId)) {
+      state = state.copyWith(
+        saved: [
+          for (final item in state.saved)
+            if (item.story.id != storyId) item,
+        ],
+      );
+      return;
+    }
+    for (final story in state.edition?.stories ?? const <Story>[]) {
+      if (story.id == storyId) {
+        state = state.copyWith(
+          saved: [
+            SavedStory(story: story, savedOn: on),
+            ...state.saved,
+          ],
+        );
+      }
+    }
+  }
+
+  /// Sets the private question on a saved story.
+  ///
+  /// Keeps the first [maxQuestionLength] characters. Does nothing when the
+  /// story is not saved.
+  void updateQuestion(String storyId, String text) {
+    final question = cleanReaderText(text, limit: maxQuestionLength);
+    state = state.copyWith(
+      saved: [
+        for (final item in state.saved)
+          item.story.id == storyId ? item.copyWith(question: question) : item,
+      ],
+    );
+  }
+
+  /// Leaves a quiet nod on a story, or takes it back.
+  void toggleNod(String storyId) {
+    final nods = [...state.nods];
+    if (!nods.remove(storyId)) nods.add(storyId);
+    state = state.copyWith(
+      nods: nods.length > maxNods ? nods.sublist(nods.length - maxNods) : nods,
+    );
+  }
+
+  /// Sets the free text for the next visit.
+  void updateVisitNote(String text) {
+    state = state.copyWith(
+      visitNote: cleanReaderText(text, limit: maxVisitNoteLength),
+    );
+  }
+
+  /// Changes one or more comfort choices.
+  void updateComfort({
+    ReaderLook? look,
+    ComfortSize? textSize,
+    ThumbSide? thumbSide,
+  }) {
+    state = state.copyWith(
+      comfort: state.comfort.copyWith(
+        look: look,
+        textSize: textSize,
+        thumbSide: thumbSide,
+      ),
+    );
+  }
+}

@@ -161,6 +161,12 @@ abstract final class AppCopy {
       'You will see stories on the topics you choose. With none chosen, you '
       'see every story. Your choices stay on this device.';
 
+  /// The choice that shows every story.
+  static const filterAll = 'All Cancer Advances';
+
+  /// The choice that shows saved stories.
+  static const filterSaved = 'Saved';
+
   /// The button that clears every topic.
   static const filterClear = 'Show every topic';
 
@@ -381,6 +387,8 @@ abstract final class AppCopy {
     'noStories': noStories,
     'filterTitle': filterTitle,
     'filterIntro': filterIntro,
+    'filterAll': filterAll,
+    'filterSaved': filterSaved,
     'filterClear': filterClear,
     'filterEmpty': filterEmpty,
     'comfortTitle': comfortTitle,

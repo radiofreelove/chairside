@@ -131,6 +131,52 @@ void main() {
       );
     });
 
+    test('give the website its own type, growing with the window', () {
+      expect(tokens.webType.keys, [
+        'hero',
+        'title',
+        'section',
+        'subsection',
+        'lead',
+        'body',
+        'control',
+        'note',
+        'figure',
+      ]);
+      for (final style in tokens.webType.values) {
+        expect(style.largeSize, greaterThanOrEqualTo(style.smallSize));
+      }
+      expect(tokens.webType['hero']!.font.id, 'display');
+      expect(tokens.webType['body']!.font.id, 'body');
+    });
+
+    test('draw the icon as six panes on a folded sheet', () {
+      final icon = tokens.icon;
+      expect(icon.size, 1024);
+      expect(icon.panes, hasLength(6));
+      final left = icon.panes.take(3).expand((pane) => pane);
+      final right = icon.panes.skip(3).expand((pane) => pane);
+      expect(left.every((corner) => corner.x < icon.fold), isTrue);
+      expect(right.every((corner) => corner.x > icon.fold), isTrue);
+      expect(icon.looks.keys, IconLook.values);
+      for (final look in icon.looks.values) {
+        expect(contrastRatio(look.leftLight, look.left), greaterThan(7));
+        expect(contrastRatio(look.rightLight, look.right), greaterThan(7));
+      }
+    });
+
+    test('keep the tinted icon free of color', () {
+      final tinted = tokens.icon.looks[IconLook.tinted]!;
+      for (final color in [
+        tinted.left,
+        tinted.right,
+        tinted.leftLight,
+        tinted.rightLight,
+      ]) {
+        expect({color.red, color.green, color.blue}, hasLength(1));
+      }
+    });
+
     test('keep dock labels readable when the dock is translucent', () {
       for (final palette in tokens.palettes.values) {
         for (final behind in PaletteColor.values) {
@@ -236,6 +282,34 @@ void main() {
       expect(finding.message, contains('daylight'));
       expect(finding.message, contains('control_border'));
       expect(finding.message, matches(RegExp(r'\d+\.\d\d')));
+    });
+
+    test('the website type and the icon are checked too', () {
+      expect(
+        _rulesFor(_broken('web_type/body/small_size', 14)),
+        contains(TokenRule.typeStyle),
+      );
+      expect(
+        _rulesFor(_broken('web_type/hero/large_size', 20)),
+        contains(TokenRule.typeStyle),
+      );
+      expect(
+        _rulesFor(
+          _broken('icon/panes', [
+            [
+              [186, 226],
+              [492, 268],
+              [492, 436],
+              [186, 394],
+            ],
+          ]),
+        ),
+        contains(TokenRule.windowLight),
+      );
+      expect(
+        _rulesFor(_broken('icon/looks/standard/left', '#000000')),
+        contains(TokenRule.pureExtreme),
+      );
     });
   });
 

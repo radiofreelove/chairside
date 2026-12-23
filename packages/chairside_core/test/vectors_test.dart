@@ -1,0 +1,477 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:chairside_core/chairside_core.dart';
+import 'package:collection/collection.dart';
+import 'package:test/test.dart';
+
+import 'support/repository.dart';
+
+/// Runs every case in `test_vectors/`, exactly as `ChairsideCoreParityTests`
+/// does in Swift. These tests read only the committed files, so a change in
+/// either language that breaks the shared contract fails here or there.
+void main() {
+  test('every vector file is known to this test', () {
+    final names = [
+      for (final file in Directory(
+        '${repositoryRoot()}/test_vectors',
+      ).listSync())
+        file.uri.pathSegments.last,
+    ]..sort();
+    expect(names, [
+      'design_wcag_vectors.json',
+      'ed25519_rfc8032.json',
+      'edition_invalid_cases.json',
+      'edition_retracted.json',
+      'edition_valid_full.json',
+      'reader_filter_visit_prep.json',
+    ]);
+  });
+
+  group('ed25519_rfc8032.json', () {
+    final cases = _objects(_read('ed25519_rfc8032.json')['cases']);
+
+    test('has all five published vectors and tampered copies', () {
+      expect(
+        cases
+            .where((item) => item['valid'] == true)
+            .map((item) => item['name']),
+        containsAll([
+          for (final name in ['TEST 1', 'TEST 2', 'TEST 3', 'TEST 1024'])
+            contains(name),
+        ]),
+      );
+      expect(
+        cases.where((item) => item['valid'] == false).length,
+        greaterThan(9),
+      );
+    });
+
+    for (final item in cases) {
+      test(item['name'], () async {
+        expect(
+          await verifyEd25519(
+            publicKey: decodeHex(item['public_key']! as String),
+            message: decodeHex(item['message']! as String),
+            signature: decodeHex(item['signature']! as String),
+          ),
+          item['valid'],
+        );
+      });
+    }
+  });
+
+  group('edition_valid_full.json', () {
+    final file = _read('edition_valid_full.json');
+    final display = file['display']! as Map<String, Object?>;
+
+    test('verifies and reads back field for field', () async {
+      final verified = await verifyAndParseEdition(
+        utf8.encode(jsonEncode(file['envelope'])),
+        _keys(file),
+        now: DateTime.parse(file['now']! as String),
+      );
+      expect(verified.edition.toJson(), file['edition']);
+      expect(verified.edition.stories, hasLength(Edition.maxStories));
+    });
+
+    test('shows the same words on both platforms', () {
+      final edition = Edition.fromJson(file['edition']);
+      expect(formatEditionDate(edition.editionDate), display['date']);
+      final stories = _objects(display['stories']);
+      expect(stories, hasLength(edition.stories.length));
+      for (final (index, expected) in stories.indexed) {
+        final story = edition.stories[index];
+        final certainty = evidenceCertainty(
+          story.evidenceStage,
+          pathway: story.approvalPathway,
+        );
+        final source = story.primarySource;
+        expect({
+          'position': AppCopy.storyPosition(index + 1, edition.stories.length),
+          'certainty': AppCopy.evidenceStep(
+            certainty.label,
+            certainty.steps,
+            EvidenceCertainty.maxSteps,
+          ),
+          'published': AppCopy.published(formatLongDate(source.publishedOn)),
+          'audit': AppCopy.auditStamp(
+            drafter: story.audit.drafterModel,
+            rules: story.audit.rulesPassed,
+            auditors: story.audit.auditorModels,
+          ),
+          'comparison': _comparison(story.whyItMatters),
+          'listen': listenScript(story, withNotes: false),
+          'listen_with_notes': listenScript(story, withNotes: true),
+        }, expected);
+      }
+    });
+  });
+
+  test('edition_retracted.json flags saved copies', () async {
+    final file = _read('edition_retracted.json');
+    final machine = ReaderStateMachine(trustedKeys: _keys(file));
+    await _run(machine, file, _objects(file['steps']));
+    _expectState(machine, file['expected']! as Map<String, Object?>);
+    expect(machine.state.saved.any((item) => item.isRetracted), isTrue);
+    expect(
+      machine.state.saved.any((item) => item.story.correctionNote != null),
+      isTrue,
+    );
+  });
+
+  group('edition_invalid_cases.json', () {
+    final file = _read('edition_invalid_cases.json');
+    final cases = _objects(file['cases']);
+
+    test('covers every reason to refuse an edition', () {
+      expect(cases.map((item) => item['expected']).toSet(), {
+        'accepted',
+        for (final reason in EditionRejection.values) reason.wire,
+      });
+    });
+
+    for (final item in cases) {
+      test(item['name'], () async {
+        final machine = ReaderStateMachine(
+          trustedKeys: _keys(file),
+          state: ReaderState.fromJson({'watermark': item['watermark']}),
+        );
+        String outcome;
+        try {
+          await machine.verifyAndIngestEdition(
+            _fileBytes(item),
+            now: DateTime.parse((item['now'] ?? file['now'])! as String),
+          );
+          outcome = 'accepted';
+        } on EditionVerificationException catch (error) {
+          outcome = error.reason.wire;
+        }
+        expect(outcome, item['expected']);
+        expect(machine.state.edition == null, outcome != 'accepted');
+      });
+    }
+  });
+
+  group('reader_filter_visit_prep.json', () {
+    final file = _read('reader_filter_visit_prep.json');
+
+    for (final scenario in _objects(file['scenarios'])) {
+      test(scenario['name'], () async {
+        final start = scenario['start'] as Map<String, Object?>?;
+        final machine = ReaderStateMachine(
+          trustedKeys: _keys(file),
+          state: ReaderState.fromJson(start ?? const {}),
+        );
+        await _run(machine, file, _objects(scenario['steps']));
+        _expectState(machine, scenario['expected']! as Map<String, Object?>);
+      });
+    }
+
+    test('cleans typed text', () {
+      final cases = _objects(file['typed_text']);
+      expect(cases, isNotEmpty);
+      for (final item in cases) {
+        expect(
+          cleanReaderText(
+            item['input']! as String,
+            limit: item['limit']! as int,
+          ),
+          item['expected'],
+        );
+      }
+    });
+
+    test('finds the same comparisons', () {
+      final cases = _objects(file['comparisons']);
+      expect(cases.where((item) => item['expected'] == null), isNotEmpty);
+      expect(cases.where((item) => item['expected'] != null), isNotEmpty);
+      for (final item in cases) {
+        expect(
+          _comparison(item['text']! as String),
+          item['expected'],
+          reason: item['text']! as String,
+        );
+      }
+    });
+
+    test('reads and writes the same dates', () {
+      final cases = _objects(file['dates']);
+      expect(cases, isNotEmpty);
+      for (final item in cases) {
+        final date = CalendarDate.parse(item['date']! as String);
+        expect({
+          'date': '$date',
+          'day_number': date.differenceInDays(CalendarDate.parse('1970-01-01')),
+          'weekday': date.weekday,
+          'edition': formatEditionDate(date),
+          'long': formatLongDate(date),
+        }, item);
+      }
+      for (final text in _texts(file['not_dates'])) {
+        expect(CalendarDate.tryParse(text), isNull, reason: text);
+      }
+    });
+
+    test('reads the same timestamps', () {
+      for (final item in _objects(file['timestamps'])) {
+        final instant = parseUtcTimestamp(item['text']! as String)!;
+        expect(
+          instant.millisecondsSinceEpoch,
+          (item['seconds']! as int) * 1000,
+        );
+        expect(formatUtcTimestamp(instant), item['text']);
+      }
+      for (final text in _texts(file['not_timestamps'])) {
+        expect(parseUtcTimestamp(text), isNull, reason: text);
+      }
+    });
+
+    test('moves through the edition the same way', () {
+      for (final item in _objects(file['deck'])) {
+        var deck = EditionDeck(storyCount: item['stories']! as int);
+        for (final press in _texts(item['presses'])) {
+          deck = switch (press) {
+            'next' => deck.next(),
+            'previous' => deck.previous(),
+            'top' => deck.toTop(),
+            _ => fail('Unknown press: $press'),
+          };
+        }
+        if (item['then_stories'] case final int count) {
+          deck = deck.withStoryCount(count);
+        }
+        expect({
+          'page': deck.index,
+          'is_at_end': deck.isAtEnd,
+          'can_go_back': deck.canGoBack,
+        }, item['expected']);
+      }
+    });
+
+    test('asks for a new edition at the same times', () {
+      for (final item in _objects(file['refetch'])) {
+        final cachedAt = item['cached_at'] as String?;
+        expect(
+          shouldRefetchEdition(
+            cachedAt: cachedAt == null ? null : DateTime.parse(cachedAt),
+            now: DateTime.parse(item['now']! as String),
+          ),
+          item['expected'],
+          reason: '$item',
+        );
+      }
+      for (final item in _objects(file['stale'])) {
+        final edition = Edition(
+          editionDate: CalendarDate.parse('2027-01-15'),
+          publishedAt: DateTime.parse(item['published_at']! as String),
+          stories: const [],
+          retractedIds: const [],
+        );
+        expect(
+          isEditionStale(edition, now: DateTime.parse(item['now']! as String)),
+          item['expected'],
+          reason: '$item',
+        );
+      }
+    });
+  });
+
+  group('design_wcag_vectors.json', () {
+    final file = _read('design_wcag_vectors.json');
+    final tokens = DesignTokens.parse(
+      File('${repositoryRoot()}/config/design_tokens.json').readAsStringSync(),
+    );
+
+    test('measures the same light and contrast', () {
+      final luminance = _objects(file['luminance']);
+      expect(luminance, hasLength(greaterThan(20)));
+      for (final item in luminance) {
+        final color = RgbColor.parse(item['color']! as String);
+        expect(
+          relativeLuminance(color),
+          closeTo(item['luminance']! as double, 1e-12),
+        );
+        expect(passesBlueCeiling(color), item['passes_blue_ceiling']);
+      }
+      final contrast = _objects(file['contrast']);
+      expect(contrast, hasLength(greaterThan(40)));
+      for (final item in contrast) {
+        final ratio = contrastRatio(
+          RgbColor.parse(item['over']! as String),
+          RgbColor.parse(item['under']! as String),
+        );
+        expect(ratio, closeTo(item['ratio']! as double, 1e-12));
+        expect(
+          ratio,
+          greaterThanOrEqualTo(item['least']! as num),
+          reason: '$item',
+        );
+      }
+    });
+
+    test('lists the committed palettes', () {
+      expect(file['palettes'], {
+        for (final palette in tokens.palettes.values)
+          palette.id.wire: {
+            for (final role in PaletteColor.values)
+              role.name: palette[role].hex,
+          },
+      });
+    });
+
+    test('grows text the same way', () {
+      final cases = _objects(file['text_scale']);
+      expect(cases.map((item) => item['expected']), contains(3.1));
+      for (final item in cases) {
+        final scale = tokens.textScale.effective(
+          (item['device']! as num).toDouble(),
+          ComfortSize.values.byName(item['comfort']! as String),
+        );
+        expect(scale, closeTo((item['expected']! as num).toDouble(), 1e-12));
+        final width = (item['width']! as num).toDouble();
+        expect(
+          tokens.textScale.stacksRows(scale: scale, width: width),
+          item['stacks_rows'],
+        );
+        expect(tokens.textScale.wrapsDock(scale), item['wraps_dock']);
+        expect(tokens.layout.gutterFor(width), item['gutter']);
+      }
+    });
+
+    test('rates evidence the same way', () {
+      final cases = _objects(file['certainty']);
+      expect(
+        cases,
+        hasLength(EvidenceStage.values.length * ApprovalPathway.values.length),
+      );
+      for (final item in cases) {
+        final certainty = evidenceCertainty(
+          EvidenceStage.tryParse(item['stage']! as String)!,
+          pathway: ApprovalPathway.tryParse(item['pathway']! as String)!,
+        );
+        expect(certainty.steps, item['steps']);
+        expect(certainty.label, item['label']);
+      }
+    });
+  });
+}
+
+Map<String, Object?> _read(String name) => jsonDecode(
+  File('${repositoryRoot()}/test_vectors/$name').readAsStringSync(),
+) as Map<String, Object?>;
+
+List<Map<String, Object?>> _objects(Object? value) =>
+    (value! as List<Object?>).cast<Map<String, Object?>>();
+
+List<String> _texts(Object? value) => (value! as List<Object?>).cast<String>();
+
+Map<String, Uint8List> _keys(Map<String, Object?> file) => {
+  for (final MapEntry(key: id, value: key)
+      in (file['trusted_keys']! as Map<String, Object?>).entries)
+    id: decodeStrictBase64(key! as String)!,
+};
+
+/// The downloaded file of an invalid case. A large payload is described by its
+/// size, so the vector file itself stays small.
+Uint8List _fileBytes(Map<String, Object?> item) {
+  if (item['payload_size'] case final int size) {
+    return utf8.encode(
+      jsonEncode({
+        'format': 'chairside.signed-edition',
+        'version': 1,
+        'key_id': '2000-01',
+        'payload': base64.encode(Uint8List(size)),
+        'signature': base64.encode(Uint8List(64)),
+      }),
+    );
+  }
+  if (item['file_size'] case final int size) return Uint8List(size);
+  return utf8.encode(item['file']! as String);
+}
+
+Map<String, Object?>? _comparison(String text) {
+  Map<String, Object?> side(ComparedNumber number) => {
+    'value': number.value,
+    'caption': number.caption,
+    'share': number.share,
+  };
+  return switch (findComparison(text)) {
+    null => null,
+    final found => {'first': side(found.first), 'second': side(found.second)},
+  };
+}
+
+Future<void> _run(
+  ReaderStateMachine machine,
+  Map<String, Object?> file,
+  List<Map<String, Object?>> steps,
+) async {
+  for (final step in steps) {
+    String text(String key) => step[key]! as String;
+    switch (step['do']) {
+      case 'open':
+        final envelopes = file['envelopes']! as Map<String, Object?>;
+        await machine.verifyAndIngestEdition(
+          utf8.encode(jsonEncode(envelopes[text('envelope')])),
+          now: DateTime.parse(file['now']! as String),
+        );
+      case 'topic':
+        machine.toggleTopic(CancerTag.tryParse(text('topic'))!);
+      case 'everything':
+        machine.showEverything();
+      case 'saved_only':
+        machine.showSavedOnly();
+      case 'save':
+        machine.toggleSave(text('story'), on: CalendarDate.parse(text('on')));
+      case 'question':
+        machine.updateQuestion(text('story'), text('text'));
+      case 'nod':
+        machine.toggleNod(text('story'));
+      case 'nod_numbered':
+        // Too many ids to list, so both languages build them the same way.
+        for (var i = step['from']! as int; i <= (step['to']! as int); i++) {
+          machine.toggleNod('00000000-0000-4000-8000-${'$i'.padLeft(12, '0')}');
+        }
+      case 'visit_note':
+        machine.updateVisitNote(text('text'));
+      case 'comfort':
+        machine.updateComfort(
+          look: ReaderLook.values.firstWhereOrNull(
+            (look) => look.wire == step['look'],
+          ),
+          textSize: ComfortSize.values.firstWhereOrNull(
+            (size) => size.wire == step['text_size'],
+          ),
+          thumbSide: ThumbSide.values.firstWhereOrNull(
+            (side) => side.wire == step['thumb_side'],
+          ),
+        );
+      default:
+        fail('Unknown step: $step');
+    }
+  }
+}
+
+void _expectState(ReaderStateMachine machine, Map<String, Object?> expected) {
+  if (expected['state'] case final state?) {
+    expect(jsonDecode(jsonEncode(machine.state.toJson())), state);
+  }
+  expect(machine.visibleStories.map((story) => story.id), expected['visible']);
+  if (expected['nod_count'] case final int count) {
+    expect(machine.state.nods, hasLength(count));
+    expect(machine.state.nods.first, expected['oldest_nod']);
+  }
+  if (expected['today'] case final String today) {
+    final date = CalendarDate.parse(today);
+    expect(
+      formatVisitPrepPlainText(machine.state, today: date),
+      expected['plain_text'],
+    );
+    expect(
+      formatVisitPrepPrintHtml(machine.state, today: date),
+      expected['print_html'],
+    );
+  }
+}

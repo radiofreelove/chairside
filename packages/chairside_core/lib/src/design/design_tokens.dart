@@ -206,6 +206,107 @@ final class TypeStyle {
   final double tracking;
 }
 
+/// One text style of the website, which grows with the window.
+@immutable
+final class WebTypeStyle {
+  /// Creates a website text style.
+  const WebTypeStyle({
+    required this.id,
+    required this.font,
+    required this.smallSize,
+    required this.largeSize,
+    required this.lineHeight,
+    required this.weight,
+    required this.tracking,
+  });
+
+  /// The key in the token file, such as `hero`.
+  final String id;
+
+  /// The font it uses.
+  final FontToken font;
+
+  /// The size in CSS pixels on a phone.
+  final double smallSize;
+
+  /// The size in CSS pixels on a wide window.
+  final double largeSize;
+
+  /// The line height as a multiple of the size.
+  final double lineHeight;
+
+  /// The weight, from 400 to 700.
+  final int weight;
+
+  /// The letter spacing as a multiple of the size.
+  final double tracking;
+}
+
+/// The versions of the app icon.
+enum IconLook {
+  /// The icon on the App Store, the website, and most Home Screens.
+  standard('standard'),
+
+  /// The icon on a dark Home Screen.
+  dark('dark'),
+
+  /// A gray version that iOS colors to match the wallpaper.
+  tinted('tinted');
+
+  const IconLook(this.wire);
+
+  /// The key in the token file.
+  final String wire;
+}
+
+/// The four flat colors of one icon.
+@immutable
+final class IconColors {
+  /// Creates the colors of an icon.
+  const IconColors({
+    required this.left,
+    required this.right,
+    required this.leftLight,
+    required this.rightLight,
+  });
+
+  /// The sheet to the left of the fold.
+  final RgbColor left;
+
+  /// The sheet to the right of the fold.
+  final RgbColor right;
+
+  /// Light on the left side.
+  final RgbColor leftLight;
+
+  /// Light on the right side.
+  final RgbColor rightLight;
+}
+
+/// The app icon: a folded sheet with three panes of light on each side.
+@immutable
+final class IconTokens {
+  /// Creates the icon geometry.
+  const IconTokens({
+    required this.size,
+    required this.fold,
+    required this.panes,
+    required this.looks,
+  });
+
+  /// The width and height of the square that [panes] are drawn in.
+  final double size;
+
+  /// Where the fold is, from the left.
+  final double fold;
+
+  /// Three panes on the left, then three on the right.
+  final List<List<PaneCorner>> panes;
+
+  /// The colors of each version.
+  final Map<IconLook, IconColors> looks;
+}
+
 /// The reader's text size choice in the comfort sheet.
 enum ComfortSize {
   /// The device's own size.
@@ -460,7 +561,10 @@ enum WindowLightPlace {
   final String wire;
 }
 
-/// One corner of a pane as fractions of the container's width and height.
+/// One corner of a pane.
+///
+/// Window light uses fractions of the container's width and height. The icon
+/// uses points in its own square.
 typedef PaneCorner = ({double x, double y});
 
 /// Everything visual, read from `config/design_tokens.json`.
@@ -475,6 +579,7 @@ final class DesignTokens {
     required this.webPalettes,
     required this.fonts,
     required this.type,
+    required this.webType,
     required this.textScale,
     required this.space,
     required this.radius,
@@ -484,6 +589,7 @@ final class DesignTokens {
     required this.panes,
     required this.motion,
     required this.windowLight,
+    required this.icon,
     required this.copy,
   });
 
@@ -525,6 +631,7 @@ final class DesignTokens {
       ),
       fonts: fonts,
       type: _readType(json.object('type'), fonts),
+      webType: _readWebType(json.object('web_type'), fonts),
       textScale: TextScaleTokens(
         min: scale.number('min'),
         max: scale.number('max'),
@@ -579,7 +686,11 @@ final class DesignTokens {
         },
         reduced: motion.number('reduced'),
       ),
-      windowLight: _readWindowLight(json.object('window_light')),
+      windowLight: {
+        for (final place in WindowLightPlace.values)
+          place: _readPanes(json.object('window_light'), place.wire),
+      },
+      icon: _readIcon(json.object('icon')),
       copy: {
         for (final slot in json.object('copy').raw.keys)
           slot: json.object('copy').text(slot),
@@ -601,6 +712,9 @@ final class DesignTokens {
 
   /// The text styles by name.
   final Map<String, TypeStyle> type;
+
+  /// The website's text styles by name.
+  final Map<String, WebTypeStyle> webType;
 
   /// How text grows.
   final TextScaleTokens textScale;
@@ -628,6 +742,9 @@ final class DesignTokens {
 
   /// The six panes of light in each place, in story order.
   final Map<WindowLightPlace, List<List<PaneCorner>>> windowLight;
+
+  /// The app icon.
+  final IconTokens icon;
 
   /// Which `AppCopy` string each slot of the interface shows.
   final Map<String, String> copy;
@@ -690,15 +807,45 @@ Map<String, TypeStyle> _readType(
     ),
 };
 
-Map<WindowLightPlace, List<List<PaneCorner>>> _readWindowLight(
+Map<String, WebTypeStyle> _readWebType(
   JsonObject json,
+  Map<String, FontToken> fonts,
 ) => {
-  for (final place in WindowLightPlace.values)
-    place: [
-      for (final pane in json.numberLists(place.wire))
-        [for (final corner in pane) (x: corner[0], y: corner[1])],
-    ],
+  for (final id in json.raw.keys)
+    id: WebTypeStyle(
+      id: id,
+      font: json.object(id).choice('font', (font) => fonts[font]),
+      smallSize: json.object(id).number('small_size'),
+      largeSize: json.object(id).number('large_size'),
+      lineHeight: json.object(id).number('line_height'),
+      weight: json.object(id).count('weight'),
+      tracking: json.object(id).number('tracking'),
+    ),
 };
+
+IconTokens _readIcon(JsonObject json) {
+  final looks = json.object('looks');
+  _expectKeys(looks, [for (final look in IconLook.values) look.wire]);
+  return IconTokens(
+    size: json.number('size'),
+    fold: json.number('fold'),
+    panes: _readPanes(json, 'panes'),
+    looks: {
+      for (final look in IconLook.values)
+        look: IconColors(
+          left: _color(looks.object(look.wire), 'left'),
+          right: _color(looks.object(look.wire), 'right'),
+          leftLight: _color(looks.object(look.wire), 'left_light'),
+          rightLight: _color(looks.object(look.wire), 'right_light'),
+        ),
+    },
+  );
+}
+
+List<List<PaneCorner>> _readPanes(JsonObject json, String key) => [
+  for (final pane in json.numberLists(key))
+    [for (final corner in pane) (x: corner[0], y: corner[1])],
+];
 
 Map<T, double> _byToken<T>(
   JsonObject json,
