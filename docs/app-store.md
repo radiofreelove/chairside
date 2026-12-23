@@ -43,7 +43,7 @@ Apple lets developers claim nine accessibility features on the product page. Cla
 
 ## SDK
 
-Uploads have to be built with Xcode 26 and the iOS 26 SDK since April 28, 2026 ([Upcoming requirements](https://developer.apple.com/news/upcoming-requirements/), checked 2026-12-23). In past years the next version became the minimum each April. Apple has not announced a date for Xcode 27 yet, so April 2027 is an expectation (unverified). The [quarterly check](operations.md#the-calendar) looks for it.
+Uploads have to be built with Xcode 26 and the iOS 26 SDK since April 28, 2026 ([Upcoming requirements](https://developer.apple.com/news/upcoming-requirements/), checked 2026-12-23). In past years the next version became the minimum each April. Apple has not announced a date for Xcode 27 yet, so April 2027 is an expectation (unverified). The [quarterly check](operations.md#the-calendar) looks for it. Builds with the iOS 27 SDK also need a launch screen, which Chairside has ([Apple's note TN3208](https://developer.apple.com/documentation/technotes/tn3208-preparing-your-apps-launch-screen-to-meet-app-store-requirements), checked 2026-12-23).
 
 **The folding iPhone.** Apps built with the iOS 26 SDK run on it, with empty space around them when it is open. The iOS 27 SDK fills most of the inner display, and the iOS 27.1 SDK all of it ([Apple's guide](https://developer.apple.com/iphone-duo/prepare/), checked 2026-12-23). The layout of Chairside asks only how much room it has, and the [design twin](../apps/chairside_flutter/README.md) tests both displays.
 
