@@ -85,6 +85,20 @@ final class SpeechControllerTests: XCTestCase {
     XCTAssertEqual(timesDone, 1)
   }
 
+  func testTheScreenStaysOnWhileItReads() async {
+    let controller = makeController()
+    XCTAssertFalse(UIApplication.shared.isIdleTimerDisabled)
+    controller.read(["One"]) {}
+    XCTAssertTrue(UIApplication.shared.isIdleTimerDisabled)
+    controller.stop()
+    XCTAssertFalse(UIApplication.shared.isIdleTimerDisabled)
+
+    controller.read(["Two"]) {}
+    XCTAssertTrue(UIApplication.shared.isIdleTimerDisabled)
+    await finish(synthesizer.queue[1], with: controller)
+    XCTAssertFalse(UIApplication.shared.isIdleTimerDisabled)
+  }
+
   func testItYieldsToVoiceOver() async {
     let controller = makeController()
     controller.read(["One"]) { self.timesDone += 1 }

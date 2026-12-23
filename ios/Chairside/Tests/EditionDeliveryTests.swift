@@ -100,14 +100,19 @@ final class EditionCacheTests: XCTestCase {
     let file = Data("signed".utf8)
     cache.keep(file)
     XCTAssertEqual(cache.file(), file)
-    let values = try cache.url.resourceValues(forKeys: [.isExcludedFromBackupKey])
-    XCTAssertEqual(values.isExcludedFromBackup, true)
+    XCTAssertTrue(try isLeftOutOfBackups(cache))
 
     let next = Data("signed again".utf8)
     cache.keep(next)
     XCTAssertEqual(cache.file(), next)
-    XCTAssertEqual(
-      try cache.url.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup, true)
+    XCTAssertTrue(try isLeftOutOfBackups(cache), "A new file needs the mark again")
+  }
+
+  private func isLeftOutOfBackups(_ cache: EditionCache) throws -> Bool {
+    // A fresh URL, because a URL remembers what it was told before.
+    let url = URL(filePath: cache.url.path(percentEncoded: false))
+    let values = try url.resourceValues(forKeys: [.isExcludedFromBackupKey])
+    return try XCTUnwrap(values.isExcludedFromBackup)
   }
 
   func testTheAppKeepsItWithOtherCaches() {
