@@ -104,6 +104,7 @@ class _EditionScreenState extends State<EditionScreen> {
         stories[deck.index].id,
         _StoryPage(
           story: stories[deck.index],
+          place: EditionPlace.story(deck.index + 1, stories.length),
           after: after,
           onOpenWord: (item) => _openSheet(GlossarySheet(item)),
         ),
@@ -337,14 +338,20 @@ class _SheetPage extends StatelessWidget {
   );
 }
 
+/// The page of one story.
+///
+/// It knows its own place. A page is built again while it fades out, and by
+/// then its story can be gone from the list.
 class _StoryPage extends StatelessWidget {
   const _StoryPage({
     required this.story,
+    required this.place,
     required this.after,
     required this.onOpenWord,
   });
 
   final Story story;
+  final EditionPlace place;
   final _AfterPage after;
   final ValueChanged<GlossaryItem> onOpenWord;
 
@@ -352,9 +359,7 @@ class _StoryPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = ReaderTheme.of(context);
     final controller = ReaderScope.of(context);
-    final index = controller.stories.indexWhere((item) => item.id == story.id);
-    final place = EditionPlace.story(index + 1, controller.stories.length);
-    final isFirst = index == 0;
+    final isFirst = place.current == 1;
     final note = isFirst ? controller.editionNote : null;
     return _SheetPage(
       header: isFirst

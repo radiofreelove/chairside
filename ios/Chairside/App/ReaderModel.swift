@@ -230,8 +230,10 @@ final class ReaderModel {
   func showSavedOnly() { changeFilter { $0.showSavedOnly() } }
 
   private func changeFilter(_ filter: (inout ReaderStateMachine) -> Void) {
-    turnToTop()
-    change(filter)
+    stopReading()
+    filter(&machine)
+    deck = EditionDeck(storyCount: stories.count)
+    store.state = state
   }
 
   /// Saves a story, or removes it with its question.
@@ -261,9 +263,10 @@ final class ReaderModel {
   }
 
   private func change(_ change: (inout ReaderStateMachine) -> Void) {
+    let before = stories.map(\.id)
     let story = openStory?.id
     change(&machine)
-    deck = deck.withStoryCount(stories.count)
+    deck = deck.follow(from: before, to: stories.map(\.id))
     if openStory?.id != story { stopReading() }
     store.state = state
   }

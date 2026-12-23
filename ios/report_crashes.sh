@@ -7,7 +7,9 @@
 # calls that led to it.
 set -euo pipefail
 
-reports=$(find "$HOME/Library/Logs/DiagnosticReports" -name 'Chairside*.ips' 2>/dev/null | sort)
+# A machine on which nothing has crashed does not have the folder yet.
+folder="$HOME/Library/Logs/DiagnosticReports"
+reports=$([ ! -d "$folder" ] || find "$folder" -name 'Chairside*.ips' | sort)
 [ -n "$reports" ] || { echo "No crash."; exit 0; }
 
 while IFS= read -r report; do
