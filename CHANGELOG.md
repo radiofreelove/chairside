@@ -1,0 +1,35 @@
+# Changelog
+
+What has changed, newest first. Dates are in UTC. The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+Until the first build goes to TestFlight, changes are grouped by day. From 1.0 (1) on, each version with its build number gets its own part. **Retracted** lists stories that were withdrawn. The full list of corrections is at [readchairside.com/corrections](https://readchairside.com/corrections).
+
+## 2026-12-23
+
+The first version. Nothing has run live, and nothing has been published.
+
+### Security
+
+- Editions are signed with Ed25519, and the app checks the signature before it reads the content.
+- Two trusted keys, so that one can replace the other. Both are marked placeholders until the owner makes the real ones.
+- Every call to Gemini is sent with `"store": false`, the key in a header, and a limit on its output.
+- Four spending caps, with a ledger that must answer before a call goes out.
+- The web client accepts only public addresses, `https`, and port 443, and checks each redirect again.
+- Every GitHub Action is pinned to a commit. Secrets reach single steps and only on `main`.
+
+### Added
+
+- `chairside_core`: the edition format, 57 editorial rules with passing and failing tests, budget math, contrast math, and the logic for readers.
+- `chairside_engine`: readers for 12 public sources, checks for retractions, clients for Gemini Helium and Workers AI, the daily run, the weekly sweep, overrides, reports, and a publisher written in Dart.
+- `chairside_site`: the website without scripts, with a demonstration of the app in plain HTML and CSS.
+- The iPhone and iPad app in Swift 6 and SwiftUI, without any package.
+- `chairside_flutter`: a twin of the app that tests every screen on Linux.
+- The design "window light on a folded page", with four palettes and three open fonts.
+- Workflows for tests, the daily edition, the sweep, overrides, costs, the website, the wiki, and releases to TestFlight.
+- Documentation, 12 decision records, a wiki, three guides for maintainers, and ten checks that keep them true.
+
+### Changed
+
+- The expected cost of Gemini is $3 to $10 a month, measured from real requests. The plan had expected $4.85.
+- The pages say that Google keeps requests for 55 days to detect misuse. The plan had called this zero retention.
+- The rules also refuse beating, defeating, or conquering a cancer, and a break through written as two words.
