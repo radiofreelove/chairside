@@ -85,25 +85,25 @@ class DeviceStudio extends StatelessComponent {
   /// edition. The style sheet shows the two that fit the open page.
   static Component _dock() => div(classes: 'dock', [
     div(classes: 'tools', [
-      _tool(StudioIcon.filter, AppCopy.dockFilter, _filterSheet()),
-      _tool(StudioIcon.comfort, AppCopy.dockComfort, _comfortSheet()),
-      _tool(StudioIcon.visitPrep, AppCopy.dockVisitPrep, _visitSheet()),
-      _tool(StudioIcon.about, AppCopy.dockAbout, _aboutSheet()),
+      _tool(LineIcon.filter, AppCopy.dockFilter, _filterSheet()),
+      _tool(LineIcon.comfort, AppCopy.dockComfort, _comfortSheet()),
+      _tool(LineIcon.visitPrep, AppCopy.dockVisitPrep, _visitSheet()),
+      _tool(LineIcon.about, AppCopy.dockAbout, _aboutSheet()),
     ]),
     div(classes: 'turns', [
       for (final (page, name) in [('1', 'first'), ('2', 'second')])
         label(htmlFor: 'studio-page-$page', classes: 'turn back-to-$name', [
-          StudioIcon.previous.draw(),
+          LineIcon.previous.draw(),
           const span([.text(AppCopy.dockPrevious)]),
         ]),
       for (final (page, name) in [('2', 'second'), ('end', 'end')])
         label(htmlFor: 'studio-page-$page', classes: 'turn on on-to-$name', [
           const span([.text(AppCopy.dockNext)]),
-          StudioIcon.next.draw(),
+          LineIcon.next.draw(),
         ]),
       label(htmlFor: 'studio-page-1', classes: 'turn on to-top', [
         const span([.text(AppCopy.dockTop)]),
-        StudioIcon.top.draw(),
+        LineIcon.top.draw(),
       ]),
     ]),
   ]);
@@ -111,7 +111,7 @@ class DeviceStudio extends StatelessComponent {
   /// A tool and the sheet that it opens.
   ///
   /// The tools share one name, so opening one closes another.
-  static Component _tool(StudioIcon icon, String name, List<Component> sheet) =>
+  static Component _tool(LineIcon icon, String name, List<Component> sheet) =>
       details(
         classes: 'tool',
         attributes: const {'name': 'studio-tool'},
@@ -324,7 +324,7 @@ class _StoryPage extends StatelessComponent {
 /// The button that opens and folds away a piece of text.
 Component _unfolds(String text) => summary(classes: 'capsule', [
   .text(text),
-  StudioIcon.unfold.draw(classes: 'unfold'),
+  LineIcon.unfold.draw(classes: 'unfold'),
 ]);
 
 /// A hidden control with a name for assistive technology.
@@ -354,7 +354,7 @@ List<Component> _choice(
 }) => [
   _hiddenInput(type, name: name, id: id, isChecked: isChecked),
   label(htmlFor: id, classes: 'capsule', [
-    StudioIcon.chosen.draw(classes: 'when-chosen'),
+    LineIcon.chosen.draw(classes: 'when-chosen'),
     if (chosenText == null)
       span([.text(text)])
     else ...[
