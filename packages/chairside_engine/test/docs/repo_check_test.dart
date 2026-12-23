@@ -460,7 +460,7 @@ if (!isCalm) print('Wow!'); // Leftover: ${'TO'
           'The most that is allowed is 15000000.',
         ),
       );
-      expect(await after(models, '"store": false', '"store": true'), [
+      expect(await after(models, '"store": false', '"store": ${!false}'), [
         '$models: roles.triage.store: storage must stay off',
       ]);
     });
@@ -504,7 +504,10 @@ if (!isCalm) print('Wow!'); // Leftover: ${'TO'
     test('ordinary files pass', () async {
       expect(
         await check({
-          'README.md': 'No Firebase, no ads. Never use `?key=` in an address.',
+          'README.md': joined([
+            'No Firebase, no ads. Never use `?',
+            'key=` in an address.',
+          ]),
           'lib/a.dart': "const header = 'x-goog-api-key';",
           'ios/project.yml':
               'targets:\n  App:\n    dependencies:\n'

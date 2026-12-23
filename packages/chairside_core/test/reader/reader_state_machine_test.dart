@@ -453,8 +453,10 @@ void main() {
 
     group('when another edition arrives', () {
       EditionDeck follow(int page, List<String> before, List<String> after) =>
-          EditionDeck(storyCount: before.length, index: page)
-              .follow(before, after);
+          EditionDeck(
+            storyCount: before.length,
+            index: page,
+          ).follow(before, after);
 
       test('stays with the open story', () {
         final deck = follow(1, ['a', 'b', 'c'], ['b', 'd']);

@@ -49,3 +49,94 @@ Every file is a changed copy: fewer weights, fewer characters, and a new name. T
 | --- | --- |
 | `assets/fonts/mono/ChairsideFigures-Variable.ttf` | `31ef62da063982be48d7699cee08fdfe661f916d1b640246915d741ee18753f9` |
 | `assets/fonts/mono/ChairsideFigures-Variable.woff2` | `2f5dc105769eb825e7a3643791360e7b06a28239c303d7302617866303792e6c` |
+
+## Dart packages
+
+These packages run on the computers that build and publish Chairside. None of them is in the iPhone and iPad app, and none reaches a reader's browser, because the website ships no scripts. Each license was read in the package's own license file on 2026-12-23. [`pubspec.lock`](pubspec.lock) holds the exact versions and digests.
+
+Three licenses appear: BSD-3-Clause, MIT, and Apache-2.0. The full text of each comes with the package, in the folder that `dart pub get` fills.
+
+| Package | License | Copyright | Used by |
+| --- | --- | --- | --- |
+| `_fe_analyzer_shared` | BSD-3-Clause | The Dart project authors | Tests and tools |
+| `analyzer` | BSD-3-Clause | The Dart project authors | Tests and tools |
+| `args` | BSD-3-Clause | The Dart project authors | Engine |
+| `async` | BSD-3-Clause | The Dart project authors | Engine, website builder |
+| `boolean_selector` | BSD-3-Clause | The Dart project authors | Tests and tools |
+| `characters` | BSD-3-Clause | The Dart project authors | Design twin |
+| `cli_config` | BSD-3-Clause | The Dart project authors | Tests and tools |
+| `cli_util` | BSD-3-Clause | The Dart project authors | Tests and tools |
+| `clock` | Apache-2.0 | Google Inc. | Design twin |
+| `collection` | BSD-3-Clause | The Dart project authors | Engine, website builder, design twin |
+| `convert` | BSD-3-Clause | The Dart project authors | Website builder |
+| `convertlib` | BSD-3-Clause | Sudipto Chandra | Engine |
+| `coverage` | BSD-3-Clause | The Dart project authors | Tests and tools |
+| `crypto` | BSD-3-Clause | The Dart project authors | Engine, website builder, design twin |
+| `cryptography` | Apache-2.0 | Gohilla | Engine, website builder, design twin |
+| `csslib` | BSD-3-Clause | The Dart project authors | Engine, website builder |
+| `cupertino_ui` | BSD-3-Clause | The Flutter Authors | Design twin |
+| `fake_async` | Apache-2.0 | Google Inc. | Tests and tools |
+| `ffi` | BSD-3-Clause | The Dart project authors | Engine, website builder, design twin |
+| `file` | BSD-3-Clause | The Dart project authors | Tests and tools |
+| `frontend_server_client` | BSD-3-Clause | The Dart project authors | Tests and tools |
+| `glob` | BSD-3-Clause | The Dart project authors | Tests and tools |
+| `hashlib` | BSD-3-Clause | Sudipto Chandra | Engine |
+| `hotreloader` | Apache-2.0 | Vegard IT GmbH, RightbrainPro, and contributors | Website builder |
+| `html` | MIT | James Graham and other contributors | Engine, website builder |
+| `http` | BSD-3-Clause | The Dart project authors | Engine, website builder |
+| `http_multi_server` | BSD-3-Clause | The Dart project authors | Tests and tools |
+| `http_parser` | BSD-3-Clause | The Dart project authors | Engine, website builder |
+| `intl` | BSD-3-Clause | The Dart project authors | Design twin |
+| `io` | BSD-3-Clause | The Dart project authors | Tests and tools |
+| `jaspr` | MIT | The Jaspr Authors | Website builder |
+| `leak_tracker` | BSD-3-Clause | The Dart project authors | Tests and tools |
+| `leak_tracker_flutter_testing` | BSD-3-Clause | The Dart project authors | Tests and tools |
+| `leak_tracker_testing` | BSD-3-Clause | The Dart project authors | Tests and tools |
+| `lints` | BSD-3-Clause | The Dart project authors | Tests and tools |
+| `listen` | BSD-3-Clause | The Flutter Authors | Design twin |
+| `logging` | BSD-3-Clause | The Dart project authors | Website builder |
+| `matcher` | BSD-3-Clause | The Dart project authors | Tests and tools |
+| `material_color_utilities` | Apache-2.0 | Google LLC | Design twin |
+| `meta` | BSD-3-Clause | The Dart project authors | Engine, website builder, design twin |
+| `mime` | BSD-3-Clause | The Dart project authors | Website builder |
+| `node_preamble` | MIT | Michael Bullington | Tests and tools |
+| `package_config` | BSD-3-Clause | The Dart project authors | Tests and tools |
+| `path` | BSD-3-Clause | The Dart project authors | Engine, website builder, design twin |
+| `petitparser` | MIT | Lukas Renggli | Engine |
+| `pool` | BSD-3-Clause | The Dart project authors | Tests and tools |
+| `pub_semver` | BSD-3-Clause | The Dart project authors | Tests and tools |
+| `shelf` | BSD-3-Clause | The Dart project authors | Website builder |
+| `shelf_gzip` | BSD-3-Clause | John Ryan | Website builder |
+| `shelf_packages_handler` | BSD-3-Clause | The Dart project authors | Tests and tools |
+| `shelf_proxy` | BSD-3-Clause | The Dart project authors | Website builder |
+| `shelf_static` | BSD-3-Clause | The Dart project authors | Website builder |
+| `shelf_web_socket` | BSD-3-Clause | The Dart project authors | Tests and tools |
+| `source_map_stack_trace` | BSD-3-Clause | The Dart project authors | Tests and tools |
+| `source_maps` | BSD-3-Clause | The Dart project authors | Tests and tools |
+| `source_span` | BSD-3-Clause | The Dart project authors | Engine, website builder |
+| `sqlite3` | MIT | Simon Binder | Tests and tools |
+| `stack_trace` | BSD-3-Clause | The Dart project authors | Website builder |
+| `stream_channel` | BSD-3-Clause | The Dart project authors | Website builder |
+| `stream_transform` | BSD-3-Clause | The Dart project authors | Website builder |
+| `string_scanner` | BSD-3-Clause | The Dart project authors | Engine, website builder |
+| `term_glyph` | BSD-3-Clause | The Dart project authors | Engine, website builder |
+| `test` | BSD-3-Clause | The Dart project authors | Tests and tools |
+| `test_api` | BSD-3-Clause | The Dart project authors | Tests and tools |
+| `test_core` | BSD-3-Clause | The Dart project authors | Tests and tools |
+| `typed_data` | BSD-3-Clause | The Dart project authors | Engine, website builder, design twin |
+| `universal_web` | MIT | Kilian Schulte | Website builder |
+| `vector_math` | BSD-3-Clause | The Flutter Authors | Design twin |
+| `vm_service` | BSD-3-Clause | The Dart project authors | Website builder |
+| `watcher` | BSD-3-Clause | The Dart project authors | Website builder |
+| `web` | BSD-3-Clause | The Dart project authors | Engine, website builder |
+| `web_socket` | BSD-3-Clause | The Dart project authors | Tests and tools |
+| `web_socket_channel` | BSD-3-Clause | The Dart project authors | Tests and tools |
+| `webkit_inspection_protocol` | BSD-3-Clause | Google Inc | Tests and tools |
+| `xml` | MIT | Lukas Renggli | Engine |
+| `yaml` | MIT | The Dart project authors | Engine |
+
+The design twin is built with the Flutter SDK, which is under the BSD-3-Clause license and belongs to the Flutter authors.
+
+## Swift packages
+
+There are none. The iPhone and iPad app in [`ios/Chairside`](ios/Chairside) uses only frameworks that Apple ships with iOS: SwiftUI, Foundation, CryptoKit, AVFoundation, UIKit, and StoreKit. The `check` command refuses anything else.
