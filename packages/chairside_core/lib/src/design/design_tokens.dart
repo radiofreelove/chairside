@@ -334,7 +334,6 @@ final class TextScaleTokens {
     required this.comfort,
     required this.stackRowsAbove,
     required this.stackRowsBelowWidth,
-    required this.wrapDockAbove,
   });
 
   /// The smallest effective scale.
@@ -352,9 +351,6 @@ final class TextScaleTokens {
   /// Action rows become one column when their container is narrower than this.
   final double stackRowsBelowWidth;
 
-  /// The dock wraps to two rows above this scale.
-  final double wrapDockAbove;
-
   /// The scale to draw with, from the device's own scale and the reader's
   /// choice.
   double effective(double deviceScale, ComfortSize choice) {
@@ -365,9 +361,6 @@ final class TextScaleTokens {
   /// Whether a row of actions should become one column.
   bool stacksRows({required double scale, required double width}) =>
       scale > stackRowsAbove || width < stackRowsBelowWidth;
-
-  /// Whether the dock should use two rows.
-  bool wrapsDock(double scale) => scale > wrapDockAbove;
 }
 
 /// The size of things that can be pressed.
@@ -438,7 +431,19 @@ final class LayoutTokens {
       width < compactBelow ? gutterCompact : gutter;
 }
 
-/// The floating dock's shape. Its top edge rises toward the thumb.
+/// How the six dock buttons are arranged. None of them is ever hidden.
+enum DockLayout {
+  /// Four tools, Previous, and the main button side by side.
+  oneRow,
+
+  /// The tools above Previous and the main button.
+  twoRows,
+
+  /// The main button by itself. The others follow the story as full rows.
+  stacked,
+}
+
+/// The shape of the floating dock: a level capsule.
 @immutable
 final class DockTokens {
   /// Creates the dock geometry.
@@ -447,11 +452,11 @@ final class DockTokens {
     required this.margin,
     required this.padding,
     required this.radius,
-    required this.arcDrop,
-    required this.arcSpan,
     required this.opacity,
     required this.blur,
-    required this.inlineToolsFrom,
+    required this.toolLabelWidth,
+    required this.oneRowFrom,
+    required this.stackAbove,
   });
 
   /// The height with one row of controls.
@@ -463,14 +468,8 @@ final class DockTokens {
   /// The space inside the dock's edge.
   final double padding;
 
-  /// The radius of the three round corners.
+  /// The radius of all four corners.
   final double radius;
-
-  /// How far the top edge falls at the side away from the thumb.
-  final double arcDrop;
-
-  /// The part of the width that the falling edge covers, from 0 to 1.
-  final double arcSpan;
 
   /// How opaque the dock is unless transparency is reduced.
   final double opacity;
@@ -478,8 +477,30 @@ final class DockTokens {
   /// The blur behind a translucent dock.
   final double blur;
 
-  /// Containers at least this wide show every tool without the menu.
-  final double inlineToolsFrom;
+  /// The width of the longest tool label at the standard text size.
+  final double toolLabelWidth;
+
+  /// The least width for one row at the standard text size.
+  final double oneRowFrom;
+
+  /// Text above this scale always stacks the buttons.
+  final double stackAbove;
+
+  /// The arrangement for a container of [width] with text at [scale].
+  ///
+  /// Two rows need room for four tools of at least [target] size, wide enough
+  /// for their words, with a full gap between them.
+  DockLayout layoutFor({
+    required double width,
+    required double scale,
+    required TargetTokens target,
+  }) {
+    if (scale > stackAbove) return DockLayout.stacked;
+    if (width >= oneRowFrom * math.max(1, scale)) return DockLayout.oneRow;
+    final tool = math.max(target.dock, toolLabelWidth * scale);
+    final needed = 4 * tool + 3 * target.gap + 2 * (margin + padding);
+    return width >= needed ? DockLayout.twoRows : DockLayout.stacked;
+  }
 }
 
 /// The shape of the small window panes in the rail and the evidence meter.
@@ -642,7 +663,6 @@ final class DesignTokens {
         ),
         stackRowsAbove: scale.number('stack_rows_above'),
         stackRowsBelowWidth: layout.number('stack_rows_below'),
-        wrapDockAbove: scale.number('wrap_dock_above'),
       ),
       space: _numbers(json.object('space')),
       radius: _numbers(json.object('radius')),
@@ -667,11 +687,11 @@ final class DesignTokens {
         margin: dock.number('margin'),
         padding: dock.number('padding'),
         radius: dock.number('radius'),
-        arcDrop: dock.number('arc_drop'),
-        arcSpan: dock.number('arc_span'),
         opacity: dock.number('opacity'),
         blur: dock.number('blur'),
-        inlineToolsFrom: dock.number('inline_tools_from'),
+        toolLabelWidth: dock.number('tool_label_width'),
+        oneRowFrom: dock.number('one_row_from'),
+        stackAbove: dock.number('stack_above'),
       ),
       panes: PaneTokens(
         slant: panes.number('slant'),

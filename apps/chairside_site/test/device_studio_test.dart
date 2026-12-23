@@ -1,0 +1,172 @@
+import 'package:chairside_core/chairside_core.dart';
+import 'package:chairside_core/samples.dart';
+import 'package:chairside_site/data/sample_studies.dart';
+import 'package:html/dom.dart';
+import 'package:test/test.dart';
+
+import 'support/build.dart';
+
+void main() {
+  late Element studio;
+
+  setUpAll(() async {
+    studio = pageOf(
+      await build(repositoryPublic),
+      '/index.html',
+    ).querySelector('.studio')!;
+  });
+
+  test('shows the CHALLENGE and SCALP studies', () {
+    expect(sampleStudies.map((story) => story.primarySource.identifiers.doi), [
+      '10.1056/NEJMoa2502760',
+      '10.1001/jama.2016.20939',
+    ]);
+    expect(studio.querySelectorAll('article'), hasLength(2));
+    for (final story in sampleStudies) {
+      final words = wordsOf(studio);
+      expect(words, contains(story.headline));
+      expect(words, contains(story.whyItMatters));
+      expect(words, contains(story.howItWorks));
+      expect(words, contains(story.whatsMissing));
+      for (final item in story.keyTakeaways) {
+        expect(words, contains(item.label));
+        expect(words, contains(item.text));
+      }
+      for (final item in story.glossary) {
+        expect(words, contains(item.term));
+        expect(words, contains(item.definition));
+      }
+      expect(
+        studio.querySelectorAll('a').map((link) => link.attributes['href']),
+        contains(story.primarySource.url),
+      );
+    }
+  });
+
+  test('shows stories that pass every editorial rule', () {
+    for (final story in sampleStudies) {
+      final source = sampleSources[story.id]!;
+      expect(checkDraft(StoryDraft.fromStory(story), source), isEmpty);
+    }
+  });
+
+  test('never claims that a sample went through the AI checks', () {
+    final words = wordsOf(studio);
+    expect(words, contains('Sample story'));
+    expect(words, isNot(contains(AppCopy.verificationFooter)));
+    expect(words, isNot(contains('Gemini')));
+    expect(words, isNot(contains('Llama')));
+    expect(words, isNot(contains('Drafted by')));
+  });
+
+  test('has a working choice for every feature', () {
+    List<String> choices(String name) => [
+      for (final input in studio.querySelectorAll('input[name="$name"]'))
+        wordsOf(studio.querySelector('label[for="${input.id}"]')),
+    ];
+    expect(choices('studio-look'), [
+      AppCopy.lookMatch,
+      AppCopy.lookDaylight,
+      AppCopy.lookEvening,
+    ]);
+    expect(choices('studio-text'), [
+      AppCopy.textStandard,
+      AppCopy.textLarger,
+      AppCopy.textLargest,
+    ]);
+    expect(choices('studio-hand'), [AppCopy.handRight, AppCopy.handLeft]);
+    expect(studio.querySelectorAll('input[name="studio-page"]'), hasLength(3));
+    expect(studio.querySelectorAll('input[name="studio-topic"]'), hasLength(2));
+    expect(studio.querySelectorAll('input[name="studio-save"]'), hasLength(2));
+    expect(
+      studio.querySelectorAll('summary').map(wordsOf),
+      contains(AppCopy.layerTwoToggle),
+    );
+  });
+
+  test('has every button of the dock in sight', () {
+    final dock = studio.querySelector('.dock')!;
+    expect(
+      dock
+          .querySelectorAll('summary')
+          .map((summary) => wordsOf(summary.querySelector('span'))),
+      [
+        AppCopy.dockFilter,
+        AppCopy.dockComfort,
+        AppCopy.dockVisitPrep,
+        AppCopy.dockAbout,
+      ],
+    );
+    expect(dock.querySelectorAll('.turn').map(wordsOf).toSet(), {
+      AppCopy.dockPrevious,
+      AppCopy.dockNext,
+      AppCopy.dockTop,
+    });
+  });
+
+  test('opens with the masthead and gives later stories a short header', () {
+    final front = wordsOf(studio.querySelector('.page-1'));
+    expect(front, contains(AppCopy.mastheadPresenceLine));
+    expect(front, contains(AppCopy.mastheadDisclaimer));
+    expect(studio.querySelector('.page-1 .running-head'), isNull);
+    expect(
+      wordsOf(studio.querySelector('.page-2 .running-head')),
+      AppCopy.mastheadTitle,
+    );
+  });
+
+  test('lets a reader scroll a long sheet with the keyboard', () {
+    final bodies = studio.querySelectorAll('.tool-sheet > .sheet-body');
+    expect(bodies, hasLength(4));
+    for (final body in bodies) {
+      expect(body.attributes['tabindex'], '0');
+      expect(body.attributes['role'], 'region');
+      expect(body.attributes['aria-label'], isNotEmpty);
+    }
+  });
+
+  test('keeps the header free of buttons', () {
+    for (final header in studio.querySelectorAll(
+      '.masthead, .running-head, .rail',
+    )) {
+      expect(header.querySelectorAll('a, button, input, label'), isEmpty);
+    }
+  });
+
+  test('says that a real edition has up to six stories', () {
+    expect(
+      wordsOf(studio.querySelector('.studio-words')),
+      contains('up to six'),
+    );
+    expect(Edition.maxStories, 6);
+  });
+
+  test('ends with the resting card', () {
+    final words = wordsOf(studio);
+    expect(words, contains(AppCopy.endCardHeadline));
+    expect(words, contains(AppCopy.endCardReminder));
+  });
+
+  test('starts on the first story with the look of the device', () {
+    expect(
+      studio
+          .querySelectorAll('input')
+          .where((input) => input.attributes.containsKey('checked'))
+          .map((input) => input.id),
+      unorderedEquals([
+        'studio-page-1',
+        'studio-look-match',
+        'studio-text-standard',
+        'studio-hand-right',
+      ]),
+    );
+  });
+
+  test('asks readers for nothing in writing', () {
+    expect(studio.querySelectorAll('textarea'), isEmpty);
+    expect(
+      studio.querySelectorAll('input').map((input) => input.attributes['type']),
+      everyElement(anyOf('radio', 'checkbox')),
+    );
+  });
+}

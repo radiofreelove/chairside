@@ -146,7 +146,7 @@ void main() {
 
     test('mono', () {
       covers('mono', [
-        AppCopy.storyPosition(2, 5),
+        AppCopy.storyPosition(2, 6),
         'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789',
         '.,:/()%·-+<=>',
         for (final tag in CancerTag.values) tag.wire,

@@ -982,7 +982,6 @@ enum ChairsideLayoutTokens {
     static let most: Double = 3.1
     static let stackRowsAbove: Double = 1.5
     static let stackRowsBelowWidth: Double = 340
-    static let wrapDockAbove: Double = 2
 
     static func comfort(_ size: ChairsideComfortSize) -> Double {
       switch size {
@@ -1015,7 +1014,7 @@ enum ChairsideLayoutTokens {
   enum Target {
     static let primaryHeight: Double = 52
     static let dock: Double = 56
-    static let dockPrimary: Double = 64
+    static let dockPrimary: Double = 56
     static let compact: Double = 48
     static let gap: Double = 8
   }
@@ -1033,15 +1032,15 @@ enum ChairsideLayoutTokens {
 
   /// The floating dock's shape.
   enum Dock {
-    static let height: Double = 76
+    static let height: Double = 68
     static let margin: Double = 8
     static let padding: Double = 6
     static let radius: Double = 34
-    static let arcDrop: Double = 22
-    static let arcSpan: Double = 0.62
     static let opacity: Double = 0.94
     static let blur: Double = 18
-    static let inlineToolsFrom: Double = 600
+    static let toolLabelWidth: Double = 54
+    static let oneRowFrom: Double = 600
+    static let stackAbove: Double = 2
   }
 
   /// The shape of small window panes.
@@ -1362,8 +1361,6 @@ enum ChairsideCopy {
   }
 
   static let verificationFooter = "Source-checked by code and cross-family AI audit · Not medical advice"
-  static let dockMenu = "Menu"
-  static let dockMenuClose = "Close"
   static let dockFilter = "Filter"
   static let dockComfort = "Comfort"
   static let dockVisitPrep = "Visit prep"

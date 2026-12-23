@@ -1,0 +1,1371 @@
+/*
+ * The website: window light on a folded page.
+ *
+ * Paper is square and touch is round. Every color, size, and duration comes
+ * from tokens.g.css, which is generated from config/design_tokens.json.
+ */
+
+/* Ground ------------------------------------------------------------------ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: none;
+  text-size-adjust: none;
+  background: var(--page);
+}
+
+body {
+  --edge: max(var(--gutter-compact), 5vw);
+  --inside: var(--edge);
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100svh;
+  margin: 0;
+  color: var(--primary-text);
+  font: var(--web-body);
+}
+
+h1,
+h2,
+h3,
+h4,
+p,
+ul,
+ol,
+dl,
+dd,
+fieldset {
+  margin: 0;
+  padding: 0;
+}
+
+fieldset {
+  min-width: 0;
+  border: 0;
+}
+
+ul,
+ol {
+  list-style: none;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  text-wrap: balance;
+}
+
+p,
+li,
+dd,
+td {
+  text-wrap: pretty;
+}
+
+a {
+  color: inherit;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+
+a:hover {
+  text-decoration-thickness: 3px;
+}
+
+strong {
+  font-weight: 650;
+}
+
+:focus-visible {
+  outline: 3px solid var(--primary-text);
+  outline-offset: 3px;
+  border-radius: var(--radius-paper);
+}
+
+main {
+  flex: 1;
+}
+
+main:focus {
+  outline: none;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  appearance: none;
+}
+
+.skip-link {
+  position: absolute;
+  z-index: 9;
+  top: var(--space-s);
+  left: var(--space-s);
+  padding: var(--space-m) var(--space-xl);
+  border-radius: var(--radius-control);
+  background: var(--primary-fill);
+  color: var(--primary-label);
+  font: var(--web-control);
+}
+
+.skip-link:not(:focus) {
+  transform: translateY(-200%);
+}
+
+.lead {
+  font: var(--web-lead);
+}
+
+.note {
+  color: var(--secondary-text);
+  font: var(--web-note);
+}
+
+/* Header and footer ------------------------------------------------------- */
+
+.site-header {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--space-xxl);
+  padding: var(--space-l) var(--edge);
+}
+
+.wordmark {
+  font: var(--web-section);
+  letter-spacing: var(--web-section-tracking);
+  text-decoration: none;
+}
+
+.site-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-xl);
+  font: var(--web-control);
+}
+
+.site-links a {
+  display: flex;
+  align-items: center;
+  min-height: var(--target-compact);
+  text-decoration-color: transparent;
+}
+
+.site-links a:hover,
+.site-links [aria-current] {
+  text-decoration-color: currentcolor;
+  text-decoration-thickness: 3px;
+}
+
+.site-footer {
+  display: grid;
+  gap: var(--space-xxl);
+  padding: var(--space-xxxl) var(--edge);
+  background: var(--fold);
+}
+
+.publisher {
+  display: grid;
+  gap: var(--space-m);
+  max-width: var(--reading-width);
+}
+
+.publisher span {
+  font-weight: 650;
+}
+
+.publisher p + p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-s) var(--space-xxl);
+}
+
+.credit {
+  max-width: var(--reading-width);
+  font: var(--web-note);
+}
+
+/* The light --------------------------------------------------------------- */
+
+.light,
+.wash {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.light-wide {
+  display: none;
+}
+
+.lit .light {
+  fill: var(--light-on-page);
+}
+
+.shade .light {
+  fill: var(--light-on-fold);
+}
+
+/* The front page ---------------------------------------------------------- */
+
+.spread .lit,
+.spread .shade {
+  position: relative;
+  padding: clamp(3rem, 7vw, 6.5rem) var(--edge);
+}
+
+.spread .shade {
+  background: var(--fold);
+}
+
+.spread h2 {
+  margin-bottom: var(--space-xl);
+  font: var(--web-title);
+  letter-spacing: var(--web-title-tracking);
+}
+
+.claim,
+.evidence-side {
+  display: grid;
+  gap: var(--space-l);
+  max-width: 34rem;
+}
+
+.claim h2 {
+  margin-bottom: var(--space-s);
+}
+
+.hero .lit {
+  overflow: clip;
+  padding-block: clamp(2rem, 6vw, 5rem) clamp(3rem, 8vw, 6rem);
+}
+
+.hero-words {
+  position: relative;
+  display: grid;
+  gap: var(--space-l);
+  max-width: 34rem;
+}
+
+.hero-words h1 {
+  margin-bottom: var(--space-s);
+  font: var(--web-hero);
+  letter-spacing: var(--web-hero-tracking);
+}
+
+/* The point of the sentence gets a line to itself. */
+.then {
+  display: block;
+}
+
+.main-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target-dock-primary);
+  padding: var(--space-m) var(--space-xxl);
+  border-radius: var(--radius-control);
+  background: var(--primary-fill);
+  color: var(--primary-label);
+  font: var(--web-control);
+  text-decoration-color: transparent;
+}
+
+.main-link:hover {
+  text-decoration-color: currentcolor;
+  text-decoration-thickness: 2px;
+}
+
+.terms {
+  display: grid;
+  gap: var(--space-s);
+}
+
+.terms dt {
+  font: var(--web-subsection);
+  letter-spacing: var(--web-subsection-tracking);
+}
+
+.terms dd + dt {
+  margin-top: var(--space-xl);
+}
+
+.gates {
+  display: grid;
+  gap: var(--space-xxl);
+  counter-reset: gate;
+}
+
+.gates li {
+  display: grid;
+  grid-template-columns: 2.25rem 1fr;
+  gap: var(--space-xs) var(--space-m);
+  counter-increment: gate;
+}
+
+.gates li::before {
+  grid-row: span 2;
+  content: counter(gate);
+  font: var(--web-figure);
+  line-height: 1.6;
+}
+
+.gates strong {
+  font: var(--web-subsection);
+  letter-spacing: var(--web-subsection-tracking);
+}
+
+.request {
+  overflow-wrap: anywhere;
+}
+
+.request code {
+  font: var(--web-figure);
+}
+
+.ending {
+  position: relative;
+  overflow: clip;
+  background: var(--fold);
+}
+
+.ending .wash {
+  fill: var(--light-on-fold);
+}
+
+.ending-words {
+  position: relative;
+  display: grid;
+  gap: var(--space-m);
+  max-width: 40rem;
+  padding: clamp(14rem, 34vw, 26rem) var(--edge) clamp(3rem, 7vw, 6rem);
+}
+
+.ending-words h2 {
+  font: var(--web-hero);
+  letter-spacing: var(--web-hero-tracking);
+}
+
+/* Every other page -------------------------------------------------------- */
+
+.flap {
+  position: relative;
+  clip-path: inset(0);
+  padding: clamp(2rem, 6vw, 4.5rem) var(--edge) clamp(2.5rem, 6vw, 4rem);
+  background: var(--fold);
+}
+
+.flap .wash {
+  height: auto;
+  aspect-ratio: 8 / 7;
+  fill: var(--light-on-fold);
+}
+
+.flap-text {
+  position: relative;
+  display: grid;
+  gap: var(--space-l);
+  max-width: 34rem;
+}
+
+.flap-text h1 {
+  font: var(--web-title);
+  letter-spacing: var(--web-title-tracking);
+}
+
+.parts ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  column-gap: var(--space-xl);
+}
+
+.parts a {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+
+.text {
+  display: grid;
+  gap: clamp(2.5rem, 5vw, 4rem);
+  padding: clamp(2.5rem, 6vw, 4.5rem) var(--edge) clamp(3.5rem, 8vw, 6rem);
+}
+
+.text > section {
+  display: grid;
+  gap: var(--space-l);
+  max-width: var(--reading-width);
+  scroll-margin-top: var(--space-xxl);
+}
+
+.text h2 {
+  font: var(--web-section);
+  letter-spacing: var(--web-section-tracking);
+}
+
+.text h3 {
+  font: var(--web-subsection);
+  letter-spacing: var(--web-subsection-tracking);
+}
+
+.text section > ul:not([class]) {
+  display: grid;
+  gap: var(--space-m);
+  padding-left: 1.4rem;
+  list-style: square;
+}
+
+.text section > ul:not([class]) > li::marker {
+  color: var(--control-border);
+}
+
+.sources {
+  display: grid;
+  gap: var(--space-xxl);
+}
+
+.sources dt {
+  font: var(--web-subsection);
+  letter-spacing: var(--web-subsection-tracking);
+}
+
+.sources dd,
+.correction {
+  display: grid;
+  gap: var(--space-s);
+}
+
+.sources dd {
+  margin-top: var(--space-s);
+}
+
+.correction-date {
+  font: var(--web-figure);
+}
+
+table {
+  display: block;
+  overflow-x: auto;
+  border-collapse: collapse;
+}
+
+caption {
+  padding-bottom: var(--space-s);
+  color: var(--secondary-text);
+  font: var(--web-note);
+  text-align: left;
+}
+
+th,
+td {
+  padding: var(--space-m) var(--space-xl) var(--space-m) 0;
+  border-top: 1px solid var(--crease);
+  text-align: left;
+  vertical-align: baseline;
+}
+
+thead th {
+  border-top: 0;
+}
+
+tbody th {
+  min-width: 8rem;
+  font-weight: 650;
+}
+
+.amount {
+  min-width: 6.5rem;
+  font: var(--web-figure);
+}
+
+.text details {
+  border-top: 1px solid var(--crease);
+}
+
+.text details + details {
+  margin-top: calc(-1 * var(--space-l));
+}
+
+.text summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-l);
+  min-height: var(--target-dock);
+  padding-block: var(--space-s);
+  cursor: pointer;
+  font: var(--web-subsection);
+  letter-spacing: var(--web-subsection-tracking);
+}
+
+.text details > p {
+  padding-bottom: var(--space-xl);
+}
+
+/* A wide window ----------------------------------------------------------- */
+
+@media (min-width: 60rem) {
+  body {
+    --edge: max(4.5rem, calc(50vw - 35rem));
+    --split: 50%;
+  }
+
+  body:has(.spread) {
+    background: linear-gradient(
+      90deg,
+      var(--page) var(--split),
+      var(--fold) var(--split)
+    );
+  }
+
+  .light-wide {
+    display: block;
+  }
+
+  .light-tall {
+    display: none;
+  }
+
+  .spread {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .spread .lit {
+    padding-right: 2.5rem;
+  }
+
+  .spread .shade {
+    padding-left: 4.5rem;
+    background: none;
+  }
+
+  .hero .lit {
+    overflow: visible;
+  }
+
+  /* The claim stays beside its evidence while the evidence scrolls. */
+  .claim {
+    position: sticky;
+    top: var(--space-xxxl);
+  }
+
+  .inner {
+    --flap: clamp(21rem, 36vw, 36rem);
+    display: grid;
+    grid-template-columns: var(--flap) 1fr;
+    height: 100%;
+  }
+
+  body:has(.inner) {
+    --edge: clamp(2.5rem, 5vw, 5.5rem);
+    background: linear-gradient(
+      90deg,
+      var(--fold) clamp(21rem, 36vw, 36rem),
+      var(--page) clamp(21rem, 36vw, 36rem)
+    );
+  }
+
+  /* The light spills up behind the header, and the fold cuts it off. */
+  .flap {
+    clip-path: inset(-6rem 0 0);
+    padding-right: 3rem;
+    background: none;
+  }
+
+  .parts ul {
+    display: block;
+  }
+
+  .text {
+    padding-left: 5rem;
+  }
+}
+
+@media (min-width: 60rem) and (min-height: 54rem) {
+  .flap-text {
+    position: sticky;
+    top: var(--space-xxl);
+  }
+}
+
+/* The sample phone -------------------------------------------------------- */
+
+.studio {
+  position: relative;
+  display: grid;
+  gap: var(--space-xl);
+  justify-items: center;
+}
+
+.studio-words {
+  display: grid;
+  gap: var(--space-s);
+  width: 100%;
+  max-width: 24.5rem;
+}
+
+.studio .studio-title {
+  margin: 0;
+  font: var(--web-subsection);
+  letter-spacing: var(--web-subsection-tracking);
+}
+
+.device {
+  position: relative;
+  isolation: isolate;
+  container: phone / size;
+  width: 100%;
+  max-width: 24.5rem;
+  height: 47rem;
+  min-height: 32rem;
+  max-height: 88vh;
+  max-height: 88svh;
+  overflow: hidden;
+  overflow: clip;
+  border: 1.5px solid var(--control-border);
+  border-radius: 2.5rem;
+  background: var(--canvas);
+  color: var(--primary-text);
+  font: var(--type-body);
+  letter-spacing: normal;
+}
+
+/* Stories end far enough down to clear every row of the dock. */
+.device > * {
+  --dock-rows: 2;
+  --dock-room: calc(var(--dock-rows) * 4rem + 2.75rem);
+}
+
+/* A story fades out behind the dock and never shows below it. */
+.device::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset: auto 0 0;
+  height: 7rem;
+  background: linear-gradient(transparent, var(--canvas) 60%);
+  pointer-events: none;
+}
+
+.device :focus-visible {
+  outline-color: var(--primary-text);
+}
+
+.device h3 {
+  font: var(--type-sheet-title);
+  letter-spacing: var(--type-sheet-title-tracking);
+}
+
+.device h4 {
+  font: var(--type-body-strong);
+}
+
+.device .note {
+  font: var(--type-note);
+}
+
+.icon {
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  fill: none;
+  stroke: currentcolor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.9;
+}
+
+/* The radio buttons sit under the dock, so choosing one never scrolls. */
+.device > .visually-hidden {
+  bottom: var(--target-dock);
+  left: 50%;
+}
+
+/* A page of the edition. Each one scrolls by itself. */
+
+.sheet-page {
+  position: absolute;
+  inset: 0;
+  display: none;
+  overflow: hidden auto;
+  background: var(--card);
+}
+
+.sheet-page:focus-visible {
+  outline-offset: -8px;
+  border-radius: 2.5rem;
+}
+
+.masthead {
+  position: relative;
+  display: grid;
+  gap: var(--space-xs);
+  padding: var(--space-xxxl) var(--gutter) 0;
+  overflow: clip;
+  background: var(--canvas);
+}
+
+.device .wash {
+  fill: var(--wash);
+}
+
+.masthead > p {
+  position: relative;
+}
+
+.masthead-name {
+  font: var(--type-masthead);
+  letter-spacing: var(--type-masthead-tracking);
+}
+
+.masthead-date {
+  font: var(--type-date);
+}
+
+.masthead-line {
+  font: var(--type-note);
+}
+
+.masthead-notice {
+  color: var(--secondary-text);
+  font: var(--type-caption);
+}
+
+.running-head {
+  display: none;
+  padding: var(--space-xxl) var(--gutter) 0;
+  background: var(--canvas);
+  font: var(--type-sheet-title);
+  letter-spacing: var(--type-sheet-title-tracking);
+}
+
+.running-head + .rail {
+  padding-top: var(--space-m);
+}
+
+.rail {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-m);
+  padding: var(--space-xl) var(--gutter) var(--space-l);
+  background: var(--canvas);
+  font: var(--type-date);
+}
+
+.in-one {
+  display: none;
+}
+
+.rail-panes,
+.steps {
+  flex: none;
+}
+
+.pane,
+.step {
+  fill: none;
+  stroke: var(--control-border);
+  stroke-width: var(--pane-stroke);
+}
+
+.pane.is-lit {
+  fill: var(--light);
+}
+
+.rail-mark {
+  fill: none;
+  stroke: var(--primary-text);
+  stroke-width: 2.5px;
+}
+
+.step.is-met {
+  fill: var(--control-border);
+}
+
+.story {
+  padding: var(--space-xxl) var(--gutter)
+    var(--dock-room);
+}
+
+.badge {
+  margin-bottom: var(--space-m);
+  color: var(--secondary-text);
+  font: var(--type-badge);
+  letter-spacing: var(--type-badge-tracking);
+}
+
+.device .story h3 {
+  font: var(--type-headline);
+  letter-spacing: var(--type-headline-tracking);
+}
+
+.evidence {
+  display: flex;
+  align-items: center;
+  gap: var(--space-m);
+  margin-block: var(--space-l);
+  color: var(--secondary-text);
+  font: var(--type-note);
+}
+
+.why {
+  font: var(--type-lead);
+}
+
+.figures {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--space-l) var(--space-m);
+  margin: var(--space-xl) calc(-1 * var(--gutter)) 0;
+  padding: var(--space-xl) var(--gutter);
+  background: var(--inset);
+}
+
+.figure {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+  align-items: center;
+  row-gap: var(--space-xs);
+}
+
+.figure-value {
+  font: var(--type-figure);
+}
+
+.bar {
+  width: 100%;
+  height: 0.8125rem;
+  overflow: visible;
+}
+
+.bar-outline {
+  fill: none;
+  stroke: var(--control-border);
+  stroke-width: 1.5px;
+  vector-effect: non-scaling-stroke;
+}
+
+.bar-light {
+  fill: var(--light);
+}
+
+.bar-lines {
+  fill: none;
+  stroke: var(--control-border);
+  stroke-width: 1.25px;
+  vector-effect: non-scaling-stroke;
+}
+
+.figure-caption {
+  grid-column: 2;
+  color: var(--secondary-text);
+  font: var(--type-caption);
+}
+
+.takeaways {
+  display: grid;
+  gap: var(--space-m);
+  margin-top: var(--space-xl);
+}
+
+.actions,
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-s);
+}
+
+.actions {
+  margin-block: var(--space-xxl);
+}
+
+.capsule {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-s);
+  min-height: var(--target-primary-height);
+  padding: var(--space-s) var(--space-xl);
+  border: 1.25px solid var(--control-border);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+  font: var(--type-control);
+}
+
+.capsule .when-chosen,
+:checked + .capsule .when-not-chosen {
+  display: none;
+}
+
+:checked + .capsule {
+  border-color: var(--primary-text);
+  background: var(--wash);
+}
+
+:checked + .capsule .when-chosen {
+  display: inline;
+}
+
+:checked + .capsule .icon {
+  margin-left: calc(-1 * var(--space-xs));
+}
+
+:focus-visible + .capsule {
+  outline: 3px solid var(--primary-text);
+  outline-offset: 3px;
+}
+
+/* The study notes lie on the shaded side of the crease. */
+
+.notes {
+  margin-inline: calc(-1 * var(--gutter));
+  padding: var(--space-xl) var(--gutter);
+  background: var(--inset);
+}
+
+.device summary.capsule {
+  justify-content: space-between;
+  list-style: none;
+}
+
+.device summary.capsule::-webkit-details-marker {
+  display: none;
+}
+
+.notes > .capsule {
+  display: flex;
+}
+
+.unfold {
+  margin-right: calc(-1 * var(--space-xs));
+  transition: transform var(--motion-unfold);
+}
+
+[open] > summary > .unfold {
+  transform: rotate(180deg);
+}
+
+.notes > h4 {
+  margin: var(--space-xxl) 0 var(--space-xs);
+}
+
+.notes > h4 + .word,
+.notes > p + p {
+  margin-top: var(--space-m);
+}
+
+.word + .word {
+  margin-top: var(--space-s);
+}
+
+.word > p {
+  padding: var(--space-s) 0 var(--space-m);
+}
+
+/* The last page. */
+
+.page-end {
+  background: var(--canvas);
+}
+
+.rest {
+  position: absolute;
+  inset: auto 0 0;
+  display: grid;
+  gap: var(--space-l);
+  padding: 0 var(--space-xxl) var(--dock-room);
+}
+
+.device .rest h3 {
+  font: var(--type-end-headline);
+  letter-spacing: var(--type-end-headline-tracking);
+}
+
+/* The dock: two level rows. The tools stand above, and Previous and the main
+   button stand below, closest to the thumb. */
+
+.dock {
+  position: absolute;
+  z-index: 2;
+  inset: auto var(--dock-margin) var(--dock-margin);
+  display: grid;
+  gap: var(--target-gap);
+  padding: var(--dock-padding);
+  border: 1.25px solid var(--control-border);
+  border-radius: var(--dock-radius);
+  background: var(--dock);
+}
+
+@supports (background: color-mix(in srgb, currentcolor 50%, transparent)) {
+  .dock {
+    background: color-mix(in srgb, var(--dock) var(--dock-opacity), transparent);
+    -webkit-backdrop-filter: blur(var(--dock-blur));
+    backdrop-filter: blur(var(--dock-blur));
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .dock {
+    background: var(--dock);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+.tools {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--target-gap);
+}
+
+.tool > summary {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: var(--target-dock);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+  font: var(--type-dock-label);
+  list-style: none;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.tool > summary::-webkit-details-marker {
+  display: none;
+}
+
+.turns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--target-gap);
+}
+
+.turn {
+  display: none;
+  flex: 1 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-s);
+  min-height: var(--target-dock-primary);
+  padding-inline: var(--space-l);
+  border: 1.25px solid var(--control-border);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+  font: var(--type-control);
+  user-select: none;
+}
+
+.on,
+.tool[open] > summary {
+  border-color: var(--primary-fill);
+  background: var(--primary-fill);
+  color: var(--primary-label);
+  font: var(--type-dock-primary);
+}
+
+.on {
+  flex-grow: 4;
+  gap: var(--space-m);
+}
+
+.when-open,
+[open] > summary > .when-closed {
+  display: none;
+}
+
+[open] > summary > .when-open {
+  display: inline;
+}
+
+/* A sheet leaves the story's position in sight. Its words scroll, and its
+   button stays below them. */
+
+.tool-sheet {
+  position: absolute;
+  z-index: -1;
+  inset: auto calc(-2px - var(--dock-margin)) calc(-2px - var(--dock-margin));
+  display: flex;
+  flex-direction: column;
+  max-height: 33rem;
+  max-height: calc(100cqh - 4.5rem);
+  padding-bottom: 5.25rem;
+  overflow: hidden;
+  border-top: 1.25px solid var(--control-border);
+  border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+  background: var(--card);
+}
+
+.sheet-body {
+  display: grid;
+  gap: var(--space-l);
+  padding: var(--space-xxl) var(--gutter) var(--space-m);
+  overflow-y: auto;
+}
+
+.sheet-body:focus-visible {
+  outline-offset: -5px;
+}
+
+/* The dock's words need more room at larger sizes, and a narrow phone has
+   less. The arrows go first, and then the tools stand two by two. */
+
+@container phone (width < 21rem) {
+  .turn {
+    padding-inline: var(--space-m);
+  }
+
+  .turn .icon {
+    display: none;
+  }
+}
+
+@container phone (width < 23rem) {
+  .studio:has(#studio-text-larger:checked) .turn {
+    padding-inline: var(--space-m);
+  }
+
+  .studio:has(#studio-text-larger:checked) .turn .icon {
+    display: none;
+  }
+}
+
+.studio:has(#studio-text-largest:checked) .turn .icon {
+  display: none;
+}
+
+@container phone (width < 17.25rem) {
+  .tools {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .device > * {
+    --dock-rows: 3;
+  }
+}
+
+@container phone (width < 19.45rem) {
+  .studio:has(#studio-text-larger:checked) .tools {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .studio:has(#studio-text-larger:checked) .device > * {
+    --dock-rows: 3;
+  }
+}
+
+@container phone (width < 22.15rem) {
+  .studio:has(#studio-text-largest:checked) .tools {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .studio:has(#studio-text-largest:checked) .device > * {
+    --dock-rows: 4;
+  }
+}
+
+@container phone (height < 36rem) {
+  .masthead {
+    padding-top: var(--space-xl);
+  }
+}
+
+.choices legend {
+  padding-bottom: var(--space-s);
+  font: var(--type-body-strong);
+}
+
+.visit-story {
+  display: none;
+  gap: var(--space-s);
+  padding: var(--space-l);
+  border-radius: var(--radius-paper);
+  background: var(--inset);
+}
+
+.visit-label {
+  color: var(--secondary-text);
+  font: var(--type-caption);
+}
+
+/* What the reader has chosen on the phone --------------------------------- */
+
+.device:has(#studio-page-1:checked) .page-1,
+.device:has(#studio-page-2:checked) .page-2,
+.device:has(#studio-page-end:checked) .page-end {
+  display: block;
+}
+
+.device:has(#studio-page-1:checked) .on-to-second,
+.device:has(#studio-page-2:checked) .back-to-first,
+.device:has(#studio-page-2:checked) .on-to-end,
+.device:has(#studio-page-end:checked) .back-to-second,
+.device:has(#studio-page-end:checked) .to-top {
+  display: flex;
+}
+
+/* The second story has the short header, unless it is the only one. */
+.device:has(#studio-topic-1:checked) .page-2 .masthead,
+.device:not(:has(#studio-topic-2:checked)) .page-2 .masthead {
+  display: none;
+}
+
+.device:has(#studio-topic-1:checked) .running-head,
+.device:not(:has(#studio-topic-2:checked)) .running-head {
+  display: block;
+}
+
+/* With one topic, its story stands on both story pages. */
+.device:has(#studio-topic-1:checked):not(:has(#studio-topic-2:checked)) .page-2,
+.device:has(#studio-topic-2:checked):not(:has(#studio-topic-1:checked)) .page-1,
+.device:has(#studio-topic-1:checked):not(:has(#studio-topic-2:checked))
+  :is(.in-all, .back-to-first, .on-to-second),
+.device:has(#studio-topic-2:checked):not(:has(#studio-topic-1:checked))
+  :is(.in-all, .back-to-first, .on-to-second) {
+  display: none;
+}
+
+.device:has(#studio-topic-1:checked):not(:has(#studio-topic-2:checked)):has(
+    #studio-page-2:checked
+  )
+  .page-1,
+.device:has(#studio-topic-2:checked):not(:has(#studio-topic-1:checked)):has(
+    #studio-page-1:checked
+  )
+  .page-2 {
+  display: block;
+}
+
+.device:has(#studio-topic-1:checked):not(:has(#studio-topic-2:checked)) .in-one,
+.device:has(#studio-topic-2:checked):not(:has(#studio-topic-1:checked)) .in-one,
+.device:has(#studio-topic-1:checked):not(:has(#studio-topic-2:checked)):has(
+    #studio-page-1:checked
+  )
+  .on-to-end,
+.device:has(#studio-topic-2:checked):not(:has(#studio-topic-1:checked)):has(
+    #studio-page-1:checked
+  )
+  .on-to-end {
+  display: flex;
+}
+
+.device:has(#studio-save-1:checked) .visit-story-1,
+.device:has(#studio-save-2:checked) .visit-story-2 {
+  display: grid;
+}
+
+.device:has([name="studio-save"]:checked) .visit-empty {
+  display: none;
+}
+
+/* The page buttons are out of sight, so the words they change show focus. */
+.device:has([name="studio-page"]:focus-visible) :is(.rail, .rest) {
+  outline: 3px solid var(--primary-text);
+  outline-offset: -5px;
+}
+
+.device:has([name="studio-page"]:focus-visible) .rail p::after {
+  content: ". Arrow keys turn the page.";
+}
+
+/* The main button moves to the other thumb. The tools stay where they are. */
+.studio:has(#studio-hand-left:checked) .turns {
+  flex-direction: row-reverse;
+}
+
+/* An open tool takes the place of the dock, and its button says Done. */
+.dock:has(.tool[open]) {
+  border-color: transparent;
+}
+
+.dock:has(.tool[open]) .tools {
+  display: block;
+}
+
+.dock:has(.tool[open]) .turns,
+.dock:has(.tool[open]) .tool:not([open]) {
+  display: none;
+}
+
+/* Without :has() the first story still reads well, and nothing pretends to
+   work. */
+@supports not selector(:has(a)) {
+  .page-1 {
+    display: block;
+  }
+
+  .dock,
+  .studio-words p {
+    display: none;
+  }
+}
+
+/* Motion: the light arrives, and a sheet rises from the dock. -------------- */
+
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes light-arrives {
+    from {
+      opacity: 0;
+      transform: translateX(-5%);
+    }
+  }
+
+  @keyframes sheet-rises {
+    from {
+      transform: translateY(30%);
+    }
+  }
+
+  .light,
+  .wash {
+    animation: light-arrives var(--motion-light-arrives) ease-out;
+  }
+
+  .tool-sheet {
+    animation: sheet-rises var(--motion-unfold) ease-out;
+  }
+}
+
+/* Paper ------------------------------------------------------------------- */
+
+@media print {
+  .skip-link,
+  .site-links,
+  .light,
+  .wash,
+  .parts,
+  .studio {
+    display: none;
+  }
+
+  body,
+  .flap,
+  .spread .shade,
+  .ending,
+  .site-footer {
+    background: none;
+  }
+}

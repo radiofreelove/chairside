@@ -12,8 +12,10 @@ resolution: workspace
 dependencies:
   chairside_core:
     path: ../../packages/chairside_core
+  collection: ^1.19.1
   crypto: ^3.0.8
   jaspr: ^0.23.5
+  meta: ^1.18.0
   path: ^1.9.1
 
 dev_dependencies:

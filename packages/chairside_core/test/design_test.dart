@@ -177,6 +177,42 @@ void main() {
       }
     });
 
+    test('keep all six dock buttons in sight at full size', () {
+      DockLayout layout(double width, double scale) => tokens.dock.layoutFor(
+        width: width,
+        scale: scale,
+        target: tokens.target,
+      );
+
+      // Two rows on every phone held upright, one row from there on.
+      for (final width in const [320.0, 375.0, 393.0, 440.0]) {
+        expect(layout(width, 1), DockLayout.twoRows, reason: '$width');
+      }
+      for (final width in const [639.0, 667.0, 744.0, 1024.0]) {
+        expect(layout(width, 1), DockLayout.oneRow, reason: '$width');
+      }
+
+      // Both comfort sizes keep two rows on an ordinary phone.
+      expect(layout(320, 1.2), DockLayout.twoRows);
+      expect(layout(375, 1.4), DockLayout.twoRows);
+      expect(layout(744, 2), DockLayout.twoRows);
+
+      // The words of four tools no longer fit side by side.
+      expect(layout(320, 1.4), DockLayout.stacked);
+      expect(layout(393, 1.65), DockLayout.stacked);
+      expect(layout(1024, 2.01), DockLayout.stacked);
+      expect(layout(275, 1), DockLayout.stacked);
+      expect(layout(276, 1), DockLayout.twoRows);
+    });
+
+    test('keep the dock level, with one corner that follows its button', () {
+      expect(
+        tokens.dock.radius,
+        tokens.target.dockPrimary / 2 + tokens.dock.padding,
+      );
+      expect(tokens.dock.radius, tokens.dock.height / 2);
+    });
+
     test('keep dock labels readable when the dock is translucent', () {
       for (final palette in tokens.palettes.values) {
         for (final behind in PaletteColor.values) {
@@ -367,11 +403,6 @@ void main() {
       expect(scale.stacksRows(scale: 1.5, width: 340), isFalse);
       expect(scale.stacksRows(scale: 1.51, width: 340), isTrue);
       expect(scale.stacksRows(scale: 1, width: 339.9), isTrue);
-    });
-
-    test('wraps the dock only above 2.0', () {
-      expect(scale.wrapsDock(2), isFalse);
-      expect(scale.wrapsDock(2.01), isTrue);
     });
   });
 

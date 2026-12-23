@@ -130,12 +130,11 @@
     "min": 0.85,
     "max": 3.1,
     "comfort": { "standard": 1.0, "larger": 1.2, "largest": 1.4 },
-    "stack_rows_above": 1.5,
-    "wrap_dock_above": 2.0
+    "stack_rows_above": 1.5
   },
   "space": { "xs": 4, "s": 8, "m": 12, "l": 16, "xl": 20, "xxl": 28, "xxxl": 44 },
   "radius": { "paper": 3, "sheet": 14, "control": 30 },
-  "target": { "primary_height": 52, "dock": 56, "dock_primary": 64, "compact": 48, "gap": 8 },
+  "target": { "primary_height": 52, "dock": 56, "dock_primary": 56, "compact": 48, "gap": 8 },
   "layout": {
     "min_width": 320,
     "min_height": 568,
@@ -147,15 +146,15 @@
     "gutter_compact": 16
   },
   "dock": {
-    "height": 76,
+    "height": 68,
     "margin": 8,
     "padding": 6,
     "radius": 34,
-    "arc_drop": 22,
-    "arc_span": 0.62,
     "opacity": 0.94,
     "blur": 18,
-    "inline_tools_from": 600
+    "tool_label_width": 54,
+    "one_row_from": 600,
+    "stack_above": 2.0
   },
   "panes": { "slant": 0.287, "gap": 5, "width": 17, "height": 15, "stroke": 1.5 },
   "motion": { "light_arrives": 0.9, "unfold": 0.32, "advance": 0.42, "press": 0.12, "reduced": 0.0 },
@@ -213,8 +212,6 @@
     "layer_two.missing": "whatsMissing",
     "layer_two.glossary": "glossaryHeading",
     "layer_two.source": "sourceHeading",
-    "dock.menu": "dockMenu",
-    "dock.menu.close": "dockMenuClose",
     "dock.filter": "dockFilter",
     "dock.comfort": "dockComfort",
     "dock.visit_prep": "dockVisitPrep",

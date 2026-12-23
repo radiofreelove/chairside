@@ -89,7 +89,6 @@ void _writeTokens(StringBuffer dart, DesignTokens tokens) {
     'comfort: ${_map(comfort)}',
     'stackRowsAbove: ${numberText(scale.stackRowsAbove)}',
     'stackRowsBelowWidth: ${numberText(scale.stackRowsBelowWidth)}',
-    'wrapDockAbove: ${numberText(scale.wrapDockAbove)}',
   ]);
   constant('The size of things that can be pressed.', 'target = TargetTokens', [
     'primaryHeight: ${numberText(tokens.target.primaryHeight)}',
@@ -112,11 +111,11 @@ void _writeTokens(StringBuffer dart, DesignTokens tokens) {
     'margin: ${numberText(tokens.dock.margin)}',
     'padding: ${numberText(tokens.dock.padding)}',
     'radius: ${numberText(tokens.dock.radius)}',
-    'arcDrop: ${numberText(tokens.dock.arcDrop)}',
-    'arcSpan: ${numberText(tokens.dock.arcSpan)}',
     'opacity: ${numberText(tokens.dock.opacity)}',
     'blur: ${numberText(tokens.dock.blur)}',
-    'inlineToolsFrom: ${numberText(tokens.dock.inlineToolsFrom)}',
+    'toolLabelWidth: ${numberText(tokens.dock.toolLabelWidth)}',
+    'oneRowFrom: ${numberText(tokens.dock.oneRowFrom)}',
+    'stackAbove: ${numberText(tokens.dock.stackAbove)}',
   ]);
   constant('The shape of small window panes.', 'panes = PaneTokens', [
     'slant: ${numberText(tokens.panes.slant)}',
