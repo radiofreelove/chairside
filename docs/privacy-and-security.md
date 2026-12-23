@@ -48,7 +48,8 @@ Secrets exist only in GitHub environments and in the owner's password manager. T
 | `publish` | `CLOUDFLARE_API_TOKEN` | Publish static files, use the database, call the auditors |
 | `publish` | `GEMINI_API_KEY` | Call Gemini in one project |
 | `publish` | `EDITION_SIGNING_KEY` | Sign editions. This is the one that matters most. |
-| `ios-release` | `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_PRIVATE_KEY`, and the signing certificate | Upload builds to App Store Connect |
+| `ios-release` | `APPLE_CERTIFICATE_P12`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_PROVISIONING_PROFILE` | Sign the app |
+| `ios-release` | `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_PRIVATE_KEY` | Manage the app in App Store Connect. The release job only uploads builds. |
 
 Cloudflare's permission for publishing covers every Worker in the account. So the token for the website could also replace the edition file, but without the signing key no app would accept it.
 

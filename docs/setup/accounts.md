@@ -103,5 +103,4 @@ Needed for phase 5 and 6. See [App Store](../app-store.md#steps-to-a-release).
 
 1. Join the Apple Developer Program for $99 a year.
 2. Register the bundle id `com.readchairside.app` and create the app in App Store Connect.
-3. Create an API key for App Store Connect with the role App Manager, and a certificate for distribution.
-4. Paste them into the environment `ios-release`. [App Store](../app-store.md#steps-to-a-release) names each secret.
+3. Follow [Certificate, profile, and key](../app-store.md#certificate-profile-and-key). It ends with six secrets in the environment `ios-release`.

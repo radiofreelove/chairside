@@ -1,6 +1,6 @@
 # Chairside
 
-![Chairside. Cancer research news, once a day.](../docs/assets/github-social-preview.png)
+![Chairside. Six cancer research stories at most. Then rest.](../docs/assets/github-social-preview.png)
 
 Chairside is a short daily edition of cancer research news for people in treatment and the people beside them. It holds six stories at most, in plain words, and then it ends. Software makes it, no person reads a story before it goes out, and this wiki shows what keeps wrong stories back.
 
