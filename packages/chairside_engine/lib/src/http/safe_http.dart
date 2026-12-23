@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:meta/meta.dart';
 
+import '../logging/public_exception.dart';
 import 'api_client.dart';
 import 'public_address.dart';
 
@@ -72,7 +73,7 @@ final class FetchedPage {
 }
 
 /// A page could not be read, or its address is not allowed.
-final class PageFetchException implements Exception {
+final class PageFetchException implements PublicException {
   /// Creates an exception with a [message] that is safe to print.
   const PageFetchException(this.message);
 

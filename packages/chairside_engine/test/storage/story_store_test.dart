@@ -174,9 +174,76 @@ void main() {
       await publish(edition([story]));
     });
 
+    test('an edition can be brought up to date', () async {
+      final second = await approve(2);
+      final live = edition([story, second], at: '2027-01-15T08:30:00Z');
+      await publish(live);
+      expect(await store.revise(live), live);
+
+      final later = now.add(const Duration(days: 3));
+      final corrected = await store.correct(
+        (await store.byId(second.id))!,
+        note: 'The trial had 400 people.',
+        now: later,
+      );
+      await store.retract(
+        (await store.byId(story.id))!,
+        RetractionStatus.retracted,
+        note: 'The journal retracted the paper.',
+        now: later,
+      );
+      expect(
+        await store.revise(live),
+        edition([corrected], at: '2027-01-15T08:30:00Z', retracted: [story.id]),
+      );
+    });
+
+    test('every public change is on record for the website', () async {
+      expect(await store.corrections(), isEmpty);
+      await store.correct(
+        (await store.byId(story.id))!,
+        note: 'The trial had 400 people.',
+        now: now.add(const Duration(days: 1)),
+      );
+      await store.retract(
+        (await store.byId(story.id))!,
+        RetractionStatus.withdrawn,
+        note: 'The study was withdrawn.',
+        now: now.add(const Duration(days: 2)),
+      );
+      // This one was never published, so nobody has to know.
+      await approve(2);
+      await store.correct(
+        (await store.waiting()).single,
+        note: 'Not public.',
+        now: now,
+      );
+      Map<String, Object?> entry(String kind, String date, String note) => {
+        'kind': kind,
+        'date': date,
+        'story_id': story.id,
+        'headline': story.headline,
+        'note': note,
+        'source_url': story.primarySource.url,
+      };
+      expect(
+        [for (final change in await store.corrections()) change.toJson()],
+        [
+          entry('correction', '2027-01-16', 'The trial had 400 people.'),
+          entry('retraction', '2027-01-17', 'The study was withdrawn.'),
+        ],
+      );
+    });
+
     test('a story can be found by its id', () async {
       expect((await store.byId(story.id))?.story, story);
       expect(await store.byId(storyId(99)), isNull);
+      await approve(2);
+      expect(
+        await store.byId(storyId(2)),
+        isNull,
+        reason: 'a waiting story is not public',
+      );
     });
 
     test('the sweep looks back over the days it asks for', () async {

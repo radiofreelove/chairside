@@ -367,8 +367,24 @@ final class DailyRun {
 
   /// Gate 7: puts the day's edition together and publishes it.
   ///
-  /// On a day without a new story the live edition stays as it is.
+  /// On a day without a new story the live edition stays as it is, unless a
+  /// retraction or a correction has not reached it yet.
   Future<void> _publish(EditionPublisher publisher) async {
+    try {
+      final added = await _publishNew(publisher);
+      if (added > 0) {
+        _count('published', added);
+      } else if (await publisher.refresh()) {
+        _count('refreshed');
+      }
+    } on ReadBackException {
+      await _alerts.raise(Alert.pipelineHealth(PipelineProblem.readBackFailed));
+      rethrow;
+    }
+  }
+
+  /// Publishes the stories that are ready and returns how many are new.
+  Future<int> _publishNew(EditionPublisher publisher) async {
     final stories = _stores.stories;
     final today = CalendarDate.fromInstant(_now());
     final waiting = await stories.waiting();
@@ -380,12 +396,12 @@ final class DailyRun {
         if (areReady[index]) it.story,
     ];
     final latest = await stories.latestEdition();
-    final alreadyLive = latest?.editionDate == today
-        ? latest!.stories
+    final alreadyLive = latest != null && latest.editionDate == today
+        ? (await stories.revise(latest)).stories
         : const <Story>[];
     final chosen = selectStories(approved: approved, alreadyLive: alreadyLive);
     final added = chosen.skip(alreadyLive.length).toList();
-    if (added.isEmpty) return;
+    if (added.isEmpty) return 0;
 
     final edition = Edition(
       editionDate: today,
@@ -402,13 +418,8 @@ final class DailyRun {
           : [...approved.whereNot(chosen.contains)],
     );
     if (problems.isNotEmpty) throw StateError(problems.first.message);
-    try {
-      await publisher.publish(edition);
-    } on ReadBackException {
-      await _alerts.raise(Alert.pipelineHealth(PipelineProblem.readBackFailed));
-      rethrow;
-    }
-    _count('published', added.length);
+    await publisher.publish(edition);
+    return added.length;
   }
 
   /// Whether a story can go out [today].
@@ -454,13 +465,20 @@ final class DailyRun {
       for (final MapEntry(key: reason, value: number) in _reasons.entries) {
         _log.writeln('Turned down for $reason: $number.');
       }
-      _log
-        ..writeln(switch ((_publisher, count('published'))) {
-          (null, _) => 'This was a rehearsal, so nothing was published.',
-          (_, 0) => 'Nothing new was published. The live edition stays.',
-          (_, final number) => 'Published $number new stories.',
-        })
-        ..writeln('Used ${formatMicroUsd(costMicroUsd)} and $neurons Neurons.');
+      if (status != RunStatus.failed) {
+        _log.writeln(switch (count('published')) {
+          _ when _publisher == null =>
+            'This was a rehearsal, so nothing was published.',
+          0 when count('refreshed') > 0 =>
+            'Nothing new was published. The live edition was brought up to '
+                'date.',
+          0 => 'Nothing new was published. The live edition stays.',
+          final number => 'Published $number new stories.',
+        });
+      }
+      _log.writeln(
+        'Used ${formatMicroUsd(costMicroUsd)} and $neurons Neurons.',
+      );
     }
     await _stores.runs.finish(
       _runId,

@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:chairside_core/chairside_core.dart';
+import 'package:collection/collection.dart';
 import 'package:crypto/crypto.dart';
 import 'package:meta/meta.dart';
 
@@ -117,9 +118,11 @@ final class StoryStore {
     ],
   );
 
-  /// The published or waiting story [id], or null when there is none.
-  Future<StoredStory?> byId(String id) async =>
-      (await _find('$_stories AND p.story_id = ?', [_live, id])).firstOrNull;
+  /// The published story [id], or null when there is none.
+  Future<StoredStory?> byId(String id) async => (await _find(
+    '$_stories AND s.pipeline_status = ? AND p.story_id = ?',
+    [_live, StudyStatus.published.wire, id],
+  )).firstOrNull;
 
   Future<List<StoredStory>> _find(String sql, List<Object?> values) async => [
     for (final row in await _database.run(sql, values))
@@ -187,6 +190,65 @@ final class StoryStore {
   }
 
   static String _digest(List<int> bytes) => '${sha256.convert(bytes)}';
+
+  /// The [edition] as it would be now.
+  ///
+  /// Stories that were retracted since are gone, and the others come in their
+  /// newest version.
+  Future<Edition> revise(Edition edition) async {
+    final retracted = await retractedIds();
+    final stored = await _find(
+      '$_stories AND p.story_id IN (SELECT value FROM json_each(?))',
+      [
+        _live,
+        jsonEncode([for (final story in edition.stories) story.id]),
+      ],
+    );
+    final newest = {for (final it in stored) it.story.id: it.story};
+    return Edition(
+      editionDate: edition.editionDate,
+      publishedAt: edition.publishedAt,
+      stories: [
+        for (final story in edition.stories)
+          if (!retracted.contains(story.id)) newest[story.id] ?? story,
+      ],
+      retractedIds: retracted,
+    );
+  }
+
+  /// Every correction and retraction of a published story, oldest first.
+  Future<List<CorrectionEntry>> corrections() async {
+    final rows = await _database.run(
+      '$_stories AND s.pipeline_status = ? AND p.correction_note IS NOT NULL '
+      'ORDER BY p.story_id',
+      [_live, StudyStatus.published.wire],
+    );
+    return [for (final row in rows) ..._changesIn(JsonObject.of(row))]
+        .sorted((a, b) => a.date.compareTo(b.date));
+  }
+
+  static Iterable<CorrectionEntry> _changesIn(JsonObject row) sync* {
+    final story = _storyFrom(row).story;
+    CorrectionEntry entry(CorrectionKind kind, DateTime at, String note) =>
+        CorrectionEntry(
+          kind: kind,
+          date: CalendarDate.fromInstant(at),
+          storyId: story.id,
+          headline: story.headline,
+          note: note,
+          sourceUrl: story.primarySource.url,
+        );
+    if (story.correctionNote case final note?) {
+      yield entry(CorrectionKind.correction, story.updatedAt, note);
+    }
+    if (row.raw['retracted_at'] != null) {
+      yield entry(
+        CorrectionKind.retraction,
+        row.timestamp('retracted_at'),
+        row.text('correction_note'),
+      );
+    }
+  }
 
   /// Every story id that was published and later retracted, oldest first.
   Future<List<String>> retractedIds() async => [

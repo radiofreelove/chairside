@@ -63,6 +63,19 @@ enum PipelineProblem {
     'No more audits run today. Look for repeated calls in the neuron ledger.',
   ),
 
+  /// The daily run has not worked for days.
+  staleDaily(
+    'No daily run has worked for two days',
+    'The last good edition is still live. Check whether GitHub paused the '
+        'schedule, and read the log of the newest run.',
+  ),
+
+  /// The weekly sweep has not worked for two weeks.
+  staleSweep(
+    'No retraction sweep has worked for two weeks',
+    'A retraction could go unnoticed. Start the retraction sweep by hand.',
+  ),
+
   /// The live edition did not match the signed one.
   readBackFailed(
     'The live edition could not be confirmed',
@@ -173,9 +186,12 @@ final class Alert {
       'Read the notice. Then run the editorial override workflow with this '
           'story id and choose correct, retract, or dismiss-flag.',
     ),
+    // Notices that a person dismissed are not reported again. So another
+    // report is about a new notice, or about one that nobody decided on.
+    canRepeat: true,
   );
 
-  /// The [story] was taken down because its paper is no longer valid.
+  /// The [story] was retracted because its paper is no longer valid.
   factory Alert.retractionExecuted({
     required Story story,
     required RetractionStatus status,
@@ -183,8 +199,8 @@ final class Alert {
     label: AlertLabel.retractionExecuted,
     title: 'Took down story ${story.id}',
     body: _body(
-      'The study behind a story is no longer valid, so the story was taken '
-          'out of the live edition.',
+      'The study behind a story is no longer valid, so Chairside retracted '
+          'the story.',
       {
         'Story': story.id,
         'Reason': 'the paper was ${status.wire}',

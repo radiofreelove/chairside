@@ -91,6 +91,24 @@ void main() {
       expect(room.alerts(), isEmpty);
     });
 
+    test('still delivers a retraction that did not get out', () async {
+      room.listStudy(1);
+      await room.run();
+      await room.stores.stories.retract(
+        (await room.stores.stories.byId(storyId(1)))!,
+        RetractionStatus.retracted,
+        note: 'The journal retracted the paper.',
+        now: room.now,
+      );
+      addDays(1);
+      expect(await room.run(), RunStatus.succeeded);
+      final live = (await room.liveEdition())!;
+      expect(live.stories, isEmpty);
+      expect(live.retractedIds, [storyId(1)]);
+      expect(live.editionDate, CalendarDate.parse('2027-01-15'));
+      expect('${room.log}', contains('brought up to date'));
+    });
+
     test('is a healthy run even when nothing is listed', () async {
       expect(await room.run(), RunStatus.succeeded);
       expect(services.aiCalls, isEmpty);
@@ -493,6 +511,25 @@ void main() {
       second.publishedAt,
       first.publishedAt.add(const Duration(seconds: 1)),
       reason: 'an app takes only a newer file',
+    );
+  });
+
+  test('a second run on the same day keeps a correction', () async {
+    room.listStudy(1);
+    await room.run();
+    await room.stores.stories.correct(
+      (await room.stores.stories.byId(storyId(1)))!,
+      note: 'The trial had 400 people.',
+      now: room.now,
+    );
+    room.listStudy(2);
+    await room.run();
+    expect(
+      [
+        for (final story in (await room.liveEdition())!.stories)
+          story.correctionNote,
+      ],
+      ['The trial had 400 people.', null],
     );
   });
 

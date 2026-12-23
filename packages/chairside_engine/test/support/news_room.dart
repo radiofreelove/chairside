@@ -103,12 +103,66 @@ final class NewsRoom {
     );
   }
 
+  late final _client = MockClient(services.answer);
+  late final _integrity = IntegrityChecker(FakePages(_registryAnswer));
+  late final _alerts = AlertDesk(
+    client: _client,
+    log: log,
+    token: testGitHubToken,
+    repository: testRepository,
+    wait: (_) async {},
+  );
+
+  /// Signs and uploads editions.
+  Future<EditionPublisher> publisher() async {
+    final signer = await sampleEditionSigner();
+    return EditionPublisher(
+      signer: signer,
+      trustedKeys: {sampleKeyId: signer.publicKey},
+      headers: File('${repositoryRoot()}/edge/edition_headers')
+          .readAsStringSync(),
+      upload: DirectUpload(
+        accountId: testAccount,
+        apiToken: testToken,
+        client: _client,
+        wait: (_) async {},
+      ),
+      client: _client,
+      stories: stores.stories,
+      now: () => now,
+      wait: (_) async {},
+    );
+  }
+
+  /// Runs the weekly sweep once.
+  Future<void> sweep() => RetractionSweep(
+    runId: 'sweep-${++_runs}',
+    stores: stores,
+    integrity: _integrity,
+    newPublisher: publisher,
+    alerts: _alerts,
+    log: log,
+    now: () => now,
+  ).run();
+
+  /// Carries out one decision by the owner.
+  Future<void> override(
+    OverrideAction action,
+    String storyId, {
+    String note = '',
+  }) => EditorialOverride(
+    runId: 'override-${++_runs}',
+    stores: stores,
+    newPublisher: publisher,
+    log: log,
+    now: () => now,
+  ).run(action, storyId: storyId, note: note);
+
   /// Runs the pipeline once.
   ///
   /// Without [isLive] it is a rehearsal. Without [hasModels] it only reads.
   Future<RunStatus> run({bool isLive = true, bool hasModels = true}) async {
     final runId = 'run-${++_runs}';
-    final client = MockClient(services.answer);
     return DailyRun(
       runId: runId,
       stores: stores,
@@ -119,7 +173,7 @@ final class NewsRoom {
         runs: stores.runs,
         now: () => now,
       ),
-      integrity: IntegrityChecker(FakePages(_registryAnswer)),
+      integrity: _integrity,
       desk: hasModels
           ? deskFor(
               services,
@@ -128,33 +182,8 @@ final class NewsRoom {
               newId: () => storyId(++_stories),
             )
           : null,
-      publisher: isLive && hasModels
-          ? EditionPublisher(
-              signer: await sampleEditionSigner(),
-              trustedKeys: {
-                sampleKeyId: (await sampleEditionSigner()).publicKey,
-              },
-              headers: File('${repositoryRoot()}/edge/edition_headers')
-                  .readAsStringSync(),
-              upload: DirectUpload(
-                accountId: testAccount,
-                apiToken: testToken,
-                client: client,
-                wait: (_) async {},
-              ),
-              client: client,
-              stories: stores.stories,
-              now: () => now,
-              wait: (_) async {},
-            )
-          : null,
-      alerts: AlertDesk(
-        client: client,
-        log: log,
-        token: testGitHubToken,
-        repository: testRepository,
-        wait: (_) async {},
-      ),
+      publisher: isLive && hasModels ? await publisher() : null,
+      alerts: _alerts,
       log: log,
       now: () => now,
       elapsed: () => elapsed,

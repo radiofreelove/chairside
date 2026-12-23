@@ -125,6 +125,12 @@ void main() {
     await run('a', RunStatus.succeeded);
     await run('b', RunStatus.failed, minutes: 9);
     expect(await log.lastSuccess(JobType.daily), start);
+    await run('c', RunStatus.stoppedBudget, minutes: 12);
+    expect(
+      await log.lastSuccess(JobType.daily),
+      start.add(const Duration(minutes: 12)),
+      reason: 'a run that stops at its budget did its work',
+    );
   });
 
   test('keeps the health of each source', () async {
