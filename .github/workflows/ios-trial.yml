@@ -12,26 +12,20 @@ permissions:
 
 jobs:
   trial:
-    name: Trial of ${{ matrix.part }} on ${{ matrix.machine }}
+    name: Trial of ${{ matrix.part }} (${{ matrix.device }}) on ${{ matrix.machine }}
     runs-on: ${{ matrix.machine }}
     timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        part: [Done, the tests]
-        machine: [macos-26-intel, macos-26]
+        part: [the window]
+        device: ["iPad Pro 13-inch (M5)", iPhone 17]
+        machine: [macos-26]
         include:
-          - part: Done
-            device: iPad Pro 13-inch (M5)
-            patch: .github/trial/app.patch
-            files: .github/trial/TrialDoneUI.swift
-            tests: ChairsideUITests/TrialDoneTests
-          - part: the tests
-            device: iPhone 17
-            tests: >-
-              ChairsideCoreParityTests ChairsideUITests/ReaderJourneyTests
-              ChairsideUITests/AccessibilityAuditTests/testStandardTextInTheEvening
-              ChairsideUITests/AccessibilityAuditTests/testStandardText
+          - part: the window
+            patch: .github/trial/window.patch
+            files: .github/trial/TrialWindowUI.swift
+            tests: ChairsideUITests/TrialWindowTests
     env:
       DEVICE: ${{ matrix.device }}
       TESTS: ${{ matrix.tests }}
