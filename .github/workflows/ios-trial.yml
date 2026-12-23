@@ -13,31 +13,55 @@ permissions:
 jobs:
   trial:
     name: Trial of the ${{ matrix.part }}
-    runs-on: macos-26-intel
+    runs-on: ${{ matrix.machine }}
     timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
         include:
-          - part: code
-            device: iPad Pro 13-inch (M5)
-          - part: crash
-            device: iPad Pro 13-inch (M5)
-          - part: audit
-            device: iPad Pro 13-inch (M5)
-          - part: phone
+          - part: look
+            machine: macos-26-intel
             device: iPhone 17
+            conditions: DEBUG
+            strict: "YES"
+            tests: ChairsideCoreParityTests ChairsideUITests/TrialLookTests
+          - part: voice
+            machine: xcode-27
+            device: iPhone 17
+            conditions: DEBUG HAS_VOICEOVER
+            strict: "NO"
+            tests: >-
+              ChairsideCoreParityTests ChairsideUITests/TrialVoiceTests
+              ChairsideUITests/TrialLookTests ChairsideUITests/ReaderJourneyTests
     env:
       DEVICE: ${{ matrix.device }}
       PART: ${{ matrix.part }}
+      TESTS: ${{ matrix.tests }}
+      CONDITIONS: ${{ matrix.conditions }}
+      STRICT: ${{ matrix.strict }}
       TEST_RUNNER_CHAIRSIDE_STORE: "yes"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
+      - name: Take the newest finished Xcode
+        if: matrix.machine == 'xcode-27'
+        run: |
+          sudo xcode-select -s /Applications/Xcode_27.2.app
+          xcodebuild -version
+          swift --version
+
       - name: Generate the Xcode project
         run: |
+          cp .github/trial/*.swift ios/Chairside/Tests/
+          for file in .github/trial/*UI.swift; do
+            name=$(basename "$file")
+            perl -pi -e \
+              's|^(\s+- (?:path: Chairside/Tests/)?)AppUnderTest.swift$|$1AppUnderTest.swift\n$1'"$name"'|' \
+              ios/project.yml
+          done
+          git diff ios/project.yml
           brew install xcodegen
           xcodegen generate --spec ios/project.yml
 
@@ -47,6 +71,7 @@ jobs:
           runtime=$(xcrun simctl list runtimes -j | jq -r '
             [.runtimes[] | select(.platform == "iOS" and .isAvailable)]
             | sort_by(.version | split(".") | map(tonumber)) | last | .identifier')
+          echo "$runtime"
           id=$(xcrun simctl create "Chairside $DEVICE" "$DEVICE" "$runtime")
           echo "SIMULATOR=$id" >> "$GITHUB_ENV"
           xcrun simctl boot "$id"
@@ -60,7 +85,10 @@ jobs:
             -scheme Chairside \
             -destination "id=$SIMULATOR" \
             -derivedDataPath ios/DerivedData \
+            SWIFT_ACTIVE_COMPILATION_CONDITIONS="$CONDITIONS" \
+            SWIFT_TREAT_WARNINGS_AS_ERRORS="$STRICT" \
             2>&1 | tee build.log | xcbeautify --renderer github-actions
+          grep "warning:" build.log | sort -u | cut -c1-400 | head -60 || true
 
       - name: Prepare the simulator
         if: (success() || failure()) && steps.build.outcome == 'success'
@@ -69,161 +97,30 @@ jobs:
           xcrun simctl spawn "$SIMULATOR" defaults write \
             com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true
 
-      - name: Look for the reason why the app stops
-        if: (success() || failure()) && steps.build.outcome == 'success' && matrix.part == 'crash'
+      - name: Run the tests
+        if: (success() || failure()) && steps.build.outcome == 'success'
         run: |
           set -o pipefail
+          only=()
+          for test in $TESTS; do only+=("-only-testing:$test"); done
           xcodebuild test-without-building \
             -project ios/Chairside.xcodeproj \
             -scheme Chairside \
             -destination "id=$SIMULATOR" \
-            -only-testing:ChairsideUITests/TrialUITests \
-            -only-testing:ChairsideUITests/ReaderJourneyTests/testTopicsNarrowTheEditionAndComeBack \
-            -only-testing:ChairsideUITests/StoreScreenshotTests/testFiveScenes \
+            "${only[@]}" \
             -derivedDataPath ios/DerivedData \
-            -resultBundlePath crash.xcresult \
-            2>&1 | tee crash.log | xcbeautify --renderer github-actions
+            -resultBundlePath "$PART.xcresult" \
+            2>&1 | tee "$PART.log" | xcbeautify --renderer github-actions
 
-      - name: Explain the crashes
-        if: (success() || failure()) && steps.build.outcome == 'success' && matrix.part == 'crash'
+      - name: Show what the trial found
+        if: (success() || failure()) && steps.build.outcome == 'success'
         run: |
-          sleep 20
+          grep "TRIAL\|ORDER" "$PART.log" | cut -c1-600 | head -1500 || true
+          sleep 5
           ios/report_crashes.sh
-          grep -n "TRIAL\|^ *[A-Z][A-Za-z]*, 0x\|^ →" crash.log | cut -c1-220 | head -700 || true
-
-      - name: Run everything that needs no screen
-        if: (success() || failure()) && steps.build.outcome == 'success' && matrix.part == 'code'
-        run: |
-          set -o pipefail
-          xcodebuild test-without-building \
-            -project ios/Chairside.xcodeproj -scheme Chairside -destination "id=$SIMULATOR" \
-            -only-testing:ChairsideCoreParityTests \
-            -skip-testing:ChairsideCoreParityTests/TrialOrderTests \
-            -derivedDataPath ios/DerivedData 2>&1 | tee unit.log | xcbeautify --renderer github-actions
-
-      - name: Print the order without VoiceOver
-        if: (success() || failure()) && steps.build.outcome == 'success' && matrix.part == 'code'
-        run: |
-          xcodebuild test-without-building \
-            -project ios/Chairside.xcodeproj -scheme Chairside -destination "id=$SIMULATOR" \
-            -only-testing:ChairsideCoreParityTests/TrialOrderTests \
-            -derivedDataPath ios/DerivedData > order1.log 2>&1 || true
-          grep "ORDER\|error:\|Executed" order1.log | cut -c1-240 | head -700
-
-      - name: Print the order with VoiceOver
-        if: (success() || failure()) && steps.build.outcome == 'success' && matrix.part == 'code'
-        run: |
-          for setting in AccessibilityEnabled ApplicationAccessibilityEnabled VoiceOverTouchEnabled; do
-            xcrun simctl spawn "$SIMULATOR" defaults write com.apple.Accessibility "$setting" -bool true
-          done
-          xcrun simctl shutdown "$SIMULATOR"
-          xcrun simctl bootstatus "$SIMULATOR" -b | grep -v "Migration\|Reason" || true
-          xcodebuild test-without-building \
-            -project ios/Chairside.xcodeproj -scheme Chairside -destination "id=$SIMULATOR" \
-            -only-testing:ChairsideCoreParityTests/TrialOrderTests \
-            -derivedDataPath ios/DerivedData > order2.log 2>&1 || true
-          grep "ORDER\|error:\|Executed" order2.log | cut -c1-240 | head -700
-          for setting in AccessibilityEnabled ApplicationAccessibilityEnabled VoiceOverTouchEnabled; do
-            xcrun simctl spawn "$SIMULATOR" defaults delete com.apple.Accessibility "$setting"
-          done
-          xcrun simctl shutdown "$SIMULATOR"
-          xcrun simctl bootstatus "$SIMULATOR" -b | grep -v "Migration\|Reason" || true
-
-      - name: Audit one size on the iPad
-        if: (success() || failure()) && steps.build.outcome == 'success' && matrix.part == 'audit'
-        run: |
-          set -o pipefail
-          xcodebuild test-without-building \
-            -project ios/Chairside.xcodeproj \
-            -scheme Chairside \
-            -destination "id=$SIMULATOR" \
-            -only-testing:ChairsideUITests/AccessibilityAuditTests/testStandardText \
-            -only-testing:ChairsideUITests/AccessibilityAuditTests/testTheLargestText \
-            -derivedDataPath ios/DerivedData \
-            -resultBundlePath audit.xcresult \
-            2>&1 | tee audit.log | xcbeautify --renderer github-actions
-
-      - name: Find out what takes so long on a phone
-        if: (success() || failure()) && steps.build.outcome == 'success' && matrix.part == 'phone'
-        run: |
-          set -o pipefail
-          xcodebuild test-without-building \
-            -project ios/Chairside.xcodeproj \
-            -scheme Chairside \
-            -destination "id=$SIMULATOR" \
-            -only-testing:ChairsideUITests/AccessibilityAuditTests/testStandardText \
-            -only-testing:ChairsideUITests/ReaderJourneyTests \
-            -derivedDataPath ios/DerivedData \
-            -resultBundlePath phone.xcresult \
-            2>&1 | tee phone.log | xcbeautify --renderer github-actions
-
-      - name: Show the times
-        if: (success() || failure()) && steps.build.outcome == 'success' && matrix.part != 'code'
-        run: ios/report_times.sh "$PART.log"
-
-      - name: Collect the pictures
-        if: (success() || failure()) && steps.build.outcome == 'success' && matrix.part != 'code'
-        run: ios/collect_pictures.sh "$PART.xcresult" "pictures/$PART"
-
-      - name: See the new tests fail with the old behavior
-        if: (success() || failure()) && steps.build.outcome == 'success' && matrix.part == 'code'
-        run: |
-          git apply ios/trial.patch
-          xcodebuild test \
-            -project ios/Chairside.xcodeproj -scheme Chairside -destination "id=$SIMULATOR" \
-            -only-testing:ChairsideCoreParityTests \
-            -skip-testing:ChairsideCoreParityTests/TrialOrderTests \
-            -derivedDataPath ios/DerivedData > old.log 2>&1 || true
-          git apply -R ios/trial.patch
-          grep "error:\|Executed\|\*\* TEST" old.log | cut -c1-400 | sed 's/^/OLD /' | head -80
-
-      - name: Build the app as readers get it
-        if: (success() || failure()) && steps.build.outcome == 'success' && matrix.part == 'code'
-        run: |
-          set -o pipefail
-          xcodebuild archive \
-            -project ios/Chairside.xcodeproj -scheme Chairside \
-            -destination 'generic/platform=iOS' \
-            -archivePath release/Chairside.xcarchive \
-            CODE_SIGNING_ALLOWED=NO \
-            2>&1 | tee archive.log | xcbeautify --renderer github-actions
-          ios/check_release.sh release/Chairside.xcarchive/Products/Applications/Chairside.app
-
-      - name: Try the release tools with a throwaway certificate
-        if: (success() || failure()) && matrix.part == 'code'
-        run: |
-          set +e
-          xcodebuild -help > help.txt 2>&1; sed -n '/Available keys for -exportOptionsPlist/,$p' help.txt
-          mkdir -p "$RUNNER_TEMP/trial" && cd "$RUNNER_TEMP/trial"
-          openssl req -x509 -newkey rsa:2048 -nodes -days 2 -keyout key.pem -out cert.pem \
-            -subj "/CN=Apple Distribution: Trial (TRIAL12345)/OU=TRIAL12345" -addext "extendedKeyUsage=codeSigning"
-          openssl pkcs12 -export -inkey key.pem -in cert.pem -out modern.p12 -passout pass:trial
-          cat > profile.plist <<PLIST
-          <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-          <plist version="1.0"><dict>
-          <key>UUID</key><string>00000000-0000-4000-8000-000000000000</string>
-          <key>Name</key><string>Trial</string>
-          <key>TeamIdentifier</key><array><string>TRIAL12345</string></array>
-          <key>ExpirationDate</key><date>2027-12-01T00:00:00Z</date>
-          <key>Entitlements</key><dict><key>application-identifier</key><string>TRIAL12345.com.readchairside.app</string></dict>
-          </dict></plist>
-          PLIST
-          openssl smime -sign -in profile.plist -signer cert.pem -inkey key.pem -outform der -nodetach -binary -out trial.mobileprovision
-          for kind in modern; do
-            echo "== $kind"
-            CERTIFICATE_P12=$(base64 -i $kind.p12) CERTIFICATE_PASSWORD=trial \
-              PROVISIONING_PROFILE=$(base64 -i trial.mobileprovision) GITHUB_ENV="$RUNNER_TEMP/trial/env" \
-              "$GITHUB_WORKSPACE/ios/prepare_signing.sh"
-            echo "ended with $?"
-            sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain cert.pem
-            security find-identity -p codesigning "$RUNNER_TEMP/signing.keychain-db"
-            cp /bin/echo ./tool && codesign --force -s "Apple Distribution" --keychain "$RUNNER_TEMP/signing.keychain-db" ./tool && codesign -dvv ./tool
-            security delete-keychain "$RUNNER_TEMP/signing.keychain-db"
-          done
-          rm -rf "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles/00000000-0000-4000-8000-000000000000.mobileprovision"
-          exit 0
+          ios/report_times.sh "$PART.log"
+          ios/collect_pictures.sh "$PART.xcresult" "pictures/$PART"
 
       - name: Show every problem
         if: failure()
-        run: ios/report_problems.sh build.log unit.log archive.log "$PART.log"
+        run: ios/report_problems.sh build.log "$PART.log"
