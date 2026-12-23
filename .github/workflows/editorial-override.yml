@@ -20,10 +20,12 @@ on:
 permissions:
   contents: read
 
-# One run at a time may spend money or change the live edition.
+# One run at a time may spend money or change the live edition. The others wait
+# in line, so that a newer run never pushes out a retraction.
 concurrency:
   group: chairside-gemini-spend
   cancel-in-progress: false
+  queue: max
 
 jobs:
   override:
@@ -53,11 +55,14 @@ jobs:
           dart run chairside_engine override
           --action="$ACTION" --story-id="$STORY_ID" --note="$NOTE"
 
+      # Also after a run that failed: the change is on record by then, and the
+      # next run brings it to readers.
       - name: See whether the public list of corrections changed
         id: corrections
+        if: "!cancelled()"
         run: git diff --quiet config/corrections.json || echo "changed=true" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: steps.corrections.outputs.changed == 'true'
+        if: "!cancelled() && steps.corrections.outputs.changed == 'true'"
         with:
           name: corrections
           path: config/corrections.json
@@ -66,8 +71,12 @@ jobs:
   corrections:
     name: Corrections
     needs: override
-    if: needs.override.outputs.changed == 'true'
+    if: "!cancelled() && needs.override.outputs.changed == 'true'"
     permissions:
       actions: read
       contents: write
     uses: ./.github/workflows/publish-corrections.yml
+    secrets:
+      # The value comes from the environment of the job that uses it. Without
+      # this line the job would get an empty one.
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

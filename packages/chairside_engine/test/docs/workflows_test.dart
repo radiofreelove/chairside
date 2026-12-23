@@ -27,6 +27,13 @@ const _caps = {
   'GEMINI_MONTHLY_WARN_MICRO_USD': r'${{ vars.GEMINI_MONTHLY_WARN_MICRO_USD }}',
 };
 
+/// The workflows that can change the live edition or the public corrections.
+const _publishing = [
+  'daily-edition.yml',
+  'retraction-sweep.yml',
+  'editorial-override.yml',
+];
+
 /// What each workflow has to hand to the engine, and where it takes it from.
 const _needed = {
   'daily-edition.yml': {
@@ -74,7 +81,7 @@ void main() {
       expect(holdsSecret(workflow['env']), isFalse, reason: name);
       for (final job in jobsOf(workflow)) {
         expect(holdsSecret(job['env']), isFalse, reason: name);
-        expect(job['secrets'], isNull, reason: name);
+        if (job['uses'] == null) expect(job['secrets'], isNull, reason: name);
       }
       for (final step in stepsOf(workflow)) {
         if (step['uses'] != null) {
@@ -85,17 +92,78 @@ void main() {
     }
   });
 
+  // Without a value GitHub hands over an empty string and says nothing.
+  test('a workflow that calls another one hands over what it needs', () {
+    for (final MapEntry(key: name, value: workflow) in workflows.entries) {
+      for (final job in jobsOf(workflow)) {
+        final called = '${job['uses'] ?? ''}'.split('/').last;
+        if (called.isEmpty) continue;
+        final offer =
+            (workflows[called]!['on'] as YamlMap)['workflow_call'] as YamlMap;
+        final wanted = {
+          for (final step in stepsOf(workflows[called]!))
+            for (final match in RegExp(
+              r'secrets\.(\w+)',
+            ).allMatches(jsonEncode(step)))
+              match[1]!,
+        };
+        expect(offer['secrets'], {
+          for (final secret in wanted)
+            secret: allOf(containsPair('required', true)),
+        }, reason: called);
+        expect(job['secrets'], {
+          for (final secret in wanted) secret: '\${{ secrets.$secret }}',
+        }, reason: name);
+      }
+    }
+  });
+
   test('two runs never change the live edition at the same time', () {
     final locks = {
-      for (final name in [
-        'daily-edition.yml',
-        'retraction-sweep.yml',
-        'editorial-override.yml',
-      ])
+      for (final name in _publishing)
         jsonEncode(workflows[name]!['concurrency']),
     };
     expect(locks, hasLength(1));
     expect(locks.single, contains('"cancel-in-progress":false'));
+  });
+
+  // By default GitHub cancels a run that waits as soon as a newer one comes.
+  test('a retraction that waits for another run is not cancelled', () {
+    for (final name in [..._publishing, 'site-deploy.yml']) {
+      expect(
+        workflows[name]!['concurrency'],
+        containsPair('queue', 'max'),
+        reason: name,
+      );
+    }
+  });
+
+  test('two runs never replace the website at the same time', () {
+    final jobs = workflows['publish-corrections.yml']!['jobs'] as YamlMap;
+    expect(
+      (jobs['website'] as YamlMap)['concurrency'],
+      workflows['site-deploy.yml']!['concurrency'],
+    );
+  });
+
+  // A retraction is on record before the edition goes out. When the edition
+  // gets stuck, the next run delivers it.
+  test('the site learns of every correction, even from a failed run', () {
+    for (final name in _publishing) {
+      final workflow = workflows[name]!;
+      final jobs = workflow['jobs'] as YamlMap;
+      final job = jobs['corrections'] as YamlMap;
+      expect(job['uses'], endsWith('/publish-corrections.yml'), reason: name);
+      expect(job['if'], startsWith('!cancelled() && '), reason: name);
+      final steps = stepsOf(workflow).toList();
+      final run = steps.indexWhere(
+        (step) => '${step['run']}'.contains('dart run chairside_engine'),
+      );
+      for (final step in steps.skip(run + 1)) {
+        expect(step['if'], startsWith('!cancelled()'), reason: name);
+      }
+      expect(steps.skip(run + 1), hasLength(2), reason: name);
+    }
   });
 
   test('the documents name the times at which the schedules run', () {

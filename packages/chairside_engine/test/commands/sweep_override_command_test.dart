@@ -59,6 +59,16 @@ void main() {
       expect(result.out, isNot(contains('config/corrections.json')));
     });
 
+    test('tells the site even when readers did not get the edition', () async {
+      await publishOnePaper();
+      room.web.notices[FakeWeb.doi(1)] = ['retraction'];
+      room.services.isSiteDown = true;
+      final result = await room.run(['sweep']);
+      expect(result.exitCode, 1);
+      expect(result.err, contains('did not give it back in time'));
+      expect(corrections().entries.single.storyId, storyId(1));
+    });
+
     test('repairs a corrections file that lost an entry', () async {
       await publishOnePaper();
       room.web.notices[FakeWeb.doi(1)] = ['retraction'];
@@ -112,6 +122,17 @@ void main() {
       expect(corrections().entries.single.kind, CorrectionKind.retraction);
     });
 
+    test('tells the site even when readers did not get the edition', () async {
+      await publishOnePaper();
+      room.services.isSiteDown = true;
+      final result = await room.run(
+        command('retract', storyId(1), 'The story named the wrong medicine.'),
+      );
+      expect(result.exitCode, 1);
+      expect(result.err, contains('did not give it back in time'));
+      expect(corrections().entries.single.kind, CorrectionKind.retraction);
+    });
+
     test('dismisses a notice without a word in public', () async {
       await publishOnePaper();
       room.web.notices[FakeWeb.doi(1)] = ['expression_of_concern'];
@@ -123,6 +144,20 @@ void main() {
       expect(result.exitCode, 0);
       expect(room.services.liveEdition, same(before));
       expect(corrections().entries, isEmpty);
+    });
+
+    test('leaves better words alone when it refuses a note', () async {
+      await publishOnePaper();
+      await room.run(command('correct', storyId(1), 'It had 400 people.'));
+      final file = room.root.file('config/corrections.json');
+      final better = file.readAsStringSync().replaceFirst(
+        'It had 400 people.',
+        'The trial had 400 people.',
+      );
+      file.writeAsStringSync(better);
+      final result = await room.run(command('correct', storyId(1), 'Sorry!'));
+      expect(result.exitCode, 1);
+      expect(file.readAsStringSync(), better);
     });
 
     test('says what is wrong with a note', () async {

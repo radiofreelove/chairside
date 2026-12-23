@@ -16,9 +16,11 @@ on:
 permissions:
   contents: read
 
+# One run at a time may replace the website. The others wait in line.
 concurrency:
   group: website
   cancel-in-progress: false
+  queue: max
 
 jobs:
   deploy:

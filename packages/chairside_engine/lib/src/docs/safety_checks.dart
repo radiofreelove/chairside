@@ -175,7 +175,7 @@ Map<String, String> _packages(String lock) {
 /// that offers a change to the public list of corrections.
 const _mayWrite = {
   'wiki-sync.yml': {'contents'},
-  'daily-edition.yml': {'issues'},
+  'daily-edition.yml': {'issues', 'contents'},
   'retraction-sweep.yml': {'issues', 'contents'},
   'spend-watchdog.yml': {'issues'},
   'editorial-override.yml': {'contents'},
@@ -252,11 +252,20 @@ Iterable<String> _workflowProblems(String path, String text) sync* {
         yield '$path: The job $name may not have $rights.';
       }
       if (job.containsKey('environment')) continue;
+      if (job['secrets'] == 'inherit') {
+        yield '$path: The job $name hands over every secret. Name the ones it '
+            'needs.';
+      }
+      // A workflow of ours takes a secret only into jobs with an environment,
+      // because this check reads that workflow too.
+      final callsOurs = '${job['uses']}'.startsWith('./.github/workflows/');
       final secrets = {
-        for (final match in RegExp(
-          r'secrets\.(\w+)',
-        ).allMatches(jsonEncode(job)))
-          match[1]!,
+        for (final MapEntry(key: part, value: content) in job.entries)
+          if (!(callsOurs && part == 'secrets'))
+            for (final match in RegExp(
+              r'secrets\.(\w+)',
+            ).allMatches(jsonEncode(content)))
+              match[1]!,
       }..remove('GITHUB_TOKEN');
       for (final secret in secrets) {
         yield '$path: The job $name reads $secret without naming an '
