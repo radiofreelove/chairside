@@ -6,6 +6,7 @@ import '../reader/dates.dart';
 import '../reader/edition_deck.dart';
 import '../reader/model_names.dart';
 import '../reader/notices.dart';
+import '../reader/reader_state.dart';
 import '../reader/reader_state_machine.dart';
 import '../rules/limits.dart';
 import 'number_text.dart';
@@ -284,6 +285,23 @@ Future<Map<String, Object?>> readerVectors() async {
               )?.name,
             },
     ],
+    'empty_edition': {
+      'edition': _emptyEdition.toJson(),
+      'envelope': await signedSample(_emptyEdition.toJson()),
+      'notices': [
+        for (final request in EditionRequest.values)
+          for (final now in ['2027-01-15T09:00:00Z', '2027-01-17T09:00:00Z'])
+            {
+              'request': request.name,
+              'now': now,
+              'expected': emptyNotice(
+                ReaderState(edition: _emptyEdition),
+                request: request,
+                now: parseUtcTimestamp(now)!,
+              )?.name,
+            },
+      ],
+    },
     'stale': [
       for (final now in [
         '2027-01-15T09:00:00Z',
@@ -294,12 +312,7 @@ Future<Map<String, Object?>> readerVectors() async {
           'published_at': formatUtcTimestamp(samplePublishedAt),
           'now': now,
           'expected': isEditionStale(
-            Edition(
-              editionDate: sampleEdition.editionDate,
-              publishedAt: samplePublishedAt,
-              stories: const [],
-              retractedIds: const [],
-            ),
+            _emptyEdition,
             now: parseUtcTimestamp(now)!,
           ),
         },
@@ -308,6 +321,13 @@ Future<Map<String, Object?>> readerVectors() async {
 }
 
 const _day = '2027-01-15';
+
+final _emptyEdition = Edition(
+  editionDate: sampleEdition.editionDate,
+  publishedAt: samplePublishedAt,
+  stories: const [],
+  retractedIds: const [],
+);
 
 const _dates = [
   '1970-01-01',

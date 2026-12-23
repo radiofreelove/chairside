@@ -51,3 +51,12 @@ A review with fresh eyes found faults in the pipeline before its first live run.
 - A second notice about the same story opened no issue, and dismissing the first one dismissed both.
 - One damaged page or one failed secure connection ended the whole run, and two broken pages hid the rest of their source for weeks.
 - The cap for a single call in the settings file could not be lowered.
+
+A second review looked at the app for iPhone and iPad.
+
+- A retracted story among the saved ones was read aloud without its warning.
+- An edition without stories hid the lines about a missing connection, a failed check, or a late edition.
+- On a full device the new edition was lost, and the older one was refused at the next start without a connection.
+- "You're offline" stayed after the reader came back with a connection, and a return during the first request was forgotten.
+- A long number such as "more than 11 months" left no room for the words under its bar.
+- The app stopped when the filter for saved stories had nothing to show.

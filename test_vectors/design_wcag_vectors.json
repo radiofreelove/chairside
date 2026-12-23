@@ -1857,6 +1857,80 @@
       }
     }
   ],
+  "stacked_comparisons": [
+    {
+      "scale": 1.0,
+      "width": 393.0,
+      "value": 179.0,
+      "room": 353.0,
+      "gap": 12.0,
+      "expected": false
+    },
+    {
+      "scale": 1.0,
+      "width": 393.0,
+      "value": 180.0,
+      "room": 353.0,
+      "gap": 12.0,
+      "expected": true
+    },
+    {
+      "scale": 1.4,
+      "width": 393.0,
+      "value": 114.0,
+      "room": 353.0,
+      "gap": 12.0,
+      "expected": false
+    },
+    {
+      "scale": 1.4,
+      "width": 393.0,
+      "value": 115.0,
+      "room": 353.0,
+      "gap": 12.0,
+      "expected": true
+    },
+    {
+      "scale": 0.85,
+      "width": 393.0,
+      "value": 203.0,
+      "room": 353.0,
+      "gap": 12.0,
+      "expected": false
+    },
+    {
+      "scale": 1.4,
+      "width": 1024.0,
+      "value": 335.0,
+      "room": 680.0,
+      "gap": 12.0,
+      "expected": false
+    },
+    {
+      "scale": 1.5,
+      "width": 1024.0,
+      "value": 10.0,
+      "room": 680.0,
+      "gap": 12.0,
+      "expected": false
+    },
+    {
+      "scale": 1.6,
+      "width": 1024.0,
+      "value": 10.0,
+      "room": 680.0,
+      "gap": 12.0,
+      "expected": true
+    },
+    {
+      "scale": 1.0,
+      "width": 320.0,
+      "value": 10.0,
+      "room": 288.0,
+      "gap": 12.0,
+      "expected": true
+    }
+  ],
   "fitted_text": [
     {
       "size": 24.0,

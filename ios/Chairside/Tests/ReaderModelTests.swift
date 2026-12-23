@@ -112,6 +112,94 @@ final class ReaderModelTests: XCTestCase {
     XCTAssertEqual(requests, 2)
   }
 
+  func testComingBackSoonEndsAnOldWordAboutTheConnection() async throws {
+    let device = try TestDevice(for: self)
+    await device.server.serve(try samples.first())
+    _ = await device.launch()
+    await device.server.serve(nil)
+    let model = await device.launch()
+    XCTAssertEqual(model.editionNotice, .offlineCached)
+
+    device.now.addTimeInterval(600)
+    await model.comeBack()
+    XCTAssertNil(model.editionNotice, "The edition is minutes old, and nobody knows of a problem")
+    let requests = await device.server.requests
+    XCTAssertEqual(requests, 2, "Within 3 hours nothing is asked again")
+  }
+
+  func testComingBackSoonKeepsTheWordAboutAFileThatWasRefused() async throws {
+    let device = try TestDevice(for: self)
+    await device.server.serve(try samples.first())
+    let model = await device.launch()
+    await device.server.serve(try samples.changed())
+    await model.refresh()
+    await model.comeBack()
+    XCTAssertEqual(model.editionNotice, .verifyFailed)
+  }
+
+  func testComingBackWhileARequestRunsAsksOnceMoreIfItFails() async throws {
+    let device = try TestDevice(for: self)
+    await device.server.serve(try samples.first())
+    let model = device.coldStart()
+    await device.server.loseTheNextRequest {
+      model.leave()
+      await model.comeBack()
+    }
+    await model.refresh()
+    XCTAssertNil(model.editionNotice)
+    XCTAssertEqual(model.stories.count, 6)
+    let requests = await device.server.requests
+    XCTAssertEqual(requests, 2)
+  }
+
+  func testComingBackSoonWhileARequestRunsAsksNothingMore() async throws {
+    let device = try TestDevice(for: self)
+    await device.server.serve(try samples.first())
+    _ = await device.launch()
+    let model = device.coldStart()
+    await device.server.loseTheNextRequest {
+      model.leave()
+      await model.comeBack()
+    }
+    await model.refresh()
+    XCTAssertNil(model.editionNotice)
+    let requests = await device.server.requests
+    XCTAssertEqual(requests, 2, "The edition is minutes old")
+  }
+
+  func testTheFirstLaunchAsksOnceEvenWithoutAConnection() async throws {
+    let device = try TestDevice(for: self)
+    let model = device.coldStart()
+    // The window becomes active while the first request runs. Nobody left.
+    await device.server.loseTheNextRequest { await model.comeBack() }
+    await model.refresh()
+    XCTAssertEqual(model.editionNotice, .offlineEmpty)
+    let requests = await device.server.requests
+    XCTAssertEqual(requests, 1)
+  }
+
+  func testADayWithoutStoriesIsOverAtOnceUnlessItIsOld() async throws {
+    let device = try TestDevice(for: self)
+    await device.server.serve(try samples.empty())
+    let model = await device.launch()
+    XCTAssertEqual(model.emptyNotice, .noStories)
+    XCTAssertNil(model.editionNotice)
+    XCTAssertEqual(model.page, .end)
+
+    await device.server.serve(nil)
+    await model.refresh()
+    XCTAssertEqual(model.editionNotice, .offlineCached)
+    XCTAssertEqual(model.emptyNotice, .latestIsEmpty)
+    XCTAssertEqual(model.page, .notice)
+
+    await device.server.serve(try samples.empty())
+    device.now.addTimeInterval(2 * 86_400)
+    await model.refresh()
+    XCTAssertEqual(model.editionNotice, .stale)
+    XCTAssertEqual(model.emptyNotice, .latestIsEmpty)
+    XCTAssertEqual(model.page, .notice)
+  }
+
   func testTwoRequestsNeverRunAtOnce() async throws {
     let device = try TestDevice(for: self)
     let model = device.coldStart()
@@ -269,13 +357,35 @@ final class ReaderModelTests: XCTestCase {
     let model = await device.launch()
     let story = model.stories[0]
     model.toggleListening(to: story)
-    XCTAssertEqual(device.voice.lines, story.listenScript(withNotes: false))
+    XCTAssertEqual(
+      device.voice.lines, story.listenScript(withNotes: false, isRetracted: false))
     device.voice.finish()
     XCTAssertFalse(model.isReadingAloud(story.id))
 
     model[hasOpenNotes: story.id] = true
     model.toggleListening(to: story)
-    XCTAssertEqual(device.voice.lines, story.listenScript(withNotes: true))
+    XCTAssertEqual(
+      device.voice.lines, story.listenScript(withNotes: true, isRetracted: false))
+  }
+
+  func testARetractedStoryWarnsBeforeItIsReadAloud() async throws {
+    let device = try TestDevice(for: self)
+    await device.server.serve(try samples.first())
+    let model = await device.launch()
+    for story in model.stories { model.toggleSave(story.id) }
+    await device.server.serve(try samples.second())
+    await model.refresh()
+    model.showSavedOnly()
+
+    let retracted = try XCTUnwrap(model.state.saved.first { $0.isRetracted }).story
+    model.toggleListening(to: retracted)
+    XCTAssertEqual(device.voice.lines?.first, ChairsideCopy.retractedSaved)
+    XCTAssertEqual(device.voice.lines?.dropFirst().first, retracted.headline)
+    model.toggleListening(to: retracted)
+
+    let sound = try XCTUnwrap(model.state.saved.first { !$0.isRetracted }).story
+    model.toggleListening(to: sound)
+    XCTAssertEqual(device.voice.lines?.first, sound.headline)
   }
 
   func testReadingAloudStopsWhenItsStoryIsWithdrawn() async throws {

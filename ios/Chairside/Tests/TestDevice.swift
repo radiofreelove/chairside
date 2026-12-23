@@ -44,13 +44,24 @@ final class StubServer: URLProtocol, @unchecked Sendable {
 actor FakeServer {
   private(set) var requests = 0
   private var file: Data?
+  private var meanwhile: (@MainActor () async -> Void)?
 
   /// From now on, answers with `file`. Without one there is no connection.
   func serve(_ file: Data?) { self.file = file }
 
+  /// Loses the connection of the next request, after `meanwhile` has happened.
+  func loseTheNextRequest(after meanwhile: @escaping @MainActor () async -> Void) {
+    self.meanwhile = meanwhile
+  }
+
   /// Answers one request.
-  func answer() throws -> Data {
+  func answer() async throws -> Data {
     requests += 1
+    if let meanwhile {
+      self.meanwhile = nil
+      await meanwhile()
+      throw URLError(.networkConnectionLost)
+    }
     guard let file else { throw URLError(.notConnectedToInternet) }
     return file
   }
@@ -78,6 +89,11 @@ struct SampleEditions {
 
   /// The signed file of the second edition, with three of them.
   func second() throws -> Data { try file().object("envelopes").json("second") }
+
+  /// The signed file of an edition of the same day without a single story.
+  func empty() throws -> Data {
+    try VectorObject(file: "reader_filter_visit_prep").object("empty_edition").json("envelope")
+  }
 
   /// The first file with one letter of its payload changed.
   func changed() throws -> Data {

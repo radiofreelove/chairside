@@ -91,6 +91,25 @@ final class ThemeTests: XCTestCase {
       theme.width(of: words, in: ChairsideType.date, points: points), theme.textWidth)
   }
 
+  func testALongNumberStandsAboveItsBar() throws {
+    let long = try XCTUnwrap(
+      NumberComparison(
+        in: "People lived without growth of the cancer for more than 11 months with the new "
+          + "drug, compared with less than 5 months with chemotherapy."))
+    XCTAssertEqual(long.first.value, "more than 11 months")
+    XCTAssertTrue(phone.stacks(long))
+    XCTAssertTrue(scaled(phone, by: 1.4).stacks(long))
+    XCTAssertFalse(scaled(tablet, by: 1.4).stacks(long))
+
+    let short = try XCTUnwrap(
+      NumberComparison(
+        in: "After five years, 80.3% of people were cancer-free, compared with 73.9% of others."))
+    XCTAssertFalse(phone.stacks(short))
+    XCTAssertFalse(scaled(phone, by: 1.4).stacks(short))
+    XCTAssertTrue(scaled(phone, by: 1.6).stacks(short))
+    XCTAssertTrue(small.stacks(short))
+  }
+
   // MARK: The page
 
   func testTheColumnIsNeverWiderThanItReadsWell() {

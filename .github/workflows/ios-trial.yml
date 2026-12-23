@@ -12,9 +12,9 @@ permissions:
 
 jobs:
   trial:
-    name: Questions for an iPad
+    name: Questions for a Mac
     runs-on: macos-26
-    timeout-minutes: 80
+    timeout-minutes: 170
     env:
       DEVICE: iPad Pro 13-inch (M5)
       TEST_RUNNER_CHAIRSIDE_STORE: "yes"
@@ -36,6 +36,7 @@ jobs:
             | sort_by(.version | split(".") | map(tonumber)) | last | .identifier')
           id=$(xcrun simctl create "Chairside $DEVICE" "$DEVICE" "$runtime")
           echo "SIMULATOR=$id" >> "$GITHUB_ENV"
+          echo "RUNTIME=$runtime" >> "$GITHUB_ENV"
           xcrun simctl boot "$id"
 
       - name: Build the app and its tests
@@ -48,6 +49,130 @@ jobs:
             -destination "id=$SIMULATOR" \
             -derivedDataPath ios/DerivedData \
             2>&1 | tee build.log | xcbeautify --renderer github-actions
+
+      - name: Prepare the simulator
+        if: (success() || failure()) && steps.build.outcome == 'success'
+        run: |
+          xcrun simctl bootstatus "$SIMULATOR" | grep -v "Migration\|Reason" || true
+          xcrun simctl spawn "$SIMULATOR" defaults write \
+            com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true
+
+      - name: Look for the reason why the app stops
+        if: (success() || failure()) && steps.build.outcome == 'success'
+        run: |
+          set -o pipefail
+          xcodebuild test-without-building \
+            -project ios/Chairside.xcodeproj \
+            -scheme Chairside \
+            -destination "id=$SIMULATOR" \
+            -only-testing:ChairsideUITests/TrialUITests \
+            -only-testing:ChairsideUITests/ReaderJourneyTests/testTopicsNarrowTheEditionAndComeBack \
+            -only-testing:ChairsideUITests/StoreScreenshotTests/testFiveScenes \
+            -derivedDataPath ios/DerivedData \
+            -resultBundlePath crash.xcresult \
+            2>&1 | tee crash.log | xcbeautify --renderer github-actions
+
+      - name: Explain the crashes
+        if: (success() || failure()) && steps.build.outcome == 'success'
+        run: |
+          sleep 20
+          ios/report_crashes.sh
+          grep -n "TRIAL\|^ *[A-Z][A-Za-z]*, 0x\|^ →" crash.log | cut -c1-220 | head -700 || true
+          ios/report_times.sh crash.log
+
+      - name: Run everything that needs no screen
+        if: (success() || failure()) && steps.build.outcome == 'success'
+        run: |
+          set -o pipefail
+          xcodebuild test-without-building \
+            -project ios/Chairside.xcodeproj -scheme Chairside -destination "id=$SIMULATOR" \
+            -only-testing:ChairsideCoreParityTests \
+            -skip-testing:ChairsideCoreParityTests/TrialOrderTests \
+            -derivedDataPath ios/DerivedData 2>&1 | tee unit.log | xcbeautify --renderer github-actions
+
+      - name: Print the order without VoiceOver
+        if: (success() || failure()) && steps.build.outcome == 'success'
+        run: |
+          xcodebuild test-without-building \
+            -project ios/Chairside.xcodeproj -scheme Chairside -destination "id=$SIMULATOR" \
+            -only-testing:ChairsideCoreParityTests/TrialOrderTests \
+            -derivedDataPath ios/DerivedData > order1.log 2>&1 || true
+          grep "ORDER\|error:\|Executed" order1.log | cut -c1-240 | head -700
+
+      - name: Print the order with VoiceOver
+        if: (success() || failure()) && steps.build.outcome == 'success'
+        run: |
+          for setting in AccessibilityEnabled ApplicationAccessibilityEnabled VoiceOverTouchEnabled; do
+            xcrun simctl spawn "$SIMULATOR" defaults write com.apple.Accessibility "$setting" -bool true
+          done
+          xcrun simctl shutdown "$SIMULATOR"
+          xcrun simctl bootstatus "$SIMULATOR" -b | grep -v "Migration\|Reason" || true
+          xcodebuild test-without-building \
+            -project ios/Chairside.xcodeproj -scheme Chairside -destination "id=$SIMULATOR" \
+            -only-testing:ChairsideCoreParityTests/TrialOrderTests \
+            -derivedDataPath ios/DerivedData > order2.log 2>&1 || true
+          grep "ORDER\|error:\|Executed" order2.log | cut -c1-240 | head -700
+          for setting in AccessibilityEnabled ApplicationAccessibilityEnabled VoiceOverTouchEnabled; do
+            xcrun simctl spawn "$SIMULATOR" defaults delete com.apple.Accessibility "$setting"
+          done
+          xcrun simctl shutdown "$SIMULATOR"
+          xcrun simctl bootstatus "$SIMULATOR" -b | grep -v "Migration\|Reason" || true
+
+      - name: Audit one size on the iPad
+        if: (success() || failure()) && steps.build.outcome == 'success'
+        run: |
+          set -o pipefail
+          xcodebuild test-without-building \
+            -project ios/Chairside.xcodeproj \
+            -scheme Chairside \
+            -destination "id=$SIMULATOR" \
+            -only-testing:ChairsideUITests/AccessibilityAuditTests/testStandardText \
+            -derivedDataPath ios/DerivedData \
+            -resultBundlePath audit.xcresult \
+            2>&1 | tee audit.log | xcbeautify --renderer github-actions
+
+      - name: Find out what takes so long on a phone
+        if: (success() || failure()) && steps.build.outcome == 'success'
+        run: |
+          xcrun simctl shutdown "$SIMULATOR"
+          phone=$(xcrun simctl create "Chairside phone" "iPhone 17" "$RUNTIME")
+          xcrun simctl bootstatus "$phone" -b | grep -v "Migration\|Reason" || true
+          xcrun simctl spawn "$phone" defaults write \
+            com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true
+          xcodebuild test-without-building \
+            -project ios/Chairside.xcodeproj \
+            -scheme Chairside \
+            -destination "id=$phone" \
+            -only-testing:ChairsideUITests/AccessibilityAuditTests/testStandardText \
+            -only-testing:ChairsideUITests/ReaderJourneyTests \
+            -derivedDataPath ios/DerivedData \
+            -resultBundlePath phone.xcresult \
+            2>&1 | tee phone.log | xcbeautify --renderer github-actions || true
+          xcrun simctl shutdown "$phone"
+          xcrun simctl boot "$SIMULATOR"
+
+      - name: Show the times
+        if: (success() || failure()) && steps.build.outcome == 'success'
+        run: ios/report_times.sh audit.log phone.log
+
+      - name: Collect the pictures
+        if: (success() || failure()) && steps.build.outcome == 'success'
+        run: |
+          ios/collect_pictures.sh crash.xcresult pictures/crash
+          ios/collect_pictures.sh audit.xcresult pictures/audit
+          ios/collect_pictures.sh phone.xcresult pictures/phone
+
+      - name: See the new tests fail with the old behavior
+        if: (success() || failure()) && steps.build.outcome == 'success'
+        run: |
+          git apply ios/trial.patch
+          xcodebuild test \
+            -project ios/Chairside.xcodeproj -scheme Chairside -destination "id=$SIMULATOR" \
+            -only-testing:ChairsideCoreParityTests \
+            -skip-testing:ChairsideCoreParityTests/TrialOrderTests \
+            -derivedDataPath ios/DerivedData > old.log 2>&1 || true
+          git apply -R ios/trial.patch
+          grep "error:\|Executed\|\*\* TEST" old.log | cut -c1-400 | sed 's/^/OLD /' | head -80
 
       - name: Try the release tools with a throwaway certificate
         if: success() || failure()
@@ -84,83 +209,6 @@ jobs:
           rm -rf "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles/00000000-0000-4000-8000-000000000000.mobileprovision"
           exit 0
 
-      - name: Prepare the simulator
-        if: (success() || failure()) && steps.build.outcome == 'success'
-        run: |
-          xcrun simctl bootstatus "$SIMULATOR" | grep -v "Migration\|Reason" || true
-          xcrun simctl spawn "$SIMULATOR" defaults write \
-            com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true
-
-      - name: Look for the reason why the app stops
-        if: (success() || failure()) && steps.build.outcome == 'success'
-        run: |
-          set -o pipefail
-          xcodebuild test-without-building \
-            -project ios/Chairside.xcodeproj \
-            -scheme Chairside \
-            -destination "id=$SIMULATOR" \
-            -only-testing:ChairsideUITests/TrialUITests \
-            -only-testing:ChairsideUITests/ReaderJourneyTests/testTopicsNarrowTheEditionAndComeBack \
-            -only-testing:ChairsideUITests/StoreScreenshotTests/testFiveScenes \
-            -derivedDataPath ios/DerivedData \
-            -resultBundlePath crash.xcresult \
-            2>&1 | tee crash.log | xcbeautify --renderer github-actions
-
-      - name: Explain the crashes
-        if: (success() || failure()) && steps.build.outcome == 'success'
-        run: |
-          sleep 20
-          ios/report_crashes.sh
-          grep -n "TRIAL\|^ *[A-Z][A-Za-z]*, 0x\|^ →" crash.log | cut -c1-220 | head -700
-
-      - name: Print the order without VoiceOver
-        if: (success() || failure()) && steps.build.outcome == 'success'
-        run: |
-          set -o pipefail
-          xcodebuild test-without-building \
-            -project ios/Chairside.xcodeproj -scheme Chairside -destination "id=$SIMULATOR" \
-            -only-testing:ChairsideCoreParityTests/TrialOrderTests \
-            -derivedDataPath ios/DerivedData > order1.log 2>&1 || true
-          grep "ORDER\|error:\|Executed" order1.log | cut -c1-240 | head -700
-
-      - name: Print the order with VoiceOver
-        if: (success() || failure()) && steps.build.outcome == 'success'
-        run: |
-          for setting in AccessibilityEnabled ApplicationAccessibilityEnabled VoiceOverTouchEnabled; do
-            xcrun simctl spawn "$SIMULATOR" defaults write com.apple.Accessibility "$setting" -bool true
-          done
-          xcrun simctl shutdown "$SIMULATOR"
-          xcrun simctl bootstatus "$SIMULATOR" -b | grep -v "Migration\|Reason" || true
-          xcodebuild test-without-building \
-            -project ios/Chairside.xcodeproj -scheme Chairside -destination "id=$SIMULATOR" \
-            -only-testing:ChairsideCoreParityTests/TrialOrderTests \
-            -derivedDataPath ios/DerivedData > order2.log 2>&1 || true
-          grep "ORDER\|error:\|Executed" order2.log | cut -c1-240 | head -700
-          for setting in AccessibilityEnabled ApplicationAccessibilityEnabled VoiceOverTouchEnabled; do
-            xcrun simctl spawn "$SIMULATOR" defaults delete com.apple.Accessibility "$setting"
-          done
-          xcrun simctl shutdown "$SIMULATOR"
-          xcrun simctl bootstatus "$SIMULATOR" -b | grep -v "Migration\|Reason" || true
-
-      - name: Audit one size
-        if: (success() || failure()) && steps.build.outcome == 'success'
-        run: |
-          set -o pipefail
-          xcodebuild test-without-building \
-            -project ios/Chairside.xcodeproj \
-            -scheme Chairside \
-            -destination "id=$SIMULATOR" \
-            -only-testing:ChairsideUITests/AccessibilityAuditTests/testStandardText \
-            -derivedDataPath ios/DerivedData \
-            -resultBundlePath audit.xcresult \
-            2>&1 | tee audit.log | xcbeautify --renderer github-actions
-
-      - name: Collect the pictures
-        if: (success() || failure()) && steps.build.outcome == 'success'
-        run: |
-          ios/collect_pictures.sh crash.xcresult pictures/crash
-          ios/collect_pictures.sh audit.xcresult pictures/audit
-
       - name: Show every problem
         if: failure()
-        run: ios/report_problems.sh build.log crash.log audit.log
+        run: ios/report_problems.sh build.log crash.log unit.log audit.log phone.log

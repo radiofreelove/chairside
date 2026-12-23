@@ -90,7 +90,7 @@ struct ComparisonBars: View {
 
   var body: some View {
     Group {
-      if theme.stacksRows {
+      if theme.stacks(comparison) {
         VStack(alignment: .leading, spacing: Space.xl) {
           stacked(comparison.first)
           stacked(comparison.second)

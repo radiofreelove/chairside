@@ -73,8 +73,14 @@ final class ChairsideCoreParityTests: XCTestCase {
         try words.text("published"))
       XCTAssertEqual(story.audit.line, try words.text("audit"))
       try assertComparison(in: story.whyItMatters, matches: words.raw["comparison"])
-      XCTAssertEqual(story.listenScript(withNotes: false), try words.texts("listen"))
-      XCTAssertEqual(story.listenScript(withNotes: true), try words.texts("listen_with_notes"))
+      XCTAssertEqual(
+        story.listenScript(withNotes: false, isRetracted: false), try words.texts("listen"))
+      XCTAssertEqual(
+        story.listenScript(withNotes: true, isRetracted: false),
+        try words.texts("listen_with_notes"))
+      XCTAssertEqual(
+        story.listenScript(withNotes: false, isRetracted: true),
+        try words.texts("listen_retracted"))
     }
   }
 
@@ -270,6 +276,23 @@ final class ChairsideCoreParityTests: XCTestCase {
     }
   }
 
+  func testTheSameCalmThingsAreSaidAboutAnEditionWithoutStories() throws {
+    let file = try VectorObject(file: "reader_filter_visit_prep").object("empty_edition")
+    var state = ReaderState()
+    state.edition = try JSONDecoder().decode(ChairsideEdition.self, from: file.json("edition"))
+    let cases = try file.objects("notices")
+    XCTAssertEqual(
+      Set(try cases.map { try $0.text("request") }), Set(EditionRequest.allCases.map(\.rawValue)))
+    for item in cases {
+      XCTAssertEqual(
+        ReaderNotice.aboutEmptyPages(
+          of: state, after: try XCTUnwrap(EditionRequest(rawValue: item.text("request"))),
+          now: try item.moment("now"))?.rawValue,
+        item.optionalText("expected"),
+        "\(item.raw)")
+    }
+  }
+
   // MARK: design_wcag_vectors.json
 
   func testColorsHaveTheSameLightAndContrast() throws {
@@ -288,6 +311,19 @@ final class ChairsideCoreParityTests: XCTestCase {
         .contrast(with: WcagColor(hex: item.text("under")))
       XCTAssertEqual(ratio, try item.number("ratio"), accuracy: 1e-12)
       XCTAssertGreaterThanOrEqual(ratio, try item.number("least"), "\(item.raw)")
+    }
+  }
+
+  func testTheSameNumbersStandAboveTheirBars() throws {
+    let cases = try VectorObject(file: "design_wcag_vectors").objects("stacked_comparisons")
+    XCTAssertEqual(Set(try cases.map { try $0.flag("expected") }), [true, false])
+    for item in cases {
+      XCTAssertEqual(
+        ChairsideLayoutTokens.TextScale.stacksComparison(
+          scale: try item.number("scale"), width: try item.number("width"),
+          value: try item.number("value"), room: try item.number("room"),
+          gap: try item.number("gap")),
+        try item.flag("expected"), "\(item.raw)")
     }
   }
 
@@ -475,8 +511,9 @@ extension ChairsideCoreParityTests {
       XCTAssertEqual(try storedObject(again), state, name)
     }
     XCTAssertEqual(machine.visibleStories.map(\.id), try expected.texts("visible"), name)
+    let now = try SampleEditions().now()
     XCTAssertEqual(
-      ReaderNotice.aboutEmptyPages(of: machine.state)?.rawValue,
+      ReaderNotice.aboutEmptyPages(of: machine.state, after: .accepted, now: now)?.rawValue,
       expected.optionalText("notice"), name)
     if let count = expected.raw["nod_count"] as? Int {
       XCTAssertEqual(machine.state.nods.count, count, name)

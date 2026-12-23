@@ -99,8 +99,17 @@ void main() {
           'published': AppCopy.published(formatLongDate(source.publishedOn)),
           'audit': auditLine(story.audit),
           'comparison': _comparison(story.whyItMatters),
-          'listen': listenScript(story, withNotes: false),
-          'listen_with_notes': listenScript(story, withNotes: true),
+          'listen': listenScript(story, withNotes: false, isRetracted: false),
+          'listen_with_notes': listenScript(
+            story,
+            withNotes: true,
+            isRetracted: false,
+          ),
+          'listen_retracted': listenScript(
+            story,
+            withNotes: false,
+            isRetracted: true,
+          ),
         }, expected);
       }
     });
@@ -297,6 +306,29 @@ void main() {
     });
   });
 
+  test('says the same calm things about an edition without stories', () {
+    final file =
+        _read('reader_filter_visit_prep.json')['empty_edition']!
+            as Map<String, Object?>;
+    final state = ReaderState(edition: Edition.fromJson(file['edition']));
+    final cases = _objects(file['notices']);
+    expect(
+      {for (final item in cases) item['request']},
+      {for (final request in EditionRequest.values) request.name},
+    );
+    for (final item in cases) {
+      expect(
+        emptyNotice(
+          state,
+          request: EditionRequest.values.byName(item['request']! as String),
+          now: DateTime.parse(item['now']! as String),
+        )?.name,
+        item['expected'],
+        reason: '$item',
+      );
+    }
+  });
+
   test('says the same calm things about an edition', () {
     final cases = _objects(
       _read('reader_filter_visit_prep.json')['edition_notices'],
@@ -359,6 +391,25 @@ void main() {
               role.name: palette[role].hex,
           },
       });
+    });
+
+    test('puts the same numbers above their bars', () {
+      final cases = _objects(file['stacked_comparisons']);
+      expect(cases.map((item) => item['expected']).toSet(), {true, false});
+      for (final item in cases) {
+        double number(String key) => (item[key]! as num).toDouble();
+        expect(
+          tokens.textScale.stacksComparison(
+            scale: number('scale'),
+            width: number('width'),
+            value: number('value'),
+            room: number('room'),
+            gap: number('gap'),
+          ),
+          item['expected'],
+          reason: '$item',
+        );
+      }
     });
 
     test('grows text the same way', () {
@@ -584,7 +635,12 @@ void _expectState(ReaderStateMachine machine, Map<String, Object?> expected) {
     expect(jsonDecode(jsonEncode(machine.state.toJson())), state);
   }
   expect(machine.visibleStories.map((story) => story.id), expected['visible']);
-  expect(emptyNotice(machine.state)?.name, expected['notice']);
+  final notice = emptyNotice(
+    machine.state,
+    request: EditionRequest.accepted,
+    now: sampleNow,
+  );
+  expect(notice?.name, expected['notice']);
   if (expected['nod_count'] case final int count) {
     expect(machine.state.nods, hasLength(count));
     expect(machine.state.nods.first, expected['oldest_nod']);

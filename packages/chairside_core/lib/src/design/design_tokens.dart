@@ -336,6 +336,7 @@ final class TextScaleTokens {
     required this.comfort,
     required this.stackRowsAbove,
     required this.stackRowsBelowWidth,
+    required this.captionBesideNumber,
   });
 
   /// The smallest effective scale.
@@ -359,6 +360,10 @@ final class TextScaleTokens {
 
   /// Action rows become one column when their container is narrower than this.
   final double stackRowsBelowWidth;
+
+  /// The least width of a caption that stands beside its number, at a scale of
+  /// 1.
+  final double captionBesideNumber;
 
   /// The scale to draw with, from the device's own scale and the reader's
   /// choice.
@@ -397,6 +402,20 @@ final class TextScaleTokens {
   /// Whether a row of actions should become one column.
   bool stacksRows({required double scale, required double width}) =>
       scale > stackRowsAbove || width < stackRowsBelowWidth;
+
+  /// Whether two compared numbers stand above their bars and not beside them.
+  ///
+  /// [value] is the width of the longer number, [room] the width of the column,
+  /// and [gap] the space between a number and its bar.
+  bool stacksComparison({
+    required double scale,
+    required double width,
+    required double value,
+    required double room,
+    required double gap,
+  }) =>
+      stacksRows(scale: scale, width: width) ||
+      room - value - gap < captionBesideNumber * scale;
 }
 
 /// The size of things that can be pressed.
@@ -701,6 +720,7 @@ final class DesignTokens {
         ),
         stackRowsAbove: scale.number('stack_rows_above'),
         stackRowsBelowWidth: layout.number('stack_rows_below'),
+        captionBesideNumber: layout.number('caption_beside_number'),
       ),
       space: _numbers(json.object('space')),
       radius: _numbers(json.object('radius')),

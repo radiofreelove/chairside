@@ -356,6 +356,10 @@ void _writeLayout(StringBuffer swift, DesignTokens tokens) {
       '    static let stackRowsBelowWidth: Double = '
       '${numberText(scale.stackRowsBelowWidth)}',
     )
+    ..writeln(
+      '    static let captionBesideNumber: Double = '
+      '${numberText(scale.captionBesideNumber)}',
+    )
     ..writeln()
     ..writeln(
       '    static func comfort(_ size: ChairsideComfortSize) -> Double {',

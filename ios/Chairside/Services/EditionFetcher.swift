@@ -224,9 +224,14 @@ struct EditionCache: Sendable {
 
   /// Keeps `file` in place of the one before it.
   ///
-  /// A device without room keeps the older file, and reading goes on.
+  /// That happens in one step, which needs room for both. On a full device the
+  /// older file makes way first, because the app has seen a newer edition and
+  /// would refuse the older one from now on.
   func keep(_ file: Data) {
-    guard (try? file.write(to: url, options: .atomic)) != nil else { return }
+    if (try? file.write(to: url, options: .atomic)) == nil {
+      try? FileManager.default.removeItem(at: url)
+      guard (try? file.write(to: url, options: .atomic)) != nil else { return }
+    }
     var place = url
     var values = URLResourceValues()
     values.isExcludedFromBackup = true

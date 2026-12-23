@@ -35,9 +35,10 @@ extension ChairsideAuditStamp {
 extension ChairsideStory {
   /// What the read-aloud button says, one entry per breath.
   ///
+  /// The warning about a retracted story comes first, as it does on the page.
   /// The study notes are read only when the reader has opened them.
-  func listenScript(withNotes: Bool) -> [String] {
-    var script = [headline]
+  func listenScript(withNotes: Bool, isRetracted: Bool) -> [String] {
+    var script = isRetracted ? [ChairsideCopy.retractedSaved, headline] : [headline]
     if let correctionNote {
       script.append("\(ChairsideCopy.correctionLabel). \(correctionNote)")
     }

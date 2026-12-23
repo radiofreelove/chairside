@@ -1,8 +1,11 @@
+import 'dart:math' as math;
+
 import 'package:chairside_core/chairside_core.dart';
 import 'package:flutter/widgets.dart';
 
 import '../generated/design_tokens.g.dart';
 import '../theme/reader_theme.dart';
+import '../theme/whole_words.dart';
 
 Path _pane(Pane corners) =>
     Path()..addPolygon([for (final (x, y) in corners) Offset(x, y)], true);
@@ -158,8 +161,19 @@ class ComparisonBars extends StatelessWidget {
       width: double.infinity,
       child: _Bar(number.share, isFirst: number == comparison.first),
     );
+    final figure = theme.text(ChairsideType.figure);
     return ExcludeSemantics(
-      child: theme.stacksRows
+      child:
+          ChairsideTokens.textScale.stacksComparison(
+            scale: theme.scale,
+            width: theme.screen.width,
+            value: [
+              for (final number in numbers)
+                measureText(number.value, figure).width,
+            ].reduce(math.max),
+            room: theme.textWidth,
+            gap: ChairsideTokens.spaceM,
+          )
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: ChairsideTokens.spaceXl,

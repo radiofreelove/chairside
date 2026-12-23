@@ -118,7 +118,14 @@ String escapeHtml(String text) => text
 /// What the read-aloud button says, one entry per breath.
 ///
 /// The study notes are read only [withNotes], when the reader has opened them.
-List<String> listenScript(Story story, {required bool withNotes}) => [
+/// A story that [isRetracted] starts with the warning, so that nobody hears its
+/// findings first.
+List<String> listenScript(
+  Story story, {
+  required bool withNotes,
+  required bool isRetracted,
+}) => [
+  if (isRetracted) AppCopy.retractedSaved,
   story.headline,
   if (story.correctionNote case final note?)
     '${AppCopy.correctionLabel}. $note',

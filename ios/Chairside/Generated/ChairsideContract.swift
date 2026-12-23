@@ -984,6 +984,7 @@ enum ChairsideLayoutTokens {
     static let fitFloor: Double = 1.75
     static let stackRowsAbove: Double = 1.5
     static let stackRowsBelowWidth: Double = 340
+    static let captionBesideNumber: Double = 162
 
     static func comfort(_ size: ChairsideComfortSize) -> Double {
       switch size {
@@ -1379,6 +1380,7 @@ enum ChairsideCopy {
   static let staleOver36h = "Today's edition isn't ready yet. Here is the latest one."
   static let retry = "Try again"
   static let noStories = "There are no stories today. The next edition comes tomorrow."
+  static let latestIsEmpty = "The latest edition has no stories."
   static let filterTitle = "Choose topics"
   static let filterIntro = "You will see stories on the topics you choose. With none chosen, you see every story. Your choices stay on this device."
   static let filterAll = "All Cancer Advances"

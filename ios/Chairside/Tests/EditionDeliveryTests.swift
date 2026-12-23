@@ -108,6 +108,17 @@ final class EditionCacheTests: XCTestCase {
     XCTAssertTrue(try isLeftOutOfBackups(cache), "A new file needs the mark again")
   }
 
+  func testAFileThatCannotReplaceTheOldOneTakesItsPlace() throws {
+    let cache = try temporaryCache()
+    // Nothing can replace a folder in one step. On a full device the same
+    // happens to a file, because the old and the new one need room together.
+    try FileManager.default.createDirectory(at: cache.url, withIntermediateDirectories: false)
+    let file = Data("signed".utf8)
+    cache.keep(file)
+    XCTAssertEqual(cache.file(), file)
+    XCTAssertTrue(try isLeftOutOfBackups(cache))
+  }
+
   private func isLeftOutOfBackups(_ cache: EditionCache) throws -> Bool {
     // A fresh URL, because a URL remembers what it was told before.
     let url = URL(filePath: cache.url.path(percentEncoded: false))

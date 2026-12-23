@@ -52,6 +52,33 @@ Map<String, Object?> designVectors(DesignTokens tokens) {
           for (final width in const [320.0, 393.0])
             _textScale(tokens, device, comfort, width),
     ],
+    'stacked_comparisons': [
+      for (final (scale, width, value, room) in const [
+        (1.0, 393.0, 179.0, 353.0),
+        (1.0, 393.0, 180.0, 353.0),
+        (1.4, 393.0, 114.0, 353.0),
+        (1.4, 393.0, 115.0, 353.0),
+        (0.85, 393.0, 203.0, 353.0),
+        (1.4, 1024.0, 335.0, 680.0),
+        (1.5, 1024.0, 10.0, 680.0),
+        (1.6, 1024.0, 10.0, 680.0),
+        (1.0, 320.0, 10.0, 288.0),
+      ])
+        {
+          'scale': scale,
+          'width': width,
+          'value': value,
+          'room': room,
+          'gap': tokens.space['m'],
+          'expected': tokens.textScale.stacksComparison(
+            scale: scale,
+            width: width,
+            value: value,
+            room: room,
+            gap: tokens.space['m']!,
+          ),
+        },
+    ],
     'fitted_text': [
       for (final (size, scale, word, room) in const [
         (24.0, 3.1, 200.0, 288.0),

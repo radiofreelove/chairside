@@ -99,6 +99,34 @@ void main() {
     }
   });
 
+  testWidgets('a long number stands above its bar, so its caption has room', (
+    tester,
+  ) async {
+    const words =
+        'People lived without growth of the cancer for more than 11 months '
+        'with the new drug, compared with less than 5 months with '
+        'chemotherapy.';
+    final edition = Edition(
+      editionDate: sampleEdition.editionDate,
+      publishedAt: sampleEdition.publishedAt,
+      stories: [
+        Story.fromJson({...story.toJson(), 'why_it_matters': words}),
+      ],
+      retractedIds: const [],
+    );
+    await Reader.open(tester, textScale: 1.4, fetch: () => signed(edition));
+    final numbers = findComparison(words)!;
+    expect(numbers.first.value, 'more than 11 months');
+    final captionSize = ChairsideType.caption.fontSize! * 1.4;
+    for (final side in [numbers.first, numbers.second]) {
+      final caption = tester.renderObject<RenderBox>(find.text(side.caption));
+      expect(
+        caption.constraints.maxWidth,
+        greaterThanOrEqualTo(12 * captionSize),
+      );
+    }
+  });
+
   testWidgets('saving opens a private question that stays with the story', (
     tester,
   ) async {
@@ -153,13 +181,19 @@ void main() {
   ) async {
     final reader = await Reader.open(tester);
     await reader.press(AppCopy.listenOff);
-    expect(reader.device.speaking, listenScript(story, withNotes: false));
+    expect(
+      reader.device.speaking,
+      listenScript(story, withNotes: false, isRetracted: false),
+    );
     await reader.press(AppCopy.listenOn);
     expect(reader.device.speaking, isNull);
 
     await reader.press(AppCopy.layerTwoToggle);
     await reader.press(AppCopy.listenOff);
-    expect(reader.device.speaking, listenScript(story, withNotes: true));
+    expect(
+      reader.device.speaking,
+      listenScript(story, withNotes: true, isRetracted: false),
+    );
     reader.device.finishSpeaking();
     await tester.pumpAndSettle();
     expect(reader.button(AppCopy.listenOff), findsOneWidget);
@@ -224,6 +258,25 @@ void main() {
     await reader.press(AppCopy.listenOff);
     await reader.press(AppCopy.saveOn);
     expect(reader.device.speaking, isNull);
+  });
+
+  testWidgets('a retracted story warns on its page and aloud', (tester) async {
+    final reader = await Reader.open(
+      tester,
+      state: ReaderState(
+        saved: [
+          SavedStory(
+            story: story,
+            savedOn: CalendarDate.parse('2027-01-10'),
+            isRetracted: true,
+          ),
+        ],
+        filter: const StoryFilter(savedOnly: true),
+      ),
+    );
+    expect(find.text(AppCopy.retractedSaved), findsOneWidget);
+    await reader.press(AppCopy.listenOff);
+    expect(reader.device.speaking?.first, AppCopy.retractedSaved);
   });
 
   testWidgets('a correction stands before the story', (tester) async {

@@ -129,7 +129,11 @@ final class ReaderScript {
   /// What the app shows and stores now.
   Map<String, Object?> expected({String? today, bool withState = true}) => {
     'visible': [for (final story in _machine.visibleStories) story.id],
-    'notice': emptyNotice(_machine.state)?.name,
+    'notice': emptyNotice(
+      _machine.state,
+      request: EditionRequest.accepted,
+      now: sampleNow,
+    )?.name,
     if (withState) 'state': _machine.state.toJson(),
     if (!withState) ...{
       'nod_count': _machine.state.nods.length,

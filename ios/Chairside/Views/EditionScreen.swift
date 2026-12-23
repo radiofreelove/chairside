@@ -25,6 +25,7 @@ struct EditionScreen: View {
   @Environment(\.theme) private var theme
 
   var body: some View {
+    let page = model.page
     let buttons = dockActions
     let dock = DockShape(theme, hasTurns: buttons.main != nil)
     let frame = PageFrame(
@@ -61,15 +62,8 @@ struct EditionScreen: View {
 
   // MARK: Pages
 
-  private var page: Page {
-    if model.emptyNotice == .noStories { return .end }
-    if model.stories.isEmpty { return .notice }
-    if let story = model.openStory { return .story(story.id) }
-    return .end
-  }
-
   @ViewBuilder
-  private func content(of page: Page, in frame: PageFrame) -> some View {
+  private func content(of page: ReaderPage, in frame: PageFrame) -> some View {
     switch page {
     case .story(let id):
       if let index = model.stories.firstIndex(where: { $0.id == id }) {
@@ -93,7 +87,7 @@ struct EditionScreen: View {
   private func turn(toward side: Double, _ change: @MainActor () -> Void) {
     direction = side
     change()
-    let name = page.name
+    let name = model.page.name
     Task {
       // The new page has to stand still before anything can land on it.
       try? await Task.sleep(for: .seconds(theme.reducesMotion ? 0.1 : 0.5))
@@ -128,26 +122,6 @@ struct EditionScreen: View {
   }
 }
 
-/// A page of the edition.
-private enum Page: Hashable {
-  /// The page of one story.
-  case story(String)
-
-  /// The first page when there is no story to show.
-  case notice
-
-  /// The last page.
-  case end
-
-  /// A name for the page. The id of a story is a UUID, so none is the same.
-  var name: String {
-    switch self {
-    case .story(let id): id
-    case .notice: "notice"
-    case .end: "end"
-    }
-  }
-}
 
 /// What every page needs to know about the window around it.
 private struct PageFrame {

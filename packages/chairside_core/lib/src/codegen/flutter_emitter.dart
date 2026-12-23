@@ -91,6 +91,7 @@ void _writeTokens(StringBuffer dart, DesignTokens tokens) {
     'comfort: ${_map(comfort)}',
     'stackRowsAbove: ${numberText(scale.stackRowsAbove)}',
     'stackRowsBelowWidth: ${numberText(scale.stackRowsBelowWidth)}',
+    'captionBesideNumber: ${numberText(scale.captionBesideNumber)}',
   ]);
   constant('The size of things that can be pressed.', 'target = TargetTokens', [
     'primaryHeight: ${numberText(tokens.target.primaryHeight)}',

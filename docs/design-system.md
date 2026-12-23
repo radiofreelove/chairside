@@ -114,6 +114,7 @@ Sizes on the website, in pixels. They grow with the window:
 - A headline stops at 56 points, and never before it has doubled.
 - When its longest word is wider than the column, a headline or a button label shrinks until the word fits, to 1.75 times its size at the least, so that words stay whole.
 - Above 1.5 times, or on a screen under 340 points wide, rows turn into stacks.
+- Two compared numbers stand beside their bars while the caption under each bar has room for 12 times its own text size, which is 162 points at the standard size. With less room, or with a long number such as "more than 11 months", each number stands above its bar.
 
 ## Sizes
 
@@ -209,6 +210,7 @@ Every fixed string that a reader sees or hears. The source is [`app_copy.dart`](
 | `staleOver36h` | Today's edition isn't ready yet. Here is the latest one. |
 | `retry` | Try again |
 | `noStories` | There are no stories today. The next edition comes tomorrow. |
+| `latestIsEmpty` | The latest edition has no stories. |
 | `filterTitle` | Choose topics |
 | `filterIntro` | You will see stories on the topics you choose. With none chosen, you see every story. Your choices stay on this device. |
 | `filterAll` | All Cancer Advances |
