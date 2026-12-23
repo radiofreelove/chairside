@@ -148,6 +148,22 @@ final class AppUnderTest {
       forDuration: 0.05, thenDragTo: end, withVelocity: .default, thenHoldForDuration: 0.1)
   }
 
+  /// Drags the corner of the window until it is as narrow as a phone.
+  func shrinkWindow(file: StaticString = #filePath, line: UInt = #line) {
+    let window = app.windows.firstMatch
+    for _ in 0..<5 where window.frame.width > 450 {
+      let corner = window.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 1))
+        .withOffset(CGVector(dx: -5, dy: -5))
+      corner.press(
+        forDuration: 0.4, thenDragTo: corner.withOffset(CGVector(dx: -250, dy: -250)),
+        withVelocity: .slow, thenHoldForDuration: 0.4)
+      wait(1)
+    }
+    if window.frame.width > 450 {
+      fail("The window stays \(window.frame.width) points wide", file: file, line: line)
+    }
+  }
+
   /// Lets `seconds` pass.
   func wait(_ seconds: Double) {
     RunLoop.current.run(until: Date(timeIntervalSinceNow: seconds))

@@ -34,7 +34,7 @@ struct ChairsideTheme: Equatable, Sendable {
   /// The height of the window or sheet.
   let height: Double
 
-  /// The height that the clock or the camera covers.
+  /// The height that the clock, the camera, or the buttons of a window cover.
   let safeTop: Double
 
   /// The height that belongs to the home gesture.

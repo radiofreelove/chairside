@@ -99,6 +99,35 @@ final class ReaderJourneyTests: XCTestCase {
     }
   }
 
+  /// iPadOS draws the buttons of a small window over its upper left corner.
+  func testTheButtonsOfAWindowCoverNoWords() throws {
+    guard #available(iOS 26, *), UIDevice.current.userInterfaceIdiom == .pad else {
+      throw XCTSkip("Only an iPad has windows with buttons.")
+    }
+    let reader = try AppUnderTest()
+    reader.shrinkWindow()
+    func expectInSight(_ title: String, line: UInt = #line) {
+      let words = reader.text(title)
+      reader.expect(words, line: line)
+      // Measured on iPadOS 26.5.
+      let buttons = CGRect(
+        origin: reader.app.windows.firstMatch.frame.origin, size: CGSize(width: 66, height: 43))
+      XCTAssertFalse(
+        words.frame.intersects(buttons), "\(title) at \(words.frame) is behind \(buttons)",
+        line: line)
+    }
+    expectInSight(ChairsideCopy.mastheadTitle)
+    let sheets = [
+      (ChairsideCopy.dockFilter, ChairsideCopy.filterTitle),
+      (ChairsideCopy.dockAbout, ChairsideCopy.aboutTitle),
+    ]
+    for (button, title) in sheets {
+      reader.press(button)
+      expectInSight(title)
+      reader.closeSheet()
+    }
+  }
+
   func testTopicsNarrowTheEditionAndComeBack() throws {
     let reader = try AppUnderTest()
     reader.press(ChairsideCopy.dockFilter)

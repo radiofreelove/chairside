@@ -9,7 +9,7 @@ struct Room: Equatable, Sendable {
   /// The full height, from edge to edge.
   let height: Double
 
-  /// The height that the clock or the camera covers.
+  /// The height that the clock, the camera, or the buttons of a window cover.
   let top: Double
 
   /// The height that belongs to the home gesture.
@@ -23,25 +23,36 @@ struct Room: Equatable, Sendable {
 }
 
 extension Room {
-  /// Works out the room from the `size` between the safe edges, the `insets`
-  /// around it, and the `openSize` that there would be without a keyboard.
+  /// Works out the room from the `size` between the safe edges and the `insets`
+  /// around it.
   ///
-  /// Only `hasKeyboard` tells whether there is one. For a tall sheet on an iPad
-  /// SwiftUI gives an `openSize` that is larger than the sheet (seen on iPadOS
-  /// 26.5), although nothing covers it.
-  init(size: CGSize, insets: EdgeInsets, openSize: CGSize?, hasKeyboard: Bool) {
+  /// `windowButtons` is the upper left corner that belongs to the buttons of a
+  /// window. The light of the header may shine behind them, but no words stand
+  /// there.
+  ///
+  /// `openSize` is the size that there would be without a keyboard. Only
+  /// `hasKeyboard` tells whether there is one. For a tall sheet on an iPad SwiftUI
+  /// gives an `openSize` that is larger than the sheet (seen on iPadOS 26.5),
+  /// although nothing covers it.
+  init(
+    size: CGSize, insets: EdgeInsets, windowButtons: CGSize = .zero, openSize: CGSize?,
+    hasKeyboard: Bool
+  ) {
     // A size from before the device was turned says nothing about a keyboard.
     var covered = 0.0
     if hasKeyboard, let openSize, openSize.width == size.width {
       covered = max(0, Double(openSize.height - size.height))
     }
+    let width = Double(size.width + insets.leading + insets.trailing)
+    let height = Double(size.height + insets.top + insets.bottom)
+    let sides = Double(max(insets.leading, insets.trailing))
+    let page = ChairsideTheme(width: width, height: height, safeSides: sides)
+    let meetsButtons = page.columnInset + page.gutter < Double(windowButtons.width)
     self.init(
-      width: Double(size.width + insets.leading + insets.trailing),
-      height: Double(size.height + insets.top + insets.bottom),
-      top: Double(insets.top),
+      width: width, height: height,
+      top: max(Double(insets.top), meetsButtons ? Double(windowButtons.height) : 0),
       bottom: max(0, Double(insets.bottom) - covered),
-      sides: Double(max(insets.leading, insets.trailing)),
-      isTyping: covered > 1)
+      sides: sides, isTyping: covered > 1)
   }
 }
 
@@ -62,7 +73,8 @@ struct RoomReader<Content: View>: View {
     GeometryReader { proxy in
       content(
         Room(
-          size: proxy.size, insets: proxy.safeAreaInsets, openSize: openSize,
+          size: proxy.size, insets: proxy.safeAreaInsets,
+          windowButtons: windowButtons(in: proxy), openSize: openSize,
           hasKeyboard: hasKeyboard))
     }
     .background {
@@ -72,6 +84,13 @@ struct RoomReader<Content: View>: View {
     }
     .onReceive(Keyboard.arrives) { _ in hasKeyboard = true }
     .onReceive(Keyboard.isGone) { _ in hasKeyboard = false }
+  }
+
+  /// The corner that iPadOS 26 keeps for the buttons of a window. It is empty when
+  /// the app fills the screen.
+  private func windowButtons(in proxy: GeometryProxy) -> CGSize {
+    guard #available(iOS 26.0, *) else { return .zero }
+    return proxy.containerCornerInsets.topLeading
   }
 }
 
