@@ -66,7 +66,7 @@ Someone with the key can sign an edition that apps accept, if they can also repl
 4. Send an update to Apple and ask for an expedited review. Until readers install it, their app still trusts the leaked key.
 5. Say publicly what happened, on the website and in the [changelog](../CHANGELOG.md).
 
-The yearly change of the key goes the same way, without the hurry.
+The yearly change of the key goes the same way, without the hurry: `2027-02` takes over from `2027-01`, and a new key, `2028-01`, becomes the next one.
 
 ### 6. An upload cannot be confirmed
 

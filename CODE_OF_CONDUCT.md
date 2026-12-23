@@ -24,6 +24,6 @@ People who write here may be sick, may be caring for someone who is, or may have
 
 Write to `editorial@readchairside.com` with "Conduct" at the start of the subject. Say what happened and where. One person reads it: the owner. The report stays private, and nobody learns your name from us.
 
-The owner can edit or remove a comment, lock a discussion, or block an account. Whoever was reported hears why. If the report is about the owner, GitHub also [takes reports](https://docs.github.com/en/communities/maintaining-your-safety-on-github/reporting-abuse-or-spam) (page not opened, because it cannot be reached from the build environment).
+The owner can edit or remove a comment, lock a discussion, or block an account. Whoever was reported hears why. If the report is about the owner, GitHub also [takes reports](https://docs.github.com/en/communities/maintaining-your-safety-on-github/reporting-abuse-or-spam) (unverified).
 
 These rules apply in issues, pull requests, reviews, the wiki, and email about Chairside.
