@@ -16,8 +16,8 @@ const minGeminiGap = Duration(milliseconds: 4200);
 
 /// Asks Gemini Helium for structured answers through the Interactions API.
 ///
-/// Every call is reserved in the ledger first, is never stored by Google, has
-/// a hard token limit, and is sent once. A repeat would be paid twice.
+/// Every call is reserved in the ledger first, switches off storage for later
+/// use, has a hard token limit, and is sent once. A repeat would be paid twice.
 final class GeminiHelium {
   /// Creates a client. The key goes into one header and nowhere else.
   GeminiHelium({
