@@ -149,6 +149,10 @@ abstract final class AppCopy {
   static const noStories =
       'There are no stories today. The next edition comes tomorrow.';
 
+  /// Shown below the date of an edition without stories, when it is late or a
+  /// newer one could not be read.
+  static const latestIsEmpty = 'The latest edition has no stories.';
+
   /// The title of the topics sheet.
   static const filterTitle = 'Choose topics';
 
@@ -379,6 +383,7 @@ abstract final class AppCopy {
     'staleOver36h': staleOver36h,
     'retry': retry,
     'noStories': noStories,
+    'latestIsEmpty': latestIsEmpty,
     'filterTitle': filterTitle,
     'filterIntro': filterIntro,
     'filterAll': filterAll,

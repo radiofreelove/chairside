@@ -32,6 +32,17 @@ extension ChairsideLayoutTokens.TextScale {
   static func stacksRows(scale: Double, width: Double) -> Bool {
     scale > stackRowsAbove || width < stackRowsBelowWidth
   }
+
+  /// Whether two compared numbers stand above their bars and not beside them.
+  ///
+  /// `value` is the width of the longer number, `room` the width of the column,
+  /// and `gap` the space between a number and its bar.
+  static func stacksComparison(
+    scale: Double, width: Double, value: Double, room: Double, gap: Double
+  ) -> Bool {
+    stacksRows(scale: scale, width: width)
+      || room - value - gap < captionBesideNumber * scale
+  }
 }
 
 extension ChairsideLayoutTokens.Page {

@@ -118,7 +118,7 @@ Chairside is educational and is not medical advice. Bring any questions to your 
 
   group('reading aloud', () {
     test('says the headline, why it matters, then the takeaways', () {
-      expect(listenScript(story, withNotes: false), [
+      expect(listenScript(story, withNotes: false, isRetracted: false), [
         story.headline,
         'Why it matters. ${story.whyItMatters}',
         for (final item in story.keyTakeaways) '${item.label}. ${item.text}',
@@ -126,9 +126,17 @@ Chairside is educational and is not medical advice. Bring any questions to your 
     });
 
     test('adds the study notes when they are open', () {
-      expect(listenScript(story, withNotes: true).skip(5), [
+      final script = listenScript(story, withNotes: true, isRetracted: false);
+      expect(script.skip(5), [
         'How it works. ${story.howItWorks}',
         "What we still don't know. ${story.whatsMissing}",
+      ]);
+    });
+
+    test('warns about a retracted story before anything else', () {
+      expect(listenScript(story, withNotes: false, isRetracted: true), [
+        AppCopy.retractedSaved,
+        ...listenScript(story, withNotes: false, isRetracted: false),
       ]);
     });
 
@@ -138,7 +146,7 @@ Chairside is educational and is not medical advice. Bring any questions to your 
         updatedAt: DateTime.utc(2027, 1, 16),
       );
       expect(
-        listenScript(corrected, withNotes: false)[1],
+        listenScript(corrected, withNotes: false, isRetracted: false)[1],
         'Correction. We fixed the number of adults.',
       );
     });

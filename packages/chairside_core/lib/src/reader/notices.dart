@@ -36,8 +36,12 @@ enum ReaderNotice {
   /// The newest edition is a late one.
   stale(AppCopy.staleOver36h),
 
-  /// The edition has no stories.
+  /// Today's edition has no stories.
   noStories(AppCopy.noStories),
+
+  /// The newest edition on the device has no stories, and it may not be from
+  /// today.
+  latestIsEmpty(AppCopy.latestIsEmpty),
 
   /// No story matches the chosen topics.
   filterEmpty(AppCopy.filterEmpty),
@@ -77,13 +81,23 @@ ReaderNotice? editionNotice({
 /// Why there is no story to show, or null when there is one.
 ///
 /// Before the first edition arrives, [editionNotice] says all there is to say.
-ReaderNotice? emptyNotice(ReaderState state) {
+ReaderNotice? emptyNotice(
+  ReaderState state, {
+  required EditionRequest request,
+  required DateTime now,
+}) {
   if (state.filter.savedOnly) {
     return state.saved.isEmpty ? ReaderNotice.nothingSaved : null;
   }
   final stories = state.edition?.stories;
   if (stories == null) return null;
-  if (stories.isEmpty) return ReaderNotice.noStories;
+  if (stories.isEmpty) {
+    final isToday =
+        (request == EditionRequest.accepted ||
+            request == EditionRequest.running) &&
+        !isEditionStale(state.edition!, now: now);
+    return isToday ? ReaderNotice.noStories : ReaderNotice.latestIsEmpty;
+  }
   return filterStories(stories, state.filter).isEmpty
       ? ReaderNotice.filterEmpty
       : null;

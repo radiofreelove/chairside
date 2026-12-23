@@ -333,13 +333,15 @@ Iterable<TokenFinding> _checkTextScale(DesignTokens tokens) sync* {
       scale.fitFloor >= 1.75 &&
       scale.stackRowsAbove == 1.5 &&
       scale.stackRowsBelowWidth == 340 &&
+      scale.captionBesideNumber >= 12 * tokens.type['caption']!.size &&
       dock.stackAbove == 2.0;
   if (!isAsPromised) {
     yield const TokenFinding(
       TokenRule.textScale,
       'Text must scale from 0.85 to 3.1 with comfort steps of 1.0, 1.2, and '
       '1.4, never shrink a headline below 1.75, stack rows above 1.5 or '
-      'under 340 points, and wrap the dock above 2.0.',
+      'under 340 points, give a caption 12 times its size, and wrap the dock '
+      'above 2.0.',
     );
   }
 }

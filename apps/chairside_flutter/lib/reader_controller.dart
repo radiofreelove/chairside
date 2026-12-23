@@ -64,7 +64,8 @@ final class ReaderController extends ChangeNotifier {
       editionNotice(request: _request, edition: state.edition, now: _now());
 
   /// Why there is no story to show, or null when there is one.
-  ReaderNotice? get emptyNote => emptyNotice(state);
+  ReaderNotice? get emptyNote =>
+      emptyNotice(state, request: _request, now: _now());
 
   List<String> get _storyIds => [for (final story in stories) story.id];
 
@@ -177,7 +178,11 @@ final class ReaderController extends ChangeNotifier {
     } else {
       _speakingId = story.id;
       device.speak(
-        listenScript(story, withNotes: hasOpenNotes(story.id)),
+        listenScript(
+          story,
+          withNotes: hasOpenNotes(story.id),
+          isRetracted: state.savedStory(story.id)?.isRetracted ?? false,
+        ),
         whenDone: () {
           _speakingId = null;
           notifyListeners();

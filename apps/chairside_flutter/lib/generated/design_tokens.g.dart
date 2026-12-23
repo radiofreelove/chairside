@@ -172,6 +172,7 @@ abstract final class ChairsideTokens {
     },
     stackRowsAbove: 1.5,
     stackRowsBelowWidth: 340,
+    captionBesideNumber: 162,
   );
 
   /// The size of things that can be pressed.

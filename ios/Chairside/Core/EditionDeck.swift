@@ -109,8 +109,12 @@ enum ReaderNotice: String, CaseIterable, Hashable, Sendable {
   /// The newest edition is a late one.
   case stale
 
-  /// The edition has no stories.
+  /// Today's edition has no stories.
   case noStories
+
+  /// The newest edition on the device has no stories, and it may not be from
+  /// today.
+  case latestIsEmpty
 
   /// No story matches the chosen topics.
   case filterEmpty
@@ -127,6 +131,7 @@ enum ReaderNotice: String, CaseIterable, Hashable, Sendable {
     case .verifyFailed: ChairsideCopy.verifyFailed
     case .stale: ChairsideCopy.staleOver36h
     case .noStories: ChairsideCopy.noStories
+    case .latestIsEmpty: ChairsideCopy.latestIsEmpty
     case .filterEmpty: ChairsideCopy.filterEmpty
     case .nothingSaved: ChairsideCopy.visitEmpty
     }
@@ -160,10 +165,17 @@ enum ReaderNotice: String, CaseIterable, Hashable, Sendable {
   ///
   /// Before the first edition arrives, `about(_:after:now:)` says all there is
   /// to say.
-  static func aboutEmptyPages(of state: ReaderState) -> ReaderNotice? {
+  static func aboutEmptyPages(
+    of state: ReaderState, after request: EditionRequest, now: Date
+  ) -> ReaderNotice? {
     if state.filter.savedOnly { return state.saved.isEmpty ? .nothingSaved : nil }
-    guard let stories = state.edition?.stories else { return nil }
-    if stories.isEmpty { return .noStories }
+    guard let edition = state.edition else { return nil }
+    if edition.stories.isEmpty {
+      let isToday =
+        (request == .accepted || request == .running)
+        && !EditionTiming.isStale(publishedAt: edition.publishedAt, now: now)
+      return isToday ? .noStories : .latestIsEmpty
+    }
     return state.visibleStories.isEmpty ? .filterEmpty : nil
   }
 }

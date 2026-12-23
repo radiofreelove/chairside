@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:chairside_core/chairside_core.dart';
 import 'package:chairside_core/samples.dart';
@@ -120,21 +121,57 @@ void main() {
     expect(find.text(AppCopy.loading), findsOneWidget);
   });
 
-  testWidgets('a day without news ends at once', (tester) async {
-    final reader = await Reader.open(
-      tester,
-      fetch: () => signed(
-        Edition(
-          editionDate: sampleEdition.editionDate,
-          publishedAt: sampleEdition.publishedAt,
-          stories: const [],
-          retractedIds: const [],
-        ),
+  group('a day without news', () {
+    Future<Uint8List> file() => signed(
+      Edition(
+        editionDate: sampleEdition.editionDate,
+        publishedAt: sampleEdition.publishedAt,
+        stories: const [],
+        retractedIds: const [],
       ),
     );
-    expect(find.text(AppCopy.noStories), findsOneWidget);
-    expect(find.text(AppCopy.endCardReminder), findsOneWidget);
-    expect(reader.button(AppCopy.dockTop), findsNothing);
+
+    testWidgets('ends at once', (tester) async {
+      final reader = await Reader.open(tester, fetch: file);
+      expect(find.text(AppCopy.noStories), findsOneWidget);
+      expect(find.text(AppCopy.endCardReminder), findsOneWidget);
+      expect(reader.button(AppCopy.dockTop), findsNothing);
+    });
+
+    testWidgets('says when it was, once it is late', (tester) async {
+      await Reader.open(
+        tester,
+        fetch: file,
+        now: sampleNow.add(const Duration(days: 2)),
+      );
+      expect(find.text(AppCopy.staleOver36h), findsOneWidget);
+      expect(find.text(AppCopy.latestIsEmpty), findsOneWidget);
+      expect(
+        find.text(formatEditionDate(sampleEdition.editionDate)),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('offers to try again without a connection', (tester) async {
+      var isOnline = true;
+      final reader = await Reader.open(
+        tester,
+        fetch: () => isOnline ? file() : throw const NoConnectionException(),
+      );
+      isOnline = false;
+      await tester.runAsync(reader.controller.refresh);
+      await tester.pumpAndSettle();
+      expect(find.text(AppCopy.offlineCached), findsOneWidget);
+      expect(find.text(AppCopy.latestIsEmpty), findsOneWidget);
+      isOnline = true;
+      await tester.runAsync(() async {
+        await tester.tap(reader.button(AppCopy.retry));
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+      });
+      await tester.pumpAndSettle();
+      expect(find.text(AppCopy.offlineCached), findsNothing);
+      expect(find.text(AppCopy.endCardReminder), findsOneWidget);
+    });
   });
 
   testWidgets('a filter without a match offers every topic', (tester) async {

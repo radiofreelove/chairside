@@ -12,6 +12,27 @@ enum FilterChoice: Hashable {
   case topic(CancerTag)
 }
 
+/// A page of the edition.
+enum ReaderPage: Hashable, Sendable {
+  /// The page of one story.
+  case story(String)
+
+  /// The first page when there is no story to show.
+  case notice
+
+  /// The last page.
+  case end
+
+  /// A name for the page. The id of a story is a UUID, so none is the same.
+  var name: String {
+    switch self {
+    case .story(let id): id
+    case .notice: "notice"
+    case .end: "end"
+    }
+  }
+}
+
 /// Joins the shared reader logic to the screen and to the device.
 ///
 /// All behavior lives in `ReaderStateMachine` and `EditionDeck`. This class only
@@ -22,7 +43,7 @@ enum FilterChoice: Hashable {
 @MainActor
 @Observable
 final class ReaderModel {
-  /// The open page.
+  /// Where the open page is in the edition.
   private(set) var deck = EditionDeck(storyCount: 0)
 
   private var machine: ReaderStateMachine
@@ -32,6 +53,8 @@ final class ReaderModel {
 
   @ObservationIgnored private var isOpen = false
   @ObservationIgnored private var isAsking = false
+  @ObservationIgnored private var hasLeft = false
+  @ObservationIgnored private var cameBackWhileAsking = false
   private let fetcher: EditionFetcher
   private let store: LocalStore
   private let voice: any ReadingVoice
@@ -66,7 +89,20 @@ final class ReaderModel {
   }
 
   /// Why there is no story to show, or nil when there is one.
-  var emptyNotice: ReaderNotice? { ReaderNotice.aboutEmptyPages(of: state) }
+  var emptyNotice: ReaderNotice? {
+    ReaderNotice.aboutEmptyPages(of: state, after: request, now: now())
+  }
+
+  /// The open page.
+  ///
+  /// A day without stories is over at once. An older edition without stories
+  /// says first what is known about today.
+  var page: ReaderPage {
+    if emptyNotice == .noStories { return .end }
+    if stories.isEmpty { return .notice }
+    if let openStory { return .story(openStory.id) }
+    return .end
+  }
 
   /// The page for the next visit, dated with the reader's own day.
   var visitPrep: VisitPrep { VisitPrep(state: state, today: today) }
@@ -92,7 +128,7 @@ final class ReaderModel {
   func refresh() async {
     guard !isAsking else { return }
     isAsking = true
-    defer { isAsking = false }
+    cameBackWhileAsking = false
     request = .running
     switch await fetcher.newest(after: state.watermark, now: now()) {
     case .accepted(let edition):
@@ -102,17 +138,36 @@ final class ReaderModel {
     case .offline: request = .offline
     case .refused: request = .refused
     }
+    isAsking = false
+    // iOS cuts the connection of an app that leaves the screen. When the reader
+    // was back before the request knew of it, the return counts from here.
+    if request == .offline, cameBackWhileAsking { await comeBack() }
   }
 
   /// Asks again when the reader comes back after more than 3 hours.
+  ///
+  /// Before that nothing is asked, and an older word about a missing connection
+  /// ends, because nobody knows whether it still holds.
   func comeBack() async {
+    let wasAway = hasLeft
+    hasLeft = false
+    if isAsking {
+      if wasAway { cameBackWhileAsking = true }
+      return
+    }
     let arrival = state.edition == nil ? nil : store.editionArrivedAt
-    guard EditionTiming.shouldRefetch(cachedAt: arrival, now: now()) else { return }
-    await refresh()
+    if EditionTiming.shouldRefetch(cachedAt: arrival, now: now()) {
+      await refresh()
+    } else if request == .offline {
+      request = .accepted
+    }
   }
 
   /// Falls silent when the app leaves the screen.
-  func leave() { stopReading() }
+  func leave() {
+    hasLeft = true
+    stopReading()
+  }
 
   /// Takes in an edition that passed every check.
   private func take(_ edition: ChairsideEdition) {
@@ -230,9 +285,10 @@ final class ReaderModel {
   func toggleListening(to story: ChairsideStory) {
     guard storyReadAloud == nil else { return stopReading() }
     storyReadAloud = story.id
-    voice.read(story.listenScript(withNotes: self[hasOpenNotes: story.id])) { [weak self] in
-      self?.storyReadAloud = nil
-    }
+    let script = story.listenScript(
+      withNotes: self[hasOpenNotes: story.id],
+      isRetracted: state.savedStory(story.id)?.isRetracted ?? false)
+    voice.read(script) { [weak self] in self?.storyReadAloud = nil }
   }
 
   private func stopReading() {

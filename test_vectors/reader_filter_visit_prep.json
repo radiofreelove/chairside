@@ -1985,6 +1985,65 @@
       "expected": "verifyFailed"
     }
   ],
+  "empty_edition": {
+    "edition": {
+      "format": "chairside.edition",
+      "version": 1,
+      "edition_date": "2027-01-15",
+      "published_at": "2027-01-15T08:21:04Z",
+      "stories": [],
+      "retracted_ids": []
+    },
+    "envelope": {
+      "format": "chairside.signed-edition",
+      "version": 1,
+      "key_id": "2000-01",
+      "payload": "eyJmb3JtYXQiOiJjaGFpcnNpZGUuZWRpdGlvbiIsInZlcnNpb24iOjEsImVkaXRpb25fZGF0ZSI6IjIwMjctMDEtMTUiLCJwdWJsaXNoZWRfYXQiOiIyMDI3LTAxLTE1VDA4OjIxOjA0WiIsInN0b3JpZXMiOltdLCJyZXRyYWN0ZWRfaWRzIjpbXX0=",
+      "signature": "lVgURGRzygiVU1PPbZBKQm9dt2s5nIRb7jBm7tiXNDGf3BDgs5A6NrQO91ahyHhUFFhQLjxPJci9O/lzvq14AQ=="
+    },
+    "notices": [
+      {
+        "request": "running",
+        "now": "2027-01-15T09:00:00Z",
+        "expected": "noStories"
+      },
+      {
+        "request": "running",
+        "now": "2027-01-17T09:00:00Z",
+        "expected": "latestIsEmpty"
+      },
+      {
+        "request": "accepted",
+        "now": "2027-01-15T09:00:00Z",
+        "expected": "noStories"
+      },
+      {
+        "request": "accepted",
+        "now": "2027-01-17T09:00:00Z",
+        "expected": "latestIsEmpty"
+      },
+      {
+        "request": "offline",
+        "now": "2027-01-15T09:00:00Z",
+        "expected": "latestIsEmpty"
+      },
+      {
+        "request": "offline",
+        "now": "2027-01-17T09:00:00Z",
+        "expected": "latestIsEmpty"
+      },
+      {
+        "request": "refused",
+        "now": "2027-01-15T09:00:00Z",
+        "expected": "latestIsEmpty"
+      },
+      {
+        "request": "refused",
+        "now": "2027-01-17T09:00:00Z",
+        "expected": "latestIsEmpty"
+      }
+    ]
+  },
   "stale": [
     {
       "published_at": "2027-01-15T08:21:04Z",

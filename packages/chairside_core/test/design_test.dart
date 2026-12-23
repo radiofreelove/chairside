@@ -450,6 +450,41 @@ void main() {
       expect(scale.stacksRows(scale: 1.51, width: 340), isTrue);
       expect(scale.stacksRows(scale: 1, width: 339.9), isTrue);
     });
+
+    test('puts a number above its bar when the caption gets narrow', () {
+      bool stacks({
+        required double value,
+        double room = 350,
+        double at = 1,
+        double width = 390,
+      }) => scale.stacksComparison(
+        scale: at,
+        width: width,
+        value: value,
+        room: room,
+        gap: 12,
+      );
+
+      // A caption needs 12 times its own size, which is 13.5 points.
+      expect(scale.captionBesideNumber, 12 * 13.5);
+      // 350 less 176 and 12 leaves 162 points for the caption.
+      expect(stacks(value: 176), isFalse);
+      expect(stacks(value: 176.1), isTrue);
+      // The caption grows, and the room beside it has to grow as well.
+      expect(stacks(value: 176, at: 1.1), isTrue);
+      expect(stacks(value: 111, at: 1.4), isFalse);
+      expect(stacks(value: 112, at: 1.4), isTrue);
+      expect(stacks(value: 200, at: 0.85), isFalse);
+      // A row that stacks anyway stacks here too.
+      expect(stacks(value: 10, room: 288, width: 320), isTrue);
+      expect(stacks(value: 10, room: 680, at: 1.6, width: 1000), isTrue);
+    });
+
+    test('a token file may not squeeze a caption', () {
+      expect(_rulesFor(_broken('layout/caption_beside_number', 161)), {
+        TokenRule.textScale,
+      });
+    });
   });
 
   test('every animation takes no time when motion is reduced', () {

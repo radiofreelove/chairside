@@ -50,8 +50,17 @@ Map<String, Object?> _display(Story story, int position, int total) {
     ),
     'audit': auditLine(story.audit),
     'comparison': comparisonJson(findComparison(story.whyItMatters)),
-    'listen': listenScript(story, withNotes: false),
-    'listen_with_notes': listenScript(story, withNotes: true),
+    'listen': listenScript(story, withNotes: false, isRetracted: false),
+    'listen_with_notes': listenScript(
+      story,
+      withNotes: true,
+      isRetracted: false,
+    ),
+    'listen_retracted': listenScript(
+      story,
+      withNotes: false,
+      isRetracted: true,
+    ),
   };
 }
 

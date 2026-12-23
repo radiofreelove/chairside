@@ -131,6 +131,16 @@ extension ChairsideTheme {
     (text as NSString).size(withAttributes: attributes(style, points: points)).width
   }
 
+  /// Whether the numbers of `comparison` stand above their bars.
+  func stacks(_ comparison: NumberComparison) -> Bool {
+    let widths = [comparison.first, comparison.second].map {
+      width(of: $0.value, in: ChairsideType.figure)
+    }
+    return Layout.TextScale.stacksComparison(
+      scale: scale, width: width, value: widths.max() ?? 0, room: textWidth,
+      gap: Layout.Space.m)
+  }
+
   /// The height of `text` in a column that is `room` points wide.
   func height(
     of text: String, in style: ChairsideTypeStyle, points: Double? = nil, room: Double

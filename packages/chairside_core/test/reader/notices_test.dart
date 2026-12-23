@@ -55,6 +55,12 @@ void main() {
   });
 
   group('in place of the stories', () {
+    ReaderNotice? notice(
+      ReaderState state, {
+      EditionRequest request = EditionRequest.accepted,
+      DateTime? now,
+    }) => emptyNotice(state, request: request, now: now ?? soon);
+
     final machine = ReaderStateMachine(
       trustedKeys: const {},
       state: ReaderState(edition: edition),
@@ -62,7 +68,7 @@ void main() {
     final first = edition.stories.first;
 
     test('there is nothing to explain while a story shows', () {
-      expect(emptyNotice(machine.state), isNull);
+      expect(notice(machine.state), isNull);
     });
 
     test('no topic matches', () {
@@ -70,28 +76,61 @@ void main() {
         (tag) => edition.stories.every((story) => story.cancerTag != tag),
       );
       machine.toggleTopic(unused);
-      expect(emptyNotice(machine.state), ReaderNotice.filterEmpty);
+      expect(notice(machine.state), ReaderNotice.filterEmpty);
     });
 
     test('nothing is saved yet', () {
       machine.showSavedOnly();
-      expect(emptyNotice(machine.state), ReaderNotice.nothingSaved);
+      expect(notice(machine.state), ReaderNotice.nothingSaved);
       machine.toggleSave(first.id, on: edition.editionDate);
-      expect(emptyNotice(machine.state), isNull);
-    });
-
-    test('a day without news', () {
-      final empty = Edition(
-        editionDate: edition.editionDate,
-        publishedAt: edition.publishedAt,
-        stories: const [],
-        retractedIds: const [],
-      );
-      expect(emptyNotice(ReaderState(edition: empty)), ReaderNotice.noStories);
+      expect(notice(machine.state), isNull);
     });
 
     test('before the first edition, the edition notice speaks alone', () {
-      expect(emptyNotice(const ReaderState()), isNull);
+      expect(notice(const ReaderState()), isNull);
+    });
+
+    group('a day without news', () {
+      final empty = ReaderState(
+        edition: Edition(
+          editionDate: edition.editionDate,
+          publishedAt: edition.publishedAt,
+          stories: const [],
+          retractedIds: const [],
+        ),
+      );
+
+      test('is over at once', () {
+        for (final request in [
+          EditionRequest.accepted,
+          EditionRequest.running,
+        ]) {
+          expect(notice(empty, request: request), ReaderNotice.noStories);
+        }
+      });
+
+      test('is not today once its edition is late', () {
+        for (final request in EditionRequest.values) {
+          expect(
+            notice(empty, request: request, now: late),
+            ReaderNotice.latestIsEmpty,
+            reason: request.name,
+          );
+        }
+      });
+
+      test('may not be today when no newer edition could be read', () {
+        for (final request in [
+          EditionRequest.offline,
+          EditionRequest.refused,
+        ]) {
+          expect(
+            notice(empty, request: request),
+            ReaderNotice.latestIsEmpty,
+            reason: request.name,
+          );
+        }
+      });
     });
   });
 

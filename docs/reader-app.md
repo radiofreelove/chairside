@@ -14,7 +14,7 @@ It is not in the App Store yet. The [roadmap](roadmap.md) shows what is missing.
 | Comfort | Light or evening colors, three steps of text size on top of the device's own, and the side of the thumb |
 | Visit prep | Saved stories with a private question each, a note for the visit, and one page to share or print |
 | About | How stories are made, links to the method, the corrections, and the privacy policy, and a way to report an error |
-| Listen | Reads a story aloud on the device |
+| Listen | Reads a story aloud on the device. A saved story that was retracted starts with its warning. |
 | Quiet nod | A private mark that a story mattered. Nobody else sees it. |
 
 [Design system](design-system.md) describes how all of this looks.
@@ -24,6 +24,8 @@ It is not in the App Store yet. The [roadmap](roadmap.md) shows what is missing.
 The app asks for `https://readchairside.com/edition/v1/latest.json` when it opens, and when someone comes back after more than three hours. It sends no parameter, no cookie, and no identifier, stores no web cache, and follows no redirect. [`EditionFetcher.swift`](../ios/Chairside/Services/EditionFetcher.swift) holds all code that touches the network.
 
 Before a word is shown, CryptoKit checks the signature, and the app checks the format, the date, and that the edition is not older than the last one. [Edition format](edition-format.md#what-a-reader-has-to-check) lists the steps in order.
+
+Somebody who comes back sooner sees the edition from before. If the app had said that there is no connection, that line goes away, because nobody knows whether it is still true. A request that broke off because the reader left the app is followed by a new one only when the edition is more than three hours old or missing.
 
 There are no feature flags, no remote settings, and no hidden modes.
 
@@ -36,6 +38,7 @@ There are no feature flags, no remote settings, and no hidden modes.
 | The file fails a check | The last good edition and "Today's edition couldn't be checked. Please try again later." |
 | The newest edition is older than 36 hours | That edition, with a line that says so |
 | A day without stories | "There are no stories today. The next edition comes tomorrow." |
+| A saved edition without stories that is late, or that nothing newer could replace | The line about the edition, and "The latest edition has no stories." |
 
 The app never falls back to sample stories. A release build does not contain any.
 
@@ -45,7 +48,7 @@ The app never falls back to sample stories. A release build does not contain any
 | --- | --- | --- |
 | Topics, comfort choices, nods, notes | The app's settings | 280 characters for a question, 4,000 for the note, the newest 500 nods |
 | Saved stories | The app's settings, as full copies | They stay readable after their edition is gone. If a story is retracted, its copy says so. |
-| The last edition | The cache folder, left out of backups | One file. It is checked again at every start. |
+| The last edition | The cache folder, left out of backups | One file. It is checked again at every start. On a full device the older file makes way for the new one. |
 | When it is fair to ask for a review | The app's settings | Once in 365 days at most, after five different days that ended on the resting page |
 
 Deleting the app deletes all of it. A backup of the device includes the settings.
