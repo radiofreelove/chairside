@@ -146,7 +146,10 @@ final _patterns = <(Endpoint, RegExp)>[
       r'\b[Dd]ied\b|\bdying\b|\b[Dd]eaths?(?: from any cause)?\b|'
       r'\b[Ll]ived\b(?! (?:with|in|near|alone|at home)\b)|'
       r'\b(?:live|living) (?:\w+ ){0,3}?longer\b|\b[Ss]urvived?\b|'
-      r'\bmortality\b|\b[Mm]edian survival\b',
+      r'\bmortality\b|\b[Ll]ife expectancy\b|'
+      r'\b[Ss]till living\b(?! (?:with|in|near|alone|at home)\b)|'
+      r'(?<!-(?:free|specific) |\bgraft )\b[Ss]urvival\b'
+      r'(?! (?:without|free)\b)',
     ),
   ),
   (
@@ -159,7 +162,9 @@ final _patterns = <(Endpoint, RegExp)>[
       '\\b$_disease $_few(?:gone|disappeared|vanished|undetectable)\\b|'
       '\\bno (?:\\w+ )?(?:signs?|trace|evidence) of (?:\\w+ )?'
       '(?:$_disease|it)\\b|'
-      '\\bno (?:detectable|visible|remaining|residual) $_disease\\b',
+      '\\bno (?:detectable|visible|remaining|residual) $_disease\\b|'
+      '\\bno $_disease (?:(?:was|were|could be) )?(?:left|found|seen|detected)\\b|'
+      '\\bfound no $_disease\\b',
     ),
   ),
   (
@@ -288,6 +293,12 @@ final _timePoint = RegExp(
   caseSensitive: false,
 );
 final _atLeast = RegExp(r'\bat (?:least|most) $', caseSensitive: false);
+
+/// As in `half of the people died after`, which tells how long they lived.
+final _diedAfter = RegExp(
+  r'\bdied (?:\w+ ){0,2}?after (?:\w+ ){0,3}$',
+  caseSensitive: false,
+);
 final _treatmentTime = RegExp(
   r'\b(?:took|take|taking|treated|treatment|given|received?|receiving|used|'
   r'using|therapy|followed|tracked|watched|infusions?|pills?|exercis\w+|'
@@ -306,7 +317,9 @@ bool isTimeOrTreatmentMarker(Quantity quantity, String sentence) {
   if (quantity.isAdjective || quantity.isAge) return true;
   final before = textBefore(sentence, quantity.start);
   final after = textAfter(sentence, quantity.end);
-  return (_timePoint.hasMatch(before) && !_atLeast.hasMatch(before)) ||
+  return (_timePoint.hasMatch(before) &&
+          !_atLeast.hasMatch(before) &&
+          !_diedAfter.hasMatch(before)) ||
       _treatmentTime.hasMatch(before) ||
       _treatmentAfter.hasMatch(after);
 }

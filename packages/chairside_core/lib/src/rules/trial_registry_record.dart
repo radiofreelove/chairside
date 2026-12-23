@@ -54,6 +54,13 @@ final class TrialRegistryRecord {
   /// Whether people were assigned at random.
   bool get isRandomized => allocation == 'RANDOMIZED';
 
+  /// The numbers in [phases], such as 2 and 3 for a combined trial.
+  Set<int> get phaseNumbers => {
+    for (final phase in phases)
+      if (_phaseNumber.firstMatch(phase) case final match?)
+        int.parse(match[1]!),
+  };
+
   /// The stored form.
   Map<String, Object?> toJson() => {
     'nct': nct,
@@ -73,9 +80,7 @@ final class TrialRegistryRecord {
     'ClinicalTrials.gov record $nct.',
     if (title case final title?) 'Registry title: $title.',
     'Registry status: ${_words(status)}.',
-    for (final phase in phases)
-      if (_phaseNumber.firstMatch(phase) case final match?)
-        'Phase ${match[1]} trial.',
+    for (final number in phaseNumbers) 'Phase $number trial.',
     if (allocation case final allocation?) 'Allocation: ${_words(allocation)}.',
     ?_maskingWords[masking],
     if (enrollment case final enrollment?) 'Enrollment: $enrollment people.',

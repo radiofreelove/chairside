@@ -19,6 +19,13 @@ The rules live in [`packages/chairside_core/lib/src/rules/`](../packages/chairsi
 
 A model proposes what kind of news a study is. Code confirms it from the source's own words, its index terms, or the trial registry. Then code writes the label, so a model cannot talk up the evidence.
 
+A study passes as a phase 3 trial only when two things hold:
+
+- Chance decided who got what. The registry has the last word. A mention of somebody else's randomized trial does not count, and neither does a computer that sorts records at random.
+- Nothing calls it an earlier phase. "A phase 3 trial is planned" says that this one was not phase 3.
+
+Many large trials of supportive care have no phase. They get the label `Randomized trial`. [`trial_design.dart`](../packages/chairside_core/lib/src/rules/trial_design.dart) holds the details.
+
 | Kind of evidence | Label on the card | Steps on the evidence meter | Evidence score |
 | --- | --- | --- | --- |
 | Regular approval | `FDA approval` | 4, well-established evidence | 25 |
@@ -127,7 +134,7 @@ These run before any model sees a record. When an approved story waits overnight
 | Rule | What it refuses |
 | --- | --- |
 | `missingHarmsOrLimits` | A card that names no side effect, limit, or open question. When the source names one, a takeaway has to carry it. |
-| `auditorConsensusFailed` | A card that either independent auditor did not pass |
+| `auditorConsensusFailed` | A card that either independent auditor did not pass. A wrong "this was not reported" counts as much as a wrong number. |
 | `surrogateHopeCap` | A high hope score for a small gain on a stand-in outcome |
 | `autonomousScoreGate` | Scores that are too low for automatic publication |
 | `editionStoryCap` | An edition with more than six stories |
@@ -138,10 +145,10 @@ These run before any model sees a record. When an approved story waits overnight
 
 Journals print the same value in many ways: `0.49`, `0·49`, `.49`, `49%`, `49 percent`. Code first rewrites the card and the source into one spelling. Then it checks four things.
 
-1. **The number and its unit.** `12.4 months` in the card needs `12.4 months` in the source. A converted, rounded, or added number fails.
+1. **The number and its unit.** `12.4 months` in the card needs `12.4 months` in the source. A converted, rounded, or added number fails. "Half of the people" needs 50 percent, a median in the same sentence, or two groups of equal size.
 2. **The outcome.** Code links each number to the outcome that is named beside it: overall survival, time before the cancer grew, time before it came back, tumors shrinking, no cancer seen on tests, or side effects. Moving a number from one outcome to another fails.
 3. **The comparison and its direction.** The card may compare only the groups that the source compared, and it keeps the direction. "Not worse than" does not become "better than".
-4. **Longer life.** "People lived longer" needs a clause in the source that names overall survival, reports a gain, and is statistically significant. Early, exploratory, or subgroup results do not count.
+4. **Longer life.** "People lived longer" needs a clause in the source that names overall survival, reports a gain, and is statistically significant. Early, exploratory, or subgroup results do not count. Other ways to say it are held to the same proof, such as "survival improved", "fewer people died", or "it added 2.4 months of life".
 
 ## Scores
 

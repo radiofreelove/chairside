@@ -32,33 +32,6 @@ String _badge(
 );
 
 void main() {
-  group('a study counts as randomized', () {
-    test('when its own text says so', () {
-      expect(isRandomizedStudy(_source('A randomised trial.')), isTrue);
-      expect(isRandomizedStudy(_source('Assigned at random.')), isTrue);
-    });
-
-    test('when the index or the registry says so', () {
-      expect(
-        isRandomizedStudy(
-          _source('', publicationTypes: ['Randomized Controlled Trial']),
-        ),
-        isTrue,
-      );
-      const registry = TrialRegistryRecord(
-        nct: 'NCT05550001',
-        status: 'COMPLETED',
-        allocation: 'RANDOMIZED',
-      );
-      expect(isRandomizedStudy(_source('', registry: registry)), isTrue);
-    });
-
-    test('and not when nothing does', () {
-      expect(isRandomizedStudy(_source('One group of people.')), isFalse);
-      expect(isRandomizedStudy(_source('A non-randomized trial.')), isFalse);
-    });
-  });
-
   test('names a phase only when the source or the registry states it', () {
     expect(_badge(_source('In this phase 3 trial.')), 'Phase 3 trial · Colon');
     expect(
@@ -130,6 +103,18 @@ void main() {
         stage: stage,
       ),
       'Early trial · Colon',
+    );
+  });
+
+  test('never takes the phase of another trial', () {
+    expect(
+      _badge(
+        _source(
+          'Women were randomly assigned to cooling or no cooling. A phase 3 '
+          'trial of a newer cap is under way.',
+        ),
+      ),
+      'Randomized trial · Colon',
     );
   });
 

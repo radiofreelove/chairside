@@ -164,7 +164,45 @@ void main() {
     grounded('About half of patients responded.', 'Response was 50%.');
     grounded('Half of patients responded.', 'Half of patients responded.');
     ungrounded('Half of patients responded.', 'Response was 48%.');
+    ungrounded(
+      'Half of patients responded.',
+      'Median age was 61 years. Response was 21%.',
+    );
+    ungrounded(
+      'Half of the people who took it had tumors that shrank.',
+      'Median survival was 19.2 months. Tumors shrank in 21% of patients.',
+    );
+    ungrounded(
+      'Half of the people had less pain after 6 weeks.',
+      'At 6 weeks, pain eased in 31%. Median follow-up was 12 months.',
+    );
+    grounded(
+      'Half of the people were 61 or older.',
+      'The median age was 61 years.',
+    );
     ungrounded('It cut the risk in half.', 'Median survival was 19 months.');
+  });
+
+  test('half may explain what a median is', () {
+    const meaning = 'The middle value: half are higher and half are lower.';
+    grounded(meaning, 'Median survival was 19.2 months.');
+    ungrounded(meaning, 'Survival was 19.2 months.');
+  });
+
+  test('half may describe two groups of the same size', () {
+    const split = 'Patients were randomly assigned (1:1) to drug A or placebo.';
+    for (final sentence in [
+      'Half of the people took drug A.',
+      'Half got drug A, and the other half got a placebo.',
+      'Half of them were given drug A.',
+      'By chance, half of the adults were assigned to drug A.',
+      'Half of the women joined an exercise program.',
+    ]) {
+      grounded(sentence, split);
+    }
+    ungrounded('Half of the people felt better.', split);
+    ungrounded('Tumors shrank in half of the people.', split);
+    ungrounded('Half of the people had side effects.', split);
   });
 
   test('fractions, odds, and multiples are never worked out', () {

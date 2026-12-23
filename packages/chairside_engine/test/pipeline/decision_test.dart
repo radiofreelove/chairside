@@ -68,6 +68,31 @@ void main() {
     );
   });
 
+  test('an earlier trial is not a phase 3 trial', () {
+    expect(
+      () => settle(
+        studyRecord(
+          text:
+              'In this randomized phase 2 trial, 90 adults took zelvorafine or '
+              'a placebo. A phase 3 trial is planned.',
+        ),
+      ),
+      turnsDown(StudyStatus.rejected, 'stage_not_confirmed'),
+    );
+  });
+
+  test('a review of randomized trials is not a phase 3 trial', () {
+    expect(
+      () => settle(
+        studyRecord(
+          title: 'Zelvorafine for nausea: a meta-analysis',
+          text: 'We included 12 randomized trials with 4,000 adults.',
+        ),
+      ),
+      turnsDown(StudyStatus.rejected, 'stage_not_confirmed'),
+    );
+  });
+
   test('only a regulator can decide or warn', () {
     for (final stage in ['regulatory_decision', 'safety_notice']) {
       expect(

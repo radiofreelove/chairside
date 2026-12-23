@@ -85,7 +85,10 @@ EditorialDecision settleDecision(TriageAnswer answer, SourceRecord source) {
     EvidenceStage.regulatoryDecision ||
     EvidenceStage.safetyNotice => source.isRegulator,
     _ when source.isRegulator => false,
-    EvidenceStage.phase3Trial => isRandomizedStudy(source),
+    EvidenceStage.phase3Trial =>
+      isRandomizedStudy(source) &&
+          isLaterTrial(source) &&
+          !isSystematicReview(source),
     EvidenceStage.clinicalGuideline => isGuideline(source),
     EvidenceStage.systematicReview => isSystematicReview(source),
     EvidenceStage.phase2Trial => true,

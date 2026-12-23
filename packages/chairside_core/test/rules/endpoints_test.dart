@@ -78,7 +78,12 @@ void main() {
         'were still alive',
         'hazard ratio for death',
         'the risk of dying',
+        'survival was better',
+        'the survival rate',
+        'were still living',
+        'life expectancy',
       ]);
+      reads(null, ['survival without', 'still living with cancer']);
     });
 
     test('tumor shrinkage is response', () {
@@ -126,6 +131,9 @@ void main() {
     rejects('People lived 9.6 months with both drugs.', lungTrial);
     rejects('Overall survival was 9.6 months.', lungTrial);
     rejects('People lived at least 5.4 months on docetaxel.', lungTrial);
+    rejects('Survival was 9.6 months with both drugs.', lungTrial);
+    rejects('Life expectancy was 9.6 months.', lungTrial);
+    rejects('Half of the people died after 9.6 months.', lungTrial);
     accepts('People lived 19.2 months with both drugs.', lungTrial);
     accepts('Survival overall was not compared here.', lungTrial);
   });
@@ -143,6 +151,8 @@ void main() {
     );
     rejects('The cancer was gone in 95% of people.', source);
     rejects('In 95% of people, scans showed no sign of cancer.', source);
+    rejects('In 95% of people, no cancer was left.', source);
+    rejects('Scans found no cancer in 95% of people.', source);
     accepts('The cancer was gone in 61% of people.', source);
     accepts('The cancer shrank in 95% of people.', source);
     accepts('The cancer shrank or was gone in 61% of people.', source);

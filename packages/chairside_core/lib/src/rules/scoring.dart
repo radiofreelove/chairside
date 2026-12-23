@@ -5,13 +5,13 @@ import 'package:meta/meta.dart';
 import '../enums/wire_enums.dart';
 import 'endpoints.dart';
 import 'findings.dart';
-import 'grounding.dart';
 import 'limits.dart';
 import 'numbers.dart';
 import 'quantities.dart';
 import 'quotes.dart';
 import 'source_record.dart';
 import 'story_draft.dart';
+import 'survival.dart';
 
 /// The best score on each axis.
 const maxAxisScore = 25;
@@ -171,6 +171,10 @@ final class EditorialVerdict {
 }
 
 /// Checks that both independent auditors approved the story.
+///
+/// A false `it was not reported` misleads as much as a false number, so an
+/// unsupported statement of any kind counts. Only a suggestion to ask a care
+/// team needs no support.
 List<Finding> checkAuditorConsensus({
   required List<AuditedClaim> claims,
   required EditorialVerdict verdict,
@@ -181,7 +185,7 @@ List<Finding> checkAuditorConsensus({
     field: field,
     excerpt: excerpt,
   );
-  final facts = claims.where(
+  final hasFact = claims.any(
     (claim) => claim.category == ClaimCategory.sourceClaim,
   );
   final answers = {
@@ -193,9 +197,9 @@ List<Finding> checkAuditorConsensus({
     'The card is not plain enough.': verdict.axiosVoxPlainClarity,
   };
   return [
-    if (facts.isEmpty) failed('The quote auditor did not check any fact.'),
-    for (final claim in facts)
-      if (!claim.supported)
+    if (!hasFact) failed('The quote auditor did not check any fact.'),
+    for (final claim in claims)
+      if (!claim.supported && claim.category != ClaimCategory.careTeamReminder)
         failed(
           'The quote auditor found no support for this claim.',
           field: claim.field,

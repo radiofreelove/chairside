@@ -197,6 +197,12 @@ void main() {
             'enroll 300 adults with cancer at 12 hospitals over two years and '
             'follow them until the final visit is complete.',
       ),
+      for (final plan in [
+        'A total of 212 patients will be enrolled at 60 hospitals.',
+        'This is a randomized trial that will be performed at one hospital.',
+        'The trial will recruit 74 adults.',
+      ])
+        record(text: '$plan The results of an earlier trial led to this one.'),
       record(
         title: 'Breathing exercises for people with lung cancer',
         text:
@@ -212,6 +218,11 @@ void main() {
         text:
             '$plainTrialText Patients will be followed for survival, and the '
             'results so far were significant.',
+      ),
+      record(
+        text:
+            '$plainTrialText The results held for a year. A larger study will '
+            'compare two doses.',
       ),
     ]);
   });
