@@ -78,6 +78,8 @@ Ten display, seventeen body, and five monospace families under the SIL Open Font
 
 The blur test is a comparison made for this project on drawn letters. It is not a study with readers.
 
+The website sets the same three families larger. Body text runs from 17 to 18 pixels and grows with the window, and the main headline runs from 40 to 64. Nothing on the website is smaller than 15 pixels.
+
 All three families are under the SIL Open Font License 1.1. IBM reserves the name `Plex` and Red Hat reserves the name `Red Hat`, so the shortened copies carry new names. Digests, sources, and changes are in [`assets/fonts/fonts.json`](../../assets/fonts/fonts.json), and [`fonts_test.dart`](../../packages/chairside_core/test/fonts_test.dart) reads the names out of the files.
 
 ### Page
@@ -112,6 +114,8 @@ Nothing else moves.
 ### Icon
 
 An open, folded sheet with three panes of light on each side. The light changes direction at the fold. It shows no ribbon, cross, heart, or pill, and it says nothing about health to someone who glances at a shared device. The name under it is `Chairside`.
+
+It has a standard, a dark, and a tinted version, because iOS asks for all three. All of them come from one drawing in the token file, and the website uses the standard one.
 
 ## Consequences
 
