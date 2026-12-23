@@ -1,0 +1,281 @@
+import 'package:chairside_core/chairside_core.dart';
+import 'package:test/test.dart';
+
+import '../support/records.dart';
+
+void main() {
+  group('freshness', () {
+    final today = CalendarDate.parse('2027-01-31');
+    Set<RuleId> on(
+      String date, {
+      List<String> types = const [],
+      String sourceId = 'pubmed_major_journals',
+      String title = 'A study medicine for symptoms',
+    }) => {
+      for (final finding in checkFreshness(
+        record(
+          publishedOn: date,
+          publicationTypes: types,
+          sourceId: sourceId,
+          title: title,
+        ),
+        today: today,
+      ))
+        finding.rule,
+    };
+
+    test('news is fresh for 30 days', () {
+      expect(on('2027-01-31'), isEmpty);
+      expect(on('2027-01-01'), isEmpty);
+      expect(on('2026-12-31'), {RuleId.freshnessStale});
+    });
+
+    test('guidelines and reviews are fresh for 90 days', () {
+      expect(on('2026-11-02', types: ['Practice Guideline']), isEmpty);
+      expect(on('2026-11-02', types: ['Systematic Review']), isEmpty);
+      expect(on('2026-11-02', types: ['Meta-Analysis']), isEmpty);
+      expect(on('2026-11-02', sourceId: 'pubmed_cochrane'), isEmpty);
+      expect(
+        on('2026-11-02', title: 'Symptom care in adults: clinical guideline'),
+        isEmpty,
+      );
+      expect(on('2026-11-01', sourceId: 'pubmed_cochrane'), {
+        RuleId.freshnessStale,
+      });
+    });
+
+    test('a date one day ahead is a time zone, two days is a mistake', () {
+      expect(on('2027-02-01'), isEmpty);
+      expect(on('2027-02-02'), {RuleId.freshnessFutureDate});
+    });
+  });
+
+  group('canonicalUrl', () {
+    test('treats spellings of one address as the same', () {
+      for (final url in [
+        'https://www.example.org/news/item',
+        'https://WWW.Example.org/news/item',
+        'https://www.example.org:443/news/item',
+        'https://www.example.org/news/item/',
+        'https://www.example.org/news/item#section',
+        'https://www.example.org/news/item?utm_source=rss&utm_medium=feed',
+        'http://www.example.org/news/item',
+      ]) {
+        expect(
+          canonicalUrl(url),
+          'https://www.example.org/news/item',
+          reason: url,
+        );
+      }
+    });
+
+    test('keeps what names a different page', () {
+      expect(
+        canonicalUrl('https://example.org/view?id=2&a=1&utm_campaign=x'),
+        'https://example.org/view?a=1&id=2',
+      );
+      expect(
+        canonicalUrl('https://example.org/News/Item'),
+        'https://example.org/News/Item',
+      );
+      expect(canonicalUrl('https://example.org/'), 'https://example.org/');
+    });
+
+    test('hashes with SHA-256', () {
+      expect(
+        urlFingerprint('https://example.org/#top'),
+        urlFingerprint('https://example.org/'),
+      );
+      expect(urlFingerprint('https://example.org/'), hasLength(64));
+    });
+  });
+
+  group('studies', () {
+    const ids = SourceIdentifiers(
+      doi: 'https://doi.org/10.5555/ABC.1',
+      nct: 'nct05550604',
+      pmid: '27411234',
+    );
+
+    test('keys are normalized', () {
+      expect(studyKeys(ids), {
+        'doi:10.5555/abc.1',
+        'nct:NCT05550604',
+        'pmid:27411234',
+      });
+      expect(studyKeys(const SourceIdentifiers()), isEmpty);
+    });
+
+    test('the cluster key prefers the DOI, then the trial, then PubMed', () {
+      String key(SourceIdentifiers identifiers) =>
+          clusterKey(record(identifiers: identifiers));
+      expect(key(ids), 'doi:10.5555/abc.1');
+      expect(
+        key(const SourceIdentifiers(nct: 'NCT05550604', pmid: '1')),
+        'nct:NCT05550604',
+      );
+      expect(key(const SourceIdentifiers(pmid: '1')), 'pmid:1');
+      expect(key(const SourceIdentifiers()), startsWith('url:'));
+    });
+
+    test('a regulator decision is keyed by its own page', () {
+      final approval = record(
+        identifiers: ids,
+        authority: SourceAuthority.usFda,
+        regulator: Jurisdiction.us,
+        url: 'https://www.fda.gov/drugs/example',
+      );
+      expect(
+        clusterKey(approval),
+        'url:${urlFingerprint('https://www.fda.gov/drugs/example')}',
+      );
+    });
+
+    Set<RuleId> duplicates(
+      SourceRecord source, {
+      Set<String> urls = const {},
+      Set<String> studies = const {},
+    }) => {
+      for (final finding in checkDuplicates(
+        source,
+        seenUrlHashes: urls,
+        seenStudyKeys: studies,
+      ))
+        finding.rule,
+    };
+
+    test('a page that was already read is a duplicate', () {
+      final source = record();
+      expect(duplicates(source), isEmpty);
+      expect(duplicates(source, urls: {urlFingerprint('${source.url}#x')}), {
+        RuleId.dedupeUrlSeen,
+      });
+    });
+
+    test('a study that was already covered is a duplicate', () {
+      final source = record(identifiers: ids);
+      expect(duplicates(source, studies: {'nct:NCT05550604'}), {
+        RuleId.dedupeStudySeen,
+      });
+      expect(duplicates(source, studies: {'nct:NCT00000000'}), isEmpty);
+    });
+
+    test('an approval is news even when its trial was already covered', () {
+      final approval = record(
+        identifiers: ids,
+        authority: SourceAuthority.usFda,
+        regulator: Jurisdiction.us,
+      );
+      expect(duplicates(approval, studies: {'nct:NCT05550604'}), isEmpty);
+    });
+
+    test('records about one study join, and the best authority leads', () {
+      final journal = record(
+        title: 'Journal',
+        url: 'https://doi.org/10.5555/abc.1',
+        identifiers: const SourceIdentifiers(
+          doi: '10.5555/abc.1',
+          nct: 'NCT05550604',
+        ),
+      );
+      final registry = record(
+        title: 'Registry',
+        url: 'https://clinicaltrials.gov/study/NCT05550604',
+        authority: SourceAuthority.secondary,
+        identifiers: const SourceIdentifiers(nct: 'NCT05550604'),
+      );
+      final pubmedOnly = record(
+        title: 'Second index',
+        url: 'https://europepmc.org/article/MED/27411234',
+        identifiers: const SourceIdentifiers(
+          doi: '10.5555/ABC.1',
+          pmid: '27411234',
+        ),
+      );
+      final approval = record(
+        title: 'Approval',
+        url: 'https://www.fda.gov/drugs/example',
+        authority: SourceAuthority.usFda,
+        regulator: Jurisdiction.us,
+        identifiers: const SourceIdentifiers(nct: 'NCT05550604'),
+      );
+      final other = record(
+        title: 'Other',
+        url: 'https://doi.org/10.5555/zzz.9',
+        identifiers: const SourceIdentifiers(doi: '10.5555/zzz.9'),
+      );
+
+      final withoutApproval = clusterStudies([
+        registry,
+        other,
+        journal,
+        pubmedOnly,
+      ]);
+      expect(withoutApproval.map((cluster) => cluster.primary.title), [
+        'Journal',
+        'Other',
+      ]);
+      expect(withoutApproval.first.others, hasLength(2));
+      expect(
+        withoutApproval.first.identifiers,
+        const SourceIdentifiers(
+          doi: '10.5555/abc.1',
+          nct: 'NCT05550604',
+          pmid: '27411234',
+        ),
+      );
+
+      final withApproval = clusterStudies([journal, approval]);
+      expect(withApproval.single.primary.title, 'Approval');
+    });
+  });
+
+  group('integrity', () {
+    test('a clear record has no findings', () {
+      expect(checkIntegrity(const {}), isEmpty);
+    });
+
+    test('any signal blocks automatic publication', () {
+      for (final signal in IntegritySignal.values) {
+        expect(
+          checkIntegrity({signal}).single.rule,
+          RuleId.integrityRetractedOrTerminated,
+          reason: signal.name,
+        );
+      }
+    });
+
+    test('only a confirmed retraction or withdrawal retracts by itself', () {
+      RetractionStatus after(Set<IntegritySignal> signals) =>
+          retractionStatusFor(signals);
+      expect(after(const {}), RetractionStatus.clear);
+      expect(after({IntegritySignal.retraction}), RetractionStatus.retracted);
+      expect(after({IntegritySignal.withdrawal}), RetractionStatus.withdrawn);
+      for (final signal in [
+        IntegritySignal.expressionOfConcern,
+        IntegritySignal.partialRetraction,
+        IntegritySignal.trialSuspended,
+        IntegritySignal.trialTerminated,
+        IntegritySignal.trialWithdrawn,
+        IntegritySignal.correction,
+      ]) {
+        expect(after({signal}), RetractionStatus.flagged, reason: signal.name);
+      }
+      expect(
+        after({IntegritySignal.correction, IntegritySignal.retraction}),
+        RetractionStatus.retracted,
+      );
+    });
+
+    test('an outage never retracts or flags a published story', () {
+      expect(
+        retractionStatusFor({IntegritySignal.unreachable}),
+        RetractionStatus.clear,
+      );
+      expect(
+        retractionStatusFor({IntegritySignal.trialNotFound}),
+        RetractionStatus.flagged,
+      );
+    });
+  });
+}
