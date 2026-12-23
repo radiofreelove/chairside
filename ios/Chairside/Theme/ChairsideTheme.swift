@@ -175,11 +175,11 @@ extension ChairsideTheme {
   }
 
   /// The parts of `text` that a line never breaks. A line can break at a space
-  /// and after a hyphen.
+  /// and after a hyphen, but not at a no-break space.
   private static func wholeParts(of text: String) -> [String] {
     var parts = [""]
     for character in text {
-      if character.isWhitespace {
+      if character.isWhitespace, character != "\u{A0}" {
         parts.append("")
       } else {
         parts[parts.count - 1].append(character)

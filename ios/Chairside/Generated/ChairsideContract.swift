@@ -1319,7 +1319,7 @@ enum ChairsideCopy {
   static let homeScreenName = "Chairside"
   static let mastheadTitle = "Chairside"
   static let mastheadPresenceLine = "Quiet company in the chair"
-  static let mastheadDisclaimer = "Automated cancer research news · Educational only, not medical advice"
+  static let mastheadDisclaimer = "Automated cancer research news\u{A0}· Educational only, not medical advice"
 
   static func storyPosition(current: Int, total: Int) -> String {
     "Story \(current) of \(total)"
@@ -1363,7 +1363,7 @@ enum ChairsideCopy {
     "\(count) of \(limit) characters"
   }
 
-  static let verificationFooter = "Source-checked by code and cross-family AI audit · Not medical advice"
+  static let verificationFooter = "Source-checked by code and cross-family AI audit\u{A0}· Not medical advice"
   static let dockFilter = "Filter"
   static let dockComfort = "Comfort"
   static let dockVisitPrep = "Visit prep"

@@ -17,7 +17,8 @@ abstract final class AppCopy {
 
   /// The notice at the top of every edition.
   static const mastheadDisclaimer =
-      'Automated cancer research news · Educational only, not medical advice';
+      'Automated cancer research news\u00A0· Educational only, not medical '
+      'advice';
 
   /// Where the reader is in the edition.
   static const storyPositionTemplate = 'Story {current} of {total}';
@@ -94,7 +95,8 @@ abstract final class AppCopy {
 
   /// The line at the foot of every story.
   static const verificationFooter =
-      'Source-checked by code and cross-family AI audit · Not medical advice';
+      'Source-checked by code and cross-family AI audit\u00A0· Not medical '
+      'advice';
 
   /// The dock button for topics.
   static const dockFilter = 'Filter';

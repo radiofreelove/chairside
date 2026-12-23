@@ -329,6 +329,9 @@ final class Story {
   /// When the story last changed.
   final DateTime updatedAt;
 
+  /// The [badge] as it stands on a screen, where no line starts with its dot.
+  String get badgeLine => badge.replaceAll(' ·', '\u00A0·');
+
   /// Returns a copy with a correction note and a new update time.
   Story withCorrection({required String note, required DateTime updatedAt}) =>
       Story(

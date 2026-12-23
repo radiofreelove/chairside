@@ -245,7 +245,7 @@ class _StoryPage extends StatelessComponent {
           classes: 'story',
           attributes: {'aria-labelledby': headlineId},
           [
-            p(classes: 'badge', [.text(story.badge)]),
+            p(classes: 'badge', [.text(story.badgeLine)]),
             h3(id: headlineId, [.text(story.headline)]),
             div(classes: 'evidence', [
               EvidenceSteps(tokens.panes, certainty),
@@ -317,7 +317,7 @@ class _StoryPage extends StatelessComponent {
         .text('${AppCopy.sourceLink} at ${story.primarySource.publisher}'),
       ]),
     ]),
-    const p(classes: 'note', [.text('Sample story · Not medical advice')]),
+    const p(classes: 'note', [.text('Sample story\u00A0· Not medical advice')]),
   ]);
 }
 

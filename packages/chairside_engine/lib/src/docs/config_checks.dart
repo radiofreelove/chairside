@@ -31,10 +31,12 @@ List<String> _appCopy(RepositoryFiles files) {
     ).allMatches(_section(page, 'Words')))
       row[1]!: row[2]!,
   };
+  // Nobody can tell the two kinds of spaces apart on a page.
+  String plain(String words) => words.replaceAll('\u00A0', ' ');
   return [
     for (final MapEntry(key: name, value: words) in AppCopy.all.entries)
-      if (listed[name] != words)
-        '$_designPath should hold this row: | `$name` | $words |',
+      if (listed[name] != plain(words))
+        '$_designPath should hold this row: | `$name` | ${plain(words)} |',
     for (final name in listed.keys)
       if (!AppCopy.all.containsKey(name))
         '$_designPath lists $name, which the app does not have.',

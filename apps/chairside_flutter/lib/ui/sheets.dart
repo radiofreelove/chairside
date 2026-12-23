@@ -227,7 +227,7 @@ class _SavedStory extends StatelessWidget {
           children: [
             _Heading(story.headline),
             _Paragraph(
-              story.badge,
+              story.badgeLine,
               style: ChairsideType.badge,
               color: palette.secondaryText,
             ),

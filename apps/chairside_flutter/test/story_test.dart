@@ -16,7 +16,7 @@ void main() {
       pathway: story.approvalPathway,
     );
     for (final words in [
-      story.badge,
+      story.badgeLine,
       story.headline,
       AppCopy.evidenceStep(certainty.label, certainty.steps, 4),
       story.whyItMatters,

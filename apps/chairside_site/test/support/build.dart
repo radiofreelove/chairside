@@ -67,4 +67,4 @@ Document pageOf(Map<String, Uint8List> site, String path) =>
 
 /// The visible words of [node], with every run of spaces as one space.
 String wordsOf(Node? node) =>
-    (node?.text ?? '').replaceAll(RegExp(r'\s+'), ' ').trim();
+    (node?.text ?? '').replaceAll(RegExp(r'[ \t\r\n\f]+'), ' ').trim();

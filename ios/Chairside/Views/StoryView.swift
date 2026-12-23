@@ -55,7 +55,7 @@ struct StoryView: View {
   @ViewBuilder
   private var title: some View {
     let certainty = ChairsideCertainty.of(story.evidenceStage, story.approvalPathway)
-    WholeWords(story.badge, ChairsideType.badge, .secondary, room: theme.textWidth)
+    WholeWords(story.badgeLine, ChairsideType.badge, .secondary, room: theme.textWidth)
       .inside(top: Space.xxl)
     WholeWords(story.headline, ChairsideType.headline, room: theme.textWidth)
       .accessibilityAddTraits(.isHeader)

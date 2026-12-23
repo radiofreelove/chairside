@@ -33,6 +33,9 @@ extension ChairsideAuditStamp {
 }
 
 extension ChairsideStory {
+  /// The badge as it stands on a screen, where no line starts with its dot.
+  var badgeLine: String { badge.replacingOccurrences(of: " ·", with: "\u{A0}·") }
+
   /// What the read-aloud button says, one entry per breath.
   ///
   /// The warning about a retracted story comes first, as it does on the page.
