@@ -82,6 +82,21 @@ final class ReaderJourneyTests: XCTestCase {
     second.expect(second.text(ChairsideCopy.visitEmpty))
   }
 
+  /// A saved story brings a field onto the page below the sheets.
+  func testEverySheetClosesOverAPageWithAField() throws {
+    let reader = try AppUnderTest()
+    reader.press(ChairsideCopy.saveOff)
+    reader.expect(reader.field(ChairsideCopy.privateNoteLabel))
+    let sheets = [
+      ChairsideCopy.dockFilter, ChairsideCopy.dockComfort, ChairsideCopy.dockVisitPrep,
+      ChairsideCopy.dockAbout,
+    ]
+    for sheet in sheets {
+      reader.press(sheet)
+      reader.closeSheet()
+    }
+  }
+
   func testTopicsNarrowTheEditionAndComeBack() throws {
     let reader = try AppUnderTest()
     reader.press(ChairsideCopy.dockFilter)
