@@ -93,7 +93,7 @@ List<TokenFinding> validateDesignTokens(DesignTokens tokens) => [
     ..._checkWebPalette(web, tokens.palettes[web.id]!),
   ..._checkSizes(tokens),
   ..._checkType(tokens),
-  ..._checkTextScale(tokens.textScale),
+  ..._checkTextScale(tokens.textScale, tokens.dock),
   ..._checkMotion(tokens.motion),
   ..._checkIconColors(tokens.icon),
   for (final (name, panes) in [
@@ -313,7 +313,10 @@ Iterable<TokenFinding> _checkStyle(
   }
 }
 
-Iterable<TokenFinding> _checkTextScale(TextScaleTokens scale) sync* {
+Iterable<TokenFinding> _checkTextScale(
+  TextScaleTokens scale,
+  DockTokens dock,
+) sync* {
   final isAsPromised =
       scale.min == 0.85 &&
       scale.max == 3.1 &&
@@ -322,7 +325,7 @@ Iterable<TokenFinding> _checkTextScale(TextScaleTokens scale) sync* {
       scale.comfort[ComfortSize.largest] == 1.4 &&
       scale.stackRowsAbove == 1.5 &&
       scale.stackRowsBelowWidth == 340 &&
-      scale.wrapDockAbove == 2.0;
+      dock.stackAbove == 2.0;
   if (!isAsPromised) {
     yield const TokenFinding(
       TokenRule.textScale,

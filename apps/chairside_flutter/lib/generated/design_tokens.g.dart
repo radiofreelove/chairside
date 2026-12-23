@@ -170,14 +170,13 @@ abstract final class ChairsideTokens {
     },
     stackRowsAbove: 1.5,
     stackRowsBelowWidth: 340,
-    wrapDockAbove: 2,
   );
 
   /// The size of things that can be pressed.
   static const target = TargetTokens(
     primaryHeight: 52,
     dock: 56,
-    dockPrimary: 64,
+    dockPrimary: 56,
     compact: 48,
     gap: 8,
   );
@@ -195,15 +194,15 @@ abstract final class ChairsideTokens {
 
   /// The floating dock's shape.
   static const dock = DockTokens(
-    height: 76,
+    height: 68,
     margin: 8,
     padding: 6,
     radius: 34,
-    arcDrop: 22,
-    arcSpan: 0.62,
     opacity: 0.94,
     blur: 18,
-    inlineToolsFrom: 600,
+    toolLabelWidth: 54,
+    oneRowFrom: 600,
+    stackAbove: 2,
   );
 
   /// The shape of small window panes.

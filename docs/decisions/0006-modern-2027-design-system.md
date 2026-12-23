@@ -20,7 +20,7 @@ Infusion rooms have windows, and people sit beside them for hours. Chairside loo
 The window has six panes because an edition has six stories at most. The same six panes do four jobs:
 
 - **Masthead:** a soft patch of light behind the date. It is a wash of color with full text contrast on top of it, not a picture.
-- **Progress rail:** one small pane per story. Panes for stories read so far are lit, and a short bar marks the current one. The words `Story 2 of 5` always stand beside it.
+- **Progress rail:** one small pane per story. Panes for stories read so far are lit, and a short bar marks the current one. The words `Story 2 of 6` always stand beside it. The second number is how many stories the day's edition has, so it is six at most.
 - **Evidence meter:** four panes that rise like steps. Filled panes show how settled the finding is, and the words say the same thing.
 - **End card:** the whole window, lit, above the words `You're all caught up for today. Rest easy.`
 
@@ -86,7 +86,7 @@ All three families are under the SIL Open Font License 1.1. IBM reserves the nam
 
 An edition is a short stack of pages, one story on each, with the resting card as the last page. Nothing scrolls without end.
 
-The masthead opens with room to breathe: name, date, presence line, and the notice that this is automated and educational. It is under a quarter of the smallest screen. As the reader scrolls it collapses to a 72 point strip with the name and the rail. Above 2.0 times text size nothing stays pinned.
+The first page opens with the masthead and room to breathe: name, date, presence line, and the notice that this is automated and educational. It is under a quarter of the smallest screen. As the reader scrolls it collapses to a 72 point strip with the name and the rail. Later pages start with that strip, so their stories get the space. Above 2.0 times text size the strip scrolls away with the page.
 
 Text runs in one column of at most 680 points. Below 360 points the side margin drops from 20 to 16.
 
@@ -94,11 +94,21 @@ When a story's first paragraph compares two numbers in the same unit, a pair of 
 
 ### Dock
 
-The dock floats 8 points from the edges. Its top edge falls away from the thumb, so the shape points to the main button. The whole dock mirrors for the left hand.
+The dock floats 8 points from the edges. It is level, with the same corner on every side, and that corner follows the curve of the buttons inside it. The thumb decides where a button stands, not how the dock is shaped: what a reader presses most is closest to the thumb.
 
-On phones it holds three controls: `Menu`, `Previous`, and `Next story`. `Menu` opens `Filter`, `Comfort`, `Visit prep`, and `About` inside the dock. Six controls of 56 points with 8 point gaps need 376 points, so they cannot share one row on a small phone without shrinking. Three large ones can. From 600 points of width every tool is in the row and the menu is gone.
+It holds six buttons, each at least 56 points wide and high with 8 points between them. They are `Filter`, `Comfort`, `Visit prep`, `About`, `Previous`, and `Next story`. Nothing hides behind a menu. The first story has no `Previous`, and on the last page the main button says `Back to top`.
 
-On the last page the main button says `Back to top`. Above 2.0 times text size the dock wraps to two rows and keeps its words. When Reduce Transparency is on, the dock is solid.
+| Room | Arrangement |
+| --- | --- |
+| A phone held upright | Two rows. The four tools stand above `Previous` and the main button. |
+| 600 points of width or more | One row. |
+| Text above 2.0 times, or too little width for four full labels | The main button stays in the dock by itself. The other five follow the story as full-width rows. |
+
+Six buttons of that size need a screen 404 points wide before their words need any more, so they cannot share one row on most phones. `DockTokens.layoutFor` holds the rule, and the shared test vectors carry it to the iOS app.
+
+The main button sits on the side of the reader's thumb. The tools stay where they are, so a reader can learn their places.
+
+The dock is slightly translucent, and solid when Reduce Transparency is on. A story fades out behind it and never shows below it.
 
 ### Motion
 
@@ -122,12 +132,14 @@ It has a standard, a dark, and a tinted version, because iOS asks for all three.
 - One file, `config/design_tokens.json`, feeds the website, the Flutter design twin, and the iOS app through generated code.
 - The token file has to pass sixteen design rules before a change can merge.
 - The panes carry meaning, so they never appear as decoration elsewhere.
-- The tools are one press further away on phones. The end card offers `Visit prep` directly, and the menu keeps full-size labels.
+- Two rows take 64 points more of a phone than one row would. The short strip on later pages gives that space back to the story.
 - Renamed fonts are less recognizable to designers. The notices name each original.
 
 ## Alternatives considered
 
 - **Stone and botanical monograph.** Calm, but close to many wellness products, and it gave the progress rail and the evidence meter nothing to say.
 - **A long vertical feed with a stop.** Easier to build. One story per page makes the end visible from the start and keeps each story whole.
-- **All five controls always visible.** It fills a 320 point screen edge to edge, leaves no room for `Previous`, and brings back the five-slot bar.
+- **A dock whose top edge slopes toward the thumb.** The slope was meant to point to the main button. In review it looked crooked, so the dock is level.
+- **A `Menu` button that holds the four tools.** It fit every phone in one row, but it hid most of the dock and put each tool one press further away. In review it looked worse.
+- **One row, with `Previous` somewhere else.** It saves 64 points. It also moves `Previous` out of the thumb's reach, and four tools with their words fill a 320 point screen by themselves.
 - **Source Serif 4 with Atkinson Hyperlegible Next.** Both were in the comparison. The chosen display face set shorter, and the chosen body face separated more of the hard pairs.

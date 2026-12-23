@@ -100,7 +100,9 @@ Map<String, Object?> _textScale(
     'width': width,
     'expected': scale,
     'stacks_rows': tokens.textScale.stacksRows(scale: scale, width: width),
-    'wraps_dock': tokens.textScale.wrapsDock(scale),
+    'dock': tokens.dock
+        .layoutFor(width: width, scale: scale, target: tokens.target)
+        .name,
     'gutter': tokens.layout.gutterFor(width),
   };
 }

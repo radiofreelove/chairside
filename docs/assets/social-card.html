@@ -1,0 +1,71 @@
+<!doctype html>
+<!--
+  The picture that other websites show for a link to Chairside.
+
+  To make it again, open this file in a browser window of 1200 by 630 pixels
+  for apps/chairside_site/web/assets/social-card.png, or 1280 by 640 for
+  docs/assets/github-social-preview.png, and save a picture of the window.
+  The colors are the web colors in config/design_tokens.json.
+-->
+<html lang="en">
+<meta charset="utf-8">
+<title>Chairside</title>
+<style>
+  @font-face {
+    font-family: Display;
+    font-weight: 400 700;
+    src: url(../../assets/fonts/display/ChairsideDisplay-Variable.woff2);
+  }
+
+  @font-face {
+    font-family: Text;
+    font-weight: 400 700;
+    src: url(../../assets/fonts/body/ChairsideText-Variable.woff2);
+  }
+
+  body {
+    position: relative;
+    height: 100vh;
+    margin: 0;
+    overflow: hidden;
+    color: #2F2131;
+  }
+
+  svg {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+  }
+
+  body > :not(svg) {
+    position: absolute;
+    left: 7vw;
+    margin: 0;
+  }
+
+  strong {
+    top: 12vh;
+    font: 600 3.1vw/1 Display;
+  }
+
+  h1 {
+    top: 35vh;
+    font: 600 5.1vw/1.05 Display;
+    letter-spacing: -0.014em;
+  }
+
+  p {
+    top: 80vh;
+    font: 400 1.95vw/1.4 Text;
+  }
+</style>
+<svg viewBox="0 0 1280 640" preserveAspectRatio="none" aria-hidden="true">
+  <path fill="#ECE8EA" d="M0 0h640v640H0z"/>
+  <path fill="#DCD6DA" d="M640 0h640v640H640z"/>
+  <path fill="#F6E9D2" d="M72 30l556 54v166L72 196zM72 222l556 54v166L72 388zM72 414l556 54v166L72 580z"/>
+  <path fill="#EBCB92" d="M652 78l556-132v166L652 244zM652 270l556-132v166L652 436zM652 462l556-132v166L652 628z"/>
+</svg>
+<strong>Chairside</strong>
+<h1>Six cancer research<br>stories at most.<br>Then rest.</h1>
+<p>Educational news, checked against its source.<br>Not medical advice.</p>
+</html>

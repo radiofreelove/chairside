@@ -335,7 +335,12 @@ void main() {
           tokens.textScale.stacksRows(scale: scale, width: width),
           item['stacks_rows'],
         );
-        expect(tokens.textScale.wrapsDock(scale), item['wraps_dock']);
+        expect(
+          tokens.dock
+              .layoutFor(width: width, scale: scale, target: tokens.target)
+              .name,
+          item['dock'],
+        );
         expect(tokens.layout.gutterFor(width), item['gutter']);
       }
     });

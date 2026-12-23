@@ -94,12 +94,6 @@ abstract final class AppCopy {
   static const verificationFooter =
       'Source-checked by code and cross-family AI audit · Not medical advice';
 
-  /// The dock button that opens the tools.
-  static const dockMenu = 'Menu';
-
-  /// The dock button that closes the tools.
-  static const dockMenuClose = 'Close';
-
   /// The dock button for topics.
   static const dockFilter = 'Filter';
 
@@ -112,7 +106,7 @@ abstract final class AppCopy {
   /// The dock button for the publication's own facts.
   static const dockAbout = 'About';
 
-  /// The dock button that goes back one story.
+  /// The dock button that goes back one page.
   static const dockPrevious = 'Previous';
 
   /// The dock button that goes on one story.
@@ -297,7 +291,7 @@ abstract final class AppCopy {
   /// The button that closes a sheet.
   static const sheetClose = 'Done';
 
-  /// Where the reader is, such as `Story 2 of 5`.
+  /// Where the reader is, such as `Story 2 of 6`.
   static String storyPosition(int current, int total) => fillCopy(
     storyPositionTemplate,
     {'current': '$current', 'total': '$total'},
@@ -367,8 +361,6 @@ abstract final class AppCopy {
     'privateNoteLabel': privateNoteLabel,
     'questionCount': questionCountTemplate,
     'verificationFooter': verificationFooter,
-    'dockMenu': dockMenu,
-    'dockMenuClose': dockMenuClose,
     'dockFilter': dockFilter,
     'dockComfort': dockComfort,
     'dockVisitPrep': dockVisitPrep,

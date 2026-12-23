@@ -63,7 +63,7 @@ void main() {
   });
 
   test('fills the blanks of a template', () {
-    expect(AppCopy.storyPosition(2, 5), 'Story 2 of 5');
+    expect(AppCopy.storyPosition(2, 6), 'Story 2 of 6');
     expect(
       AppCopy.evidenceStep('Strong evidence', 3, 4),
       'Strong evidence, step 3 of 4',
@@ -83,13 +83,13 @@ void main() {
 
   test('refuses to fill a template with a missing or extra blank', () {
     const template = 'Story {current} of {total}';
-    expect(fillCopy(template, {'current': '2', 'total': '5'}), 'Story 2 of 5');
+    expect(fillCopy(template, {'current': '2', 'total': '6'}), 'Story 2 of 6');
     expect(
       () => fillCopy(template, {'current': '2'}),
       throwsA(isA<ArgumentError>()),
     );
     expect(
-      () => fillCopy(template, {'current': '2', 'total': '5', 'extra': ''}),
+      () => fillCopy(template, {'current': '2', 'total': '6', 'extra': ''}),
       throwsA(isA<ArgumentError>()),
     );
   });

@@ -350,10 +350,6 @@ void _writeLayout(StringBuffer swift, DesignTokens tokens) {
       '    static let stackRowsBelowWidth: Double = '
       '${numberText(scale.stackRowsBelowWidth)}',
     )
-    ..writeln(
-      '    static let wrapDockAbove: Double = '
-      '${numberText(scale.wrapDockAbove)}',
-    )
     ..writeln()
     ..writeln(
       '    static func comfort(_ size: ChairsideComfortSize) -> Double {',
@@ -392,11 +388,11 @@ void _writeLayout(StringBuffer swift, DesignTokens tokens) {
     'margin': tokens.dock.margin,
     'padding': tokens.dock.padding,
     'radius': tokens.dock.radius,
-    'arcDrop': tokens.dock.arcDrop,
-    'arcSpan': tokens.dock.arcSpan,
     'opacity': tokens.dock.opacity,
     'blur': tokens.dock.blur,
-    'inlineToolsFrom': tokens.dock.inlineToolsFrom,
+    'toolLabelWidth': tokens.dock.toolLabelWidth,
+    'oneRowFrom': tokens.dock.oneRowFrom,
+    'stackAbove': tokens.dock.stackAbove,
   });
   group('The shape of small window panes.', 'Panes', {
     'slant': tokens.panes.slant,
