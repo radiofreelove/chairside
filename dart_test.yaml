@@ -1,0 +1,10 @@
+# Bare `dart test` at the repository root runs every pure Dart suite.
+# The Flutter twin runs with `flutter test apps/chairside_flutter/test`.
+paths:
+  - packages/chairside_core/test
+  - packages/chairside_engine/test
+  - apps/chairside_site/test
+
+tags:
+  # Tests that open loopback sockets on this machine. They never leave it.
+  loopback:

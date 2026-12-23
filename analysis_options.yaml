@@ -1,0 +1,33 @@
+# One strict analysis configuration for every Dart and Flutter member.
+# CI runs `dart analyze --fatal-infos`, so any message here blocks a merge.
+include: package:lints/recommended.yaml
+
+analyzer:
+  language:
+    strict-casts: true
+    strict-inference: true
+    strict-raw-types: true
+  exclude:
+    - "**/build/**"
+    - "**/.dart_tool/**"
+
+linter:
+  rules:
+    always_declare_return_types: true
+    always_put_required_named_parameters_first: true
+    avoid_catching_errors: true
+    avoid_dynamic_calls: true
+    avoid_print: true
+    avoid_void_async: true
+    cancel_subscriptions: true
+    close_sinks: true
+    directives_ordering: true
+    discarded_futures: true
+    only_throw_errors: true
+    prefer_final_in_for_each: true
+    prefer_final_locals: true
+    prefer_single_quotes: true
+    public_member_api_docs: true
+    unawaited_futures: true
+    unnecessary_lambdas: true
+    use_super_parameters: true
