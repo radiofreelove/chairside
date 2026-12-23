@@ -131,20 +131,24 @@ final class CorrectionsLog {
   /// The entries, newest first.
   final List<CorrectionEntry> entries;
 
+  /// Whether the log already tells of the change that [entry] describes.
+  ///
+  /// The words of the note do not matter. Somebody may have improved them.
+  bool tellsOf(CorrectionEntry entry) =>
+      entries.any((old) => _isSameChange(old, entry));
+
+  static bool _isSameChange(CorrectionEntry a, CorrectionEntry b) =>
+      a.kind == b.kind && a.date == b.date && a.storyId == b.storyId;
+
   /// The log with [entry] in its place by date.
   ///
-  /// An entry that is already there is not added again, so that a repeated
-  /// run changes nothing.
+  /// It takes the place of an older entry about the same change.
   CorrectionsLog withEntry(CorrectionEntry entry) {
-    const equals = DeepCollectionEquality();
-    if (entries.any((old) => equals.equals(old.toJson(), entry.toJson()))) {
-      return this;
-    }
-    final at = entries.indexWhere((old) => old.date.compareTo(entry.date) <= 0);
+    final others = entries.whereNot((old) => _isSameChange(old, entry));
+    final kept = [...others];
+    final at = kept.indexWhere((old) => old.date.compareTo(entry.date) <= 0);
     return CorrectionsLog._(
-      List.unmodifiable(
-        [...entries]..insert(at < 0 ? entries.length : at, entry),
-      ),
+      List.unmodifiable(kept..insert(at < 0 ? kept.length : at, entry)),
     );
   }
 

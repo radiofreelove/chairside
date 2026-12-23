@@ -70,6 +70,15 @@ void main() {
     expect(gitHub.issues, hasLength(2));
   });
 
+  test('another notice about the same story is reported again', () async {
+    Alert notice(IntegritySignal signal) =>
+        Alert.needsHumanReview(story: inventedStory(1), notices: {signal});
+    await desk().raise(notice(IntegritySignal.correction));
+    gitHub.issues.single['state'] = 'closed';
+    await desk().raise(notice(IntegritySignal.expressionOfConcern));
+    expect(gitHub.issues, hasLength(2));
+  });
+
   test('a label that exists is used as it is', () async {
     gitHub.labels.add('spend-warning');
     await desk().raise(warning);
@@ -143,7 +152,14 @@ void main() {
       );
       expect(alert.title, 'Took down story ${storyId(1)}');
       expect(alert.label.wire, 'P0-retraction-executed');
-      expect(alert.body, contains('- Reason: the paper was withdrawn\n'));
+      expect(
+        alert.body,
+        startsWith(
+          'The study behind a story is no longer valid, so Chairside retracted '
+          'the story.\n\n- Story: ${storyId(1)}\n'
+          '- Reason: the paper was withdrawn\n',
+        ),
+      );
     });
 
     test('a stop for the rest of the month', () {

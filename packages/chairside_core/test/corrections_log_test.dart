@@ -53,12 +53,16 @@ void main() {
     expect(CorrectionsLog.parse(log.encode()).toJson(), log.toJson());
   });
 
+  CorrectionEntry entry(
+    String date, [
+    Map<String, Object?> changes = const {},
+  ]) => CorrectionsLog.fromJson(
+    _log([
+      _entry({'date': date, ...changes}),
+    ]),
+  ).entries.single;
+
   test('puts the newest entry first and never adds one twice', () {
-    CorrectionEntry entry(String date) => CorrectionsLog.fromJson(
-      _log([
-        _entry({'date': date}),
-      ]),
-    ).entries.single;
     final log = CorrectionsLog.fromJson(_log([]))
         .withEntry(entry('2027-02-03'))
         .withEntry(entry('2027-03-01'))
@@ -68,6 +72,20 @@ void main() {
       '2027-03-01',
       '2027-02-03',
       '2027-01-09',
+    ]);
+  });
+
+  test('knows a change again, whatever its note says', () {
+    final log = CorrectionsLog.fromJson(_log([]))
+        .withEntry(entry('2027-02-03'))
+        .withEntry(entry('2027-02-01'));
+    final reworded = entry('2027-02-03', {'note': 'The year was wrong.'});
+    expect(log.tellsOf(reworded), isTrue);
+    expect(log.tellsOf(entry('2027-02-04')), isFalse);
+    expect(log.tellsOf(entry('2027-02-03', {'kind': 'retraction'})), isFalse);
+    expect(log.withEntry(reworded).entries.map((entry) => entry.note), [
+      'The year was wrong.',
+      startsWith('The first version'),
     ]);
   });
 

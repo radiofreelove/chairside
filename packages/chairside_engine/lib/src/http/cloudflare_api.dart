@@ -1,10 +1,11 @@
 import 'package:http/http.dart' as http;
 
+import '../logging/public_exception.dart';
 import '../logging/public_text.dart';
 import 'api_client.dart';
 
 /// Cloudflare refused a call or gave an answer that makes no sense.
-final class CloudflareException implements Exception {
+final class CloudflareException implements PublicException {
   /// Creates an exception with a [message] that is safe to print.
   const CloudflareException(
     this.message, {
@@ -55,11 +56,15 @@ final class CloudflareApi {
   ///
   /// [task] completes the sentence "Cloudflare could not ...". The request
   /// carries the API token unless [bearer] gives another one.
+  ///
+  /// An error quotes what Cloudflare says about it. That can repeat words from
+  /// the request, so a call with [hasPrivateText] keeps only the code.
   Future<Object?> call(
     String task,
     http.BaseRequest Function() build, {
     String? bearer,
     int attempts = 4,
+    bool hasPrivateText = false,
   }) async {
     final token = bearer ?? _token;
     final ApiResponse response;
@@ -85,7 +90,9 @@ final class CloudflareApi {
     final details = [
       for (final error in errors.take(3))
         if (error case {'code': final int code, 'message': final String text})
-          '$code ${publicText(text, secrets: [_token, token])}',
+          hasPrivateText
+              ? 'Code $code.'
+              : '$code ${publicText(text, secrets: [_token, token])}',
     ];
     throw CloudflareException(
       ['Cloudflare could not $task (HTTP $status).', ...details].join(' '),

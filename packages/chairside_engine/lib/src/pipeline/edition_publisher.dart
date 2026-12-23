@@ -108,6 +108,27 @@ final class EditionPublisher {
     await _stories.recordEdition(envelope);
   }
 
+  /// Publishes the newest edition again when one of its stories was retracted
+  /// or corrected since, and returns whether it did.
+  ///
+  /// The edition keeps its date. It also carries every retracted id, so an app
+  /// learns of a retraction in a story that it saved long ago.
+  Future<bool> refresh() async {
+    final latest = await _stories.latestEdition();
+    if (latest == null) return false;
+    final revised = await _stories.revise(latest);
+    if (revised == latest) return false;
+    await publish(
+      Edition(
+        editionDate: revised.editionDate,
+        publishedAt: publishTimeAfter(latest, _now()),
+        stories: revised.stories,
+        retractedIds: revised.retractedIds,
+      ),
+    );
+    return true;
+  }
+
   /// Waits until [url] gives back exactly the bytes in [file].
   Future<void> _readBack(Uri url, Uint8List file) async {
     for (var look = 1; ; look++) {

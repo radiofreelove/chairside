@@ -51,6 +51,7 @@ final class D1Client {
               {'sql': text, 'params': values},
           ],
         }),
+      hasPrivateText: true,
     );
     if (result is! List<Object?> || result.length != statements.length) {
       throw unknownDatabaseAnswer;

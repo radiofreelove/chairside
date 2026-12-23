@@ -5,8 +5,10 @@ import 'dart:typed_data';
 import 'package:hashlib/hashlib.dart';
 import 'package:path/path.dart' as p;
 
+import '../logging/public_exception.dart';
+
 /// Something about a deploy is wrong, so nothing new goes live.
-final class DeployException implements Exception {
+final class DeployException implements PublicException {
   /// Creates an exception with a [message] that is safe to print.
   const DeployException(this.message);
 

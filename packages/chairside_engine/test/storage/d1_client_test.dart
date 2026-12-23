@@ -63,10 +63,8 @@ void main() {
         isA<CloudflareException>().having(
           (error) => '$error',
           'message',
-          allOf(
-            startsWith('Cloudflare could not use the database (HTTP 400).'),
-            isNot(contains('a private abstract')),
-          ),
+          // The database's own words can repeat what it was sent.
+          'Cloudflare could not use the database (HTTP 400). Code 7500.',
         ),
       ),
     );

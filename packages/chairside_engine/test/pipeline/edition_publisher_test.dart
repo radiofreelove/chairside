@@ -12,6 +12,7 @@ import '../support/fake_d1.dart';
 import '../support/fake_services.dart';
 import '../support/repository.dart';
 import '../support/sample_stories.dart';
+import '../support/stored_editions.dart';
 
 void main() {
   final now = DateTime.utc(2027, 1, 15, 8, 25);
@@ -119,6 +120,48 @@ void main() {
     await expectLater(publish(edition), throwsA(isA<DeployException>()));
     expect(utf8.decode(services.liveEdition!), '{"old": true}');
     expect(await stories.latestEdition(), isNull);
+  });
+
+  group('bringing the live edition up to date', () {
+    test('needs an edition', () async {
+      expect(await publisher().refresh(), isFalse);
+      expect(services.liveEdition, isNull);
+    });
+
+    test('changes nothing when nothing happened', () async {
+      await publishStored(services.database, edition);
+      services.requests.clear();
+      expect(await publisher().refresh(), isFalse);
+      expect(
+        services.requests.where((it) => it.url.path != FakeD1.path),
+        isEmpty,
+      );
+    });
+
+    test('takes a retracted story out and keeps the date', () async {
+      await publishStored(services.database, edition);
+      await stories.retract(
+        (await stories.byId(storyId(1)))!,
+        RetractionStatus.retracted,
+        note: 'The journal retracted the paper.',
+        now: now,
+      );
+      expect(await publisher().refresh(), isTrue);
+      final live = (await verifyAndParseEdition(
+        services.liveEdition!,
+        trustedKeys,
+        now: now,
+      )).edition;
+      expect(live.stories, isEmpty);
+      expect(live.retractedIds, [storyId(1)]);
+      expect(live.editionDate, edition.editionDate);
+      expect(
+        live.publishedAt,
+        now.add(const Duration(seconds: 1)),
+        reason: 'an app takes only a newer file',
+      );
+      expect(await publisher().refresh(), isFalse);
+    });
   });
 
   test('never uploads an edition that readers would refuse', () async {

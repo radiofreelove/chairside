@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:chairside_core/chairside_core.dart';
 
+import '../http/cloudflare_api.dart';
 import 'd1_client.dart';
 
 /// The kinds of runs.
@@ -79,6 +80,35 @@ final class RunLog {
     ],
   );
 
+  /// Does [work] as the run [id] and notes how it ended.
+  ///
+  /// An error is noted by its type and then thrown on.
+  Future<void> record(
+    String id,
+    JobType job, {
+    required DateTime Function() now,
+    required Future<Map<String, int>> Function() work,
+  }) async {
+    await start(id, job, now: now());
+    try {
+      final counts = await work();
+      await finish(id, RunStatus.succeeded, now: now(), counts: counts);
+    } on Object catch (error) {
+      try {
+        await finish(
+          id,
+          RunStatus.failed,
+          now: now(),
+          counts: const {},
+          problem: '${error.runtimeType}',
+        );
+      } on CloudflareException {
+        // The first error says more, and it still ends the run.
+      }
+      rethrow;
+    }
+  }
+
   /// How many of the newest runs of [job] failed, one after another.
   ///
   /// A run that never finished counts as failed. The run [except] is the one
@@ -93,12 +123,12 @@ final class RunLog {
     return rows.takeWhile((row) => failed.contains(row['status'])).length;
   }
 
-  /// When [job] last finished well, or null if it never did.
+  /// When [job] last did its work, or null if it never did.
   Future<DateTime?> lastSuccess(JobType job) async {
     final rows = await _database.run(
       'SELECT max(finished_at) AS at FROM pipeline_runs '
-      "WHERE job_type = ? AND status = 'succeeded'",
-      [job.name],
+      'WHERE job_type = ? AND status IN (?, ?)',
+      [job.name, RunStatus.succeeded.wire, RunStatus.stoppedBudget.wire],
     );
     return switch (rows) {
       [{'at': null}] => null,
