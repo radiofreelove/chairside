@@ -55,7 +55,7 @@ class Masthead extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = ReaderTheme.of(context);
-    final MastheadLayout(:full, :strip, :details) = layout;
+    final MastheadLayout(:full, :strip, :lines) = layout;
     final foldable = full - strip;
     final height = math.max(full - shrunkBy, strip);
     final open = foldable > 0 ? (height - strip) / foldable : 0.0;
@@ -68,7 +68,10 @@ class Masthead extends StatelessWidget {
       ChairsideType.masthead,
       size: between(layout.stripNameSize, layout.nameSize),
     );
-    final detailsTop = layout.nameTop + layout.nameHeight + _lineGap;
+    final placeBottom = between(_stripBottom, _railBottom);
+    final placeTop = layout.place == null
+        ? height
+        : height - placeBottom - layout.placeHeight;
     return SizedBox(
       key: shapeKey,
       height: height,
@@ -77,7 +80,7 @@ class Masthead extends StatelessWidget {
         child: ClipRect(
           child: Stack(
             children: [
-              if (open > 0 && details.isNotEmpty)
+              if (open > 0 && lines.isNotEmpty)
                 Positioned(
                   top: 0,
                   left: 0,
@@ -99,28 +102,21 @@ class Masthead extends StatelessWidget {
                   ),
                 ),
               ),
-              if (open > _detailsGoneAt)
+              for (final line in lines)
                 Positioned(
-                  top: detailsTop,
+                  top: line.top,
                   left: side,
                   right: side,
-                  child: Opacity(
-                    opacity: (open - _detailsGoneAt) / (1 - _detailsGoneAt),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      spacing: _lineGap,
-                      children: [
-                        for (final line in details)
-                          Text(line.text, style: line.style),
-                      ],
-                    ),
+                  child: _HeaderLine(
+                    line,
+                    isHere: line.bottom + _lineGap <= placeTop,
                   ),
                 ),
               if (layout.place case final place?)
                 Positioned(
                   left: side,
                   right: side,
-                  bottom: between(_stripBottom, _railBottom),
+                  bottom: placeBottom,
                   child: _Place(layout, place),
                 ),
             ],
@@ -135,7 +131,25 @@ class Masthead extends StatelessWidget {
   static const _railBottom = ChairsideTokens.spaceL;
   static const _stripTop = 2.0;
   static const _stripBottom = 11.0;
-  static const _detailsGoneAt = 0.4;
+}
+
+/// A line under the name.
+///
+/// It is all there until the reader's place comes near, and then it goes at
+/// once. The reader can stop anywhere, so nothing may rest half faded.
+class _HeaderLine extends StatelessWidget {
+  const _HeaderLine(this.line, {required this.isHere});
+
+  final MastheadLine line;
+  final bool isHere;
+
+  @override
+  Widget build(BuildContext context) => AnimatedSwitcher(
+    duration: ReaderTheme.of(context).duration(MotionToken.press),
+    layoutBuilder: (current, previous) =>
+        Stack(children: [...previous, ?current]),
+    child: isHere ? Text(line.text, style: line.style) : null,
+  );
 }
 
 /// The panes and the words that say where the reader is.
@@ -194,6 +208,14 @@ class _ArrivingLight extends StatelessWidget {
   );
 }
 
+/// One line under the name, and its place in an open header.
+typedef MastheadLine = ({
+  String text,
+  TextStyle style,
+  double top,
+  double bottom,
+});
+
 /// The heights and text sizes of a [Masthead].
 @immutable
 final class MastheadLayout {
@@ -201,12 +223,12 @@ final class MastheadLayout {
     required this.full,
     required this.strip,
     required this.nameTop,
-    required this.nameHeight,
     required this.nameSize,
     required this.stripNameTop,
     required this.stripNameSize,
-    required this.details,
+    required this.lines,
     required this.place,
+    required this.placeHeight,
     required this.placeStyle,
     required this.placeIsOneLine,
     required this.isClear,
@@ -221,7 +243,7 @@ final class MastheadLayout {
   }) => MastheadLayout._measured(
     theme,
     place: place,
-    lines: [
+    words: [
       if (date != null)
         (text: formatEditionDate(date), style: theme.text(ChairsideType.date)),
       (
@@ -246,14 +268,14 @@ final class MastheadLayout {
   }) => MastheadLayout._measured(
     theme,
     place: place,
-    lines: const [],
+    words: const [],
     isClear: isClear,
   );
 
   factory MastheadLayout._measured(
     ReaderThemeData theme, {
     required EditionPlace? place,
-    required List<({String text, TextStyle style})> lines,
+    required List<({String text, TextStyle style})> words,
     bool isClear = false,
   }) {
     final room = theme.textWidth;
@@ -265,9 +287,9 @@ final class MastheadLayout {
       theme.text(ChairsideType.masthead, size: size),
     ).height;
 
-    final words = place?.words ?? '';
+    final placeWords = place?.words ?? '';
     final placeStyle = theme.wholeWords(
-      words,
+      placeWords,
       ChairsideType.date,
       room: room,
       onOneLine: true,
@@ -275,7 +297,7 @@ final class MastheadLayout {
     var placeIsOneLine = true;
     var placeHeight = 0.0;
     if (place != null) {
-      final text = measureText(words, placeStyle, maxWidth: room);
+      final text = measureText(placeWords, placeStyle, maxWidth: room);
       placeHeight = text.height;
       if (place.hasPanes) {
         final rail = ProgressRail.shapeFor(place.total);
@@ -303,28 +325,29 @@ final class MastheadLayout {
         );
     final nameTop =
         safeTop + (theme.screen.height < 600 ? 12 : ChairsideTokens.spaceXl);
-    final fullNameHeight = nameHeight(name.fontSize!);
+    var end = nameTop + nameHeight(name.fontSize!);
+    final lines = <MastheadLine>[];
+    for (final (:text, :style) in words) {
+      final top = end + Masthead._lineGap;
+      end = top + measureText(text, style, maxWidth: room).height;
+      lines.add((text: text, style: style, top: top, bottom: end));
+    }
     final full = lines.isEmpty
         ? strip
-        : nameTop +
-              fullNameHeight +
-              [
-                for (final line in lines)
-                  Masthead._lineGap +
-                      measureText(line.text, line.style, maxWidth: room).height,
-              ].fold(0.0, (sum, height) => sum + height) +
+        : end +
               (place == null ? 0 : Masthead._railTop + placeHeight) +
               Masthead._railBottom;
     return MastheadLayout._(
       full: math.max(full, strip),
       strip: strip,
       nameTop: nameTop,
-      nameHeight: fullNameHeight,
+
       nameSize: name.fontSize!,
       stripNameTop: safeTop + Masthead._stripTop,
       stripNameSize: stripSize,
-      details: lines,
+      lines: lines,
       place: place,
+      placeHeight: placeHeight,
       placeStyle: placeStyle,
       placeIsOneLine: placeIsOneLine,
       isClear: isClear,
@@ -341,9 +364,6 @@ final class MastheadLayout {
   /// Where the name starts on an open header.
   final double nameTop;
 
-  /// The height of the name on an open header.
-  final double nameHeight;
-
   /// The size of the name on an open header.
   final double nameSize;
 
@@ -353,13 +373,16 @@ final class MastheadLayout {
   /// The size of the name in the strip.
   final double stripNameSize;
 
-  /// The lines under the name.
-  final List<({String text, TextStyle style})> details;
+  /// The lines under the name. The strip of a later page has none.
+  final List<MastheadLine> lines;
 
   /// The reader's place, or null when there is no story.
   final EditionPlace? place;
 
-  /// The style of the words that say the place.
+  /// The height of the panes and the words that say the place.
+  final double placeHeight;
+
+  /// The style of those words.
   final TextStyle placeStyle;
 
   /// Whether those words stand beside the panes and not under them.

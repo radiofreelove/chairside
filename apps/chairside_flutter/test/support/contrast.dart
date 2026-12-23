@@ -25,7 +25,7 @@ Future<void> expectContrast(
       for (final line in _whole(lines))
         if (placeOf(box, line) case final place
             when _isInSight(tester, box, place))
-          (words: words, place: place),
+          (words: words, place: place, shown: _shownOf(box)),
   ];
   expect(lines, isNotEmpty, reason: 'There are no words in sight.');
   final covers = [
@@ -33,7 +33,8 @@ Future<void> expectContrast(
       for (final box in tester.renderObjectList<RenderBox>(find.byKey(key)))
         placeOf(box),
   ];
-  for (final (:words, :place) in lines) {
+  for (final (:words, :place, :shown) in lines) {
+    expect(shown, 1, reason: 'half faded words: "${_text(words)}"');
     final others = [
       for (final line in lines)
         if (line.place != place) line.place,
@@ -98,6 +99,20 @@ bool _isInSight(WidgetTester tester, RenderBox box, Rect place) =>
           .path
           .any((entry) => identical(entry.target, box)),
     );
+
+/// How much of [box] is left after everything around it that fades, from 0 to
+/// 1.
+double _shownOf(RenderBox box) {
+  var shown = 1.0;
+  for (RenderObject? at = box; at != null; at = at.parent) {
+    shown *= switch (at) {
+      RenderOpacity(:final opacity) => opacity,
+      RenderAnimatedOpacity(:final opacity) => opacity.value,
+      _ => 1,
+    };
+  }
+  return shown;
+}
 
 /// Each part of a text has a color of its own or that of the text around it.
 Set<Color> _colorsOf(InlineSpan words, [Color? inherited]) {

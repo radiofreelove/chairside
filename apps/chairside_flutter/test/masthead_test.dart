@@ -4,6 +4,7 @@ import 'package:chairside_flutter/chairside_flutter.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/contrast.dart';
 import 'support/reader.dart';
 
 void main() {
@@ -48,6 +49,43 @@ void main() {
       findsOneWidget,
     );
     expect(find.text(AppCopy.mastheadPresenceLine).hitTestable(), findsNothing);
+  });
+
+  for (final reduceMotion in [true, false]) {
+    testWidgets('its words are all there or gone wherever the reader stops, '
+        '${reduceMotion ? 'without' : 'with'} motion', (tester) async {
+      final reader = await Reader.open(tester, reduceMotion: reduceMotion);
+      final last = find.text(AppCopy.mastheadDisclaimer);
+      expect(last, findsOneWidget);
+      var stops = 0;
+      while (header(tester).height > Screen.phone.top + 72) {
+        await reader.scroll(9);
+        stops++;
+        await expectContrast(tester, atLeast: 6, floating: [Dock.shapeKey]);
+        final place = tester.getRect(find.byType(ProgressRail));
+        for (final words in [
+          'Friday, 15 January',
+          AppCopy.mastheadPresenceLine,
+          AppCopy.mastheadDisclaimer,
+        ]) {
+          if (find.text(words).evaluate().isEmpty) continue;
+          final line = tester.getRect(find.text(words));
+          expect(line.bottom, lessThan(place.top), reason: words);
+        }
+      }
+      expect(stops, greaterThan(5));
+      expect(last, findsNothing);
+    });
+  }
+
+  testWidgets('a notice stands under a whole header', (tester) async {
+    await Reader.open(
+      tester,
+      fetch: () async => throw const NoConnectionException(),
+    );
+    expect(find.text(AppCopy.offlineEmpty), findsOneWidget);
+    expect(find.text(AppCopy.mastheadPresenceLine), findsOneWidget);
+    expect(find.text(AppCopy.mastheadDisclaimer), findsOneWidget);
   });
 
   testWidgets('later stories start with the strip', (tester) async {

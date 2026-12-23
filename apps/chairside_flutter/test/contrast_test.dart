@@ -56,6 +56,25 @@ void main() {
     );
   });
 
+  testWidgets('words that are half faded fail', (tester) async {
+    await show(tester, Opacity(opacity: 0.5, child: words(_ink)));
+    await expectLater(
+      expectContrast(tester, atLeast: 4.5),
+      throwsA(isA<TestFailure>()),
+    );
+    await show(
+      tester,
+      FadeTransition(
+        opacity: const AlwaysStoppedAnimation(0.5),
+        child: words(_ink),
+      ),
+    );
+    await expectLater(
+      expectContrast(tester, atLeast: 4.5),
+      throwsA(isA<TestFailure>()),
+    );
+  });
+
   testWidgets('words that are half on a dark surface fail', (tester) async {
     await show(
       tester,

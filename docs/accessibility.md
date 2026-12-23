@@ -25,11 +25,21 @@ The page for readers is [readchairside.com/accessibility](https://readchairside.
 | --- | --- |
 | [Token checks](../packages/chairside_core/test/design_test.dart) | Contrast, blue ceiling, target sizes, and text scale in every palette |
 | [Design twin](../apps/chairside_flutter/README.md) on Linux | Every screen on 7 screen sizes and at 7 text sizes, a folding phone and a small phone on its side among them: nothing cut off, no broken words, targets large enough. Labels, order, and states for screen readers. Every page can be reached with a keyboard. |
-| [iOS app](../ios/Chairside/Tests/ChairsideUITests.swift) on simulators | Apple's `performAccessibilityAudit()` on 11 screens at 5 text sizes, in light and dark, and again with less motion and more contrast |
+| [iOS app](../ios/Chairside/Tests/AccessibilityAuditTests.swift) on simulators | Apple's `performAccessibilityAudit()` on 11 screens at 5 text sizes, in light and dark, and again with less motion and more contrast. Nothing leaves the window, and every button measures 48 points or more. |
 | [Website](../apps/chairside_site/test/site_test.dart) | Headings, landmarks, labels, links, and contrast on every page, without scripts |
 | Every pull request | All of the above. iOS runs when the app or the shared files change. |
 
 Tests in the app also use it only with buttons, from the first story to the end and back.
+
+### When Apple's audit is wrong
+
+The audit guesses in some cases. Every complaint fails the test, unless one of these three reasons speaks against it. The log names each one that was let pass.
+
+| Complaint | It does not count when | Why |
+| --- | --- | --- |
+| The contrast of some words is too low | The pixels of the same screen show 4.5 to 1 or more | The audit estimates the colors and often misses with small words. [`MeasuredContrast.swift`](../ios/Chairside/Tests/MeasuredContrast.swift) looks at the picture. The higher floors of the design are checked in the core and in the twin. |
+| Text does not grow | It is the headline of a story or the title of a sheet | They stop at 56 points, because longer words would break in the middle. The largest size of all is not asked, because all text has grown 3.1 times there. |
+| Something may be out of reach | A sheet is open, and the audit cannot name the thing | The page behind a sheet is out of reach until the sheet is closed. |
 
 ## What software cannot tell
 

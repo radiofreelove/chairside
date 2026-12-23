@@ -178,6 +178,26 @@ final class ThemeTests: XCTestCase {
     }
   }
 
+  func testALineIsAllThereUntilThePlaceComesNear() throws {
+    for theme in [small, phone, tablet, scaled(phone, by: 1.9)] {
+      let header = try openingHeader(theme)
+      XCTAssertEqual(header.linesLeft(foldedBy: 0), header.lines)
+      for fold in stride(from: 0, through: header.full - header.strip, by: 1) {
+        let place = header.height(foldedBy: fold) - header.spaceUnderPlace(foldedBy: fold)
+        for line in header.linesLeft(foldedBy: fold) {
+          XCTAssertLessThan(line.bottom, place - header.placeHeight, "\(line.text), \(fold)")
+        }
+      }
+      XCTAssertTrue(header.linesLeft(foldedBy: header.full).isEmpty)
+    }
+  }
+
+  func testAPageWithoutAStoryKeepsEveryLine() throws {
+    let day = try XCTUnwrap(ChairsideDate("2027-01-15"))
+    let header = MastheadLayout.opening(phone, date: day, place: nil)
+    XCTAssertEqual(header.linesLeft(foldedBy: 0).count, 3)
+  }
+
   func testWordsStandBesideThePanesWhileThereIsRoom() {
     let place = EditionPlace.story(2, of: 6)
     XCTAssertTrue(MastheadLayout.strip(small, place: place).placeIsBesidePanes)

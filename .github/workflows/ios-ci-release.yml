@@ -82,8 +82,9 @@ jobs:
       - name: Look inside the app
         run: |
           ios/check_release.sh release/Chairside.xcarchive/Products/Applications/Chairside.app
-          # The same look has to find the test code of a debug build.
-          if ios/check_release.sh ios/DerivedData/Build/Products/Debug-iphonesimulator/Chairside.app; then
+          # The same look has to find the test code of a debug build. What it
+          # finds there is no problem of this run, so it stays out of the notes.
+          if ios/check_release.sh ios/DerivedData/Build/Products/Debug-iphonesimulator/Chairside.app > /dev/null; then
             echo "::error::The check does not notice test code."
             exit 1
           fi
