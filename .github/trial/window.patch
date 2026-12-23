@@ -1,0 +1,17 @@
+diff -ruN a/ios/Chairside/Views/Room.swift b/ios/Chairside/Views/Room.swift
+--- a/ios/Chairside/Views/Room.swift	2026-12-23 22:28:40.197843521 +0000
++++ b/ios/Chairside/Views/Room.swift	2026-12-23 22:28:40.214549381 +0000
+@@ -45,6 +45,13 @@
+ 
+   private func room(in proxy: GeometryProxy) -> Room {
+     let insets = proxy.safeAreaInsets
++    if #available(iOS 26.0, *) {
++      let kind = String("\(Content.self)".prefix(40))
++      NSLog(
++        "TRIAL corner %@",
++        "\(kind) size \(proxy.size) insets \(insets) corners \(proxy.containerCornerInsets)"
++          as NSString)
++    }
+     // A size from before the device was turned says nothing about a keyboard.
+     var keyboard = 0.0
+     if let openSize, openSize.width == proxy.size.width {
