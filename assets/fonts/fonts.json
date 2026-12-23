@@ -15,18 +15,18 @@
       "source_sha256": "68a923967d95c2be7dd1bea73162f8050b67ce628fc8e12af1d9f0f5bfa37bac",
       "copyright": "Copyright 2018 The Piazzolla Project Authors (https://github.com/huertatipografica/piazzolla)",
       "reserved_font_names": [],
-      "changes": "Fixed the optical size at 28, limited weight to 400 through 700, kept Latin letters and symbols, removed hinting, and renamed.",
+      "changes": "Fixed the optical size at 28, limited weight to 400 through 700, kept Latin letters and symbols, set lines closer together, removed hinting, and renamed.",
       "license_file": "display/OFL.txt",
       "files": [
         {
           "path": "display/ChairsideDisplay-Variable.ttf",
           "bytes": 55832,
-          "sha256": "afd8d042785ab700818cd103517775b2018a7f98cbfca372de298dfcce7f2950"
+          "sha256": "0a6763e9e4c378aa6daa40ae5ae7d892e28e0a8480d15191e2ae839e40b774b5"
         },
         {
           "path": "display/ChairsideDisplay-Variable.woff2",
-          "bytes": 26356,
-          "sha256": "3517db9a2fc54ffe96ab0d5934191a08246ea858543488c2a60dfe762255a778"
+          "bytes": 26392,
+          "sha256": "63fd64dab9563fcedbc5a4d892b6c4dc4e1726c6369b3789869a7fe48bba50f6"
         }
       ]
     },
