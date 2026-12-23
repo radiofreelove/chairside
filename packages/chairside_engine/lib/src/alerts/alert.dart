@@ -134,6 +134,8 @@ final class Alert {
   );
 
   /// The FDA notice at [url] did not pass every check.
+  ///
+  /// Without [rules], it was a model that gave no usable answer about it.
   factory Alert.tier1Quarantine({
     required String url,
     required Set<RuleId> rules,
@@ -145,7 +147,9 @@ final class Alert {
           'about it.',
       {
         'Notice': url,
-        'Failed checks': [for (final rule in rules) rule.name].join(', '),
+        'Failed checks': rules.isEmpty
+            ? 'no usable answer from a model'
+            : [for (final rule in rules) rule.name].join(', '),
       },
       'Read the notice. Nothing has to be done. The story stays unpublished.',
     ),

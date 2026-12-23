@@ -1,0 +1,201 @@
+import 'dart:io';
+
+import 'package:chairside_core/chairside_core.dart';
+import 'package:chairside_core/samples.dart';
+import 'package:chairside_engine/chairside_engine.dart';
+import 'package:http/testing.dart';
+
+import 'ai_desk.dart';
+import 'fake_d1.dart';
+import 'fake_github.dart';
+import 'fake_pages.dart';
+import 'fake_services.dart';
+import 'fake_sources.dart';
+import 'repository.dart';
+import 'sample_stories.dart';
+import 'study_records.dart';
+
+/// The whole pipeline, with an invented world around it.
+final class NewsRoom {
+  /// Creates a news room with one journal and the FDA.
+  NewsRoom();
+
+  /// The services that take a key.
+  final FakeServices services = FakeServices();
+
+  /// What the public sources list.
+  final FakeSources sources = FakeSources();
+
+  /// The registry with both sources.
+  final SourceRegistry registry = sourcesFrom([
+    sourceJson('journal'),
+    sourceJson('fda', host: 'two.example.org', isRegulator: true),
+  ]);
+
+  /// What Crossref says about a DOI: kinds of notices, or an outage.
+  final Map<String, List<String>> notices = {};
+
+  /// DOIs that Crossref gives no answer about.
+  final Set<String> unreachable = {};
+
+  /// The time on the wall.
+  DateTime now = DateTime.utc(2027, 1, 15, 8, 20);
+
+  /// How long the run has been going.
+  Duration elapsed = Duration.zero;
+
+  /// Everything that went to the public log.
+  final StringBuffer log = StringBuffer();
+
+  int _runs = 0;
+  int _stories = 0;
+
+  /// The private database.
+  FakeD1 get database => services.database;
+
+  /// The stores, for a test to look into.
+  late final PipelineStores stores = PipelineStores(
+    database.client(),
+    registry,
+  );
+
+  /// Closes the database.
+  void close() => database.close();
+
+  /// Lists the study [number] in the journal.
+  void listStudy(
+    int number, {
+    String publishedOn = '2027-01-10',
+    String text = inventedAbstract,
+  }) => _list(
+    'journal',
+    studyRecord(
+      sourceId: 'journal',
+      title: 'Study $number of zelvorafine for nausea after lung surgery',
+      text: text,
+      url: 'https://one.example.org/study-$number',
+      publishedOn: publishedOn,
+      identifiers: SourceIdentifiers(doi: '10.5555/example.$number'),
+      licenseTier: LicenseTier.openAccess,
+    ),
+  );
+
+  /// Lists the FDA notice [number].
+  void listFdaNotice(
+    int number, {
+    String text = inventedAbstract,
+    String? doi,
+  }) => _list(
+    'fda',
+    fdaRecord(
+      sourceId: 'fda',
+      title: 'Notice $number: FDA approves zelvorafine for lung cancer',
+      text: text,
+      url: 'https://two.example.org/notice-$number',
+      identifiers: SourceIdentifiers(doi: doi),
+    ),
+  );
+
+  void _list(String sourceId, SourceRecord record) {
+    final items = sources.listings.putIfAbsent(sourceId, () => <ListedItem>[]);
+    (items as List<ListedItem>).add(
+      ListedItem(record: record, page: Uri.parse(record.url)),
+    );
+  }
+
+  /// Runs the pipeline once.
+  ///
+  /// Without [isLive] it is a rehearsal. Without [hasModels] it only reads.
+  Future<RunStatus> run({bool isLive = true, bool hasModels = true}) async {
+    final runId = 'run-${++_runs}';
+    final client = MockClient(services.answer);
+    return DailyRun(
+      runId: runId,
+      stores: stores,
+      intake: Intake(
+        registry: registry,
+        library: sources,
+        studies: stores.studies,
+        runs: stores.runs,
+        now: () => now,
+      ),
+      integrity: IntegrityChecker(FakePages(_registryAnswer)),
+      desk: hasModels
+          ? deskFor(
+              services,
+              now: () => now,
+              runId: runId,
+              newId: () => storyId(++_stories),
+            )
+          : null,
+      publisher: isLive && hasModels
+          ? EditionPublisher(
+              signer: await sampleEditionSigner(),
+              trustedKeys: {
+                sampleKeyId: (await sampleEditionSigner()).publicKey,
+              },
+              headers: File('${repositoryRoot()}/edge/edition_headers')
+                  .readAsStringSync(),
+              upload: DirectUpload(
+                accountId: testAccount,
+                apiToken: testToken,
+                client: client,
+                wait: (_) async {},
+              ),
+              client: client,
+              stories: stores.stories,
+              now: () => now,
+              wait: (_) async {},
+            )
+          : null,
+      alerts: AlertDesk(
+        client: client,
+        log: log,
+        token: testGitHubToken,
+        repository: testRepository,
+        wait: (_) async {},
+      ),
+      log: log,
+      now: () => now,
+      elapsed: () => elapsed,
+    ).run();
+  }
+
+  FetchedPage _registryAnswer(Uri url) {
+    final doi = url.pathSegments.skip(1).join('/');
+    if (url.host != 'api.crossref.org') {
+      throw StateError('Not expected: $url');
+    }
+    if (unreachable.contains(doi)) {
+      throw const PageFetchException('No answer.');
+    }
+    return fakePage({
+      'message': {
+        'title': ['A title.'],
+        'updated-by': [
+          for (final type in notices[doi] ?? const <String>[]) {'type': type},
+        ],
+      },
+    });
+  }
+
+  /// Where every study stands: its number or notice and its status.
+  Map<String, Object?> standing() => {
+    for (final row in database.rows(
+      'SELECT primary_url, pipeline_status FROM studies ORDER BY primary_url',
+    ))
+      (row['primary_url']! as String).split('/').last: row['pipeline_status'],
+  };
+
+  /// The titles of all open and closed alerts.
+  List<Object?> alerts() => [
+    for (final issue in services.gitHub.issues) issue['title'],
+  ];
+
+  /// The edition that readers get.
+  Future<Edition?> liveEdition() async => services.liveEdition == null
+      ? null
+      : (await verifyAndParseEdition(services.liveEdition!, {
+          sampleKeyId: (await sampleEditionSigner()).publicKey,
+        }, now: now)).edition;
+}

@@ -1,0 +1,494 @@
+import 'dart:collection';
+
+import 'package:chairside_core/chairside_core.dart';
+import 'package:collection/collection.dart';
+
+import '../ai/ai_answer_exception.dart';
+import '../ai/spend_guard.dart';
+import '../alerts/alert.dart';
+import '../alerts/alert_desk.dart';
+import '../http/cloudflare_api.dart';
+import '../integrity/integrity_checker.dart';
+import '../logging/public_exception.dart';
+import '../storage/pipeline_stores.dart';
+import '../storage/run_log.dart';
+import '../storage/story_store.dart';
+import '../storage/study.dart';
+import 'decision.dart';
+import 'edition_publisher.dart';
+import 'editorial_desk.dart';
+import 'intake.dart';
+import 'stage_breaker.dart';
+
+/// Not a single public source answered.
+final class NoSourceException implements PublicException {
+  /// Creates an exception.
+  const NoSourceException();
+
+  @override
+  String toString() => 'None of the public sources could be read.';
+}
+
+/// A study that is worth a card.
+typedef _Candidate = ({Study study, EditorialDecision decision});
+
+/// Takes every waiting study through the seven gates and publishes what passes.
+///
+/// The log is public. It holds counts and the names of rules, and never a
+/// title, an address, or a word from a source or an unpublished card.
+final class DailyRun {
+  /// Creates a run.
+  ///
+  /// Without a [desk] it only reads the sources. Without a [publisher] it is
+  /// a rehearsal: stories go through every gate, and none is published.
+  DailyRun({
+    required this._runId,
+    required this._stores,
+    required this._intake,
+    required this._integrity,
+    required this._desk,
+    required this._publisher,
+    required this._alerts,
+    required this._log,
+    required this._now,
+    required this._elapsed,
+  });
+
+  final String _runId;
+  final PipelineStores _stores;
+  final Intake _intake;
+  final IntegrityChecker _integrity;
+  final EditorialDesk? _desk;
+  final EditionPublisher? _publisher;
+  final AlertDesk _alerts;
+  final StringSink _log;
+  final DateTime Function() _now;
+  final Duration Function() _elapsed;
+
+  /// The workflow stops a run after 12 minutes. These limits leave time to
+  /// finish a card that was started, to publish, and to confirm the file.
+  static const _lastTriage = Duration(minutes: 5);
+  static const _lastDraft = Duration(minutes: 8);
+
+  static const _studiesAtOnce = 4;
+
+  /// From this many failures in a row on, a source is worth a look.
+  static const _worryingFailures = 3;
+
+  final _counts = <String, int>{};
+  final _reasons = <String, int>{};
+  SpendDecision? _budgetStop;
+  bool _hasNeurons = true;
+  bool _isStageOver = false;
+
+  /// Runs once and returns how it went.
+  ///
+  /// An error is written down in the run log and then thrown on.
+  Future<RunStatus> run() async {
+    await _stores.runs.start(_runId, JobType.daily, now: _now());
+    try {
+      // This comes first, so a day that fails later still deletes on time.
+      _count(
+        'purged',
+        await _stores.studies.purgeExpiredSourceText(now: _now()),
+      );
+      await _readSources();
+      if (_desk case final desk?) {
+        final studies = await _checkIntegrity(await _nextStudies(desk));
+        await _write(desk, await _sort(desk, studies));
+        await _reportStops(desk);
+      }
+      if (_publisher case final publisher?) await _publish(publisher);
+    } on Object catch (error) {
+      await _noteFailure(error);
+      rethrow;
+    }
+    final status = _budgetStop == null
+        ? RunStatus.succeeded
+        : RunStatus.stoppedBudget;
+    await _finish(status);
+    return status;
+  }
+
+  void _count(String what, [int number = 1]) =>
+      _counts[what] = (_counts[what] ?? 0) + number;
+
+  /// Gate 1.
+  Future<void> _readSources() async {
+    final report = await _intake.run();
+    report.counts.forEach(_count);
+    _log.writeln(
+      'Read ${report.sourceCount} sources: ${report.counts['listed']} items, '
+      '${report.counts['new_studies']} new studies, '
+      '${report.counts['dropped']} dropped.',
+    );
+    for (final MapEntry(key: id, value: failures)
+        in report.troubledSources.entries) {
+      final isWorrying = failures >= _worryingFailures;
+      _log.writeln(
+        '${isWorrying ? '::warning::' : ''}The source $id could not be read '
+        'in full ($failures in a row).',
+      );
+    }
+    if (report.isBlind) throw const NoSourceException();
+  }
+
+  /// The studies that can still be sorted today, the most pressing first.
+  Future<List<Study>> _nextStudies(EditorialDesk desk) async {
+    final waiting = await _stores.studies.pending();
+    return waiting
+        .sorted(
+          (a, b) => _firstDifference([
+            a.tries.compareTo(b.tries),
+            a.source.authority.index.compareTo(b.source.authority.index),
+            b.source.publishedOn.compareTo(a.source.publishedOn),
+          ]),
+        )
+        .take(await desk.triageCallsLeft())
+        .toList();
+  }
+
+  static int _firstDifference(List<int> comparisons) =>
+      comparisons.firstWhere((it) => it != 0, orElse: () => 0);
+
+  /// Gate 2. A study that nobody could check stays where it is.
+  Future<List<Study>> _checkIntegrity(List<Study> studies) async {
+    final reports = await Future.wait([
+      for (final study in studies) _integrity.check(study.source),
+    ]);
+    final clear = <Study>[];
+    for (final (index, report) in reports.indexed) {
+      final study = studies[index].withCheck(report);
+      final status = IntegrityStatus.of(report.signals);
+      await _stores.studies.recordCheck(study, status);
+      _count('checked');
+      switch (status) {
+        case IntegrityStatus.clear:
+          clear.add(study);
+        case IntegrityStatus.unavailable:
+          _count('unchecked');
+        case _:
+          await _turnDown(
+            study,
+            TurnedDown.by(
+              checkIntegrity(report.signals),
+              StudyStatus.quarantined,
+            ),
+          );
+      }
+    }
+    return clear;
+  }
+
+  /// Gate 3.
+  Future<List<_Candidate>> _sort(
+    EditorialDesk desk,
+    List<Study> studies,
+  ) async {
+    final queue = Queue.of(studies);
+    final sorted = <_Candidate>[];
+    _isStageOver = false;
+    await _together(() async {
+      while (queue.isNotEmpty && _hasTime(_lastTriage)) {
+        if (_isStageOver || desk.triageStage.isBroken) return;
+        final study = queue.removeFirst();
+        await _step(study, () async {
+          sorted.add((study: study, decision: await desk.triage(study)));
+          _count('sorted');
+        });
+      }
+    });
+    return sorted;
+  }
+
+  /// Gates 4 to 7.
+  Future<void> _write(EditorialDesk desk, List<_Candidate> candidates) async {
+    if (candidates.isEmpty) return;
+    final queue = Queue.of(_inWritingOrder(candidates));
+    // A card costs money and an audit is free but limited, so no card is
+    // started that could not be audited today.
+    var auditsLeft = await desk.auditsLeft();
+    var inHand = 0;
+    _isStageOver = _budgetStop != null;
+    await _together(() async {
+      while (queue.isNotEmpty && inHand < auditsLeft && _hasTime(_lastDraft)) {
+        if (_isStageOver || _isAnyBroken(desk)) return;
+        final (:study, :decision) = queue.removeFirst();
+        inHand++;
+        await _step(study, () async {
+          final card = await desk.draft(study, decision);
+          _count('drafted');
+          final passed = await desk.audit(study, decision, card);
+          await _stores.stories.approve(
+            passed.story,
+            study: study,
+            audit: passed.audit,
+            isLive: _publisher != null,
+            now: _now(),
+          );
+          _count('approved');
+        });
+        auditsLeft = await desk.auditsLeft();
+        inHand--;
+      }
+    });
+  }
+
+  static bool _isAnyBroken(EditorialDesk desk) => [
+    desk.draftStage,
+    desk.quoteStage,
+    desk.editorialStage,
+  ].any((stage) => stage.isBroken);
+
+  /// The FDA first, then as many supportive care studies as an edition holds
+  /// places for, then the strongest evidence, then the newest.
+  static List<_Candidate> _inWritingOrder(List<_Candidate> candidates) {
+    final strongest = candidates.sorted(
+      (a, b) => _firstDifference([
+        a.study.tries.compareTo(b.study.tries),
+        b.decision.points.compareTo(a.decision.points),
+        b.study.source.publishedOn.compareTo(a.study.source.publishedOn),
+      ]),
+    );
+    final first = {
+      ...strongest.where(
+        (it) => it.study.source.authority == SourceAuthority.usFda,
+      ),
+      ...strongest
+          .where((it) => it.decision.isSupportiveCare)
+          .take(supportiveCarePlaces),
+    };
+    return [...first, ...strongest.whereNot(first.contains)];
+  }
+
+  bool _hasTime(Duration limit) {
+    if (_elapsed() < limit) return true;
+    if (_counts['out_of_time'] == null) {
+      _count('out_of_time');
+      _log.writeln(
+        '::warning::The time for this run is up. The other studies wait for '
+        'the next one.',
+      );
+    }
+    return false;
+  }
+
+  /// Lets a few workers go through one queue.
+  static Future<void> _together(Future<void> Function() work) =>
+      Future.wait([for (var i = 0; i < _studiesAtOnce; i++) work()]);
+
+  /// Takes one step with [study] and writes down how it ended.
+  Future<void> _step(Study study, Future<void> Function() step) async {
+    try {
+      await step();
+    } on TurnedDown catch (answer) {
+      await _turnDown(study, answer);
+    } on AiAnswerException catch (error) {
+      _count('unanswered');
+      _log.writeln('No usable answer: $error');
+      if (!error.isOutage) await _tryOnceMore(study);
+    } on CallCapException catch (cap) {
+      _isStageOver = true;
+      // The card is lost, so the study counts as tried.
+      if (cap.stage == 'repair') await _tryOnceMore(study);
+    } on NeuronStopException {
+      _isStageOver = true;
+      _hasNeurons = false;
+    } on BudgetStopException catch (stop) {
+      if (stop.decision == SpendDecision.overPerCallCap) {
+        // This study is too long, and it would be tomorrow too.
+        await _turnDown(
+          study,
+          TurnedDown(StudyStatus.quarantined, stop.decision.wire),
+        );
+      } else {
+        _isStageOver = true;
+        _budgetStop = stop.decision;
+      }
+    }
+  }
+
+  Future<void> _tryOnceMore(Study study) => study.tries == 0
+      ? _stores.studies.tryLater(study)
+      : _turnDown(
+          study,
+          const TurnedDown(StudyStatus.quarantined, 'no_usable_answer'),
+        );
+
+  Future<void> _turnDown(Study study, TurnedDown answer) async {
+    await _stores.studies.decide(
+      study,
+      answer.status,
+      now: _now(),
+      reason: answer.reason,
+    );
+    _count('turned_down');
+    for (final reason in answer.reason.split(', ')) {
+      _reasons[reason] = (_reasons[reason] ?? 0) + 1;
+    }
+    if (study.source.authority == SourceAuthority.usFda &&
+        answer.status != StudyStatus.notNews) {
+      await _alerts.raise(
+        Alert.tier1Quarantine(url: study.source.url, rules: answer.rules),
+      );
+    }
+  }
+
+  /// Tells the owner about every stage that had to stop.
+  Future<void> _reportStops(EditorialDesk desk) async {
+    final problems = {
+      for (final StageBreaker(:problem) in desk.brokenStages) problem,
+      if (!_hasNeurons) PipelineProblem.neuronSoftStop,
+    };
+    for (final problem in problems) {
+      await _alerts.raise(Alert.pipelineHealth(problem));
+    }
+    final SpendBudgetGuard(:caps, spentThisMonthMicroUsd: spent) = desk.budget;
+    final month = '${CalendarDate.fromInstant(_now())}'.substring(0, 7);
+    if (caps.isAtWarning(spent)) {
+      await _alerts.raise(
+        Alert.spendWarning(month: month, spentMicroUsd: spent, caps: caps),
+      );
+    }
+    switch (_budgetStop) {
+      case null:
+        break;
+      case SpendDecision.overMonthlyCap:
+        await _alerts.raise(
+          Alert.spendHalted(month: month, spentMicroUsd: spent, caps: caps),
+        );
+      case final stop:
+        _log.writeln(
+          '::warning::The spending guard stopped the calls to Gemini '
+          '(${stop.wire}).',
+        );
+    }
+  }
+
+  /// Gate 7: puts the day's edition together and publishes it.
+  ///
+  /// On a day without a new story the live edition stays as it is.
+  Future<void> _publish(EditionPublisher publisher) async {
+    final stories = _stores.stories;
+    final today = CalendarDate.fromInstant(_now());
+    final waiting = await stories.waiting();
+    final areReady = await Future.wait([
+      for (final it in waiting) _isReady(it, today),
+    ]);
+    final approved = [
+      for (final (index, it) in waiting.indexed)
+        if (areReady[index]) it.story,
+    ];
+    final latest = await stories.latestEdition();
+    final alreadyLive = latest?.editionDate == today
+        ? latest!.stories
+        : const <Story>[];
+    final chosen = selectStories(approved: approved, alreadyLive: alreadyLive);
+    final added = chosen.skip(alreadyLive.length).toList();
+    if (added.isEmpty) return;
+
+    final edition = Edition(
+      editionDate: today,
+      publishedAt: publishTimeAfter(latest, _now()),
+      stories: chosen,
+      retractedIds: await stories.retractedIds(),
+    );
+    final problems = checkEdition(
+      edition,
+      // A story of the same morning keeps its place, so the places that are
+      // held for supportive care count only for what is added now.
+      waiting: added.every((story) => story.isSupportiveCare)
+          ? const []
+          : [...approved.whereNot(chosen.contains)],
+    );
+    if (problems.isNotEmpty) throw StateError(problems.first.message);
+    try {
+      await publisher.publish(edition);
+    } on ReadBackException {
+      await _alerts.raise(Alert.pipelineHealth(PipelineProblem.readBackFailed));
+      rethrow;
+    }
+    _count('published', added.length);
+  }
+
+  /// Whether a story can go out [today].
+  ///
+  /// A story that waited overnight is checked again. A bad notice or old age
+  /// ends its wait. When nobody answers, it waits another day.
+  Future<bool> _isReady(StoredStory it, CalendarDate today) async {
+    if (it.approvedOn == today) return true;
+    final Story(:primarySource, :evidenceStage) = it.story;
+    final status = IntegrityStatus.of(
+      await _integrity.signalsFor(primarySource.identifiers),
+    );
+    if (status == IntegrityStatus.unavailable) return false;
+    final isOld = checkAge(
+      primarySource.publishedOn,
+      isReview: const {
+        EvidenceStage.clinicalGuideline,
+        EvidenceStage.systematicReview,
+      }.contains(evidenceStage),
+      today: today,
+    ).isNotEmpty;
+    if (status == IntegrityStatus.clear && !isOld) return true;
+    await _stores.stories.turnDown(it, status, now: _now());
+    _count('turned_down');
+    return false;
+  }
+
+  Future<void> _finish(RunStatus status, {String? problem}) async {
+    int count(String what) => _counts[what] ?? 0;
+    final costMicroUsd = _desk?.budget.spentByRunMicroUsd ?? 0;
+    final neurons = _desk?.neurons.usedByRunNeurons ?? 0;
+    if (_desk != null) {
+      _log.writeln(
+        'Checked ${count('checked')} studies, chose ${count('sorted')}, wrote '
+        '${count('drafted')} cards, approved ${count('approved')}.',
+      );
+      if (count('unchecked') > 0) {
+        _log.writeln(
+          'Left ${count('unchecked')} studies for tomorrow, because a '
+          'registry did not answer.',
+        );
+      }
+      for (final MapEntry(key: reason, value: number) in _reasons.entries) {
+        _log.writeln('Turned down for $reason: $number.');
+      }
+      _log
+        ..writeln(switch ((_publisher, count('published'))) {
+          (null, _) => 'This was a rehearsal, so nothing was published.',
+          (_, 0) => 'Nothing new was published. The live edition stays.',
+          (_, final number) => 'Published $number new stories.',
+        })
+        ..writeln('Used ${formatMicroUsd(costMicroUsd)} and $neurons Neurons.');
+    }
+    await _stores.runs.finish(
+      _runId,
+      status,
+      now: _now(),
+      counts: _counts,
+      geminiMicroUsd: costMicroUsd,
+      neurons: neurons,
+      problem: problem,
+    );
+  }
+
+  Future<void> _noteFailure(Object error) async {
+    try {
+      final earlier = await _stores.runs.failuresInARow(
+        JobType.daily,
+        except: _runId,
+      );
+      await _finish(RunStatus.failed, problem: '${error.runtimeType}');
+      if (earlier > 0) {
+        await _alerts.raise(
+          Alert.pipelineHealth(PipelineProblem.repeatedFailure),
+        );
+      }
+    } on CloudflareException {
+      // Without the database nothing can be written down. The first error
+      // still ends the run and shows up in the log.
+      _log.writeln('::warning::The failed run could not be written down.');
+    }
+  }
+}

@@ -78,9 +78,19 @@ final class WorkersAi {
         attempts: 1,
       );
     } on CloudflareException catch (error) {
-      final status = error.statusCode ?? 500;
-      if (status >= 400 && status < 500) await guard.settleRefused(call);
-      throw AiAnswerException(error.message, isOutage: true);
+      final status = error.statusCode;
+      if (status != null && status >= 400 && status < 500) {
+        await guard.settleRefused(call);
+      }
+      // Cloudflare's message can quote the request, so only codes are kept.
+      final reason = [
+        status == null ? 'no answer' : 'HTTP $status',
+        for (final code in error.codes.take(3)) 'code $code',
+      ];
+      throw AiAnswerException(
+        'An auditor could not be reached (${reason.join(', ')}).',
+        isOutage: true,
+      );
     }
     final usage = _usageIn(result);
     if (usage != null) {

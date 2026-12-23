@@ -1,0 +1,137 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:chairside_core/chairside_core.dart';
+import 'package:chairside_core/samples.dart';
+import 'package:chairside_engine/chairside_engine.dart';
+import 'package:http/testing.dart';
+import 'package:test/test.dart';
+
+import '../support/fake_d1.dart';
+import '../support/fake_services.dart';
+import '../support/repository.dart';
+import '../support/sample_stories.dart';
+
+void main() {
+  final now = DateTime.utc(2027, 1, 15, 8, 25);
+  final edition = Edition(
+    editionDate: CalendarDate.parse('2027-01-15'),
+    publishedAt: now,
+    stories: [inventedStory(1)],
+    retractedIds: const [],
+  );
+  final headers = File('${repositoryRoot()}/edge/edition_headers')
+      .readAsStringSync();
+
+  late FakeServices services;
+  late StoryStore stories;
+  late List<Duration> waits;
+  late Ed25519Signer signer;
+  late Map<String, Uint8List> trustedKeys;
+  setUp(() async {
+    services = FakeServices();
+    stories = StoryStore(services.database.client());
+    waits = [];
+    signer = await sampleEditionSigner();
+    trustedKeys = {'2027-02': signer.publicKey};
+  });
+  tearDown(() => services.database.close());
+
+  EditionPublisher publisher() => EditionPublisher(
+    signer: signer,
+    trustedKeys: trustedKeys,
+    headers: headers,
+    upload: DirectUpload(
+      accountId: testAccount,
+      apiToken: testToken,
+      client: MockClient(services.answer),
+      wait: (_) async {},
+    ),
+    client: MockClient(services.answer),
+    stories: stories,
+    now: () => now,
+    wait: (duration) async => waits.add(duration),
+  );
+
+  Future<void> publish(Edition edition) => publisher().publish(edition);
+
+  test('publishes a signed file that readers can verify', () async {
+    await publish(edition);
+    final verified = await verifyAndParseEdition(
+      services.liveEdition!,
+      trustedKeys,
+      now: now,
+    );
+    expect(verified.edition.toJson(), edition.toJson());
+    expect(verified.envelope.keyId, '2027-02');
+    expect(services.liveHeaders, headers);
+    expect((await stories.latestEdition())!.toJson(), edition.toJson());
+    expect(waits, isEmpty);
+  });
+
+  test('a key that readers do not trust signs nothing', () async {
+    trustedKeys = {
+      '2027-01': (await Ed25519Signer.fromSeed(
+        utf8.encode('another key for this test only.!'),
+      )).publicKey,
+    };
+    expect(publisher, throwsA(isA<UntrustedKeyException>()));
+    expect(services.requests, isEmpty);
+  });
+
+  test('waits until readers get the new file', () async {
+    services
+      ..liveEdition = utf8.encode('{"old": true}')
+      ..staleReads = 3;
+    await publish(edition);
+    expect(waits, List.filled(3, const Duration(seconds: 5)));
+    expect(await stories.latestEdition(), isNotNull);
+  });
+
+  test('gives up after ten looks and remembers nothing', () async {
+    services
+      ..liveEdition = utf8.encode('{"old": true}')
+      ..staleReads = 100;
+    await expectLater(publish(edition), throwsA(isA<ReadBackException>()));
+    expect(
+      services.requests.where((it) => it.url.host == 'readchairside.com'),
+      hasLength(10),
+    );
+    expect(waits, hasLength(9));
+    expect(await stories.latestEdition(), isNull);
+  });
+
+  test('never asks a cache for the file', () async {
+    await publish(edition);
+    final look = services.requests.lastWhere(
+      (it) => it.url.host == 'readchairside.com',
+    );
+    expect('${look.url}', AppLinks.editionUrl);
+    expect(look.headers['cache-control'], 'no-cache');
+    expect(look.headers, isNot(contains('authorization')));
+  });
+
+  test('a refused upload leaves the live edition alone', () async {
+    services
+      ..liveEdition = utf8.encode('{"old": true}')
+      ..refusesUploads = true;
+    await expectLater(publish(edition), throwsA(isA<DeployException>()));
+    expect(utf8.decode(services.liveEdition!), '{"old": true}');
+    expect(await stories.latestEdition(), isNull);
+  });
+
+  test('never uploads an edition that readers would refuse', () async {
+    final tooEarly = Edition(
+      editionDate: CalendarDate.parse('2027-01-20'),
+      publishedAt: DateTime.utc(2027, 1, 20),
+      stories: const [],
+      retractedIds: const [],
+    );
+    await expectLater(
+      publish(tooEarly),
+      throwsA(isA<EditionVerificationException>()),
+    );
+    expect(services.requests, isEmpty);
+  });
+}

@@ -4,6 +4,50 @@ import 'package:test/test.dart';
 import '../support/records.dart';
 
 void main() {
+  group('kinds of reviews', () {
+    test('a guideline and a review of trials are told apart', () {
+      final guideline = record(
+        title: 'Exercise during treatment: ASCO Guideline',
+      );
+      final review = record(
+        title: 'Oral cooling: a systematic review and meta-analysis',
+      );
+      final trial = record(title: 'Zelvorafine after surgery');
+      expect(isGuideline(guideline), isTrue);
+      expect(isSystematicReview(guideline), isFalse);
+      expect(isSystematicReview(review), isTrue);
+      expect(isGuideline(review), isFalse);
+      expect(isGuidelineOrReview(trial), isFalse);
+    });
+
+    test('the index labels count too', () {
+      expect(
+        isGuideline(record(publicationTypes: ['Practice Guideline'])),
+        isTrue,
+      );
+      expect(
+        isSystematicReview(record(publicationTypes: ['Meta-Analysis'])),
+        isTrue,
+      );
+      expect(isSystematicReview(record(sourceId: 'pubmed_cochrane')), isTrue);
+    });
+
+    test('a waiting story is held to the same age limits', () {
+      List<RuleId> on(String date, {required bool isReview}) => [
+        for (final finding in checkAge(
+          CalendarDate.parse(date),
+          isReview: isReview,
+          today: CalendarDate.parse('2027-03-01'),
+        ))
+          finding.rule,
+      ];
+      expect(on('2027-01-30', isReview: false), isEmpty);
+      expect(on('2027-01-29', isReview: false), [RuleId.freshnessStale]);
+      expect(on('2027-01-29', isReview: true), isEmpty);
+      expect(on('2027-03-03', isReview: true), [RuleId.freshnessFutureDate]);
+    });
+  });
+
   group('freshness', () {
     final today = CalendarDate.parse('2027-01-31');
     Set<RuleId> on(

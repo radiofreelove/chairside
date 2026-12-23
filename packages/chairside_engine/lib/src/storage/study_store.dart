@@ -133,7 +133,7 @@ final class StudyStore {
       source.identifiers.nct,
       source.identifiers.pmid,
       source.text,
-      _metadataOf(source),
+      _metadataOf(study),
       formatUtcTimestamp(study.fetchedAt),
       IntegrityStatus.unavailable.name,
       StudyStatus.pending.wire,
@@ -141,10 +141,11 @@ final class StudyStore {
   }
 
   /// What the public indexes say about a record, next to its text.
-  static String _metadataOf(SourceRecord source) => jsonEncode({
-    'publisher': source.publisher,
-    'publication_types': source.publicationTypes,
-    'trial': source.registry?.toJson(),
+  static String _metadataOf(Study study) => jsonEncode({
+    'publisher': study.source.publisher,
+    'publication_types': study.source.publicationTypes,
+    'trial': study.source.registry?.toJson(),
+    'tries': study.tries,
   });
 
   /// The studies that wait for a decision, newest first.
@@ -171,6 +172,7 @@ final class StudyStore {
     return Study(
       clusterKey: row.text('cluster_key'),
       fetchedAt: row.timestamp('source_fetched_at'),
+      tries: metadata.count('tries'),
       source: SourceRecord(
         sourceId: config.id,
         authority: config.authority,
@@ -204,11 +206,18 @@ final class StudyStore {
           study.source.identifiers.doi,
           study.source.identifiers.nct,
           study.source.identifiers.pmid,
-          _metadataOf(study.source),
+          _metadataOf(study),
           status.name,
           study.clusterKey,
         ],
       );
+
+  /// Leaves [study] waiting after a model gave no usable answer about it.
+  Future<void> tryLater(Study study) => _database.run(
+    'UPDATE studies SET registry_metadata_json = '
+    "json_set(registry_metadata_json, '\$.tries', ?) WHERE cluster_key = ?",
+    [study.tries + 1, study.clusterKey],
+  );
 
   /// Ends the wait of [study] with [status].
   ///
