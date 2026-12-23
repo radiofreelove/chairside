@@ -1,0 +1,52 @@
+name: Spending or pipeline alert
+description: For maintainers. The pipeline opens most of these by itself.
+labels: [operations, spend]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please leave out any personal or health information. Public GitHub issues can be read by anyone.
+
+        No API keys, no text from sources, and no unpublished drafts.
+  - type: input
+    id: day
+    attributes:
+      label: UTC day or month
+      placeholder: 2027-01-15
+    validations:
+      required: true
+  - type: input
+    id: micro_usd
+    attributes:
+      label: Gemini total in micro_usd
+      description: "From: dart run chairside_engine spend-report"
+      placeholder: "4850000"
+    validations:
+      required: false
+  - type: input
+    id: neurons_used
+    attributes:
+      label: Workers AI neurons_used
+      placeholder: "2200"
+    validations:
+      required: false
+  - type: input
+    id: failing
+    attributes:
+      label: Failing stage or source id
+      placeholder: draft, or pubmed_cochrane
+    validations:
+      required: true
+  - type: input
+    id: run_url
+    attributes:
+      label: Link to the run
+      placeholder: https://github.com/radiofreelove/chairside/actions/runs/...
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: What you know so far
+    validations:
+      required: false

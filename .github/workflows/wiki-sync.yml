@@ -1,0 +1,60 @@
+name: Wiki
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - wiki/**
+      - packages/chairside_engine/lib/src/docs/**
+      - .github/workflows/wiki-sync.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wiki
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish the wiki
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/set-up-dart
+
+      - name: Check the pages
+        run: >-
+          dart run chairside_engine check wiki_structure_and_sidebar
+          markdown_link_and_anchor_integrity wiki_examples_live_test
+      - name: Turn their links into addresses
+        run: dart run chairside_engine wiki-export --out "$RUNNER_TEMP/pages"
+
+      # The wiki is a Git repository of its own. A page that is gone from
+      # wiki/ goes away there too.
+      - name: Publish them
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh auth setup-git
+          git clone --quiet --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.wiki.git" "$RUNNER_TEMP/wiki"
+          cd "$RUNNER_TEMP/wiki"
+          git rm -r --quiet --ignore-unmatch .
+          cp -R "$RUNNER_TEMP/pages/." .
+          git add --all
+          if git diff --cached --quiet; then
+            echo "The wiki is up to date."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit --quiet --message "Publish wiki/ at ${GITHUB_SHA:0:12}"
+          git push --quiet origin HEAD
+          echo "Published $(git ls-files | wc -l) pages."

@@ -1,0 +1,94 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "claude/**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+# Every pushed commit is tested to the end. On a pull request only the newest
+# commit matters.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  code:
+    name: Code and tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/set-up-dart
+
+      - name: Check the format
+        run: dart format --output=none --set-exit-if-changed .
+      - name: Analyze
+        run: dart analyze --fatal-infos
+      - name: Test the core, the engine, and the website
+        run: dart test
+
+  repository:
+    name: Documents and generated files
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/set-up-dart
+
+      - name: Compare the generated files
+        run: dart run chairside_engine codegen --check
+      - name: Run the ten checks
+        run: dart run chairside_engine check
+      - name: Run the example from the README
+        run: dart run chairside_engine check-sentence --example
+      - name: Write the wiki
+        run: dart run chairside_engine wiki-export --out "$RUNNER_TEMP/wiki"
+      - name: Build the website
+        run: dart run chairside_site
+      - name: Build the API documentation
+        run: tool/api_docs.sh "$RUNNER_TEMP/api"
+
+  twin:
+    name: Design twin
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/set-up-dart
+
+      - name: Test every screen
+        run: flutter test
+        working-directory: apps/chairside_flutter
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: pictures-that-differ
+          path: apps/chairside_flutter/test/failures
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # The one check that the rules for the main branch have to ask for.
+  passed:
+    name: All checks
+    if: always()
+    needs: [code, repository, twin]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Look at the results
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          for result in $RESULTS; do
+            [ "$result" = success ] || exit 1
+          done

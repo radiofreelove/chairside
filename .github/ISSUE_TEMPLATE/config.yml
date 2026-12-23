@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security problems
+    url: https://github.com/radiofreelove/chairside/security/advisories/new
+    about: Please report these in private. SECURITY.md says how it works.
+  - name: Errors in a published story
+    url: https://readchairside.com/corrections
+    about: Send the story and what is wrong with it by email. Every correction is listed on this page.
+  - name: General questions about the app
+    url: https://readchairside.com/support
+    about: Help with the app. For medical questions, please ask your care team.

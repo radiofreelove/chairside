@@ -8,6 +8,7 @@ import 'fake_d1.dart';
 import 'fake_github.dart';
 import 'fake_services.dart';
 import 'fake_web.dart';
+import 'key_file.dart';
 import 'repository.dart';
 import 'run_engine.dart';
 import 'sample_stories.dart';
@@ -21,19 +22,7 @@ final class ControlRoom {
   ControlRoom._(this._signer) {
     root
         .file('config/edition_keys.json')
-        .writeAsStringSync(
-          jsonEncode({
-            'format': 'chairside.edition-keys',
-            'version': 1,
-            'active_key_id': keyId,
-            'next_key_id': '2027-02',
-            'placeholder_key_ids': ['2027-02'],
-            'keys': {
-              keyId: base64.encode(_signer.publicKey),
-              '2027-02': base64.encode(Uint8List(32)..[0] = 9),
-            },
-          }),
-        );
+        .writeAsStringSync(keyFileFor(_signer.publicKey));
   }
 
   /// Makes the copy.
@@ -41,7 +30,7 @@ final class ControlRoom {
       ControlRoom._(await Ed25519Signer.fromSeed(_seed));
 
   /// The id of the key that signs in this room.
-  static const keyId = '2027-01';
+  static const keyId = signingKeyId;
 
   static final _seed = Uint8List.fromList(
     List.generate(32, (index) => 200 - index),

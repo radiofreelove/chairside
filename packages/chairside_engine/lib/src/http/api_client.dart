@@ -57,7 +57,7 @@ final class ApiUnreachableException implements Exception {
 /// It never follows a redirect, because a redirect could carry a token to
 /// another host. Links that come from sources go through a stricter client.
 final class ApiClient {
-  /// Creates a client on top of [client].
+  /// Creates a client that sends through another one.
   ApiClient(
     this._client, {
     this.timeout = const Duration(seconds: 60),

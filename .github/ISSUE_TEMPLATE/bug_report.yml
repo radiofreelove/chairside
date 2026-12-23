@@ -1,0 +1,53 @@
+name: Something does not work
+description: A bug in the app, the website, the pipeline, or the tools
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Please leave out any personal or health information. Public GitHub issues can be read by anyone.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where is it?
+      options:
+        - iPhone or iPad app (SwiftUI)
+        - Flutter QA harness
+        - Jaspr website
+        - Autonomous pipeline
+        - Gemini/Workers AI client
+        - Editorial rules / chairside_core
+        - Tooling or CI
+        - Documentation / Wiki
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened instead?
+      description: Copy the exact words of an error message. Leave out keys and tokens.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can someone else see it?
+      placeholder: |
+        1. Open the app
+        2. Press Comfort
+        3. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version and device
+      description: The app version from About, the device, the iOS version, and your text size. For code, the commit.
+      placeholder: Version 1.0 (1), iPhone SE, iOS 26.5, largest text size
+    validations:
+      required: false

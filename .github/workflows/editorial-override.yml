@@ -1,0 +1,73 @@
+name: Editorial override
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: What to do with the story
+        type: choice
+        options: [correct, retract, dismiss-flag]
+        required: true
+      story_id:
+        description: The id of the story, from the issue or the edition
+        type: string
+        required: true
+      note:
+        description: What readers see, in at most 80 words. Leave it empty for dismiss-flag.
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+# One run at a time may spend money or change the live edition.
+concurrency:
+  group: chairside-gemini-spend
+  cancel-in-progress: false
+
+jobs:
+  override:
+    name: Change the story
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: publish
+    outputs:
+      changed: ${{ steps.corrections.outputs.changed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/set-up-dart
+
+      - name: Carry out the decision
+        timeout-minutes: 10
+        env:
+          ACTION: ${{ inputs.action }}
+          STORY_ID: ${{ inputs.story_id }}
+          NOTE: ${{ inputs.note }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_D1_DATABASE_ID: ${{ vars.CLOUDFLARE_D1_DATABASE_ID }}
+          EDITION_SIGNING_KEY: ${{ secrets.EDITION_SIGNING_KEY }}
+        run: >-
+          dart run chairside_engine override
+          --action="$ACTION" --story-id="$STORY_ID" --note="$NOTE"
+
+      - name: See whether the public list of corrections changed
+        id: corrections
+        run: git diff --quiet config/corrections.json || echo "changed=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.corrections.outputs.changed == 'true'
+        with:
+          name: corrections
+          path: config/corrections.json
+          if-no-files-found: error
+
+  corrections:
+    name: Corrections
+    needs: override
+    if: needs.override.outputs.changed == 'true'
+    permissions:
+      actions: read
+      contents: write
+    uses: ./.github/workflows/publish-corrections.yml

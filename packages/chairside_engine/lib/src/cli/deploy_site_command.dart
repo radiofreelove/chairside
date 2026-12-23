@@ -1,8 +1,11 @@
+import 'package:chairside_core/chairside_core.dart';
 import 'package:http/http.dart' as http;
 
 import '../deploy/cf_direct.dart';
 import '../deploy/live_site_check.dart';
 import '../deploy/static_files.dart';
+import '../http/api_client.dart';
+import 'corrections_file.dart';
 import 'engine_command.dart';
 
 /// Publishes the built website and checks what readers then receive.
@@ -66,16 +69,63 @@ final class DeploySiteCommand extends EngineCommand {
   }
 
   Future<void> _publish(StaticFiles content, http.Client client) async {
-    final report = await DirectUpload(
+    final upload = DirectUpload(
       accountId: context.require('CLOUDFLARE_ACCOUNT_ID'),
       apiToken: context.require('CLOUDFLARE_API_TOKEN'),
       client: client,
       wait: context.wait,
-    ).deploy(StaticWorker.site, content);
+    );
+    await _checkCorrections(client);
+    final report = await upload.deploy(StaticWorker.site, content);
     context.out.writeln(
       'Published ${report.fileCount} files. '
       '${report.uploadedCount} of them were new or changed.',
     );
+  }
+
+  /// Refuses a website that keeps quiet about a change in the live edition.
+  ///
+  /// The sweep can take down a story and publish the website before its change
+  /// to the file of corrections is merged. A website built from the older file
+  /// would lose that entry again.
+  Future<void> _checkCorrections(http.Client client) async {
+    final edition = await _liveEdition(client);
+    if (edition == null) return;
+    final log = CorrectionsLog.parse(
+      context.file(correctionsPath).readAsStringSync(),
+    );
+    final missing = log.missingFrom(edition);
+    if (missing.isEmpty) return;
+    throw DeployException(
+      'The live edition corrects or withdraws ${missing.join(', ')}, but '
+      '$correctionsPath does not say so. Merge the branch with that change '
+      'first.',
+    );
+  }
+
+  Future<Edition?> _liveEdition(http.Client client) async {
+    try {
+      final response = await ApiClient(
+        client,
+        timeout: const Duration(seconds: 20),
+      ).send(() => http.Request('GET', Uri.parse(AppLinks.editionUrl)));
+      if (response.statusCode == 404) return null;
+      final keyring = EditionKeyring.parse(
+        context.file('config/edition_keys.json').readAsStringSync(),
+      );
+      final verified = await verifyAndParseEdition(
+        response.bytes,
+        keyring.trustedKeys,
+        now: context.now(),
+      );
+      return verified.edition;
+    } on ApiUnreachableException catch (error) {
+      throw DeployException('The live edition: ${error.message}');
+    } on EditionVerificationException catch (error) {
+      throw DeployException(
+        'The live edition cannot be checked, so nothing was published. $error',
+      );
+    }
   }
 
   Future<int> _check(StaticFiles content, http.Client client) async {
