@@ -24,11 +24,14 @@ Each entry has these fields.
   - `plain_definition` for a general explanation of a word or of how a type of treatment works.
 - `claim`: the fact in at most 10 words.
 - `source_quote`: the shortest run of words, copied character for character from the source or registry text, that proves the claim. Use at most 20 words. Never shorten with dots, never fix spelling, never join two separate passages, never reword. For the other three categories use an empty string when no quote applies.
-- `supported`: true only when the quote proves the whole claim, including its number, unit, outcome, group, comparison, and direction.
+- `supported`:
+  - for a `source_claim`, true only when the quote proves the whole claim, including its number, unit, outcome, group, comparison, and direction.
+  - for the other three categories, true unless the source or the registry says something else. "It is not yet known" is supported when neither of them gives the answer.
 
 Mark `supported` as false when any of these is true.
 
-- No passage proves the claim.
+- No passage proves a `source_claim`.
+- The card says that something is unknown, was not studied, or was not reported, and the source or the registry reports it. Look for side effects and deaths above all.
 - The number is right but belongs to another group, outcome, or time point.
 - The card says people lived longer and the source reports only time before the cancer grew or came back.
 - The card says better, and the source says similar, not worse, early, or not statistically significant.

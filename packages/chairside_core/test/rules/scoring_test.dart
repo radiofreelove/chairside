@@ -51,6 +51,31 @@ void main() {
       expect(findings.single.rule, RuleId.auditorConsensusFailed);
     });
 
+    test('a false "not reported" blocks the story', () {
+      final fact = claim('604 adults received zelvorafine');
+      for (final category in [
+        ClaimCategory.caveatOrAbsence,
+        ClaimCategory.plainDefinition,
+      ]) {
+        final findings = consensus(
+          claims: [
+            fact,
+            claim('', category: category, supported: false),
+          ],
+        );
+        expect(findings.single.rule, RuleId.auditorConsensusFailed);
+        expect(
+          consensus(
+            claims: [
+              fact,
+              claim('', category: category),
+            ],
+          ),
+          isEmpty,
+        );
+      }
+    });
+
     test('an audit that checked nothing blocks the story', () {
       expect(consensus(claims: const []), isNotEmpty);
       expect(

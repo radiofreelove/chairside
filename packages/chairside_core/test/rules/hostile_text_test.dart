@@ -23,4 +23,26 @@ void main() {
       expect(watch.elapsed, lessThan(const Duration(seconds: 5)));
     });
   });
+
+  for (final seed in [
+    'randomized phase 3 ',
+    'this randomized, open-label ',
+    'randomly assigned to not ',
+    'was a phase 2, ',
+  ]) {
+    test('20,000 characters of "$seed" are checked quickly', () {
+      final source = record(text: seed * (20000 ~/ seed.length));
+      final watch = Stopwatch()..start();
+      isRandomizedStudy(source);
+      isLaterTrial(source);
+      trialPhases(source);
+      expect(watch.elapsed, lessThan(const Duration(milliseconds: 500)));
+    });
+  }
+
+  test('10,000 characters of doubted claims are checked quickly', () {
+    final watch = Stopwatch()..start();
+    survivalClaimIn('not not not longer survival ' * 360);
+    expect(watch.elapsed, lessThan(const Duration(milliseconds: 500)));
+  });
 }

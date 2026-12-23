@@ -1,3 +1,4 @@
+import 'doubt.dart';
 import 'endpoints.dart';
 import 'findings.dart';
 import 'limits.dart';
@@ -5,6 +6,7 @@ import 'numbers.dart';
 import 'quantities.dart';
 import 'source_record.dart';
 import 'story_draft.dart';
+import 'survival.dart';
 
 /// Checks how the story words its results against the source: hazard ratio
 /// arithmetic, absolute numbers, comparators, direction, and survival claims.
@@ -13,7 +15,7 @@ List<Finding> checkGrounding(StoryDraft draft, SourceRecord source) => [
   ..._checkAbsoluteMeasures(draft, source),
   ..._checkComparators(draft, source),
   ..._checkDirection(draft, source),
-  ..._checkSurvivalClaims(draft, source),
+  ...checkSurvivalClaims(draft, source),
 ];
 
 Iterable<({String field, String sentence})> _sentences(StoryDraft draft) sync* {
@@ -409,11 +411,11 @@ Iterable<Finding> _checkDirection(StoryDraft draft, SourceRecord source) sync* {
             _claimsBetter.firstMatch(sentence),
             _claimsWorse.firstMatch(sentence),
           )) {
-            (final better?, _) when !_isDoubted(sentence, better.start) => (
+            (final better?, _) when !isDoubted(sentence, better.start) => (
               _Direction.better,
               better[0]!,
             ),
-            (_, final worse?) when !_isDoubted(sentence, worse.start) => (
+            (_, final worse?) when !isDoubted(sentence, worse.start) => (
               _Direction.worse,
               worse[0]!,
             ),
@@ -437,159 +439,7 @@ final _comparesWithExpectation = _anyCase(
   r'\b(?:better|worse) than (?:expected|before|usual|ever)\b',
 );
 
-/// Whether the words before [position] say that the claim is unknown or did
-/// not happen.
-///
-/// Doubt about the whole sentence, such as `it is not clear whether`, reaches
-/// across a list. A plain `not` reaches only to the end of its own clause.
-bool _isDoubted(String sentence, int position) {
-  final before = sentence
-      .substring(0, position)
-      .replaceAll(_descriptiveClause, '');
-  final contrast = _contrast.allMatches(before).lastOrNull?.end ?? 0;
-  if (_openQuestion.hasMatch(before.substring(contrast))) return true;
-  final clause = _newClause.allMatches(before).lastOrNull?.end ?? 0;
-  return _negation.hasMatch(before.substring(clause));
-}
-
-/// Words that describe a group and not a result, as in `who did not take it`.
-final _descriptiveClause = _anyCase(
-  r"\b(?:who|that) (?:did|do|were|are|had|have|was)(?: not|n't)[^,;]*",
-);
-final _contrast = _anyCase(r'[;:]|\b(?:but|although|though|while|yet it)\b');
-final _newClause = _anyCase(
-  r'[;:]|\b(?:but|although|though|while|because|so)\b|, and\b|'
-  r'\band (?:people|patients|women|men|adults|they|it|those|the|some|many)\b',
-);
-final _openQuestion = _anyCase(
-  r'\b(?:whether|if|unknown|unclear|uncertain|too (?:early|soon)|'
-  r'not (?:yet )?(?:known|clear|certain|proven|shown|sure)|'
-  r'(?:no|little|not enough) (?:\w+ )?(?:evidence|proof|signs?|data|'
-  r'information))\b',
-);
-final _negation = _anyCase(
-  r"\b(?:not|never|cannot|neither|nor|\w+n't)\b(?:,? [\w'-]+){0,9},? ?$|"
-  r'\b(?:no|without)(?: [\w-]+){0,2} $',
-);
-
-// ---------------------------------------------------------------------------
-// Survival claims
-
-final _survivalClaim = RegExp(
-  r'\b(?:[Ll]iv(?:e|es|ed|ing)|[Ss]urviv(?:e|es|ed|ing)) (?:\w+ ){0,3}?longer\b'
-  r'(?! without\b)|'
-  r'\b[Ll]onger (?:overall )?survival\b|\b[Ll]onger (?:life|lives)\b|'
-  r'\b(?:[Mm]onths|[Yy]ears|[Tt]ime) (?:to|of) (?:\w+ )?(?:life|lives)\b|'
-  r'\b[Mm]ore (?:people |patients |women |men |adults |of them )?'
-  r'(?:were |are )?(?:likely to be )?(?:still )?alive\b|'
-  r'\b[Ii]mprov\w* (?:in )?(?:their |the )?(?:overall )?survival\b|'
-  r'\b(?:[Ee]xtend|[Pp]rolong|[Ll]engthen|[Bb]oost|[Ii]ncreas)\w* '
-  r'(?:in )?(?:their |the |overall )*(?:survival|life|lives|lifespan)\b|'
-  r'\b[Bb]etter (?:overall )?survival\b|'
-  r'\b(?:[Oo]verall )?[Ss]urvival (?:benefit|advantage|gain|improvement)\b|'
-  r'\b[Ff]ewer (?:people |patients |women |men |adults |of them )?(?:died|'
-  r'deaths)\b|'
-  r'\b(?:[Ll]ower|[Rr]educ|[Cc]ut|[Dd]ecreas|[Ss]maller|[Ll]ess)\w* '
-  r'(?:the |their |a )?(?:risk|chance|odds|rate) of (?:death|dying)\b|'
-  r'\b[Ss]av(?:e|es|ed|ing) (?:\w+ )?lives\b|'
-  r'\b(?:[Oo]verall survival|OS) (?:was|were|is) (?:\w+ )?(?:longer|better|'
-  r'improved|higher|extended|prolonged)\b',
-);
-
-Iterable<Finding> _checkSurvivalClaims(
-  StoryDraft draft,
-  SourceRecord source,
-) sync* {
-  bool? isSupported;
-  for (final (:field, :sentence) in _sentences(draft)) {
-    for (final claim in _survivalClaim.allMatches(sentence)) {
-      if (_isDoubted(sentence, claim.start)) continue;
-      if (isSupported ??= provesLongerSurvival(source)) return;
-      yield Finding(
-        RuleId.survivalClaimUnsupported,
-        'Say that people lived longer only when the source reports a mature, '
-        'statistically significant gain in overall survival. Otherwise say '
-        'that it is not yet known.',
-        field: field,
-        excerpt: claim[0],
-      );
-      break;
-    }
-  }
-}
-
-final _weakSurvival = _anyCase(
-  r'\bimmatur\w*|\bnot (?:yet )?mature\b|\bpreliminary\b|\btrend\w*|'
-  r'\bexplorator\w*|\bsubgroups?\b|\bsubsets?\b|\bpost[- ]hoc\b|'
-  r'\bconsistent with\b|\bsuggest\w*|\bsupport(?:s|ed|ing)?\b|\bmay\b|\bmight\b|'
-  r'\bcould\b|\bappear\w*|\bnumerical\w*|\bnot (?:yet )?reached\b|'
-  r'\bnon-?significant\w*|\bnot (?:\w+ ){0,2}?(?:significant\w*|differ\w*|'
-  r'improv\w*|longer|better|prolong\w*)|\bdid not\b|\bno (?:\w+ ){0,3}?'
-  r'(?:differences?|improvements?|benefit|gain)\b|\bshorter\b|\bworse\b|'
-  r'\binferior\b|\bbut not\b|\bsimilar (?:overall )?survival\b|'
-  r'\bsurvival (?:was|were) (?:similar|comparable)\b',
-);
-final _immature = _anyCase(r'\bimmatur\w*|\bnot (?:yet )?mature\b');
-final _gain = _anyCase(
-  r'\bimprov\w*|\blonger\b|\bprolong\w*|\bextend\w*|\bincreas\w*|\bbetter\b|'
-  r'\bsuperior\w*|\bbenefit\b|\breduc\w*|\blower\w*|\bhigher\b|\bfewer\b',
-);
-final _significant = _anyCase(r'(?<!non)(?<!non-)\bsignifican(?:t|tly|ce)\b');
-final _probability = RegExp(
-  r'(?<![A-Za-z])[Pp](?:[- ]?values?)?(?: (?:of|was|is))?[ ,:]*'
-  '(?:[<=:\u2264 ]| )*(\\d*\\.\\d+)',
-);
-
-bool _hasLowProbability(String text) => _probability
-    .allMatches(text)
-    .any((match) => double.parse(match[1]!) < 0.05);
-
-bool _isSignificantGain(String text) =>
-    _hasLowProbability(text) && relativeRatiosIn(text).any((r) => r < 1);
-
-/// Whether [source] proves that people lived longer.
-///
-/// One clause must name overall survival, report a gain, and be statistically
-/// significant, with no sign that the result is early, exploratory, limited to
-/// a subgroup, or in doubt. A key secondary outcome counts when it meets the
-/// same bar.
-bool provesLongerSurvival(SourceRecord source) {
-  final clauses = [
-    for (final sentence in clinicalSentences('${source.title}\n${source.text}'))
-      for (final clause in _clauses(sentence))
-        if (endpointMentions(clause)
-            .any((mention) => mention.endpoint == Endpoint.overallSurvival))
-          clause,
-  ];
-  if (clauses.any(_immature.hasMatch)) return false;
-  return clauses.any((clause) {
-    if (_weakSurvival.hasMatch(clause)) return false;
-    final ratios = relativeRatiosIn(clause);
-    if (ratios.any((ratio) => ratio >= 1)) return false;
-    final hasGain = _gain.hasMatch(clause) || ratios.isNotEmpty;
-    final probabilities = _probability.allMatches(clause);
-    final isSignificant = probabilities.isEmpty
-        ? _significant.hasMatch(clause)
-        : _hasLowProbability(clause);
-    return hasGain && isSignificant;
-  });
-}
-
-/// Splits a sentence at semicolons and contrasting words that stand outside
-/// parentheses.
-List<String> _clauses(String sentence) {
-  final clauses = <String>[];
-  var start = 0;
-  for (final match in _clauseBreak.allMatches(sentence)) {
-    final before = sentence.substring(0, match.start);
-    final depth =
-        RegExp(r'[(\[]').allMatches(before).length -
-        RegExp(r'[)\]]').allMatches(before).length;
-    if (depth > 0) continue;
-    clauses.add(sentence.substring(start, match.start));
-    start = match.start;
-  }
-  return [...clauses, sentence.substring(start)];
-}
-
-final _clauseBreak = RegExp(r';|, (?:but|whereas|while|although)\b');
+/// Whether [sentence] prints a ratio below one with a low probability value.
+bool _isSignificantGain(String sentence) =>
+    hasLowProbability(sentence) &&
+    relativeRatiosIn(sentence).any((ratio) => ratio < 1);

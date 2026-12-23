@@ -12,7 +12,7 @@ final class SourceNumbers {
     required this.keys,
     required this.ages,
     required this.ratios,
-    required this.hasMedian,
+    required this.medians,
     required this.hasEqualGroups,
   });
 
@@ -21,16 +21,20 @@ final class SourceNumbers {
     final keys = <String>{};
     final ages = <String>{};
     final ratios = <double>{};
-    var hasMedian = false;
+    final medians = <String>{};
     var hasEqualGroups = false;
     for (final sentence in clinicalSentences(source.groundingText)) {
-      hasMedian |= _median.hasMatch(sentence);
+      final hasMedian = _median.hasMatch(sentence);
       hasEqualGroups |= sentence.contains('1:1');
       ratios.addAll(relativeRatiosIn(sentence));
       for (final quantity in parseQuantities(sentence)) {
+        final isBare = quantity.isInherited || quantity.isAge;
         keys.add(quantity.key);
         if (quantity.isInherited) keys.add('${quantity.value}|');
         if (quantity.isAge) ages.add(quantity.value);
+        if (hasMedian) {
+          medians.addAll([quantity.key, if (isBare) '${quantity.value}|']);
+        }
         if (quantity.unit == QuantityUnit.pair) {
           keys.addAll([for (final part in quantity.value.split('/')) '$part|']);
         }
@@ -40,7 +44,7 @@ final class SourceNumbers {
       keys: keys,
       ages: ages,
       ratios: ratios,
-      hasMedian: hasMedian,
+      medians: medians,
       hasEqualGroups: hasEqualGroups,
     );
   }
@@ -54,8 +58,8 @@ final class SourceNumbers {
   /// Hazard ratios, risk ratios, and odds ratios.
   final Set<double> ratios;
 
-  /// Whether the source reports a median.
-  final bool hasMedian;
+  /// Every value in a sentence about a median, with its unit.
+  final Set<String> medians;
 
   /// Whether the source says that people were split one to one.
   final bool hasEqualGroups;
@@ -73,13 +77,37 @@ final class SourceNumbers {
         ages.contains(value) &&
             !_countsPeople.hasMatch(textAfter(sentence, quantity.end)),
       QuantityUnit.half =>
-        hasMedian || hasEqualGroups || _has('50', QuantityUnit.percent),
+        _has('50', QuantityUnit.percent) ||
+            _namesMedian(sentence) ||
+            hasEqualGroups &&
+                _getTreatment.hasMatch(textAfter(sentence, quantity.end)),
       QuantityUnit.cutInHalf =>
         _has('1/2', QuantityUnit.half) || _has('50', QuantityUnit.percent),
       _ when quantity.isInherited => _has(value, QuantityUnit.none),
       _ => false,
     };
   }
+
+  /// Whether [sentence] gives a value that the source reports as a median, as
+  /// in `half of the people lived at least 19.2 months`, or explains what a
+  /// median is.
+  bool _namesMedian(String sentence) =>
+      parseQuantities(sentence).any((it) => medians.contains(it.key)) ||
+      medians.isNotEmpty && _middle.hasMatch(sentence);
+
+  static final _middle = RegExp(
+    r'\b(?:middle|midpoint|median)\b',
+    caseSensitive: false,
+  );
+
+  /// The words after `half` when they say what a group was given.
+  static final _getTreatment = RegExp(
+    r'^(?: of (?:the |all )?(?:[\w-]+ )?(?:them|those|people|patients|adults|'
+    r'women|men|participants|children))?(?: in (?:the|this) (?:trial|study))?'
+    r'(?: also| then| only)? (?:got|took|received|joined|used|started|'
+    r'followed|(?:was|were) (?:randomly )?(?:given|assigned|asked|put|placed|'
+    r'told)|stayed on|kept taking)\b',
+  );
 
   /// Whether [quantity] is the percentage form of one of the source's ratios.
   ///
@@ -116,6 +144,19 @@ final _ratio = RegExp(
   r'[Rr]ate [Rr]atios?|[Oo]dds [Rr]atios?|HRs?|RRs?|ORs?)\b'
   r'(?:(?!\b(?:[Hh]azard|HR|P|p)\b)[^\d;])*?(\d+\.\d+)(?![\d%])',
 );
+
+final _probability = RegExp(
+  r'(?<![A-Za-z])[Pp](?:[- ]?values?)?(?: (?:of|was|is))?[ ,:]*'
+  '(?:[<=:\u2264 ]| )*(\\d*\\.\\d+)',
+);
+
+/// Whether a normalized [text] gives a probability value.
+bool givesProbability(String text) => _probability.hasMatch(text);
+
+/// Whether a normalized [text] gives a probability value below 0.05.
+bool hasLowProbability(String text) => _probability
+    .allMatches(text)
+    .any((match) => double.parse(match[1]!) < 0.05);
 
 /// Checks that every number in the story is in the source with the same unit.
 ///

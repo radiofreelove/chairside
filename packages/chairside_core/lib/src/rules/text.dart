@@ -221,6 +221,11 @@ final _typography = <(RegExp, String Function(Match))>[
   (RegExp('[\u2010-\u2015\u2212]'), (_) => '-'),
   (RegExp('[\u2018-\u201b\u2032]'), (_) => "'"),
   (RegExp('[\u201c-\u201f\u2033]'), (_) => '"'),
+  // The signs for the Roman numerals one to four.
+  (RegExp('\u2160'), (_) => 'I'),
+  (RegExp('\u2161'), (_) => 'II'),
+  (RegExp('\u2162'), (_) => 'III'),
+  (RegExp('\u2163'), (_) => 'IV'),
   (
     RegExp(r'(?<![\d.,])\d{1,3}(?:,\d{3})+(?![\d,])'),
     (match) => match[0]!.replaceAll(',', ''),

@@ -203,6 +203,14 @@ final _futureStudy = _anyCase(
   r'\bwill (?:be )?(?:randomi[sz]ed?|enroll?(?:ed)?|recruit(?:ed)?|'
   r'assess(?:ed)?|include|receive|compare|evaluate)\b',
 );
+
+/// People are still to join, so there can be no results yet, even when the
+/// text mentions those of an earlier trial.
+final _futurePeople = _anyCase(
+  r'\bwill (?:enroll?|recruit|be (?:enroll?ed|recruited|randomi[sz]ed))\b|'
+  r'\b(?:trial|study) (?:that |which )?will be (?:performed|conducted|'
+  r'carried out|done)\b',
+);
 final _hasResults = _anyCase(
   r'\bresults?\b|\bwere randomi[sz]ed\b|\bwas (?:significantly )?(?:higher|'
   r'lower|longer|shorter|improved)\b|\bhazard ratio\b|\bfindings\b|'
@@ -213,7 +221,9 @@ final _isProtocol = _anyCase(r'\bthis is a protocol for\b');
 
 String? _protocol(SourceRecord source) {
   if (_find(_protocolTitle, source.title) case final found?) return found;
-  if (_find(_isProtocol, source.text) case final found?) return found;
+  for (final pattern in [_isProtocol, _futurePeople]) {
+    if (_find(pattern, source.text) case final found?) return found;
+  }
   final planned = _find(_futureStudy, source.text);
   return planned != null && !_hasResults.hasMatch(source.text) ? planned : null;
 }

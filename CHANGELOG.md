@@ -33,3 +33,13 @@ The first version. Nothing has run live, and nothing has been published.
 - The expected cost of Gemini is $3 to $10 a month, measured from real requests. The plan had expected $4.85.
 - The pages say that Google keeps requests for 55 days to detect misuse. The plan had called this zero retention.
 - The rules also refuse beating, defeating, or conquering a cancer, and a break through written as two words.
+
+### Fixed
+
+A review with fresh eyes found faults in the pipeline before its first live run. Each got a test that failed first.
+
+- A claim of longer survival in other words, such as "survival improved" or "less likely to die", got past the rule.
+- "Half of the people" was accepted whenever the source gave any median.
+- A false "this was not reported" did not stop a card, even when an auditor had noticed it.
+- An earlier trial could be called phase 3 because its text said that a phase 3 trial was planned.
+- A study that was still looking for people could pass as news when it mentioned earlier results.
