@@ -1,0 +1,160 @@
+import 'package:chairside_engine/chairside_engine.dart';
+import 'package:test/test.dart';
+
+import '../support/fake_d1.dart';
+
+void main() {
+  late FakeD1 database;
+  late RunLog log;
+  setUp(() {
+    database = FakeD1();
+    log = RunLog(database.client());
+  });
+  tearDown(() => database.close());
+
+  final start = DateTime.utc(2027, 1, 15, 8, 17);
+
+  Future<void> run(
+    String id,
+    RunStatus status, {
+    JobType job = JobType.daily,
+    int minutes = 0,
+  }) async {
+    final at = start.add(Duration(minutes: minutes));
+    await log.start(id, job, now: at);
+    await log.finish(id, status, now: at, counts: const {});
+  }
+
+  test('the committed schema can be applied again and again', () async {
+    final empty = FakeD1(schema: false);
+    addTearDown(empty.close);
+    final client = empty.client();
+    await applySchema(client, committedSchema());
+    await applySchema(client, committedSchema());
+    expect(
+      [
+        for (final row in empty.rows(
+          "SELECT name FROM sqlite_master WHERE type = 'table' "
+          "AND name NOT LIKE 'sqlite_%' ORDER BY name",
+        ))
+          row['name'],
+      ],
+      [
+        'ai_spend_ledger',
+        'editions',
+        'neuron_ledger',
+        'pipeline_runs',
+        'published_stories',
+        'seen_urls',
+        'source_health',
+        'studies',
+      ],
+    );
+  });
+
+  test('records a run from start to finish', () async {
+    await log.start('run-1', JobType.daily, now: start);
+    expect(database.rows('SELECT * FROM pipeline_runs').single, {
+      'run_id': 'run-1',
+      'job_type': 'daily',
+      'started_at': '2027-01-15T08:17:00Z',
+      'finished_at': null,
+      'status': 'running',
+      'counts_json': '{}',
+      'gemini_micro_usd': 0,
+      'workers_ai_neurons': 0,
+      'error_summary': null,
+    });
+    await log.finish(
+      'run-1',
+      RunStatus.stoppedBudget,
+      now: start.add(const Duration(minutes: 3)),
+      counts: const {'accepted': 4},
+      geminiMicroUsd: 1200,
+      neurons: 30,
+      problem: 'The month is over its cap.',
+    );
+    expect(database.rows('SELECT * FROM pipeline_runs').single, {
+      'run_id': 'run-1',
+      'job_type': 'daily',
+      'started_at': '2027-01-15T08:17:00Z',
+      'finished_at': '2027-01-15T08:20:00Z',
+      'status': 'stopped_budget',
+      'counts_json': '{"accepted":4}',
+      'gemini_micro_usd': 1200,
+      'workers_ai_neurons': 30,
+      'error_summary': 'The month is over its cap.',
+    });
+  });
+
+  group('failures in a row', () {
+    test('count back from the newest run of the same kind', () async {
+      await run('a', RunStatus.failed);
+      await run('b', RunStatus.succeeded, minutes: 1);
+      await run('c', RunStatus.failed, minutes: 2);
+      await run('d', RunStatus.failed, minutes: 3);
+      await run('e', RunStatus.succeeded, job: JobType.sweep, minutes: 4);
+      expect(await log.failuresInARow(JobType.daily), 2);
+      expect(await log.failuresInARow(JobType.sweep), 0);
+    });
+
+    test('include a run that never finished, but not the one now', () async {
+      await run('a', RunStatus.succeeded);
+      await log.start(
+        'crashed',
+        JobType.daily,
+        now: start.add(const Duration(minutes: 1)),
+      );
+      await log.start(
+        'now',
+        JobType.daily,
+        now: start.add(const Duration(minutes: 2)),
+      );
+      expect(await log.failuresInARow(JobType.daily, except: 'now'), 1);
+    });
+
+    test('are ended by a run that stopped at its budget', () async {
+      await run('a', RunStatus.failed);
+      await run('b', RunStatus.stoppedBudget, minutes: 1);
+      expect(await log.failuresInARow(JobType.daily), 0);
+    });
+  });
+
+  test('knows when a job last ran well', () async {
+    expect(await log.lastSuccess(JobType.daily), isNull);
+    await run('a', RunStatus.succeeded);
+    await run('b', RunStatus.failed, minutes: 9);
+    expect(await log.lastSuccess(JobType.daily), start);
+  });
+
+  test('keeps the health of each source', () async {
+    Future<int> visit({int? items, String? problem, int minutes = 0}) =>
+        log.recordSource(
+          'ema_news',
+          items: items,
+          problem: problem,
+          now: start.add(Duration(minutes: minutes)),
+        );
+
+    expect(await visit(items: 12), 0);
+    expect(await visit(problem: 'It is down.', minutes: 1), 1);
+    expect(await visit(problem: 'It is down.', minutes: 2), 2);
+    expect(database.rows('SELECT * FROM source_health').single, {
+      'source_id': 'ema_news',
+      'last_attempted_at': '2027-01-15T08:19:00Z',
+      'last_succeeded_at': '2027-01-15T08:17:00Z',
+      'consecutive_failures': 2,
+      'last_item_count': 12,
+      'last_error': 'It is down.',
+    });
+    expect(await visit(items: 3, minutes: 3), 0);
+    expect(database.rows('SELECT * FROM source_health').single, {
+      'source_id': 'ema_news',
+      'last_attempted_at': '2027-01-15T08:20:00Z',
+      'last_succeeded_at': '2027-01-15T08:20:00Z',
+      'consecutive_failures': 0,
+      'last_item_count': 3,
+      'last_error': null,
+    });
+  });
+}

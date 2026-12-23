@@ -1,0 +1,275 @@
+import 'dart:convert';
+
+import 'package:chairside_core/chairside_core.dart';
+import 'package:collection/collection.dart';
+
+import 'd1_client.dart';
+import 'study.dart';
+
+/// How long journal text may be kept after a decision.
+const sourceTextDays = 14;
+
+/// How long a trial number alone marks a study as a repeat.
+const repeatedTrialDays = 90;
+
+/// The most undecided studies that one run looks at.
+const maxPendingStudies = 200;
+
+/// Remembers the pages that were seen and the studies that came of them.
+final class StudyStore {
+  /// Creates a store in [_database] for the sources in [_sources].
+  StudyStore(this._database, this._sources);
+
+  final D1Client _database;
+  final SourceRegistry _sources;
+
+  /// Which of [urls] were handled in an earlier run, as fingerprints.
+  Future<Set<String>> seenPages(Iterable<String> urls) async {
+    final hashes = {for (final url in urls) urlFingerprint(url)};
+    if (hashes.isEmpty) return const {};
+    return _texts(
+      await _database.run(
+        'SELECT url_hash AS it FROM seen_urls '
+        'WHERE url_hash IN (SELECT value FROM json_each(?))',
+        [
+          jsonEncode([...hashes]),
+        ],
+      ),
+    );
+  }
+
+  /// Which of [keys] belong to a study from an earlier run.
+  ///
+  /// A trial number counts for [repeatedTrialDays] only. The same trial can
+  /// make news again, for example with its final survival results.
+  Future<Set<String>> knownStudyKeys(
+    Set<String> keys, {
+    required DateTime now,
+  }) async {
+    if (keys.isEmpty) return const {};
+    return _texts(
+      await _database.run(
+        'WITH wanted AS (SELECT value FROM json_each(?)) '
+        'SELECT cluster_key AS it FROM studies '
+        'WHERE cluster_key IN wanted '
+        "UNION SELECT 'doi:' || lower(doi) FROM studies "
+        "WHERE 'doi:' || lower(doi) IN wanted "
+        "UNION SELECT 'pmid:' || pmid FROM studies "
+        "WHERE 'pmid:' || pmid IN wanted "
+        "UNION SELECT 'nct:' || nct FROM studies "
+        "WHERE 'nct:' || nct IN wanted AND "
+        'datetime(source_fetched_at) > datetime(?, ?)',
+        [
+          jsonEncode([...keys]),
+          formatUtcTimestamp(now),
+          '-$repeatedTrialDays days',
+        ],
+      ),
+    );
+  }
+
+  /// Saves what one run found: every page it [seen], and the new [studies].
+  ///
+  /// Pages and studies that are already there stay as they are.
+  Future<void> saveIntake({
+    required List<Study> studies,
+    required List<SeenPage> seen,
+    required DateTime now,
+  }) => _database.batch([
+    if (seen.isNotEmpty)
+      Sql(
+        'INSERT INTO seen_urls (url_hash, source_id, canonical_url, '
+        'first_seen_at, status, drop_reason) SELECT ${_fields(_seenFields)} '
+        'FROM json_each(?) WHERE true ON CONFLICT (url_hash) DO NOTHING',
+        [
+          jsonEncode([
+            for (final page in seen)
+              [
+                urlFingerprint(page.url),
+                page.sourceId,
+                canonicalUrl(page.url),
+                formatUtcTimestamp(now),
+                page.status.wire,
+                page.reason,
+              ],
+          ]),
+        ],
+      ),
+    for (final some in studies.slices(_studiesPerStatement))
+      Sql(
+        'INSERT INTO studies (cluster_key, primary_source_id, authority, '
+        'license_tier, primary_url, title, published_on, doi, nct, pmid, '
+        'source_text, registry_metadata_json, source_fetched_at, '
+        'integrity_status, pipeline_status) SELECT ${_fields(_studyFields)} '
+        'FROM json_each(?) WHERE true ON CONFLICT (cluster_key) DO NOTHING',
+        [
+          jsonEncode([for (final study in some) _valuesOf(study)]),
+        ],
+      ),
+  ]);
+
+  static const _seenFields = 6;
+  static const _studyFields = 15;
+
+  /// One value of a statement may hold two megabytes. Twenty studies stay far
+  /// below that.
+  static const _studiesPerStatement = 20;
+
+  static String _fields(int count) =>
+      [for (var i = 0; i < count; i++) "json_extract(value, '\$[$i]')"]
+          .join(', ');
+
+  static List<Object?> _valuesOf(Study study) {
+    final source = study.source;
+    return [
+      study.clusterKey,
+      source.sourceId,
+      source.authority.wire,
+      source.licenseTier.wire,
+      source.url,
+      source.title,
+      '${source.publishedOn}',
+      source.identifiers.doi,
+      source.identifiers.nct,
+      source.identifiers.pmid,
+      source.text,
+      _metadataOf(source),
+      formatUtcTimestamp(study.fetchedAt),
+      IntegrityStatus.unavailable.name,
+      StudyStatus.pending.wire,
+    ];
+  }
+
+  /// What the public indexes say about a record, next to its text.
+  static String _metadataOf(SourceRecord source) => jsonEncode({
+    'publisher': source.publisher,
+    'publication_types': source.publicationTypes,
+    'trial': source.registry?.toJson(),
+  });
+
+  /// The studies that wait for a decision, newest first.
+  ///
+  /// A study from a source that was taken out of the registry is left out,
+  /// because its terms are no longer on record.
+  Future<List<Study>> pending() async {
+    final rows = await _database.run(
+      'SELECT * FROM studies WHERE pipeline_status = ? '
+      'AND source_text IS NOT NULL '
+      'ORDER BY published_on DESC, cluster_key LIMIT $maxPendingStudies',
+      [StudyStatus.pending.wire],
+    );
+    return [for (final row in rows) ?_studyFrom(JsonObject.of(row))];
+  }
+
+  Study? _studyFrom(JsonObject row) {
+    final config = _sources[row.text('primary_source_id')];
+    if (config == null) return null;
+    final metadata = JsonObject.of(
+      jsonDecode(row.text('registry_metadata_json')),
+      path: 'registry_metadata_json',
+    );
+    return Study(
+      clusterKey: row.text('cluster_key'),
+      fetchedAt: row.timestamp('source_fetched_at'),
+      source: SourceRecord(
+        sourceId: config.id,
+        authority: config.authority,
+        title: row.text('title'),
+        text: row.text('source_text'),
+        url: row.text('primary_url'),
+        publishedOn: row.date('published_on'),
+        identifiers: SourceIdentifiers(
+          doi: row.optionalText('doi'),
+          nct: row.optionalText('nct'),
+          pmid: row.optionalText('pmid'),
+        ),
+        publisher: metadata.text('publisher'),
+        licenseTier: config.licenseTier,
+        publicationTypes: metadata.texts('publication_types'),
+        regulator: config.regulator,
+        registry: metadata.raw['trial'] == null
+            ? null
+            : TrialRegistryRecord.fromJson(metadata.object('trial').raw),
+      ),
+    );
+  }
+
+  /// Saves the trial that an integrity check found, and its [status].
+  Future<void> recordCheck(Study study, IntegrityStatus status) =>
+      _database.run(
+        'UPDATE studies SET doi = ?, nct = ?, pmid = ?, '
+        'registry_metadata_json = ?, integrity_status = ? '
+        'WHERE cluster_key = ?',
+        [
+          study.source.identifiers.doi,
+          study.source.identifiers.nct,
+          study.source.identifiers.pmid,
+          _metadataOf(study.source),
+          status.name,
+          study.clusterKey,
+        ],
+      );
+
+  /// Ends the wait of [study] with [status].
+  ///
+  /// The [reason] holds rule names or a few plain words, and never any text
+  /// from the source.
+  Future<void> decide(
+    Study study,
+    StudyStatus status, {
+    required DateTime now,
+    IntegrityStatus? integrity,
+    String? reason,
+  }) => _database.batch([
+    Sql(
+      'UPDATE studies SET pipeline_status = ?, decision_at = ?, '
+      'integrity_status = coalesce(?, integrity_status) WHERE cluster_key = ?',
+      [status.wire, formatUtcTimestamp(now), integrity?.name, study.clusterKey],
+    ),
+    Sql('UPDATE seen_urls SET drop_reason = ? WHERE url_hash = ?', [
+      if (reason == null) status.wire else '${status.wire}: $reason',
+      urlFingerprint(study.source.url),
+    ]),
+  ]);
+
+  /// Deletes journal text, and quotes from it, two weeks after the decision.
+  ///
+  /// Text in the public domain stays. A study that nobody decided on in that
+  /// time is turned down. Returns how many texts were deleted.
+  Future<int> purgeExpiredSourceText({required DateTime now}) async {
+    final at = formatUtcTimestamp(now);
+    const isDue =
+        "source_text IS NOT NULL AND license_tier != 'public_domain' AND "
+        'datetime(coalesce(decision_at, source_fetched_at)) '
+        "<= datetime(?, '-$sourceTextDays days')";
+    final results = await _database.batch([
+      Sql(
+        'UPDATE studies SET pipeline_status = ?, decision_at = ?, '
+        'source_text = NULL, source_text_purged_at = ? '
+        'WHERE pipeline_status = ? AND $isDue RETURNING cluster_key',
+        [StudyStatus.rejected.wire, at, at, StudyStatus.pending.wire, at],
+      ),
+      Sql(
+        'UPDATE studies SET source_text = NULL, source_text_purged_at = ? '
+        'WHERE $isDue RETURNING cluster_key',
+        [at, at],
+      ),
+      const Sql(
+        'UPDATE published_stories '
+        "SET audit_json = json_remove(audit_json, '\$.quotes') "
+        "WHERE json_type(audit_json, '\$.quotes') IS NOT NULL "
+        'AND cluster_key IN (SELECT cluster_key FROM studies '
+        'WHERE source_text_purged_at IS NOT NULL)',
+      ),
+    ]);
+    return results[0].length + results[1].length;
+  }
+
+  static Set<String> _texts(List<Row> rows) => {
+    for (final row in rows)
+      if (row['it'] case final String text)
+        text
+      else
+        throw unknownDatabaseAnswer,
+  };
+}
