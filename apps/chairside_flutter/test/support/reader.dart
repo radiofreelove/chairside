@@ -22,7 +22,16 @@ enum Screen {
   large(Size(430, 932), top: 59, bottom: 34),
 
   /// A 13-inch tablet held upright.
-  tablet(Size(1024, 1366), top: 24, bottom: 20);
+  tablet(Size(1024, 1366), top: 24, bottom: 20),
+
+  /// The outer display of a folding phone, which is wide and short.
+  folded(Size(466, 678), top: 54, bottom: 34),
+
+  /// The inner display of a folding phone.
+  unfolded(Size(669, 951), top: 54, bottom: 34),
+
+  /// The smallest phone on its side.
+  sideways(Size(568, 320), top: 0, bottom: 0);
 
   const Screen(this.size, {required this.top, required this.bottom});
 
