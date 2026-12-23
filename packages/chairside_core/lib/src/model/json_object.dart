@@ -74,6 +74,28 @@ final class JsonObject {
     return value;
   }
 
+  /// A required finite number, whole or not.
+  double number(String key) {
+    final value = _required(key);
+    if (value is! num) fail(key, 'expected a number');
+    return value.toDouble();
+  }
+
+  /// A required list of shapes, each a list of points with two numbers.
+  List<List<List<double>>> numberLists(String key) => [
+    for (final (shapeIndex, shape) in _list(key).indexed)
+      if (shape is List<Object?>)
+        [
+          for (final (index, point) in shape.indexed)
+            if (point case [final num x, final num y])
+              [x.toDouble(), y.toDouble()]
+            else
+              fail('$key[$shapeIndex][$index]', 'expected two numbers'),
+        ]
+      else
+        fail('$key[$shapeIndex]', 'expected a list'),
+  ];
+
   /// A required true or false value.
   bool flag(String key) {
     final value = _required(key);
