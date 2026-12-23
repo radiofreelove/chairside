@@ -18,7 +18,10 @@ void main() {
   ]) => Process.run(
     'bash',
     [p.join(repositoryRoot(), 'ios', script), ...arguments],
-    environment: {'HOME': home.path},
+    environment: {
+      'HOME': home.path,
+      'PATH': '${home.path}/tools:${Platform.environment['PATH']}',
+    },
     workingDirectory: home.path,
   );
 
@@ -75,5 +78,86 @@ void main() {
     }
     final note = lines.singleWhere((it) => it.startsWith('::error '));
     expect(note, contains('too bad%0A::add-mask::'));
+  });
+
+  group('a finished app', () {
+    late String app;
+
+    void write(String name, String text) =>
+        File(p.join(home.path, name)).writeAsStringSync(text);
+
+    // Stands in for a tool that only a Mac has.
+    Future<void> tool(String name, String command) async {
+      final file = File(p.join(home.path, 'tools', name))
+        ..createSync(recursive: true)
+        ..writeAsStringSync('#!/bin/bash\n$command\n');
+      await Process.run('chmod', ['+x', file.path]);
+    }
+
+    setUp(() async {
+      app = p.join(home.path, 'Chairside.app');
+      Directory(app).createSync();
+      write('Chairside.app/Chairside', 'the program');
+      write(
+        'Chairside.app/PrivacyInfo.xcprivacy',
+        '{"NSPrivacyTracking": false, "NSPrivacyTrackingDomains": [], '
+            '"NSPrivacyCollectedDataTypes": [], "NSPrivacyAccessedAPITypes": '
+            '[{"NSPrivacyAccessedAPIType": '
+            '"NSPrivacyAccessedAPICategoryUserDefaults", '
+            '"NSPrivacyAccessedAPITypeReasons": ["CA92.1"]}]}',
+      );
+      write(
+        'Chairside.app/Info.plist',
+        '{"ITSAppUsesNonExemptEncryption": false, '
+            '"CFBundleIdentifier": "com.readchairside.app"}',
+      );
+      write('calls.txt', '_swift_retain\n_objc_msgSend\n');
+      write('names.txt', 'standardUserDefaults\nlight_arrives\n');
+      await tool('plutil', r'cat "${@: -1}"');
+      await tool('otool', r'printf "%s:\n\t/usr/lib/libSystem.B.dylib\n" "$2"');
+      await tool('nm', r'cat "$HOME/calls.txt"');
+      await tool('strings', r'cat "$HOME/names.txt"');
+    });
+
+    test('passes when it only keeps settings', () async {
+      final result = await run('check_release.sh', [app]);
+      expect(result.exitCode, 0, reason: '${result.stdout}${result.stderr}');
+      expect(result.stdout, contains('0 problems'));
+    });
+
+    // https://developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api
+    for (final call in [
+      '_stat',
+      r'_fstat$INODE64',
+      '_statvfs',
+      '_getattrlistbulk',
+      '_mach_absolute_time',
+      '_NSFileModificationDate',
+      '_NSURLCreationDateKey',
+      '_NSURLVolumeAvailableCapacityForImportantUsageKey',
+      '_NSFileSystemFreeSize',
+      r'_$s10Foundation17URLResourceValuesV23contentModificationDateAA0F0VSgvg',
+    ]) {
+      test('is refused when it calls $call', () async {
+        write('calls.txt', '_swift_retain\n$call\n');
+        final result = await run('check_release.sh', [app]);
+        expect(result.exitCode, 1);
+        expect(result.stdout, contains('without a reason in its privacy file'));
+        expect(result.stdout, contains(call));
+      });
+    }
+
+    for (final name in [
+      'systemUptime',
+      'activeInputModes',
+      'fileModificationDate',
+    ]) {
+      test('is refused when it asks for $name', () async {
+        write('names.txt', 'standardUserDefaults\n$name\n');
+        final result = await run('check_release.sh', [app]);
+        expect(result.exitCode, 1);
+        expect(result.stdout, contains(name));
+      });
+    }
   });
 }

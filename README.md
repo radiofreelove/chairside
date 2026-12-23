@@ -76,7 +76,7 @@ No person reads a story before it is published. So a story goes out only when co
 | --- | --- | --- |
 | Gemini Helium | $3 to $10 a month, from a credit in a Google plan that the owner already has | $0.05 a call, $0.75 a day, $15 a month in our ledger, $20 a month at Google |
 | Auditors, database, and website on Cloudflare | $0 | The free plan refuses more and sends no bill |
-| Tests on GitHub | $0 for a public repository (unverified) | |
+| Tests on GitHub | $0 for a public repository | |
 | Apple Developer Program | $99 a year | |
 
 The owner pays. There are no ads, sponsors, or donations. [Costs](docs/costs.md) shows where each number comes from.

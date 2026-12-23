@@ -64,7 +64,7 @@ The auditors run on Cloudflare Workers AI. The free plan includes 10,000 Neurons
 
 ## Watching it
 
-- [`spend-watchdog.yml`](../.github/workflows/spend-watchdog.yml) reads the ledger every day at 22:00 UTC and opens an issue at the warning line and at the stop.
+- [`spend-watchdog.yml`](../.github/workflows/spend-watchdog.yml) reads the ledger every day at 22:07 UTC and opens an issue at the warning line and at the stop.
 - `dart run chairside_engine spend-report --month 2027-01` prints the days and the stages of a month. It needs a Cloudflare token that can read the database.
 - Issues hold totals and names of stages. They never hold a word from a source or a draft.
 

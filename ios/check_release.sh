@@ -34,6 +34,19 @@ while IFS= read -r library; do
   esac
 done < <(otool -L "$app/Chairside" | tail -n +2 | awk '{print $1}')
 
+# Calls that could tell one device from another. Apple wants a reason for each
+# kind in the privacy file, and the file names only the store for settings:
+# https://developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api
+calls='_[fl]?stat(at|fs|vfs)?|_f?getattrlist(at|bulk)?|_mach_absolute_time'
+names='(creation|modification)date|volume(available|total)capacity|filesystem(free)?size'
+names="$names|systemuptime|activeinputmodes"
+while IFS= read -r call; do
+  refuse "The app uses $call without a reason in its privacy file."
+done < <({
+  nm -u "$app/Chairside" | tr -d ' ' | grep -Ei "^($calls)(\\\$INODE64)?\$|$names" || true
+  strings -a "$app/Chairside" | grep -xEi "[a-z]*($names)[a-z]*" || true
+} | sort -u)
+
 # What the app tells Apple about itself.
 expected='{"NSPrivacyAccessedAPITypes":[{"NSPrivacyAccessedAPIType":"NSPrivacyAccessedAPICategoryUserDefaults","NSPrivacyAccessedAPITypeReasons":["CA92.1"]}],"NSPrivacyCollectedDataTypes":[],"NSPrivacyTracking":false,"NSPrivacyTrackingDomains":[]}'
 privacy=$(plutil -convert json -o - "$app/PrivacyInfo.xcprivacy" | jq -cS .)
