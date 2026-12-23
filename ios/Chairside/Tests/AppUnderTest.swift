@@ -171,7 +171,7 @@ final class AppUnderTest {
   func expectGone(
     _ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line
   ) {
-    if !element.waitForNonExistence(withTimeout: 10) {
+    if !element.waitForNonExistence(timeout: 10) {
       fail("\(element) is still there", file: file, line: line)
     }
   }

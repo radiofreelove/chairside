@@ -87,7 +87,7 @@ The owner makes these once. Only the Account Holder or an Admin of the developer
 
    ```sh
    openssl x509 -inform der -in distribution.cer -out distribution.pem
-   openssl pkcs12 -export -legacy \
+   openssl pkcs12 -export \
      -inkey apple-distribution.key -in distribution.pem -out distribution.p12
    ```
 
