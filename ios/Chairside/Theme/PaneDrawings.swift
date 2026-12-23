@@ -1,7 +1,10 @@
-import CoreGraphics
+import Foundation
 
 /// A point of a drawing, across and down from its top left corner.
-typealias DrawingPoint = CGPoint
+struct DrawingPoint: Hashable, Sendable {
+  let x: Double
+  let y: Double
+}
 
 /// A line from one point to another.
 struct DrawingLine: Hashable, Sendable {

@@ -16,8 +16,10 @@ on:
 permissions:
   contents: read
 
+# Every pushed commit is tested to the end. On a pull request only the newest
+# commit matters.
 concurrency:
-  group: ios-${{ github.ref }}
+  group: ios-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: true
 
 jobs:
