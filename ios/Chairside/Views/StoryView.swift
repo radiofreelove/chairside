@@ -114,7 +114,7 @@ struct StudyNotes: View {
 
   /// Remembers whether the notes are open, for the voice that reads aloud and
   /// for a reader who turns back to this page.
-  let model: ReaderModel
+  @Bindable var model: ReaderModel
 
   /// Opens the meaning of a word.
   let openWord: @MainActor (ChairsideGlossaryItem) -> Void
@@ -122,18 +122,12 @@ struct StudyNotes: View {
   @Environment(\.theme) private var theme
 
   var body: some View {
-    DisclosureGroup(isExpanded: isOpen) {
+    DisclosureGroup(isExpanded: $model[hasOpenNotes: story.id]) {
       notes
     } label: {
       Text(verbatim: ChairsideCopy.layerTwoToggle)
     }
     .disclosureGroupStyle(FoldStyle())
-  }
-
-  private var isOpen: Binding<Bool> {
-    Binding(
-      get: { @MainActor in model.hasOpenNotes(story.id) },
-      set: { @MainActor isOpen in model.setNotes(of: story.id, open: isOpen) })
   }
 
   private var notes: some View {
