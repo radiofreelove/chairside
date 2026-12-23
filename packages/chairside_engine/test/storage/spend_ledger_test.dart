@@ -33,14 +33,20 @@ void main() {
     now: at ?? now,
   );
 
+  Future<({int today, int month})> spent() async {
+    final use = await ledger.geminiUse(now: now);
+    return (today: use.today, month: use.month);
+  }
+
   test('starts at zero', () async {
-    expect(await ledger.geminiSpent(now: now), (today: 0, month: 0));
-    expect(await ledger.neuronsUsed(now: now), 0);
+    expect(await spent(), (today: 0, month: 0));
+    expect((await ledger.geminiUse(now: now)).calls, isEmpty);
+    expect((await ledger.neuronUse(now: now)).today, 0);
   });
 
   test('counts the worst case until the real cost is known', () async {
     final id = await reserve(cost: 40000);
-    expect(await ledger.geminiSpent(now: now), (today: 40000, month: 40000));
+    expect(await spent(), (today: 40000, month: 40000));
     await ledger.settleGemini(
       id,
       charge: const GeminiCharge(
@@ -52,7 +58,7 @@ void main() {
       ),
       status: AiCallStatus.completed,
     );
-    expect(await ledger.geminiSpent(now: now), (today: 2475, month: 2475));
+    expect(await spent(), (today: 2475, month: 2475));
     expect(database.rows('SELECT * FROM ai_spend_ledger').single, {
       'id': id,
       'utc_month': '2027-01',
@@ -88,7 +94,7 @@ void main() {
     await reserve(at: DateTime.utc(2027), cost: 10);
     await reserve(at: DateTime.utc(2027, 1, 14, 23, 59, 59), cost: 100);
     await reserve(at: DateTime.utc(2027, 1, 15), cost: 1000);
-    expect(await ledger.geminiSpent(now: now), (today: 1000, month: 1110));
+    expect(await spent(), (today: 1000, month: 1110));
   });
 
   test('refuses to guess when a total makes no sense', () async {
@@ -100,7 +106,7 @@ void main() {
       "'x', 'x', 0, 0, 0, 0, 0, -5, 'x', 'x')",
     );
     await expectLater(
-      ledger.geminiSpent(now: now),
+      ledger.geminiUse(now: now),
       throwsA(isA<CloudflareException>()),
     );
   });
@@ -115,15 +121,16 @@ void main() {
       neurons: 208,
       now: now,
     );
-    expect(await ledger.neuronsUsed(now: now), 208);
+    expect((await ledger.neuronUse(now: now)).today, 208);
     await ledger.settleNeurons(
       id,
       inputTokens: 2000,
       outputTokens: 300,
       neurons: 73,
     );
-    expect(await ledger.neuronsUsed(now: now), 73);
-    expect(await ledger.neuronsUsed(now: now.add(const Duration(days: 1))), 0);
+    expect((await ledger.neuronUse(now: now)).today, 73);
+    final tomorrow = now.add(const Duration(days: 1));
+    expect((await ledger.neuronUse(now: tomorrow)).today, 0);
     expect(database.rows('SELECT * FROM neuron_ledger').single, {
       'id': id,
       'utc_day': '2027-01-15',
@@ -150,7 +157,8 @@ void main() {
       neurons: 1,
       now: now,
     );
-    expect(await ledger.callsToday(now: now), {'draft': 2, 'audit_quotes': 1});
+    expect((await ledger.geminiUse(now: now)).calls, {'draft': 2});
+    expect((await ledger.neuronUse(now: now)).calls, {'audit_quotes': 1});
   });
 
   test('sums up a month for the report', () async {

@@ -1,0 +1,333 @@
+import 'dart:math' as math;
+
+import 'package:chairside_core/chairside_core.dart';
+import 'package:meta/meta.dart';
+
+import '../storage/spend_ledger.dart';
+import 'ai_models.dart';
+
+/// A paid call was not sent, because it could have passed a spending cap.
+final class BudgetStopException implements Exception {
+  /// Creates an exception for [decision].
+  const BudgetStopException(this.decision);
+
+  /// The cap that stood in the way.
+  final SpendDecision decision;
+
+  @override
+  String toString() =>
+      'The spending guard stopped a Gemini call (${decision.wire}).';
+}
+
+/// A Workers AI call was not sent, because the day's Neurons are used up.
+final class NeuronStopException implements Exception {
+  /// Creates an exception.
+  const NeuronStopException(this.softStop);
+
+  /// The limit that stood in the way.
+  final int softStop;
+
+  @override
+  String toString() => 'The day would pass the soft stop of $softStop Neurons.';
+}
+
+/// A stage has made all the calls that one day allows.
+final class CallCapException implements Exception {
+  /// Creates an exception for [stage].
+  const CallCapException(this.stage);
+
+  /// The stage that is done for the day.
+  final String stage;
+
+  @override
+  String toString() => 'The stage $stage has used all its calls for today.';
+}
+
+/// A Gemini call that may be sent. Its worst case is already in the ledger.
+@immutable
+final class ReservedCall {
+  const ReservedCall._({
+    required this._id,
+    required this._pricing,
+    required this._maxOutputTokens,
+    required this.worstCase,
+    required this.decision,
+  });
+
+  final int _id;
+  final GeminiPricing _pricing;
+  final int _maxOutputTokens;
+
+  /// What the call costs at most.
+  final GeminiCharge worstCase;
+
+  /// The guard's answer, for the last check before the call is sent.
+  final SpendDecision decision;
+}
+
+/// Decides before every Gemini call whether there is money for it.
+///
+/// The ledger in the database is asked each time. If it does not answer, or
+/// answers nonsense, the error goes to the caller and nothing is sent.
+final class SpendBudgetGuard {
+  /// Creates a guard for the run [runId].
+  SpendBudgetGuard({
+    required this._ledger,
+    required this.caps,
+    required this.runId,
+    required this._now,
+  });
+
+  final SpendLedger _ledger;
+
+  /// The caps in force.
+  final SpendCaps caps;
+
+  /// The run that the calls belong to.
+  final String runId;
+
+  final DateTime Function() _now;
+  final _turns = _Turns();
+  final _today = _Tally();
+  final _month = _Tally();
+  final _calls = <String, _Tally>{};
+
+  /// What the month has cost, as far as this run knows.
+  int get spentThisMonthMicroUsd => _month.latest;
+
+  /// What this run has cost.
+  int get spentByRunMicroUsd => _month.own;
+
+  /// Reserves a call of [requestBytes] for [stage].
+  ///
+  /// Calls that arrive together are decided one after another, so two of them
+  /// can never take the same money. A [stageCap] limits one stage of a role
+  /// that has several.
+  Future<ReservedCall> checkBeforeCall({
+    required GeminiRole role,
+    required String stage,
+    required int requestBytes,
+    int? stageCap,
+  }) => _turns.take(() async {
+    final now = _now();
+    final use = await _ledger.geminiUse(now: now);
+    final today = _today.read(use.today);
+    final month = _month.read(use.month);
+    int made(String stage) =>
+        (_calls[stage] ??= _Tally()).read(use.calls[stage] ?? 0);
+    final stages = stagesOf(stage);
+    if (stages.map(made).fold(0, (sum, calls) => sum + calls) >=
+            role.dailyCallCap ||
+        (stageCap != null && made(stage) >= stageCap)) {
+      throw CallCapException(stage);
+    }
+
+    final inputTokens = estimateMaxInputTokens(requestBytes);
+    final worstCase = geminiCostFor(
+      usage: null,
+      estimatedMaxInputTokens: inputTokens,
+      maxOutputTokens: role.maxOutputTokens,
+      pricing: role.pricing,
+    );
+    final decision = caps.decide(
+      spentTodayMicroUsd: today,
+      spentThisMonthMicroUsd: month,
+      worstCaseMicroUsd: worstCase.costMicroUsd,
+    );
+    if (decision != SpendDecision.allowed) throw BudgetStopException(decision);
+
+    final id = await _ledger.reserveGemini(
+      runId: runId,
+      stage: stage,
+      modelId: role.modelId,
+      thinkingLevel: role.thinkingLevel,
+      worstCase: worstCase,
+      now: now,
+    );
+    _today.add(worstCase.costMicroUsd);
+    _month.add(worstCase.costMicroUsd);
+    _calls[stage]!.add(1);
+    return ReservedCall._(
+      id: id,
+      pricing: role.pricing,
+      maxOutputTokens: role.maxOutputTokens,
+      worstCase: worstCase,
+      decision: decision,
+    );
+  });
+
+  /// The stages that share one daily cap with [stage].
+  static Set<String> stagesOf(String stage) =>
+      const {'draft', 'repair'}.contains(stage)
+      ? const {'draft', 'repair'}
+      : {stage};
+
+  /// Corrects a call to its real cost. Without [usage] it stays at the worst.
+  Future<void> settle(
+    ReservedCall call,
+    GeminiUsage? usage,
+    AiCallStatus status,
+  ) => _settle(
+    call,
+    geminiCostFor(
+      usage: usage,
+      estimatedMaxInputTokens: call.worstCase.inputTokens,
+      maxOutputTokens: call._maxOutputTokens,
+      pricing: call._pricing,
+    ),
+    status,
+  );
+
+  /// Notes that a call was turned away before a model saw it.
+  Future<void> settleRefused(ReservedCall call) =>
+      _settle(call, _nothing, AiCallStatus.apiError);
+
+  static const _nothing = GeminiCharge(
+    inputTokens: 0,
+    outputTokens: 0,
+    thoughtTokens: 0,
+    billableOutputTokens: 0,
+    costMicroUsd: 0,
+  );
+
+  Future<void> _settle(
+    ReservedCall call,
+    GeminiCharge charge,
+    AiCallStatus status,
+  ) async {
+    await _ledger.settleGemini(call._id, charge: charge, status: status);
+    final difference = charge.costMicroUsd - call.worstCase.costMicroUsd;
+    _today.add(difference);
+    _month.add(difference);
+  }
+}
+
+/// A Workers AI call that may be sent.
+@immutable
+final class ReservedNeurons {
+  const ReservedNeurons._(this._id, this._pricing, this.neurons);
+
+  final int _id;
+  final NeuronPricing _pricing;
+
+  /// The most that the call can use.
+  final int neurons;
+}
+
+/// Decides before every Workers AI call whether the free quota allows it.
+final class NeuronBudgetGuard {
+  /// Creates a guard for the run [runId].
+  NeuronBudgetGuard({
+    required this._ledger,
+    required this.caps,
+    required this.runId,
+    required this._now,
+  });
+
+  final SpendLedger _ledger;
+
+  /// The budget in force.
+  final NeuronBudgetCaps caps;
+
+  /// The run that the calls belong to.
+  final String runId;
+
+  final DateTime Function() _now;
+  final _turns = _Turns();
+  final _today = _Tally();
+  final _calls = <String, _Tally>{};
+
+  /// What the day has used, as far as this run knows.
+  int get usedTodayNeurons => _today.latest;
+
+  /// What this run has used.
+  int get usedByRunNeurons => _today.own;
+
+  /// Reserves a call of [requestBytes] to [model].
+  Future<ReservedNeurons> checkBeforeCall({
+    required AuditorRole role,
+    required AuditorModel model,
+    required int requestBytes,
+  }) => _turns.take(() async {
+    final now = _now();
+    final use = await _ledger.neuronUse(now: now);
+    final stage = role.stage;
+    final made = _calls[stage] ??= _Tally();
+    if (made.read(use.calls[stage] ?? 0) >= role.dailyCallCap) {
+      throw CallCapException(stage);
+    }
+    final inputTokens = estimateMaxInputTokens(requestBytes);
+    final neurons = model.pricing.neuronsFor(
+      inputTokens: inputTokens,
+      outputTokens: role.maxOutputTokens,
+    );
+    if (!caps.allows(usedToday: _today.read(use.today), worstCase: neurons)) {
+      throw NeuronStopException(caps.softStopNeurons);
+    }
+    final id = await _ledger.reserveNeurons(
+      runId: runId,
+      stage: stage,
+      modelId: model.modelId,
+      inputTokens: inputTokens,
+      outputTokens: role.maxOutputTokens,
+      neurons: neurons,
+      now: now,
+    );
+    _today.add(neurons);
+    made.add(1);
+    return ReservedNeurons._(id, model.pricing, neurons);
+  });
+
+  /// Corrects a call to what it really used.
+  Future<void> settle(
+    ReservedNeurons call, {
+    required int inputTokens,
+    required int outputTokens,
+  }) async {
+    final neurons = call._pricing.neuronsFor(
+      inputTokens: inputTokens,
+      outputTokens: outputTokens,
+    );
+    await _ledger.settleNeurons(
+      call._id,
+      inputTokens: inputTokens,
+      outputTokens: outputTokens,
+      neurons: neurons,
+    );
+    _today.add(neurons - call.neurons);
+  }
+
+  /// Notes that a call was turned away before a model saw it.
+  Future<void> settleRefused(ReservedNeurons call) =>
+      settle(call, inputTokens: 0, outputTokens: 0);
+}
+
+/// Lets one decision finish before the next one starts.
+final class _Turns {
+  Future<void> _last = Future.value();
+
+  Future<T> take<T>(Future<T> Function() decide) {
+    final turn = _last.then((_) => decide());
+    _last = turn.then((_) {}, onError: (Object _) {});
+    return turn;
+  }
+}
+
+/// A total from the ledger that can never fall below what this run knows.
+final class _Tally {
+  int? _atStart;
+
+  /// What this run added.
+  int own = 0;
+
+  /// The best known total.
+  int latest = 0;
+
+  int read(int fromLedger) =>
+      latest = math.max(fromLedger, (_atStart ??= fromLedger) + own);
+
+  void add(int amount) {
+    own += amount;
+    latest += amount;
+  }
+}

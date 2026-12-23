@@ -61,40 +61,43 @@ final class SpendLedger {
 
   final D1Client _database;
 
-  /// Micro USD spent on Gemini in the UTC day and month of [now].
-  Future<({int today, int month})> geminiSpent({required DateTime now}) async {
-    final results = await _database.batch([
-      Sql('$_sumOfCosts WHERE utc_day = ?', [_dayOf(now)]),
-      Sql('$_sumOfCosts WHERE utc_month = ?', [_monthOf(now)]),
+  /// What Gemini has cost in the UTC day and month of [now], in micro USD, and
+  /// how many calls each stage made today.
+  Future<({int today, int month, Map<String, int> calls})> geminiUse({
+    required DateTime now,
+  }) async {
+    const costs = 'cost_micro_usd';
+    const from = 'FROM ai_spend_ledger WHERE';
+    final [today, month, calls] = await _database.batch([
+      Sql('SELECT ${_sum(costs)} $from utc_day = ?', [_dayOf(now)]),
+      Sql('SELECT ${_sum(costs)} $from utc_month = ?', [_monthOf(now)]),
+      Sql('$_calls $from utc_day = ? GROUP BY stage', [_dayOf(now)]),
     ]);
-    return (today: _total(results.first), month: _total(results.last));
-  }
-
-  static const _sumOfCosts =
-      'SELECT coalesce(sum(cost_micro_usd), 0) AS total, '
-      'coalesce(min(cost_micro_usd), 0) AS lowest FROM ai_spend_ledger';
-
-  /// Workers AI Neurons used in the UTC day of [now].
-  Future<int> neuronsUsed({required DateTime now}) async => _total(
-    await _database.run(
-      'SELECT coalesce(sum(neurons_used), 0) AS total, '
-      'coalesce(min(neurons_used), 0) AS lowest FROM neuron_ledger '
-      'WHERE utc_day = ?',
-      [_dayOf(now)],
-    ),
-  );
-
-  /// How many calls each stage made in the UTC day of [now].
-  Future<Map<String, int>> callsToday({required DateTime now}) async {
-    final day = _dayOf(now);
-    final rows = await _database.run(
-      'SELECT stage, count(*) AS total, 0 AS lowest FROM '
-      '(SELECT stage FROM ai_spend_ledger WHERE utc_day = ? UNION ALL '
-      'SELECT stage FROM neuron_ledger WHERE utc_day = ?) GROUP BY stage',
-      [day, day],
+    return (
+      today: _total(today),
+      month: _total(month),
+      calls: _totals(calls, 'stage'),
     );
-    return _totals(rows, 'stage');
   }
+
+  /// How many Workers AI Neurons the UTC day of [now] has used, and how many
+  /// calls each stage made.
+  Future<({int today, Map<String, int> calls})> neuronUse({
+    required DateTime now,
+  }) async {
+    const from = 'FROM neuron_ledger WHERE utc_day = ?';
+    final [today, calls] = await _database.batch([
+      Sql('SELECT ${_sum('neurons_used')} $from', [_dayOf(now)]),
+      Sql('$_calls $from GROUP BY stage', [_dayOf(now)]),
+    ]);
+    return (today: _total(today), calls: _totals(calls, 'stage'));
+  }
+
+  static String _sum(String column) =>
+      'coalesce(sum($column), 0) AS total, '
+      'coalesce(min($column), 0) AS lowest';
+
+  static const _calls = 'SELECT stage, count(*) AS total, 0 AS lowest';
 
   /// Writes down a Gemini call at its [worstCase] and returns its number.
   Future<int> reserveGemini({
