@@ -43,9 +43,13 @@
     "audit_quotes": {
       "provider": "cloudflare_workers_ai",
       "model_id": "@cf/meta/llama-4-scout-17b-16e-instruct",
-      "fallback_model_id": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+      "answer_format": "json_schema",
       "neurons_per_m_input": 24545,
       "neurons_per_m_output": 77273,
+      "fallback_model_id": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+      "fallback_answer_format": "json_schema",
+      "fallback_neurons_per_m_input": 26668,
+      "fallback_neurons_per_m_output": 204805,
       "max_output_tokens": 1100,
       "temperature": 0.0,
       "daily_call_cap": 8
@@ -53,9 +57,13 @@
     "audit_editorial": {
       "provider": "cloudflare_workers_ai",
       "model_id": "@cf/mistralai/mistral-small-3.1-24b-instruct",
-      "fallback_model_id": "@cf/openai/gpt-oss-20b",
+      "answer_format": "guided_json",
       "neurons_per_m_input": 31876,
       "neurons_per_m_output": 50488,
+      "fallback_model_id": "@cf/openai/gpt-oss-20b",
+      "fallback_answer_format": "chat_completion",
+      "fallback_neurons_per_m_input": 18182,
+      "fallback_neurons_per_m_output": 27273,
       "max_output_tokens": 750,
       "temperature": 0.0,
       "daily_call_cap": 8

@@ -2,6 +2,16 @@
 /// checks that guard the repository.
 library;
 
+export 'src/ai/ai_answer_exception.dart';
+export 'src/ai/ai_models.dart';
+export 'src/ai/answers.dart';
+export 'src/ai/fences.dart';
+export 'src/ai/gemini_helium.dart';
+export 'src/ai/prompt_contract.dart';
+export 'src/ai/spend_guard.dart';
+export 'src/ai/workers_ai.dart';
+export 'src/alerts/alert.dart';
+export 'src/alerts/alert_desk.dart';
 export 'src/cli/engine.dart';
 export 'src/cli/engine_context.dart';
 export 'src/deploy/cf_direct.dart';
