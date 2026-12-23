@@ -11,7 +11,7 @@ What has to be done, when, and what to do in an emergency. A normal month takes 
 | Mondays, 09:23 UTC | Check the stories of the past year for retractions | `retraction-sweep.yml` |
 | When an issue or an update arrives | Sort it, fix it, open a pull request | Agent |
 | First of the month | Compare 5 live stories with their sources. Compare `spend-report` with the page on spending in AI Studio. Run `dart pub outdated`. | Agent, then the owner looks for 5 minutes |
-| January, April, July, October | Look for retired models at Google and Cloudflare, new SDK rules at Apple, and changed terms of the sources. Update every check date in the documents. | Agent |
+| January, April, July, October | Look for retired models at Google and Cloudflare, new SDK rules and picture sizes at Apple, and changed terms of the sources. Update every check date in the documents. | Agent |
 | Once a year | Replace both Cloudflare tokens, publish the website again so that `security.txt` stays valid, renew the domain and the Apple membership, and change the signing key | Owner, with a pull request by the agent |
 
 GitHub pauses scheduled workflows in a public repository after 60 days without activity (unverified). The monthly work normally prevents that. If it happens, the watchdog is paused as well and cannot tell you, so an old date in the app is the sign. Open the workflow under Actions and enable it again.

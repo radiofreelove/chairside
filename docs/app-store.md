@@ -45,14 +45,22 @@ Apple lets developers claim nine accessibility features on the product page. Cla
 
 Uploads have to be built with Xcode 26 and the iOS 26 SDK since April 28, 2026 ([Upcoming requirements](https://developer.apple.com/news/upcoming-requirements/), checked 2026-12-23). In past years the next version became the minimum each April. Apple has not announced a date for Xcode 27 yet, so April 2027 is an expectation (unverified). The [quarterly check](operations.md#the-calendar) looks for it.
 
+**The folding iPhone.** Apps built with the iOS 26 SDK run on it, with empty space around them when it is open. The iOS 27 SDK fills most of the inner display, and the iOS 27.1 SDK all of it ([Apple's guide](https://developer.apple.com/iphone-duo/prepare/), checked 2026-12-23). The layout of Chairside asks only how much room it has, and the [design twin](../apps/chairside_flutter/README.md) tests both displays.
+
+## Pictures
+
+Apple asks for at least one picture of an iPhone of the usual size and one of the 13-inch iPad, and takes up to ten of each ([Screenshot specifications](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/), checked 2026-12-23). The same page says that apps built with the iOS 27.1 SDK or later need pictures for the folding iPhone from April 2027 on.
+
+[`ios-ci-release.yml`](../.github/workflows/ios-ci-release.yml) takes five pictures each on an iPhone 17, an iPhone 17 Pro Max, and a 13-inch iPad Pro. They show the sample stories. Before the app is submitted, they have to be taken again from a live edition.
+
 ## Steps to a release
 
 | Step | Who |
 | --- | --- |
 | 1. Join the Apple Developer Program for $99 a year, register `com.readchairside.app`, and create the app in App Store Connect | Owner |
-| 2. Create an App Store Connect API key with the role App Manager, and put it with the signing certificate into the environment `ios-release` | Owner |
+| 2. Make [a certificate, a profile, and an API key](#certificate-profile-and-key), and paste them into the environment `ios-release` | Owner |
 | 3. Put both public signing keys into `edition_keys.json` and run `codegen` | Agent |
-| 4. Run the release job, which builds, signs, and uploads version 1.0 (1) to TestFlight | Agent, after the owner says yes |
+| 4. Open [iOS](https://github.com/radiofreelove/chairside/actions/workflows/ios-ci-release.yml), choose **Run workflow** on `main`, and type the build number, `1` for the first. The run tests everything again, builds, signs, looks inside the finished app, and uploads it to TestFlight. Each upload needs a higher number. | Agent, after the owner says yes |
 | 5. Walk through the app on a real iPhone and iPad with the [list](accessibility.md#what-software-cannot-tell) | Owner |
 | 6. Check that a live edition is up, and take the store pictures again from it | Agent |
 | 7. Read every field in App Store Connect and press **Submit for Review** | Owner |
@@ -60,6 +68,53 @@ Uploads have to be built with Xcode 26 and the iOS 26 SDK since April 28, 2026 (
 | 9. Download the app from the store and check that it opens today's edition | Owner |
 
 No agent submits anything to Apple.
+
+## Certificate, profile, and key
+
+The owner makes these once. Only the Account Holder or an Admin of the developer account can ([Apple on certificates](https://developer.apple.com/help/account/certificates/certificates-overview/), checked 2026-12-23). It needs a browser and a terminal with OpenSSL 3, and no Mac.
+
+1. Make a private key and a request for a certificate:
+
+   ```sh
+   openssl req -new -newkey rsa:2048 -nodes \
+     -keyout apple-distribution.key -out apple-distribution.csr \
+     -subj "/CN=Chairside distribution"
+   ```
+
+2. Under [Certificates](https://developer.apple.com/account/resources/certificates/list), add one of the kind **Apple Distribution**, upload `apple-distribution.csr`, and download `distribution.cer`.
+3. Under [Profiles](https://developer.apple.com/account/resources/profiles/list), add one of the kind **App Store Connect** for `com.readchairside.app` with this certificate, and download it.
+4. Pack the certificate with its key, and choose a password:
+
+   ```sh
+   openssl x509 -inform der -in distribution.cer -out distribution.pem
+   openssl pkcs12 -export -legacy \
+     -inkey apple-distribution.key -in distribution.pem -out distribution.p12
+   ```
+
+5. Turn both files into one line of text each, because a secret on GitHub is text:
+
+   ```sh
+   openssl base64 -A -in distribution.p12 -out certificate.txt
+   openssl base64 -A -in NAME.mobileprovision -out profile.txt
+   ```
+
+6. In App Store Connect, open **Users and Access, Integrations, App Store Connect API, Team Keys**, and make a key with the role **App Manager** ([Apple's guide](https://developer.apple.com/documentation/appstoreconnectapi/creating-api-keys-for-app-store-connect-api), checked 2026-12-23). The file can be downloaded once.
+7. Paste these into the environment `ios-release` on GitHub:
+
+   | Secret | What it holds |
+   | --- | --- |
+   | `APPLE_CERTIFICATE_P12` | The text in `certificate.txt` |
+   | `APPLE_CERTIFICATE_PASSWORD` | The password from step 4 |
+   | `APPLE_PROVISIONING_PROFILE` | The text in `profile.txt` |
+   | `ASC_KEY_ID` | The ID of the API key |
+   | `ASC_ISSUER_ID` | The issuer ID above the list of keys |
+   | `ASC_PRIVATE_KEY` | Everything in the `.p8` file |
+
+8. Keep `apple-distribution.key` and the `.p8` file in the password manager, and delete the other files.
+
+A certificate and a profile end after some time. An expired one stops new uploads and changes nothing for the app in the store ([Apple](https://developer.apple.com/support/certificates/), checked 2026-12-23). Then repeat the steps.
+
+These commands were tried with a certificate that a test had signed. The release job has not run yet, because it needs a real one.
 
 ## If Apple says no
 

@@ -1,6 +1,6 @@
 # Chairside
 
-![Chairside. Cancer research news, once a day.](docs/assets/github-social-preview.png)
+![Chairside. Six cancer research stories at most. Then rest.](docs/assets/github-social-preview.png)
 
 Chairside turns new cancer research into a short daily edition for people in treatment and the people beside them: six stories at most, in plain words, and then rest. It is educational cancer research news, not medical advice.
 
