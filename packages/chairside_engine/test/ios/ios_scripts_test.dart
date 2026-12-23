@@ -80,6 +80,58 @@ void main() {
     expect(note, contains('too bad%0A::add-mask::'));
   });
 
+  test('the tests that took longest are named first', () async {
+    final log = logWith(
+      [
+        for (var i = 100; i < 180; i++)
+          "Test Case '-[Core.WordTests test$i]' passed (0.$i seconds).",
+        "Test Case '-[Screens.AuditTests testSmall]' passed (9.500 seconds).",
+        "Test Case '-[Screens.AuditTests testLarge]' failed (102.300 seconds).",
+      ].join('\n'),
+    );
+    final result = await run('report_times.sh', [log]);
+    expect(result.exitCode, 0, reason: '${result.stderr}');
+    final times = [
+      for (final line in '${result.stdout}'.split('\n'))
+        if (line.startsWith('TIME')) line.replaceAll(RegExp(' +'), ' '),
+    ];
+    expect(times.take(2), [
+      'TIME 102.3 s: Screens.AuditTests testLarge failed',
+      'TIME 9.5 s: Screens.AuditTests testSmall passed',
+    ]);
+    expect(times, hasLength(40));
+  });
+
+  test('the steps of all tests are added up by kind', () async {
+    final log = logWith(
+      '    t =     1.00s Tap "Filter" Button\n'
+      '    t =     3.50s Tap "Done" Button\n'
+      '    t =     4.00s Checking existence of `StaticText`\n'
+      '    t =     4.25s Tear Down\n'
+      "Test Case '-[Screens.AuditTests testSmall]' passed (4.500 seconds).",
+    );
+    final result = await run('report_times.sh', [log]);
+    expect(result.exitCode, 0, reason: '${result.stderr}');
+    expect(
+      result.stdout,
+      matches(RegExp(r'STEP +3\.0 s in +2 times: Tap "\.\.\." Button')),
+    );
+  });
+
+  test('a step ends only after its last line was taken', () async {
+    // GitHub drops whatever it has not read a few seconds after a step ended.
+    final script = p.join(repositoryRoot(), 'ios', 'finish_log.sh');
+    final result = await Process.run('bash', [
+      '-c',
+      '{ echo "the last line"; "$script"; touch ended; } '
+          '| { sleep 1; [ -e ended ] && echo "too early"; head -n 1; cat >rest; }',
+    ], workingDirectory: home.path);
+    expect(result.stderr, isEmpty);
+    expect(result.stdout, 'the last line\n');
+    final rest = File(p.join(home.path, 'rest')).readAsStringSync();
+    expect(rest.trim(), isEmpty, reason: 'nobody should see how it waits');
+  });
+
   group('a finished app', () {
     late String app;
 

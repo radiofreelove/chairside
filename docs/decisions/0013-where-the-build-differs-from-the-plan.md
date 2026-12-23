@@ -191,7 +191,7 @@ Each table says what was decided, why, and what it costs if the decision is wron
 
 - The owner can overrule any line. Most of them take one small change.
 - A later change to one of these points gets a record of its own, and this list stays as it is.
-- Reviews with fresh eyes found 27 faults after all of this was written. The [changelog](../../CHANGELOG.md) names those that readers could have met.
+- Reviews with fresh eyes found 31 faults after all of this was written, four of them in tests that judge the app. The [changelog](../../CHANGELOG.md) names those that readers could have met.
 
 ## Alternatives considered
 

@@ -19,9 +19,6 @@ final class AccessibilityAuditTests: XCTestCase {
   /// The look of the device while the app is open.
   private var look = XCUIDevice.Appearance.light
 
-  /// The words that stop growing at 56 points.
-  private var headlines: Set<String> = []
-
   private var complaints: [String] = []
 
   override func setUp() async throws { continueAfterFailure = false }
@@ -69,11 +66,6 @@ final class AccessibilityAuditTests: XCTestCase {
     at size: UIContentSizeCategory, preparing prepare: (AppUnderTest) -> Void = { _ in }
   ) throws {
     let reader = try AppUnderTest(look: look, textSize: size)
-    headlines = Set(
-      reader.headlines + [
-        ChairsideCopy.filterTitle, ChairsideCopy.comfortTitle, ChairsideCopy.visitTitle,
-        ChairsideCopy.aboutTitle,
-      ])
     prepare(reader)
     try audit("First story", in: reader)
 
@@ -134,11 +126,14 @@ final class AccessibilityAuditTests: XCTestCase {
     _ part: XCUIAccessibilityAuditType, of screen: AuditedScreen, in reader: AppUnderTest
   ) throws {
     for attempt in 1...4 {
+      // Measuring takes time as well, so it waits until the audit is over.
+      var issues: [XCUIAccessibilityAuditIssue] = []
       do {
-        return try reader.app.performAccessibilityAudit(for: part) { [weak self] issue in
-          self?.judge(issue, on: screen)
+        try reader.app.performAccessibilityAudit(for: part) { issue in
+          issues.append(issue)
           return true
         }
+        return issues.forEach { judge($0, on: screen) }
       } catch let error as NSError where error.code == Self.ranOutOfTime && attempt < 4 {
         print("Again, because time ran out: \(screen.name), part \(part.rawValue)")
       }
@@ -149,31 +144,34 @@ final class AccessibilityAuditTests: XCTestCase {
   private static let ranOutOfTime = -56
 
   private func judge(_ issue: XCUIAccessibilityAuditIssue, on screen: AuditedScreen) {
-    let place = issue.element.map { "\($0.elementType.rawValue) \"\($0.label)\" \($0.frame)" }
+    // Every question to the app takes time, so one look at the element has to do.
+    let element = try? issue.element?.snapshot()
+    let place = element.map { "\($0.elementType.rawValue) \"\($0.label)\" \($0.frame)" }
     let problem = [
       "\(screen.name): \(issue.compactDescription)", issue.detailedDescription,
       place ?? "no element",
     ].joined(separator: " | ")
-    if let excuse = excuse(for: issue, on: screen) {
+    if let excuse = excuse(for: issue, about: element, on: screen) {
       print("LET PASS \(problem) | \(excuse)")
     } else {
-      complain(problem, about: issue.element?.frame, on: screen.picture)
+      complain(problem, about: element?.frame, on: screen.picture)
     }
   }
 
-  /// Why a complaint does not count, or nil when it does.
+  /// Why a complaint about `element` does not count, or nil when it does.
   private func excuse(
-    for issue: XCUIAccessibilityAuditIssue, on screen: AuditedScreen
+    for issue: XCUIAccessibilityAuditIssue, about element: (any XCUIElementSnapshot)?,
+    on screen: AuditedScreen
   ) -> String? {
     switch issue.auditType {
     case .contrast:
       // The audit guesses the colors, and the picture shows them.
-      guard let element = issue.element else { return nil }
+      guard let element else { return nil }
       let isControl = [.button, .switch, .link].contains(element.elementType)
       return screen.excuse(
         forPaleWords: element.label, in: element.frame, isControl: isControl)
-    case .dynamicType where headlines.contains(issue.element?.label ?? ""):
-      return "headlines stop growing at 56 points, so that their words stay whole"
+    case .dynamicType:
+      return screen.excuse(forWordsThatStopGrowing: element?.label ?? "")
     case .elementDetection where screen.hasSheet && issue.element == nil:
       return "the page behind a sheet is out of reach until the sheet is closed"
     default:

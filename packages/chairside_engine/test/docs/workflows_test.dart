@@ -202,6 +202,18 @@ void main() {
     }
   });
 
+  test('a step that explains a run on a Mac hands over its whole log', () {
+    final steps = [
+      for (final step in stepsOf(workflows['ios-ci-release.yml']!))
+        if (RegExp('ios/(report|collect)_').hasMatch('${step['run']}')) step,
+    ];
+    expect(steps, isNotEmpty);
+    for (final step in steps) {
+      final last = '${step['run']}'.trim().split('\n').last.trim();
+      expect(last, 'ios/finish_log.sh', reason: '${step['name']}');
+    }
+  });
+
   test('the last check waits for every other one', () {
     final jobs = workflows['ci.yml']!['jobs'] as YamlMap;
     final last = jobs['passed'] as YamlMap;

@@ -91,7 +91,9 @@ jobs:
 
       - name: Show every problem
         if: failure()
-        run: ios/report_problems.sh test.log archive.log
+        run: |
+          ios/report_problems.sh test.log archive.log
+          ios/finish_log.sh
 
   # Four more machines start only when the code compiles and passes its tests.
   screens:
@@ -153,6 +155,12 @@ jobs:
       - name: Prepare the simulator
         run: |
           xcrun simctl bootstatus "$SIMULATOR" | grep -v "Migration\|Reason" || true
+          # A new simulator says that it is dark when a test asks for that, and
+          # stays light. It listens once its look has been changed from here.
+          for look in dark light; do
+            xcrun simctl ui "$SIMULATOR" appearance "$look"
+            sleep 2
+          done
           # The lesson on sliding across the keys would cover the keyboard.
           xcrun simctl spawn "$SIMULATOR" defaults write \
             com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true
@@ -203,6 +211,7 @@ jobs:
         run: |
           ios/collect_pictures.sh standard.xcresult pictures/standard
           ios/collect_pictures.sh careful.xcresult pictures/careful
+          ios/finish_log.sh
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: (success() || failure()) && steps.build.outcome == 'success'
@@ -213,13 +222,16 @@ jobs:
 
       - name: Show where the time went
         if: (success() || failure()) && steps.build.outcome == 'success'
-        run: ios/report_times.sh standard.log careful.log
+        run: |
+          ios/report_times.sh standard.log careful.log
+          ios/finish_log.sh
 
       - name: Show every problem
         if: failure()
         run: |
           ios/report_crashes.sh
           ios/report_problems.sh build.log standard.log careful.log
+          ios/finish_log.sh
 
   # Signs the app and sends it to TestFlight. Only a person starts this, on the
   # main branch, after every test above has passed for the same commit.
@@ -302,7 +314,9 @@ jobs:
 
       - name: Show every problem
         if: failure()
-        run: ios/report_problems.sh archive.log export.log
+        run: |
+          ios/report_problems.sh archive.log export.log
+          ios/finish_log.sh
 
       - name: Remove the keys
         if: always()
