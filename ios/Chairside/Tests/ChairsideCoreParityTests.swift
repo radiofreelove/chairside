@@ -34,13 +34,13 @@ final class ChairsideCoreParityTests: XCTestCase {
     XCTAssertGreaterThan(cases.count - valid.count, 9)
 
     for item in cases {
+      let name = try item.text("name")
       XCTAssertEqual(
         EditionVerifier.isSignature(
           try bytes(ofHex: item.text("signature")),
           for: try bytes(ofHex: item.text("message")),
           by: try bytes(ofHex: item.text("public_key"))),
-        try item.flag("valid"),
-        try item.text("name"))
+        try item.flag("valid"), name)
     }
   }
 
