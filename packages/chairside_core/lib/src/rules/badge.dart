@@ -38,15 +38,18 @@ String badgeFor(
   return composeBadge(label, topic);
 }
 
+/// Whether people were assigned at random, going by the source's own words, its
+/// index labels, or the trial registry.
+bool isRandomizedStudy(SourceRecord source) =>
+    _randomized.hasMatch(normalizeClinicalText(source.groundingText)) ||
+    source.publicationTypes.any(_randomized.hasMatch) ||
+    (source.registry?.isRandomized ?? false);
+
 String _laterTrial(SourceRecord source) {
   final text = normalizeClinicalText(source.groundingText);
   if (_combinedPhase.hasMatch(text)) return 'Phase 2/3 trial';
   if (_phase3.hasMatch(text)) return 'Phase 3 trial';
-  final isRandomized =
-      _randomized.hasMatch(text) ||
-      source.publicationTypes.any(_randomized.hasMatch) ||
-      (source.registry?.isRandomized ?? false);
-  return isRandomized ? 'Randomized trial' : 'Clinical trial';
+  return isRandomizedStudy(source) ? 'Randomized trial' : 'Clinical trial';
 }
 
 String _earlierTrial(SourceRecord source) =>

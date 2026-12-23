@@ -20,6 +20,7 @@ SourceRecord record({
   String publishedOn = '2027-01-10',
   SourceIdentifiers identifiers = const SourceIdentifiers(),
   TrialRegistryRecord? registry,
+  LicenseTier licenseTier = LicenseTier.abstractOnly,
 }) => SourceRecord(
   sourceId: sourceId,
   authority: authority,
@@ -31,6 +32,7 @@ SourceRecord record({
   regulator: regulator,
   publicationTypes: publicationTypes,
   registry: registry,
+  licenseTier: licenseTier,
 );
 
 /// Builds an invented FDA record for a test.

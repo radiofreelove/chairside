@@ -46,6 +46,7 @@ final class SourceConfig {
   SourceConfig._fromJson(JsonObject json)
     : id = json.text('id'),
       name = json.text('name'),
+      publisher = json.optionalText('publisher'),
       enabled = json.flag('enabled'),
       authority = json.choice('authority', SourceAuthority.tryParse),
       licenseTier = json.choice('license_tier', LicenseTier.tryParse),
@@ -107,6 +108,9 @@ final class SourceConfig {
 
   /// The name that readers see on the website.
   final String name;
+
+  /// Who publishes it, or null when each record names its own journal.
+  final String? publisher;
 
   /// Whether the daily run reads it.
   final bool enabled;

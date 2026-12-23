@@ -1,0 +1,393 @@
+@Tags(['loopback'])
+library;
+
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:chairside_engine/chairside_engine.dart';
+import 'package:test/test.dart';
+
+import '../support/fake_api_server.dart';
+
+final _public4 = InternetAddress('93.184.215.14');
+final _public6 = InternetAddress('2606:2800:21f:cb07:6820:80da:af6b:8b2c');
+
+void main() {
+  late FakeApiServer server;
+  late List<({String address, String host})> connections;
+  late List<Duration> waits;
+  late Duration now;
+
+  /// A client whose every connection ends at a server on this machine.
+  Future<SafeHttpClient> start(
+    FutureOr<FakeReply> Function(ReceivedRequest request) answer, {
+    Map<String, List<InternetAddress>> hosts = const {},
+    Set<String> unreachable = const {},
+    Duration timeout = const Duration(seconds: 5),
+    int maxBytes = 1000,
+  }) async {
+    server = await FakeApiServer.start(answer);
+    addTearDown(server.close);
+    connections = [];
+    waits = [];
+    now = Duration.zero;
+    return SafeHttpClient(
+      timeout: timeout,
+      maxBytes: maxBytes,
+      lookup: (host) async => hosts[host] ?? [_public4],
+      connect: (address, host) {
+        connections.add((address: address.address, host: host));
+        if (unreachable.contains(address.address)) {
+          throw const SocketException('Network is unreachable');
+        }
+        return Socket.startConnect(server.base.host, server.base.port);
+      },
+      wait: (duration) async {
+        waits.add(duration);
+        now += duration;
+      },
+      elapsed: () => now,
+    );
+  }
+
+  Matcher refuses(String words) => throwsA(
+    isA<PageFetchException>().having((e) => '$e', 'message', contains(words)),
+  );
+
+  group('a page', () {
+    test('comes back with its status, address, headers, and text', () async {
+      final client = await start(
+        (_) => reply(200, 'Hello', headers: {'X-Thing': 'yes'}),
+      );
+      final url = Uri.parse('https://www.fda.gov/a/b?c=d');
+      final page = await client.fetch(url);
+      expect(page.statusCode, 200);
+      expect(page.url, url);
+      expect(page.headers['x-thing'], 'yes');
+      expect(page.text, 'Hello');
+      expect(server.lines, ['GET /a/b?c=d']);
+    });
+
+    test('is asked for by name, with no cookies and no secrets', () async {
+      final client = await start((_) => reply(200, 'ok'));
+      await client.fetch(Uri.parse('https://www.fda.gov/'));
+      final headers = server.requests.single.headers;
+      expect(
+        headers['user-agent'],
+        'chairside-pipeline/3.0 '
+        '(+https://readchairside.com; editorial@readchairside.com)',
+      );
+      expect(headers['host'], 'www.fda.gov');
+      expect(headers.keys, isNot(contains('cookie')));
+      expect(headers.keys, isNot(contains('authorization')));
+    });
+
+    test('in an older character set is read with that set', () async {
+      final client = await start(
+        (_) => reply(
+          200,
+          latin1.decode(utf8.encode('caf\u00e9')),
+          headers: {'content-type': 'text/html; charset=iso-8859-1'},
+        ),
+      );
+      final page = await client.fetch(Uri.parse('https://www.fda.gov/'));
+      expect(page.text, 'caf\u00c3\u00a9');
+    });
+
+    test('with an error status is still returned', () async {
+      final client = await start((_) => reply(404, 'gone'));
+      final page = await client.fetch(Uri.parse('https://www.fda.gov/x'));
+      expect(page.statusCode, 404);
+      expect(server.requests, hasLength(1));
+    });
+
+    test('over the size limit is cut off', () async {
+      final client = await start((_) => reply(200, 'x' * 1001));
+      await expectLater(
+        client.fetch(Uri.parse('https://www.fda.gov/x')),
+        refuses('www.fda.gov sent more than 1000 bytes'),
+      );
+    });
+
+    test('that is too large only after unpacking is cut off', () async {
+      final packed = gzip.encode(List.filled(200000, 0x20));
+      expect(packed.length, lessThan(1000));
+      final raw = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => raw.close(force: true));
+      raw.listen((request) async {
+        request.response.headers.set('content-encoding', 'gzip');
+        request.response.add(packed);
+        await request.response.close();
+      });
+      final client = SafeHttpClient(
+        maxBytes: 1000,
+        lookup: (_) async => [_public4],
+        connect: (_, _) => Socket.startConnect(raw.address, raw.port),
+      );
+      await expectLater(
+        client.fetch(Uri.parse('https://www.fda.gov/x')),
+        refuses('more than 1000 bytes'),
+      );
+    });
+
+    test('that never ends is given up', () async {
+      final never = Completer<FakeReply>();
+      final client = await start(
+        (_) => never.future,
+        timeout: const Duration(milliseconds: 80),
+      );
+      await expectLater(
+        client.fetch(Uri.parse('https://www.fda.gov/x')),
+        refuses('www.fda.gov did not answer in time'),
+      );
+      never.complete(reply(200, 'late'));
+    });
+  });
+
+  group('refuses to open', () {
+    for (final (url, words) in [
+      ('http://www.fda.gov/', 'not https'),
+      ('ftp://www.fda.gov/', 'not https'),
+      ('https://www.fda.gov:8443/', 'port'),
+      ('https://user@www.fda.gov/', 'user name'),
+      ('https://user:pass@www.fda.gov/', 'user name'),
+      ('https://127.0.0.1/', 'not a public name'),
+      ('https://[::1]/', 'not a public name'),
+      ('https://93.184.215.14/', 'not a public name'),
+      ('https://2130706433/', 'not a public name'),
+      ('https://127.1/', 'not a public name'),
+      ('https://0x7f.0x1/', 'not a public name'),
+      ('https://localhost/', 'not a public name'),
+      ('https://a.localhost/', 'not a public name'),
+      ('https://printer.local/', 'not a public name'),
+      ('https://metadata.google.internal/', 'not a public name'),
+      ('https://router.home.arpa/', 'not a public name'),
+      ('https://intranet/', 'not a public name'),
+      ('https://www.fda.gov./', 'not a public name'),
+    ]) {
+      test(url, () async {
+        final client = await start((_) => reply(200, 'ok'));
+        await expectLater(client.fetch(Uri.parse(url)), refuses(words));
+        expect(connections, isEmpty);
+      });
+    }
+
+    test('a name with even one private address', () async {
+      final client = await start(
+        (_) => reply(200, 'ok'),
+        hosts: {
+          'rebind.example.org': [_public4, InternetAddress('10.0.0.5')],
+        },
+      );
+      await expectLater(
+        client.fetch(Uri.parse('https://rebind.example.org/')),
+        refuses('rebind.example.org has an address that is not public'),
+      );
+      expect(connections, isEmpty);
+    });
+
+    test('a name with no address', () async {
+      final client = await start(
+        (_) => reply(200, 'ok'),
+        hosts: {'gone.example.org': []},
+      );
+      await expectLater(
+        client.fetch(Uri.parse('https://gone.example.org/')),
+        refuses('gone.example.org has no address'),
+      );
+    });
+  });
+
+  group('a connection', () {
+    test('goes to the checked address and names the host', () async {
+      final client = await start((_) => reply(200, 'ok'));
+      await client.fetch(Uri.parse('https://www.fda.gov/'));
+      expect(connections, [(address: '93.184.215.14', host: 'www.fda.gov')]);
+    });
+
+    test('tries the next address when one cannot be reached', () async {
+      final client = await start(
+        (_) => reply(200, 'ok'),
+        hosts: {
+          'www.ema.europa.eu': [_public6, _public4],
+        },
+        unreachable: {_public6.address},
+      );
+      final page = await client.fetch(Uri.parse('https://www.ema.europa.eu/'));
+      expect(page.statusCode, 200);
+      expect(
+        [for (final connection in connections) connection.address],
+        [_public6.address, _public4.address],
+      );
+    });
+
+    test('gives up when no address can be reached', () async {
+      final client = await start(
+        (_) => reply(200, 'ok'),
+        unreachable: {_public4.address},
+      );
+      await expectLater(
+        client.fetch(Uri.parse('https://www.fda.gov/')),
+        refuses('The connection to www.fda.gov failed'),
+      );
+    });
+  });
+
+  group('redirects', () {
+    test('are followed and checked one by one', () async {
+      final client = await start(
+        (request) => switch (request.uri.path) {
+          '/a' => reply(301, null, headers: {'location': '/b'}),
+          '/b' => reply(
+            302,
+            null,
+            headers: {'location': 'https://www.cancer.gov/c'},
+          ),
+          _ => reply(200, 'there'),
+        },
+      );
+      final page = await client.fetch(Uri.parse('https://www.fda.gov/a'));
+      expect(page.text, 'there');
+      expect('${page.url}', 'https://www.cancer.gov/c');
+      expect(
+        [for (final connection in connections) connection.host],
+        ['www.fda.gov', 'www.fda.gov', 'www.cancer.gov'],
+      );
+    });
+
+    for (final (target, words) in [
+      ('http://www.fda.gov/b', 'not https'),
+      ('https://169.254.169.254/latest/meta-data', 'not a public name'),
+      ('https://inside.example.org/', 'an address that is not public'),
+      ('//localhost/x', 'not a public name'),
+    ]) {
+      test('to $target are refused', () async {
+        final client = await start(
+          (_) => reply(302, null, headers: {'location': target}),
+          hosts: {
+            'inside.example.org': [InternetAddress('192.168.0.4')],
+          },
+        );
+        await expectLater(
+          client.fetch(Uri.parse('https://www.fda.gov/a')),
+          refuses(words),
+        );
+        expect(connections, hasLength(1));
+      });
+    }
+
+    test('stop after five', () async {
+      final client = await start(
+        (request) => reply(302, null, headers: {'location': '/again'}),
+      );
+      await expectLater(
+        client.fetch(Uri.parse('https://www.fda.gov/a')),
+        refuses('www.fda.gov redirected more than 5 times'),
+      );
+      expect(server.requests, hasLength(6));
+    });
+  });
+
+  group('a busy server', () {
+    for (final status in [429, 502, 503, 504]) {
+      test('that answers $status is asked twice more', () async {
+        final client = await start((_) => reply(status, null));
+        final page = await client.fetch(Uri.parse('https://www.fda.gov/a'));
+        expect(page.statusCode, status);
+        expect(server.requests, hasLength(3));
+      });
+    }
+
+    test('gets the pause it asks for', () async {
+      final client = await start(
+        (_) => server.requests.length == 1
+            ? reply(503, null, headers: {'retry-after': '7'})
+            : reply(200, 'ok'),
+      );
+      final page = await client.fetch(Uri.parse('https://www.fda.gov/a'));
+      expect(page.statusCode, 200);
+      expect(waits, [const Duration(seconds: 7)]);
+    });
+
+    test('that wants more than 30 seconds is left alone', () async {
+      final client = await start(
+        (_) => reply(429, null, headers: {'retry-after': '31'}),
+      );
+      final page = await client.fetch(Uri.parse('https://www.fda.gov/a'));
+      expect(page.statusCode, 429);
+      expect(server.requests, hasLength(1));
+      expect(waits, isEmpty);
+    });
+  });
+
+  group('two requests to one host', () {
+    test('are kept apart, and other hosts do not wait', () async {
+      final client = await start((_) => reply(200, 'ok'));
+      const spacing = Duration(milliseconds: 400);
+      await client.fetch(
+        Uri.parse('https://eutils.ncbi.nlm.nih.gov/a'),
+        spacing: spacing,
+      );
+      await client.fetch(Uri.parse('https://www.fda.gov/a'));
+      expect(waits, isEmpty);
+      await client.fetch(
+        Uri.parse('https://eutils.ncbi.nlm.nih.gov/b'),
+        spacing: spacing,
+      );
+      expect(waits, [spacing]);
+    });
+
+    test('are 250 ms apart unless told otherwise', () async {
+      final client = await start((_) => reply(200, 'ok'));
+      await client.fetch(Uri.parse('https://www.fda.gov/a'));
+      now += const Duration(milliseconds: 100);
+      await client.fetch(Uri.parse('https://www.fda.gov/b'));
+      expect(waits, [const Duration(milliseconds: 150)]);
+    });
+  });
+
+  group('an FDA page refused over IPv6', () {
+    for (final status in [401, 403]) {
+      test('with $status is asked once more over IPv4', () async {
+        final client = await start(
+          (_) => connections.last.address == _public6.address
+              ? reply(status, null)
+              : reply(200, 'ok'),
+          hosts: {
+            'www.fda.gov': [_public6, _public4],
+          },
+        );
+        final page = await client.fetch(Uri.parse('https://www.fda.gov/a'));
+        expect(page.statusCode, 200);
+        expect(
+          [for (final connection in connections) connection.address],
+          [_public6.address, _public4.address],
+        );
+      });
+    }
+
+    test('is not asked again when IPv4 refuses it too', () async {
+      final client = await start(
+        (_) => reply(403, null),
+        hosts: {
+          'www.fda.gov': [_public6, _public4],
+        },
+      );
+      final page = await client.fetch(Uri.parse('https://www.fda.gov/a'));
+      expect(page.statusCode, 403);
+      expect(connections, hasLength(2));
+    });
+
+    test('is the only host that gets a second try', () async {
+      final client = await start(
+        (_) => reply(403, null),
+        hosts: {
+          'www.ema.europa.eu': [_public6, _public4],
+        },
+      );
+      await client.fetch(Uri.parse('https://www.ema.europa.eu/a'));
+      expect(connections, hasLength(1));
+    });
+  });
+}

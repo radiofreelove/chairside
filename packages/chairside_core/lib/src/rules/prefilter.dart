@@ -72,7 +72,7 @@ final _checks = <({RuleId id, _Excerpt excerpt, String message})>[
     id: RuleId.prefilterEpidemiologyScare,
     excerpt: (source) => source.isRegulator
         ? null
-        : _find(_scare, '${source.title}\n${source.text}'),
+        : _find(_scare, '${source.title}\n${_subjectOf(source)}'),
     message: 'This is about what may cause cancer, not about care.',
   ),
   (
@@ -183,6 +183,18 @@ final _scare = _anyCase(
   r'risks? of (?:developing |getting )?(?:\w+ ){0,2}cancers?\b',
 );
 
+/// How many words at the top of a public page say what the page is about.
+const _openingWords = 100;
+
+/// The text that shows what [source] is about.
+///
+/// A whole abstract is about one study. A long page can mention the causes of
+/// cancer in passing, so only its opening counts.
+String _subjectOf(SourceRecord source) =>
+    source.licenseTier == LicenseTier.abstractOnly
+    ? source.text
+    : wordsIn(source.text).take(_openingWords).join(' ');
+
 final _protocolTitle = _anyCase(
   r'\bprotocol\b|\brationale and design\b|\b(?:study|trial) design\b|'
   r'\btrials? in progress\b',
@@ -197,8 +209,11 @@ final _hasResults = _anyCase(
   r'\bmedian follow-up\b',
 );
 
+final _isProtocol = _anyCase(r'\bthis is a protocol for\b');
+
 String? _protocol(SourceRecord source) {
   if (_find(_protocolTitle, source.title) case final found?) return found;
+  if (_find(_isProtocol, source.text) case final found?) return found;
   final planned = _find(_futureStudy, source.text);
   return planned != null && !_hasResults.hasMatch(source.text) ? planned : null;
 }
