@@ -21,7 +21,9 @@ final class AppUnderTest {
   }
 
   /// The settings of the machine that runs the test.
-  private static let machine = ProcessInfo.processInfo.environment
+  ///
+  /// GitHub hands over an empty value where a machine has no setting of its own.
+  static let machine = ProcessInfo.processInfo.environment.filter { !$0.value.isEmpty }
 
   /// The app itself.
   let app = XCUIApplication()
@@ -97,17 +99,54 @@ final class AppUnderTest {
 
   // MARK: Using
 
-  /// Scrolls until a finger can reach `element`.
+  /// Moves the page until a finger can reach `element`.
   func reveal(
     _ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line
   ) {
     guard element.waitForExistence(timeout: 10) else {
-      return XCTFail("\(element) is missing", file: file, line: line)
+      return fail("\(element) is missing", file: file, line: line)
     }
+    // A sheet that is still on its way takes no touches yet.
+    let patience = Date(timeIntervalSinceNow: 3)
+    while !element.isHittable, Date() < patience { wait(0.2) }
     for _ in 0..<60 where !element.isHittable {
-      if element.frame.midY > app.frame.midY { app.swipeUp() } else { app.swipeDown() }
+      guard element.exists else {
+        return fail("\(element) went away", file: file, line: line)
+      }
+      movePage(by: app.windows.firstMatch.frame.midY - element.frame.midY)
     }
-    XCTAssertTrue(element.isHittable, "\(element) is out of reach", file: file, line: line)
+    if !element.isHittable { fail("\(element) is out of reach", file: file, line: line) }
+  }
+
+  /// Drags the page by `distance` points, or as far as one drag can.
+  ///
+  /// The finger is slow and rests before it lets go. After a flick the page
+  /// would run past its goal, and a flick downward can close a sheet.
+  private func movePage(by distance: Double) {
+    let window = app.windows.firstMatch
+    // A shorter drag would count as a tap.
+    let length = min(max(abs(distance), 40), window.frame.height * 0.45)
+    let start = window.coordinate(
+      withNormalizedOffset: CGVector(dx: 0.5, dy: distance < 0 ? 0.6 : 0.3))
+    let end = start.withOffset(CGVector(dx: 0, dy: distance < 0 ? -length : length))
+    start.press(
+      forDuration: 0.05, thenDragTo: end, withVelocity: .default, thenHoldForDuration: 0.1)
+  }
+
+  /// Lets `seconds` pass.
+  func wait(_ seconds: Double) {
+    RunLoop.current.run(until: Date(timeIntervalSinceNow: seconds))
+  }
+
+  /// Ends the test, with a note and a picture of what was there instead.
+  private func fail(_ problem: String, file: StaticString, line: UInt) {
+    let state = app.state == .runningForeground ? "The app is open" : "The app is gone"
+    let labels = (try? heard())?.prefix(60).joined(separator: " | ") ?? "nothing"
+    let picture = XCTAttachment(image: XCUIScreen.main.screenshot().image, quality: .low)
+    picture.name = "Problem"
+    picture.lifetime = .keepAlways
+    XCTContext.runActivity(named: problem) { $0.add(picture) }
+    XCTFail("\(problem). \(state) and shows: \(labels)", file: file, line: line)
   }
 
   /// Presses `element`, wherever it is on the page.
@@ -123,8 +162,9 @@ final class AppUnderTest {
 
   /// Expects `element` within a few seconds.
   func expect(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
-    XCTAssertTrue(
-      element.waitForExistence(timeout: 10), "\(element) is missing", file: file, line: line)
+    if !element.waitForExistence(timeout: 10) {
+      fail("\(element) is missing", file: file, line: line)
+    }
   }
 
   /// Expects `element` to be gone within a few seconds.

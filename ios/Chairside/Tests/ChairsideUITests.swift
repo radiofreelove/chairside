@@ -37,7 +37,12 @@ final class ReaderJourneyTests: XCTestCase {
       ChairsideCopy.dockFilter, ChairsideCopy.dockComfort, ChairsideCopy.dockVisitPrep,
       ChairsideCopy.dockAbout, ChairsideCopy.dockNext,
     ]
-    XCTAssertEqual(heard.filter(expected.contains), expected)
+    let met = heard.filter(expected.contains)
+    if met != expected {
+      // The whole tree shows why.
+      for line in reader.app.debugDescription.split(separator: "\n") { print("COMPLAINT \(line)") }
+    }
+    XCTAssertEqual(met, expected)
   }
 
   func testStudyNotesOpenAndExplainAWord() throws {
@@ -98,10 +103,8 @@ final class ReaderJourneyTests: XCTestCase {
   func testComfortChoicesApplyAtOnce() throws {
     let reader = try AppUnderTest()
     reader.turn(to: 2)
-    let badge = reader.app.staticTexts.matching(
-      NSPredicate(format: "label BEGINSWITH %@", CancerTag.lung.rawValue)
-    ).firstMatch
-    let before = badge.frame.height
+    let footer = reader.text(ChairsideCopy.verificationFooter)
+    let before = footer.frame.height
 
     reader.press(ChairsideCopy.dockComfort)
     XCTAssertTrue(reader.button(ChairsideCopy.textStandard).isSelected)
@@ -111,7 +114,7 @@ final class ReaderJourneyTests: XCTestCase {
     reader.press(ChairsideCopy.handLeft)
     reader.closeSheet()
 
-    XCTAssertGreaterThan(badge.frame.height, before * 1.3)
+    XCTAssertGreaterThan(footer.frame.height, before * 1.3)
     XCTAssertLessThan(
       reader.button(ChairsideCopy.dockNext).frame.minX,
       reader.button(ChairsideCopy.dockPrevious).frame.minX)
@@ -201,6 +204,13 @@ final class AccessibilityAuditTests: XCTestCase {
     XCTAssertTrue(complaints.isEmpty, "\n" + complaints.joined(separator: "\n"))
   }
 
+  /// What Apple's audit looks for, in parts. It has a time limit, and a slow
+  /// machine cannot finish everything at once.
+  private static let parts: [XCUIAccessibilityAuditType] = [
+    .contrast, .dynamicType, .textClipped,
+    .all.subtracting([.contrast, .dynamicType, .textClipped]),
+  ]
+
   private func audit(_ screen: String, in reader: AppUnderTest) throws {
     try checkLayout(of: screen, in: reader)
     for look in [XCUIDevice.Appearance.light, .dark] {
@@ -210,17 +220,43 @@ final class AccessibilityAuditTests: XCTestCase {
       picture.name = name
       picture.lifetime = .keepAlways
       add(picture)
-      try reader.app.performAccessibilityAudit { [weak self] issue in
-        let place = issue.element.map { "\($0.elementType.rawValue) \"\($0.label)\" \($0.frame)" }
-        self?.complaints.append(
-          "\(name): \(issue.compactDescription) | \(issue.detailedDescription) | \(place ?? "")")
-        return true
+      // Sizes and names are the same in both looks. Only the colors change.
+      for part in look == .light ? Self.parts : [.contrast] {
+        try audit(part, of: name, in: reader)
       }
     }
   }
 
+  private func audit(
+    _ part: XCUIAccessibilityAuditType, of name: String, in reader: AppUnderTest
+  ) throws {
+    for attempt in 1...4 {
+      do {
+        return try reader.app.performAccessibilityAudit(for: part) { [weak self] issue in
+          let place = issue.element.map {
+            "\($0.elementType.rawValue) \"\($0.label)\" \($0.frame)"
+          }
+          self?.complain(
+            "\(name): \(issue.compactDescription) | \(issue.detailedDescription) | \(place ?? "")")
+          return true
+        }
+      } catch let error as NSError where error.code == Self.ranOutOfTime && attempt < 4 {
+        print("Again, because time ran out: \(name), part \(part.rawValue)")
+      }
+    }
+  }
+
+  /// The code of the error "Audit failed to complete in time".
+  private static let ranOutOfTime = -56
+
+  private func complain(_ problem: String) {
+    guard !complaints.contains(problem) else { return }
+    complaints.append(problem)
+    print("COMPLAINT \(problem)")
+  }
+
   /// Nothing may leave the window sideways, and every button has to be large
-  /// enough and far enough from the next one.
+  /// enough for an unsteady hand.
   private func checkLayout(of screen: String, in reader: AppUnderTest) throws {
     let app = try reader.app.snapshot()
     let window = reader.app.windows.firstMatch.frame
@@ -230,7 +266,7 @@ final class AccessibilityAuditTests: XCTestCase {
       let isControl = [.button, .switch, .link].contains(node.elementType)
       if isControl || node.elementType == .staticText, frame.width > 0 {
         if frame.minX < window.minX - 0.5 || frame.maxX > window.maxX + 0.5 {
-          complaints.append("\(screen): \"\(node.label)\" leaves the window at \(frame)")
+          complain("\(screen): \"\(node.label)\" leaves the window at \(frame)")
         }
       }
       if isControl {
@@ -241,7 +277,7 @@ final class AccessibilityAuditTests: XCTestCase {
     }
     visit(app)
     for control in controls where min(control.frame.width, control.frame.height) < 48 {
-      complaints.append("\(screen): \"\(control.label)\" is only \(control.frame.size)")
+      complain("\(screen): \"\(control.label)\" is only \(control.frame.size)")
     }
   }
 }
@@ -251,7 +287,7 @@ final class AccessibilityAuditTests: XCTestCase {
 final class StoreScreenshotTests: XCTestCase {
   override func setUp() async throws {
     continueAfterFailure = false
-    guard ProcessInfo.processInfo.environment["CHAIRSIDE_STORE"] != nil else {
+    guard AppUnderTest.machine["CHAIRSIDE_STORE"] != nil else {
       throw XCTSkip("Only the two sizes that the App Store asks for take pictures.")
     }
   }
@@ -286,6 +322,7 @@ final class StoreScreenshotTests: XCTestCase {
   private func take(_ name: String) {
     // Whatever was moving has to come to rest first.
     RunLoop.current.run(until: Date(timeIntervalSinceNow: 1.2))
+    // The store takes a picture only in the exact size of the screen.
     let picture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
     picture.name = name
     picture.lifetime = .keepAlways

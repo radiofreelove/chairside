@@ -12,21 +12,40 @@ on:
       - ios/**
       - test_vectors/**
       - .github/workflows/ios-ci-release.yml
+  workflow_dispatch:
+    inputs:
+      build:
+        description: The build number to send to TestFlight, such as 1. Empty only tests.
+        type: string
+        default: ""
 
 permissions:
   contents: read
 
-# Every pushed commit is tested to the end. On a pull request only the newest
-# commit matters.
+# Every pushed commit is tested to the end, and nothing interrupts a release. On
+# a pull request only the newest commit matters.
 concurrency:
-  group: ios-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
-  cancel-in-progress: true
+  group: ios-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  generated:
+    name: Generated Swift
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/set-up-dart
+
+      - name: Compare the generated files
+        run: dart run chairside_engine codegen --check
+
   parity:
-    name: Shared vectors in Swift
+    name: Shared vectors and the release build
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -47,21 +66,90 @@ jobs:
             -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest' \
             -only-testing:ChairsideCoreParityTests \
             -derivedDataPath ios/DerivedData \
-            2>&1 | tee xcodebuild.log | xcbeautify --renderer github-actions
+            2>&1 | tee test.log | xcbeautify --renderer github-actions
 
-      - name: Report problems in one note
+      - name: Build the app as readers get it
+        run: |
+          set -o pipefail
+          xcodebuild archive \
+            -project ios/Chairside.xcodeproj \
+            -scheme Chairside \
+            -destination 'generic/platform=iOS' \
+            -archivePath release/Chairside.xcarchive \
+            CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee archive.log | xcbeautify --renderer github-actions
+
+      - name: Look inside the app
+        run: |
+          ios/check_release.sh release/Chairside.xcarchive/Products/Applications/Chairside.app
+          # The same look has to find the test code of a debug build.
+          if ios/check_release.sh ios/DerivedData/Build/Products/Debug-iphonesimulator/Chairside.app; then
+            echo "::error::The check does not notice test code."
+            exit 1
+          fi
+
+      - name: Show every problem
         if: failure()
-        run: ios/report_problems.sh xcodebuild.log
+        run: ios/report_problems.sh test.log archive.log
+
+      # TRIAL: leaves the workflow again once the release tools are known to work.
+      - name: Try the release tools with a throwaway certificate
+        if: success() || failure()
+        run: |
+          set +e
+          xcrun altool --help 2>&1 | head -200
+          xcodebuild -help 2>&1 | sed -n '/exportOptionsPlist/,$p' | head -120
+          which -a openssl; openssl version; /usr/bin/openssl version
+          mkdir -p "$RUNNER_TEMP/trial" && cd "$RUNNER_TEMP/trial"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 2 -keyout key.pem -out cert.pem \
+            -subj "/CN=Apple Distribution: Trial (TRIAL12345)/OU=TRIAL12345" -addext "extendedKeyUsage=codeSigning"
+          openssl pkcs12 -export -legacy -inkey key.pem -in cert.pem -out legacy.p12 -passout pass:trial
+          openssl pkcs12 -export -inkey key.pem -in cert.pem -out modern.p12 -passout pass:trial
+          cat > profile.plist <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+          <key>UUID</key><string>00000000-0000-4000-8000-000000000000</string>
+          <key>Name</key><string>Trial</string>
+          <key>TeamIdentifier</key><array><string>TRIAL12345</string></array>
+          <key>ExpirationDate</key><date>2027-12-01T00:00:00Z</date>
+          <key>Entitlements</key><dict><key>application-identifier</key><string>TRIAL12345.com.readchairside.app</string></dict>
+          </dict></plist>
+          PLIST
+          openssl smime -sign -in profile.plist -signer cert.pem -inkey key.pem -outform der -nodetach -binary -out trial.mobileprovision
+          for kind in legacy modern; do
+            echo "== $kind"
+            CERTIFICATE_P12=$(base64 -i $kind.p12) CERTIFICATE_PASSWORD=trial \
+              PROVISIONING_PROFILE=$(base64 -i trial.mobileprovision) GITHUB_ENV="$RUNNER_TEMP/trial/env" \
+              "$GITHUB_WORKSPACE/ios/prepare_signing.sh"
+            echo "ended with $?"
+            security find-identity -p codesigning "$RUNNER_TEMP/signing.keychain-db"
+            cp /bin/echo ./tool && codesign --force -s "Apple Distribution" --keychain "$RUNNER_TEMP/signing.keychain-db" ./tool && codesign -dvv ./tool
+            security delete-keychain "$RUNNER_TEMP/signing.keychain-db"
+          done
+          cat env; cat "$RUNNER_TEMP/export.plist"
+          ls -la "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles" "$HOME/Library/MobileDevice/Provisioning Profiles"
+          rm -rf "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles/00000000-0000-4000-8000-000000000000.mobileprovision"
+          exit 0
 
   screens:
     name: Screens on ${{ matrix.device }}
     runs-on: macos-26
-    timeout-minutes: 60
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
+        # The App Store asks for pictures of a phone of the usual size and of a
+        # 13-inch iPad. The largest phone gets its own.
         include:
           - device: iPhone 17
+            store: "yes"
+          - device: iPhone 17 Pro Max
+            store: "yes"
+          - device: iPad Pro 13-inch (M5)
+            store: "yes"
+          - device: iPhone SE (3rd generation)
+            window: 320x568
     env:
       DEVICE: ${{ matrix.device }}
       TEST_RUNNER_CHAIRSIDE_WINDOW: ${{ matrix.window }}
@@ -146,12 +234,8 @@ jobs:
       - name: Collect the pictures
         if: (success() || failure()) && steps.build.outcome == 'success'
         run: |
-          mkdir -p pictures
-          for run in standard careful; do
-            if [ -d "$run.xcresult" ]; then
-              xcrun xcresulttool export attachments --path "$run.xcresult" --output-path "pictures/$run"
-            fi
-          done
+          ios/collect_pictures.sh standard.xcresult pictures/standard
+          ios/collect_pictures.sh careful.xcresult pictures/careful
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: (success() || failure()) && steps.build.outcome == 'success'
@@ -160,6 +244,95 @@ jobs:
           path: pictures
           retention-days: 14
 
-      - name: Report problems in one note
+      - name: Show every problem
         if: failure()
         run: ios/report_problems.sh build.log standard.log careful.log
+
+  # Signs the app and sends it to TestFlight. Only a person starts this, on the
+  # main branch, after every test above has passed for the same commit.
+  release:
+    name: Send to TestFlight
+    needs: [generated, parity, screens]
+    if: github.event_name == 'workflow_dispatch' && inputs.build != '' && github.ref == 'refs/heads/main'
+    runs-on: macos-26
+    timeout-minutes: 45
+    environment: ios-release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check what was asked for
+        env:
+          BUILD: ${{ inputs.build }}
+        run: |
+          if ! [[ "$BUILD" =~ ^[1-9][0-9]{0,5}$ ]]; then
+            echo "::error::The build number has to be a whole number, such as 1."
+            exit 1
+          fi
+          if ! jq -e '.placeholder_key_ids == []' config/edition_keys.json; then
+            echo "::error::The app has no real public key yet, so it could open no edition."
+            exit 1
+          fi
+
+      - name: Generate the Xcode project
+        run: |
+          brew install xcodegen
+          xcodegen generate --spec ios/project.yml
+
+      - name: Get ready to sign
+        env:
+          CERTIFICATE_P12: ${{ secrets.APPLE_CERTIFICATE_P12 }}
+          CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          PROVISIONING_PROFILE: ${{ secrets.APPLE_PROVISIONING_PROFILE }}
+        run: ios/prepare_signing.sh
+
+      - name: Build and sign the app
+        env:
+          BUILD: ${{ inputs.build }}
+        run: |
+          set -o pipefail
+          xcodebuild archive \
+            -project ios/Chairside.xcodeproj \
+            -scheme Chairside \
+            -destination 'generic/platform=iOS' \
+            -archivePath release/Chairside.xcarchive \
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY="Apple Distribution" \
+            DEVELOPMENT_TEAM="$SIGNING_TEAM" \
+            PROVISIONING_PROFILE_SPECIFIER="$SIGNING_PROFILE" \
+            CURRENT_PROJECT_VERSION="$BUILD" \
+            2>&1 | tee archive.log | xcbeautify --renderer github-actions
+          xcodebuild -exportArchive \
+            -archivePath release/Chairside.xcarchive \
+            -exportOptionsPlist "$RUNNER_TEMP/export.plist" \
+            -exportPath release/export \
+            2>&1 | tee export.log
+
+      - name: Look inside the app
+        run: |
+          unzip -q release/export/Chairside.ipa -d release/opened
+          codesign --verify --strict --verbose=2 release/opened/Payload/Chairside.app
+          ios/check_release.sh release/opened/Payload/Chairside.app
+
+      - name: Send it to TestFlight
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+        run: |
+          umask 077
+          mkdir -p "$HOME/.appstoreconnect/private_keys"
+          printf '%s\n' "$ASC_PRIVATE_KEY" > "$HOME/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8"
+          xcrun altool --upload-app --type ios --file release/export/Chairside.ipa \
+            --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
+
+      - name: Show every problem
+        if: failure()
+        run: ios/report_problems.sh archive.log export.log
+
+      - name: Remove the keys
+        if: always()
+        run: |
+          rm -rf "$HOME/.appstoreconnect"
+          security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true
