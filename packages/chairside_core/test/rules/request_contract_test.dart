@@ -70,8 +70,9 @@ void main() {
 
   // Nothing in this repository may look like a key in an address, not even a
   // test, so this one is put together from its parts.
-  final keyInAddress = Uri.parse(endpoint)
-      .replace(queryParameters: {'key': 'test-key-never-real'});
+  final keyInAddress = endpoint.replace(
+    queryParameters: {'key': 'test-key-never-real'},
+  );
 
   test('the key travels only in the header', () {
     violates(check(url: keyInAddress), 'query');
