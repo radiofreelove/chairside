@@ -450,6 +450,31 @@ void main() {
       expect(deck.withStoryCount(2).index, 2);
       expect(deck.withStoryCount(6).index, 5);
     });
+
+    group('when another edition arrives', () {
+      EditionDeck follow(int page, List<String> before, List<String> after) =>
+          EditionDeck(storyCount: before.length, index: page)
+              .follow(before, after);
+
+      test('stays with the open story', () {
+        final deck = follow(1, ['a', 'b', 'c'], ['b', 'd']);
+        expect(deck, const EditionDeck(storyCount: 2));
+        expect(follow(2, ['a', 'b', 'c'], ['a', 'b', 'c']).index, 2);
+      });
+
+      test('starts from the first story of a new day', () {
+        expect(follow(2, ['a', 'b', 'c'], ['d', 'e', 'f']).index, 0);
+        expect(follow(3, ['a', 'b', 'c'], ['d', 'e', 'f']).index, 0);
+        expect(follow(3, ['a', 'b', 'c'], ['a', 'b', 'd']).index, 0);
+        expect(follow(0, [], ['a']), const EditionDeck(storyCount: 1));
+      });
+
+      test('keeps its place when stories were only withdrawn', () {
+        expect(follow(1, ['a', 'b', 'c'], ['a', 'c']).index, 1);
+        expect(follow(2, ['a', 'b', 'c'], ['a', 'b']).isAtEnd, isTrue);
+        expect(follow(3, ['a', 'b', 'c'], ['a', 'c']).isAtEnd, isTrue);
+      });
+    });
   });
 
   group('time', () {

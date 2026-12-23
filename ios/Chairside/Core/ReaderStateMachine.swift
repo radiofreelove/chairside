@@ -1,0 +1,134 @@
+import Foundation
+
+/// The whole behavior of the reader app, without a screen or a network.
+///
+/// This is the Swift twin of `ReaderStateMachine` in `chairside_core`. The
+/// shared test vectors hold the two together. It is a plain value, so it can
+/// cross between actors, and a screen can compare the state before and after.
+struct ReaderStateMachine: Sendable {
+  /// The public keys that may sign an edition, by key id.
+  let trustedKeys: [String: Data]
+
+  /// What the app remembers now.
+  private(set) var state: ReaderState
+
+  /// Creates a machine that trusts `trustedKeys` and starts from `state`.
+  init(trustedKeys: [String: Data], state: ReaderState = ReaderState()) {
+    self.trustedKeys = trustedKeys
+    self.state = state
+  }
+
+  /// The stories to show, after the reader's filter.
+  var visibleStories: [ChairsideStory] { state.visibleStories }
+
+  /// Checks a signed edition file and takes it in.
+  mutating func verifyAndIngest(
+    _ file: Data, now: Date
+  ) throws(ChairsideEditionRejection) {
+    try ingest(EditionVerifier.edition(from: file, trustedKeys: trustedKeys, now: now))
+  }
+
+  /// Takes in an edition whose signature was checked.
+  ///
+  /// Nothing changes when it is older than one this device already accepted.
+  /// Saved copies receive its corrections and retractions.
+  mutating func ingest(_ edition: ChairsideEdition) throws(ChairsideEditionRejection) {
+    let incoming = EditionWatermark(of: edition)
+    guard WatermarkGuard.accepts(incoming, after: state.watermark) else { throw .rolledBack }
+    state.edition = edition
+    state.watermark = incoming
+    state.saved = state.saved.map { $0.refreshed(by: edition) }
+  }
+
+  /// Adds or removes `topic` from the filter.
+  mutating func toggleTopic(_ topic: CancerTag) {
+    var topics = state.filter.topics
+    if let index = topics.firstIndex(of: topic) {
+      topics.remove(at: index)
+    } else {
+      topics.append(topic)
+    }
+    state.filter = StoryFilter(topics: topics)
+  }
+
+  /// Shows every story in the edition.
+  mutating func showEverything() { state.filter = StoryFilter() }
+
+  /// Shows the reader's saved stories.
+  mutating func showSavedOnly() { state.filter = StoryFilter(savedOnly: true) }
+
+  /// Saves the story with `storyID`, or removes it with its question.
+  mutating func toggleSave(_ storyID: String, on day: ChairsideDate) {
+    if state.savedStory(storyID) != nil {
+      state.saved.removeAll { $0.id == storyID }
+    } else if let story = state.edition?.stories.first(where: { $0.id == storyID }) {
+      state.saved.insert(SavedStory(story: story, savedOn: day), at: 0)
+    }
+  }
+
+  /// Sets the private question on a saved story.
+  ///
+  /// Keeps the first 280 characters. Does nothing when the story is not saved.
+  mutating func updateQuestion(_ storyID: String, _ text: String) {
+    let question = ReaderText.clean(text, limit: ChairsideLimits.maxQuestionLength)
+    for index in state.saved.indices where state.saved[index].id == storyID {
+      state.saved[index].question = question
+    }
+  }
+
+  /// Leaves a quiet nod on a story, or takes it back.
+  ///
+  /// Only the newest 500 stay.
+  mutating func toggleNod(_ storyID: String) {
+    if let index = state.nods.firstIndex(of: storyID) {
+      state.nods.remove(at: index)
+    } else {
+      state.nods.append(storyID)
+    }
+    state.nods = Array(state.nods.suffix(ChairsideLimits.maxNods))
+  }
+
+  /// Sets the private text for the next visit.
+  mutating func updateVisitNote(_ text: String) {
+    state.visitNote = ReaderText.clean(text, limit: ChairsideLimits.maxVisitNoteLength)
+  }
+
+  /// Changes one or more comfort choices.
+  mutating func updateComfort(
+    look: ChairsideReaderLook? = nil,
+    textSize: ChairsideComfortSize? = nil,
+    thumbSide: ChairsideThumbSide? = nil
+  ) {
+    if let look { state.comfort.look = look }
+    if let textSize { state.comfort.textSize = textSize }
+    if let thumbSide { state.comfort.thumbSide = thumbSide }
+  }
+}
+
+/// Rules for text that a reader types.
+enum ReaderText {
+  /// Cleans `text` and keeps its first `limit` characters.
+  ///
+  /// Line endings become `\n`, and other control characters except tabs are
+  /// removed. Characters are Unicode scalar values, as they are in Dart.
+  static func clean(_ text: String, limit: Int) -> String {
+    var clean = String.UnicodeScalarView()
+    var count = 0
+    var followsReturn = false
+    for scalar in text.unicodeScalars {
+      let isSecondHalf = followsReturn && scalar == "\n"
+      followsReturn = scalar == "\r"
+      if isSecondHalf || count == limit { continue }
+      switch scalar.value {
+      case 0x0D: clean.append("\n")
+      case 0x00...0x08, 0x0B...0x1F, 0x7F: continue
+      default: clean.append(scalar)
+      }
+      count += 1
+    }
+    return String(clean)
+  }
+
+  /// How many characters `text` has, counted the way that `clean` counts them.
+  static func length(of text: String) -> Int { text.unicodeScalars.count }
+}

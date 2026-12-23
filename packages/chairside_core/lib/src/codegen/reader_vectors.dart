@@ -241,6 +241,17 @@ Future<Map<String, Object?>> readerVectors() async {
       _deck(6, const ['next', 'next', 'next', 'next', 'next'], thenStories: 2),
       _deck(2, const ['next'], thenStories: 6),
     ],
+    'deck_follows': [
+      _follow(0, const [], const ['a', 'b']),
+      _follow(2, const ['a', 'b', 'c'], const ['a', 'b', 'c']),
+      _follow(1, const ['a', 'b', 'c'], const ['d', 'b']),
+      _follow(2, const ['a', 'b', 'c'], const ['d', 'e', 'f']),
+      _follow(3, const ['a', 'b', 'c'], const ['d', 'e', 'f']),
+      _follow(1, const ['a', 'b', 'c'], const ['a', 'c']),
+      _follow(2, const ['a', 'b', 'c'], const ['a', 'b']),
+      _follow(3, const ['a', 'b', 'c'], const ['a', 'c']),
+      _follow(1, const ['a', 'b'], const []),
+    ],
     'refetch': [
       for (final (cachedAt, now) in [
         (null, '2027-01-15T09:00:00Z'),
@@ -333,6 +344,20 @@ final _comparisonTexts = [
   'Nothing is compared here.',
   '',
 ];
+
+Map<String, Object?> _follow(
+  int page,
+  List<String> before,
+  List<String> after,
+) => {
+  'before': before,
+  'page': page,
+  'after': after,
+  'expected': EditionDeck(
+    storyCount: before.length,
+    index: page,
+  ).follow(before, after).index,
+};
 
 Map<String, Object?> _deck(
   int stories,
