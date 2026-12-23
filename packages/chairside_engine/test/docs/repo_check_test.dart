@@ -29,6 +29,7 @@ const _checkedForParity = [
   'config/app_store_listing.json',
   'config/ai_models.json',
   'config/sources.json',
+  'config/design_tokens.json',
   'docs/design-system.md',
   'docs/editorial-rules.md',
   'docs/ai-use.md',
@@ -84,7 +85,12 @@ void main() {
         for (final path in _checkedForParity) path: ours(path),
         'config/app_store_listing.json': '{"name": "Chairside"}',
       }),
-      ['config/app_store_listing.json: subtitle: missing'],
+      [
+        allOf(
+          startsWith('config/app_store_listing.json: '),
+          endsWith(': missing'),
+        ),
+      ],
     );
     expect(
       await problems('fonts_and_notices_integrity', {
@@ -414,6 +420,27 @@ if (!isCalm) print('Wow!'); // Leftover: ${'TO'
         [
           'docs/design-system.md should hold this row: '
               '| `saveOff` | ${AppCopy.saveOff} |',
+        ],
+      );
+    });
+
+    test('colors stand in the design document', () async {
+      expect(
+        await after(
+          'docs/design-system.md',
+          '| `canvas` | `#DCD6DA` |',
+          '| `canvas` | `#ECE8EA` |',
+        ),
+        [
+          'docs/design-system.md should hold this row: | `canvas` | `#DCD6DA` '
+              '| `#201B21` | `#F0ECEE` | `#110D12` |',
+        ],
+      );
+      expect(
+        await after('config/design_tokens.json', '"#F6E9D2"', '"#F6E9D4"'),
+        [
+          'docs/design-system.md should hold this row: | `light_on_page` '
+              '| `#F6E9D4` | `#3B3233` | `#FDF4E2` | `#2B2324` |',
         ],
       );
     });

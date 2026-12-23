@@ -417,6 +417,25 @@ void main() {
       }
     });
 
+    test(
+      'says what the companies behind the models keep, and for how long',
+      () {
+        expect(words, contains('keeps a log of each request for 55 days'));
+        expect(words, contains('Cloudflare does not keep'));
+        final links = {
+          for (final link in page.querySelectorAll('main a'))
+            link.attributes['href'],
+        };
+        expect(
+          links,
+          containsAll([
+            'https://aistudio.google.com/docs/usage-policies',
+            'https://developers.cloudflare.com/workers-ai/platform/data-usage/',
+          ]),
+        );
+      },
+    );
+
     test('says plainly that the 30-story review is not finished', () {
       expect(words, contains('has not been finished'));
       expect(words, isNot(contains('30 of 30')));

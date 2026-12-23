@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:chairside_core/chairside_core.dart';
+import 'package:chairside_core/codegen.dart' show designTokensPath;
 
 import '../ai/ai_models.dart';
 import 'repository_files.dart';
@@ -14,6 +15,7 @@ const _sourcesPath = 'config/sources.json';
 /// something else than the settings and the code.
 List<String> configAndDocParity(RepositoryFiles files) => [
   ..._appCopy(files),
+  ..._colors(files),
   ..._listing(files),
   ..._models(files),
   ..._documents(files),
@@ -36,6 +38,28 @@ List<String> _appCopy(RepositoryFiles files) {
     for (final name in listed.keys)
       if (!AppCopy.all.containsKey(name))
         '$_designPath lists $name, which the app does not have.',
+  ];
+}
+
+/// The color tables in the design document, one row for each color.
+List<String> _colors(RepositoryFiles files) {
+  final tokens = files.settings(designTokensPath, DesignTokens.parse);
+  final rows = {
+    for (final role in PaletteColor.values)
+      role.wire: [
+        for (final id in PaletteId.values) tokens.palettes[id]![role],
+      ],
+    for (final surface in WebSurface.values)
+      surface.wire: [
+        for (final id in PaletteId.values) tokens.webPalettes[id]![surface],
+      ],
+  };
+  final page = _section(files.text(_designPath), 'Colors');
+  return [
+    for (final MapEntry(key: name, value: colors) in rows.entries)
+      if ('| `$name` | ${colors.map((color) => '`${color.hex}`').join(' | ')} |'
+          case final row when !page.contains('\n$row\n'))
+        '$_designPath should hold this row: $row',
   ];
 }
 

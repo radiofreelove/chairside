@@ -129,8 +129,10 @@ class EditorialStandardsPage extends StatelessComponent {
     paragraph(
       '**Gemini Helium**, made by Google, sorts the candidates and writes '
       'the drafts. It gets public source text and nothing else. Every request '
-      'tells Google not to store it, and on the paid plan that Chairside uses '
-      'Google does not train on it.',
+      'switches off storage for later use. Google still keeps a log of each '
+      'request for 55 days to look for misuse. On the paid plan that Chairside '
+      'uses, it does not train on the text. '
+      "[Read Google's rules](https://aistudio.google.com/docs/usage-policies)",
     ),
     paragraph(
       '**Llama 4 Scout**, made by Meta, splits each draft into claims and has '
@@ -143,10 +145,15 @@ class EditorialStandardsPage extends StatelessComponent {
       'jargon, and anything that sounds like medical advice.',
     ),
     paragraph(
-      'The two checking models run on Cloudflare. If one is out of service, a '
-      'named backup takes its place: Llama 3.3 for quotes, and gpt-oss-20b '
-      'from OpenAI for balance. If either check raises an objection, the '
-      'story is not published.',
+      'The two checking models run on Cloudflare. Cloudflare does not keep '
+      'the text after the answer and does not train on it. '
+      "[Read Cloudflare's rules]"
+      '(https://developers.cloudflare.com/workers-ai/platform/data-usage/)',
+    ),
+    paragraph(
+      'If one of the two is out of service, a named backup takes its place: '
+      'Llama 3.3 for quotes, and gpt-oss-20b from OpenAI for balance. If '
+      'either check raises an objection, the story is not published.',
     ),
   ]);
 
