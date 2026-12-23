@@ -46,6 +46,7 @@ targets:
     sources:
       - path: Chairside/Tests
         excludes:
+          - AppUnderTest.swift
           - ChairsideUITests.swift
       - path: ../test_vectors
         buildPhase: resources
@@ -56,17 +57,40 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.readchairside.app.tests
         GENERATE_INFOPLIST_FILE: YES
 
+  # Uses the app the way a reader does, audits every screen, and takes the
+  # pictures for the App Store. It reads the app's words from the generated file.
+  ChairsideUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: Chairside/Tests/AppUnderTest.swift
+      - path: Chairside/Tests/ChairsideUITests.swift
+      - path: Chairside/Generated/ChairsideContract.swift
+      - path: ../test_vectors/edition_retracted.json
+        buildPhase: resources
+    dependencies:
+      - target: Chairside
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.readchairside.app.uitests
+        GENERATE_INFOPLIST_FILE: YES
+
 schemes:
   Chairside:
     build:
       targets:
         Chairside: all
         ChairsideCoreParityTests: [test]
+        ChairsideUITests: [test]
     run:
       config: Debug
     test:
       config: Debug
+      # The first tests run inside the app, which must not reach the network.
+      environmentVariables:
+        CHAIRSIDE_TEST_ANSWER: offline
       targets:
         - ChairsideCoreParityTests
+        - ChairsideUITests
     archive:
       config: Release
