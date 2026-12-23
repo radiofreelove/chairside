@@ -62,6 +62,22 @@ void main() {
     expect(registry['no_such_source'], isNull);
   });
 
+  test('names the publisher, except where each record names its own', () {
+    expect(
+      {for (final source in registry.sources) source.id: ?source.publisher},
+      {
+        'fda_oncology_approvals': 'US Food and Drug Administration',
+        'fda_press_releases': 'US Food and Drug Administration',
+        'fda_medwatch': 'US Food and Drug Administration',
+        'ema_news': 'European Medicines Agency',
+        'mhra_cancer': 'Medicines and Healthcare products Regulatory Agency',
+        'clinicaltrials_phase3_results': 'ClinicalTrials.gov',
+        'nci_news_releases': 'National Cancer Institute',
+        'nci_cancer_currents': 'National Cancer Institute',
+      },
+    );
+  });
+
   test('knows which publishers are medicines regulators', () {
     expect(
       {for (final source in registry.sources) source.id: ?source.regulator},

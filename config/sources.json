@@ -18,6 +18,7 @@
     {
       "id": "fda_oncology_approvals",
       "name": "FDA oncology and hematologic malignancy approval notifications",
+      "publisher": "US Food and Drug Administration",
       "enabled": true,
       "authority": "us_fda",
       "license_tier": "public_domain",
@@ -39,6 +40,7 @@
     {
       "id": "fda_press_releases",
       "name": "FDA press releases",
+      "publisher": "US Food and Drug Administration",
       "enabled": true,
       "authority": "us_fda",
       "license_tier": "public_domain",
@@ -60,6 +62,7 @@
     {
       "id": "fda_medwatch",
       "name": "FDA MedWatch safety alerts",
+      "publisher": "US Food and Drug Administration",
       "enabled": true,
       "authority": "us_fda",
       "license_tier": "public_domain",
@@ -81,6 +84,7 @@
     {
       "id": "ema_news",
       "name": "European Medicines Agency news",
+      "publisher": "European Medicines Agency",
       "enabled": true,
       "authority": "nci_society",
       "license_tier": "open_access",
@@ -102,6 +106,7 @@
     {
       "id": "mhra_cancer",
       "name": "Medicines and Healthcare products Regulatory Agency cancer updates",
+      "publisher": "Medicines and Healthcare products Regulatory Agency",
       "enabled": true,
       "authority": "nci_society",
       "license_tier": "open_access",
@@ -128,6 +133,7 @@
     {
       "id": "pubmed_major_journals",
       "name": "PubMed abstracts from 18 major journals",
+      "publisher": null,
       "enabled": true,
       "authority": "peer_reviewed_journal",
       "license_tier": "abstract_only",
@@ -154,6 +160,7 @@
     {
       "id": "pubmed_supportive_care",
       "name": "PubMed abstracts from 9 supportive and palliative care journals",
+      "publisher": null,
       "enabled": true,
       "authority": "peer_reviewed_journal",
       "license_tier": "abstract_only",
@@ -180,6 +187,7 @@
     {
       "id": "pubmed_cochrane",
       "name": "PubMed abstracts of Cochrane systematic reviews",
+      "publisher": null,
       "enabled": true,
       "authority": "peer_reviewed_journal",
       "license_tier": "abstract_only",
@@ -206,6 +214,7 @@
     {
       "id": "europe_pmc_open_access",
       "name": "Europe PMC open-access trials and guidelines",
+      "publisher": null,
       "enabled": true,
       "authority": "peer_reviewed_journal",
       "license_tier": "abstract_only",
@@ -228,6 +237,7 @@
     {
       "id": "clinicaltrials_phase3_results",
       "name": "ClinicalTrials.gov phase 3 results records",
+      "publisher": "ClinicalTrials.gov",
       "enabled": true,
       "authority": "secondary",
       "license_tier": "public_domain",
@@ -253,6 +263,7 @@
     {
       "id": "nci_news_releases",
       "name": "National Cancer Institute news releases",
+      "publisher": "National Cancer Institute",
       "enabled": true,
       "authority": "nci_society",
       "license_tier": "public_domain",
@@ -274,6 +285,7 @@
     {
       "id": "nci_cancer_currents",
       "name": "National Cancer Institute Cancer Currents",
+      "publisher": "National Cancer Institute",
       "enabled": true,
       "authority": "nci_society",
       "license_tier": "public_domain",

@@ -167,6 +167,23 @@ void main() {
     ]);
   });
 
+  test('a long page may mention a cause of cancer further down', () {
+    const aside = 'Genes in cancer-causing viruses gave the first clue.';
+    SourceRecord page(String text, [LicenseTier? tier]) => record(
+      sourceId: 'nci_cancer_currents',
+      text: text,
+      licenseTier: tier ?? LicenseTier.publicDomain,
+    );
+    passes([page('$plainTrialText $plainTrialText $plainTrialText $aside')]);
+    blocks(RuleId.prefilterEpidemiologyScare, [
+      page('$plainTrialText $aside'),
+      page(
+        '$plainTrialText $plainTrialText $plainTrialText $aside',
+        LicenseTier.abstractOnly,
+      ),
+    ]);
+  });
+
   test('protocols without results are blocked', () {
     blocks(RuleId.prefilterProtocolWithoutResults, [
       record(title: 'A walking program during chemotherapy: study protocol'),
@@ -179,6 +196,15 @@ void main() {
             'primary end point will be quality of life at 12 weeks. We will '
             'enroll 300 adults with cancer at 12 hospitals over two years and '
             'follow them until the final visit is complete.',
+      ),
+      record(
+        title: 'Breathing exercises for people with lung cancer',
+        text:
+            'This is a protocol for a Cochrane review (intervention). The '
+            'objectives are as follows: To evaluate the benefits and harms of '
+            'breathing exercises in people with lung cancer who feel short of '
+            'breath, and to compare them with usual care, a study medicine, or '
+            'a placebo.',
       ),
     ]);
     passes([

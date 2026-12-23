@@ -102,13 +102,34 @@ final class SourceRecord {
   ].join('\n');
 
   /// Returns a copy with the trial's registry entry attached.
-  SourceRecord withRegistry(TrialRegistryRecord? registry) => SourceRecord(
+  SourceRecord withRegistry(TrialRegistryRecord? registry) =>
+      _copy(text: text, identifiers: identifiers, registry: registry);
+
+  /// Returns a copy with what the record's own page says: its full [text], the
+  /// [identifiers] found there, and the day it was first published.
+  SourceRecord withPage({
+    required String text,
+    SourceIdentifiers? identifiers,
+    CalendarDate? publishedOn,
+  }) => _copy(
+    text: text,
+    identifiers: identifiers ?? this.identifiers,
+    publishedOn: publishedOn,
+    registry: registry,
+  );
+
+  SourceRecord _copy({
+    required String text,
+    required SourceIdentifiers identifiers,
+    required TrialRegistryRecord? registry,
+    CalendarDate? publishedOn,
+  }) => SourceRecord(
     sourceId: sourceId,
     authority: authority,
     title: title,
     text: text,
     url: url,
-    publishedOn: publishedOn,
+    publishedOn: publishedOn ?? this.publishedOn,
     identifiers: identifiers,
     publisher: publisher,
     licenseTier: licenseTier,
