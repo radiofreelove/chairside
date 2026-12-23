@@ -31,6 +31,7 @@ void main() {
         'apps/chairside_site/web/assets/favicon.svg',
         'apps/chairside_flutter/lib/generated/design_tokens.g.dart',
         'ios/Chairside/Generated/ChairsideContract.swift',
+        launchBackgroundPath,
         'packages/chairside_core/lib/src/crypto/trusted_keys.g.dart',
         'test_vectors/ed25519_rfc8032.json',
         'test_vectors/edition_valid_full.json',
@@ -203,6 +204,40 @@ void main() {
     expect(svg, contains(tokens.icon.looks[IconLook.standard]!.leftLight.hex));
     expect(svg, isNot(contains('style')));
     expect(svg, isNot(contains('<script')));
+  });
+
+  test('the launch screen has the background of the first page', () {
+    final set = JsonObject.of(jsonDecode(text(launchBackgroundPath)));
+    final colors = {
+      for (final entry in set.objects('colors'))
+        [
+          if (entry.raw.containsKey('appearances'))
+            for (final look in entry.objects('appearances'))
+              '${look.text('appearance')} ${look.text('value')}',
+        ].join(', '): entry.object(
+          'color',
+        ),
+    };
+    const looks = {
+      '': PaletteId.daylight,
+      'luminosity dark': PaletteId.evening,
+      'contrast high': PaletteId.daylightHighContrast,
+      'luminosity dark, contrast high': PaletteId.eveningHighContrast,
+    };
+    expect(colors.keys, looks.keys);
+    for (final MapEntry(key: look, value: palette) in looks.entries) {
+      final color = colors[look]!;
+      expect(color.text('color-space'), 'srgb');
+      final parts = color.object('components');
+      expect(parts.text('alpha'), '1.000');
+      expect(
+        '#${[
+          for (final part in ['red', 'green', 'blue']) parts.text(part).substring(2), //
+        ].join()}',
+        tokens.palettes[palette]![PaletteColor.canvas].hex,
+        reason: look,
+      );
+    }
   });
 
   group('the trusted keys', () {
