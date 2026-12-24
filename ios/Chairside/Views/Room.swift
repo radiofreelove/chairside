@@ -26,9 +26,9 @@ extension Room {
   /// Works out the room from the `size` between the safe edges and the `insets`
   /// around it.
   ///
-  /// `windowButtons` is the upper left corner that belongs to the buttons of a
-  /// window. The light of the header may shine behind them, but no words stand
-  /// there.
+  /// `windowButtons` is the corner between the safe edges that belongs to the
+  /// buttons of a window. The light of the header may shine behind them, but no
+  /// words stand there.
   ///
   /// `openSize` is the size that there would be without a keyboard. Only
   /// `hasKeyboard` tells whether there is one. For a tall sheet on an iPad SwiftUI
@@ -47,10 +47,11 @@ extension Room {
     let height = Double(size.height + insets.top + insets.bottom)
     let sides = Double(max(insets.leading, insets.trailing))
     let page = ChairsideTheme(width: width, height: height, safeSides: sides)
-    let meetsButtons = page.columnInset + page.gutter < Double(windowButtons.width)
+    let meetsButtons =
+      page.columnInset + page.gutter < Double(insets.leading + windowButtons.width)
     self.init(
       width: width, height: height,
-      top: max(Double(insets.top), meetsButtons ? Double(windowButtons.height) : 0),
+      top: Double(insets.top + (meetsButtons ? windowButtons.height : 0)),
       bottom: max(0, Double(insets.bottom) - covered),
       sides: sides, isTyping: covered > 1)
   }

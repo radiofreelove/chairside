@@ -99,33 +99,37 @@ final class ReaderJourneyTests: XCTestCase {
     }
   }
 
-  /// iPadOS draws the buttons of a small window over its upper left corner.
+  /// iPadOS draws the buttons of a small window over its upper left corner. They
+  /// sit lower when the window touches the top of the screen.
   func testTheButtonsOfAWindowCoverNoWords() throws {
     guard #available(iOS 26, *), UIDevice.current.userInterfaceIdiom == .pad else {
       throw XCTSkip("Only an iPad has windows with buttons.")
     }
     let reader = try AppUnderTest()
-    reader.shrinkWindow()
+    // iPadOS remembers a small window, and every other test needs the whole screen.
+    addTeardownBlock { @MainActor in reader.fillScreen() }
+
     func expectInSight(_ title: String, line: UInt = #line) {
       let words = reader.text(title)
       reader.expect(words, line: line)
-      // Measured on iPadOS 26.5.
-      let buttons = CGRect(
-        origin: reader.app.windows.firstMatch.frame.origin, size: CGSize(width: 66, height: 43))
+      let buttons = reader.windowButtons
       XCTAssertFalse(
         words.frame.intersects(buttons), "\(title) at \(words.frame) is behind \(buttons)",
         line: line)
     }
-    expectInSight(ChairsideCopy.mastheadTitle)
-    let sheets = [
-      (ChairsideCopy.dockFilter, ChairsideCopy.filterTitle),
-      (ChairsideCopy.dockAbout, ChairsideCopy.aboutTitle),
-    ]
-    for (button, title) in sheets {
-      reader.press(button)
-      expectInSight(title)
+    func expectAllInSight() {
+      expectInSight(ChairsideCopy.mastheadTitle)
+      reader.press(ChairsideCopy.dockAbout)
+      expectInSight(ChairsideCopy.aboutTitle)
       reader.closeSheet()
+      // Further down, the header is only a strip.
+      reader.reveal(reader.button(ChairsideCopy.layerTwoToggle))
+      expectInSight(ChairsideCopy.mastheadTitle)
     }
+    reader.shrinkWindow()
+    expectAllInSight()
+    reader.pushWindowToTheTop()
+    expectAllInSight()
   }
 
   func testTopicsNarrowTheEditionAndComeBack() throws {

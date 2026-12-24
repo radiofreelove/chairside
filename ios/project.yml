@@ -50,6 +50,7 @@ targets:
           - AppUnderTest.swift
           - ChairsideUITests.swift
           - EveryScreen.swift
+          - SmallWindow.swift
       - path: ../test_vectors
         buildPhase: resources
     dependencies:
@@ -71,6 +72,7 @@ targets:
       - path: Chairside/Tests/ChairsideUITests.swift
       - path: Chairside/Tests/EveryScreen.swift
       - path: Chairside/Tests/MeasuredContrast.swift
+      - path: Chairside/Tests/SmallWindow.swift
       - path: Chairside/Tests/WcagColor.swift
       - path: Chairside/Generated/ChairsideContract.swift
       - path: ../test_vectors/edition_retracted.json
