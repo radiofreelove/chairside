@@ -292,4 +292,64 @@ void main() {
       expect(checkNumbers(draft, source).single.field, field, reason: field);
     });
   });
+
+  group('round-2 adversarial number cases', () {
+    test('cut in half needs a 50 percent reduction, not any 50 percent', () {
+      const eligibility =
+          'Patients had marker Q on at least 50% of cells. '
+          'The hazard ratio for progression was 0.84.';
+      ungrounded(
+        'Adding zanquorimab cut the risk of the cancer growing in half.',
+        eligibility,
+      );
+      grounded(
+        'Adding zanquorimab cut the risk of the cancer growing in half.',
+        'The hazard ratio for progression was 0.50.',
+      );
+      grounded(
+        'Adding zanquorimab cut the risk of the cancer growing in half.',
+        'Zanquorimab lowered the risk of progression by 50%.',
+      );
+      grounded(
+        'Adding zanquorimab cut the risk of the cancer growing in half.',
+        'Zanquorimab cut the risk of progression in half.',
+      );
+    });
+
+    test('negative changes cannot turn into positive gains', () {
+      const source =
+          'The mean change in quality-of-life score was \u22128.4 points '
+          'with quenlivatinib and \u22121.2 points with placebo.';
+      ungrounded(
+        'After 12 weeks, quality-of-life scores rose 8.4 points with '
+        'quenlivatinib and 1.2 points with placebo.',
+        source,
+      );
+      grounded(
+        'Quality-of-life scores changed by -8.4 points with '
+        'quenlivatinib and -1.2 points with placebo.',
+        source,
+      );
+      grounded(
+        'Quality-of-life scores fell by 8.4 points with '
+        'quenlivatinib and 1.2 points with placebo.',
+        source,
+      );
+      ungrounded(
+        'Quality-of-life scores fell by 8.4 points with quenlivatinib and '
+            'rose 1.2 points with placebo.',
+        source,
+        '1.2 points',
+      );
+    });
+
+    test('criteria version numbers like RECIST 1.1 are not hazard ratios', () {
+      const source =
+          'Hazard Ratio for Progression-free Survival (PFS) Per RECIST 1.1: '
+          '0.64 (95% CI, 0.50 to 0.82).';
+      expect(relativeRatiosIn(source), [0.64]);
+      grounded('The risk was 36 percent lower.', source);
+      ungrounded('The risk was 10 percent higher.', source);
+    });
+  });
 }

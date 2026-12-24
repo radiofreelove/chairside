@@ -304,8 +304,9 @@ final _scanner = RegExp(
         r'[Ii]nterleukin|[Cc]laudin|[Pp]eptide|[Oo]mega|[Ee]xons?|'
         r'[Cc]hromosome|[Tt]opoisomerase|CDK|PD|PARP|IL|CA)[ -]\d+(?:\.\d+)?'
         r'(?:(?:/| and | or )\d+(?![\d%]|\.\d))?))',
-    // 74%, 12-month, 3 more weeks, 604
-    '(?<number>(?<![\\w.])(?<value>$_number)'
+    // 74%, 12-month, 3 more weeks, 604, -8.4 points
+    '(?<number>(?<![\\w.])(?<sign>(?:(?<=^)|(?<=[ (\\[:=,<>]))-(?=\\d))?'
+        '(?<value>$_number)'
         r'(?:'
         r'(?<points2>[- ]?(?:% ?points?|percentage[- ]points?)\b)|'
         r'(?<percent>%| (?:percent|per cent)\b)|'
@@ -419,7 +420,8 @@ typedef _Make = Quantity Function(
 Quantity? _readNumber(RegExpMatch match, String sentence, _Make make) {
   String? group(String name) => match.namedGroup(name);
   final raw = group('value')!;
-  final value = _numberValue(raw);
+  final base = _numberValue(raw);
+  final value = group('sign') != null && base != '0' ? '-$base' : base;
   final rest = textAfter(sentence, match.end);
 
   if (group('points2') != null) {

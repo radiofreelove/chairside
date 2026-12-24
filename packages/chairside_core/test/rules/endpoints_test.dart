@@ -224,4 +224,44 @@ void main() {
       lungTrial,
     );
   });
+
+  group('round-2 adversarial endpoint cases', () {
+    test('present-tense live with duration means overall survival', () {
+      rejects(
+        'People on both drugs live a median of 9.6 months, compared with 5.4 '
+        'months on halvotaxel alone.',
+        lungTrial,
+      );
+      expect(endpointOf('they live in Oregon'), isNull);
+      expect(endpointOf('people who live alone'), isNull);
+    });
+
+    test('delayed the growth means progression-free survival', () {
+      expect(
+        endpointOf(
+          'Quenlivatinib delayed the growth of advanced liver cancer in a '
+          'large trial.',
+        ),
+        Endpoint.progressionFree,
+      );
+    });
+
+    test('numbers in a second clause keep their own outcome', () {
+      final source = record(
+        text:
+            'Median progression-free survival was 9.6 months with zanquorimab '
+            'and 5.4 months with placebo, and 48% and 29% of patients had an '
+            'objective response.',
+      );
+      accepts(
+        'Tumors shrank in 48 percent of people on zanquorimab, compared with '
+        '29 percent on placebo.',
+        source,
+      );
+      rejects(
+        'The cancer stayed in check in 48 percent of people on zanquorimab.',
+        source,
+      );
+    });
+  });
 }

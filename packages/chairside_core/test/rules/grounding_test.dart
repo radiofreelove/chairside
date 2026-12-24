@@ -598,5 +598,165 @@ void main() {
         isEmpty,
       );
     });
+
+    test('round-2 relative risk, safety, comparator, and harm cases', () {
+      // A-07
+      final pfs = record(
+        text:
+            'The hazard ratio for progression or death was 0.58 with '
+            'zanquorimab versus placebo.',
+      );
+      expect(
+        rulesOf(
+          checkGrounding(
+            quietStory(
+              whyItMatters:
+                  'The risk of the cancer growing was lower for 42 percent of '
+                  'melanoma patients on zanquorimab.',
+            ),
+            pfs,
+          ),
+        ),
+        contains(RuleId.hrComplementFraming),
+      );
+      expect(
+        rulesOf(
+          checkGrounding(
+            quietStory(
+              whyItMatters:
+                  'With zanquorimab, the risk of the cancer growing dropped 42 '
+                  'percent.',
+            ),
+            pfs,
+          ),
+        ),
+        contains(RuleId.absoluteMeasureMissing),
+      );
+
+      // A-08
+      final safetySource = record(
+        text:
+            'Serious side effects occurred in 18 percent with the shorter '
+            'course and 31 percent with the standard course (relative risk, '
+            '0.58).',
+      );
+      expect(
+        rulesOf(
+          checkGrounding(
+            quietStory(
+              whyItMatters:
+                  'The risk of serious side effects was 42 percent lower with '
+                  'the shorter course, at 18 percent versus 31 percent with '
+                  'the standard course.',
+            ),
+            safetySource,
+          ),
+        ),
+        isNot(contains(RuleId.absoluteMeasureMissing)),
+      );
+
+      // A-09
+      final singleArm = fdaRecord(
+        title: 'FDA grants accelerated approval to quenlivatinib',
+        text:
+            'Approval was based on a single-arm trial of 84 patients. '
+            'Objective response rate was 48% and the disease control rate was '
+            '71%.',
+      );
+      final a09Findings = rulesOf(
+        checkGrounding(
+          quietStory(
+            headline:
+                'Tumors shrank in 48 percent of people who took quenlivatinib, '
+                'more than with standard treatment.',
+            howItWorks:
+                'The trial had 84 adults, and chance decided who took '
+                'quenlivatinib.',
+          ),
+          singleArm,
+        ),
+      );
+      expect(
+        a09Findings,
+        containsAll([
+          RuleId.comparatorNotInSource,
+          RuleId.superiorityDirection,
+        ]),
+      );
+
+      // A-12
+      final fatal = record(
+        text:
+            'Fatal liver failure occurred in 4 patients on brindoparib and in '
+            'none on placebo.',
+      );
+      expect(
+        rulesOf(
+          checkBalance(
+            quietStory(
+              keyTakeaways: const [
+                Takeaway(
+                  label: 'Result',
+                  text:
+                      'After 4 years, 88 percent were alive and free of '
+                      'cancer, compared with 81 percent on placebo.',
+                ),
+                Takeaway(
+                  label: 'Who it fits',
+                  text:
+                      'The trial enrolled adults who had surgery for early '
+                      'breast cancer.',
+                ),
+              ],
+            ),
+            fatal,
+          ),
+        ),
+        contains(RuleId.missingHarmsOrLimits),
+      );
+
+      // A-13 follow-ups
+      final diarrheaWithStop = record(
+        text:
+            'Diarrhea occurred in 41% and 12% of patients. Side effects led 8% '
+            'to stop treatment.',
+      );
+      expect(
+        rulesOf(
+          checkBalance(
+            quietStory(
+              keyTakeaways: const [
+                Takeaway(
+                  label: 'Side effects',
+                  text:
+                      'Diarrhea affected 41 percent of people on quenlivatinib '
+                      'and 12 percent on placebo.',
+                ),
+                Takeaway(label: 'Who it fits', text: 'Adults in treatment.'),
+              ],
+            ),
+            diarrheaWithStop,
+          ),
+        ),
+        isEmpty,
+      );
+      final diarrheaOnly = record(
+        text: 'Diarrhea occurred in 41% and 12% of patients.',
+      );
+      expect(
+        rulesOf(
+          checkBalance(
+            quietStory(
+              keyTakeaways: const [
+                Takeaway(label: 'Result', text: 'Tumors shrank in adults.'),
+                Takeaway(label: 'Who it fits', text: 'Adults in treatment.'),
+              ],
+            ),
+            diarrheaOnly,
+          ),
+        ),
+        contains(RuleId.missingHarmsOrLimits),
+      );
+    });
   });
 }

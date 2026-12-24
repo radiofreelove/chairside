@@ -37,9 +37,12 @@ bool _namesOnlyPastOnes(String sentence, int year) {
 }
 
 bool _isAboutThePast(String sentence, int year) {
+  if (_alsoOrTodayGranted.hasMatch(sentence)) return false;
   if (_startsInThePast.hasMatch(sentence)) return true;
   final years = [
-    for (final match in _yearInWords.allMatches(sentence)) int.parse(match[1]!),
+    for (final match in _yearInWords.allMatches(sentence))
+      if (!_trialStartBefore.hasMatch(textBefore(sentence, match.start)))
+        int.parse(match[1]!),
   ];
   return years.isNotEmpty && years.every((it) => it < year);
 }
@@ -59,8 +62,10 @@ final _full = _anyCase(
 /// The words right before an early approval, as in `originally received` or
 /// `converts the`.
 final _saysBefore = _anyCase(
-  r'\b(?:(?:previously|originally|initially|formerly|earlier|first|had)'
+  r'\b(?:(?:previously|originally|initially|formerly|earlier|had)'
   r'(?: (?:already|been|received|granted|given|gained|won|obtained)){0,3}'
+  r'|(?<!\b(?:the|an?|its) )first (?:received|granted|given|gained|won|'
+  r'obtained)'
   r'|convert(?:s|ed|ing)?(?: from)?|conversion (?:of|from))'
   r'(?: (?:an?|the|its|this))? $',
 );
@@ -70,6 +75,12 @@ final _saysReplaced = _anyCase(
   r'^[^.;]{0,80}? (?:in)?to (?:an? )?(?:regular|traditional|full|standard)\b',
 );
 final _startsInThePast = _anyCase(r'^(?:previously|earlier|originally)\b');
+final _alsoOrTodayGranted = _anyCase(
+  r'\b(?:also|today) (?:granted|grants|approved|approves|gave)\b',
+);
+final _trialStartBefore = _anyCase(
+  r'\b(?:began|started|opened|initiated|launched|enrolled|recruited) $',
+);
 
 /// A year that is part of a date, and not a number of people.
 final _yearInWords = _anyCase(

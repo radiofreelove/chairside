@@ -118,7 +118,9 @@ final _patterns = <(Endpoint, RegExp)>[
       r'\b(?:disease )?progression (?:occurred|happened|'
       r'was (?:seen|reported|observed)|rates?)\b|'
       '\\bcontroll?(?:ed|s|ing)? (?:the |their )?$_disease\\b|'
-      '\\bslowed $_few$_disease\\b',
+      '\\bslowed $_few$_disease\\b|'
+      '\\b(?:delayed|slowed|halted|postponed) (?:the )?(?:$_few)?'
+      '(?:growth|spread|progression|worsening)\\b',
     ),
   ),
   (
@@ -147,6 +149,10 @@ final _patterns = <(Endpoint, RegExp)>[
       r'\b[Oo]verall [Ss]urvival\b|\bOS\b|\b[Ss]till alive\b|\balive\b|'
       r'\b[Dd]ied\b|\bdying\b|\b[Dd]eaths?(?: from any cause)?\b|'
       r'\b[Ll]ived\b(?! (?:with|in|near|alone|at home)\b)|'
+      r'\b[Ll]iv(?:e|es|ing) (?:for |at least |about |around |up to |'
+      r'more than |over |past |beyond |an? )*'
+      r'(?:(?:median|average|mean) (?:of )?)?'
+      r'(?:\d|one|two|three|four|five|six|seven|eight|nine|ten)\b|'
       r'\b(?:live|living) (?:\w+ ){0,3}?longer\b|\b[Ss]urvived?\b|'
       r'\bmortality\b|\b[Ll]ife expectancy\b|'
       r'\b[Ss]till living\b(?! (?:with|in|near|alone|at home)\b)|'
@@ -197,20 +203,21 @@ typedef AttributedQuantity = ({Quantity quantity, Set<Endpoint> endpoints});
 ///
 /// The sentence is cut at commas, semicolons, and joining words. A number
 /// belongs to the outcome named in its own piece, or else in the nearest piece
-/// before it, or else after it. Outcomes that are listed together share their
-/// numbers.
+/// before it or after it in the same clause, or else across clauses. Outcomes
+/// that are listed together share their numbers.
 List<AttributedQuantity> attributeEndpoints(String sentence) {
   final quantities = parseQuantities(sentence);
   if (quantities.isEmpty) return const [];
   final groups = _groupMentions(endpointMentions(sentence), sentence);
-  final cuts = _cuts(sentence, groups);
+  final cuts = _cuts(sentence, groups, quantities);
+  final clauseCuts = _clauseCuts(sentence, groups);
 
-  int pieceOf(int position) {
+  int indexIn(List<int> list, int position) {
     var low = 0;
-    var high = cuts.length;
+    var high = list.length;
     while (low < high) {
       final mid = (low + high) >> 1;
-      if (cuts[mid] <= position) {
+      if (list[mid] <= position) {
         low = mid + 1;
       } else {
         high = mid;
@@ -219,15 +226,22 @@ List<AttributedQuantity> attributeEndpoints(String sentence) {
     return low;
   }
 
+  int pieceOf(int position) => indexIn(cuts, position);
+  int clauseOf(int position) => indexIn(clauseCuts, position);
+
   final byPiece = <int, Set<Endpoint>>{};
+  final pieceClause = <int, int>{};
   for (final group in groups) {
+    final piece = pieceOf(group.start);
+    pieceClause[piece] = clauseOf(group.start);
     // A piece with two separate outcomes keeps the later one only when the
     // number follows it, so each group is stored with its position instead.
-    byPiece.putIfAbsent(pieceOf(group.start), () => {}).addAll(group.endpoints);
+    byPiece.putIfAbsent(piece, () => {}).addAll(group.endpoints);
   }
 
   Set<Endpoint> endpointsFor(Quantity quantity) {
     final piece = pieceOf(quantity.start);
+    final clause = clauseOf(quantity.start);
     final inPiece = [
       for (final group in groups)
         if (pieceOf(group.start) == piece) group,
@@ -235,6 +249,18 @@ List<AttributedQuantity> attributeEndpoints(String sentence) {
     if (inPiece.isNotEmpty) {
       final before = inPiece.where((group) => group.end <= quantity.start);
       return (before.isEmpty ? inPiece.first : before.last).endpoints;
+    }
+    final earlierInClause = byPiece.keys.where(
+      (key) => key < piece && pieceClause[key] == clause,
+    );
+    if (earlierInClause.isNotEmpty) {
+      return byPiece[earlierInClause.reduce((a, b) => a > b ? a : b)]!;
+    }
+    final laterInClause = byPiece.keys.where(
+      (key) => key > piece && pieceClause[key] == clause,
+    );
+    if (laterInClause.isNotEmpty) {
+      return byPiece[laterInClause.reduce((a, b) => a < b ? a : b)]!;
     }
     final earlier = byPiece.keys.where((key) => key < piece);
     if (earlier.isNotEmpty) {
@@ -290,14 +316,62 @@ List<_MentionGroup> _groupMentions(
 final _cut = RegExp(
   r'[;,:](?!\d)|\band\b|\bbut\b|\bwhile\b|\bwhereas\b|\balthough\b',
 );
+final _clauseCut = RegExp(
+  r';|, (?:and|but|while|whereas|although)\b|'
+  r'\b(?:but|while|whereas|although)\b',
+);
+final _numberListJoin = RegExp(
+  r'^(?:[ ,]|\band\b|\bor\b|\bvs\.?\b|\bversus\b)+$',
+  caseSensitive: false,
+);
 
-List<int> _cuts(String sentence, List<_MentionGroup> groups) => [
-  for (final match in _cut.allMatches(sentence))
+List<int> _clauseCuts(String sentence, List<_MentionGroup> groups) => [
+  for (final match in _clauseCut.allMatches(sentence))
     if (!groups.any(
       (group) => match.start >= group.start && match.start < group.end,
     ))
       match.end,
 ];
+
+List<int> _cuts(
+  String sentence,
+  List<_MentionGroup> groups,
+  List<Quantity> quantities,
+) {
+  final cuts = <int>[];
+  var qIndex = 0;
+  var gIndex = 0;
+  for (final match in _cut.allMatches(sentence)) {
+    while (gIndex < groups.length && groups[gIndex].end <= match.start) {
+      gIndex++;
+    }
+    if (gIndex < groups.length &&
+        match.start >= groups[gIndex].start &&
+        match.start < groups[gIndex].end) {
+      continue;
+    }
+    while (qIndex + 1 < quantities.length &&
+        quantities[qIndex + 1].end <= match.start) {
+      qIndex++;
+    }
+    if (qIndex + 1 < quantities.length &&
+        match.start >= quantities[qIndex].end &&
+        match.end <= quantities[qIndex + 1].start) {
+      final leftEnd = quantities[qIndex].end;
+      final rightStart = quantities[qIndex + 1].start;
+      final hasGroupBetween =
+          gIndex < groups.length &&
+          groups[gIndex].start >= leftEnd &&
+          groups[gIndex].end <= rightStart;
+      if (!hasGroupBetween &&
+          _numberListJoin.hasMatch(sentence.substring(leftEnd, rightStart))) {
+        continue;
+      }
+    }
+    cuts.add(match.end);
+  }
+  return cuts;
+}
 
 final _timePoint = RegExp(
   r'\b(?:after|at|within|during|over|by|every|in the first|the first|for the '

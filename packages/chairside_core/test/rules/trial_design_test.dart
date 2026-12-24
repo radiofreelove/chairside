@@ -257,5 +257,30 @@ void main() {
         isFalse,
       );
     });
+
+    test('commentary titles and single-arm lead-ins are not phase 3 trials', () {
+      final comment = record(
+        title:
+            'Comment on "Quenlivatinib after surgery for kidney cancer: a '
+            'randomized phase 3 trial"',
+        text: 'This trial had limits in follow-up and patient selection.',
+      );
+      expect(isRandomizedStudy(comment), isFalse);
+      expect(trialPhases(comment), isEmpty);
+
+      final leadIn = record(
+        text:
+            'In the first, a single-arm phase 1b/2 lead-in, all 44 adults with '
+            'bile duct cancer received quenlivatinib, and no comparison group '
+            'was enrolled.',
+        registry: registered(
+          phases: ['PHASE2', 'PHASE3'],
+          allocation: 'RANDOMIZED',
+        ),
+      );
+      expect(isRandomizedStudy(leadIn), isFalse);
+      expect(trialPhases(leadIn), {1, 2});
+      expect(isLaterTrial(leadIn), isFalse);
+    });
   });
 }

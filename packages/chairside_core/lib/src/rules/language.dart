@@ -1,5 +1,6 @@
 import 'doubt.dart';
 import 'findings.dart';
+import 'limits.dart';
 import 'quantities.dart';
 
 /// Checks [text] for direct medical advice, banned hype, and punctuation
@@ -32,42 +33,78 @@ List<Finding> checkLanguage(String text, {required String field}) => [
 ];
 
 String? _medicalAdviceMatch(String sentence) {
-  for (final pattern in _medicalAdvicePatterns) {
+  final isSubjectDose = _subjectDosePhrase.hasMatch(sentence);
+  for (final (index, pattern) in _medicalAdvicePatterns.indexed) {
+    if (index == 0 && isSubjectDose) continue;
     if (pattern.firstMatch(sentence) case final match?) return match[0];
+  }
+  for (final match in _dosingVerbWord.allMatches(sentence)) {
+    final target = match[1]!;
+    if (isMedicineName(target)) return match[0];
   }
   return null;
 }
 
-final _medicalAdvicePatterns = [
-  _anyCase(
-    r'^(?:(?:if|when|once|whenever) [^,;]{1,90}, )?'
-    r'(?:please )?(?:then )?(?:do not |don\x27t |never )?'
+final _subjectDosePhrase = _anyCase(
+  r'^(?:lower|cut|double) (?:[\w-]+ ){0,2}?'
+  r'(?:doses?|dosages?|amounts?|treatments?|therap(?:y|ies))'
+  r'(?: (?:of|in|for|with)(?: [\w-]+){1,4}?)? '
+  r'(?:was|were|is|are|worked|performed|did|had|has|have|showed|helped|kept|'
+  r'caused|led|gave|reduced|lowered|cut|improved|remained|stayed|can|could|'
+  r'may|might)\b',
+);
+
+const _dosingVerbs =
     r'(?:stop|pause|hold|withhold|skip|lower|reduce|cut|halve|double|increase|'
     r'raise|adjust|change|switch|restart|resume|start|begin|take|avoid|'
-    r'discontinue) '
+    r'discontinue)';
+
+final _medicalAdvicePatterns = [
+  _anyCase(
+    '^(?:(?:if|when|once|whenever) [^,;]{1,90}, )?'
+    r"(?:please )?(?:then )?(?:do not |don't |never )?"
+    '$_dosingVerbs '
     r'(?:(?:[\w-]+ ){0,3}?(?:pills?|tablets?|capsules?|doses?|dosages?|'
     r'medicines?|medications?|drugs?|treatments?|therap(?:y|ies)|infusions?|'
     r'injections?|shots?)\b|'
+    r'for \d+ (?:days?|weeks?|hours?|months?|cycles?)\b|'
     r'(?:again )?at a (?:lower|higher|smaller|reduced) (?:amount|dose)\b|'
     r'taking (?:it|the|this|your)\b|'
     r'it (?:with|without|on|until|every|once|twice|daily)\b)',
   ),
   _anyCase(
-    r'\b(?:stop|pause|hold|withhold|skip|lower|reduce|cut|halve|double|'
-    r'increase|raise|adjust|change|switch|restart|resume|start|begin|take|'
-    r'discontinue) your (?:[\w-]+ ){0,2}?(?:pills?|tablets?|capsules?|doses?|'
-    r'dosages?|medicines?|medications?|drugs?|treatments?|therap(?:y|ies))\b',
+    r'(?:^|, (?:then )?)(?:take|start|resume|restart|use) '
+    r'\d+(?:\.\d+)? ?(?:mg|mcg|g|ml|pills?|tablets?|capsules?|doses?)\b',
+  ),
+  _anyCase(
+    '\\b$_dosingVerbs your (?:[\\w-]+ ){0,2}?(?:pills?|tablets?|capsules?|'
+    r'doses?|dosages?|medicines?|medications?|drugs?|treatments?|'
+    r'therap(?:y|ies))\b',
   ),
   _anyCase(
     r'\byou (?:should|must|need to|ought to|have to)\b|'
+    r'\b(?:anyone|people|patients|adults|women|men|readers|those) '
+    r'(?:who [^,;]{1,60}? )?(?:should|must|need to|ought to|have to) '
+    '(?:not )?$_dosingVerbs\\b|'
     r'\b(?:ask|tell) your (?:doctor|oncologist|nurse|care team|clinician|'
     r'pharmacist) to (?:prescribe|switch|lower|raise|stop|start|change|give)\b',
   ),
 ];
 
+final _dosingVerbWord = RegExp(
+  r'(?:^|(?:if|when|once|whenever) [^,;]{1,90}, |\b(?:should|must|need to|'
+  r'ought to|have to) (?:not )?|\bthen )'
+  r'(?:stop|pause|hold|withhold|skip|lower|reduce|cut|halve|double|increase|'
+  r'raise|adjust|change|switch|restart|resume|start|begin|take|avoid|'
+  r'discontinue) ([A-Za-z][A-Za-z-]{4,})',
+  caseSensitive: false,
+);
+
 final _neverReturns = _anyCase(
   r'\b(?:the )?(?:cancers?|disease|tumou?rs?|leuka?emia|lymphoma|myeloma|'
-  r'melanoma) (?:will (?:not|never) (?:come back|return|recur|relapse)|'
+  r'melanoma) (?:(?:will (?:not|never)|won\x27t|cannot|can\x27t) '
+  r'(?:come back|return|recur|relapse)|'
+  r'never (?:comes? back|returns?|recurs?|relapses?)|'
   r'is gone (?:for good|forever))\b|'
   r'\bfree of (?:cancers?|disease|tumou?rs?) (?:for good|forever|for life)\b',
 );

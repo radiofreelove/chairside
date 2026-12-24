@@ -228,4 +228,33 @@ void main() {
     expect(finding.excerpt, 'miracle');
     expect(finding.toString(), contains('hypeMiracle'));
   });
+
+  group('round-2 adversarial language cases', () {
+    test('bare dosing orders and third-person mandates are refused', () {
+      flags(RuleId.directMedicalAdvice, [
+        'If a rash appears, stop for 14 days, then take 40 mg every other '
+            'day.',
+        'Take 40 mg twice a day.',
+        'Anyone who gets a rash should stop quenlivatinib for 14 days.',
+      ]);
+      allows([
+        'Lower doses of halvotaxel worked as well as the standard dose for '
+            'prostate cancer.',
+        'Cut doses were common in older adults.',
+      ]);
+    });
+
+    test('contractions and leading concessions do not hide cure promises', () {
+      flags(RuleId.hypeCure, [
+        "For people with no cancer left at surgery, the cancer won't come "
+            'back.',
+        'Although it is not yet known who benefits most, the cancer will never '
+            'come back for people who finish treatment.',
+      ]);
+      allows([
+        'Although tumors shrank, it is not yet known whether the cancer will '
+            'never come back.',
+      ]);
+    });
+  });
 }

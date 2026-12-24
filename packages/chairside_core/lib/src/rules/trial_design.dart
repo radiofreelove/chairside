@@ -9,13 +9,21 @@ import 'text.dart';
 /// Trials that others did, or that are still to come, prove nothing here. The
 /// same goes for records that a program split at random.
 bool isRandomizedStudy(SourceRecord source) {
-  if (source.registry case final registry? when registry.allocation != null) {
-    return registry.isRandomized;
-  }
-  return source.publicationTypes.any(_randomizedType.hasMatch) ||
-      _Sentence(source.title).namesRandomizedTrial ||
+  final title = _cleanTitle(source.title);
+  final affirmsRandomized =
+      source.publicationTypes.any(_randomizedType.hasMatch) ||
+      _Sentence(title).namesRandomizedTrial ||
       _sentencesOf(source.text)
           .any((it) => it.assignsAtRandom || it.callsItselfRandomized);
+  if (source.registry case final registry? when registry.allocation != null) {
+    if (registry.isRandomized &&
+        _explicitlySingleArm.hasMatch('${source.title}\n${source.text}') &&
+        !affirmsRandomized) {
+      return false;
+    }
+    return registry.isRandomized;
+  }
+  return affirmsRandomized;
 }
 
 /// Every phase that the title, the index, the registry, or the text states for
@@ -41,18 +49,53 @@ bool isLaterTrial(SourceRecord source) {
   return phases.every((it) => it.any((phase) => phase >= 3));
 }
 
+String _cleanTitle(String raw) =>
+    _commentaryTitle.hasMatch(raw) ? '' : raw.replaceAll(_quotedSpan, '');
+
+final _commentaryTitle = _anyCase(
+  r'^\W*(?:commentary|editorial|viewpoint|perspective|opinion|comment|'
+  r'correspondence)\s*:|'
+  r'^\W*(?:(?:invited )?comment(?:s|ary)?|correspondence) on\b|'
+  r'^\W*(?:(?:author )?reply (?:to|from)\b|authors?.? reply\b|in reply\b|'
+  r'response to\b|re:)|'
+  r'\bletter to the editor\b',
+);
+final _quotedSpan = RegExp('["\u201c][^"\u201d]+["\u201d]');
+final _explicitlySingleArm = _anyCase(
+  r'\bsingle-(?:arm|group)\b|\bno (?:control|comparison) group\b|'
+  r'\bwithout a (?:control|comparison) group\b',
+);
+final _leadInPhaseCue = _anyCase(
+  r'\b(?:lead-in|run-in|dose-escalation|expansion|part 1|stage 1|cohort)\b',
+);
+
 List<Set<int>> _statedPhases(SourceRecord source) {
+  final title = _cleanTitle(source.title);
   final sentences = _sentencesOf(source.text);
   final own = _phasesWhere((it) => it.isThisTrial, sentences);
-  return [
-    for (final text in [source.title, ...source.publicationTypes])
+  final named = _phasesWhere((it) => it.isNamedTrial, sentences);
+  final fromTitleAndTypes = [
+    for (final text in [title, ...source.publicationTypes])
       for (final match in _phase.allMatches(normalizeClinicalText(text)))
         _phasesOf(match),
+  ];
+  final atHandInText = _phasesWhere((it) => it.isAtHand, sentences);
+  final isEarlierLeadIn =
+      fromTitleAndTypes.isEmpty &&
+      own.isEmpty &&
+      named.isEmpty &&
+      atHandInText.isNotEmpty &&
+      atHandInText.every((it) => it.every((phase) => phase < 3)) &&
+      (_explicitlySingleArm.hasMatch(source.text) ||
+          _leadInPhaseCue.hasMatch(source.text));
+  if (isEarlierLeadIn) return atHandInText;
+  return [
+    ...fromTitleAndTypes,
     if (source.registry?.phaseNumbers case final phases? when phases.isNotEmpty)
       phases,
     // `This phase 3 trial` is clearer than `ALPHA was a phase 3 trial`, so the
     // second counts only without the first.
-    ...own.isEmpty ? _phasesWhere((it) => it.isNamedTrial, sentences) : own,
+    ...own.isEmpty ? named : own,
   ];
 }
 

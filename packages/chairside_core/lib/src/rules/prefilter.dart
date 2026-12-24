@@ -119,8 +119,11 @@ const _opinionTypes = {
   'introductory journal article',
 };
 final _opinionTitle = _anyCase(
-  r'^\W*(?:commentary|editorial|viewpoint|perspective|opinion|comment)\s*:|'
-  r'^\W*(?:(?:author )?reply (?:to|from)\b|authors?.? reply\b|in reply\b|re:)|'
+  r'^\W*(?:commentary|editorial|viewpoint|perspective|opinion|comment|'
+  r'correspondence)\s*:|'
+  r'^\W*(?:(?:invited )?comment(?:s|ary)?|correspondence) on\b|'
+  r'^\W*(?:(?:author )?reply (?:to|from)\b|authors?.? reply\b|in reply\b|'
+  r'response to\b|re:)|'
   r'\bletter to the editor\b',
 );
 
@@ -180,7 +183,9 @@ final _scare = _anyCase(
   r'\bcauses? (?:\w+ ){0,2}cancers?\b|\bcancer-causing\b|\bcarcinogen(?:s|ic)?\b|'
   r'\b(?:linked to|associated with|tied to|raises?|increases?|boosts?)'
   r' (?:an? |the )?(?:(?:higher|increased|greater|elevated|raised) )?'
-  r'risks? of (?:developing |getting )?(?:\w+ ){0,2}cancers?\b',
+  r'risks? of (?:developing |getting )?(?:\w+ ){0,2}cancers?'
+  r'(?! (?:recurrences?|relapses?|progression|metastas[ie]s|deaths?|mortality|'
+  r'returning)\b)\b',
 );
 
 /// How many words at the top of a public page say what the page is about.

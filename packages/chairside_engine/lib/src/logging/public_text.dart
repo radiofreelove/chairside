@@ -16,6 +16,7 @@ String publicText(
     }
   }
   result = result
+      .replaceAll(_hiddenMarks, '')
       .replaceAll(_invisible, ' ')
       .replaceAll(_spaces, ' ')
       .replaceAllMapped(
@@ -28,6 +29,11 @@ String publicText(
   return '${String.fromCharCodes(characters.take(maxLength - 3))}...';
 }
 
+final _hiddenMarks = RegExp(
+  r'[\u034f\u115f\u1160\u180b-\u180e\u3164\ufe00-\ufe0f\uffa0]|'
+  r'[\u{e0100}-\u{e01ef}]',
+  unicode: true,
+);
 final _invisible = RegExp(r'\p{C}', unicode: true);
 final _spaces = RegExp(r'\s+');
 final _workflowCommand = RegExp(r'::+|##+\[');
