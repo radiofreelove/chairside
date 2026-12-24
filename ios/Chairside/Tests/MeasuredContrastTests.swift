@@ -174,6 +174,27 @@ final class MeasuredContrastTests: XCTestCase {
     XCTAssertNil(excuse(CGRect(x: 20, y: 200, width: 200, height: 50)), "It is all in sight")
   }
 
+  /// With very large text the header leaves with the page. The battery on the strip
+  /// behind the clock was once taken for pale letters of a story.
+  func testTheClockIsNoPartOfAStory() {
+    let screen = picture(height: 480) {
+      self.write(self.pale, "9:41", points: 17, at: 22, down: 20)
+      self.write(self.ink, "the study.", points: 40, at: 22, down: 62)
+    }
+    let header = CoveredPage.Cover(
+      frame: CGRect(x: 0, y: -900, width: 240, height: 130), labels: ["Chairside"])
+    var page = CoveredPage(
+      window: CGRect(x: 0, y: 0, width: 240, height: 480), covers: [header])
+    func excuse() -> String? {
+      AuditedScreen(name: "A page", picture: screen, page: page)
+        .excuse(forPaleWords: "A story", in: CGRect(x: 20, y: -600, width: 200, height: 712))
+    }
+    XCTAssertNil(excuse(), "The clock is as pale as that")
+    page.coverClock(downTo: 62)
+    XCTAssertNotNil(excuse())
+    XCTAssertEqual(page.middle, 271, "Between the clock and the end of the window")
+  }
+
   func testAFingerNeedsTheMiddleOfAButton() {
     let page = coveredPage
     func isInReach(_ y: Double, _ height: Double, _ label: String = "Save") -> Bool {
@@ -243,7 +264,7 @@ final class MeasuredContrastTests: XCTestCase {
 
   /// A window with a header above and a dock below.
   private var coveredPage: CoveredPage {
-    CoveredPage(
+    var page = CoveredPage(
       window: CGRect(x: 0, y: 0, width: 240, height: 480),
       covers: [
         CoveredPage.Cover(
@@ -251,6 +272,9 @@ final class MeasuredContrastTests: XCTestCase {
         CoveredPage.Cover(
           frame: CGRect(x: 8, y: 400, width: 224, height: 80), labels: ["Filter"]),
       ])
+    // The header covers the clock already, and its own words stay in sight.
+    page.coverClock(downTo: 72)
+    return page
   }
 
   private func verdict(on picture: UIImage, controls: [CGRect] = []) -> String? {

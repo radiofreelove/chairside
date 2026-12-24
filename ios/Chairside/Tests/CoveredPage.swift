@@ -29,6 +29,17 @@ struct CoveredPage {
   /// Everything that can be pressed.
   var controls: [CGRect] = []
 
+  /// Covers the strip behind the clock down to `end`, unless a header is there.
+  ///
+  /// With very large text the header leaves with the page, and this strip stays. It
+  /// has no name in the app, and the clock and the battery on it are the system's.
+  mutating func coverClock(downTo end: CGFloat) {
+    if covers.contains(where: { abs($0.frame.minY - window.minY) < 0.5 }) { return }
+    let strip = CGRect(
+      x: window.minX, y: window.minY, width: window.width, height: max(0, end - window.minY))
+    covers.append(Cover(frame: strip, labels: []))
+  }
+
   /// The middle between the header and the dock, from the top of the screen.
   var middle: Double { partInTheOpen(of: window).midY }
 
