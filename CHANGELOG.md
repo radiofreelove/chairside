@@ -10,6 +10,7 @@ Until the first build goes to TestFlight, changes are grouped by day. From 1.0 (
 
 - A low sheet is an eighth taller than its words need, so that the next larger text size still fits.
 - Complaints of Apple's accessibility audit about clipped words and about words without a name are measured too. The log names each complaint that does not count, with the reason.
+- Where Apple's audit does not finish, the page moves a little before the audit starts again.
 - On a branch, a newer commit stops the older run of the iOS tests. On `main` nothing does.
 
 ### Fixed

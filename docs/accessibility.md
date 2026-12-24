@@ -51,6 +51,8 @@ The room for words shows when most of a text is missing. It seldom shows that on
 
 GitHub's simulators lose a press now and then. The way through all screens then presses the same button once more, and the log says so. The tests that [use the app as a reader does](../ios/Chairside/Tests/ChairsideUITests.swift) press once.
 
+Apple's audit does not always come back. On an iPhone 17 it never finished at one place of the page with the study notes (seen on 2026-12-24). The page then moves a little before the audit starts again, and the log says so. An audit that has not finished after four attempts fails the test.
+
 ## What software cannot tell
 
 Automated checks find a part of all barriers. These things need a person, and none of them has happened yet:

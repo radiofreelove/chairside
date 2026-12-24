@@ -153,9 +153,10 @@ extension AccessibilityAuditTests {
       }
       guard passed * side > 8 else { break }
       let there = try reader.look(at: screen.name)
-      let found = try issues(about: .elementDetection, on: screen.name, in: reader)
-      for issue in found where issue.element != nil { judge(issue, on: there) }
-      answer = found.allSatisfy { $0.element != nil }
+      let found = try issues(
+        about: .elementDetection, on: there, in: reader, step: side * 60)
+      for issue in found.issues where issue.element != nil { judge(issue, on: found.screen) }
+      answer = found.issues.allSatisfy { $0.element != nil }
       if answer == true { break }
     }
     return answer
