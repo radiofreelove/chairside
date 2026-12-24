@@ -149,24 +149,27 @@ final class AppUnderTest {
 
   /// Drags the page by `distance` points, or as far as one drag can.
   ///
-  /// The finger is slow and rests before it lets go. After a flick the page
-  /// would run past its goal, and a flick downward can close a sheet.
+  /// The finger is slow and rests before it lets go. After a quick one the page runs
+  /// on, by 140 to 200 points (measured 2026-12-24), and on a small screen it could
+  /// swing past its goal and back for ever. Only a long way starts with quick ones.
   ///
   /// A busy simulator sometimes sees nothing but the end of a drag, and then the
   /// page stays where it is (seen 2026-12-24). Each further `attempt` starts at
-  /// another place, and the finger takes its time.
+  /// another place, and is always slow.
   func movePage(by distance: Double, attempt: Int = 0) {
     let window = app.windows.firstMatch
+    let longest = Double(window.frame.height) * 0.45
     // A shorter drag would count as a tap.
-    let length = min(max(abs(distance), 40), window.frame.height * 0.45)
+    let length = min(max(abs(distance), 40), longest)
     let places = [0.5, 0.25, 0.75]
     let start = window.coordinate(
       withNormalizedOffset: CGVector(dx: places[attempt % 3], dy: distance < 0 ? 0.6 : 0.3))
     let end = start.withOffset(CGVector(dx: 0, dy: distance < 0 ? -length : length))
     let isFirst = attempt == 0
+    let isQuick = isFirst && abs(distance) > longest
     start.press(
       forDuration: isFirst ? 0.05 : 0.2, thenDragTo: end,
-      withVelocity: isFirst ? .default : .slow, thenHoldForDuration: isFirst ? 0.1 : 0.5)
+      withVelocity: isQuick ? .default : .slow, thenHoldForDuration: isQuick ? 0.1 : 0.5)
   }
 
   /// Lets `seconds` pass.

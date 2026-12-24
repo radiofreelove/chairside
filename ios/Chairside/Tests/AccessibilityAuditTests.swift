@@ -195,6 +195,14 @@ final class AccessibilityAuditTests: XCTestCase {
         controls.append((node.label, frame))
         return
       }
+      // The system takes the whole frame of the header for covered, also where nobody
+      // sees a header. There are 23 points at most between its words and its end.
+      if node.identifier == "header", let end = Self.wordsEnd(in: node),
+        frame.maxY > end + 40
+      {
+        complain(
+          "\(screen): the header goes on to \(frame.maxY), and its words end at \(end)")
+      }
       let inner = AppUnderTest.covers.contains(node.identifier) ? frame : cover
       for child in node.children { visit(child, inside: inner) }
     }
@@ -202,5 +210,11 @@ final class AccessibilityAuditTests: XCTestCase {
     for control in controls where min(control.frame.width, control.frame.height) < 48 {
       complain("\(screen): \"\(control.label)\" is only \(control.frame.size)")
     }
+  }
+
+  /// Where the lowest words in `node` end, or nil when it has none.
+  private static func wordsEnd(in node: any XCUIElementSnapshot) -> CGFloat? {
+    let own = node.elementType == .staticText ? [node.frame.maxY] : []
+    return (own + node.children.compactMap { wordsEnd(in: $0) }).max()
   }
 }

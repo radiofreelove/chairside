@@ -165,13 +165,19 @@ struct WindowLight: View {
   /// The corners of each pane, as fractions of the width and height.
   let panes: [[ChairsideLayoutTokens.Corner]]
 
+  /// The height that the fractions belong to, or nil when it is that of the view. A
+  /// lower view shows the upper part of the light.
+  var fullHeight: Double?
+
   @Environment(\.theme) private var theme
 
   var body: some View {
     Canvas { context, size in
+      let width = Double(size.width)
+      let height = fullHeight ?? Double(size.height)
       for pane in panes {
         var path = Path()
-        path.addLines(pane.map { CGPoint(x: $0.x * size.width, y: $0.y * size.height) })
+        path.addLines(pane.map { CGPoint(x: $0.x * width, y: $0.y * height) })
         path.closeSubpath()
         context.fill(path, with: .color(Color(token: theme.palette.wash)))
       }
