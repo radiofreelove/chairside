@@ -241,13 +241,34 @@ void main() {
   });
 
   group('the trusted keys', () {
-    test('leave placeholders out of both platforms', () {
+    test('leave placeholders out of both platforms', () async {
+      final generated = await generateFiles(
+        CodegenInputs(
+          designTokens: inputs.designTokens,
+          editionKeys: jsonEncode({
+            'format': 'chairside.edition-keys',
+            'version': 1,
+            'active_key_id': '2027-01',
+            'next_key_id': '2027-02',
+            'placeholder_key_ids': ['2027-01', '2027-02'],
+            'keys': {
+              '2027-01': 'UExBQ0VIT0xERVIgMjAyNy0wMSBBV0FJVFMgT1dORVI=',
+              '2027-02': 'UExBQ0VIT0xERVIgMjAyNy0wMiBBV0FJVFMgT1dORVI=',
+            },
+          }),
+          fonts: inputs.fonts,
+        ),
+      );
       expect(
-        text('packages/chairside_core/lib/src/crypto/trusted_keys.g.dart'),
+        utf8.decode(
+          generated['packages/chairside_core/lib/src/crypto/trusted_keys.g.dart']!,
+        ),
         contains('const trustedEditionKeysBase64 = <String, String>{};'),
       );
       expect(
-        text('ios/Chairside/Generated/ChairsideContract.swift'),
+        utf8.decode(
+          generated['ios/Chairside/Generated/ChairsideContract.swift']!,
+        ),
         contains('static let publicKeys: [String: String] = [:]'),
       );
     });

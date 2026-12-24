@@ -29,7 +29,7 @@ State on 2026-12-24. The [roadmap](../docs/roadmap.md) has the details.
 
 | Phase | State |
 | --- | --- |
-| 0. Foundation | Built. Signing keys and the first live test are open. |
+| 0. Foundation | Built. Public keys are in place. The first live test is open. |
 | 1. Design and core | Done |
 | 2. Website | Built. The first deployment is open. |
 | 3. Pipeline | Built and tested against stand-ins. No live run yet. |

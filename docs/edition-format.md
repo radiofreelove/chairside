@@ -91,7 +91,7 @@ A reader ignores fields that it does not know, so a later release can add option
 
 [`config/edition_keys.json`](../config/edition_keys.json) lists the public keys. Two are planned from the start, `2027-01` and `2027-02`, and every app trusts both. If the first private key is ever lost or leaked, editions can be signed with the second one the same day, and no reader needs an update first.
 
-The file holds marked placeholders until the owner has made the real keys. Code generation leaves placeholders out of the app, so nothing can verify against them.
+Code generation leaves any key listed in `placeholder_key_ids` out of the app, so nothing can verify against an empty slot.
 
 To change keys:
 

@@ -5,4 +5,7 @@
 ///
 /// It is empty while the key file still holds marked placeholders. Nothing can
 /// be verified until the owner supplies the real public keys.
-const trustedEditionKeysBase64 = <String, String>{};
+const trustedEditionKeysBase64 = <String, String>{
+  '2027-01': 'CVv6cAK+nCWi1BE3pB1/jzF7GKAwRhgm2QDeBZ+EHSI=',
+  '2027-02': 'bH8LnUjzlWJKBS7Og+fD3FPY0Cc4Rg/StmAwsdW+Cyw=',
+};
