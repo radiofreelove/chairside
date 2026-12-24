@@ -40,7 +40,7 @@ No arrow leads from a reader back into the system.
 
 | Part | Job | Never does |
 | --- | --- | --- |
-| [`chairside_core`](../packages/chairside_core) | Holds every shared fact: the format, the signature check, 57 rules, budget math, reader logic, colors, words | Read files, open connections, or know about the others |
+| [`chairside_core`](../packages/chairside_core) | Holds every shared fact: the format, the signature check, 58 rules, budget math, reader logic, colors, words | Read files, open connections, or know about the others |
 | [`chairside_engine`](../packages/chairside_engine) | Runs the pipeline, publishes files, generates code, checks the repository | Decide anything that a rule in the core already decides |
 | [`chairside_site`](../apps/chairside_site) | Builds the website | Run in the browser |
 | [`chairside_flutter`](../apps/chairside_flutter) | Shows the app's design on Linux, for tests | Ship |

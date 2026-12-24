@@ -83,6 +83,9 @@ enum RuleId {
 
   // Language and house style.
 
+  /// An instruction to start, stop, skip, or change a treatment or dose.
+  directMedicalAdvice,
+
   /// The word cure in any form.
   hypeCure,
 

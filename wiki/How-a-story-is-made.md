@@ -9,7 +9,7 @@ flowchart TD
   G2{"2. Integrity<br/>Retracted, or stopped early?"} -->|no| G3
   G3{"3. Sorting<br/>What kind of evidence is it?"} -->|clear| G4
   G4["4. Writing<br/>Gemini Helium drafts a card"] --> G5
-  G5{"5. Rules<br/>57 checks in code"} -->|all pass| G6
+  G5{"5. Rules<br/>58 checks in code"} -->|all pass| G6
   G5 -->|one repair| G4
   G6{"6. Audit<br/>Two models from other makers"} -->|both agree| G7
   G7{"7. Publishing<br/>High enough scores?"} -->|yes| E["Signed edition<br/>six stories at most"]
@@ -31,7 +31,7 @@ flowchart TD
 | 2. Integrity | Three registries are asked whether the paper was retracted or the trial stopped. If nobody can answer, the study does not go on. |
 | 3. Sorting | Gemini Helium proposes what kind of news it is. Code confirms that from the study's own record, and code writes the evidence label. |
 | 4. Writing | Gemini Helium writes a card from the public text, and from nothing else. |
-| 5. Rules | [57 rules](Rules-explained.md) compare the card with the source. The writer gets one chance to repair it. |
+| 5. Rules | [58 rules](Rules-explained.md) compare the card with the source. The writer gets one chance to repair it. |
 | 6. Audit | [Two models from two other companies](Autonomous-verification.md) look for facts without a quote, for spin, and for advice. Both have to agree. |
 | 7. Publishing | Code adds up the scores, keeps two places for news about comfort and symptoms, signs the edition, uploads it, and reads it back. |
 

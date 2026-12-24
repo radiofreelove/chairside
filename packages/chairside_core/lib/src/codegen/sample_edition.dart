@@ -8,6 +8,7 @@ import '../enums/wire_enums.dart';
 import '../model/calendar_date.dart';
 import '../model/edition.dart';
 import '../model/story.dart';
+import '../rules/findings.dart';
 
 /// When the sample edition was signed. Tests use a clock a little later.
 final samplePublishedAt = DateTime.utc(2027, 1, 15, 8, 21, 4);
@@ -513,7 +514,7 @@ Story _story({
     identifiers: identifiers,
   ),
   audit: AuditStamp(
-    rulesPassed: 57,
+    rulesPassed: RuleId.values.length,
     compositeScore: compositeScore,
     verifiedClaims: verifiedClaims,
     drafterModel: 'gemini-helium',

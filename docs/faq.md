@@ -6,7 +6,7 @@ The hard ones first. Shorter answers for readers are in the [wiki](../wiki/FAQ.m
 
 ### Why should anyone trust cancer news that no person has read?
 
-You should not have to. Every story links to its source, every rule is public, and you can [check any sentence yourself](../README.md#verify-it-yourself-in-30-seconds). Chairside also refuses far more than it publishes: one doubt from one of 57 rules or from either auditor is enough.
+You should not have to. Every story links to its source, every rule is public, and you can [check any sentence yourself](../README.md#verify-it-yourself-in-30-seconds). Chairside also refuses far more than it publishes: one doubt from one of 58 rules or from either auditor is enough.
 
 That still leaves mistakes that nobody here can see. [What code cannot check](editorial-rules.md#what-code-cannot-check) lists the known ones.
 
