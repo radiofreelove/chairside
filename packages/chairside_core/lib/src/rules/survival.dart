@@ -47,7 +47,7 @@ String? survivalClaimIn(String sentence) {
       if (!isDenied && !isDoubted(sentence, match.start)) return match[0];
     }
   }
-  return null;
+  return _implicitSurvivalClaim(sentence);
 }
 
 /// As in `living longer has not been proven`.
@@ -210,10 +210,96 @@ final _claims = [
     r"(?:(?!for\b)[\w'-]+,? ){0,4}?"
     r'(?:(?:extra|additional|more) (?:[\w.]+ ){0,4}?|'
     r'(?:[\w.]+ ){1,4}?(?:extra|additional|more) )'
-    r'(?:weeks|months|years)\b'
+    r'(?:weeks|months|years|birthdays?|anniversaries|holidays?|milestones?)\b'
     r'(?! (?:of|before|until|without|between|free|in|on)\b)',
   ),
 ];
+
+final _survivalCaveat = _anyCase(
+  r'\b(?:not (?:yet )?(?:known|clear|proven|shown|powered|tested)|too early|'
+  r'unknown|unclear|uncertain|immature|did not (?:differ|show|improve)|'
+  r'no (?:clear |significant )?(?:difference|benefit|survival))\b',
+);
+final _aliveWord = _anyCase(
+  r'\b(?:alive|surviving|still living|overall survival)\b',
+);
+final _deathWord = _anyCase(
+  r'(?<!\bor (?:of |from )?)\b(?:died|deaths?|mortality)\b(?!,? or\b)',
+);
+final _deathPieceSplit = _anyCase(
+  r'[;,]|\band\b|\bversus\b|\bvs\.?\b|\bcompared (?:with|to)\b',
+);
+final _controlGroup = _anyCase(
+  r'\b(?:on|with|in|for|given|taking|receiving) (?:the )?'
+  r'(?:placebo|dummy|sham|control|standard|usual)\b',
+);
+
+/// Detects bare landmark survival comparisons (`82% alive vs 71%`) or fewer
+/// raw deaths on the study drug than on control without a caveat.
+String? _implicitSurvivalClaim(String sentence) {
+  if (_survivalCaveat.hasMatch(sentence)) return null;
+  if (_aliveWord.hasMatch(sentence) && !_deathWord.hasMatch(sentence)) {
+    final alivePercents = [
+      for (final (:quantity, :endpoints) in attributeEndpoints(sentence))
+        if (quantity.unit == QuantityUnit.percent &&
+            endpoints.length == 1 &&
+            endpoints.contains(Endpoint.overallSurvival) &&
+            !isDoubted(sentence, quantity.start))
+          quantity,
+    ];
+    if ({for (final it in alivePercents) it.value}.length >= 2) {
+      return alivePercents.first.text;
+    }
+  }
+  if (_deathWord.hasMatch(sentence)) {
+    final counts = <({double value, bool isControl, String text, int start})>[];
+    var offset = 0;
+    for (final match in _deathPieceSplit.allMatches(sentence)) {
+      _collectDeathCount(
+        sentence.substring(offset, match.start),
+        offset,
+        sentence,
+        counts,
+      );
+      offset = match.end;
+    }
+    _collectDeathCount(sentence.substring(offset), offset, sentence, counts);
+    final controls = counts.where((it) => it.isControl).toList();
+    final actives = counts.where((it) => !it.isControl).toList();
+    for (final active in actives) {
+      if (controls.any((control) => active.value < control.value)) {
+        return active.text;
+      }
+    }
+  }
+  return null;
+}
+
+void _collectDeathCount(
+  String piece,
+  int offset,
+  String sentence,
+  List<({double value, bool isControl, String text, int start})> out,
+) {
+  if (!_deathWord.hasMatch(piece)) return;
+  for (final quantity in parseQuantities(piece)) {
+    if (quantity.unit != QuantityUnit.none &&
+        quantity.unit != QuantityUnit.percent) {
+      continue;
+    }
+    final value = double.tryParse(quantity.value);
+    if (value == null) continue;
+    final start = offset + quantity.start;
+    if (isDoubted(sentence, start)) return;
+    out.add((
+      value: value,
+      isControl: _controlGroup.hasMatch(piece),
+      text: quantity.text,
+      start: start,
+    ));
+    return;
+  }
+}
 
 // ---------------------------------------------------------------------------
 // What the source proves
@@ -223,6 +309,7 @@ final _weak = _anyCase(
   r'\bexplorator\w*|\bsubgroups?\b|\bsubsets?\b|\bpost[- ]hoc\b|'
   r'\bconsistent with\b|\bsuggest\w*|\bsupport(?:s|ed|ing)?\b|\bmay\b|\bmight\b|'
   r'\bcould\b|\bappear\w*|\bnumerical\w*|\bnot (?:yet )?reached\b|'
+  r'\bnot (?:formally |statistically |yet )?tested\b|\bnot powered\b|'
   r'\bnon-?significant\w*|\bnot (?:\w+ ){0,2}?(?:significant\w*|differ\w*|'
   r'improv\w*|longer|better|prolong\w*)|\bdid not\b|\bno (?:\w+ ){0,3}?'
   r'(?:differences?|improvements?|benefit|gain)\b|\bshorter\b|\bworse\b|'
@@ -230,35 +317,88 @@ final _weak = _anyCase(
   r'\bsurvival (?:was|were) (?:similar|comparable)\b',
 );
 final _immature = _anyCase(r'\bimmatur\w*|\bnot (?:yet )?mature\b');
+final _historicalLook = _anyCase(
+  r'\bat the (?:first|earlier|prior|previous|interim|initial) '
+  r'(?:planned )?(?:look|analysis|cutoff)\b',
+);
+final _finalAnalysis = _anyCase(
+  r'\bat the final (?:overall survival )?analysis\b',
+);
+final _notTested = _anyCase(r'\bnot (?:formally |statistically )?tested\b');
+final _subgroupIntro = _anyCase(
+  r'\b(?:subgroups?|subsets?|explorator\w*|post[- ]hoc)\b',
+);
+final _backGroupRef = _anyCase(
+  r'\b(?:in|among|for) (?:that|this|these|those) '
+  r'(?:groups?|patients?|adults|women|men|participants?|population|cohort)\b',
+);
+final _introducesNext = _anyCase(r'(?:as follows|below)\.?$|:$');
 final _gain = _anyCase(
   r'\bimprov\w*|\blonger\b|\bprolong\w*|\bextend\w*|\bincreas\w*|\bbetter\b|'
   r'\bsuperior\w*|\bbenefit\b|\breduc\w*|\blower\w*|\bhigher\b|\bfewer\b',
 );
 final _significant = _anyCase(r'(?<!non)(?<!non-)\bsignifican(?:t|tly|ce)\b');
+final _significantInterval = _anyCase(
+  r'\b9[5-9](?:\.\d+)?% ?(?:confidence intervals?|credible intervals?|CIs?|CrIs?)'
+  r'[\s,:;=(\[]*(?:(?:of|from|was|is) )?(\d+\.\d+) ?(?:to|-|,|and|;) ?'
+  r'(\d+\.\d+)',
+);
+
+bool _hasSignificantRatioInterval(String clause) =>
+    _significantInterval.allMatches(clause).any((match) {
+      final low = double.tryParse(match[1]!);
+      final high = double.tryParse(match[2]!);
+      return low != null && high != null && low > 0 && low < high && high < 1;
+    });
 
 /// Whether [source] proves that people lived longer.
 ///
 /// One clause must name overall survival, report a gain, and be statistically
-/// significant, with no sign that the result is early, exploratory, limited to
-/// a subgroup, or in doubt. A key secondary outcome counts when it meets the
-/// same bar.
+/// significant (by probability value, wording, or a 95 percent or wider
+/// confidence interval below 1), with no sign that the result is early,
+/// exploratory, limited to a subgroup, or in doubt. A key secondary outcome
+/// counts when it meets the same bar.
 bool provesLongerSurvival(SourceRecord source) {
-  final clauses = [
-    for (final sentence in clinicalSentences('${source.title}\n${source.text}'))
-      for (final clause in _clauses(sentence))
-        if (_namesOverallSurvival(clause)) clause,
-  ];
-  if (clauses.any(_immature.hasMatch)) return false;
-  return clauses.any((clause) {
-    if (_weak.hasMatch(clause)) return false;
-    final ratios = relativeRatiosIn(clause);
-    if (ratios.any((ratio) => ratio >= 1)) return false;
-    final hasGain = _gain.hasMatch(clause) || ratios.isNotEmpty;
-    final isSignificant = givesProbability(clause)
-        ? hasLowProbability(clause)
-        : _significant.hasMatch(clause);
-    return hasGain && isSignificant;
-  });
+  final sentences = clinicalSentences('${source.title}\n${source.text}');
+  final clauses = <({String text, bool inSubgroup})>[];
+  for (final (index, sentence) in sentences.indexed) {
+    final prev = index > 0 ? sentences[index - 1] : null;
+    final inheritsSubgroup =
+        prev != null &&
+        _subgroupIntro.hasMatch(prev) &&
+        (_backGroupRef.hasMatch(sentence) || _introducesNext.hasMatch(prev));
+    if (_namesOverallSurvival(sentence) && _notTested.hasMatch(sentence)) {
+      return false;
+    }
+    for (final clause in _clauses(sentence)) {
+      if (_namesOverallSurvival(clause)) {
+        clauses.add((text: clause, inSubgroup: inheritsSubgroup));
+      }
+    }
+  }
+  var lastHistoricalImmature = -1;
+  for (final (index, clause) in clauses.indexed) {
+    if (!_immature.hasMatch(clause.text)) continue;
+    if (!_historicalLook.hasMatch(clause.text)) return false;
+    lastHistoricalImmature = index;
+  }
+  for (final (index, clause) in clauses.indexed) {
+    if (clause.inSubgroup || _weak.hasMatch(clause.text)) continue;
+    if (lastHistoricalImmature >= 0 &&
+        (index <= lastHistoricalImmature ||
+            !_finalAnalysis.hasMatch(clause.text))) {
+      continue;
+    }
+    final ratios = relativeRatiosIn(clause.text);
+    if (ratios.any((ratio) => ratio >= 1)) continue;
+    final hasGain = _gain.hasMatch(clause.text) || ratios.isNotEmpty;
+    final isSignificant = givesProbability(clause.text)
+        ? hasLowProbability(clause.text)
+        : _significant.hasMatch(clause.text) ||
+              (ratios.isNotEmpty && _hasSignificantRatioInterval(clause.text));
+    if (hasGain && isSignificant) return true;
+  }
+  return false;
 }
 
 /// Whether [clause] names overall survival or death.
@@ -271,21 +411,68 @@ bool _namesOverallSurvival(String clause) => endpointMentions(clause).any(
       clause.substring(mention.start, mention.end).toLowerCase() != 'survival',
 );
 
-/// Splits a sentence at semicolons and contrasting words that stand outside
+/// Splits a sentence at semicolons, contrasting words, and coordinate `and`
+/// clauses that introduce a second endpoint with its own verb, outside
 /// parentheses.
 List<String> _clauses(String sentence) {
   final clauses = <String>[];
   var start = 0;
+  var cursor = 0;
+  var depth = 0;
   for (final match in _clauseBreak.allMatches(sentence)) {
-    final before = sentence.substring(0, match.start);
-    final depth =
-        RegExp(r'[(\[]').allMatches(before).length -
-        RegExp(r'[)\]]').allMatches(before).length;
+    depth += _parenDelta(sentence, cursor, match.start);
+    cursor = match.start;
     if (depth > 0) continue;
     clauses.add(sentence.substring(start, match.start));
     start = match.start;
   }
-  return [...clauses, sentence.substring(start)];
+  final rough = [...clauses, sentence.substring(start)];
+  return [for (final part in rough) ..._splitEndpointAnd(part)];
+}
+
+List<String> _splitEndpointAnd(String clause) {
+  final mentions = endpointMentions(clause);
+  if (mentions.length < 2) return [clause];
+  final pieces = <String>[];
+  var start = 0;
+  var cursor = 0;
+  var depth = 0;
+  for (final match in _coordinateAnd.allMatches(clause)) {
+    depth += _parenDelta(clause, cursor, match.start);
+    cursor = match.start;
+    if (depth > 0) continue;
+    final hasBefore = mentions.any(
+      (mention) => mention.start >= start && mention.end <= match.start,
+    );
+    final hasAfter = mentions.any((mention) => mention.start >= match.end);
+    if (!hasBefore || !hasAfter) continue;
+    final before = clause.substring(start, match.start);
+    final after = clause.substring(match.end);
+    final bothHaveVerbs =
+        _finiteVerb.hasMatch(before) && _finiteVerb.hasMatch(after);
+    if (!bothHaveVerbs) continue;
+    pieces.add(before);
+    start = match.end;
+  }
+  return [...pieces, clause.substring(start)];
+}
+
+int _parenDelta(String text, int from, int to) {
+  var delta = 0;
+  for (var i = from; i < to; i++) {
+    switch (text.codeUnitAt(i)) {
+      case 0x28 || 0x5b: // ( [
+        delta++;
+      case 0x29 || 0x5d: // ) ]
+        delta--;
+    }
+  }
+  return delta;
 }
 
 final _clauseBreak = RegExp(r';|, (?:but|whereas|while|although)\b');
+final _coordinateAnd = RegExp(r',? and\b', caseSensitive: false);
+final _finiteVerb = _anyCase(
+  r'\b(?:was|were|is|are|improved|increased|decreased|fell|rose|remained|'
+  r'did|had|showed|favou?red|reached|prolonged|extended|lowered|reduced)\b',
+);

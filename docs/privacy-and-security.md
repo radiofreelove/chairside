@@ -29,7 +29,7 @@ What remains is what every download has. Cloudflare sees the IP address that it 
 | Someone changes the edition on the server or on the way | Ed25519 signature, checked before the content is read | Readers get no news until the good file is back |
 | Someone serves an old edition again to hide a correction | The app refuses anything older than what it has accepted | A new device accepts the old file until it sees a newer one |
 | The signing key leaks | A second key is trusted from the start | Until readers update, their app also trusts the leaked key. [Operations](operations.md#5-the-signing-key-leaked) has the plan. |
-| A model invents a fact | 57 rules, word-for-word quotes, two auditors from other makers | A wrong statement that matches the numbers. [What code cannot check](editorial-rules.md#what-code-cannot-check). |
+| A model invents a fact | 58 rules, word-for-word quotes, two auditors from other makers | A wrong statement that matches the numbers. [What code cannot check](editorial-rules.md#what-code-cannot-check). |
 | A source hides instructions for the models | Text is escaped and fenced. Models have no tools. Their answers must fit a fixed form and the source. | A misleading but accurate card |
 | A link in a feed points into a private network | [`safe_http.dart`](../packages/chairside_engine/lib/src/http/safe_http.dart) accepts only public addresses, `https`, and port 443, and checks every redirect again | None known |
 | A loop or a mistake spends money | [Four caps](spending-caps.md), written down before each call | $0.75 a day and $15 a month |

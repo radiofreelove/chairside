@@ -146,7 +146,7 @@ void main() {
       'identifiers': {'doi': '10.5555/example.1', 'nct': null, 'pmid': null},
     });
     expect(story.audit.toJson(), {
-      'rules_passed': 57,
+      'rules_passed': 58,
       // The lowest of three reviews: 22 + 23 + 22 or 23 + 22.
       'composite_score': story.audit.compositeScore,
       'verified_claims': 4,

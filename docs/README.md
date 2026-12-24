@@ -17,7 +17,7 @@ Readers who want the short version will find it in the [wiki](../wiki/Home.md).
 | Page | Answers |
 | --- | --- |
 | [Verify an edition](verify-an-edition.md) | How do I check a signature with OpenSSL and nothing from Chairside? |
-| [Editorial rules](editorial-rules.md) | What do the 57 rules refuse, and what can they not see? |
+| [Editorial rules](editorial-rules.md) | What do the 58 rules refuse, and what can they not see? |
 | [How Chairside uses AI](ai-use.md) | Which models write and check, and what do their makers keep? |
 | [Spending caps](spending-caps.md) | What stands between a bug and a bill? |
 | [Privacy and security](privacy-and-security.md) | Why can we say that nothing is collected, and what could go wrong anyway? |
@@ -75,6 +75,7 @@ Each record says what was decided, why, and what was turned down. A decision is 
 | [ADR-0013](decisions/0013-where-the-build-differs-from-the-plan.md) | Where the first version differs from its plan, and why |
 | [ADR-0014](decisions/0014-gemini-helium-thinking-and-output-limits.md) | Give Gemini Helium room to finish within the per-call cap |
 | [ADR-0015](decisions/0015-targeted-ios-accessibility-audit-matrix.md) | Run Apple's accessibility audit at the form-factor and text-size boundaries |
+| [ADR-0016](decisions/0016-adversarial-rule-hardening-and-medical-advice-rule.md) | Add a medical advice rule and harden editorial rule checks |
 
 ## Rules for these pages
 

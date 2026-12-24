@@ -23,7 +23,7 @@ A model can overlook its own mistakes, and a model from the same company may sha
 Models can be talked into things. Code cannot.
 
 - **Quotes.** When an auditor says "the source says so", code looks for that quote in the source, letter by letter.
-- **Numbers.** [57 rules](Rules-explained.md) compare every number with its unit, its outcome, and its group.
+- **Numbers.** [58 rules](Rules-explained.md) compare every number with its unit, its outcome, and its group.
 - **Labels.** Code writes "Phase 3 trial" from the study's own record. A model cannot make weak evidence look strong.
 - **Scores.** Evidence needs at least 20 of 25 points, and the total at least 80 of 100. Early studies get 16 points at most, so they never go out by themselves. When code and models disagree about a score, the lowest counts.
 

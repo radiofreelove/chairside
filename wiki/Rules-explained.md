@@ -1,6 +1,6 @@
 # Rules explained
 
-57 rules in code check every story. They use no AI: the same sentence always gets the same answer. This page shows the ones that matter most, with sentences that pass and sentences that fail.
+58 rules in code check every story. They use no AI: the same sentence always gets the same answer. This page shows the ones that matter most, with sentences that pass and sentences that fail.
 
 **These examples are tested.** Every change to the code runs each sentence on this page against the real rules. The studies are invented, and there is no medicine called zelvorafine.
 
@@ -137,6 +137,22 @@ The drug lowered infection-fighting white blood cells.
 This rule looks at a whole story and not at one sentence. When a study found only that tumors grew a little later (less than 3 months) or shrank, and the effect was small, the score for hope is cut. Then the story stays back, however well it is written. Hope that has to be taken back hurts.
 
 Studies about comfort, safety notices, and studies that prove longer life are exempt.
+
+## No instructions about your treatment
+
+Chairside reports what studies found. It never tells you to start, stop, or change a medicine.
+
+```source
+In this randomized trial, a rash was reported in 22% of patients on zelvorafine and 9% on placebo. The report gives no advice about stopping or changing the dose.
+```
+
+```refused directMedicalAdvice
+If the rash spreads, stop the pill until it settles, then start again at a lower amount.
+```
+
+```allowed
+The report did not say when doctors paused zelvorafine for a rash. People with questions about their dose can ask their care team.
+```
 
 ## What the rules cannot see
 

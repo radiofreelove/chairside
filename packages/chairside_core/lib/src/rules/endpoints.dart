@@ -113,8 +113,10 @@ final _patterns = <(Endpoint, RegExp)>[
       'got worse|worsened)\\b|'
       '\\b$_disease $_few(?:grew|got worse|progressed|worsened|growing|'
       'getting worse|not grown)\\b|'
-      r'\b(?:alive (?:and|but) )?(?:still )?free (?:of|from) (?:\w+ ){0,2}?'
+      '\\b(?:alive (?:and|but) )?(?:still )?free (?:of|from) (?:\\w+ ){0,2}?'
       r'progression\b|'
+      r'\b(?:disease )?progression (?:occurred|happened|'
+      r'was (?:seen|reported|observed)|rates?)\b|'
       '\\bcontroll?(?:ed|s|ing)? (?:the |their )?$_disease\\b|'
       '\\bslowed $_few$_disease\\b',
     ),
@@ -203,8 +205,20 @@ List<AttributedQuantity> attributeEndpoints(String sentence) {
   final groups = _groupMentions(endpointMentions(sentence), sentence);
   final cuts = _cuts(sentence, groups);
 
-  int pieceOf(int position) =>
-      cuts.lastIndexWhere((cut) => cut <= position) + 1;
+  int pieceOf(int position) {
+    var low = 0;
+    var high = cuts.length;
+    while (low < high) {
+      final mid = (low + high) >> 1;
+      if (cuts[mid] <= position) {
+        low = mid + 1;
+      } else {
+        high = mid;
+      }
+    }
+    return low;
+  }
+
   final byPiece = <int, Set<Endpoint>>{};
   for (final group in groups) {
     // A piece with two separate outcomes keeps the later one only when the

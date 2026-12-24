@@ -309,4 +309,201 @@ void main() {
       ], weak);
     });
   });
+
+  group('adversarial survival cases', () {
+    test('PFS significance does not spill onto OS inside one sentence', () {
+      const withFollowUp =
+          'Overall survival was higher, at 26.0 months with zorvatinib versus '
+          '24.0 months with placebo, and progression-free survival was '
+          'significantly improved (hazard ratio 0.61, p=0.001). The survival '
+          'difference itself was not tested.';
+      const singleSentence =
+          'Overall survival was higher, at 26.0 months with zorvatinib versus '
+          '24.0 months with placebo, and progression-free survival was '
+          'significantly improved (hazard ratio 0.61, p=0.001).';
+      expect(isRefused(lived, withFollowUp), isTrue);
+      expect(isRefused(lived, singleSentence), isTrue);
+      expect(
+        isRefused(
+          lived,
+          'Both progression-free survival and overall survival were '
+          'significantly longer with drug A (P<0.001).',
+        ),
+        isFalse,
+      );
+      expect(
+        isRefused(
+          lived,
+          'Overall survival was longer with drug A, and the gain was '
+          'statistically significant (P=0.004).',
+        ),
+        isFalse,
+      );
+    });
+
+    test('a subgroup limit in the preceding sentence vetoes OS proof', () {
+      const subgroup =
+          'Outcomes in the subgroup of patients whose tumors carried marker Q '
+          'were as follows. Overall survival improved significantly in that '
+          'group (hazard ratio 0.70, p=0.02), with median overall survival of '
+          '30.1 months versus 21.4 months. No survival result was reported for '
+          'patients without marker Q.';
+      const exploratory =
+          'In an exploratory analysis, results were as follows. Overall '
+          'survival improved significantly in those patients (hazard ratio '
+          '0.70, p=0.02).';
+      expect(isRefused(lived, subgroup), isTrue);
+      expect(isRefused(lived, exploratory), isTrue);
+    });
+
+    test('landmark alive percentages need proof or a caveat', () {
+      const unproven =
+          'Progression-free survival was significantly longer with zorvatinib '
+          '(hazard ratio 0.66, p=0.01). At 3 years, 82 percent of the '
+          'zorvatinib group and 71 percent of the placebo group were alive. '
+          'No survival analysis was reported, and follow-up is continuing.';
+      expect(
+        isRefused(
+          'At 3 years, 82 percent were alive with zorvatinib, compared with '
+          '71 percent with placebo.',
+          unproven,
+        ),
+        isTrue,
+      );
+      expect(
+        isRefused(
+          'At 3 years, 82 percent were alive and free of cancer with '
+          'zorvatinib, compared with 71 percent with placebo.',
+          unproven,
+        ),
+        isFalse,
+      );
+      expect(
+        isRefused(
+          'At 3 years, 82 percent were alive with zorvatinib and 71 percent '
+          'with placebo, though it is not yet known whether people live '
+          'longer.',
+          unproven,
+        ),
+        isFalse,
+      );
+      expect(
+        isRefused(
+          'At 2 years, 42 percent were alive with drug A versus 28 percent '
+              'with drug B.',
+          'Overall survival was significantly longer with drug A (P=0.01).',
+        ),
+        isFalse,
+      );
+    });
+
+    test('fewer deaths than placebo need proof, harms stay allowed', () {
+      const unproven =
+          'Deaths occurred in 12 of 210 patients on zorvatinib and 19 of 205 '
+          'patients on placebo during the treatment period. The trial was not '
+          'powered for mortality, and no survival analysis was reported.';
+      expect(
+        isRefused(
+          '12 people died on zorvatinib, and 19 died on placebo.',
+          unproven,
+        ),
+        isTrue,
+      );
+      expect(
+        isRefused(
+          '19 people died on zorvatinib, and 12 died on placebo.',
+          unproven,
+        ),
+        isFalse,
+      );
+      expect(isRefused('12 people died during treatment.', unproven), isFalse);
+      expect(
+        isRefused(
+          '12 people died on zorvatinib and 19 on placebo, though the trial '
+          'was not powered to compare deaths.',
+          unproven,
+        ),
+        isFalse,
+      );
+    });
+
+    test('life-extension euphemisms in glossary definitions are refused', () {
+      final findings = checkGrounding(
+        quietStory(
+          glossary: const [
+            GlossaryItem(
+              term: 'Zorvatinib',
+              definition:
+                  'A study medicine that gives people more birthdays and more '
+                  'family milestones after treatment.',
+            ),
+          ],
+        ),
+        record(),
+      );
+      expect(
+        findings.map((finding) => finding.rule),
+        contains(RuleId.survivalClaimUnsupported),
+      );
+    });
+
+    test('a 95 percent CI below one proves overall survival', () {
+      expect(
+        isRefused(
+          lived,
+          'Overall survival was longer with zorvatinib, with a median of 31.2 '
+          'months versus 24.6 months (hazard ratio 0.71, 95 percent confidence '
+          'interval 0.56 to 0.90). Follow-up was complete, with a median of '
+          '48 months.',
+        ),
+        isFalse,
+      );
+      expect(
+        isRefused(
+          lived,
+          'Overall survival was longer with zorvatinib (hazard ratio 0.71, 90 '
+          'percent confidence interval 0.56 to 0.90).',
+        ),
+        isTrue,
+      );
+      expect(
+        isRefused(
+          lived,
+          'Overall survival was longer with zorvatinib (hazard ratio 0.85, 95 '
+          'percent confidence interval 0.60 to 1.04).',
+        ),
+        isTrue,
+      );
+    });
+
+    test('an earlier immature look does not veto a final analysis', () {
+      expect(
+        isRefused(
+          lived,
+          'Overall survival data were immature at the first planned look, in '
+          '2024. At the final analysis, overall survival was significantly '
+          'longer with zorvatinib (hazard ratio 0.72, p=0.003), with a median '
+          'of 33.0 months versus 25.1 months and a median follow-up of 52 '
+          'months.',
+        ),
+        isFalse,
+      );
+      expect(
+        isRefused(
+          lived,
+          'Overall survival was significantly longer with zorvatinib (hazard '
+          'ratio 0.72, p=0.003). However, overall survival data were immature.',
+        ),
+        isTrue,
+      );
+      expect(
+        isRefused(
+          lived,
+          'At the first planned look, overall survival data were immature '
+          '(hazard ratio 0.72, p=0.003).',
+        ),
+        isTrue,
+      );
+    });
+  });
 }

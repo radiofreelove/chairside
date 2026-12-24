@@ -77,7 +77,7 @@ const _specificationEditionJson = '''
         }
       },
       "audit": {
-        "rules_passed": 57,
+        "rules_passed": 58,
         "composite_score": 89,
         "verified_claims": 11,
         "drafter_model": "gemini-helium",

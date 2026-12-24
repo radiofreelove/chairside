@@ -9,7 +9,7 @@ A phase is done when its gate is met. A gate is never moved to make a date.
 | Phase | What it brings | State | Gate |
 | --- | --- | --- | --- |
 | 0. Foundation | Accounts, keys, workspace, documents | Done | [CI](https://github.com/radiofreelove/chairside/actions/workflows/ci.yml) is green, both public keys are in [`edition_keys.json`](../config/edition_keys.json), and `smoke` reaches every service |
-| 1. Design and core | Design system, format, signatures, 57 rules | Done | Every rule has a passing and a failing test, and every palette meets its floors |
+| 1. Design and core | Design system, format, signatures, 58 rules | Done | Every rule has a passing and a failing test, and every palette meets its floors |
 | 2. Website | `readchairside.com` without scripts | Done | The live pages match the build byte by byte |
 | 3. Pipeline | Reading, writing, checking, signing | Done | A rehearsal on the real services goes through every stage |
 | 4. Rehearsal and review | 14 days or 30 stories, checked by hand | In progress | See below |

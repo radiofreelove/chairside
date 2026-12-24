@@ -1,6 +1,6 @@
 # Editorial rules
 
-Code checks every story card against 57 rules before readers see it. Each rule can only say no. A card that breaks one goes back to the writer once, and a card that still breaks one is dropped.
+Code checks every story card against 58 rules before readers see it. Each rule can only say no. A card that breaks one goes back to the writer once, and a card that still breaks one is dropped.
 
 This page is the full list. [Rules explained](../wiki/Rules-explained.md) shows the most important ones with real sentences that pass and fail, and the checks run those sentences on every change.
 
@@ -57,7 +57,7 @@ Topics come from a fixed list of 13: breast, lung, colorectal and other digestiv
 
 A card has two or three takeaways. The first layer (headline, why it matters, takeaways) may not read above grade 9.0 on the [Flesch-Kincaid scale](https://en.wikipedia.org/wiki/Flesch%E2%80%93Kincaid_readability_tests). Names that the reader cannot avoid, such as the name of a drug, do not count toward the grade.
 
-## The 57 rules
+## The 58 rules
 
 ### Before drafting
 
@@ -99,7 +99,8 @@ These run before any model sees a record. When an approved story waits overnight
 
 | Rule | What it refuses |
 | --- | --- |
-| `hypeCure` | The word cure in any form |
+| `directMedicalAdvice` | Direct treatment or dosing instructions addressed to readers |
+| `hypeCure` | The word cure in any form, and unqualified promises that cancer will not return |
 | `hypeMiracle` | The word miracle in any form |
 | `hypeBreakthrough` | The word breakthrough in any spelling, except for symptoms such as breakthrough pain and for the FDA's Breakthrough Therapy designation |
 | `hypeGameChanger` | Game changer |
@@ -174,7 +175,7 @@ These gaps are known. The editorial auditor and the owner's spot checks are the 
 
 - Whether a true sentence still leaves a wrong impression
 - Whether the most important finding became the headline
-- Direct advice in unusual words. No rule in code looks for instructions to readers.
+- Direct advice in unusual words. `directMedicalAdvice` catches common dosing and treatment instructions, but subtler suggestions rely on the editorial auditor.
 - Loose wording such as "fully approved" for an accelerated approval. The label on the card is written by code and stays right.
 - Mistakes that are already in the source
 
