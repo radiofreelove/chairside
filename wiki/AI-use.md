@@ -12,7 +12,7 @@ AI writes every story. This page says which models do what, what they see, and w
 | Stand-in for the first check | Llama 3.3 70B | Meta | Cloudflare |
 | Stand-in for the second check | gpt-oss-20b | OpenAI | Cloudflare |
 
-Gemini Helium thinks briefly when it sorts (`low`) and longer when it writes (`medium`). Every setting is in [`ai_models.json`](../config/ai_models.json).
+Gemini Helium uses brief thinking (`low`) when it sorts and when it writes, with limits of 1,600 and 4,000 output tokens. Every setting is in [`ai_models.json`](../config/ai_models.json).
 
 You can read the exact instructions that each model gets: [sorting](../prompts/triage.v1.md), [writing](../prompts/draft.v1.md), [quotes](../prompts/audit_quotes.v1.md), and [balance](../prompts/audit_editorial.v1.md).
 

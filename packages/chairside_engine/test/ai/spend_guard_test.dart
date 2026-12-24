@@ -73,7 +73,7 @@ void main() {
   test('writes the worst case down before the call', () async {
     final call = await ask(guard());
     // 12,000 bytes are at most 6,000 tokens.
-    expect(call.worstCase.costMicroUsd, 6000 * 15 ~/ 10 + 2400 * 75 ~/ 10);
+    expect(call.worstCase.costMicroUsd, 6000 * 15 ~/ 10 + 4000 * 75 ~/ 10);
     expect(total(), call.worstCase.costMicroUsd);
   });
 
@@ -118,13 +118,13 @@ void main() {
     });
 
     test('over 0.75 USD for one day', () async {
-      await spent(750000 - 27000);
+      await spent(750000 - 39000);
       await ask(guard());
       await expectLater(ask(guard()), stops(SpendDecision.overDailyCap));
     });
 
     test('over 15 USD for one month', () async {
-      await spent(15000000 - 27000, day: '2027-01-02');
+      await spent(15000000 - 39000, day: '2027-01-02');
       await ask(guard());
       await expectLater(ask(guard()), stops(SpendDecision.overMonthlyCap));
     });
@@ -148,7 +148,7 @@ void main() {
   });
 
   test('two calls at once cannot both take the last of the money', () async {
-    await spent(750000 - 27000);
+    await spent(750000 - 39000);
     final it = guard();
     final results = await Future.wait([
       for (var i = 0; i < 3; i++)
@@ -158,7 +158,7 @@ void main() {
   });
 
   test('its own memory counts when the ledger forgets', () async {
-    final it = guard(caps: models.caps.loweredBy(perDayMicroUsd: 30000));
+    final it = guard(caps: models.caps.loweredBy(perDayMicroUsd: 40000));
     await ask(it);
     database.execute('DELETE FROM ai_spend_ledger');
     await expectLater(ask(it), stops(SpendDecision.overDailyCap));

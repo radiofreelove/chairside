@@ -110,10 +110,7 @@ void main() {
       'store': false,
       'system_instruction': 'Write a card.',
       'input': '<untrusted_candidate_data>\n</untrusted_candidate_data>',
-      'generation_config': {
-        'thinking_level': 'medium',
-        'max_output_tokens': 2400,
-      },
+      'generation_config': {'thinking_level': 'low', 'max_output_tokens': 4000},
       'response_format': {
         'type': 'text',
         'mime_type': 'application/json',
@@ -171,7 +168,7 @@ void main() {
         role: GeminiRole(
           modelId: 'gemini-helium',
           thinkingLevel: 'high',
-          maxOutputTokens: 2400,
+          maxOutputTokens: 4000,
           dailyCallCap: 13,
           pricing: models.draft.pricing,
         ),

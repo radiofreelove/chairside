@@ -32,12 +32,12 @@ Without any credit, the most that Chairside could cost is still the cap of $15 a
 
 ## How the estimate is made
 
-Nothing has run live yet, so this comes from the size of real requests. Two real abstracts, one of 1,900 characters and one of 3,100, were put into the exact requests that the pipeline would send:
+Only the first rehearsal has run, so this comes from the size of real requests. Two real abstracts, one of 1,900 characters and one of 3,100, were put into the exact requests that the pipeline would send:
 
 | Call | Input tokens, about | Output with thinking, assumed | Cost |
 | --- | --- | --- | --- |
-| Sorting a study | 1,600 to 1,900 | 250 to 400 | $0.004 to $0.006 |
-| Writing a card | 2,300 to 2,600 | 1,500 to 2,400 | $0.015 to $0.022 |
+| Sorting a study | 1,600 to 1,900 | 250 to 600 | $0.004 to $0.008 |
+| Writing a card | 2,300 to 2,600 | 1,000 to 2,400 | $0.011 to $0.022 |
 
 The input counts one token for every 4 bytes, which is an assumption too. A month then costs:
 
