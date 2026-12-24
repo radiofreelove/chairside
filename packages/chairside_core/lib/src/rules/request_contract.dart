@@ -6,7 +6,7 @@ const geminiInteractionsUrl =
     'https://generativelanguage.googleapis.com/v1/interactions';
 
 /// The highest `max_output_tokens` that any stage may ask for.
-const maxGeminiOutputTokens = 2400;
+const maxGeminiOutputTokens = 4000;
 
 /// The thinking levels that any stage may ask for.
 const allowedThinkingLevels = {'low', 'medium'};

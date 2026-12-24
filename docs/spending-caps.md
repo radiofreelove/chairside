@@ -35,8 +35,8 @@ Two examples:
 
 | Call | Input | Output and thinking | Cost |
 | --- | --- | --- | --- |
-| Sorting a study | 1,900 | 400 | 5,850 micro-dollars, or $0.00585 |
-| Writing a card | 2,600 | 2,400 | 21,900 micro-dollars, or $0.0219 |
+| Sorting a study | 1,900 | 500 | 6,600 micro-dollars, or $0.0066 |
+| Writing a card | 2,600 | 1,400 | 14,400 micro-dollars, or $0.0144 |
 
 `max_output_tokens` limits answer and thinking together. When a model uses it up, the answer comes back as `incomplete`. It is still billed, so it still counts.
 

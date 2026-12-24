@@ -18,8 +18,8 @@ The exact settings are in [`config/ai_models.json`](../config/ai_models.json). T
 
 | Setting | Sorting | Writing | Both auditors |
 | --- | --- | --- | --- |
-| Thinking level | low | medium | not used |
-| Most output tokens | 400 | 2,400 | 1,100 for quotes, 750 for balance |
+| Thinking level | low | low | not used |
+| Most output tokens | 1,600 | 4,000 | 1,100 for quotes, 750 for balance |
 | Most calls a day | 40 | 13 | 8 each |
 
 ## What the models see

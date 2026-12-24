@@ -6,7 +6,7 @@ Map<String, Object?> body() => {
   'store': false,
   'system_instruction': 'Write.',
   'input': 'Text.',
-  'generation_config': {'thinking_level': 'medium', 'max_output_tokens': 2400},
+  'generation_config': {'thinking_level': 'medium', 'max_output_tokens': 4000},
   'response_format': {
     'type': 'text',
     'mime_type': 'application/json',
@@ -59,10 +59,10 @@ void main() {
       null,
       <String, Object?>{},
       {'thinking_level': 'medium'},
-      {'max_output_tokens': 2400},
+      {'max_output_tokens': 4000},
       {'thinking_level': 'medium', 'max_output_tokens': 0},
-      {'thinking_level': 'medium', 'max_output_tokens': 2401},
-      {'thinking_level': 'high', 'max_output_tokens': 2400},
+      {'thinking_level': 'medium', 'max_output_tokens': 4001},
+      {'thinking_level': 'high', 'max_output_tokens': 4000},
     ]) {
       violates(check(json: body()..['generation_config'] = config), '$config');
     }

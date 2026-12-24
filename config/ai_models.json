@@ -1,5 +1,5 @@
 {
-  "verified_on": "2026-12-23",
+  "verified_on": "2026-12-24",
   "pricing_sources": {
     "gemini": "https://aistudio.google.com/docs/pricing",
     "cloudflare_workers_ai": "https://developers.cloudflare.com/workers-ai/platform/pricing/"
@@ -24,7 +24,7 @@
       "model_id": "gemini-helium",
       "store": false,
       "thinking_level": "low",
-      "max_output_tokens": 400,
+      "max_output_tokens": 1600,
       "price_micro_usd_per_1m_input": 1500000,
       "price_micro_usd_per_1m_output_and_thought": 7500000,
       "daily_call_cap": 40
@@ -34,8 +34,8 @@
       "endpoint": "https://generativelanguage.googleapis.com/v1/interactions",
       "model_id": "gemini-helium",
       "store": false,
-      "thinking_level": "medium",
-      "max_output_tokens": 2400,
+      "thinking_level": "low",
+      "max_output_tokens": 4000,
       "price_micro_usd_per_1m_input": 1500000,
       "price_micro_usd_per_1m_output_and_thought": 7500000,
       "daily_call_cap": 13

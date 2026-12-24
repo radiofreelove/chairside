@@ -45,11 +45,19 @@ void main() {
     final models = AiModels.parse(committed);
     expect(models.triage.modelId, 'gemini-helium');
     expect(models.triage.thinkingLevel, 'low');
-    expect(models.triage.maxOutputTokens, 400);
+    expect(models.triage.maxOutputTokens, 1600);
     expect(models.triage.dailyCallCap, 40);
-    expect(models.draft.thinkingLevel, 'medium');
-    expect(models.draft.maxOutputTokens, 2400);
+    expect(models.draft.thinkingLevel, 'low');
+    expect(models.draft.maxOutputTokens, 4000);
     expect(models.draft.dailyCallCap, 13);
+    expect(
+      estimateMaxGeminiCostMicroUsd(
+        requestUtf8Bytes: 24000,
+        maxOutputTokens: models.draft.maxOutputTokens,
+        pricing: models.draft.pricing,
+      ),
+      lessThanOrEqualTo(models.caps.perCallMicroUsd),
+    );
     expect(models.draft.pricing.microUsdPerMillionInput, 1500000);
     expect(models.draft.pricing.microUsdPerMillionOutputAndThought, 7500000);
     expect(models.caps, SpendCaps.standard);
@@ -121,7 +129,7 @@ void main() {
       (
         'an answer could be longer than planned',
         'roles.draft.max_output_tokens',
-        2401,
+        4001,
       ),
       ('a price is missing', 'roles.triage.price_micro_usd_per_1m_input', null),
       ('an auditor would improvise', 'roles.audit_quotes.temperature', 0.7),
