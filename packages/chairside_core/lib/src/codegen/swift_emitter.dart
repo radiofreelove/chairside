@@ -390,6 +390,7 @@ void _writeLayout(StringBuffer swift, DesignTokens tokens) {
     'compactBelow': tokens.layout.compactBelow,
     'readingWidth': tokens.layout.readingWidth,
     'mastheadMinHeight': tokens.layout.mastheadMinHeight,
+    'sheetSpareRoom': tokens.layout.sheetSpareRoom,
     'gutter': tokens.layout.gutter,
     'gutterCompact': tokens.layout.gutterCompact,
   });

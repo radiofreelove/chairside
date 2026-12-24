@@ -21,12 +21,21 @@ enum MeasuredContrast {
     let area = CGRect(
       x: (onScreen.minX * scale).rounded(), y: (onScreen.minY * scale).rounded(),
       width: (onScreen.width * scale).rounded(), height: (onScreen.height * scale).rounded())
-    guard let cut = picture.cgImage?.cropping(to: area) else { return nil }
+    guard let whole = picture.cgImage, let cut = whole.cropping(to: area) else { return nil }
     let cells = Cells(of: cut, side: max(4, Int(side * scale / 2)))
+    // Looking for them takes a while, and most words do not need it.
+    var papers: PaperTones?
     var found: [Double] = []
     for row in 0..<max(1, cells.rows - 1) {
       for column in 0..<max(1, cells.columns - 1) {
-        if let one = contrast(in: cells.square(row: row, column: column)) { found.append(one) }
+        let square = cells.square(row: row, column: column)
+        var one = contrast(in: square)
+        if let low = one, low < AuditedScreen.floor {
+          let tones = papers ?? PaperTones(of: whole, scale: scale)
+          papers = tones
+          one = contrast(in: square, on: tones)
+        }
+        if let one { found.append(one) }
       }
     }
     guard let lowest = found.min(), let highest = found.max() else { return nil }
@@ -39,21 +48,36 @@ enum MeasuredContrast {
   /// stands out most and fills a two-hundredth of the square. The result is nil
   /// when less than a twentieth stands out at all, because the edge of a letter
   /// that is cut off says nothing about its color.
-  private static func contrast(in square: Cells.Square) -> Double? {
-    guard let paper = square.values.max(by: { $0.count < $1.count })?.color else { return nil }
+  ///
+  /// Window light puts two tones of paper into one square, and the second would
+  /// look like pale letters. So whatever stands out no more than another one of
+  /// `papers` is paper, or the soft edge between the two.
+  private static func contrast(in square: Square, on papers: PaperTones? = nil) -> Double? {
+    guard let paper = square.max(by: { $0.value.count < $1.value.count }) else { return nil }
+    let background = paper.value.color
     let total = square.values.reduce(0) { $0 + $1.count }
-    let shades = square.values.map { shade in
-      (contrast: paper.contrast(with: shade.color), count: shade.count)
+    let shades = square.map { tone, shade in
+      (contrast: background.contrast(with: shade.color), count: shade.count, tone: tone)
     }
     .sorted { $0.contrast > $1.contrast }
-    let standingOut = shades.prefix { $0.contrast >= 1.3 }.reduce(0) { $0 + $1.count }
-    guard standingOut * 20 >= total else { return nil }
+    let second = shades.first { shade in
+      shade.tone != paper.key && shade.count * 200 >= total
+        && papers?.tones.contains(shade.tone) == true
+    }
+    let letters = shades.prefix { $0.contrast >= 1.3 && $0.contrast > second?.contrast ?? 0 }
+    guard letters.reduce(0, { $0 + $1.count }) * 20 >= total else { return nil }
     var count = 0
-    return shades.first { shade in
+    return letters.first { shade in
       count += shade.count
       return count * 200 >= total
     }?.contrast
   }
+
+  /// A color with 32 steps for each channel, so that close colors count as one.
+  private typealias Tone = UInt16
+
+  /// Every shade in a part of the picture.
+  private typealias Square = [Tone: Shade]
 
   /// Pixels of nearly the same color.
   private struct Shade {
@@ -81,33 +105,19 @@ enum MeasuredContrast {
 
   /// The colors in small cells. Four neighbors make one square.
   private struct Cells {
-    /// Every shade in a part of the picture. A key has 32 steps for each channel,
-    /// so that close colors count as one.
-    typealias Square = [UInt16: Shade]
-
     let rows: Int
     let columns: Int
     private var colors: [Square]
 
     init(of image: CGImage, side: Int) {
-      let (width, height) = (image.width, image.height)
-      rows = (height + side - 1) / side
-      columns = (width + side - 1) / side
+      let dots = Dots(of: image, width: image.width, height: image.height)
+      rows = (dots.height + side - 1) / side
+      columns = (dots.width + side - 1) / side
       colors = Array(repeating: [:], count: rows * columns)
-      var bytes = [UInt8](repeating: 0, count: width * height * 4)
-      bytes.withUnsafeMutableBytes { memory in
-        let context = CGContext(
-          data: memory.baseAddress, width: width, height: height, bitsPerComponent: 8,
-          bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
-          bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
-        context?.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-      }
-      for y in 0..<height {
-        for x in 0..<width {
-          let at = (y * width + x) * 4
-          let (red, green, blue) = (bytes[at], bytes[at + 1], bytes[at + 2])
-          let key = UInt16(red >> 3) << 10 | UInt16(green >> 3) << 5 | UInt16(blue >> 3)
-          colors[y / side * columns + x / side][key, default: Shade()]
+      for y in 0..<dots.height {
+        for x in 0..<dots.width {
+          let (red, green, blue) = dots.color(x: x, y: y)
+          colors[y / side * columns + x / side][dots.tone(x: x, y: y), default: Shade()]
             .add(red: red, green: green, blue: blue)
         }
       }
@@ -121,6 +131,75 @@ enum MeasuredContrast {
         }
       }
       return sum
+    }
+  }
+
+  /// The tones that something behind the words can have.
+  ///
+  /// Each of them fills a whole square somewhere on the picture, and no letter is
+  /// as thick as that.
+  private struct PaperTones {
+    /// The side of such a square, in points.
+    private static let side = 12
+
+    private(set) var tones: Set<Tone> = []
+
+    init(of image: CGImage, scale: Double) {
+      // One dot for each point is enough.
+      let dots = Dots(
+        of: image, width: Int(Double(image.width) / scale),
+        height: Int(Double(image.height) / scale))
+      // How large a square of one tone can be that ends at each dot of a row.
+      var above = (tones: [Tone](), sides: [Int]())
+      for y in 0..<dots.height {
+        var row = (tones: [Tone](), sides: [Int]())
+        for x in 0..<dots.width {
+          let tone = dots.tone(x: x, y: y)
+          var side = 1
+          if x > 0, y > 0, row.tones[x - 1] == tone, above.tones[x] == tone,
+            above.tones[x - 1] == tone
+          {
+            side += min(row.sides[x - 1], above.sides[x], above.sides[x - 1])
+          }
+          if side == Self.side { tones.insert(tone) }
+          row.tones.append(tone)
+          row.sides.append(side)
+        }
+        above = row
+      }
+    }
+  }
+
+  /// The colors of a picture, dot by dot.
+  private struct Dots {
+    let width: Int
+    let height: Int
+    private let bytes: [UInt8]
+
+    /// Draws `image` in this size and reads it. No colors mix on the way.
+    init(of image: CGImage, width: Int, height: Int) {
+      var bytes = [UInt8](repeating: 0, count: width * height * 4)
+      bytes.withUnsafeMutableBytes { memory in
+        let context = CGContext(
+          data: memory.baseAddress, width: width, height: height, bitsPerComponent: 8,
+          bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
+          bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+        context?.interpolationQuality = .none
+        context?.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+      }
+      self.width = width
+      self.height = height
+      self.bytes = bytes
+    }
+
+    func color(x: Int, y: Int) -> (red: UInt8, green: UInt8, blue: UInt8) {
+      let at = (y * width + x) * 4
+      return (bytes[at], bytes[at + 1], bytes[at + 2])
+    }
+
+    func tone(x: Int, y: Int) -> Tone {
+      let dot = color(x: x, y: y)
+      return Tone(dot.red >> 3) << 10 | Tone(dot.green >> 3) << 5 | Tone(dot.blue >> 3)
     }
   }
 }

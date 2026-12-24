@@ -145,6 +145,7 @@
     "compact_below": 360,
     "reading_width": 680,
     "masthead_min_height": 72,
+    "sheet_spare_room": 0.125,
     "gutter": 20,
     "gutter_compact": 16
   },

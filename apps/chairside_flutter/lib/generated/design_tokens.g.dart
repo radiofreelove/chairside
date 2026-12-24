@@ -191,6 +191,7 @@ abstract final class ChairsideTokens {
     compactBelow: 360,
     readingWidth: 680,
     mastheadMinHeight: 72,
+    sheetSpareRoom: 0.125,
     gutter: 20,
     gutterCompact: 16,
   );

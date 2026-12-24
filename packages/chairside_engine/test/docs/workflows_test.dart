@@ -222,6 +222,31 @@ void main() {
     }
   });
 
+  // Each run takes five of the few Macs that GitHub gives out at the same time.
+  test('a newer commit stops the tests on a branch, but never on main', () {
+    final rule = workflows['ios-ci-release.yml']!['concurrency'] as YamlMap;
+    const onBranch =
+        "github.event_name != 'workflow_dispatch' && "
+        "github.ref != 'refs/heads/main'";
+    expect(rule['cancel-in-progress'], '\${{ $onBranch }}');
+    // A run with a group of its own has nothing to stop and nothing to wait for.
+    expect(
+      rule['group'],
+      'ios-\${{ $onBranch && github.ref || github.run_id }}',
+    );
+  });
+
+  test('every run on a Mac names the complaints that do not count', () {
+    final jobs = workflows['ios-ci-release.yml']!['jobs'] as YamlMap;
+    final steps = ((jobs['screens'] as YamlMap)['steps'] as YamlList)
+        .cast<YamlMap>();
+    final step = steps.singleWhere(
+      (it) => '${it['run']}'.contains('ios/report_excuses.sh'),
+    );
+    expect('${step['run']}', contains('standard.log careful.log'));
+    expect(step['if'], startsWith('(success() || failure())'));
+  });
+
   test('a step that explains a run on a Mac hands over its whole log', () {
     final steps = [
       for (final step in stepsOf(workflows['ios-ci-release.yml']!))

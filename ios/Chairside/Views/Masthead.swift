@@ -203,13 +203,17 @@ extension MastheadLayout {
       + (Self.railBottom - Self.stripBottom) * openness(foldedBy: distance)
   }
 
+  /// Where the reader's place starts.
+  func placeTop(foldedBy distance: Double) -> Double {
+    height(foldedBy: distance) - spaceUnderPlace(foldedBy: distance) - placeHeight
+  }
+
   /// The lines that the reader's place has not reached yet.
   ///
   /// A line is all there until then, and goes at once. The reader can stop
   /// anywhere, so nothing may rest half faded.
   func linesLeft(foldedBy distance: Double) -> [Line] {
-    var end = height(foldedBy: distance)
-    if place != nil { end -= spaceUnderPlace(foldedBy: distance) + placeHeight }
+    let end = place == nil ? height(foldedBy: distance) : placeTop(foldedBy: distance)
     return lines.filter { $0.bottom + Space.xs <= end }
   }
 }
@@ -256,10 +260,11 @@ struct Masthead: View {
         .padding(.horizontal, side)
         .animation(theme.animation(ChairsideLayoutTokens.Motion.press), value: shown)
       if let place = layout.place {
+        // It counts from the top. The light keeps its height, so the lower end of
+        // this stack stays where it was when the header folds.
         position(place)
+          .padding(.top, layout.placeTop(foldedBy: foldedBy))
           .padding(.horizontal, side)
-          .padding(.bottom, layout.spaceUnderPlace(foldedBy: foldedBy))
-          .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
       }
     }
     .frame(maxWidth: .infinity, alignment: .topLeading)

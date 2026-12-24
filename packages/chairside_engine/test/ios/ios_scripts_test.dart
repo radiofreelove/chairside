@@ -88,6 +88,35 @@ void main() {
     expect(note, contains('too bad%0A::add-mask::'));
   });
 
+  test(
+    'a list that is too long for its note is cut, and nothing fails',
+    () async {
+      final log = logWith(
+        [
+          for (var i = 100; i < 1000; i++)
+            'COMPLAINT $i. Filter: "Größe" may be clipped at larger sizes.',
+        ].join('\n'),
+      );
+      final result = await run('report_problems.sh', [log]);
+      expect(result.exitCode, 0, reason: '${result.stderr}');
+      final lines = '${result.stdout}'.split('\n');
+      expect(lines.where((it) => it.startsWith('COMPLAINT ')), hasLength(900));
+      final note = lines.singleWhere((it) => it.startsWith('::error '));
+      expect(note, contains('::COMPLAINT 100. Filter: "Größe" may be'));
+      final words = note.split('::').last.replaceAll('%0A', '\n');
+      expect(words.length, inInclusiveRange(3800, 4000));
+    },
+  );
+
+  test('half a letter is left out, and nothing fails', () async {
+    // The line is cut after 600 bytes here, and each of its letters has two.
+    final log = logWith('COMPLAINT 1. ${'ö' * 400}');
+    final result = await run('report_problems.sh', [log]);
+    expect(result.exitCode, 0, reason: '${result.stderr}');
+    final note = '${result.stdout}'.trim().split('\n').last;
+    expect(note, matches(RegExp(r'::COMPLAINT 1\. ö{293,}$')));
+  });
+
   test('Xcode explains why it found no device', () async {
     final log = logWith(
       'Command line invocation:\n'
@@ -105,6 +134,34 @@ void main() {
       allOf(contains('name:iPhone 17 }'), contains('no available devices')),
     );
     expect(result.stdout, isNot(contains('Command line invocation')));
+  });
+
+  test(
+    'every complaint that does not count is named with its reason',
+    () async {
+      final log = logWith(
+        'LET PASS testSmall: Filter: Contrast failed | measured 7.1 to 1\n'
+        '    t =     1.00s Tap "Filter" Button\n'
+        'LET PASS testLarge: About: Contrast failed | measured 6.4 to 1\n'
+        'LET PASS testSmall: Filter: Contrast failed | measured 7.1 to 1\n',
+      );
+      final result = await run('report_excuses.sh', [log, 'missing.log']);
+      expect(result.exitCode, 0, reason: '${result.stderr}');
+      expect(
+        [for (final line in '${result.stdout}'.trim().split('\n')) line.trim()],
+        [
+          '::group::Complaints in $log that do not count',
+          '1 LET PASS testLarge: About: Contrast failed | measured 6.4 to 1',
+          '2 LET PASS testSmall: Filter: Contrast failed | measured 7.1 to 1',
+          '::endgroup::',
+        ],
+      );
+    },
+  );
+
+  test('a run without such a complaint is no failure', () async {
+    final result = await run('report_excuses.sh', [logWith('All is well.\n')]);
+    expect(result.exitCode, 0, reason: '${result.stderr}');
   });
 
   group('a new simulator', () {

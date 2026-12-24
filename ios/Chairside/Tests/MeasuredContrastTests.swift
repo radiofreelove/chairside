@@ -52,6 +52,39 @@ final class MeasuredContrastTests: XCTestCase {
     XCTAssertNotNil(verdict(on: darkEnough))
   }
 
+  /// In the evening the panes of window light are paler than the bars between them.
+  /// Both are paper, and words lie across them.
+  func testTwoTonesOfPaperAreNoWords() throws {
+    let (pane, bar) = (WcagColor(0x443A3B), WcagColor(0x1F1B1E))
+    let (light, dim) = (WcagColor(0xF0E6DC), WcagColor(0x85777B))
+    func page(_ write: () -> Void = {}) -> UIImage {
+      picture(height: 80, on: pane) {
+        bar.shown.setFill()
+        UIRectFill(CGRect(x: 0, y: 60, width: 240, height: 20))
+        for x in [30.0, 120] {
+          let slanted = UIBezierPath()
+          slanted.move(to: CGPoint(x: x + 24, y: 0))
+          slanted.addLine(to: CGPoint(x: x + 33, y: 0))
+          slanted.addLine(to: CGPoint(x: x + 9, y: 60))
+          slanted.addLine(to: CGPoint(x: x, y: 60))
+          slanted.fill()
+        }
+        write()
+      }
+    }
+    for points in [13.5, 17, 30] {
+      let words = page { self.write(light, points: points) }
+      let found = try XCTUnwrap(MeasuredContrast.range(in: whole, of: words))
+      XCTAssertGreaterThan(found.lowerBound, 7, "\(points) points")
+      XCTAssertNotNil(verdict(on: words))
+
+      let pale = page { self.write(dim, points: points) }
+      XCTAssertNil(verdict(on: pale), "\(points) points")
+    }
+    XCTAssertNil(MeasuredContrast.range(in: whole, of: page()), "Nobody wrote on it")
+    XCTAssertNil(verdict(on: page()), "Words that nobody can see")
+  }
+
   func testAPartWithoutWordsSaysNothing() {
     XCTAssertNil(MeasuredContrast.range(in: whole, of: picture()))
     XCTAssertNil(
@@ -104,14 +137,9 @@ final class MeasuredContrastTests: XCTestCase {
   }
 
   func testOnlyWordsInTheOpenCount() {
-    let header = AuditedScreen.Cover(
-      frame: CGRect(x: 0, y: 0, width: 240, height: 72), labels: ["Chairside"])
-    let dock = AuditedScreen.Cover(
-      frame: CGRect(x: 8, y: 400, width: 224, height: 68), labels: ["Filter"])
-    let screen = AuditedScreen(
-      name: "A page", picture: picture(height: 480), hasSheet: false, covers: [header, dock])
+    let page = coveredPage
     func open(_ y: Double, _ height: Double, _ label: String = "A story") -> CGRect {
-      screen.partInTheOpen(of: CGRect(x: 20, y: y, width: 200, height: height), label: label)
+      page.partInTheOpen(of: CGRect(x: 20, y: y, width: 200, height: height), label: label)
     }
     XCTAssertEqual(open(100, 50), CGRect(x: 20, y: 100, width: 200, height: 50))
     XCTAssertEqual(open(50, 50), CGRect(x: 20, y: 72, width: 200, height: 28))
@@ -124,25 +152,111 @@ final class MeasuredContrastTests: XCTestCase {
     XCTAssertEqual(open(410, 20).height, 0, "Behind the dock")
     XCTAssertEqual(open(410, 20, "Filter").height, 20, "On the dock")
     XCTAssertEqual(open(20, 30, "Chairside").height, 30, "On the header")
+  }
+
+  func testOnlyWordsInSightCanBePale() {
+    let page = coveredPage
+    func excuse(_ frame: CGRect) -> String? {
+      // The screen goes on below the window, and nothing is there.
+      let screen = picture(height: 600) {
+        self.write(self.pale, points: 17, at: 22)
+        self.write(self.pale, "Below the window", points: 17, at: 22, down: 520)
+      }
+      return AuditedScreen(name: "A page", picture: screen, page: page)
+        .excuse(forPaleWords: "A story", in: frame)
+    }
+    XCTAssertEqual(excuse(CGRect(x: 20, y: 390, width: 200, height: 50)), "hardly in sight")
     XCTAssertEqual(
-      screen.excuse(
-        forPaleWords: "A story", in: CGRect(x: 20, y: 390, width: 200, height: 50)),
-      "hardly in sight")
+      excuse(CGRect(x: 20, y: 385, width: 200, height: 180)), "hardly in sight",
+      "The rest lies under the dock and below the window")
+    XCTAssertEqual(
+      excuse(CGRect(x: 20, y: 360, width: 200, height: 180)), "none of its words are in sight")
+    XCTAssertNil(excuse(CGRect(x: 20, y: 200, width: 200, height: 50)), "It is all in sight")
+  }
+
+  func testAFingerNeedsTheMiddleOfAButton() {
+    let page = coveredPage
+    func isInReach(_ y: Double, _ height: Double, _ label: String = "Save") -> Bool {
+      page.isInReach(CGRect(x: 20, y: y, width: 200, height: height), label: label)
+    }
+    XCTAssertTrue(isInReach(200, 52))
+    XCTAssertTrue(isInReach(352, 52), "Only its rim is under the dock")
+    XCTAssertFalse(isInReach(374, 52), "Half of it is under the dock")
+    XCTAssertFalse(isInReach(396, 52), "Its rim is all that is in the open")
+    XCTAssertFalse(isInReach(410, 52), "Behind the dock")
+    XCTAssertFalse(isInReach(40, 52), "Behind the header")
+    XCTAssertFalse(isInReach(470, 52), "Below the window")
+    XCTAssertFalse(isInReach(-900, 52), "Far above it")
+    XCTAssertTrue(isInReach(408, 52, "Filter"), "On the dock")
+    XCTAssertTrue(isInReach(100, 340), "A tall one goes on under the dock")
+    XCTAssertTrue(isInReach(378, 22), "A line of text")
+    XCTAssertFalse(isInReach(384, 22), "A line that the dock cuts in two")
   }
 
   func testOnlyWordsThatSomebodySawGrowDoGrow() {
-    XCTAssertNotNil(AuditedScreen.excuse(forWordsGrowingFrom: 17.5, to: 53.5))
-    XCTAssertNotNil(AuditedScreen.excuse(forWordsGrowingFrom: 56, to: 85), "A main button")
-    XCTAssertNil(AuditedScreen.excuse(forWordsGrowingFrom: 20, to: 20))
-    // iOS draws a low sheet a little smaller than a high one.
-    XCTAssertNil(AuditedScreen.excuse(forWordsGrowingFrom: 19.2, to: 20))
-    XCTAssertNil(AuditedScreen.excuse(forWordsGrowingFrom: 20, to: nil), "Gone when large")
-    XCTAssertNil(AuditedScreen.excuse(forWordsGrowingFrom: nil, to: 60), "Not there before")
+    func excuse(_ standard: Double?, _ largest: Double?) -> String? {
+      AuditedScreen.excuse(
+        forWordsGrowingFrom: standard.map { CGSize(width: 300, height: $0) },
+        to: largest.map { CGSize(width: 300, height: $0) })
+    }
+    XCTAssertNotNil(excuse(17.5, 53.5))
+    XCTAssertNotNil(excuse(56, 85), "A main button")
+    XCTAssertNil(excuse(20, 20))
+    XCTAssertNil(excuse(19.2, 20), "iOS draws a low sheet a little smaller than a high one")
+    XCTAssertNil(excuse(20, nil), "Gone when large")
+    XCTAssertNil(excuse(nil, 60), "Not there before")
+  }
+
+  // MARK: Room
+
+  func testWordsWithEnoughRoomAreNotCutOff() {
+    let meaning = "The middle value: half are higher and half are lower."
+    XCTAssertNotNil(cutOff(meaning, (286, 47), (292, 380)))
+    XCTAssertNotNil(cutOff("Phase 3 trial\u{A0}· Colon", (166, 17), (197, 164)))
+    // It shrinks a little to stay on one line.
+    XCTAssertNotNil(cutOff("End of today's edition", (191, 19), (360, 36)))
+    XCTAssertNotNil(cutOff("Next story", (412, 56), (412, 77), onAControl: true))
+    XCTAssertNotNil(cutOff("Saved for my oncologist", (230, 52), (362, 140), onAControl: true))
+  }
+
+  func testWordsWithTooLittleRoomAreCutOff() {
+    let meaning = "The middle value: half are higher and half are lower."
+    XCTAssertNil(cutOff(meaning, (286, 47), (286, 47)), "The room did not grow")
+    XCTAssertNil(cutOff(meaning, (286, 47), (292, 68)), "One line is left")
+    XCTAssertNil(cutOff("Phase 3 trial\u{A0}· Colon", (166, 17), (170, 40)))
+    XCTAssertNil(cutOff("Saved for my oncologist", (230, 52), (362, 78), onAControl: true))
+    XCTAssertNil(cutOff(meaning, (286, 47), nil), "Gone when large")
+    XCTAssertNil(cutOff(meaning, nil, (292, 380)), "Not there before")
+    XCTAssertNil(cutOff(meaning, (286, 47), (0, 0)), "Folded to nothing")
+  }
+
+  private func cutOff(
+    _ words: String, _ standard: (Double, Double)?, _ largest: (Double, Double)?,
+    onAControl isOnControl: Bool = false
+  ) -> String? {
+    AuditedScreen.excuse(
+      forWordsCutOff: words, from: standard.map { CGSize(width: $0.0, height: $0.1) },
+      to: largest.map { CGSize(width: $0.0, height: $0.1) }, onAControl: isOnControl)
+  }
+
+  // MARK: Screens
+
+  /// A window with a header above and a dock below.
+  private var coveredPage: CoveredPage {
+    CoveredPage(
+      window: CGRect(x: 0, y: 0, width: 240, height: 480),
+      covers: [
+        CoveredPage.Cover(
+          frame: CGRect(x: 0, y: 0, width: 240, height: 72), labels: ["Chairside"]),
+        CoveredPage.Cover(
+          frame: CGRect(x: 8, y: 400, width: 224, height: 80), labels: ["Filter"]),
+      ])
   }
 
   private func verdict(on picture: UIImage, controls: [CGRect] = []) -> String? {
-    AuditedScreen(
-      name: "A page", picture: picture, hasSheet: false, covers: [], controls: controls
+    let window = CGRect(origin: .zero, size: picture.size)
+    return AuditedScreen(
+      name: "A page", picture: picture, page: CoveredPage(window: window, controls: controls)
     ).excuse(forPaleWords: "A story", in: whole)
   }
 
@@ -151,10 +265,10 @@ final class MeasuredContrastTests: XCTestCase {
   /// Writes on the picture that is being drawn.
   private func write(
     _ color: WcagColor, _ words: String = "Automated cancer research news", points: Double,
-    at x: Double = 2
+    at x: Double = 2, down y: Double = 8
   ) {
     NSString(string: words).draw(
-      at: CGPoint(x: x, y: 8),
+      at: CGPoint(x: x, y: y),
       withAttributes: [.font: UIFont.systemFont(ofSize: points), .foregroundColor: color.shown])
   }
 

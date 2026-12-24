@@ -106,6 +106,7 @@ void _writeTokens(StringBuffer dart, DesignTokens tokens) {
     'compactBelow: ${numberText(tokens.layout.compactBelow)}',
     'readingWidth: ${numberText(tokens.layout.readingWidth)}',
     'mastheadMinHeight: ${numberText(tokens.layout.mastheadMinHeight)}',
+    'sheetSpareRoom: ${numberText(tokens.layout.sheetSpareRoom)}',
     'gutter: ${numberText(tokens.layout.gutter)}',
     'gutterCompact: ${numberText(tokens.layout.gutterCompact)}',
   ]);

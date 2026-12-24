@@ -80,6 +80,9 @@ final class AppUnderTest {
   /// The kinds of elements that can be pressed.
   static let controls: Set<XCUIElement.ElementType> = [.button, .switch, .link]
 
+  /// The names of what stays in its place while the page moves under it.
+  static let covers: Set<String> = ["header", "dock"]
+
   /// The button that says `label`.
   func button(_ label: String) -> XCUIElement { find(label, in: app.buttons) }
 
@@ -103,7 +106,11 @@ final class AppUnderTest {
 
   // MARK: Using
 
-  /// Moves the page until a finger can reach `element`.
+  /// Moves the page until a finger can reach `element` and the page stands still.
+  ///
+  /// The system alone cannot tell. It also says yes when a last bit of a button
+  /// looks out from under the dock, and a press on such a bit can go nowhere. So the
+  /// middle of the element has to be in the open.
   func reveal(
     _ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line
   ) {
@@ -113,29 +120,53 @@ final class AppUnderTest {
     // A sheet that is still on its way takes no touches yet.
     let patience = Date(timeIntervalSinceNow: 3)
     while !element.isHittable, Date() < patience { wait(0.2) }
+    // Where its middle was after each drag, and how many drags in a row did nothing.
+    var trail: [Double] = []
+    var idle = 0
     for _ in 0..<60 {
-      if element.isHittable { return }
-      guard element.exists else {
+      guard let goal = try? element.snapshot(), let page = try? currentPage() else {
+        // A busy app does not always answer.
+        if element.exists { continue }
         return fail("\(element) went away", file: file, line: line)
       }
-      movePage(by: app.windows.firstMatch.frame.midY - element.frame.midY)
+      let isOpen = page.isInReach(goal.frame, label: goal.label)
+      // Nobody presses plain text, and the system is often wrong about it.
+      if isOpen, goal.elementType == .staticText || element.isHittable {
+        // A page that still moves takes a press as the order to stop.
+        wait(0.2)
+        if abs(element.frame.midY - goal.frame.midY) < 0.5 { return }
+        continue
+      }
+      let middle = Double(goal.frame.midY).rounded()
+      let hasMoved = trail.last.map { abs($0 - middle) >= 20 } ?? true
+      idle = hasMoved ? 0 : idle + 1
+      if idle == 9 { break }
+      trail.append(middle)
+      movePage(by: page.middle - goal.frame.midY, attempt: idle)
     }
-    fail("\(element) is out of reach", file: file, line: line)
+    fail("\(element) is out of reach. Its middle was at \(trail)", file: file, line: line)
   }
 
   /// Drags the page by `distance` points, or as far as one drag can.
   ///
   /// The finger is slow and rests before it lets go. After a flick the page
   /// would run past its goal, and a flick downward can close a sheet.
-  private func movePage(by distance: Double) {
+  ///
+  /// A busy simulator sometimes sees nothing but the end of a drag, and then the
+  /// page stays where it is (seen 2026-12-24). Each further `attempt` starts at
+  /// another place, and the finger takes its time.
+  func movePage(by distance: Double, attempt: Int = 0) {
     let window = app.windows.firstMatch
     // A shorter drag would count as a tap.
     let length = min(max(abs(distance), 40), window.frame.height * 0.45)
+    let places = [0.5, 0.25, 0.75]
     let start = window.coordinate(
-      withNormalizedOffset: CGVector(dx: 0.5, dy: distance < 0 ? 0.6 : 0.3))
+      withNormalizedOffset: CGVector(dx: places[attempt % 3], dy: distance < 0 ? 0.6 : 0.3))
     let end = start.withOffset(CGVector(dx: 0, dy: distance < 0 ? -length : length))
+    let isFirst = attempt == 0
     start.press(
-      forDuration: 0.05, thenDragTo: end, withVelocity: .default, thenHoldForDuration: 0.1)
+      forDuration: isFirst ? 0.05 : 0.2, thenDragTo: end,
+      withVelocity: isFirst ? .default : .slow, thenHoldForDuration: isFirst ? 0.1 : 0.5)
   }
 
   /// Lets `seconds` pass.
@@ -163,6 +194,33 @@ final class AppUnderTest {
   /// Presses the button that says `label`.
   func press(_ label: String, file: StaticString = #filePath, line: UInt = #line) {
     press(button(label), file: file, line: line)
+  }
+
+  /// Presses the button that says `label` and expects `result` to come true.
+  ///
+  /// GitHub's simulators lose a press now and then, with the button in plain sight
+  /// (seen 2026-12-24). The way through all screens has more than a thousand presses
+  /// in one run, so it asks a second time, and the log says so. The journeys of a
+  /// reader press once: there, a button that needs two is a fault of the app.
+  func insist(
+    on label: String, file: StaticString = #filePath, line: UInt = #line,
+    until result: () -> Bool
+  ) {
+    press(label, file: file, line: line)
+    if comesTrue(result) { return }
+    print("LET PASS A press on \"\(label)\" did nothing, so another one follows")
+    press(label, file: file, line: line)
+    if !comesTrue(result) { fail("\"\(label)\" does nothing", file: file, line: line) }
+  }
+
+  /// Whether `result` becomes true within a few seconds.
+  private func comesTrue(_ result: () -> Bool) -> Bool {
+    let patience = Date(timeIntervalSinceNow: 10)
+    while Date() < patience {
+      if result() { return true }
+      wait(0.2)
+    }
+    return false
   }
 
   /// Expects `element` within a few seconds.
@@ -195,15 +253,27 @@ final class AppUnderTest {
       text(ChairsideCopy.storyPosition(current: story, total: 6)), file: file, line: line)
   }
 
+  /// Opens the sheet behind the button that says `label`, calls `use`, and closes
+  /// the sheet again. It insists on both.
+  func visitSheet(
+    behind label: String, file: StaticString = #filePath, line: UInt = #line,
+    use: () throws -> Void
+  ) rethrows {
+    let done = button(ChairsideCopy.sheetClose)
+    insist(on: label, file: file, line: line) { done.exists }
+    try use()
+    insist(on: ChairsideCopy.sheetClose, file: file, line: line) { !done.exists }
+  }
+
   /// Chooses the evening look, as a reader does.
   ///
   /// The device is no help here. A simulator can say that it is dark while every
   /// app on it stays light (seen on iOS 26.5). That the app follows the device is
   /// the business of `LookTests`.
   func chooseEvening(file: StaticString = #filePath, line: UInt = #line) {
-    press(ChairsideCopy.dockComfort, file: file, line: line)
-    press(ChairsideCopy.lookEvening, file: file, line: line)
-    closeSheet(file: file, line: line)
+    visitSheet(behind: ChairsideCopy.dockComfort, file: file, line: line) {
+      insist(on: ChairsideCopy.lookEvening, file: file, line: line) { Self.isDark }
+    }
     expectLook(.dark, file: file, line: line)
   }
 
@@ -214,13 +284,12 @@ final class AppUnderTest {
   func expectLook(
     _ look: XCUIDevice.Appearance, file: StaticString = #filePath, line: UInt = #line
   ) {
-    let patience = Date(timeIntervalSinceNow: 10)
-    while Date() < patience {
-      if (Self.brightness() > 0.3) == (look == .light) { return }
-      wait(0.2)
-    }
+    if comesTrue({ Self.isDark == (look == .dark) }) { return }
     fail("The app is not \(look == .light ? "light" : "dark")", file: file, line: line)
   }
+
+  /// Whether the screen is as dark as in the evening.
+  private static var isDark: Bool { brightness() <= 0.3 }
 
   /// Waits until nothing on the screen moves any more.
   func waitForRest() {
@@ -251,35 +320,42 @@ final class AppUnderTest {
     return Double(dots.reduce(0) { $0 + Int($1) }) / Double(dots.count * 255)
   }
 
-  /// A picture of the screen, with whatever can be pressed or lies over the page.
+  /// A picture of the screen, and where everything is on it.
   func look(at name: String) throws -> AuditedScreen {
-    let window = app.windows.firstMatch.frame
-    let done = button(ChairsideCopy.sheetClose)
-    let hasSheet = done.exists
-    var controls: [CGRect] = []
-    var covers: [AuditedScreen.Cover] = []
-    if hasSheet {
-      // Words fade out above the bar with `Done`.
-      let top = done.frame.minY - ChairsideLayoutTokens.Space.s - ChairsideLayoutTokens.Space.xl
-      covers.append(
-        AuditedScreen.Cover(
-          frame: CGRect(x: 0, y: top, width: window.maxX, height: window.maxY - top),
-          labels: [ChairsideCopy.sheetClose]))
-    }
+    let page = try currentPage()
+    return AuditedScreen(name: name, picture: XCUIScreen.main.screenshot().image, page: page)
+  }
+
+  /// Where everything is at this moment.
+  private func currentPage() throws -> CoveredPage {
+    let all = try app.snapshot()
+    let window = all.children.first { $0.elementType == .window }
+    var page = CoveredPage(window: window?.frame ?? all.frame)
+    var done: CGRect?
     func search(_ node: any XCUIElementSnapshot) {
-      if Self.controls.contains(node.elementType) { controls.append(node.frame) }
-      if !hasSheet, ["header", "dock"].contains(node.identifier) {
+      if Self.controls.contains(node.elementType) {
+        page.controls.append(node.frame)
+        if done == nil, node.label == ChairsideCopy.sheetClose { done = node.frame }
+      }
+      if Self.covers.contains(node.identifier) {
         var frame = node.frame
         // The page fades out behind the dock and does not come back under it.
-        if node.identifier == "dock" { frame.size.height = window.maxY - frame.minY }
-        covers.append(AuditedScreen.Cover(frame: frame, labels: Self.labels(in: node)))
+        if node.identifier == "dock" { frame.size.height = page.window.maxY - frame.minY }
+        page.covers.append(CoveredPage.Cover(frame: frame, labels: Self.labels(in: node)))
       }
       for child in node.children { search(child) }
     }
-    search(try app.snapshot())
-    return AuditedScreen(
-      name: name, picture: XCUIScreen.main.screenshot().image, hasSheet: hasSheet,
-      covers: covers, controls: controls)
+    search(all)
+    if let done {
+      // A sheet lies over the header and the dock as well. Its words fade out above
+      // the bar with `Done`.
+      let top = done.minY - ChairsideLayoutTokens.Space.s - ChairsideLayoutTokens.Space.xl
+      let bar = CGRect(
+        x: 0, y: top, width: page.window.maxX, height: page.window.maxY - top)
+      page.hasSheet = true
+      page.covers = [CoveredPage.Cover(frame: bar, labels: [ChairsideCopy.sheetClose])]
+    }
+    return page
   }
 
   private static func labels(in node: any XCUIElementSnapshot) -> Set<String> {

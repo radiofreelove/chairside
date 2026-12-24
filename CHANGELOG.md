@@ -4,6 +4,19 @@ What has changed, newest first. Dates are in UTC. The form follows [Keep a Chang
 
 Until the first build goes to TestFlight, changes are grouped by day. From 1.0 (1) on, each version with its build number gets its own part. **Retracted** lists stories that were withdrawn. The full list of corrections is at [readchairside.com/corrections](https://readchairside.com/corrections).
 
+## 2026-12-24
+
+### Changed
+
+- A low sheet is an eighth taller than its words need, so that the next larger text size still fits.
+- Complaints of Apple's accessibility audit about clipped words and about words without a name are measured too. The log names each complaint that does not count, with the reason.
+- On a branch, a newer commit stops the older run of the iOS tests. On `main` nothing does.
+
+### Fixed
+
+- On the first page, "Story 1 of 6" slipped out of sight while the header folded.
+- The note about a failed run of the iOS tests was missing when there was too much to say.
+
 ## 2026-12-23
 
 The first version. Nothing has run live, and nothing has been published.

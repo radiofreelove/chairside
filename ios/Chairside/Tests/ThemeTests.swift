@@ -199,9 +199,9 @@ final class ThemeTests: XCTestCase {
       let header = try openingHeader(theme)
       XCTAssertEqual(header.linesLeft(foldedBy: 0), header.lines)
       for fold in stride(from: 0, through: header.full - header.strip, by: 1) {
-        let place = header.height(foldedBy: fold) - header.spaceUnderPlace(foldedBy: fold)
+        let place = header.placeTop(foldedBy: fold)
         for line in header.linesLeft(foldedBy: fold) {
-          XCTAssertLessThan(line.bottom, place - header.placeHeight, "\(line.text), \(fold)")
+          XCTAssertLessThan(line.bottom, place, "\(line.text), \(fold)")
         }
       }
       XCTAssertTrue(header.linesLeft(foldedBy: header.full).isEmpty)
