@@ -28,34 +28,31 @@ struct AuditedScreen {
   /// The header and the dock, or the bar with `Done`.
   let covers: [Cover]
 
-  /// The headlines of the stories.
-  var headlines: Set<String> = []
-
-  /// The titles of the sheets.
-  var sheetTitles: Set<String> = []
+  /// Where everything is that can be pressed, in points.
+  var controls: [CGRect] = []
 
   /// Why a complaint about the words in `frame` does not count, or nil when the
   /// picture proves it.
-  func excuse(forPaleWords label: String, in frame: CGRect, isControl: Bool) -> String? {
+  func excuse(forPaleWords label: String, in frame: CGRect) -> String? {
     let open = partInTheOpen(of: frame, label: label)
     if open != frame, open.height < MeasuredContrast.side { return "hardly in sight" }
-    let words = isControl ? open.intersection(inside(frame)) : open
+    let words = fillsAControl(frame) ? open.intersection(inside(frame)) : open
     guard let lowest = MeasuredContrast.range(in: words, of: picture)?.lowerBound else {
       return nil
     }
     return lowest >= Self.floor ? "measured \((lowest * 10).rounded() / 10) to 1" : nil
   }
 
-  /// Why it does not count that the words `label` stop growing, or nil when they
-  /// have to grow.
+  /// Why it does not count that the audit saw some words not grow, or nil when
+  /// they do not.
   ///
-  /// Two titles say the same as a button in the dock, and the buttons have to
-  /// grow. The dock is out of reach while a sheet is open.
-  func excuse(forWordsThatStopGrowing label: String) -> String? {
-    guard headlines.contains(label) || hasSheet && sheetTitles.contains(label) else {
-      return nil
-    }
-    return "headlines stop growing at 56 points, so that their words stay whole"
+  /// `standard` and `largest` are how high they are at these two text sizes, or
+  /// nil when they are not there. The height of a button grows less than its
+  /// words, because it has some room to spare.
+  static func excuse(forWordsGrowingFrom standard: Double?, to largest: Double?) -> String? {
+    guard let standard, let largest, largest >= standard * 1.25 else { return nil }
+    let heights = [standard, largest].map { ($0 * 10).rounded() / 10 }
+    return "\(heights[0]) points high at the standard text size, \(heights[1]) at the largest"
   }
 
   /// The part of `frame` that lies on the screen and not under a cover.
@@ -72,6 +69,17 @@ struct AuditedScreen {
       open.size.height = max(above, below)
     }
     return open
+  }
+
+  /// Whether `frame` is that of a control.
+  ///
+  /// The audit often names the text in a button and not the button, and such a
+  /// text has the frame of the whole button.
+  private func fillsAControl(_ frame: CGRect) -> Bool {
+    controls.contains { control in
+      control.insetBy(dx: -1, dy: -1).contains(frame)
+        && frame.insetBy(dx: -1, dy: -1).contains(control)
+    }
   }
 
   /// The part of a `control` that holds only its words.
