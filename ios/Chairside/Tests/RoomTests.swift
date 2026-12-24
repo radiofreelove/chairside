@@ -62,15 +62,25 @@ final class RoomTests: XCTestCase {
     XCTAssertEqual(room.bottom, 21)
   }
 
-  /// iPadOS 26 draws the buttons of a small window over its upper left corner.
+  /// iPadOS 26 draws the buttons of a small window over its upper left corner,
+  /// 21 to 43 points below its edge.
   func testWordsStartBelowTheButtonsOfAWindow() {
     for width in [375.0, 516, 768] {
       let room = Room(
         size: CGSize(width: width, height: 955), insets: insets(top: 10, bottom: 10),
         windowButtons: windowButtons, openSize: nil, hasKeyboard: false)
-      XCTAssertEqual(room.top, 43, "\(width)")
+      XCTAssertEqual(room.top, 53, "\(width)")
       XCTAssertEqual(room.height, 975, "\(width)")
     }
+  }
+
+  /// Under the clock the same buttons sit lower, 43 to 65 points below the edge.
+  func testAWindowAtTheTopOfTheScreenHasItsButtonsFurtherDown() {
+    let room = Room(
+      size: CGSize(width: 375, height: 457), insets: insets(top: 32, bottom: 10),
+      windowButtons: windowButtons, openSize: nil, hasKeyboard: false)
+    XCTAssertEqual(room.top, 75)
+    XCTAssertEqual(room.height, 499)
   }
 
   func testWordsBesideTheButtonsOfAWindowStayWhereTheyAre() {
