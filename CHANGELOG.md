@@ -16,6 +16,7 @@ Until the first build goes to TestFlight, changes are grouped by day. From 1.0 (
 
 ### Changed
 
+- Apple's accessibility audit now runs on the smallest phone (`320x568`) and the 13-inch iPad at the standard and `3.1x` largest text sizes across all four palettes and Reduce Motion, while all four simulators continue to run every reader journey and take App Store screenshots.
 - A low sheet is an eighth taller than its words need, so that the next larger text size still fits.
 - Complaints of Apple's accessibility audit about clipped words and about words without a name are measured too. The log names each complaint that does not count, with the reason.
 - Where Apple's audit does not finish, the page moves a little before the audit starts again.

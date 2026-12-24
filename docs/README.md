@@ -74,6 +74,7 @@ Each record says what was decided, why, and what was turned down. A decision is 
 | [ADR-0012](decisions/0012-claude-to-antigravity-autonomous-handoff.md) | How one agent hands the project to the next |
 | [ADR-0013](decisions/0013-where-the-build-differs-from-the-plan.md) | Where the first version differs from its plan, and why |
 | [ADR-0014](decisions/0014-gemini-helium-thinking-and-output-limits.md) | Give Gemini Helium room to finish within the per-call cap |
+| [ADR-0015](decisions/0015-targeted-ios-accessibility-audit-matrix.md) | Run Apple's accessibility audit at the form-factor and text-size boundaries |
 
 ## Rules for these pages
 

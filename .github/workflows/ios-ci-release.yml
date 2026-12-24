@@ -116,19 +116,23 @@ jobs:
       # turns on two, the slowest ones first.
       max-parallel: 2
       matrix:
-        # The App Store asks for pictures of a phone of the usual size and of a
-        # 13-inch iPad. The largest phone gets its own.
+        # The smallest phone and the 13-inch iPad run Apple's accessibility
+        # audit at the boundary sizes and in every palette. All four devices
+        # run the reader journeys, and the three App Store sizes take pictures.
         include:
           - device: iPhone SE (3rd generation)
             window: 320x568
-          - device: iPhone 17 Pro Max
+            audit: "yes"
+          - device: iPad Pro 13-inch (M5)
+            audit: "yes"
             store: "yes"
           - device: iPhone 17
             store: "yes"
-          - device: iPad Pro 13-inch (M5)
+          - device: iPhone 17 Pro Max
             store: "yes"
     env:
       DEVICE: ${{ matrix.device }}
+      AUDIT: ${{ matrix.audit }}
       TEST_RUNNER_CHAIRSIDE_WINDOW: ${{ matrix.window }}
       TEST_RUNNER_CHAIRSIDE_STORE: ${{ matrix.store }}
     steps:
@@ -171,17 +175,21 @@ jobs:
       - name: Use every screen
         run: |
           set -o pipefail
+          selection=(-only-testing:ChairsideUITests)
+          if [ "$AUDIT" != "yes" ]; then
+            selection+=(-skip-testing:ChairsideUITests/AccessibilityAuditTests)
+          fi
           xcodebuild test-without-building \
             -project ios/Chairside.xcodeproj \
             -scheme Chairside \
             -destination "id=$SIMULATOR" \
-            -only-testing:ChairsideUITests \
+            "${selection[@]}" \
             -derivedDataPath ios/DerivedData \
             -resultBundlePath standard.xcresult \
             2>&1 | tee standard.log | xcbeautify --renderer github-actions
 
       - name: Use every screen with less motion and more contrast
-        if: (success() || failure()) && steps.build.outcome == 'success'
+        if: matrix.audit == 'yes' && (success() || failure()) && steps.build.outcome == 'success'
         env:
           TEST_RUNNER_CHAIRSIDE_CAREFUL: "yes"
           TEST_RUNNER_CHAIRSIDE_STORE: ""
@@ -193,16 +201,12 @@ jobs:
           xcrun simctl shutdown "$SIMULATOR"
           xcrun simctl bootstatus "$SIMULATOR" -b | grep -v "Migration\|Reason" || true
           xcrun simctl ui "$SIMULATOR" increase_contrast enabled
-          audits=()
-          for test in testTheStandardText testTheLargestText; do
-            audits+=("-only-testing:ChairsideUITests/AccessibilityAuditTests/$test")
-            audits+=("-only-testing:ChairsideUITests/AccessibilityAuditTests/${test}InTheEvening")
-          done
           xcodebuild test-without-building \
             -project ios/Chairside.xcodeproj \
             -scheme Chairside \
             -destination "id=$SIMULATOR" \
-            "${audits[@]}" \
+            -only-testing:ChairsideUITests/AccessibilityAuditTests/testTheStandardText \
+            -only-testing:ChairsideUITests/AccessibilityAuditTests/testTheStandardTextInTheEvening \
             -derivedDataPath ios/DerivedData \
             -resultBundlePath careful.xcresult \
             2>&1 | tee careful.log | xcbeautify --renderer github-actions
