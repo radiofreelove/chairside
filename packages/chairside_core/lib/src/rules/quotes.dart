@@ -76,7 +76,13 @@ List<Finding> checkVerbatimQuotes(
   List<AuditedClaim> claims,
   SourceRecord source,
 ) {
-  final text = _quotable(source.groundingText);
+  final text = _quotable(
+    [
+      source.groundingText,
+      '${source.publishedOn}',
+      if (source.publisher.isNotEmpty) source.publisher,
+    ].join('\n'),
+  );
   return [
     for (final claim in claims)
       if (claim.category == ClaimCategory.sourceClaim ||
@@ -126,6 +132,7 @@ String _quotable(String raw) {
       'nbsp': ' ',
     }[name]!;
   });
+  text = visibleText(text);
   for (final (pattern, replacement) in _sameGlyph) {
     text = text.replaceAll(pattern, replacement);
   }

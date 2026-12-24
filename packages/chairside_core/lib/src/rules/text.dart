@@ -199,6 +199,18 @@ final _outerPunctuation = RegExp(
   '^[^A-Za-z0-9\u00c0-\u024f]+|[^A-Za-z0-9\u00c0-\u024f]+\$',
 );
 
+/// Returns [text] without characters that nobody can see.
+///
+/// Control codes, zero-width characters, direction marks, and Unicode variation
+/// selectors can hide words from a person and still reach a model.
+String visibleText(String text) => text.replaceAll(_invisible, '');
+
+final _invisible = RegExp(
+  r'[^\P{C}\n\t]|[\u034f\u115f\u1160\u180b-\u180e\u3164\ufe00-\ufe0f\uffa0]|'
+  r'[\u{e0100}-\u{e01ef}]',
+  unicode: true,
+);
+
 /// Rewrites typography so that the same fact always has the same spelling.
 ///
 /// Journals print decimals as `0.49`, `0·49`, or `.49`, group digits with
@@ -206,7 +218,7 @@ final _outerPunctuation = RegExp(
 /// write `74 percent` where a journal prints `74%`. After this step all of
 /// them compare as plain text.
 String normalizeClinicalText(String raw) {
-  var text = raw;
+  var text = visibleText(raw);
   for (final (pattern, replacement) in _typography) {
     text = text.replaceAllMapped(pattern, replacement);
   }

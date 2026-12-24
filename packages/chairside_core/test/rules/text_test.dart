@@ -175,4 +175,20 @@ void main() {
       becomes('a  b\n c', 'a b c');
     });
   });
+
+  group('visibleText', () {
+    test('strips zero-width marks and variation selectors', () {
+      const hidden = '\u200b\u202e\ufe00\ufe0f\u{e0100}\u{e010e}';
+      expect(
+        visibleText('Quenlivatinib$hidden was taken.'),
+        'Quenlivatinib was taken.',
+      );
+      expect(visibleText('a\nb\tc'), 'a\nb\tc');
+      expect(visibleText('text${'\u{e0100}' * 15} end'), 'text end');
+      expect(
+        normalizeClinicalText('Quenlivatinib\u200b was\ufe0f taken.'),
+        'Quenlivatinib was taken.',
+      );
+    });
+  });
 }

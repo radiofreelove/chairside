@@ -268,29 +268,44 @@ List<Finding> checkSurrogateHope(
   ];
 }
 
+final _otherTrialSentence = RegExp(
+  r'\b(?:in|from|of) (?:an? |the )?(?:earlier|previous|prior|preceding|other|'
+  r'separate) (?:[\w-]+ ){0,3}?(?:trials?|stud(?:y|ies))\b|'
+  r'\bpreviously reported\b',
+  caseSensitive: false,
+);
+
 ({double? gainMonths, double? hazardRatio}) _progressionResult(
   SourceRecord source,
 ) {
+  double? gainMonths;
+  double? hazardRatio;
   for (final sentence in clinicalSentences(source.text)) {
+    if (_otherTrialSentence.hasMatch(sentence)) continue;
     final results = [
       for (final (:quantity, :endpoints) in attributeEndpoints(sentence))
         if (endpoints.contains(Endpoint.progressionFree)) quantity,
     ];
-    final months = [
-      for (final quantity in results)
-        if (quantity.unit == 'month' &&
-            !isTimeOrTreatmentMarker(quantity, sentence))
-          double.parse(quantity.value),
-    ];
-    final ratios = relativeRatiosIn(sentence);
-    if (months.length < 2 && ratios.isEmpty) continue;
-    if (results.isEmpty) continue;
-    return (
-      gainMonths: months.length < 2 ? null : (months[0] - months[1]).abs(),
-      hazardRatio: ratios.firstOrNull,
-    );
+    if (results.isEmpty &&
+        !endpointMentions(sentence)
+            .any((mention) => mention.endpoint == Endpoint.progressionFree)) {
+      continue;
+    }
+    if (gainMonths == null) {
+      final months = [
+        for (final quantity in results)
+          if (quantity.unit == 'month' &&
+              !isTimeOrTreatmentMarker(quantity, sentence))
+            double.parse(quantity.value),
+      ];
+      if (months.length >= 2) {
+        gainMonths = (months[0] - months[1]).abs();
+      }
+    }
+    hazardRatio ??= relativeRatiosIn(sentence).firstOrNull;
+    if (gainMonths != null && hazardRatio != null) break;
   }
-  return (gainMonths: null, hazardRatio: null);
+  return (gainMonths: gainMonths, hazardRatio: hazardRatio);
 }
 
 /// The scores that code gives a story, before any model has a say.

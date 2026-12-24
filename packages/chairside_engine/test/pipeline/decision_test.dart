@@ -188,6 +188,11 @@ void main() {
         'The FDA granted accelerated approval for a second use. It had '
             'accelerated approval for a third use before.',
         'The second use has accelerated approval, and more proof is needed.',
+        'The agency also granted the first accelerated approval of a marker Q '
+            'medicine, for adults who have had no earlier treatment.',
+        'The agency also granted accelerated approval to zanquorimab for '
+            'adults who have had no earlier treatment, based on a trial that '
+            'began in 2023.',
       ]) {
         expect(
           pathway('$traditional $other', claimed: 'regular'),
@@ -240,6 +245,37 @@ void main() {
     expect(
       settle(studyRecord(), tag: 'Supportive Care').isSupportiveCare,
       isTrue,
+    );
+  });
+
+  test('guideline-concordant cohorts and single-arm lead-ins are turned down', () {
+    expect(
+      () => settle(
+        studyRecord(
+          title:
+              'Guideline-concordant chemotherapy and quality of life in older '
+              'adults with colon cancer: a retrospective cohort study',
+        ),
+        stage: 'clinical_guideline',
+      ),
+      turnsDown(StudyStatus.rejected, 'stage_not_confirmed'),
+    );
+    expect(
+      () => settle(
+        studyRecord(
+          text:
+              'In the first, a single-arm phase 1b/2 lead-in, all 44 adults '
+              'with bile duct cancer received quenlivatinib, and no comparison '
+              'group was enrolled.',
+          registry: const TrialRegistryRecord(
+            nct: 'NCT05550099',
+            status: 'ACTIVE_NOT_RECRUITING',
+            phases: ['PHASE2', 'PHASE3'],
+            allocation: 'RANDOMIZED',
+          ),
+        ),
+      ),
+      turnsDown(StudyStatus.rejected, 'stage_not_confirmed'),
     );
   });
 }

@@ -25,8 +25,10 @@ void main() {
 
   test('stays on one line with no control or hidden characters', () {
     expect(
-      publicText('one\r\ntwo\t\u001b[31mthree\u202efour\u200bfive'),
-      'one two [31mthree four five',
+      publicText(
+        'one\r\ntwo\t\u001b[31mthree\u202efour\u200bfive\ufe0f\u{e0100}six',
+      ),
+      'one two [31mthree four fivesix',
     );
   });
 

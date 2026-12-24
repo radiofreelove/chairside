@@ -58,6 +58,11 @@ void main() {
       record(title: 'Reply to Lee and colleagues'),
       record(title: 'Letter to the editor about zelvorafine'),
       record(title: 'Viewpoint: Rethinking trial design'),
+      record(
+        title:
+            'Comment on "Quenlivatinib after surgery for kidney cancer: a '
+            'randomized phase 3 trial"',
+      ),
     ]);
     passes([
       record(title: 'Patient perspectives on symptoms: a randomized trial'),
@@ -163,6 +168,11 @@ void main() {
         text:
             'The treatment was associated with an increased risk of a second '
             'blood cancer. $plainTrialText',
+      ),
+      record(
+        text:
+            'Obesity is associated with a higher risk of breast cancer '
+            'recurrence. $plainTrialText',
       ),
     ]);
   });

@@ -505,5 +505,106 @@ void main() {
         isTrue,
       );
     });
+
+    test('noninferiority and worse survival are never proof of longer life', () {
+      expect(
+        isRefused(
+          'People with lung cancer lived longer when they got zanquorimab as '
+              'an injection.',
+          'The injection was noninferior to the infusion for overall survival '
+              '(hazard ratio for death, 0.97; 95% CI, 0.84 to 1.12; P<0.001 for '
+              'noninferiority).',
+        ),
+        isTrue,
+      );
+      expect(
+        isRefused(
+          'People with ovarian cancer lived longer when they took brindoparib '
+              'after chemotherapy.',
+          'Overall survival at 3 years was significantly lower with '
+              'brindoparib than with placebo (61% versus 72%; P=0.02).',
+        ),
+        isTrue,
+      );
+      expect(
+        isRefused(
+          lived,
+          'Mortality was significantly higher with brindoparib (P=0.02).',
+        ),
+        isTrue,
+      );
+    });
+
+    test('shared-verb PFS CI cannot prove a crossing OS CI', () {
+      expect(
+        isRefused(
+          'People with advanced kidney cancer lived longer with quenlivatinib.',
+          'Overall survival data were immature at the first planned analysis '
+              'in 2024. At the final analysis, hazard ratios favored quenlivatinib '
+              'for progression-free survival (0.61; 95% CI, 0.50 to 0.75) and '
+              'overall survival (0.93; 95% CI, 0.78 to 1.11).',
+        ),
+        isTrue,
+      );
+    });
+
+    test('a failed full population blocks a positive marker subset', () {
+      expect(
+        isRefused(
+          'People with advanced lung cancer lived longer when zanquorimab was '
+              'added to halvotaxel.',
+          'In the full trial population, overall survival did not differ '
+              'significantly between the groups (hazard ratio for death, 0.94; '
+              '95% CI, 0.80 to 1.10; P=0.44). Among the 118 patients whose tumors '
+              'carried marker Q, overall survival was significantly longer with '
+              'zanquorimab (hazard ratio for death, 0.68; P=0.01).',
+        ),
+        isTrue,
+      );
+      expect(
+        isRefused(
+          lived,
+          'In the full trial population, overall survival was significantly '
+          'longer with zanquorimab (hazard ratio, 0.70; P=0.002), though it '
+          'did not differ in the marker-negative subgroup (P=0.60).',
+        ),
+        isFalse,
+      );
+    });
+
+    test('unrelated no-difference phrases and count pairs still trigger', () {
+      const immature =
+          'At 3 years, 82% of the quenlivatinib group and 71% of the placebo '
+          'group were alive. Deaths occurred in 12 of 210 patients on '
+          'quenlivatinib and 19 of 205 on placebo. Overall survival data were '
+          'immature.';
+      expect(
+        isRefused(
+          'At 3 years, 82 percent of people on quenlivatinib and 71 percent '
+          'on placebo were alive, with no difference in serious side effects.',
+          immature,
+        ),
+        isTrue,
+      );
+      expect(
+        isRefused(
+          'During treatment, 12 of 210 people on quenlivatinib died, compared '
+          'with 19 of 205 on placebo.',
+          immature,
+        ),
+        isTrue,
+      );
+    });
+
+    test('a leading concession does not excuse a survival claim', () {
+      expect(
+        isRefused(
+          'Although it is not yet known who benefits most, people lived '
+              'longer with zanquorimab.',
+          'Overall survival data were immature.',
+        ),
+        isTrue,
+      );
+    });
   });
 }

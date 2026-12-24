@@ -14,6 +14,7 @@ final class SourceNumbers {
     required this.ratios,
     required this.medians,
     required this.hasEqualGroups,
+    required this.hasFiftyPercentReduction,
   });
 
   /// Reads the numbers in [source].
@@ -23,10 +24,18 @@ final class SourceNumbers {
     final ratios = <double>{};
     final medians = <String>{};
     var hasEqualGroups = false;
+    var hasFiftyPercentReduction = false;
     for (final sentence in clinicalSentences(source.groundingText)) {
       final hasMedian = _median.hasMatch(sentence);
       hasEqualGroups |= sentence.contains('1:1');
-      ratios.addAll(relativeRatiosIn(sentence));
+      final sentenceRatios = relativeRatiosIn(sentence).toList();
+      ratios.addAll(sentenceRatios);
+      if (sentenceRatios.any(
+        (ratio) => ratio < 1 && ((1 - ratio) * 100 - 50).abs() < 0.501,
+      )) {
+        hasFiftyPercentReduction = true;
+      }
+      final sentenceHasReduction = _reductionWord.hasMatch(sentence);
       for (final quantity in parseQuantities(sentence)) {
         final isBare = quantity.isInherited || quantity.isAge;
         keys.add(quantity.key);
@@ -38,6 +47,16 @@ final class SourceNumbers {
         if (quantity.unit == QuantityUnit.pair) {
           keys.addAll([for (final part in quantity.value.split('/')) '$part|']);
         }
+        if (quantity.unit == QuantityUnit.cutInHalf) {
+          hasFiftyPercentReduction = true;
+        }
+        if (quantity.unit == QuantityUnit.percent &&
+            quantity.value == '50' &&
+            sentenceHasReduction &&
+            !_eligibilityFifty.hasMatch(textBefore(sentence, quantity.start)) &&
+            !_ofCellsAfter.hasMatch(textAfter(sentence, quantity.end))) {
+          hasFiftyPercentReduction = true;
+        }
       }
     }
     return SourceNumbers._(
@@ -46,6 +65,7 @@ final class SourceNumbers {
       ratios: ratios,
       medians: medians,
       hasEqualGroups: hasEqualGroups,
+      hasFiftyPercentReduction: hasFiftyPercentReduction,
     );
   }
 
@@ -64,7 +84,46 @@ final class SourceNumbers {
   /// Whether the source says that people were split one to one.
   final bool hasEqualGroups;
 
+  /// Whether the source reports a reduction of about 50 percent.
+  final bool hasFiftyPercentReduction;
+
   static final _median = RegExp(r'\bmedian\b', caseSensitive: false);
+  static final _reductionWord = RegExp(
+    r'\b(?:reduc\w*|lower(?:ed|s|ing)?|cut(?:s|ting)?|decreas\w*|drop\w*|fell|'
+    r'declin\w*|fewer|less)\b',
+    caseSensitive: false,
+  );
+  static final _eligibilityFifty = RegExp(
+    r'(?:at least|>=|\u2265|or more|cutoff|>|over) $',
+    caseSensitive: false,
+  );
+  static final _ofCellsAfter = RegExp(
+    r'^ of (?:tumou?r |cancer )?cells\b',
+    caseSensitive: false,
+  );
+  static final _downwardBefore = RegExp(
+    r'\b(?:fell|dropped|decreased|declined|lowered|reduced|lost|went down)'
+    r'(?: (?:by|an average of|a median of|about|nearly|almost|roughly))? $',
+    caseSensitive: false,
+  );
+  static final _pairedDownwardBefore = RegExp(
+    r'\b(?:fell|dropped|decreased|declined|lowered|reduced|lost|went down)\b'
+    r'(?![^;]*\b(?:rose|increased|gained|improved|higher|up|changed|was|were|'
+    r'is|are|had|did|remained|stayed|but|though|while|whereas|although)\b)'
+    r'[^;]{1,80}?'
+    r'(?:\band|\bversus|\bvs\.?|\bcompared (?:with|to))'
+    r'(?: (?:by|an average of|a median of|about|nearly|almost|roughly))? $',
+    caseSensitive: false,
+  );
+  static final _downwardAfter = RegExp(
+    r'^ (?:lower|drop|decrease|decline|reduction|loss)\b',
+    caseSensitive: false,
+  );
+  static final _upwardBefore = RegExp(
+    r'\b(?:rose|increased|gained|improved|higher|up)'
+    r'(?: (?:by|about|nearly|almost|roughly))? $',
+    caseSensitive: false,
+  );
 
   bool _has(String value, String unit) => keys.contains('$value|$unit');
 
@@ -72,6 +131,16 @@ final class SourceNumbers {
   bool contains(Quantity quantity, String sentence) {
     final Quantity(:value, :unit) = quantity;
     if (_has(value, unit)) return true;
+    if (!value.startsWith('-') && _has('-$value', unit)) {
+      final before = textBefore(sentence, quantity.start);
+      final after = textAfter(sentence, quantity.end);
+      if (!_upwardBefore.hasMatch(before) &&
+          (_downwardBefore.hasMatch(before) ||
+              _pairedDownwardBefore.hasMatch(before) ||
+              _downwardAfter.hasMatch(after))) {
+        return true;
+      }
+    }
     return switch (unit) {
       QuantityUnit.none =>
         ages.contains(value) &&
@@ -81,8 +150,7 @@ final class SourceNumbers {
             _namesMedian(sentence) ||
             hasEqualGroups &&
                 _getTreatment.hasMatch(textAfter(sentence, quantity.end)),
-      QuantityUnit.cutInHalf =>
-        _has('1/2', QuantityUnit.half) || _has('50', QuantityUnit.percent),
+      QuantityUnit.cutInHalf => hasFiftyPercentReduction,
       _ when quantity.isInherited => _has(value, QuantityUnit.none),
       _ => false,
     };
@@ -133,11 +201,20 @@ final class SourceNumbers {
 }
 
 /// The hazard, risk, and odds ratios printed in a normalized [sentence].
-Iterable<double> relativeRatiosIn(String sentence) => [
-  for (final match in _ratio.allMatches(sentence))
-    if (double.parse(match[1]!) case final ratio when ratio > 0 && ratio < 20)
-      ratio,
-];
+Iterable<double> relativeRatiosIn(String sentence) {
+  final cleaned = sentence.replaceAll(_criteriaVersion, '');
+  return [
+    for (final match in _ratio.allMatches(cleaned))
+      if (double.parse(match[1]!) case final ratio when ratio > 0 && ratio < 20)
+        ratio,
+  ];
+}
+
+final _criteriaVersion = RegExp(
+  r'\b(?:[A-Za-z]*RECIST|RANO|CTCAE|Lugano|WHO|version|v\.?)'
+  r'(?: [Vv](?:ersion)?\.?)? ?\d+(?:\.\d+)?\b',
+  caseSensitive: false,
+);
 
 final _ratio = RegExp(
   r'\b(?:[Hh]azard [Rr]atios?|[Rr]elative [Rr]isks?|[Rr]isk [Rr]atios?|'

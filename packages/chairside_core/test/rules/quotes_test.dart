@@ -87,4 +87,33 @@ void main() {
       hasLength(1),
     );
   });
+
+  test('matches quotes from fenced metadata and ignores invisible marks', () {
+    const baseSource =
+        'Quenlivatinib was taken\u200b once a day until the '
+        'cancer grew.\u{e0100}\u{e010f}';
+    expect(
+      isVerbatimQuote('Quenlivatinib was taken once a day', baseSource),
+      isTrue,
+    );
+    expect(isVerbatimQuote('until the cancer grew.', baseSource), isTrue);
+    final dated = SourceRecord(
+      sourceId: 'pubmed_major_journals',
+      authority: SourceAuthority.peerReviewedJournal,
+      title: 'A study of quenlivatinib',
+      text: baseSource,
+      publisher: 'Example Journal of Medicine',
+      url: 'https://doi.org/10.5555/example.c05',
+      publishedOn: CalendarDate.parse('2027-01-08'),
+      identifiers: const SourceIdentifiers(),
+    );
+    expect(
+      checkVerbatimQuotes([
+        claim('2027-01-08'),
+        claim('Example Journal of Medicine'),
+        claim('Quenlivatinib was taken once a day'),
+      ], dated),
+      isEmpty,
+    );
+  });
 }

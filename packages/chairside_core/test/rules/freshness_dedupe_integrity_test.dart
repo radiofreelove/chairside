@@ -18,6 +18,16 @@ void main() {
       expect(isSystematicReview(review), isTrue);
       expect(isGuideline(review), isFalse);
       expect(isGuidelineOrReview(trial), isFalse);
+      expect(
+        isGuideline(
+          record(
+            title:
+                'Guideline-concordant chemotherapy and quality of life in '
+                'older adults with colon cancer: a retrospective cohort study',
+          ),
+        ),
+        isFalse,
+      );
     });
 
     test('the index labels count too', () {

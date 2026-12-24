@@ -9,7 +9,7 @@ bool isDoubted(String sentence, int position) {
   final before = textBefore(
     sentence,
     position,
-  ).replaceAll(_descriptiveClause, '');
+  ).replaceAll(_descriptiveClause, '').replaceAll(_closedConcession, '');
   final contrast = _contrast.allMatches(before).lastOrNull?.end ?? 0;
   if (_openQuestion.hasMatch(before.substring(contrast))) return true;
   final clause = _newClause.allMatches(before).lastOrNull?.end ?? 0;
@@ -21,6 +21,11 @@ RegExp _anyCase(String pattern) => RegExp(pattern, caseSensitive: false);
 /// Words that describe a group and not a result, as in `who did not take it`.
 final _descriptiveClause = _anyCase(
   r"\b(?:who|that) (?:did|do|were|are|had|have|was)(?: not|n't)[^,;]*",
+);
+
+/// A completed leading concession such as `Although it is not yet known...,`.
+final _closedConcession = _anyCase(
+  r'(?:^|[;:]\s*)(?:even )?(?:although|though|while|whereas)\b[^,;]*,\s*',
 );
 final _contrast = _anyCase(r'[;:]|\b(?:but|although|though|while|yet it)\b');
 

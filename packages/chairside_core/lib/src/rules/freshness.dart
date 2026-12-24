@@ -53,7 +53,9 @@ bool isGuidelineOrReview(SourceRecord source) =>
 
 /// Whether [source] gives recommendations for practice.
 bool isGuideline(SourceRecord source) =>
-    _hasType(source, _guidelineTypes) || _guidelineTitle.hasMatch(source.title);
+    _hasType(source, _guidelineTypes) ||
+    (_guidelineTitle.hasMatch(source.title) &&
+        !_notAGuidelineTitle.hasMatch(source.title));
 
 /// Whether [source] sums up several trials by a set method.
 bool isSystematicReview(SourceRecord source) =>
@@ -74,7 +76,17 @@ const _reviewTypes = {
   'meta-analysis',
   'network meta-analysis',
 };
-final _guidelineTitle = RegExp(r'\bguidelines?\b', caseSensitive: false);
+final _guidelineTitle = RegExp(
+  r'\bguidelines?\b(?![ -](?:concordant|recommended|directed|adherent|based|'
+  r'informed|adherence|concordance|compliance))',
+  caseSensitive: false,
+);
+final _notAGuidelineTitle = RegExp(
+  r'\b(?:retrospective|cohort|case-control|cross-sectional|observational|'
+  r'survey|adherence to|compliance with|concordance with|'
+  r'phase (?:[1-4]|I{1,3}|IV))\b',
+  caseSensitive: false,
+);
 final _reviewTitle = RegExp(
   r'\bsystematic review\b|\bmeta-analysis\b',
   caseSensitive: false,

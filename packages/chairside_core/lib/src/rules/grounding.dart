@@ -36,8 +36,12 @@ final _riskWord = _anyCase(
   r'\b(?:hazard ratio|relative risk|risks?|hazards?|odds)\b',
 );
 final _shareOfPeople = _anyCase(
-  r'^ (?:of )?(?:the |all |those )?(?:people|patients|adults|women|men|'
-  r'participants|children|survivors|them|those)\b',
+  r'^ (?:of )?(?:the |all |those )?(?:[\w-]+ ){0,3}?'
+  r'(?:people|patients|adults|women|men|participants|children|survivors|'
+  r'them|those)\b',
+);
+final _forShareBefore = _anyCase(
+  r'\b(?:for|in|among) (?:about |nearly |almost |roughly )?$',
 );
 final _levelBefore = _anyCase(
   r'\b(?:risks?|chances?|odds|likelihood|rates?)\b[^.;]{0,60}'
@@ -68,7 +72,9 @@ Iterable<Finding> _checkRatioFraming(
       if (ratio == null) continue;
       final before = textBefore(sentence, quantity.start);
       final after = textAfter(sentence, quantity.end);
-      final isShare = _shareOfPeople.hasMatch(after);
+      final isShare =
+          _shareOfPeople.hasMatch(after) &&
+          (!after.startsWith(' of ') ? _forShareBefore.hasMatch(before) : true);
       final isLevel =
           _levelBefore.hasMatch(before) ||
           (_riskWord.hasMatch(before) && _levelAfter.hasMatch(after));
@@ -117,7 +123,9 @@ final _relativeAfter = _anyCase(
   r'reductions?|increases?|decreases?|improvements?|drops?|relative)\b',
 );
 final _riskBefore = _anyCase(
-  r'\b(?:risks?|chances?|odds|likelihood|rates?|deaths?)\b[^.;]*\b(?:by|to) '
+  r'\b(?:risks?|chances?|odds|likelihood|rates?|deaths?)\b[^.;]*'
+  r'\b(?:by|to|(?:dropped|fell|rose|decreased|increased|declined|cut|lowered|'
+  r'reduced|raised)(?: by| to)?) '
   r'(?:about |nearly |almost |roughly |up to |more than )?$',
 );
 
@@ -214,12 +222,15 @@ Iterable<Finding> _checkAbsoluteMeasures(
   };
   for (final MapEntry(key: field, value: (text, scope)) in scopes.entries) {
     if (!usesRelativeFraming(text)) continue;
-    final wanted = {
-      for (final sentence in clinicalSentences(text))
-        if (usesRelativeFraming(sentence))
-          for (final mention in endpointMentions(sentence))
-            if (mention.endpoint != Endpoint.safety) mention.endpoint,
-    };
+    final wanted = <Endpoint>{};
+    for (final sentence in clinicalSentences(text)) {
+      if (!usesRelativeFraming(sentence)) continue;
+      final endpoints = [
+        for (final mention in endpointMentions(sentence)) mention.endpoint,
+      ];
+      final nonSafety = endpoints.where((it) => it != Endpoint.safety);
+      wanted.addAll(nonSafety.isNotEmpty ? nonSafety : endpoints);
+    }
     final resolvedOutcomes = wanted.isEmpty
         ? const <String, Set<Endpoint>>{}
         : (outcomes ??= _sourceOutcomes(source));
@@ -330,13 +341,22 @@ const _synonyms = [
 ];
 
 final _claimsRandomized = _anyCase(
-  r'\b(?:assigned (?:by chance|at random|randomly)|'
-  r'split (?:at random|randomly)|randomi[sz]ed (?:trial|study)|'
-  r'random assignment)\b',
+  r'\b(?:(?:assigned|split|divided|allocated|chosen|picked|put|placed) '
+  r'(?:by chance|at random|randomly)|'
+  r'chance decided|decided by chance|'
+  r'randomi[sz]ed (?:trial|study)|random assignment)\b',
 );
 final _claimsPlaceboOrGroups = _anyCase(
   r'\b(?:placebo|dummy pill|two groups|both groups|comparison group|'
   r'control group)\b',
+);
+final _outcomeControl = _anyCase(
+  r'\b(?:disease|tumou?r|local|symptom|pain|glycemic|birth|infection|quality|'
+  r'locoregional)[ -]control\b',
+);
+final _standardCareRef = _anyCase(
+  r'\b(?:standard (?:treatment|care|therapy)|usual (?:treatment|care|therapy)|'
+  r'control (?:group|arm))\b',
 );
 
 Iterable<Finding> _checkComparators(
@@ -344,7 +364,9 @@ Iterable<Finding> _checkComparators(
   SourceRecord source,
 ) sync* {
   final sourceWords = {
-    for (final match in _word.allMatches(source.groundingText.toLowerCase()))
+    for (final match in _word.allMatches(
+      source.groundingText.toLowerCase().replaceAll(_outcomeControl, ''),
+    ))
       match[0]!,
   };
   final randomized = isRandomizedStudy(source);
@@ -378,9 +400,12 @@ Iterable<Finding> _checkComparators(
     if (comparisons.isEmpty) continue;
     final missing = <String>{
       for (final match in comparisons)
-        if (!_isTimeAhead(match, sentence))
+        if (!_isTimeAhead(match, sentence)) ...[
+          if (isSingleArm && _standardCareRef.hasMatch(match[1]!))
+            _standardCareRef.firstMatch(match[1]!)![0]!.toLowerCase(),
           ..._comparatorWords(match[1]!)
               .where((word) => !_isKnown(word, sourceWords)),
+        ],
       // Medicines named anywhere in a comparison must be the ones studied.
       for (final match in _word.allMatches(sentence))
         if (isMedicineName(match[0]!) &&
@@ -464,6 +489,8 @@ final _claimsSimilar = _anyCase(
 );
 final _claimsBetter = _anyCase(
   r'\bsuperior to\b|\bbetter than\b|\boutperform\w*\b|\bmore effective\b|'
+  r'\b(?:more|higher|greater|longer) than with (?:the |an? )?'
+  r'(?:standard|usual|routine|current|older|control|placebo|dummy|chemo)\b|'
   r'\bcame out ahead\b|'
   r'\bahead of (?=(?:the |an? )?(?:usual|standard|routine|current|older|'
   r'other|control|placebo|dummy|chemo)\b)|'

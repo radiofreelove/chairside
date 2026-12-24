@@ -229,6 +229,42 @@ void main() {
       );
       expect(capped(lungStory(), lungTrial), isFalse);
     });
+
+    test('earlier trial ratios, delayed growth, and multiline registry ratios', () {
+      final earlierOpening = pfsTrial(
+        'In an earlier trial, median progression-free survival was 11.9 months '
+        'with quenlivatinib and 5.8 months with placebo (hazard ratio, 0.52). '
+        'In this trial, median progression-free survival was 7.1 months versus '
+        '6.0 months (hazard ratio, 0.87).',
+      );
+      expect(capped(pfsHeadline, earlierOpening), isTrue);
+      expect(
+        capped(
+          quietStory(
+            headline:
+                'Quenlivatinib delayed the growth of advanced liver cancer in '
+                'a large trial.',
+          ),
+          pfsTrial(
+            'Median progression-free survival was 7.1 months versus 6.0 months '
+            '(hazard ratio, 0.87).',
+          ),
+        ),
+        isTrue,
+      );
+      expect(
+        capped(
+          pfsHeadline,
+          pfsTrial(
+            'Primary outcome, Progression-free Survival (PFS): Drug A, 8.3 '
+            'months; Placebo, 5.9 months.\n'
+            'Hazard Ratio for Progression-free Survival (PFS): 0.64 (95% CI, '
+            '0.50 to 0.82).',
+          ),
+        ),
+        isFalse,
+      );
+    });
   });
 
   group('the score gate', () {
