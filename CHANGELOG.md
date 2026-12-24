@@ -6,6 +6,10 @@ Until the first build goes to TestFlight, changes are grouped by day. From 1.0 (
 
 ## 2026-12-24
 
+### Added
+
+- Every screen passes Apple's accessibility audit on four simulators, from the smallest iPhone to the 13-inch iPad. [Accessibility](docs/accessibility.md#when-apples-audit-is-wrong) says which complaints do not count.
+
 ### Changed
 
 - A low sheet is an eighth taller than its words need, so that the next larger text size still fits.

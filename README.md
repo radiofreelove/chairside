@@ -8,7 +8,7 @@ Questions about your own care belong to your care team. In an emergency in the U
 
 ## Where it stands
 
-**State on 2026-12-23:** The first version is built and tested. It has not run live, no story has been published automatically, and the app is not in the App Store. The [roadmap](docs/roadmap.md) says what is missing.
+**State on 2026-12-24:** The first version is built and tested. It has not run live, no story has been published automatically, and the app is not in the App Store. The [roadmap](docs/roadmap.md) says what is missing.
 
 ## Verify it yourself in 30 seconds
 
@@ -90,7 +90,7 @@ The owner pays. There are no ads, sponsors, or donations. [Costs](docs/costs.md)
 | 2. Website | Built. The first deployment is open. |
 | 3. Pipeline | Built and tested against stand-ins. No live run yet. |
 | 4. Rehearsal, and a person's review of 30 stories | Open |
-| 5. Apps | The twin is done. The iOS app is built, and its tests on simulators are being finished. |
+| 5. Apps | Built and tested on simulators. The walk on real devices is open. |
 | 6. App Store | Prepared |
 | 7. Upkeep | Prepared |
 

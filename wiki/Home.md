@@ -25,7 +25,7 @@ Found an error in a story? Write to `editorial@readchairside.com`. Every correct
 
 ## Where it stands
 
-State on 2026-12-23. The [roadmap](../docs/roadmap.md) has the details.
+State on 2026-12-24. The [roadmap](../docs/roadmap.md) has the details.
 
 | Phase | State |
 | --- | --- |
@@ -34,7 +34,7 @@ State on 2026-12-23. The [roadmap](../docs/roadmap.md) has the details.
 | 2. Website | Built. The first deployment is open. |
 | 3. Pipeline | Built and tested against stand-ins. No live run yet. |
 | 4. Rehearsal, and a person's review of 30 stories | Open |
-| 5. Apps | The test twin is done. The iOS app is built, and its tests are being finished. |
+| 5. Apps | Built and tested on simulators. The walk on real devices is open. |
 | 6. App Store | Prepared |
 | 7. Upkeep | Prepared |
 
