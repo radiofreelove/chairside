@@ -19,29 +19,40 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - part: the voice
-            device: iPhone 17
-            machine: xcode-27
-            files: .github/trial/TrialVoiceUI.swift
-            conditions: DEBUG HAS_VOICEOVER
+          - part: growing words
+            device: iPad Pro 13-inch (M5)
+            machine: macos-26-intel
             tests: >-
-              ChairsideCoreParityTests ChairsideUITests/TrialVoiceTests
-              ChairsideUITests/ReaderJourneyTests
+              ChairsideCoreParityTests/MeasuredContrastTests
               ChairsideUITests/AccessibilityAuditTests/testStandardText
+          - part: growing words
+            device: iPhone 17
+            machine: macos-26-intel
+            tests: >-
+              ChairsideCoreParityTests/MeasuredContrastTests
+              ChairsideCoreParityTests/ReadingOrderTests
+              ChairsideUITests/AccessibilityAuditTests/testStandardText
+            breaks: "yes"
+          - part: the badge
+            device: iPhone 17
+            machine: macos-26
+            patch: .github/trial/why.patch
+            files: .github/trial/TrialWhyUI.swift
+            tests: ChairsideUITests/TrialWhyTests
+          - part: the badge
+            device: iPhone 17
+            machine: macos-26-intel
+            patch: .github/trial/why.patch
+            files: .github/trial/TrialWhyUI.swift
+            tests: ChairsideUITests/TrialWhyTests
     env:
       DEVICE: ${{ matrix.device }}
       TESTS: ${{ matrix.tests }}
+      BREAKS: ${{ matrix.breaks }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      - name: Take the newest finished Xcode
-        if: matrix.machine == 'xcode-27'
-        run: |
-          sudo xcode-select -s /Applications/Xcode_27.2.app
-          xcodebuild -version
-          swift --version
 
       - name: Add the parts of the trial
         env:
@@ -84,8 +95,7 @@ jobs:
       - name: Build the app and its tests
         id: build
         env:
-          STRICT: "NO"
-          CONDITIONS: ${{ matrix.conditions || 'DEBUG' }}
+          STRICT: ${{ matrix.patch && 'NO' || 'YES' }}
         run: |
           set -o pipefail
           xcodebuild build-for-testing \
@@ -95,7 +105,6 @@ jobs:
             -derivedDataPath ios/DerivedData \
             -showBuildTimingSummary \
             COMPILER_INDEX_STORE_ENABLE=NO \
-            SWIFT_ACTIVE_COMPILATION_CONDITIONS="$CONDITIONS" \
             SWIFT_TREAT_WARNINGS_AS_ERRORS="$STRICT" \
             2>&1 | tee build.log | xcbeautify --renderer github-actions
           grep "warning:" build.log | sort -u | cut -c1-400 | head -60 || true
@@ -139,6 +148,28 @@ jobs:
             | uniq | head -400 || true
           ios/report_crashes.sh
           ios/report_times.sh trial.log
+          ios/finish_log.sh
+
+      - name: See the new tests fail
+        if: matrix.breaks && (success() || failure()) && steps.build.outcome == 'success'
+        run: |
+          for round in 1 2; do
+            .github/trial/break_growth.sh "$round"
+            only="ChairsideCoreParityTests/MeasuredContrastTests"
+            [ "$round" = 1 ] || only="ChairsideUITests/AccessibilityAuditTests/testStandardText"
+            echo "== Round $round"
+            xcodebuild test \
+              -project ios/Chairside.xcodeproj \
+              -scheme Chairside \
+              -destination "id=$SIMULATOR" \
+              "-only-testing:$only" \
+              -derivedDataPath ios/DerivedData \
+              COMPILER_INDEX_STORE_ENABLE=NO \
+              SWIFT_TREAT_WARNINGS_AS_ERRORS=NO \
+              > "broken$round.log" 2>&1 || true
+            grep -a "error:\|Test Case.*\(passed\|failed\)\|Executed\|COMPLAINT\|LET PASS" "broken$round.log" \
+              | cut -c1-400 | sort -u | head -80
+          done
           ios/finish_log.sh
 
       - name: Show the pictures

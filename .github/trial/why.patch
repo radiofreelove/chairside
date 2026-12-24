@@ -1,0 +1,112 @@
+diff -ruN a/ios/Chairside/App/TrialVariant.swift b/ios/Chairside/App/TrialVariant.swift
+--- a/ios/Chairside/App/TrialVariant.swift	1970-01-01 00:00:00.000000000 +0000
++++ b/ios/Chairside/App/TrialVariant.swift	2026-12-24 00:13:47.715537529 +0000
+@@ -0,0 +1,36 @@
++import SwiftUI
++
++/// TRIAL: which form of the page the test asks for.
++@MainActor
++enum Trial {
++  static let variant = ProcessInfo.processInfo.environment["TRIAL_VARIANT"] ?? "as it is"
++  static let sheets = ProcessInfo.processInfo.environment["TRIAL_SHEETS"] ?? "as they are"
++}
++
++/// TRIAL: the badge in several forms.
++struct TrialBadge: View {
++  let line: String
++
++  @Environment(\.theme) private var theme
++
++  var body: some View {
++    let style = ChairsideType.badge
++    switch Trial.variant {
++    case "frozen": Words(line, style, .secondary, points: 13)
++    case "one line":
++      WholeWords(line, style, .secondary, room: theme.textWidth, onOneLine: true)
++    case "short": WholeWords("Phase 3 trial", style, .secondary, room: theme.textWidth)
++    case "longer":
++      WholeWords("Phase 3 randomized trial, colon", style, .secondary, room: theme.textWidth)
++    case "body font":
++      WholeWords(line, ChairsideType.note, .secondary, room: theme.textWidth)
++    case "as wide as the page":
++      WholeWords(line, style, .secondary, room: theme.textWidth)
++        .frame(maxWidth: .infinity, alignment: .leading)
++        .accessibilityElement(children: .ignore)
++        .accessibilityLabel(line)
++        .accessibilityAddTraits(.isStaticText)
++    default: WholeWords(line, style, .secondary, room: theme.textWidth)
++    }
++  }
++}
+diff -ruN a/ios/Chairside/Tests/AppUnderTest.swift b/ios/Chairside/Tests/AppUnderTest.swift
+--- a/ios/Chairside/Tests/AppUnderTest.swift	2026-12-24 00:13:47.690753408 +0000
++++ b/ios/Chairside/Tests/AppUnderTest.swift	2026-12-24 00:13:47.715930627 +0000
+@@ -25,6 +25,8 @@
+   /// GitHub hands over an empty value where a machine has no setting of its own.
+   static let machine = ProcessInfo.processInfo.environment.filter { !$0.value.isEmpty }
+ 
++  static var trial: [String: String] = [:]
++
+   /// The app itself.
+   let app = XCUIApplication()
+ 
+@@ -52,7 +54,7 @@
+       }
+     settings["CHAIRSIDE_TEST_REMEMBERS"] = remembers ? "yes" : nil
+     settings["CHAIRSIDE_TEST_WINDOW"] = Self.machine["CHAIRSIDE_WINDOW"]
+-    app.launchEnvironment = settings
++    app.launchEnvironment = settings.merging(Self.trial) { $1 }
+     app.launchArguments = ["-UIPreferredContentSizeCategoryName", textSize.rawValue]
+     XCUIDevice.shared.appearance = .light
+     app.launch()
+diff -ruN a/ios/Chairside/Views/EditionScreen.swift b/ios/Chairside/Views/EditionScreen.swift
+--- a/ios/Chairside/Views/EditionScreen.swift	2026-12-24 00:13:47.691230724 +0000
++++ b/ios/Chairside/Views/EditionScreen.swift	2026-12-24 00:13:47.715793501 +0000
+@@ -39,7 +39,7 @@
+           .transition(turning)
+       }
+       .animation(theme.animation(Tokens.Motion.advance), value: page)
+-      if dock.height > 0, !isTypingOnPage {
++      if dock.height > 0, !isTypingOnPage, Trial.variant != "no dock" {
+         DockFade(height: dock.height + theme.bottomMargin - Tokens.Space.xxl)
+         Dock(shape: dock, actions: buttons)
+           .padding(.bottom, theme.bottomMargin)
+diff -ruN a/ios/Chairside/Views/ReaderSheet.swift b/ios/Chairside/Views/ReaderSheet.swift
+--- a/ios/Chairside/Views/ReaderSheet.swift	2026-12-24 00:13:47.691203631 +0000
++++ b/ios/Chairside/Views/ReaderSheet.swift	2026-12-24 00:13:47.715870395 +0000
+@@ -25,7 +25,7 @@
+       sheet(isTyping: room.isTyping)
+         .environment(\.theme, window.fitted(to: room))
+     }
+-    .presentationDetents([height])
++    .presentationDetents(Trial.sheets == "as they are" ? [height] : [.large])
+     .presentationDragIndicator(.hidden)
+     .presentationCornerRadius(Tokens.Radius.sheet)
+     .presentationBackground(Color(token: window.palette.card))
+@@ -50,8 +50,10 @@
+     .scrollBounceBehavior(.basedOnSize)
+     .scrollDismissesKeyboard(.interactively)
+     .safeAreaInset(edge: .bottom, spacing: 0) {
+-      DoneBar(surface: window.palette.card, isTyping: isTyping) {
+-        if isTyping { Keyboard.hide() } else { dismiss() }
++      if Trial.sheets != "without Done" {
++        DoneBar(surface: window.palette.card, isTyping: isTyping) {
++          if isTyping { Keyboard.hide() } else { dismiss() }
++        }
+       }
+     }
+   }
+diff -ruN a/ios/Chairside/Views/StoryView.swift b/ios/Chairside/Views/StoryView.swift
+--- a/ios/Chairside/Views/StoryView.swift	2026-12-24 00:13:47.691220312 +0000
++++ b/ios/Chairside/Views/StoryView.swift	2026-12-24 00:13:47.715653927 +0000
+@@ -55,8 +55,8 @@
+   @ViewBuilder
+   private var title: some View {
+     let certainty = ChairsideCertainty.of(story.evidenceStage, story.approvalPathway)
+-    WholeWords(story.badgeLine, ChairsideType.badge, .secondary, room: theme.textWidth)
+-      .inside(top: Space.xxl)
++    TrialBadge(line: story.badgeLine)
++      .inside(top: Space.xxl + (Trial.variant == "lower" ? 150 : 0))
+     WholeWords(story.headline, ChairsideType.headline, room: theme.textWidth)
+       .accessibilityAddTraits(.isHeader)
+       .accessibilityHeading(.h2)
