@@ -49,6 +49,7 @@ targets:
           - AccessibilityAuditTests.swift
           - AppUnderTest.swift
           - ChairsideUITests.swift
+          - EveryScreen.swift
       - path: ../test_vectors
         buildPhase: resources
     dependencies:
@@ -68,6 +69,7 @@ targets:
       - path: Chairside/Tests/AppUnderTest.swift
       - path: Chairside/Tests/AuditedScreen.swift
       - path: Chairside/Tests/ChairsideUITests.swift
+      - path: Chairside/Tests/EveryScreen.swift
       - path: Chairside/Tests/MeasuredContrast.swift
       - path: Chairside/Tests/WcagColor.swift
       - path: Chairside/Generated/ChairsideContract.swift

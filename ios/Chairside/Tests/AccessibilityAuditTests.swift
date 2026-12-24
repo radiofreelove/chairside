@@ -5,21 +5,32 @@ import XCTest
 ///
 /// A complaint does not end a test. All of them are listed when it is over, each
 /// with a picture of the part of the screen that it is about. The audit also
-/// guesses. `excuse(for:on:)` has the only three reasons for which a complaint
-/// does not count, and the log names each one that was let pass.
+/// guesses, so `excuse(for:about:on:)` and `settleDoubts()` measure. They have the
+/// only three reasons for which a complaint does not count, and the log names each
+/// one that was let pass.
 @MainActor
 final class AccessibilityAuditTests: XCTestCase {
-  /// What Apple's audit looks for, in parts. It has a time limit, and a slow
-  /// machine cannot finish everything at once.
+  /// What Apple's audit looks for, in parts. It has 15 seconds, and a slow machine
+  /// cannot finish everything in that time.
   private var parts: [XCUIAccessibilityAuditType] = [
-    .contrast, .dynamicType, .textClipped,
-    .all.subtracting([.contrast, .dynamicType, .textClipped]),
+    .contrast, .dynamicType, .textClipped, .elementDetection,
+    .all.subtracting([.contrast, .dynamicType, .textClipped, .elementDetection]),
   ]
 
   /// Whether the reader chooses the evening look first.
   private var isEvening = false
 
   private var complaints: [String] = []
+
+  /// Some words that do not grow, in the opinion of the audit.
+  private struct Doubt {
+    let problem: String
+    let label: String
+    let frame: CGRect
+    let screen: AuditedScreen
+  }
+
+  private var doubts: [Doubt] = []
 
   override func setUp() async throws { continueAfterFailure = false }
 
@@ -68,41 +79,8 @@ final class AccessibilityAuditTests: XCTestCase {
     let reader = try AppUnderTest(textSize: size)
     prepare(reader)
     if isEvening { reader.chooseEvening() }
-    try audit("First story", in: reader)
-
-    reader.press(ChairsideCopy.dockAbout)
-    try audit("About", in: reader)
-    reader.closeSheet()
-
-    reader.press(ChairsideCopy.dockFilter)
-    try audit("Filter", in: reader)
-    reader.closeSheet()
-
-    reader.press(ChairsideCopy.dockComfort)
-    try audit("Comfort", in: reader)
-    reader.closeSheet()
-
-    reader.press(ChairsideCopy.saveOff)
-    try audit("Saved story", in: reader)
-
-    reader.press(ChairsideCopy.dockVisitPrep)
-    try audit("Visit prep", in: reader)
-    reader.closeSheet()
-
-    reader.press(reader.any(ChairsideCopy.layerTwoToggle))
-    try audit("Study notes", in: reader)
-    reader.press("Median")
-    try audit("Glossary", in: reader)
-    reader.closeSheet()
-    reader.reveal(reader.text(ChairsideCopy.sourceHeading))
-    try audit("Source", in: reader)
-
-    for story in 2...6 { reader.turn(to: story) }
-    try audit("Last story", in: reader)
-    reader.press(ChairsideCopy.dockNext)
-    reader.expect(reader.text(ChairsideCopy.railEnd))
-    try audit("End", in: reader)
-
+    try reader.visitEveryScreen { try audit($0, in: reader) }
+    try settleDoubts()
     XCTAssertTrue(complaints.isEmpty, "\n" + complaints.joined(separator: "\n"))
   }
 
@@ -152,7 +130,10 @@ final class AccessibilityAuditTests: XCTestCase {
       "\(screen.name): \(issue.compactDescription)", issue.detailedDescription,
       place ?? "no element",
     ].joined(separator: " | ")
-    if let excuse = excuse(for: issue, about: element, on: screen) {
+    if issue.auditType == .dynamicType, let element {
+      doubts.append(
+        Doubt(problem: problem, label: element.label, frame: element.frame, screen: screen))
+    } else if let excuse = excuse(for: issue, about: element, on: screen) {
       print("LET PASS \(problem) | \(excuse)")
     } else {
       complain(problem, about: element?.frame, on: screen.picture)
@@ -168,16 +149,50 @@ final class AccessibilityAuditTests: XCTestCase {
     case .contrast:
       // The audit guesses the colors, and the picture shows them.
       guard let element else { return nil }
-      let isControl = [.button, .switch, .link].contains(element.elementType)
-      return screen.excuse(
-        forPaleWords: element.label, in: element.frame, isControl: isControl)
-    case .dynamicType:
-      return screen.excuse(forWordsThatStopGrowing: element?.label ?? "")
+      return screen.excuse(forPaleWords: element.label, in: element.frame)
     case .elementDetection where screen.hasSheet && issue.element == nil:
       return "the page behind a sheet is out of reach until the sheet is closed"
     default:
       return nil
     }
+  }
+
+  /// Decides about the words that do not grow, in the opinion of the audit.
+  ///
+  /// It is wrong about many of them on a slow machine, and about headlines, which
+  /// stop at 56 points. So the same words are measured twice: in an app that starts
+  /// at the standard text size, and in one that starts at the largest.
+  private func settleDoubts() throws {
+    guard !doubts.isEmpty else { return }
+    let standard = try Self.heights(at: .large)
+    let largest = try Self.heights(at: .accessibilityExtraExtraExtraLarge)
+    for doubt in doubts {
+      let (screen, label) = (doubt.screen.name, doubt.label)
+      let excuse = AuditedScreen.excuse(
+        forWordsGrowingFrom: standard[screen]?[label], to: largest[screen]?[label])
+      if let excuse {
+        print("LET PASS \(doubt.problem) | \(excuse)")
+      } else {
+        complain(doubt.problem, about: doubt.frame, on: doubt.screen.picture)
+      }
+    }
+  }
+
+  /// How high all words are, by text size and by screen. All tests share it.
+  private static var heights: [UIContentSizeCategory: [String: [String: Double]]] = [:]
+
+  private static func heights(
+    at size: UIContentSizeCategory
+  ) throws -> [String: [String: Double]] {
+    if let known = heights[size] { return known }
+    let reader = try AppUnderTest(textSize: size)
+    var found: [String: [String: Double]] = [:]
+    try reader.visitEveryScreen { screen in
+      reader.waitForRest()
+      found[screen] = try reader.heights()
+    }
+    heights[size] = found
+    return found
   }
 
   private func complain(
@@ -205,7 +220,7 @@ final class AccessibilityAuditTests: XCTestCase {
     var controls: [(label: String, frame: CGRect)] = []
     func visit(_ node: any XCUIElementSnapshot) {
       let frame = node.frame
-      let isControl = [.button, .switch, .link].contains(node.elementType)
+      let isControl = AppUnderTest.controls.contains(node.elementType)
       if isControl || node.elementType == .staticText, frame.width > 0 {
         if frame.minX < window.minX - 0.5 || frame.maxX > window.maxX + 0.5 {
           complain("\(screen): \"\(node.label)\" leaves the window at \(frame)")

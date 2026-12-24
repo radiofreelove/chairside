@@ -28,9 +28,6 @@ final class AppUnderTest {
   /// The app itself.
   let app = XCUIApplication()
 
-  /// The headlines of the sample edition.
-  let headlines: [String]
-
   /// Starts the app by day on a device with this `textSize`. With `remembers` it
   /// still knows what the last start saved.
   init(
@@ -40,7 +37,6 @@ final class AppUnderTest {
     let file = try Self.sampleFile()
     let envelope = try XCTUnwrap((file["envelopes"] as? [String: Any])?["first"])
     let edition = try JSONSerialization.data(withJSONObject: envelope)
-    headlines = try Self.headlines(in: edition)
     let key = try XCTUnwrap((file["trusted_keys"] as? [String: String])?.first)
 
     var settings = [
@@ -79,16 +75,10 @@ final class AppUnderTest {
     return try XCTUnwrap(file as? [String: Any])
   }
 
-  private static func headlines(in signedEdition: Data) throws -> [String] {
-    let envelope = try JSONDecoder().decode(ChairsideEditionEnvelope.self, from: signedEdition)
-    let payload = try XCTUnwrap(Data(base64Encoded: envelope.payload))
-    return try JSONDecoder().decode(ChairsideEdition.self, from: payload).stories.map(\.headline)
-  }
-
   // MARK: Finding
 
-  /// Whatever says exactly `label`.
-  func any(_ label: String) -> XCUIElement { find(label, in: app.descendants(matching: .any)) }
+  /// The kinds of elements that can be pressed.
+  static let controls: Set<XCUIElement.ElementType> = [.button, .switch, .link]
 
   /// The button that says `label`.
   func button(_ label: String) -> XCUIElement { find(label, in: app.buttons) }
@@ -277,11 +267,12 @@ final class AppUnderTest {
     return Double(dots.reduce(0) { $0 + Int($1) }) / Double(dots.count * 255)
   }
 
-  /// A picture of the screen, with whatever lies over the page.
+  /// A picture of the screen, with whatever can be pressed or lies over the page.
   func look(at name: String) throws -> AuditedScreen {
     let window = app.windows.firstMatch.frame
     let done = button(ChairsideCopy.sheetClose)
     let hasSheet = done.exists
+    var controls: [CGRect] = []
     var covers: [AuditedScreen.Cover] = []
     if hasSheet {
       // Words fade out above the bar with `Done`.
@@ -290,25 +281,21 @@ final class AppUnderTest {
         AuditedScreen.Cover(
           frame: CGRect(x: 0, y: top, width: window.maxX, height: window.maxY - top),
           labels: [ChairsideCopy.sheetClose]))
-    } else {
-      func search(_ node: any XCUIElementSnapshot) {
-        if ["header", "dock"].contains(node.identifier) {
-          var frame = node.frame
-          // The page fades out behind the dock and does not come back under it.
-          if node.identifier == "dock" { frame.size.height = window.maxY - frame.minY }
-          covers.append(AuditedScreen.Cover(frame: frame, labels: Self.labels(in: node)))
-        }
-        for child in node.children { search(child) }
-      }
-      search(try app.snapshot())
     }
+    func search(_ node: any XCUIElementSnapshot) {
+      if Self.controls.contains(node.elementType) { controls.append(node.frame) }
+      if !hasSheet, ["header", "dock"].contains(node.identifier) {
+        var frame = node.frame
+        // The page fades out behind the dock and does not come back under it.
+        if node.identifier == "dock" { frame.size.height = window.maxY - frame.minY }
+        covers.append(AuditedScreen.Cover(frame: frame, labels: Self.labels(in: node)))
+      }
+      for child in node.children { search(child) }
+    }
+    search(try app.snapshot())
     return AuditedScreen(
       name: name, picture: XCUIScreen.main.screenshot().image, hasSheet: hasSheet,
-      covers: covers, headlines: Set(headlines),
-      sheetTitles: [
-        ChairsideCopy.filterTitle, ChairsideCopy.comfortTitle, ChairsideCopy.visitTitle,
-        ChairsideCopy.aboutTitle,
-      ])
+      covers: covers, controls: controls)
   }
 
   private static func labels(in node: any XCUIElementSnapshot) -> Set<String> {

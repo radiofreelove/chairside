@@ -1,7 +1,7 @@
 import UIKit
 import XCTest
 
-/// The measuring that decides which complaints about contrast count.
+/// The measuring that decides which complaints of Apple's audit count.
 @MainActor
 final class MeasuredContrastTests: XCTestCase {
   private let paper = WcagColor(0xF1ECEC)
@@ -79,9 +79,14 @@ final class MeasuredContrastTests: XCTestCase {
         self.write(words, "Share", points: 17, at: 90)
       }
     }
-    XCTAssertNil(verdict(on: button(ink), isControl: false), "Its border is as pale as that")
-    XCTAssertNotNil(verdict(on: button(ink), isControl: true))
-    XCTAssertNil(verdict(on: button(pale), isControl: true))
+    XCTAssertNil(verdict(on: button(ink)), "Its border is as pale as that")
+    XCTAssertNotNil(verdict(on: button(ink), controls: [whole]))
+    XCTAssertNil(verdict(on: button(pale), controls: [whole]))
+    // Two looks at the same button can differ by a fraction of a point.
+    XCTAssertNotNil(verdict(on: button(ink), controls: [whole.offsetBy(dx: 0.4, dy: -0.4)]))
+    XCTAssertNil(
+      verdict(on: button(ink), controls: [whole.insetBy(dx: 30, dy: 4)]),
+      "A button among other words is no reason to look at less of them")
   }
 
   func testPaleWordsOnAFilledButtonCount() {
@@ -93,9 +98,9 @@ final class MeasuredContrastTests: XCTestCase {
         self.write(words, "Done", points: 17, at: 100)
       }
     }
-    XCTAssertNotNil(verdict(on: button(paper), isControl: true))
+    XCTAssertNotNil(verdict(on: button(paper), controls: [whole]))
     // The corners show the page beside the button, and the page is pale enough.
-    XCTAssertNil(verdict(on: button(WcagColor(0x7A6480)), isControl: true))
+    XCTAssertNil(verdict(on: button(WcagColor(0x7A6480)), controls: [whole]))
   }
 
   func testOnlyWordsInTheOpenCount() {
@@ -121,27 +126,24 @@ final class MeasuredContrastTests: XCTestCase {
     XCTAssertEqual(open(20, 30, "Chairside").height, 30, "On the header")
     XCTAssertEqual(
       screen.excuse(
-        forPaleWords: "A story", in: CGRect(x: 20, y: 390, width: 200, height: 50),
-        isControl: false), "hardly in sight")
+        forPaleWords: "A story", in: CGRect(x: 20, y: 390, width: 200, height: 50)),
+      "hardly in sight")
   }
 
-  func testOnlyHeadlinesAndTheTitleOfASheetMayStopGrowing() {
-    func excuse(_ words: String, hasSheet: Bool) -> String? {
-      AuditedScreen(
-        name: "A page", picture: picture(), hasSheet: hasSheet, covers: [],
-        headlines: ["A story"], sheetTitles: ["Comfort"]
-      ).excuse(forWordsThatStopGrowing: words)
-    }
-    XCTAssertNotNil(excuse("A story", hasSheet: false))
-    XCTAssertNotNil(excuse("Comfort", hasSheet: true))
-    // Without a sheet, that is a button in the dock, and it has to grow.
-    XCTAssertNil(excuse("Comfort", hasSheet: false))
-    XCTAssertNil(excuse("Text size", hasSheet: true))
+  func testOnlyWordsThatSomebodySawGrowDoGrow() {
+    XCTAssertNotNil(AuditedScreen.excuse(forWordsGrowingFrom: 17.5, to: 53.5))
+    XCTAssertNotNil(AuditedScreen.excuse(forWordsGrowingFrom: 56, to: 85), "A main button")
+    XCTAssertNil(AuditedScreen.excuse(forWordsGrowingFrom: 20, to: 20))
+    // iOS draws a low sheet a little smaller than a high one.
+    XCTAssertNil(AuditedScreen.excuse(forWordsGrowingFrom: 19.2, to: 20))
+    XCTAssertNil(AuditedScreen.excuse(forWordsGrowingFrom: 20, to: nil), "Gone when large")
+    XCTAssertNil(AuditedScreen.excuse(forWordsGrowingFrom: nil, to: 60), "Not there before")
   }
 
-  private func verdict(on picture: UIImage, isControl: Bool = false) -> String? {
-    AuditedScreen(name: "A page", picture: picture, hasSheet: false, covers: [])
-      .excuse(forPaleWords: "A story", in: whole, isControl: isControl)
+  private func verdict(on picture: UIImage, controls: [CGRect] = []) -> String? {
+    AuditedScreen(
+      name: "A page", picture: picture, hasSheet: false, covers: [], controls: controls
+    ).excuse(forPaleWords: "A story", in: whole)
   }
 
   // MARK: Pictures
