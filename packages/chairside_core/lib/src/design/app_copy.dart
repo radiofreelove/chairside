@@ -55,6 +55,12 @@ abstract final class AppCopy {
   /// The control that opens the second layer.
   static const layerTwoToggle = 'Go deeper: study notes';
 
+  /// What a screen reader says about this control while the notes are open.
+  static const layerTwoOpen = 'Open';
+
+  /// What a screen reader says about it while they are folded away.
+  static const layerTwoClosed = 'Closed';
+
   /// The heading over the explanation.
   static const howItWorks = 'How it works';
 
@@ -356,6 +362,8 @@ abstract final class AppCopy {
     'listenOff': listenOff,
     'listenOn': listenOn,
     'layerTwoToggle': layerTwoToggle,
+    'layerTwoOpen': layerTwoOpen,
+    'layerTwoClosed': layerTwoClosed,
     'howItWorks': howItWorks,
     'whatsMissing': whatsMissing,
     'glossaryHeading': glossaryHeading,

@@ -87,6 +87,23 @@ final class ReadingOrderTests: XCTestCase {
     }
   }
 
+  // MARK: State
+
+  /// The study notes are folded away at first, and a reader has to hear that.
+  func testTheStudyNotesSayWhetherTheyAreOpen() async throws {
+    let model = try await openEdition()
+    try show(ReaderWindow(model: model))
+    for state in [
+      ChairsideCopy.layerTwoClosed, ChairsideCopy.layerTwoOpen, ChairsideCopy.layerTwoClosed,
+    ] {
+      let found = try await stops().first { label($0) == ChairsideCopy.layerTwoToggle }
+      let control = try XCTUnwrap(found)
+      XCTAssertEqual(control.accessibilityValue, state)
+      XCTAssertTrue(control.accessibilityTraits.contains(.button), state)
+      XCTAssertTrue(control.accessibilityActivate(), state)
+    }
+  }
+
   // MARK: Size
 
   /// VoiceOver finds things under a finger that explores the screen, so

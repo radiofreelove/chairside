@@ -125,7 +125,8 @@ struct StudyNotes: View {
     DisclosureGroup(isExpanded: $model[hasOpenNotes: story.id]) {
       notes
     } label: {
-      Text(verbatim: ChairsideCopy.layerTwoToggle)
+      CapsuleFace(
+        label: ChairsideCopy.layerTwoToggle, isUnfolded: model[hasOpenNotes: story.id])
     }
     .disclosureGroupStyle(FoldStyle())
   }
@@ -179,8 +180,9 @@ struct StudyNotes: View {
 
 /// A capsule that opens the part under it and folds it away again.
 ///
-/// Assistive technology meets the system's own disclosure control, which says
-/// whether the part is open.
+/// Assistive technology meets a button that says whether the part is open. The
+/// system's own disclosure control would be plain text to VoiceOver here, and
+/// would not answer.
 private struct FoldStyle: DisclosureGroupStyle {
   func makeBody(configuration: Configuration) -> some View {
     Fold(configuration: configuration)
@@ -199,25 +201,11 @@ private struct Fold: View {
           configuration.isExpanded.toggle()
         }
       } label: {
-        CapsuleFace(
-          label: ChairsideCopy.layerTwoToggle, isUnfolded: configuration.isExpanded)
+        configuration.label
       }
       .buttonStyle(PressStyle())
-      .accessibilityRepresentation {
-        DisclosureGroup(isExpanded: configuration.$isExpanded) {
-          EmptyView()
-        } label: {
-          // By itself only the words would answer a finger that explores.
-          configuration.label
-            .frame(
-              maxWidth: .infinity, minHeight: ChairsideLayoutTokens.Target.primaryHeight,
-              maxHeight: .infinity, alignment: .leading
-            )
-            .contentShape(.accessibility, Rectangle())
-        }
-        .disclosureGroupStyle(.automatic)
-        .accessibilityAddTraits(.isButton)
-      }
+      .accessibilityValue(
+        configuration.isExpanded ? ChairsideCopy.layerTwoOpen : ChairsideCopy.layerTwoClosed)
       if configuration.isExpanded {
         configuration.content
           .transition(.opacity)
