@@ -110,7 +110,7 @@ Sizes on the website, in pixels. They grow with the window:
 ### How text grows
 
 - The app follows the system text size, times the reader's choice in the Comfort sheet: 1.0, 1.2, or 1.4.
-- Text grows to 3.1 times its size. Paragraphs grow in full. On the narrowest phones a long word such as chemotherapy can then break in two.
+- Text grows to 3.1 times its size. Paragraphs grow in full. Near the largest size a long word can then break in two: chemotherapy on the narrowest phones, recommendations even on the iPhone 17 Pro Max.
 - A headline stops at 56 points, and never before it has doubled.
 - When its longest word is wider than the column, a headline or a button label shrinks until the word fits, to 1.75 times its size at the least, so that words stay whole.
 - A dot between two parts stays with the words before it. No line starts with one.
