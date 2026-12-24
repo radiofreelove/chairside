@@ -335,6 +335,8 @@ final class AppUnderTest {
     let window = all.children.first { $0.elementType == .window }
     var page = CoveredPage(window: window?.frame ?? all.frame)
     var done: CGRect?
+    // The scroll bar of a page starts below whatever stays at the top.
+    var top: CGFloat?
     func search(_ node: any XCUIElementSnapshot) {
       if Self.controls.contains(node.elementType) {
         page.controls.append(node.frame)
@@ -346,9 +348,13 @@ final class AppUnderTest {
         if node.identifier == "dock" { frame.size.height = page.window.maxY - frame.minY }
         page.covers.append(CoveredPage.Cover(frame: frame, labels: Self.labels(in: node)))
       }
+      if top == nil, node.elementType == .scrollView {
+        top = node.children.first { $0.label.hasPrefix("Vertical scroll bar") }?.frame.minY
+      }
       for child in node.children { search(child) }
     }
     search(all)
+    if let top { page.coverClock(downTo: top) }
     if let done {
       // A sheet lies over the header and the dock as well. Its words fade out above
       // the bar with `Done`.
