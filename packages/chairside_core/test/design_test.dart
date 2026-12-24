@@ -487,6 +487,15 @@ void main() {
     });
   });
 
+  test('a sheet has to have room for the next larger text size', () {
+    final layout = DesignTokens.parse(_tokenFile()).layout;
+    expect(layout.sheetSpareRoom, 0.125);
+    // The first step above the standard size makes text of 17 points 19 high.
+    expect(_rulesFor(_broken('layout/sheet_spare_room', 0.11)), {
+      TokenRule.layoutFloor,
+    });
+  });
+
   test('every animation takes no time when motion is reduced', () {
     final motion = DesignTokens.parse(_tokenFile()).motion;
     for (final part in MotionToken.values) {

@@ -6,6 +6,9 @@
 #   ios/report_problems.sh LOG...
 set -euo pipefail
 
+# Leaves out what is no letter, such as the half of one that was cut.
+letters() { iconv -c -f utf-8 -t utf-8 || true; }
+
 for log in "$@"; do
   [ -f "$log" ] || continue
   # Below its own complaint, Xcode says what it looked for and what it found.
@@ -13,11 +16,11 @@ for log in "$@"; do
     /^xcodebuild: error:/ { explains = 20 }
     /^COMPLAINT |error:|warning:|\*\* (TEST|BUILD|ARCHIVE)|Executed/ || explains-- > 0 {
       if (!seen[$0]++) print
-    }' "$log" | iconv -c -t utf-8 || true)
+    }' "$log" | letters)
   if grep -q "FAILED \*\*" "$log" && ! grep -q "error:" "$log"; then
     # A compiler that crashes explains itself only at the end of its output.
     problems+=$'\n'$(grep -v "^ *cd \|^ *builtin-\|^ *export " "$log" \
-      | cut -c1-400 | tail -n 120 | iconv -c -t utf-8)
+      | cut -c1-400 | tail -n 120 | letters)
   fi
   echo "::group::Everything in $log"
   # GitHub would carry out a line that looks like one of its commands. Until it
@@ -28,7 +31,9 @@ for log in "$@"; do
   echo "::$token::"
   echo "::endgroup::"
 
-  note=$(cut -c1-600 <<<"${problems:-Nothing}" | head -c 4000 | iconv -c -t utf-8)
+  # Bash cuts the note. `head` would stop reading early, and that ends the script.
+  note=$(cut -c1-600 <<<"${problems:-Nothing}")
+  note=$(letters <<<"${note:0:4000}")
   note=${note//'%'/'%25'}
   note=${note//$'\r'/}
   note=${note//$'\n'/'%0A'}

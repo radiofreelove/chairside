@@ -215,6 +215,26 @@ void main() {
     expect(last.bottom, lessThanOrEqualTo(fade.top));
   });
 
+  testWidgets('a low sheet has room for the next larger text size', (
+    tester,
+  ) async {
+    final reader = await Reader.open(tester);
+    for (final button in [AppCopy.dockComfort, AppCopy.dockVisitPrep]) {
+      await reader.press(button);
+      final sheet = tester.getRect(find.byKey(ReaderSheet.shapeKey));
+      final words = tester.getRect(
+        find.descendant(
+          of: find.byType(ReaderSheet),
+          matching: find.byType(SingleChildScrollView),
+        ),
+      );
+      expect(words.top, sheet.top, reason: button);
+      final end = reader.place(AppCopy.sheetClose).top - 8;
+      expect(end - sheet.top, closeTo(words.height * 1.125, 0.01));
+      await reader.press(AppCopy.sheetClose);
+    }
+  });
+
   testWidgets('a sheet leaves the place in the edition in sight, and closes '
       'from the bottom, from outside, or with Escape', (tester) async {
     final reader = await Reader.open(tester, screen: Screen.small);

@@ -249,6 +249,8 @@ Iterable<TokenFinding> _checkSizes(DesignTokens tokens) sync* {
       'masthead_min_height',
       layout.mastheadMinHeight >= 72,
     ),
+    // One step above the standard size, text of 17 points has 19.
+    (TokenRule.layoutFloor, 'sheet_spare_room', layout.sheetSpareRoom >= 0.12),
     (
       TokenRule.layoutFloor,
       'dock height',

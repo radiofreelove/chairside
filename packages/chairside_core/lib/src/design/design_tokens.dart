@@ -456,6 +456,7 @@ final class LayoutTokens {
     required this.compactBelow,
     required this.readingWidth,
     required this.mastheadMinHeight,
+    required this.sheetSpareRoom,
     required this.gutter,
     required this.gutterCompact,
   });
@@ -474,6 +475,10 @@ final class LayoutTokens {
 
   /// The height of the masthead after it collapses.
   final double mastheadMinHeight;
+
+  /// The room that a sheet keeps free under its words, as a share of their
+  /// height. The next larger text size fits into it.
+  final double sheetSpareRoom;
 
   /// The side margin of a sheet.
   final double gutter;
@@ -737,6 +742,7 @@ final class DesignTokens {
         compactBelow: layout.number('compact_below'),
         readingWidth: layout.number('reading_width'),
         mastheadMinHeight: layout.number('masthead_min_height'),
+        sheetSpareRoom: layout.number('sheet_spare_room'),
         gutter: layout.number('gutter'),
         gutterCompact: layout.number('gutter_compact'),
       ),

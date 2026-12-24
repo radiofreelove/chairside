@@ -1029,6 +1029,7 @@ enum ChairsideLayoutTokens {
     static let compactBelow: Double = 360
     static let readingWidth: Double = 680
     static let mastheadMinHeight: Double = 72
+    static let sheetSpareRoom: Double = 0.125
     static let gutter: Double = 20
     static let gutterCompact: Double = 16
   }

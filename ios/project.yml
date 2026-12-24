@@ -48,6 +48,7 @@ targets:
         excludes:
           - AccessibilityAuditTests.swift
           - AppUnderTest.swift
+          - AuditVerdicts.swift
           - ChairsideUITests.swift
           - EveryScreen.swift
           - SmallWindow.swift
@@ -68,10 +69,13 @@ targets:
     sources:
       - path: Chairside/Tests/AccessibilityAuditTests.swift
       - path: Chairside/Tests/AppUnderTest.swift
+      - path: Chairside/Tests/AuditVerdicts.swift
       - path: Chairside/Tests/AuditedScreen.swift
       - path: Chairside/Tests/ChairsideUITests.swift
+      - path: Chairside/Tests/CoveredPage.swift
       - path: Chairside/Tests/EveryScreen.swift
       - path: Chairside/Tests/MeasuredContrast.swift
+      - path: Chairside/Tests/MeasuredRoom.swift
       - path: Chairside/Tests/SmallWindow.swift
       - path: Chairside/Tests/WcagColor.swift
       - path: Chairside/Generated/ChairsideContract.swift

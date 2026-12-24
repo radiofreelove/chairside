@@ -1,18 +1,9 @@
 import UIKit
 
-/// A picture of one screen, and what lies over the page on it.
+/// A picture of one screen, and where everything is on it.
 ///
 /// It decides whether a complaint about some words is true.
 struct AuditedScreen {
-  /// Something that stays in its place while the page moves under it.
-  struct Cover {
-    /// Where it is, in points.
-    let frame: CGRect
-
-    /// The words that stand on it.
-    let labels: Set<String>
-  }
-
   /// The least contrast of words that WCAG 2.2 accepts at any size.
   static let floor = 4.5
 
@@ -22,71 +13,59 @@ struct AuditedScreen {
   /// The screen as a reader sees it.
   let picture: UIImage
 
-  /// Whether a sheet lies over the page.
-  let hasSheet: Bool
-
-  /// The header and the dock, or the bar with `Done`.
-  let covers: [Cover]
-
-  /// Where everything is that can be pressed, in points.
-  var controls: [CGRect] = []
+  /// Where everything is.
+  let page: CoveredPage
 
   /// Why a complaint about the words in `frame` does not count, or nil when the
   /// picture proves it.
   func excuse(forPaleWords label: String, in frame: CGRect) -> String? {
-    let open = partInTheOpen(of: frame, label: label)
-    if open != frame, open.height < MeasuredContrast.side { return "hardly in sight" }
-    let words = fillsAControl(frame) ? open.intersection(inside(frame)) : open
+    let open = page.partInTheOpen(of: frame, label: label)
+    let isCut = open.width < frame.width - 0.5 || open.height < frame.height - 0.5
+    if isCut, open.height < MeasuredContrast.side { return "hardly in sight" }
+    let words = page.isControl(frame) ? open.intersection(Self.inside(frame)) : open
     guard let lowest = MeasuredContrast.range(in: words, of: picture)?.lowerBound else {
-      return nil
+      // Words that are all in the open have to be there.
+      return isCut ? "none of its words are in sight" : nil
     }
     return lowest >= Self.floor ? "measured \((lowest * 10).rounded() / 10) to 1" : nil
-  }
-
-  /// Why it does not count that the audit saw some words not grow, or nil when
-  /// they do not.
-  ///
-  /// `standard` and `largest` are how high they are at these two text sizes, or
-  /// nil when they are not there. The height of a button grows less than its
-  /// words, because it has some room to spare.
-  static func excuse(forWordsGrowingFrom standard: Double?, to largest: Double?) -> String? {
-    guard let standard, let largest, largest >= standard * 1.25 else { return nil }
-    let heights = [standard, largest].map { ($0 * 10).rounded() / 10 }
-    return "\(heights[0]) points high at the standard text size, \(heights[1]) at the largest"
-  }
-
-  /// The part of `frame` that lies on the screen and not under a cover.
-  func partInTheOpen(of frame: CGRect, label: String) -> CGRect {
-    var open = frame.intersection(CGRect(origin: .zero, size: picture.size))
-    for cover in covers where cover.frame.intersects(open) {
-      let isOnCover =
-        cover.labels.contains(label)
-        && cover.frame.contains(CGPoint(x: frame.midX, y: frame.midY))
-      if isOnCover { continue }
-      let above = max(0, cover.frame.minY - open.minY)
-      let below = max(0, open.maxY - cover.frame.maxY)
-      if below > above { open.origin.y = cover.frame.maxY }
-      open.size.height = max(above, below)
-    }
-    return open
-  }
-
-  /// Whether `frame` is that of a control.
-  ///
-  /// The audit often names the text in a button and not the button, and such a
-  /// text has the frame of the whole button.
-  private func fillsAControl(_ frame: CGRect) -> Bool {
-    controls.contains { control in
-      control.insetBy(dx: -1, dy: -1).contains(frame)
-        && frame.insetBy(dx: -1, dy: -1).contains(control)
-    }
   }
 
   /// The part of a `control` that holds only its words.
   ///
   /// Its border may be paler than they are, and its round ends show the page
   /// beside it.
-  private func inside(_ control: CGRect) -> CGRect {
+  private static func inside(_ control: CGRect) -> CGRect {
     control.insetBy(dx: min(control.height / 2, control.width / 4), dy: 4)
+  }
+
+  /// Why it does not count that the audit saw some words not grow, or nil when
+  /// they do not.
+  ///
+  /// `standard` and `largest` are the sizes of their frame at these two text
+  /// sizes, or nil when they are not there. The height of a button grows less than
+  /// its words, because it has some room to spare.
+  static func excuse(forWordsGrowingFrom standard: CGSize?, to largest: CGSize?) -> String? {
+    guard let standard, let largest, largest.height >= standard.height * 1.25 else { return nil }
+    let heights = [standard, largest].map { ($0.height * 10).rounded() / 10 }
+    return "\(heights[0]) points high at the standard text size, \(heights[1]) at the largest"
+  }
+
+  /// Why it does not count that the audit expects `words` to be cut off, or nil
+  /// when they have too little room.
+  ///
+  /// `standard` and `largest` are the sizes of their frame at these two text
+  /// sizes, or nil when they are not there. A control has room to spare at the
+  /// standard size, so its words are held to a fixed size and not to growth.
+  @MainActor
+  static func excuse(
+    forWordsCutOff words: String, from standard: CGSize?, to largest: CGSize?,
+    onAControl isOnControl: Bool
+  ) -> String? {
+    guard let standard, let largest else { return nil }
+    let grown = MeasuredRoom.points(for: words, in: standard) * MeasuredRoom.growth
+    let needed = isOnControl ? MeasuredRoom.large : min(grown, MeasuredRoom.large)
+    let room = MeasuredRoom.points(for: words, in: largest)
+    guard room >= needed else { return nil }
+    return "room for letters of \(Int(room)) points at the largest text size"
   }
 }

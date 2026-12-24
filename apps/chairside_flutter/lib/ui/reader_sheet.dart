@@ -82,53 +82,59 @@ class ReaderSheet extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Flexible(
-                    child: Stack(
-                      children: [
-                        SingleChildScrollView(
-                          padding: EdgeInsets.fromLTRB(
-                            theme.gutter,
-                            ChairsideTokens.spaceXxl,
-                            theme.gutter,
-                            _fade,
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            spacing: ChairsideTokens.spaceL,
-                            children: [
-                              Semantics(
-                                header: true,
-                                headingLevel: 1,
-                                child: WholeWords(
-                                  title,
-                                  style: ChairsideType.sheetTitle,
+                    // Under low words some room stays free, so that the next
+                    // larger text size still fits.
+                    child: Align(
+                      alignment: Alignment.topCenter,
+                      heightFactor: 1 + ChairsideTokens.layout.sheetSpareRoom,
+                      child: Stack(
+                        children: [
+                          SingleChildScrollView(
+                            padding: EdgeInsets.fromLTRB(
+                              theme.gutter,
+                              ChairsideTokens.spaceXxl,
+                              theme.gutter,
+                              _fade,
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              spacing: ChairsideTokens.spaceL,
+                              children: [
+                                Semantics(
+                                  header: true,
+                                  headingLevel: 1,
+                                  child: WholeWords(
+                                    title,
+                                    style: ChairsideType.sheetTitle,
+                                  ),
                                 ),
-                              ),
-                              ...children,
-                            ],
+                                ...children,
+                              ],
+                            ),
                           ),
-                        ),
-                        Positioned(
-                          left: ChairsideTokens.spaceXs,
-                          right: ChairsideTokens.spaceXs,
-                          bottom: 0,
-                          height: _fade,
-                          child: IgnorePointer(
-                            child: DecoratedBox(
-                              key: fadeKey,
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  begin: Alignment.topCenter,
-                                  end: Alignment.bottomCenter,
-                                  colors: [
-                                    palette.card.withValues(alpha: 0),
-                                    palette.card,
-                                  ],
+                          Positioned(
+                            left: ChairsideTokens.spaceXs,
+                            right: ChairsideTokens.spaceXs,
+                            bottom: 0,
+                            height: _fade,
+                            child: IgnorePointer(
+                              child: DecoratedBox(
+                                key: fadeKey,
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topCenter,
+                                    end: Alignment.bottomCenter,
+                                    colors: [
+                                      palette.card.withValues(alpha: 0),
+                                      palette.card,
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                   Padding(

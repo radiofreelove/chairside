@@ -22,11 +22,13 @@ on:
 permissions:
   contents: read
 
-# Every pushed commit is tested to the end, and nothing interrupts a release. On
-# a pull request only the newest commit matters.
+# A run takes five Macs, and GitHub gives out only a few at a time. On a feature
+# branch and in a pull request a newer commit therefore stops the older run. On
+# main every commit is tested to the end, and nothing stops a run that a person
+# has started, such as a release: each of them is in a group of its own.
 concurrency:
-  group: ios-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ios-${{ github.event_name != 'workflow_dispatch' && github.ref != 'refs/heads/main' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' && github.ref != 'refs/heads/main' }}
 
 jobs:
   generated:
@@ -105,7 +107,8 @@ jobs:
     name: Screens on ${{ matrix.device }}
     needs: parity
     runs-on: macos-26
-    timeout-minutes: 180
+    # On a slow Mac the first pass alone took 99 minutes (seen 2026-12-24).
+    timeout-minutes: 300
     strategy:
       fail-fast: false
       matrix:
@@ -214,9 +217,10 @@ jobs:
           path: pictures
           retention-days: 14
 
-      - name: Show where the time went
+      - name: Show what does not count and where the time went
         if: (success() || failure()) && steps.build.outcome == 'success'
         run: |
+          ios/report_excuses.sh standard.log careful.log
           ios/report_times.sh standard.log careful.log
           ios/finish_log.sh
 

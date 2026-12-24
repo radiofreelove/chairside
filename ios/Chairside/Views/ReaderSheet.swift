@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A sheet that rises over the page and is as tall as its words need.
+/// A sheet that rises over the page and is a little taller than its words need.
 ///
 /// Its words scroll. `Done` stays at the bottom, where the main button of the
 /// dock was, so the same thumb closes it. While the keyboard is up, `Done`
@@ -31,12 +31,13 @@ struct ReaderSheet<Content: View>: View {
     .presentationBackground(Color(token: window.palette.card))
   }
 
-  /// As tall as the words need, or the whole window when that is not enough.
+  /// The words with room for the next larger text size, or the whole window when
+  /// that is not enough.
   private var height: PresentationDetent {
     let button = max(
       Tokens.Target.dockPrimary, window.lineHeight(ChairsideType.dockPrimary) + Tokens.Space.l)
-    let needed =
-      wordsHeight + Tokens.Space.s + button + Tokens.Dock.margin + Tokens.Dock.padding
+    let bar = Tokens.Space.s + button + Tokens.Dock.margin + Tokens.Dock.padding
+    let needed = wordsHeight * (1 + Tokens.Page.sheetSpareRoom) + bar
     return needed < window.height - window.safeTop - Tokens.Space.xxxl ? .height(needed) : .large
   }
 

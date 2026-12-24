@@ -127,8 +127,9 @@ Sizes on the website, in pixels. They grow with the window:
 | Smallest screen | 320 by 568 |
 | Reading column | At most 680 wide, with side margins of 20, or 16 below a width of 360 |
 | Masthead strip | 72 high |
+| Low sheets | An eighth taller than their words need, so that the next larger text size still fits |
 
-Floors for touch targets are 52, 56, 48, and 8. A token file with less is refused.
+Floors for touch targets are 52, 56, 48, and 8, and the floor for the spare room of a sheet is 12 percent. A token file with less is refused.
 
 On a phone, iOS 26 draws a sheet that is not as tall as the screen 4 percent smaller, together with everything in it (measured on simulators with iOS 26.5). There a main button is 50 points high.
 

@@ -104,6 +104,32 @@ final class ReadingOrderTests: XCTestCase {
     }
   }
 
+  // MARK: Place
+
+  /// The header of the first page folds while the page moves under it. None of its
+  /// words may end up outside, where nobody can see them.
+  func testAHeaderThatFoldsHoldsAllItsWords() async throws {
+    var theme = ChairsideTheme(width: 393, height: 852, safeTop: 59, safeBottom: 34)
+    let place = EditionPlace.story(1, of: 6)
+    for scale in [1, 1.9] {
+      theme.scale = scale
+      let layout = MastheadLayout.opening(
+        theme, date: ChairsideDate("2027-01-15"), place: place)
+      for distance in [0, 40, layout.full - layout.strip] {
+        try show(HeaderAlone(layout: layout, foldedBy: distance).environment(\.theme, theme))
+        let words = try await stops()
+        XCTAssertEqual(words.last.map { label($0) }, place.words)
+        let end = layout.height(foldedBy: distance)
+        for stop in words {
+          let frame = stop.accessibilityFrame
+          let isInside = Double(frame.minY) >= theme.safeTop && Double(frame.maxY) <= end
+          XCTAssertTrue(
+            isInside, "\(label(stop)) is at \(frame), and the header ends at \(end)")
+        }
+      }
+    }
+  }
+
   // MARK: Size
 
   /// VoiceOver finds things under a finger that explores the screen, so
@@ -247,5 +273,19 @@ final class ReadingOrderTests: XCTestCase {
     let library = try XCTUnwrap(dlopen("/usr/lib/libAccessibility.dylib", RTLD_NOW))
     let change = try XCTUnwrap(dlsym(library, "_AXSSetAutomationEnabled"))
     unsafeBitCast(change, to: (@convention(c) (Int32) -> Void).self)(isOn ? 1 : 0)
+  }
+}
+
+/// The header of a page at the top of the screen, without the page.
+private struct HeaderAlone: View {
+  let layout: MastheadLayout
+  let foldedBy: Double
+
+  @AccessibilityFocusState private var focus: String?
+
+  var body: some View {
+    Masthead(layout: layout, foldedBy: foldedBy, page: "a page", focus: $focus)
+      .frame(maxHeight: .infinity, alignment: .top)
+      .ignoresSafeArea()
   }
 }

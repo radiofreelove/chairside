@@ -47,6 +47,8 @@ Each table says what was decided, why, and what it costs if the decision is wron
 | Words such as "at least" stay with a compared number. | Without them the number would claim more than the source. | Longer labels. |
 | The panes and icons are lists of points in the core. The app uses Apple's symbols, and the twin draws its own. | One shape cannot drift apart in three programs. | Swift draws slightly different panes, and a test says so. |
 | The sheets are the system's own, with our colors, corners, and button. | The plan asks for a native feel. | Nothing. |
+| A low sheet is an eighth taller than its words need. | The next larger text size then fits at once, and Apple's audit expects words that fill a sheet to be cut off. | Some empty room above `Done`. |
+| The study notes open with a button that says whether they are open. | VoiceOver called the control of the plan's `DisclosureGroup` plain text. The group itself is still there. | One view. |
 | The fonts carry new names. Two came from npm packages, one from its source repository. | Two owners reserve their names, and the other repositories were out of reach. | The headline font is a copy of a copy. The source can be changed in one file. |
 | The headline font holds Western European letters only, with tight lines built in. | The full font is five times larger, and SwiftUI cannot take space between lines away. | A rare letter looks different. |
 | The words in `AppCopy` are more than the plan's table. Every string of that table is exact. | The screens need titles, empty states, and labels. | Wording changes in one file. |
@@ -164,10 +166,13 @@ Each table says what was decided, why, and what it costs if the decision is wron
 
 | Decision | Why | If it is wrong |
 | --- | --- | --- |
-| The Swift code is compiled and tested only on GitHub's Macs. Every pushed commit is tested to its end. | The builder works on Linux. | Mistakes show later. |
+| The Swift code is compiled and tested only on GitHub's Macs. On a branch a newer commit stops the older run. On `main` nothing does. | The builder works on Linux, and GitHub gives out only a few Macs at a time. | Mistakes show later. |
 | Whatever a test may set in the app stands in one file of debug builds. A script searches each release build for it. | The plan forbids hidden modes. | A test setting ships. The script is tried against a debug build each time. |
 | The release is signed with a certificate and a profile that the owner makes once. | Apple's other way needs a key with more rights. | The owner renews both once in a while. |
 | Complaints of Apple's audit are judged as [Accessibility](../accessibility.md#when-apples-audit-is-wrong) says. | It guesses colors, and was wrong about words with 9 to 1. | A pale word could pass there. The twin measures every word too. |
+| A complaint that words "may be clipped" counts only when they have too little room at the largest text size. | The audit does not look. It said so about the words on a low sheet, which grows with them. | One missing line could pass there. Three other tests look for it. |
+| A complaint about words that the audit cannot name does not count when it is gone with the page a little higher and also with the page a little lower. | The edge of the dock cuts a line in two, and the audit reads one half of it. | Hidden words could pass if they leave the screen on one side while a drag is lost on the other. |
+| The way through all screens presses a button once more when nothing has happened for 10 seconds, and the log says so. | GitHub's simulators lose a press now and then, with the button in plain sight. | A button that needs two presses passes there. The tests that use the app as a reader does press once. |
 | The audit sees the evening colors at two text sizes, and the high contrast ones only on a device that asks for more contrast. | The plan wants all four palettes at every size. Colors do not change with the size, and every pair of them is checked by numbers. | A fault that shows only at a middle size in the evening is left to the twin. |
 | For the evening audits, the test chooses `Evening` in the comfort sheet, as a reader does. | A simulator with iOS 26.5 stays light even when it says that it is dark, and so does Apple's own Settings app on it. | That the app follows the device is checked inside the app, not from outside. |
 | The order in which VoiceOver reads is asked inside the app. | A test from outside gets a list of its own, in another order. | The question needs a private switch of the simulator. Without it the test fails and says so. |
