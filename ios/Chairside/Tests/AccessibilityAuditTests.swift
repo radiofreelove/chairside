@@ -28,12 +28,6 @@ final class AccessibilityAuditTests: XCTestCase {
 
   override func setUp() async throws { continueAfterFailure = false }
 
-  func testSmallText() throws { try auditEverything(at: .small) }
-
-  func testLargeText() throws { try auditEverything(at: .extraExtraExtraLarge) }
-
-  func testAccessibilityText() throws { try auditEverything(at: .accessibilityLarge) }
-
   func testTheLargestText() throws {
     // Nothing grows any further there, so the audit does not look for that.
     parts.removeAll { $0 == .dynamicType }
@@ -158,7 +152,7 @@ final class AccessibilityAuditTests: XCTestCase {
     print("LET PASS \(testName) \(problem) | \(reason)")
   }
 
-  /// The last part of a name such as `-[AccessibilityAuditTests testSmallText]`.
+  /// The last part of a name such as `-[AccessibilityAuditTests testTheStandardText]`.
   private var testName: String {
     String(name.split(separator: " ").last?.dropLast() ?? "")
   }

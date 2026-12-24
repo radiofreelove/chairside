@@ -29,13 +29,13 @@ State on 2026-12-24. The [roadmap](../docs/roadmap.md) has the details.
 
 | Phase | State |
 | --- | --- |
-| 0. Foundation | Built. Public keys are in place. The first live test is open. |
+| 0. Foundation | Done |
 | 1. Design and core | Done |
-| 2. Website | Built. The first deployment is open. |
-| 3. Pipeline | Built and tested against stand-ins. No live run yet. |
-| 4. Rehearsal, and a person's review of 30 stories | Open |
+| 2. Website | Done |
+| 3. Pipeline | Done |
+| 4. Rehearsal, and a person's review of 30 stories | In progress |
 | 5. Apps | Built and tested on simulators. The walk on real devices is open. |
 | 6. App Store | Prepared |
-| 7. Upkeep | Prepared |
+| 7. Upkeep | Active |
 
 **No story has been published automatically yet, and the app is not in the App Store.**

@@ -22,7 +22,7 @@ It holds six buttons with words: Filter, Comfort, Visit prep, About, Previous, a
 
 ## How it is tested
 
-Programs measure contrast, size, and spacing of every screen, at seven text sizes and on seven screen sizes. Apple's own accessibility audit, `performAccessibilityAudit()`, runs on simulated iPhones and an iPad.
+Programs measure contrast, size, and spacing of every screen, at seven text sizes and on seven screen sizes. Apple's own accessibility audit, `performAccessibilityAudit()`, runs on a simulated iPhone and iPad.
 
 **A program finds only some barriers.** Nobody who depends on these tools has tested the app yet, and a walk through it with VoiceOver on a real iPhone is still open. [Accessibility](../docs/accessibility.md) keeps the list.
 
