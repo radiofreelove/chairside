@@ -1,6 +1,6 @@
 # Roadmap
 
-State on 2026-12-23. The first version is written and tested. It has not run live, nothing has been published automatically, and the app is not in the App Store.
+State on 2026-12-24. The first version is written and tested. It has not run live, nothing has been published automatically, and the app is not in the App Store.
 
 ## Phases and gates
 
@@ -13,7 +13,7 @@ A phase is done when its gate is met. A gate is never moved to make a date.
 | 2. Website | `readchairside.com` without scripts | Built. The first deployment is open. | The live pages match the build byte by byte |
 | 3. Pipeline | Reading, writing, checking, signing | Built and tested against stand-ins. No live run. | A rehearsal on the real services goes through every stage |
 | 4. Rehearsal and review | 14 days or 30 stories, checked by hand | Open | See below |
-| 5. Apps | The iOS app and its Linux twin | The twin is done. The iOS app is built, and its tests on simulators are being finished. | All audits pass on simulators, and a person has walked through the app on a real iPhone and iPad with VoiceOver |
+| 5. Apps | The iOS app and its Linux twin | Built and tested on simulators. The walk on real devices is open. | All audits pass on simulators, and a person has walked through the app on a real iPhone and iPad with VoiceOver |
 | 6. App Store | Listing, review, release | Prepared | Apple approves version 1.0 |
 | 7. Upkeep | Less than 15 minutes a month for the owner | Prepared | [Agent handoff](agent-handoff.md) has been tried once |
 
@@ -32,7 +32,7 @@ Automatic publishing starts only after all of this:
 ## What waits for the owner
 
 - [ ] Make two signing keys and hand over the public halves. [Accounts](setup/accounts.md#4-make-the-signing-keys) shows how.
-- [ ] On GitHub, make **All checks** a required check for `main`, and create the labels `rules`, `a11y`, `release-blocker`, `operations`, `spend`, and `task` ([Accounts](setup/accounts.md#3-github)). Both were missing on 2026-12-23.
+- [ ] On GitHub, make **All checks** a required check for `main`, and create the labels `rules`, `a11y`, `release-blocker`, `operations`, `spend`, and `task` ([Accounts](setup/accounts.md#3-github)). Both were missing on 2026-12-24.
 - [ ] Merge the first version into `main`. The live workflows can use their secrets only from there.
 - [ ] Approve the first deployment of the website.
 - [ ] Sign the review of 30 stories.

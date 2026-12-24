@@ -4,10 +4,10 @@ AI agents built Chairside and maintain it. One person owns it. This page says wh
 
 ## Who does what
 
-| Who | Job | State on 2026-12-23 |
+| Who | Job | State on 2026-12-24 |
 | --- | --- | --- |
 | Meta Muse | Sets up accounts on Cloudflare and GitHub from a [checklist](setup/meta-muse-checklist.md) | Done |
-| Claude | Builds version 1.0: code, design, documents, workflows | Under way, see the [roadmap](roadmap.md) |
+| Claude | Builds version 1.0: code, design, documents, workflows | Done, up to the steps that need the owner. See the [roadmap](roadmap.md#what-waits-for-the-owner). |
 | Google Antigravity | Maintains everything after that | Has not started |
 | The owner | Money, keys, sign-offs, readers, Apple | Less than 15 minutes in a normal month |
 
