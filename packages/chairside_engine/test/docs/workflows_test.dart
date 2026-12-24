@@ -236,6 +236,15 @@ void main() {
     );
   });
 
+  // GitHub drops a job that has waited for a Mac for a quarter of an hour, and
+  // then somebody has to start it again.
+  test('the devices take turns on two Macs', () {
+    final jobs = workflows['ios-ci-release.yml']!['jobs'] as YamlMap;
+    final strategy = (jobs['screens'] as YamlMap)['strategy'] as YamlMap;
+    expect(strategy['max-parallel'], 2);
+    expect(strategy['fail-fast'], isFalse);
+  });
+
   test('every run on a Mac names the complaints that do not count', () {
     final jobs = workflows['ios-ci-release.yml']!['jobs'] as YamlMap;
     final steps = ((jobs['screens'] as YamlMap)['steps'] as YamlList)

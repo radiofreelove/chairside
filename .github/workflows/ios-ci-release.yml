@@ -102,7 +102,7 @@ jobs:
           ios/report_problems.sh test.log archive.log
           ios/finish_log.sh
 
-  # Four more machines start only when the code compiles and passes its tests.
+  # The devices start only when the code compiles and passes its tests.
   screens:
     name: Screens on ${{ matrix.device }}
     needs: parity
@@ -111,18 +111,22 @@ jobs:
     timeout-minutes: 300
     strategy:
       fail-fast: false
+      # GitHub cancels a job that has waited for a Mac for a quarter of an hour, and
+      # it rarely has four of them at once (seen 2026-12-24). So the devices take
+      # turns on two, the slowest ones first.
+      max-parallel: 2
       matrix:
         # The App Store asks for pictures of a phone of the usual size and of a
         # 13-inch iPad. The largest phone gets its own.
         include:
-          - device: iPhone 17
-            store: "yes"
+          - device: iPhone SE (3rd generation)
+            window: 320x568
           - device: iPhone 17 Pro Max
+            store: "yes"
+          - device: iPhone 17
             store: "yes"
           - device: iPad Pro 13-inch (M5)
             store: "yes"
-          - device: iPhone SE (3rd generation)
-            window: 320x568
     env:
       DEVICE: ${{ matrix.device }}
       TEST_RUNNER_CHAIRSIDE_WINDOW: ${{ matrix.window }}

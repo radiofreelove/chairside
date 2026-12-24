@@ -166,7 +166,7 @@ Each table says what was decided, why, and what it costs if the decision is wron
 
 | Decision | Why | If it is wrong |
 | --- | --- | --- |
-| The Swift code is compiled and tested only on GitHub's Macs. On a branch a newer commit stops the older run. On `main` nothing does. | The builder works on Linux, and GitHub gives out only a few Macs at a time. | Mistakes show later. |
+| The Swift code is compiled and tested only on GitHub's Macs. On a branch a newer commit stops the older run. On `main` nothing does. The four devices take turns on two Macs. | The builder works on Linux, and GitHub gives out only a few Macs at a time. It cancels a job that waits for one longer than a quarter of an hour. | Mistakes show later. |
 | Whatever a test may set in the app stands in one file of debug builds. A script searches each release build for it. | The plan forbids hidden modes. | A test setting ships. The script is tried against a debug build each time. |
 | The release is signed with a certificate and a profile that the owner makes once. | Apple's other way needs a key with more rights. | The owner renews both once in a while. |
 | Complaints of Apple's audit are judged as [Accessibility](../accessibility.md#when-apples-audit-is-wrong) says. | It guesses colors, and was wrong about words with 9 to 1. | A pale word could pass there. The twin measures every word too. |
