@@ -118,7 +118,13 @@ final class FakeD1 {
       throw StateError('SQLite has no true and false.');
     }
     statements.add(sql);
-    final rows = _database.select(sql, values);
+    // Cloudflare D1 parses JSON parameters in JavaScript and binds numbers as
+    // SQLite REAL values.
+    final bound = [
+      for (final value in values)
+        if (value is num) value.toDouble() else value,
+    ];
+    final rows = _database.select(sql, bound);
     return {
       'success': true,
       'results': [

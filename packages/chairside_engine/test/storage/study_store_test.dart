@@ -287,12 +287,29 @@ void main() {
     expect(first.tries, 0);
 
     await store.tryLater(first);
+    expect(column("json_type(registry_metadata_json, '\$.tries')"), 'integer');
     final [second] = await store.pending();
     expect(second.tries, 1);
 
     // An integrity check in between must not start the count again.
     await store.recordCheck(second, IntegrityStatus.clear);
     expect((await store.pending()).single.tries, 1);
+  });
+
+  test('reads a whole retry count that D1 stored as a float earlier', () async {
+    await save([study(studyRecord())]);
+    database.execute(
+      'UPDATE studies SET registry_metadata_json = '
+      "json_set(registry_metadata_json, '\$.tries', 1.0)",
+    );
+    final [loaded] = await store.pending();
+    expect(loaded.tries, 1);
+
+    database.execute(
+      'UPDATE studies SET registry_metadata_json = '
+      "json_set(registry_metadata_json, '\$.tries', 1.5)",
+    );
+    await expectLater(store.pending(), throwsA(isA<EditionFormatException>()));
   });
 
   test('a study from a source that is gone is left alone', () async {
