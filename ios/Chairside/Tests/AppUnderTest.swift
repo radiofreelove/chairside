@@ -123,6 +123,8 @@ final class AppUnderTest {
     // Where its middle was after each drag, and how many drags in a row did nothing.
     var trail: [Double] = []
     var idle = 0
+    // How often it was in reach and still on its way.
+    var restless = 0
     for _ in 0..<60 {
       guard let goal = try? element.snapshot(), let page = try? currentPage() else {
         // A busy app does not always answer.
@@ -132,9 +134,14 @@ final class AppUnderTest {
       let isOpen = page.isInReach(goal.frame, label: goal.label)
       // Nobody presses plain text, and the system is often wrong about it.
       if isOpen, goal.elementType == .staticText || element.isHittable {
-        // A page that still moves takes a press as the order to stop.
+        // A page that still moves takes a press as the order to stop. Only a second
+        // snapshot can tell: in a small window of an iPad, `frame` never agrees with
+        // the first one (seen 2026-12-24).
         wait(0.2)
-        if abs(element.frame.midY - goal.frame.midY) < 0.5 { return }
+        if let next = try? element.snapshot(), abs(next.frame.midY - goal.frame.midY) < 0.5 {
+          return
+        }
+        restless += 1
         continue
       }
       let middle = Double(goal.frame.midY).rounded()
@@ -144,7 +151,8 @@ final class AppUnderTest {
       trail.append(middle)
       movePage(by: page.middle - goal.frame.midY, attempt: idle)
     }
-    fail("\(element) is out of reach. Its middle was at \(trail)", file: file, line: line)
+    let history = "Its middle was at \(trail), and \(restless) times it was in reach but moved"
+    fail("\(element) is out of reach. \(history)", file: file, line: line)
   }
 
   /// Drags the page by `distance` points, or as far as one drag can.
