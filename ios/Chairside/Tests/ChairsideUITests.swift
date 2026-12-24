@@ -27,7 +27,7 @@ final class ReaderJourneyTests: XCTestCase {
 
   func testStudyNotesOpenAndExplainAWord() throws {
     let reader = try AppUnderTest()
-    let notes = reader.any(ChairsideCopy.layerTwoToggle)
+    let notes = reader.button(ChairsideCopy.layerTwoToggle)
     XCTAssertFalse(reader.text(ChairsideCopy.howItWorks).exists)
     reader.press(notes)
     reader.expect(reader.text(ChairsideCopy.howItWorks))
@@ -196,7 +196,7 @@ final class StoreScreenshotTests: XCTestCase {
     take("1-first-story")
 
     reader.press(ChairsideCopy.saveOff)
-    reader.press(reader.any(ChairsideCopy.layerTwoToggle))
+    reader.press(ChairsideCopy.layerTwoToggle)
     reader.reveal(reader.text(ChairsideCopy.glossaryHeading))
     take("2-study-notes")
 

@@ -26,7 +26,7 @@ The page for readers is [readchairside.com/accessibility](https://readchairside.
 | [Token checks](../packages/chairside_core/test/design_test.dart) | Contrast, blue ceiling, target sizes, and text scale in every palette |
 | [Design twin](../apps/chairside_flutter/README.md) on Linux | Every screen on 7 screen sizes and at 7 text sizes, a folding phone and a small phone on its side among them: nothing cut off, no broken words, targets large enough. Labels, order, and states for screen readers. Every page can be reached with a keyboard. |
 | [iOS app](../ios/Chairside/Tests/AccessibilityAuditTests.swift) on simulators | Apple's `performAccessibilityAudit()` on 11 screens: by day at 5 text sizes, in the evening look at the usual and the largest of them, and at those two again with less motion and more contrast. Nothing leaves the window, and every button measures 48 points or more. |
-| [Inside the iOS app](../ios/Chairside/Tests/ReadingOrderTests.swift) | The order in which VoiceOver reads a page and a sheet, at the usual and the largest text size. Whether a finger that explores the screen finds each button at its full size. Whether the words in an open sheet grow when the reader changes the text size of the device. Whether an open page follows the device [from day to evening](../ios/Chairside/Tests/LookTests.swift). |
+| [Inside the iOS app](../ios/Chairside/Tests/ReadingOrderTests.swift) | The order in which VoiceOver reads a page and a sheet, at the usual and the largest text size. Whether a finger that explores the screen finds each button at its full size. Whether the study notes say that they are open or closed. Whether the words in an open sheet grow when the reader changes the text size of the device. Whether an open page follows the device [from day to evening](../ios/Chairside/Tests/LookTests.swift). |
 | [Website](../apps/chairside_site/test/site_test.dart) | Headings, landmarks, labels, links, and contrast on every page, without scripts |
 | Every pull request | All of the above. iOS runs when the app or the shared files change. |
 
@@ -39,7 +39,7 @@ The audit guesses in some cases. Every complaint fails the test, unless one of t
 | Complaint | It does not count when | Why |
 | --- | --- | --- |
 | The contrast of some words is too low | The pixels of the same screen show 4.5 to 1 or more | The audit estimates the colors and often misses with small words. [`MeasuredContrast.swift`](../ios/Chairside/Tests/MeasuredContrast.swift) looks at the picture. The higher floors of the design are checked in the core and in the twin. |
-| Text does not grow | It is the headline of a story or the title of a sheet | They stop at 56 points, because longer words would break in the middle. The largest size of all is not asked, because all text has grown 3.1 times there. |
+| Text does not grow | The same words are at least 1.25 times as high at the largest text size as at the standard one | On a slow machine the audit complains about words that do grow. It also complains about headlines, which stop at 56 points so that their words stay whole. The test then starts the app at both text sizes and measures every screen. The largest size of all is not asked, because nothing grows any further there. |
 | Something may be out of reach | A sheet is open, and the audit cannot name the thing | The page behind a sheet is out of reach until the sheet is closed. |
 
 ## What software cannot tell

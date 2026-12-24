@@ -186,6 +186,8 @@ Every fixed string that a reader sees or hears. The source is [`app_copy.dart`](
 | `listenOff` | Listen |
 | `listenOn` | Stop listening |
 | `layerTwoToggle` | Go deeper: study notes |
+| `layerTwoOpen` | Open |
+| `layerTwoClosed` | Closed |
 | `howItWorks` | How it works |
 | `whatsMissing` | What we still don't know |
 | `glossaryHeading` | Words to know |
