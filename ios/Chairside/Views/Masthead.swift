@@ -247,10 +247,12 @@ struct Masthead: View {
     func between(_ folded: Double, _ opened: Double) -> Double {
       folded + (opened - folded) * open
     }
+    // Nothing in here may be higher than the folded header, not even a drawing. The
+    // system would take the page below for covered, and a finger that explores the
+    // page with a screen reader could miss the buttons there.
     return ZStack(alignment: .topLeading) {
       if !layout.lines.isEmpty {
-        ArrivingLight()
-          .frame(height: layout.full)
+        ArrivingLight(height: layout.full)
           .opacity(open)
       }
       name(points: between(layout.stripNamePoints, layout.namePoints))
@@ -260,8 +262,6 @@ struct Masthead: View {
         .padding(.horizontal, side)
         .animation(theme.animation(ChairsideLayoutTokens.Motion.press), value: shown)
       if let place = layout.place {
-        // It counts from the top. The light keeps its height, so the lower end of
-        // this stack stays where it was when the header folds.
         position(place)
           .padding(.top, layout.placeTop(foldedBy: foldedBy))
           .padding(.horizontal, side)
@@ -317,11 +317,14 @@ struct Masthead: View {
 
 /// The light behind an open header. It arrives once, when an edition opens.
 private struct ArrivingLight: View {
+  /// The height of the open header. A folded one shows the upper part of the light.
+  let height: Double
+
   @Environment(\.theme) private var theme
   @State private var hasArrived = false
 
   var body: some View {
-    WindowLight(panes: ChairsideLayoutTokens.mastheadLight)
+    WindowLight(panes: ChairsideLayoutTokens.mastheadLight, fullHeight: height)
       .opacity(hasArrived ? 1 : 0)
       .offset(x: hasArrived ? 0 : -0.05 * theme.width)
       .onAppear {

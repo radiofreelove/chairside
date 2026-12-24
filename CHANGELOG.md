@@ -16,6 +16,7 @@ Until the first build goes to TestFlight, changes are grouped by day. From 1.0 (
 ### Fixed
 
 - On the first page, "Story 1 of 6" slipped out of sight while the header folded.
+- On the first page, the folded header still counted as an open one for assistive technology. On a small screen the system then said that buttons in plain sight could not be pressed.
 - The note about a failed run of the iOS tests was missing when there was too much to say.
 
 ## 2026-12-23
