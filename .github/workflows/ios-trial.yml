@@ -19,32 +19,24 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - part: growing words
+          - part: a window at the top
             device: iPad Pro 13-inch (M5)
             machine: macos-26-intel
+            patch: .github/trial/top.patch
+            files: .github/trial/TrialTopUI.swift
             tests: >-
-              ChairsideCoreParityTests/MeasuredContrastTests
-              ChairsideUITests/AccessibilityAuditTests/testStandardText
-          - part: growing words
-            device: iPhone 17
-            machine: macos-26-intel
-            tests: >-
-              ChairsideCoreParityTests/MeasuredContrastTests
-              ChairsideCoreParityTests/ReadingOrderTests
-              ChairsideUITests/AccessibilityAuditTests/testStandardText
+              ChairsideCoreParityTests/RoomTests
+              ChairsideUITests/ReaderJourneyTests/testTheButtonsOfAWindowCoverNoWords
+              ChairsideUITests/TrialTopTests
             breaks: "yes"
-          - part: the badge
-            device: iPhone 17
-            machine: macos-26
-            patch: .github/trial/why.patch
-            files: .github/trial/TrialWhyUI.swift
-            tests: ChairsideUITests/TrialWhyTests
-          - part: the badge
+          - part: the corners of a phone
             device: iPhone 17
             machine: macos-26-intel
-            patch: .github/trial/why.patch
-            files: .github/trial/TrialWhyUI.swift
-            tests: ChairsideUITests/TrialWhyTests
+            patch: .github/trial/top.patch
+            files: .github/trial/TrialTopUI.swift
+            tests: >-
+              ChairsideCoreParityTests/RoomTests
+              ChairsideUITests/TrialTopTests
     env:
       DEVICE: ${{ matrix.device }}
       TESTS: ${{ matrix.tests }}
@@ -153,16 +145,15 @@ jobs:
       - name: See the new tests fail
         if: matrix.breaks && (success() || failure()) && steps.build.outcome == 'success'
         run: |
-          for round in 1 2; do
-            .github/trial/break_growth.sh "$round"
-            only="ChairsideCoreParityTests/MeasuredContrastTests"
-            [ "$round" = 1 ] || only="ChairsideUITests/AccessibilityAuditTests/testStandardText"
+          for round in 1 2 3; do
+            .github/trial/break_top.sh "$round"
             echo "== Round $round"
             xcodebuild test \
               -project ios/Chairside.xcodeproj \
               -scheme Chairside \
               -destination "id=$SIMULATOR" \
-              "-only-testing:$only" \
+              -only-testing:ChairsideCoreParityTests/RoomTests \
+              -only-testing:ChairsideUITests/ReaderJourneyTests/testTheButtonsOfAWindowCoverNoWords \
               -derivedDataPath ios/DerivedData \
               COMPILER_INDEX_STORE_ENABLE=NO \
               SWIFT_TREAT_WARNINGS_AS_ERRORS=NO \
