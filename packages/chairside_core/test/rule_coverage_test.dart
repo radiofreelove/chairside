@@ -150,6 +150,10 @@ final Map<RuleId, RuleFixture> _fixtures = {
     passes: () => checkQuestionLength('a' * 280),
     fails: () => checkQuestionLength('a' * 281),
   ),
+  RuleId.directMedicalAdvice: _language(
+    'Ask your care team whether this applies to you.',
+    'If the rash spreads, stop the pill until it settles.',
+  ),
   RuleId.hypeCure: _language('A plan that is secure.', 'It may cure cancer.'),
   RuleId.hypeMiracle: _language('A good result.', 'A miracle.'),
   RuleId.hypeBreakthrough: _language(
@@ -273,8 +277,8 @@ final Map<RuleId, RuleFixture> _fixtures = {
 };
 
 void main() {
-  test('the catalog holds exactly 57 rules', () {
-    expect(RuleId.values, hasLength(57));
+  test('the catalog holds exactly 58 rules', () {
+    expect(RuleId.values, hasLength(58));
   });
 
   group('every_rule_id_has_pass_and_fail_tests', () {

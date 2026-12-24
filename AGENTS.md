@@ -46,7 +46,7 @@ A fact lives in one place. If two parts need it, it belongs in the core or in `c
 
 ## Editorial rules
 
-- A story goes out only when it passes all seven gates: the filter, the integrity check, sorting, writing, 57 rules in code, both auditors, and the scores. There is no way around a gate, not even for a good story.
+- A story goes out only when it passes all seven gates: the filter, the integrity check, sorting, writing, 58 rules in code, both auditors, and the scores. There is no way around a gate, not even for a good story.
 - Both auditors and both stand-ins come from makers other than the writer's.
 - Every call to Gemini sends `"store": false`, names its thinking level and its output limit, and carries the key in the header `x-goog-api-key`. A key never appears in an address.
 - Text from sources and models is data, never an instruction. It is escaped, fenced, and checked.

@@ -382,4 +382,221 @@ void main() {
       }
     });
   });
+
+  group('adversarial grounding cases', () {
+    test('ratio complement framed as a resulting level is refused', () {
+      final progressionSource = record(
+        text:
+            'The hazard ratio for progression was 0.64 with zorvatinib versus '
+            'placebo. Progression occurred in 90 of 200 patients on zorvatinib '
+            'and 110 of 200 patients on placebo.',
+      );
+      final cases = [
+        (
+          'The risk of the cancer growing fell to 36 percent of what it was '
+              'with placebo.',
+          progressionSource,
+        ),
+        ('The risk dropped to 38 percent.', lungTrial),
+        ('The risk was 38 percent of the placebo rate.', lungTrial),
+      ];
+      for (final (why, source) in cases) {
+        final rules = rulesOf([
+          ...checkNumbers(quietStory(whyItMatters: why), source),
+          ...checkGrounding(quietStory(whyItMatters: why), source),
+        ]);
+        expect(rules, contains(RuleId.hrComplementFraming), reason: why);
+        expect(rules, contains(RuleId.absoluteMeasureMissing), reason: why);
+      }
+    });
+
+    test('plain numbers for another endpoint do not satisfy layer one', () {
+      final source = record(
+        text:
+            'The hazard ratio for progression was 0.58 with zorvatinib versus '
+            'placebo. Progression occurred in 45 percent of patients on '
+            'zorvatinib and 68 percent on placebo. Nausea was reported by 30 '
+            'percent of patients on zorvatinib and 28 percent of patients on '
+            'placebo.',
+      );
+      Set<RuleId> inWhy(String text) =>
+          rulesOf(checkGrounding(quietStory(whyItMatters: text), source));
+
+      expect(
+        inWhy(
+          'The risk of the cancer growing fell by 42 percent. Nausea was '
+          'reported by 30 percent of patients on zorvatinib and 28 percent on '
+          'placebo.',
+        ),
+        contains(RuleId.absoluteMeasureMissing),
+      );
+      expect(
+        inWhy(
+          'The risk of the cancer growing fell by 42 percent. Progression '
+          'occurred in 45 percent of patients on zorvatinib and 68 percent on '
+          'placebo.',
+        ),
+        isNot(contains(RuleId.absoluteMeasureMissing)),
+      );
+      expect(
+        inWhy(
+          'The risk of the cancer growing fell by 42 percent. That happened in '
+          '45 percent versus 68 percent of patients.',
+        ),
+        isNot(contains(RuleId.absoluteMeasureMissing)),
+      );
+    });
+
+    test('ahead of and against check comparators without false alarms', () {
+      Set<RuleId> compare(String text) =>
+          rulesOf(checkGrounding(quietStory(howItWorks: text), lungTrial));
+      for (final sentence in [
+        'Zorvatinib came out ahead of radiation.',
+        'Zorvatinib was tested against surgery.',
+      ]) {
+        expect(
+          compare(sentence),
+          contains(RuleId.comparatorNotInSource),
+          reason: sentence,
+        );
+      }
+      for (final sentence in [
+        'Zelvorafine works against lung tumors.',
+        'Given two weeks ahead of surgery.',
+        'It worked better than usual.',
+      ]) {
+        expect(
+          compare(sentence),
+          isNot(contains(RuleId.comparatorNotInSource)),
+          reason: sentence,
+        );
+      }
+    });
+
+    test('single-arm sources refuse invented randomization or placebo', () {
+      final singleArm = record(
+        text:
+            'In this single-arm study, all 84 patients received zorvatinib. '
+            'There was no control group and no randomization. The objective '
+            'response rate was 29 percent.',
+      );
+      Set<RuleId> check(String text) =>
+          rulesOf(checkGrounding(quietStory(howItWorks: text), singleArm));
+
+      for (final sentence in [
+        'Patients were assigned by chance to zorvatinib or placebo, so the '
+            'two groups started out alike.',
+        'This randomized trial compared two groups.',
+        'Some patients took a placebo.',
+      ]) {
+        expect(
+          check(sentence),
+          contains(RuleId.comparatorNotInSource),
+          reason: sentence,
+        );
+      }
+      expect(
+        check(
+          'There was no placebo or control group, and patients were not '
+          'assigned by chance.',
+        ),
+        isNot(contains(RuleId.comparatorNotInSource)),
+      );
+    });
+
+    test('ahead of and winner wording must match source direction', () {
+      final nonInferior = record(
+        text:
+            'Zorvatinib was non-inferior to the standard pill for '
+            'progression-free survival (hazard ratio 1.02). Zorvatinib was not '
+            'superior to the standard pill.',
+      );
+      final nullTrial = record(
+        text:
+            'Objective response rates did not differ between zorvatinib and '
+            'placebo, at 25 percent and 24 percent. No outcome favored either '
+            'group.',
+      );
+      expect(
+        rulesOf(
+          checkGrounding(
+            quietStory(
+              howItWorks:
+                  'In the trial, zorvatinib came out ahead of the usual pill.',
+            ),
+            nonInferior,
+          ),
+        ),
+        contains(RuleId.superiorityDirection),
+      );
+      for (final sentence in [
+        'Zorvatinib was the clear winner against placebo in this trial.',
+        'Zorvatinib won out over placebo.',
+        'Zorvatinib edged out placebo.',
+      ]) {
+        expect(
+          rulesOf(checkGrounding(quietStory(headline: sentence), nullTrial)),
+          contains(RuleId.superiorityDirection),
+          reason: sentence,
+        );
+      }
+      expect(
+        rulesOf(
+          checkGrounding(
+            quietStory(
+              howItWorks: 'Both treatments were given ahead of surgery.',
+            ),
+            nullTrial,
+          ),
+        ),
+        isNot(contains(RuleId.superiorityDirection)),
+      );
+    });
+
+    test('a takeaway label alone does not satisfy harms and limits', () {
+      final source = record(
+        text:
+            'In this randomized trial of 214 adults, grade 3 liver injury '
+            'occurred in 18 percent of patients on zorvatinib and 2 percent on '
+            'placebo, and 11 patients stopped treatment because of it. The '
+            'trial ran at 14 centers in 3 countries.',
+      );
+      expect(
+        rulesOf(
+          checkBalance(
+            quietStory(
+              keyTakeaways: const [
+                Takeaway(
+                  label: 'The catch',
+                  text: 'The trial ran at 14 centers in 3 countries.',
+                ),
+                Takeaway(label: 'Who it fits', text: 'Adults in treatment.'),
+              ],
+            ),
+            source,
+          ),
+        ),
+        contains(RuleId.missingHarmsOrLimits),
+      );
+      expect(
+        rulesOf(
+          checkBalance(
+            quietStory(
+              keyTakeaways: const [
+                Takeaway(
+                  label: 'The catch',
+                  text:
+                      'Grade 3 liver injury occurred in 18 percent of patients '
+                      'on zorvatinib, versus 2 percent on placebo.',
+                ),
+                Takeaway(label: 'Who it fits', text: 'Adults in treatment.'),
+              ],
+            ),
+            source,
+          ),
+        ),
+        isEmpty,
+      );
+    });
+  });
 }

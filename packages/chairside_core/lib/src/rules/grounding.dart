@@ -7,6 +7,7 @@ import 'quantities.dart';
 import 'source_record.dart';
 import 'story_draft.dart';
 import 'survival.dart';
+import 'trial_design.dart';
 
 /// Checks how the story words its results against the source: hazard ratio
 /// arithmetic, absolute numbers, comparators, direction, and survival claims.
@@ -38,6 +39,15 @@ final _shareOfPeople = _anyCase(
   r'^ (?:of )?(?:the |all |those )?(?:people|patients|adults|women|men|'
   r'participants|children|survivors|them|those)\b',
 );
+final _levelBefore = _anyCase(
+  r'\b(?:risks?|chances?|odds|likelihood|rates?)\b[^.;]{0,60}'
+  r'\b(?:fell|dropped|went|down|reduced|lowered|cut) (?:to|down to) '
+  r'(?:about |nearly |almost |roughly )?$',
+);
+final _levelAfter = _anyCase(
+  r'^ of (?:what|that (?:rate|risk)|the (?:placebo|control|usual|standard) '
+  r'(?:rate|risk))\b',
+);
 final _lowered = _anyCase(
   r'\b(?:lower(?:ed|s|ing)?|reduc\w*|cut(?:s|ting)?|decreas\w*|drop\w*|less|'
   r'fewer|smaller|fell)\b',
@@ -56,10 +66,25 @@ Iterable<Finding> _checkRatioFraming(
       if (numbers.contains(quantity, sentence)) continue;
       final ratio = numbers.ratioBehind(quantity);
       if (ratio == null) continue;
-      final isShare = _shareOfPeople.hasMatch(
-        textAfter(sentence, quantity.end),
-      );
+      final before = textBefore(sentence, quantity.start);
+      final after = textAfter(sentence, quantity.end);
+      final isShare = _shareOfPeople.hasMatch(after);
+      final isLevel =
+          _levelBefore.hasMatch(before) ||
+          (_riskWord.hasMatch(before) && _levelAfter.hasMatch(after));
       final direction = ratio < 1 ? _lowered : _raised;
+      if (isLevel) {
+        yield Finding(
+          RuleId.hrComplementFraming,
+          'This percentage comes from a hazard ratio of $ratio. It is how '
+          'much the relative risk changed by, not the level it fell to. Give '
+          'the plain group numbers, or say it lowered relative risk by that '
+          'percentage.',
+          field: field,
+          excerpt: quantity.text,
+        );
+        continue;
+      }
       if (!isShare &&
           _riskWord.hasMatch(sentence) &&
           direction.hasMatch(sentence)) {
@@ -92,14 +117,19 @@ final _relativeAfter = _anyCase(
   r'reductions?|increases?|decreases?|improvements?|drops?|relative)\b',
 );
 final _riskBefore = _anyCase(
-  r'\b(?:risks?|chances?|odds|likelihood|rates?|deaths?)\b[^.;]*\bby '
+  r'\b(?:risks?|chances?|odds|likelihood|rates?|deaths?)\b[^.;]*\b(?:by|to) '
   r'(?:about |nearly |almost |roughly |up to |more than )?$',
 );
 
-bool _isRelative(Quantity quantity, String sentence) =>
-    quantity.unit == QuantityUnit.percent &&
-    (_relativeAfter.hasMatch(textAfter(sentence, quantity.end)) ||
-        _riskBefore.hasMatch(textBefore(sentence, quantity.start)));
+bool _isRelative(Quantity quantity, String sentence) {
+  if (quantity.unit != QuantityUnit.percent) return false;
+  final before = textBefore(sentence, quantity.start);
+  final after = textAfter(sentence, quantity.end);
+  return _relativeAfter.hasMatch(after) ||
+      _riskBefore.hasMatch(before) ||
+      _levelBefore.hasMatch(before) ||
+      (_riskWord.hasMatch(before) && _levelAfter.hasMatch(after));
+}
 
 /// Whether [text] describes a result only in relative terms somewhere.
 bool usesRelativeFraming(String text) => clinicalSentences(text).any(
@@ -109,9 +139,31 @@ bool usesRelativeFraming(String text) => clinicalSentences(text).any(
           .any((quantity) => _isRelative(quantity, sentence)),
 );
 
+Map<String, Set<Endpoint>> _sourceOutcomes(SourceRecord source) {
+  final outcomes = <String, Set<Endpoint>>{};
+  for (final sentence in clinicalSentences(source.groundingText)) {
+    for (final (:quantity, :endpoints) in attributeEndpoints(sentence)) {
+      outcomes.putIfAbsent(quantity.key, () => {}).addAll(endpoints);
+      if (quantity.isInherited) {
+        outcomes.putIfAbsent('${quantity.value}|', () => {}).addAll(endpoints);
+      }
+    }
+  }
+  return outcomes;
+}
+
 /// Whether [text] gives a plain group rate, a difference between groups, or a
 /// length of time for an outcome.
-bool givesAbsoluteMeasure(String text, SourceNumbers numbers) {
+///
+/// When [wanted] is non-empty, the absolute measure must match one of those
+/// outcomes (falling back to [sourceOutcomes] when the sentence leaves the
+/// outcome implicit).
+bool givesAbsoluteMeasure(
+  String text,
+  SourceNumbers numbers, {
+  Set<Endpoint> wanted = const {},
+  Map<String, Set<Endpoint>> sourceOutcomes = const {},
+}) {
   for (final sentence in clinicalSentences(text)) {
     for (final (:quantity, :endpoints) in attributeEndpoints(sentence)) {
       final isAbsolute = switch (quantity.unit) {
@@ -124,7 +176,19 @@ bool givesAbsoluteMeasure(String text, SourceNumbers numbers) {
               !isTimeOrTreatmentMarker(quantity, sentence),
         _ => false,
       };
-      if (isAbsolute) return true;
+      if (!isAbsolute) continue;
+      if (endpoints.length == 1 &&
+          endpoints.contains(Endpoint.safety) &&
+          !wanted.contains(Endpoint.safety)) {
+        continue;
+      }
+      if (wanted.isNotEmpty) {
+        final resolved = endpoints.isNotEmpty
+            ? endpoints
+            : (sourceOutcomes[quantity.key] ?? const <Endpoint>{});
+        if (!resolved.any(wanted.contains)) continue;
+      }
+      return true;
     }
   }
   return false;
@@ -135,6 +199,7 @@ Iterable<Finding> _checkAbsoluteMeasures(
   SourceRecord source,
 ) sync* {
   final numbers = SourceNumbers.of(source);
+  Map<String, Set<Endpoint>>? outcomes;
   final takeaways = [for (final item in draft.keyTakeaways) item.text];
   final layerOne = [draft.headline, draft.whyItMatters, ...takeaways];
   final everything = [...layerOne, draft.howItWorks, draft.whatsMissing];
@@ -149,7 +214,25 @@ Iterable<Finding> _checkAbsoluteMeasures(
   };
   for (final MapEntry(key: field, value: (text, scope)) in scopes.entries) {
     if (!usesRelativeFraming(text)) continue;
-    if (scope.any((other) => givesAbsoluteMeasure(other, numbers))) continue;
+    final wanted = {
+      for (final sentence in clinicalSentences(text))
+        if (usesRelativeFraming(sentence))
+          for (final mention in endpointMentions(sentence))
+            if (mention.endpoint != Endpoint.safety) mention.endpoint,
+    };
+    final resolvedOutcomes = wanted.isEmpty
+        ? const <String, Set<Endpoint>>{}
+        : (outcomes ??= _sourceOutcomes(source));
+    if (scope.any(
+      (other) => givesAbsoluteMeasure(
+        other,
+        numbers,
+        wanted: wanted,
+        sourceOutcomes: resolvedOutcomes,
+      ),
+    )) {
+      continue;
+    }
     yield Finding(
       RuleId.absoluteMeasureMissing,
       field == 'why_it_matters'
@@ -166,7 +249,10 @@ Iterable<Finding> _checkAbsoluteMeasures(
 // Comparators
 
 final _comparison = _anyCase(
-  r'\b(?:versus|vs\.?|compared (?:with|to)|instead of|rather than|'
+  r'\b(?:versus|vs\.?|compared (?:with|to)|instead of|rather than|ahead of|'
+  r'(?:compared|tested|measured|weighed|pitted|matched|judged|winner|won|'
+  r'held up|stood up) against|'
+  r'(?:won|winner|advantage|edge) over|'
   r'than(?: with| for| on| in)?)\b ([^.;:()]*)',
 );
 final _phraseEnd = _anyCase(
@@ -174,7 +260,10 @@ final _phraseEnd = _anyCase(
   r'had|has|during|at)\b',
 );
 final _notAComparator = _anyCase(
-  r'^(?:expected|before|usual|ever|half|\d|one|two|three|a (?:year|month|week|'
+  r'^(?:expected|before|'
+  r'usual\b(?! (?:care|pill|pills|tablet|tablets|treatment|therapy|drug|'
+  r'medicine|chemo))|'
+  r'ever|half|\d|one|two|three|a (?:year|month|week|'
   r'day)|that\b|it\b|they\b|we\b|other people)',
 );
 final _word = RegExp('[A-Za-z][A-Za-z-]+');
@@ -240,6 +329,16 @@ const _synonyms = [
   {'counseling', 'counselling'},
 ];
 
+final _claimsRandomized = _anyCase(
+  r'\b(?:assigned (?:by chance|at random|randomly)|'
+  r'split (?:at random|randomly)|randomi[sz]ed (?:trial|study)|'
+  r'random assignment)\b',
+);
+final _claimsPlaceboOrGroups = _anyCase(
+  r'\b(?:placebo|dummy pill|two groups|both groups|comparison group|'
+  r'control group)\b',
+);
+
 Iterable<Finding> _checkComparators(
   StoryDraft draft,
   SourceRecord source,
@@ -248,13 +347,40 @@ Iterable<Finding> _checkComparators(
     for (final match in _word.allMatches(source.groundingText.toLowerCase()))
       match[0]!,
   };
+  final randomized = isRandomizedStudy(source);
+  final isSingleArm =
+      _singleArm.hasMatch('${source.title}\n${source.text}') && !randomized;
   for (final (:field, :sentence) in _sentences(draft)) {
+    if (!randomized) {
+      for (final match in _claimsRandomized.allMatches(sentence)) {
+        if (isDoubted(sentence, match.start)) continue;
+        yield Finding(
+          RuleId.comparatorNotInSource,
+          'The source does not report a randomized trial. Describe the study '
+          'design as the source states it.',
+          field: field,
+          excerpt: match[0]!,
+        );
+      }
+    }
+    if (isSingleArm) {
+      for (final match in _claimsPlaceboOrGroups.allMatches(sentence)) {
+        if (isDoubted(sentence, match.start)) continue;
+        yield Finding(
+          RuleId.comparatorNotInSource,
+          'The source is a single-arm study with no control group or placebo.',
+          field: field,
+          excerpt: match[0]!,
+        );
+      }
+    }
     final comparisons = _comparison.allMatches(sentence).toList();
     if (comparisons.isEmpty) continue;
     final missing = <String>{
       for (final match in comparisons)
-        ..._comparatorWords(match[1]!)
-            .where((word) => !_isKnown(word, sourceWords)),
+        if (!_isTimeAhead(match, sentence))
+          ..._comparatorWords(match[1]!)
+              .where((word) => !_isKnown(word, sourceWords)),
       // Medicines named anywhere in a comparison must be the ones studied.
       for (final match in _word.allMatches(sentence))
         if (isMedicineName(match[0]!) &&
@@ -272,6 +398,14 @@ Iterable<Finding> _checkComparators(
     }
   }
 }
+
+final _timeBeforeAhead = _anyCase(
+  r'\b(?:minutes?|hours?|days?|weeks?|months?|years?) $',
+);
+
+bool _isTimeAhead(RegExpMatch match, String sentence) =>
+    match[0]!.toLowerCase().startsWith('ahead of') &&
+    _timeBeforeAhead.hasMatch(textBefore(sentence, match.start));
 
 Iterable<String> _comparatorWords(String phrase) {
   final trimmed = phrase.trim();
@@ -330,8 +464,12 @@ final _claimsSimilar = _anyCase(
 );
 final _claimsBetter = _anyCase(
   r'\bsuperior to\b|\bbetter than\b|\boutperform\w*\b|\bmore effective\b|'
-  r'\bbeats? (?=(?:the |an? )?(?:standard|usual|routine|current|older|chemo|'
-  r'placebo|dummy))',
+  r'\bcame out ahead\b|'
+  r'\bahead of (?=(?:the |an? )?(?:usual|standard|routine|current|older|'
+  r'other|control|placebo|dummy|chemo)\b)|'
+  r'\b(?:clear |overall )?winner\b|\bwon out\b|\bedged out\b|'
+  r'\b(?:beats?|topped) (?=(?:the |an? )?(?:standard|usual|routine|current|'
+  r'older|chemo|placebo|dummy|control))',
 );
 final _claimsWorse = _anyCase(
   r'\b(?:worse|less effective) than\b|\binferior to\b',

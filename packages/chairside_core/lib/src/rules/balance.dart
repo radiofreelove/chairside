@@ -9,7 +9,7 @@ import 'story_draft.dart';
 /// on the first layer. Otherwise the second layer is enough.
 List<Finding> checkBalance(StoryDraft draft, SourceRecord source) {
   final inTakeaways = draft.keyTakeaways.any(
-    (item) => _signalLabel.hasMatch(item.label) || namesHarmOrLimit(item.text),
+    (item) => namesHarmOrLimit(item.text),
   );
   if (inTakeaways) return const [];
   if (namesHarmOrLimit(source.text)) {
@@ -38,9 +38,13 @@ bool namesHarmOrLimit(String text) =>
     _limitTerms.hasMatch(text) || _commonHarm.hasMatch(text);
 
 final _limitTerms = RegExp(
-  r'\b(?:not yet|unknown|small|only|limit\w*|early|however|did not|may not|'
-  r"uncertain\w*|still|more research|follow-up|cannot|can't|not clear|whether|"
-  r'remain\w*|side effects?\w*|adverse|toxicity)\b',
+  r'\b(?:not yet|unknown|small|only|limit\w*|early|however|did not|does not|'
+  r"do not|may not|uncertain\w*|still|more research|follow-up|cannot|can't|"
+  r'not clear|whether|remain\w*|side effects?\w*|adverse|toxicity|bias|'
+  r'warns? of|harms?|grade [3-5]|stopped (?:\w+ ){0,3}?because of|'
+  r'discontinu\w+ (?:\w+ ){0,3}?(?:due to|because of)|'
+  r'(?:liver|kidney|lung|heart|nerve|eye) (?:injury|damage|failure|'
+  r'problems?))\b',
   caseSensitive: false,
 );
 
@@ -49,13 +53,8 @@ final _commonHarm = RegExp(
   r'\b(?:sleepiness|drowsiness|fatigue|tiredness|nausea|vomiting|diarrh?o?ea|'
   r'constipation|rash|fever|infections?|bleeding|neuropathy|numbness|'
   r'neutropenia|an(?:a)?emia|headaches?|dizziness|pain|swelling|weight gain|'
-  r'weight loss|high blood pressure|hot flashes)\b[^.]*'
+  r'weight loss|high blood pressure|hot flashes|'
+  r'(?:muscle|joint)(?: and (?:muscle|joint))? problems?)\b[^.]*'
   r'\b(?:more (?:common|often|likely|frequent)|higher|increased|worse)\b',
-  caseSensitive: false,
-);
-
-final _signalLabel = RegExp(
-  r'\b(?:catch|side effects?|limits?|unknowns?|questions?|downsides?|caveats?|'
-  r'risks?|harms?|safety|cautions?|not known|watch for|trade-?offs?)\b',
   caseSensitive: false,
 );

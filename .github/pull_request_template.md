@@ -15,7 +15,7 @@
 - [ ] Gemini safety: `"store": false`, `x-goog-api-key` header (no URL `?key=`), `max_output_tokens`, and integer `micro_usd` `SpendBudgetGuard` remain intact
 - [ ] Client privacy: zero client-side Google/Firebase/analytics/tracking/third-party Swift SDKs; iOS app still makes only one anonymous cookieless GET for `/edition/v1/latest.json`
 - [ ] Accessibility & design: 4 adaptive palettes, blue ceiling, WCAG contrast floors, 48/52/56 pt targets, Reduce Motion/Transparency, and 3.1x scaling still hold (if UI changed)
-- [ ] Editorial integrity: 57 `RuleId` checks, Axios/Vox limits, 3-vendor audit independence, and fail-closed thresholds still hold (if pipeline, rules, prompts, or copy changed)
+- [ ] Editorial integrity: 58 `RuleId` checks, Axios/Vox limits, 3-vendor audit independence, and fail-closed thresholds still hold (if pipeline, rules, prompts, or copy changed)
 
 ## Human owner action needed
 

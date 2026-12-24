@@ -1,13 +1,76 @@
+import 'doubt.dart';
 import 'findings.dart';
+import 'quantities.dart';
 
-/// Checks [text] for banned hype and for punctuation outside house style.
+/// Checks [text] for direct medical advice, banned hype, and punctuation
+/// outside house style.
 ///
 /// [field] names where the text came from.
 List<Finding> checkLanguage(String text, {required String field}) => [
   for (final rule in _languageRules)
     for (final match in rule.pattern.allMatches(text))
       Finding(rule.id, rule.message, field: field, excerpt: match[0]),
+  for (final sentence in clinicalSentences(text)) ...[
+    if (_medicalAdviceMatch(sentence) case final excerpt?)
+      Finding(
+        RuleId.directMedicalAdvice,
+        'Do not give treatment or dosing instructions to readers. Report what '
+        'happened in the study, or suggest asking the care team.',
+        field: field,
+        excerpt: excerpt,
+      ),
+    if (_neverReturns.firstMatch(sentence) case final match?
+        when !isDoubted(sentence, match.start))
+      Finding(
+        RuleId.hypeCure,
+        'Never promise that cancer will not return or is gone for good. Name '
+        'the measured outcome.',
+        field: field,
+        excerpt: match[0],
+      ),
+  ],
 ];
+
+String? _medicalAdviceMatch(String sentence) {
+  for (final pattern in _medicalAdvicePatterns) {
+    if (pattern.firstMatch(sentence) case final match?) return match[0];
+  }
+  return null;
+}
+
+final _medicalAdvicePatterns = [
+  _anyCase(
+    r'^(?:(?:if|when|once|whenever) [^,;]{1,90}, )?'
+    r'(?:please )?(?:then )?(?:do not |don\x27t |never )?'
+    r'(?:stop|pause|hold|withhold|skip|lower|reduce|cut|halve|double|increase|'
+    r'raise|adjust|change|switch|restart|resume|start|begin|take|avoid|'
+    r'discontinue) '
+    r'(?:(?:[\w-]+ ){0,3}?(?:pills?|tablets?|capsules?|doses?|dosages?|'
+    r'medicines?|medications?|drugs?|treatments?|therap(?:y|ies)|infusions?|'
+    r'injections?|shots?)\b|'
+    r'(?:again )?at a (?:lower|higher|smaller|reduced) (?:amount|dose)\b|'
+    r'taking (?:it|the|this|your)\b|'
+    r'it (?:with|without|on|until|every|once|twice|daily)\b)',
+  ),
+  _anyCase(
+    r'\b(?:stop|pause|hold|withhold|skip|lower|reduce|cut|halve|double|'
+    r'increase|raise|adjust|change|switch|restart|resume|start|begin|take|'
+    r'discontinue) your (?:[\w-]+ ){0,2}?(?:pills?|tablets?|capsules?|doses?|'
+    r'dosages?|medicines?|medications?|drugs?|treatments?|therap(?:y|ies))\b',
+  ),
+  _anyCase(
+    r'\byou (?:should|must|need to|ought to|have to)\b|'
+    r'\b(?:ask|tell) your (?:doctor|oncologist|nurse|care team|clinician|'
+    r'pharmacist) to (?:prescribe|switch|lower|raise|stop|start|change|give)\b',
+  ),
+];
+
+final _neverReturns = _anyCase(
+  r'\b(?:the )?(?:cancers?|disease|tumou?rs?|leuka?emia|lymphoma|myeloma|'
+  r'melanoma) (?:will (?:not|never) (?:come back|return|recur|relapse)|'
+  r'is gone (?:for good|forever))\b|'
+  r'\bfree of (?:cancers?|disease|tumou?rs?) (?:for good|forever|for life)\b',
+);
 
 /// Checks that a headline states one finding.
 List<Finding> checkHeadlineShape(String headline) {

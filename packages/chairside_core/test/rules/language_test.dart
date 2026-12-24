@@ -29,6 +29,45 @@ void main() {
     allows(['The current plan is secure.', 'Doctors procured the drug.']);
   });
 
+  test('direct medical and dosing instructions are refused', () {
+    flags(RuleId.directMedicalAdvice, [
+      'If the rash spreads, stop the pill until it settles, then start again '
+          'at a lower amount.',
+      'Stop the drug right away if a fever starts.',
+      'When nausea appears, take the medicine with food.',
+      'Do not skip a dose or take two tablets at once.',
+      'Never double your dose after missing a pill.',
+      'Lower your dose if side effects get worse.',
+      'You should ask for a lower dose if tiredness worsens.',
+      'Ask your doctor to switch you to a smaller tablet.',
+    ]);
+    allows([
+      'Ask your care team whether this applies to you.',
+      'Ask your care team whether it fits your other medicines.',
+      'You can ask your care team how these findings fit your care.',
+      'Eleven patients stopped the pill early because of a rash.',
+      'In the trial, doctors paused the pill if a rash spread, then started '
+          'again at a lower dose.',
+      'If a rash spread, doctors lowered the dose until it settled.',
+      'The protocol let doctors withhold the drug and resume at a lower dose.',
+    ]);
+  });
+
+  test('promises that cancer will never return are refused unless doubted', () {
+    flags(RuleId.hypeCure, [
+      'No cancer was found after surgery in 55 percent of patients on '
+          'zorvatinib. For those patients, the cancer will not come back.',
+      'After this treatment, the cancer will never return.',
+      'The tumor is gone for good.',
+      'Patients stay free of cancer for life.',
+    ]);
+    allows([
+      'That finding does not mean the cancer will not come back.',
+      'It is not yet known whether the cancer will come back.',
+      'Researchers cannot say that the tumor is gone for good.',
+    ]);
+  });
+
   test('miracle words have no exceptions', () {
     flags(RuleId.hypeMiracle, ['A miracle drug.', 'A miraculous result.']);
   });

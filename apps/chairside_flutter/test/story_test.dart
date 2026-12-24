@@ -46,7 +46,7 @@ void main() {
       story.primarySource.title,
       AppCopy.auditStamp(
         drafter: 'Gemini Helium',
-        rules: 57,
+        rules: 58,
         auditors: ['Llama 4 Scout', 'Mistral Small 3.1'],
       ),
     ]) {

@@ -34,7 +34,7 @@ Chairside is written for adults.
 
 ## How it is made
 
-A program reads 12 public sources each day. Gemini Helium, an AI model from Google, writes the cards. 57 rules in code and two AI models from Meta and Mistral AI check them, and a card is published only when all of them agree. No person reads it first. A person decides about the [exceptions](human-exceptions.md) and about errors that readers report.
+A program reads 12 public sources each day. Gemini Helium, an AI model from Google, writes the cards. 58 rules in code and two AI models from Meta and Mistral AI check them, and a card is published only when all of them agree. No person reads it first. A person decides about the [exceptions](human-exceptions.md) and about errors that readers report.
 
 [How Chairside uses AI](ai-use.md) says what that means and what can still go wrong.
 

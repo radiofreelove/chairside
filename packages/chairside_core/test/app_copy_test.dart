@@ -81,10 +81,10 @@ void main() {
     expect(
       AppCopy.auditStamp(
         drafter: 'gemini-helium',
-        rules: 57,
+        rules: 58,
         auditors: ['Llama 4 Scout', 'Mistral Small 3.1'],
       ),
-      'Drafted by gemini-helium. Checked by 57 code rules, Llama 4 Scout, and '
+      'Drafted by gemini-helium. Checked by 58 code rules, Llama 4 Scout, and '
       'Mistral Small 3.1.',
     );
   });

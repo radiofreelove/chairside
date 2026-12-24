@@ -1,6 +1,6 @@
 # How Chairside uses AI
 
-AI writes every story card. No person reads a card before it is published. That is why three companies' models and 57 rules in code have to agree first, and why anything uncertain stays unpublished.
+AI writes every story card. No person reads a card before it is published. That is why three companies' models and 58 rules in code have to agree first, and why anything uncertain stays unpublished.
 
 ## Who does what
 

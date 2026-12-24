@@ -12,6 +12,7 @@ Until the first build goes to TestFlight, changes are grouped by day. From 1.0 (
 
 ### Added
 
+- A 58th rule in code (`directMedicalAdvice`) refuses direct treatment or dosing instructions addressed to readers in any field of a story card. See [ADR-0016](docs/decisions/0016-adversarial-rule-hardening-and-medical-advice-rule.md).
 - Every screen passes Apple's accessibility audit on four simulators, from the smallest iPhone to the 13-inch iPad. [Accessibility](docs/accessibility.md#when-apples-audit-is-wrong) says which complaints do not count.
 
 ### Changed
@@ -24,6 +25,7 @@ Until the first build goes to TestFlight, changes are grouped by day. From 1.0 (
 
 ### Fixed
 
+- An adversarial audit of 20 invented oncology cases exposed gaps in the deterministic editorial rules. Code now splits coordinated `and` clauses before checking survival significance, carries subgroup limits across an introducing sentence, treats bare landmark alive percentages and unadjusted raw death counts as survival claims, refuses birthday/milestone longevity promises, checks hazard ratio complements framed as a risk level, matches absolute group numbers against the same outcome family, recognizes "ahead of" and "against" comparators and "winner" wording, refuses invented randomization or placebo descriptions, blocks separate-sentence promises that cancer will not return, and requires a real harm or limit in a takeaway's text rather than only its label. A 95% to 99% hazard ratio confidence interval wholly below 1.0 now counts as survival proof, and a final mature survival analysis supersedes a clearly historical interim immature look.
 - Cloudflare D1 sends JSON numbers to SQLite as floating-point values, so recording a retry with `json_set` wrote `1.0` instead of `1` and stopped the next run when it read pending studies back. `StudyStore.tryLater` now casts the retry count to an integer, `StudyStore` accepts whole floating-point retry counts written earlier, and `FakeD1` binds numbers as floating-point values in tests.
 - In the first live rehearsal, Gemini Helium ran out of its output limit while thinking: five of nine sorting calls stopped at 400 tokens, and all three card drafts at `medium` thinking used all 2,400 tokens before writing JSON. Both stages now use `low` thinking with limits of 1,600 and 4,000 output tokens, still within the $0.05 cap for one call.
 - On the first page, "Story 1 of 6" slipped out of sight while the header folded.

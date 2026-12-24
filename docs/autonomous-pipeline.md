@@ -14,7 +14,7 @@ The pipeline is built and tested against recorded answers and local stand-ins. I
 | 2. Integrity | Crossref, Europe PMC, and ClinicalTrials.gov are asked about each study. | Retractions, concerns, trials that stopped early, and any study that nobody could check |
 | 3. Sorting | Gemini Helium proposes what kind of news a study is. Code confirms it from the record itself. | News that is not for patients, and claims about the evidence that the record does not show |
 | 4. Writing | Gemini Helium writes a card from the public text alone. | Answers that are not in the exact shape asked for |
-| 5. Rules | Code checks the card against [57 rules](editorial-rules.md). One repair is allowed. | Wrong numbers, wrong outcomes, hype, missing harms |
+| 5. Rules | Code checks the card against [58 rules](editorial-rules.md). One repair is allowed. | Wrong numbers, wrong outcomes, hype, missing harms |
 | 6. Audit | Two models from two other companies check the card at the same time. Both must agree. | Facts without a word-for-word quote, spin, advice |
 | 7. Publishing | Code scores the card, puts the edition together, signs it, uploads it, and reads it back. | Low scores, more than six stories, a file that readers would not get intact |
 

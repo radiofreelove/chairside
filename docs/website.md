@@ -21,7 +21,7 @@ There are also `robots.txt`, `sitemap.xml`, and `/.well-known/security.txt`.
 
 ## How it is built
 
-[Jaspr](https://jaspr.site) turns Dart components into HTML. Numbers on the pages, such as the count of rules or the spending caps, come from the same constants that the pipeline uses. The sample stories run through the same 57 rules as real ones.
+[Jaspr](https://jaspr.site) turns Dart components into HTML. Numbers on the pages, such as the count of rules or the spending caps, come from the same constants that the pipeline uses. The sample stories run through the same 58 rules as real ones.
 
 The phone on the front page reacts to presses without a script. Radio buttons and checkboxes hold its state, and the CSS selector `:has()` shows the right page, colors, and size.
 

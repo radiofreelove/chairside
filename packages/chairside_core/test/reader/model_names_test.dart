@@ -26,7 +26,7 @@ void main() {
   test('the audit line names who drafted a story and what checked it', () {
     expect(
       auditLine(sampleEdition.stories.first.audit),
-      'Drafted by Gemini Helium. Checked by 57 code rules, Llama 4 Scout, and '
+      'Drafted by Gemini Helium. Checked by 58 code rules, Llama 4 Scout, and '
       'Mistral Small 3.1.',
     );
   });

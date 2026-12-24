@@ -41,7 +41,7 @@ No person reads a story before it is published. So a story goes out only when co
 
 1. A program reads 12 public sources: regulators such as the FDA, major cancer journals, the National Cancer Institute, and trial registries.
 2. **Gemini Helium** from Google writes a short card from the public text. Every call asks Google not to store it (`"store": false`), and spending stops at $15 a month in our ledger and at $20 in Google's settings.
-3. **57 rules in Dart** compare every number, unit, outcome, comparison, and survival claim with the source, and refuse hype.
+3. **58 rules in Dart** compare every number, unit, outcome, comparison, and survival claim with the source, and refuse hype.
 4. **Two auditors that Google did not make**, Llama 4 Scout from Meta and Mistral Small 3.1 from Mistral AI, run on Cloudflare. One looks for word-for-word quotes behind every claim, the other for balance and harms. Both have to agree.
 5. The edition is signed, published as one file, and read back.
 6. A person decides about exceptions: errors that readers report, unclear retraction notices, and alarms.
@@ -63,7 +63,7 @@ No person reads a story before it is published. So a story goes out only when co
 
 | Folder | What it is |
 | --- | --- |
-| [`packages/chairside_core`](packages/chairside_core) | The format, the signature check, the 57 rules, budget math, and the logic for readers |
+| [`packages/chairside_core`](packages/chairside_core) | The format, the signature check, the 58 rules, budget math, and the logic for readers |
 | [`packages/chairside_engine`](packages/chairside_engine) | The daily pipeline and every command |
 | [`apps/chairside_site`](apps/chairside_site) | The website [readchairside.com](https://readchairside.com), written in Dart with Jaspr |
 | [`ios`](ios) | **The app that readers get.** Native Swift 6 and SwiftUI for iPhone and iPad, planned for the US App Store |
