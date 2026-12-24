@@ -23,6 +23,7 @@ Until the first build goes to TestFlight, changes are grouped by day. From 1.0 (
 
 ### Fixed
 
+- Cloudflare D1 sends JSON numbers to SQLite as floating-point values, so recording a retry with `json_set` wrote `1.0` instead of `1` and stopped the next run when it read pending studies back. `StudyStore.tryLater` now casts the retry count to an integer, `StudyStore` accepts whole floating-point retry counts written earlier, and `FakeD1` binds numbers as floating-point values in tests.
 - In the first live rehearsal, Gemini Helium ran out of its output limit while thinking: five of nine sorting calls stopped at 400 tokens, and all three card drafts at `medium` thinking used all 2,400 tokens before writing JSON. Both stages now use `low` thinking with limits of 1,600 and 4,000 output tokens, still within the $0.05 cap for one call.
 - On the first page, "Story 1 of 6" slipped out of sight while the header folded.
 - On the first page, the folded header still counted as an open one for assistive technology. On a small screen the system then said that buttons in plain sight could not be pressed.

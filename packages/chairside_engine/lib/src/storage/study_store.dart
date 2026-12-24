@@ -181,7 +181,7 @@ final class StudyStore {
     return Study(
       clusterKey: row.text('cluster_key'),
       fetchedAt: row.timestamp('source_fetched_at'),
-      tries: metadata.count('tries'),
+      tries: _triesOf(metadata),
       source: SourceRecord(
         sourceId: config.id,
         authority: config.authority,
@@ -205,6 +205,16 @@ final class StudyStore {
     );
   }
 
+  static int _triesOf(JsonObject metadata) => switch (metadata.raw['tries']) {
+    // Cloudflare D1 bound numbers as SQLite REAL before tryLater cast them.
+    final double count
+        when count >= 0 &&
+            count.isFinite &&
+            count == count.truncateToDouble() =>
+      count.toInt(),
+    _ => metadata.count('tries'),
+  };
+
   /// Saves the trial that an integrity check found, and its [status].
   Future<void> recordCheck(Study study, IntegrityStatus status) =>
       _database.run(
@@ -224,7 +234,8 @@ final class StudyStore {
   /// Leaves [study] waiting after a model gave no usable answer about it.
   Future<void> tryLater(Study study) => _database.run(
     'UPDATE studies SET registry_metadata_json = '
-    "json_set(registry_metadata_json, '\$.tries', ?) WHERE cluster_key = ?",
+    "json_set(registry_metadata_json, '\$.tries', cast(? as integer)) "
+    'WHERE cluster_key = ?',
     [study.tries + 1, study.clusterKey],
   );
 
