@@ -107,6 +107,8 @@ void main() {
 
     test('are the two planned for launch', () {
       expect((ring.activeKeyId, ring.nextKeyId), ('2027-01', '2027-02'));
+      expect(ring.placeholderKeyIds, isEmpty);
+      expect(ring.isReady, isTrue);
     });
 
     test('match the generated trusted keys', () {

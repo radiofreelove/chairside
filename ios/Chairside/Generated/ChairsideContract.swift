@@ -837,7 +837,10 @@ enum ChairsideTrustedKeys {
 
   /// Standard base64 by key id. Empty until the real keys are in
   /// `config/edition_keys.json`, so nothing can be trusted yet.
-  static let publicKeys: [String: String] = [:]
+  static let publicKeys: [String: String] = [
+    "2027-01": "CVv6cAK+nCWi1BE3pB1/jzF7GKAwRhgm2QDeBZ+EHSI=",
+    "2027-02": "bH8LnUjzlWJKBS7Og+fD3FPY0Cc4Rg/StmAwsdW+Cyw=",
+  ]
 }
 
 /// The colors of one look, as 24-bit RGB values.

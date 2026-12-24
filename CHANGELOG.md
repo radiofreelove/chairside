@@ -6,6 +6,10 @@ Until the first build goes to TestFlight, changes are grouped by day. From 1.0 (
 
 ## 2026-12-24
 
+### Security
+
+- Added the two Ed25519 public signing keys (`2027-01` and `2027-02`) to `config/edition_keys.json` and generated the Dart and Swift contracts from them.
+
 ### Added
 
 - Every screen passes Apple's accessibility audit on four simulators, from the smallest iPhone to the 13-inch iPad. [Accessibility](docs/accessibility.md#when-apples-audit-is-wrong) says which complaints do not count.
