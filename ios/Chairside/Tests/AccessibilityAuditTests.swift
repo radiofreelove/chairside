@@ -30,8 +30,6 @@ final class AccessibilityAuditTests: XCTestCase {
 
   func testSmallText() throws { try auditEverything(at: .small) }
 
-  func testStandardText() throws { try auditEverything(at: .large) }
-
   func testLargeText() throws { try auditEverything(at: .extraExtraExtraLarge) }
 
   func testAccessibilityText() throws { try auditEverything(at: .accessibilityLarge) }
@@ -42,14 +40,20 @@ final class AccessibilityAuditTests: XCTestCase {
     try auditTheLargestText()
   }
 
-  func testStandardTextInTheEvening() throws {
-    waitForTheEvening()
-    try auditEverything(at: .large)
-  }
-
   func testTheLargestTextInTheEvening() throws {
     waitForTheEvening()
     try auditTheLargestText()
+  }
+
+  // Tests run in the order of their names, and these two come last. At this size the
+  // audit hung on an iPhone 17, and after four times the whole simulator was about
+  // ten times slower (seen 2026-12-24).
+
+  func testTheStandardText() throws { try auditEverything(at: .large) }
+
+  func testTheStandardTextInTheEvening() throws {
+    waitForTheEvening()
+    try auditEverything(at: .large)
   }
 
   /// Sizes and names are the same in both looks. Only the colors change.
@@ -83,18 +87,27 @@ final class AccessibilityAuditTests: XCTestCase {
   private func audit(_ name: String, in reader: AppUnderTest) throws {
     reader.waitForRest()
     try checkLayout(of: name, in: reader)
-    let screen = try reader.look(at: name)
+    var screen = try reader.look(at: name)
     keep(screen.picture, as: screen.name, quality: .low)
     for part in parts {
-      for issue in try issues(about: part, on: name, in: reader) { judge(issue, on: screen) }
+      let found = try issues(about: part, on: screen, in: reader)
+      screen = found.screen
+      for issue in found.issues { judge(issue, on: screen) }
     }
     try askAgain(on: screen, in: reader)
   }
 
-  /// What the audit says about one `part`.
+  /// What the audit says about one `part`, and the screen as it was then.
+  ///
+  /// At some places of a page the audit never finishes, however often it is asked
+  /// (seen on an iPhone 17, 2026-12-24). So the page moves before the next question,
+  /// first by one `step` and then by more. A sheet stays where it is, because a drag
+  /// could close it.
   func issues(
-    about part: XCUIAccessibilityAuditType, on screen: String, in reader: AppUnderTest
-  ) throws -> [XCUIAccessibilityAuditIssue] {
+    about part: XCUIAccessibilityAuditType, on screen: AuditedScreen, in reader: AppUnderTest,
+    step: Double = -60
+  ) throws -> (issues: [XCUIAccessibilityAuditIssue], screen: AuditedScreen) {
+    var screen = screen
     var attempt = 1
     while true {
       // Measuring takes time as well, so it waits until the audit is over.
@@ -104,9 +117,16 @@ final class AccessibilityAuditTests: XCTestCase {
           found.append(issue)
           return true
         }
-        return found
+        return (found, screen)
       } catch let error as NSError where error.code == Self.ranOutOfTime && attempt < 4 {
-        print("Again, because time ran out: \(screen), part \(part.rawValue)")
+        letPass(
+          "\(screen.name): the audit did not finish part \(part.rawValue)",
+          because: "it is asked again")
+        if !screen.page.hasSheet {
+          reader.movePage(by: step * Double(attempt * attempt), attempt: attempt)
+          reader.waitForRest()
+          screen = try reader.look(at: screen.name)
+        }
         attempt += 1
       }
     }
