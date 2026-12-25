@@ -153,13 +153,16 @@ void main() {
   });
 
   test('keeps the health of each source', () async {
-    Future<int> visit({int? items, String? problem, int minutes = 0}) =>
-        log.recordSource(
-          'ema_news',
+    Future<int> visit({int? items, String? problem, int minutes = 0}) async {
+      final counts = await log.recordSources([
+        SourceHealthUpdate(
+          sourceId: 'ema_news',
           items: items,
           problem: problem,
-          now: start.add(Duration(minutes: minutes)),
-        );
+        ),
+      ], now: start.add(Duration(minutes: minutes)));
+      return counts['ema_news']!;
+    }
 
     expect(await visit(items: 12), 0);
     expect(await visit(problem: 'It is down.', minutes: 1), 1);

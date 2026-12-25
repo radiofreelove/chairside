@@ -166,22 +166,6 @@ final class RunLog {
     _ => throw unknownDatabaseAnswer,
   };
 
-  /// Notes one visit to a source and returns its failures in a row.
-  ///
-  /// The visit went well when [problem] is null.
-  Future<int> recordSource(
-    String sourceId, {
-    required DateTime now,
-    int? items,
-    String? problem,
-  }) async {
-    final sql = _recordSourceSql(
-      SourceHealthUpdate(sourceId: sourceId, items: items, problem: problem),
-      at: formatUtcTimestamp(now),
-    );
-    return _failuresIn(await _database.run(sql.text, sql.values));
-  }
-
   /// Notes visits to multiple sources in one transaction and returns each
   /// source's failures in a row, by source id.
   Future<Map<String, int>> recordSources(
