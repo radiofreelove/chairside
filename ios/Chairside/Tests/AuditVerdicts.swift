@@ -99,6 +99,10 @@ extension AccessibilityAuditTests {
           drawn: ChairsideCopy.visitReadStory,
           isPrefix: true),
         .init(
+          spoken: ChairsideCopy.visitSourceLinkLabel(headline: ""),
+          drawn: ChairsideCopy.sourceLink,
+          isPrefix: true),
+        .init(
           spoken: ChairsideCopy.visitRemoveStory(headline: ""),
           drawn: ChairsideCopy.visitRemove,
           isPrefix: true),

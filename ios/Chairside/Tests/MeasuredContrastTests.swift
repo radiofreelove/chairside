@@ -264,6 +264,10 @@ final class MeasuredContrastTests: XCTestCase {
       AuditedScreen.visibleWords(forControlLabel: "Read story: Headline", copy: controlCopy),
       "Read story")
     XCTAssertEqual(
+      AuditedScreen.visibleWords(
+        forControlLabel: "Read the original source: Headline", copy: controlCopy),
+      "Read the original source")
+    XCTAssertEqual(
       AuditedScreen.visibleWords(forControlLabel: "Remove Headline", copy: controlCopy),
       "Remove")
     XCTAssertEqual(
@@ -295,6 +299,10 @@ final class MeasuredContrastTests: XCTestCase {
         .init(
           spoken: ChairsideCopy.visitReadStoryLabel(headline: ""),
           drawn: ChairsideCopy.visitReadStory,
+          isPrefix: true),
+        .init(
+          spoken: ChairsideCopy.visitSourceLinkLabel(headline: ""),
+          drawn: ChairsideCopy.sourceLink,
           isPrefix: true),
         .init(
           spoken: ChairsideCopy.visitRemoveStory(headline: ""),

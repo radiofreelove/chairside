@@ -277,6 +277,7 @@ Every fixed string that a reader sees or hears. The source is [`app_copy.dart`](
 | `visitReadStory` | Read story |
 | `visitQuestionLabel` | Question for my oncologist (up to 280 characters, private): {headline} |
 | `visitReadStoryLabel` | Read story: {headline} |
+| `visitSourceLinkLabel` | Read the original source: {headline} |
 | `visitRemoveStory` | Remove {headline} |
 | `visitRemoved` | Removed from visit prep: {headline} |
 | `visitSaved` | Saved {date} |

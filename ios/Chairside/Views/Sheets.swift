@@ -421,7 +421,10 @@ private struct SavedStoryCard: View {
             label: ChairsideCopy.visitReadStory,
             accessibilityLabel: ChairsideCopy.visitReadStoryLabel(headline: story.headline),
             action: onReadStory)
-          CapsuleLink(label: ChairsideCopy.sourceLink, address: story.primarySource.url)
+          CapsuleLink(
+            label: ChairsideCopy.sourceLink,
+            address: story.primarySource.url,
+            accessibilityLabel: ChairsideCopy.visitSourceLinkLabel(headline: story.headline))
           CapsuleButton(
             label: ChairsideCopy.visitRemove,
             accessibilityLabel: ChairsideCopy.visitRemoveStory(headline: story.headline),

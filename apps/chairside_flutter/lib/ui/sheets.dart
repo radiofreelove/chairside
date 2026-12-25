@@ -613,6 +613,9 @@ class _SavedStory extends StatelessWidget {
                   ),
                   Capsule(
                     label: AppCopy.sourceLink,
+                    semanticsLabel: AppCopy.visitSourceLinkLabel(
+                      story.headline,
+                    ),
                     kind: ControlKind.link,
                     hint: AppCopy.sourceLinkHint,
                     onPressed: () =>
