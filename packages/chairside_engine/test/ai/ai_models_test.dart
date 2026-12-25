@@ -51,11 +51,12 @@ void main() {
     expect(models.draft.maxOutputTokens, 4000);
     expect(models.draft.dailyCallCap, 13);
     expect(
-      estimateMaxGeminiCostMicroUsd(
-        requestUtf8Bytes: 24000,
+      geminiCostFor(
+        usage: null,
+        estimatedMaxInputTokens: estimateMaxInputTokens(24000),
         maxOutputTokens: models.draft.maxOutputTokens,
         pricing: models.draft.pricing,
-      ),
+      ).costMicroUsd,
       lessThanOrEqualTo(models.caps.perCallMicroUsd),
     );
     expect(models.draft.pricing.microUsdPerMillionInput, 1500000);
