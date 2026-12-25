@@ -29,8 +29,8 @@ void main() {
     final empty = FakeD1(schema: false);
     addTearDown(empty.close);
     final client = empty.client();
-    await applySchema(client, committedSchema());
-    await applySchema(client, committedSchema());
+    await applySchemas(client, [committedSchema()]);
+    await applySchemas(client, [committedSchema()]);
     expect(
       [
         for (final row in empty.rows(
