@@ -24,7 +24,7 @@ You do not have to write code to help. A [sentence that a rule got wrong](https:
 | Wiki | A pull request that changes [`wiki/`](wiki). Edits on GitHub's wiki page are overwritten. |
 | Fact from outside | Its source and the day you checked it, or the word "(unverified)" |
 
-Then run the commands under [Before you push](docs/development.md#before-you-push) and fill in the pull request form.
+Then run the commands under [Before you push](docs/development.md#before-you-push) (or enable `.githooks/` once per clone with `git config core.hooksPath .githooks`) and fill in the pull request form.
 
 ## Writing
 

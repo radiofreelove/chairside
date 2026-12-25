@@ -1,7 +1,5 @@
 import 'package:chairside_core/chairside_core.dart';
 
-export 'package:chairside_core/chairside_core.dart' show visibleText;
-
 /// Puts [fields] between [tag]s for a model to read as data.
 ///
 /// The text comes from the internet, so it could try to close the tag and

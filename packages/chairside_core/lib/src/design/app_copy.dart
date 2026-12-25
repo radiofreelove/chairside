@@ -20,11 +20,20 @@ abstract final class AppCopy {
       'Automated cancer research news\u00A0· Educational only, not medical '
       'advice';
 
+  /// The mode line under the name when showing saved stories.
+  static const mastheadSaved = 'Saved stories';
+
   /// Where the reader is in the edition.
   static const storyPositionTemplate = 'Story {current} of {total}';
 
   /// The rail text on the resting end card.
   static const railEnd = "End of today's edition";
+
+  /// The rail text on the resting end card in saved mode.
+  static const railEndSaved = 'End of saved stories';
+
+  /// The rail text on the resting end card when topic filters are active.
+  static const railEndFiltered = 'End of filtered stories';
 
   /// What the voice says before the first paragraph.
   ///
@@ -90,7 +99,7 @@ abstract final class AppCopy {
 
   /// Who drafted a story and what checked it.
   static const auditStampTemplate =
-      'Drafted by {drafter}. Checked by {rules} code rules, {auditors}.';
+      'Drafted by {drafter}. Checked by {rules} automated checks, {auditors}.';
 
   /// The label of the private question field.
   static const privateNoteLabel =
@@ -101,17 +110,23 @@ abstract final class AppCopy {
 
   /// The line at the foot of every story.
   static const verificationFooter =
-      'Source-checked by code and cross-family AI audit\u00A0· Not medical '
-      'advice';
+      'Checked against the original source\u00A0· Not medical advice';
 
   /// The dock button for topics.
   static const dockFilter = 'Filter';
+
+  /// The dock button for topics when one or more topics are active.
+  static const dockFilterCountTemplate = 'Filter ({count})';
 
   /// The dock button for reading comfort.
   static const dockComfort = 'Comfort';
 
   /// The dock button for saved stories and questions.
   static const dockVisitPrep = 'Visit prep';
+
+  /// The accessible label of the Visit prep dock button when a saved story was
+  /// retracted.
+  static const dockVisitPrepRetracted = 'Visit prep, retracted story to review';
 
   /// The dock button for the publication's own facts.
   static const dockAbout = 'About';
@@ -127,6 +142,14 @@ abstract final class AppCopy {
 
   /// The resting headline at the end of the edition.
   static const endCardHeadline = "You're all caught up for today. Rest easy.";
+
+  /// The resting headline at the end of saved stories.
+  static const endCardSavedHeadline =
+      "You've reached the end of your saved stories.";
+
+  /// The resting headline at the end of topic-filtered stories.
+  static const endCardFilteredHeadline =
+      "You've reached the end of your filtered stories.";
 
   /// The reminder at the end of the edition.
   static const endCardReminder = 'Bring any questions to your care team.';
@@ -153,6 +176,9 @@ abstract final class AppCopy {
   /// The button that asks for the edition again.
   static const retry = 'Try again';
 
+  /// Shown while a manual check for today's edition is running.
+  static const checking = "Checking for today's edition.";
+
   /// Shown when an edition has no stories.
   static const noStories =
       'There are no stories today. The next edition comes tomorrow.';
@@ -178,8 +204,43 @@ abstract final class AppCopy {
   /// The button that clears every topic.
   static const filterClear = 'Show every topic';
 
+  /// The button that returns from saved or filtered views to today's edition.
+  static const backToToday = "Back to today's edition";
+
+  /// Shown on the first page when one saved story is active.
+  static const filterBannerSavedOne = 'Showing 1 saved story.';
+
+  /// Shown on the first page when multiple saved stories are active.
+  static const filterBannerSavedTemplate = 'Showing {count} saved stories.';
+
+  /// Shown on the first page when one story matches active topic filters.
+  static const filterBannerTopicsOneTemplate = 'Showing 1 story for {topics}.';
+
+  /// Shown on the first page when multiple stories match active topic filters.
+  static const filterBannerTopicsTemplate =
+      'Showing {count} stories for {topics}.';
+
   /// Shown when no story matches the chosen topics.
   static const filterEmpty = 'No story today matches your topics.';
+
+  /// A filter toggle label with its inline story count.
+  static const filterCountTemplate = '{label} ({count})';
+
+  /// The accessible label of a filter toggle with one matching story.
+  static const filterCountAccessibleOneTemplate = '{label}, 1 story';
+
+  /// The accessible label of a filter toggle with zero or multiple matching
+  /// stories.
+  static const filterCountAccessibleManyTemplate = '{label}, {count} stories';
+
+  /// The close button on the filter sheet when no story matches today.
+  static const filterDoneZero = 'Done (0 stories today)';
+
+  /// The close button on the filter sheet when one story matches.
+  static const filterDoneOne = 'Show 1 story';
+
+  /// The close button on the filter sheet when multiple stories match.
+  static const filterDoneManyTemplate = 'Show {count} stories';
 
   /// The title of the comfort sheet.
   static const comfortTitle = 'Comfort';
@@ -241,14 +302,42 @@ abstract final class AppCopy {
   /// The button that removes a saved story.
   static const visitRemove = 'Remove';
 
+  /// The inline prompt before removing a saved story that has a private question.
+  static const visitRemoveConfirmQuestion =
+      'Remove this story and its question?';
+
+  /// The inline prompt before removing a saved story from an earlier edition.
+  static const visitRemoveConfirmPrior = 'Remove this saved story?';
+
+  /// The button that cancels removing a saved story.
+  static const visitKeepSaved = 'Keep saved';
+
+  /// The button that confirms removing a saved story.
+  static const visitConfirmRemove = 'Remove story';
+
+  /// Shown in the inline undo bar after a saved story is removed.
+  static const visitUndoNotice = 'Removed from Visit prep';
+
+  /// The button that restores the most recently removed saved story.
+  static const visitUndo = 'Undo';
+
+  /// The button that opens a saved story in the main deck.
+  static const visitReadStory = 'Read story';
+
   /// The accessible label of a saved story's private question field.
   static const visitQuestionLabelTemplate = '$privateNoteLabel: {headline}';
+
+  /// The accessible label of the button that opens a specific saved story.
+  static const visitReadStoryLabelTemplate = '$visitReadStory: {headline}';
 
   /// The accessible label of the button that removes a specific saved story.
   static const visitRemoveStoryTemplate = '$visitRemove {headline}';
 
   /// Announced after a saved story is removed from visit prep.
   static const visitRemovedTemplate = 'Removed from visit prep: {headline}';
+
+  /// When a story was saved, shown on its visit prep card.
+  static const visitSavedTemplate = 'Saved {date}';
 
   /// The heading over saved stories in the printed page.
   static const visitStories = 'Saved stories';
@@ -267,6 +356,18 @@ abstract final class AppCopy {
       'This story was retracted after its source changed. Do not rely on it; '
       'remove it when ready.';
 
+  /// Shown on the main screen when at least one saved story was retracted.
+  static const retractedSavedNotice =
+      'A story you saved for Visit prep was retracted. It will not be included '
+      'when you share or print.';
+
+  /// The button in the main-screen retraction notice that opens visit prep.
+  static const reviewVisitPrep = 'Review Visit prep';
+
+  /// Shown above Share and Print in visit prep when retracted stories exist.
+  static const visitRetractedExcluded =
+      'Retracted stories are left out when you share or print.';
+
   /// The title of the about sheet.
   static const aboutTitle = 'About Chairside';
 
@@ -278,9 +379,9 @@ abstract final class AppCopy {
 
   /// How a story is made.
   static const aboutMethod =
-      'Gemini Helium drafts each story from public source text. Open-source '
-      'code checks every number, unit, endpoint, and comparison against that '
-      'source. Two independent AI auditors that Google did not make check the '
+      'Google Gemini drafts each story from public source text. Automated '
+      'checks verify every number, unit, study outcome, and comparison against '
+      'that source. Two independent AI models from other companies check the '
       'claims and the balance. A story is published only when every check '
       'passes.';
 
@@ -320,6 +421,27 @@ abstract final class AppCopy {
     {'current': '$current', 'total': '$total'},
   );
 
+  /// The dock Filter label when [count] topics are active.
+  static String dockFilterCount(int count) =>
+      fillCopy(dockFilterCountTemplate, {'count': '$count'});
+
+  /// The active banner text when [count] saved stories are shown.
+  static String filterBannerSaved(int count) => count == 1
+      ? filterBannerSavedOne
+      : fillCopy(filterBannerSavedTemplate, {'count': '$count'});
+
+  /// The active banner text when 1 story matches [topics].
+  static String filterBannerTopicsOne(String topics) =>
+      fillCopy(filterBannerTopicsOneTemplate, {'topics': topics});
+
+  /// The active banner text when [count] stories match [topics].
+  static String filterBannerTopics(int count, String topics) => count == 1
+      ? filterBannerTopicsOne(topics)
+      : fillCopy(filterBannerTopicsTemplate, {
+          'count': '$count',
+          'topics': topics,
+        });
+
   /// The evidence meter in words, such as `Strong evidence, step 3 of 4`.
   static String evidenceStep(String label, int step, int steps) => fillCopy(
     evidenceStepTemplate,
@@ -338,6 +460,10 @@ abstract final class AppCopy {
   static String visitQuestionLabel(String headline) =>
       fillCopy(visitQuestionLabelTemplate, {'headline': headline});
 
+  /// The accessible label of the read story button for [headline].
+  static String visitReadStoryLabel(String headline) =>
+      fillCopy(visitReadStoryLabelTemplate, {'headline': headline});
+
   /// The accessible label of the remove button for [headline].
   static String visitRemoveStory(String headline) =>
       fillCopy(visitRemoveStoryTemplate, {'headline': headline});
@@ -346,11 +472,35 @@ abstract final class AppCopy {
   static String visitRemoved(String headline) =>
       fillCopy(visitRemovedTemplate, {'headline': headline});
 
+  /// When a story was saved, such as `Saved 15 January 2027`.
+  static String visitSaved(String date) =>
+      fillCopy(visitSavedTemplate, {'date': date});
+
   /// How many characters of the question are used.
   static String questionCount(int count) => fillCopy(questionCountTemplate, {
     'count': '$count',
     'limit': '$maxQuestionLength',
   });
+
+  /// A filter toggle label with its inline story count, such as `Breast (2)`.
+  static String filterCount(String label, int count) =>
+      fillCopy(filterCountTemplate, {'label': label, 'count': '$count'});
+
+  /// The accessible label of a filter toggle with its story count, such as
+  /// `Breast, 2 stories` or `Lung, 0 stories`.
+  static String filterCountAccessible(String label, int count) => count == 1
+      ? fillCopy(filterCountAccessibleOneTemplate, {'label': label})
+      : fillCopy(filterCountAccessibleManyTemplate, {
+          'label': label,
+          'count': '$count',
+        });
+
+  /// The close button label on the filter sheet for [count] matching stories.
+  static String filterDone(int count) => switch (count) {
+    0 => filterDoneZero,
+    1 => filterDoneOne,
+    _ => fillCopy(filterDoneManyTemplate, {'count': '$count'}),
+  };
 
   /// Who drafted a story and what checked it.
   static String auditStamp({
@@ -372,8 +522,11 @@ abstract final class AppCopy {
     'mastheadTitle': mastheadTitle,
     'mastheadPresenceLine': mastheadPresenceLine,
     'mastheadDisclaimer': mastheadDisclaimer,
+    'mastheadSaved': mastheadSaved,
     'storyPosition': storyPositionTemplate,
     'railEnd': railEnd,
+    'railEndSaved': railEndSaved,
+    'railEndFiltered': railEndFiltered,
     'whyItMatters': whyItMatters,
     'evidenceStep': evidenceStepTemplate,
     'saveOff': saveOff,
@@ -399,13 +552,17 @@ abstract final class AppCopy {
     'questionCount': questionCountTemplate,
     'verificationFooter': verificationFooter,
     'dockFilter': dockFilter,
+    'dockFilterCount': dockFilterCountTemplate,
     'dockComfort': dockComfort,
     'dockVisitPrep': dockVisitPrep,
+    'dockVisitPrepRetracted': dockVisitPrepRetracted,
     'dockAbout': dockAbout,
     'dockPrevious': dockPrevious,
     'dockNext': dockNext,
     'dockTop': dockTop,
     'endCardHeadline': endCardHeadline,
+    'endCardSavedHeadline': endCardSavedHeadline,
+    'endCardFilteredHeadline': endCardFilteredHeadline,
     'endCardReminder': endCardReminder,
     'loading': loading,
     'offlineCached': offlineCached,
@@ -413,6 +570,7 @@ abstract final class AppCopy {
     'verifyFailed': verifyFailed,
     'staleOver36h': staleOver36h,
     'retry': retry,
+    'checking': checking,
     'noStories': noStories,
     'latestIsEmpty': latestIsEmpty,
     'filterTitle': filterTitle,
@@ -420,7 +578,18 @@ abstract final class AppCopy {
     'filterAll': filterAll,
     'filterSaved': filterSaved,
     'filterClear': filterClear,
+    'backToToday': backToToday,
+    'filterBannerSavedOne': filterBannerSavedOne,
+    'filterBannerSaved': filterBannerSavedTemplate,
+    'filterBannerTopicsOne': filterBannerTopicsOneTemplate,
+    'filterBannerTopics': filterBannerTopicsTemplate,
     'filterEmpty': filterEmpty,
+    'filterCount': filterCountTemplate,
+    'filterCountAccessibleOne': filterCountAccessibleOneTemplate,
+    'filterCountAccessibleMany': filterCountAccessibleManyTemplate,
+    'filterDoneZero': filterDoneZero,
+    'filterDoneOne': filterDoneOne,
+    'filterDoneMany': filterDoneManyTemplate,
     'comfortTitle': comfortTitle,
     'comfortLook': comfortLook,
     'lookMatch': lookMatch,
@@ -440,14 +609,26 @@ abstract final class AppCopy {
     'visitShare': visitShare,
     'visitPrint': visitPrint,
     'visitRemove': visitRemove,
+    'visitRemoveConfirmQuestion': visitRemoveConfirmQuestion,
+    'visitRemoveConfirmPrior': visitRemoveConfirmPrior,
+    'visitKeepSaved': visitKeepSaved,
+    'visitConfirmRemove': visitConfirmRemove,
+    'visitUndoNotice': visitUndoNotice,
+    'visitUndo': visitUndo,
+    'visitReadStory': visitReadStory,
     'visitQuestionLabel': visitQuestionLabelTemplate,
+    'visitReadStoryLabel': visitReadStoryLabelTemplate,
     'visitRemoveStory': visitRemoveStoryTemplate,
     'visitRemoved': visitRemovedTemplate,
+    'visitSaved': visitSavedTemplate,
     'visitStories': visitStories,
     'visitQuestion': visitQuestion,
     'visitNotes': visitNotes,
     'visitMade': visitMadeTemplate,
     'retractedSaved': retractedSaved,
+    'retractedSavedNotice': retractedSavedNotice,
+    'reviewVisitPrep': reviewVisitPrep,
+    'visitRetractedExcluded': visitRetractedExcluded,
     'aboutTitle': aboutTitle,
     'aboutWhat': aboutWhat,
     'aboutMethod': aboutMethod,

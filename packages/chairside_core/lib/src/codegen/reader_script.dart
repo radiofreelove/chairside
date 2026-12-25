@@ -72,6 +72,12 @@ final class ReaderScript {
     _machine.toggleSave(story, on: CalendarDate.parse(on));
   }
 
+  /// Restores the most recently removed saved story.
+  void undoRemove() {
+    steps.add({'do': 'undo_remove'});
+    _machine.undoRemove();
+  }
+
   /// Types a private question.
   void question(String story, String text) {
     steps.add({'do': 'question', 'story': story, 'text': text});
@@ -125,6 +131,7 @@ final class ReaderScript {
       request: EditionRequest.accepted,
       now: sampleNow,
     )?.name,
+    'retracted_saved_notice': retractedSavedNotice(_machine.state)?.name,
     if (withState) 'state': _machine.state.toJson(),
     if (!withState) ...{
       'nod_count': _machine.state.nods.length,
@@ -132,6 +139,7 @@ final class ReaderScript {
     },
     if (today != null) ...{
       'today': today,
+      'visit_prep_is_empty': !hasExportableVisitPrep(_machine.state),
       'plain_text': formatVisitPrepPlainText(
         _machine.state,
         today: CalendarDate.parse(today),

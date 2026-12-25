@@ -11,26 +11,37 @@ struct VisitPrep: Sendable {
   /// The reader's own calendar day.
   let today: ChairsideDate
 
+  /// Saved stories that have not been retracted.
+  private var activeSaved: [SavedStory] { state.saved.filter { !$0.isRetracted } }
+
   /// Whether there is nothing to share yet.
-  var isEmpty: Bool { state.saved.isEmpty && state.visitNote.isEmpty }
+  var isEmpty: Bool { activeSaved.isEmpty && state.visitNote.isEmpty }
 
   /// The page as plain text, for the share sheet.
   var plainText: String {
+    let active = activeSaved
     var lines = [
       ChairsideCopy.visitTitle,
       ChairsideCopy.visitMade(date: today.longText),
       "",
     ]
-    if isEmpty { lines += [ChairsideCopy.visitEmpty, ""] }
-    if !state.saved.isEmpty { lines += [ChairsideCopy.visitStories, ""] }
-    for (index, saved) in state.saved.enumerated() {
-      let source = saved.story.primarySource
+    if active.isEmpty && state.visitNote.isEmpty { lines += [ChairsideCopy.visitEmpty, ""] }
+    if !active.isEmpty { lines += [ChairsideCopy.visitStories, ""] }
+    for (index, saved) in active.enumerated() {
+      let story = saved.story
+      let source = story.primarySource
       lines += [
-        "\(index + 1). \(saved.story.headline)",
-        saved.story.badge,
-        "\(ChairsideCopy.sourceHeading): \(source.publisher), \(source.url)",
+        "\(index + 1). \(story.headline)",
+        story.badge,
       ]
-      if saved.isRetracted { lines.append(ChairsideCopy.retractedSaved) }
+      if let note = story.correctionNote, !note.isEmpty {
+        lines.append("\(ChairsideCopy.correctionLabel): \(note)")
+      }
+      lines.append(story.whyItMatters)
+      for item in story.keyTakeaways {
+        lines.append("- \(item.label): \(item.text)")
+      }
+      lines.append("\(ChairsideCopy.sourceHeading): \(source.citationLine()), \(source.url)")
       if !saved.question.isEmpty {
         lines.append("\(ChairsideCopy.visitQuestion): \(saved.question)")
       }
@@ -45,21 +56,35 @@ struct VisitPrep: Sendable {
   ///
   /// Every word that a reader typed or a source wrote is escaped.
   var printHTML: String {
+    let active = activeSaved
     let title = Self.escape(ChairsideCopy.visitTitle)
     var body = [
       "<h1>\(title)</h1>",
       "<p>\(Self.escape(ChairsideCopy.visitMade(date: today.longText)))</p>",
     ]
-    if isEmpty { body.append("<p>\(Self.escape(ChairsideCopy.visitEmpty))</p>") }
-    if !state.saved.isEmpty {
+    if active.isEmpty && state.visitNote.isEmpty {
+      body.append("<p>\(Self.escape(ChairsideCopy.visitEmpty))</p>")
+    }
+    if !active.isEmpty {
       body.append("<h2>\(Self.escape(ChairsideCopy.visitStories))</h2>")
     }
-    for (index, saved) in state.saved.enumerated() {
-      let source = saved.story.primarySource
-      body.append("<h3>\(index + 1). \(Self.escape(saved.story.headline))</h3>")
-      body.append("<p>\(Self.escape(saved.story.badge))</p>")
-      if saved.isRetracted {
-        body.append("<p><strong>\(Self.escape(ChairsideCopy.retractedSaved))</strong></p>")
+    for (index, saved) in active.enumerated() {
+      let story = saved.story
+      let source = story.primarySource
+      body.append("<h3>\(index + 1). \(Self.escape(story.headline))</h3>")
+      body.append("<p>\(Self.escape(story.badge))</p>")
+      if let note = story.correctionNote, !note.isEmpty {
+        let label = Self.escape(ChairsideCopy.correctionLabel)
+        body.append("<p><strong>\(label):</strong> \(Self.escape(note))</p>")
+      }
+      body.append("<p>\(Self.escape(story.whyItMatters))</p>")
+      if !story.keyTakeaways.isEmpty {
+        body.append("<ul>")
+        for item in story.keyTakeaways {
+          body.append(
+            "<li><strong>\(Self.escape(item.label)):</strong> \(Self.escape(item.text))</li>")
+        }
+        body.append("</ul>")
       }
       if !saved.question.isEmpty {
         let label = Self.escape(ChairsideCopy.visitQuestion)
@@ -67,7 +92,7 @@ struct VisitPrep: Sendable {
           "<p class=\"question\"><strong>\(label):</strong> \(Self.lines(saved.question))</p>")
       }
       body.append(
-        "<p>\(Self.escape(ChairsideCopy.sourceHeading)): \(Self.escape(source.publisher)), "
+        "<p>\(Self.escape(ChairsideCopy.sourceHeading)): \(Self.escape(source.citationLine())), "
           + "\(Self.escape(source.url))</p>")
     }
     if !state.visitNote.isEmpty {

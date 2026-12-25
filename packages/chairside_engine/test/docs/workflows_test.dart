@@ -92,28 +92,55 @@ void main() {
     }
   });
 
-  // Without a value GitHub hands over an empty string and says nothing.
+  // Secrets used by a called job with an environment come from that
+  // environment directly; callers without an environment would pass an empty
+  // string if they tried to forward them. Secrets used by called jobs without
+  // an environment must still be declared and handed over explicitly.
   test('a workflow that calls another one hands over what it needs', () {
+    final pattern = RegExp(r'secrets\.(\w+)');
     for (final MapEntry(key: name, value: workflow) in workflows.entries) {
       for (final job in jobsOf(workflow)) {
         final called = '${job['uses'] ?? ''}'.split('/').last;
         if (called.isEmpty) continue;
         final offer =
-            (workflows[called]!['on'] as YamlMap)['workflow_call'] as YamlMap;
-        final wanted = {
-          for (final step in stepsOf(workflows[called]!))
-            for (final match in RegExp(
-              r'secrets\.(\w+)',
-            ).allMatches(jsonEncode(step)))
-              match[1]!,
-        };
-        expect(offer['secrets'], {
-          for (final secret in wanted)
-            secret: allOf(containsPair('required', true)),
-        }, reason: called);
-        expect(job['secrets'], {
-          for (final secret in wanted) secret: '\${{ secrets.$secret }}',
-        }, reason: name);
+            (workflows[called]!['on'] as YamlMap)['workflow_call'] as YamlMap?;
+        final environmentScoped = <String>{};
+        final callerProvided = <String>{};
+        for (final calledJob in jobsOf(workflows[called]!)) {
+          final steps = (calledJob['steps'] as YamlList? ?? const <Object?>[])
+              .cast<YamlMap>();
+          final target = calledJob.containsKey('environment')
+              ? environmentScoped
+              : callerProvided;
+          for (final step in steps) {
+            for (final match in pattern.allMatches(jsonEncode(step))) {
+              target.add(match[1]!);
+            }
+          }
+        }
+        final offerSecrets = offer?['secrets'] as Object?;
+        final callerSecrets = job['secrets'] as Object?;
+        if (callerProvided.isEmpty) {
+          expect(offerSecrets, isNull, reason: called);
+          expect(callerSecrets, isNull, reason: name);
+        } else {
+          expect(offerSecrets, {
+            for (final secret in callerProvided)
+              secret: allOf(containsPair('required', true)),
+          }, reason: called);
+          expect(callerSecrets, {
+            for (final secret in callerProvided)
+              secret: '\${{ secrets.$secret }}',
+          }, reason: name);
+        }
+        for (final secret in environmentScoped.difference(callerProvided)) {
+          if (offerSecrets is Map) {
+            expect(offerSecrets, isNot(contains(secret)), reason: called);
+          }
+          if (callerSecrets is Map) {
+            expect(callerSecrets, isNot(contains(secret)), reason: name);
+          }
+        }
       }
     }
   });
@@ -159,11 +186,61 @@ void main() {
       final run = steps.indexWhere(
         (step) => '${step['run']}'.contains('dart run chairside_engine'),
       );
-      for (final step in steps.skip(run + 1)) {
-        expect(step['if'], startsWith('!cancelled()'), reason: name);
-      }
-      expect(steps.skip(run + 1), hasLength(2), reason: name);
+      final after = steps.skip(run + 1).toList();
+      expect(after, hasLength(1), reason: name);
+      expect(
+        after.single['uses'],
+        './.github/actions/upload-corrections',
+        reason: name,
+      );
+      expect(after.single['id'], 'corrections', reason: name);
+      expect(after.single['if'], '!cancelled()', reason: name);
     }
+
+    final actionFile = File(
+      p.join(
+        repositoryRoot(),
+        '.github',
+        'actions',
+        'upload-corrections',
+        'action.yml',
+      ),
+    );
+    final action = loadYaml(actionFile.readAsStringSync()) as YamlMap;
+    expect(jsonEncode(action).contains('secrets.'), isFalse);
+
+    final outputs = action['outputs'] as YamlMap;
+    final changedOutput = outputs['changed'] as YamlMap;
+    expect(changedOutput['value'], r'${{ steps.diff.outputs.changed }}');
+
+    final runs = action['runs'] as YamlMap;
+    expect(runs['using'], 'composite');
+    final actionSteps = (runs['steps'] as YamlList).cast<YamlMap>().toList();
+    expect(actionSteps, hasLength(2));
+
+    final diffStep = actionSteps[0];
+    expect(diffStep['id'], 'diff');
+    expect(diffStep['shell'], 'bash');
+    expect(
+      '${diffStep['run']}',
+      allOf(
+        contains('git diff --quiet config/corrections.json'),
+        contains('changed=true'),
+        contains(r'$GITHUB_OUTPUT'),
+      ),
+    );
+
+    final uploadStep = actionSteps[1];
+    expect('${uploadStep['uses']}', startsWith('actions/upload-artifact@'));
+    expect(
+      uploadStep['if'],
+      "!cancelled() && steps.diff.outputs.changed == 'true'",
+    );
+    expect(uploadStep['with'], {
+      'name': 'corrections',
+      'path': 'config/corrections.json',
+      'if-no-files-found': 'error',
+    });
   });
 
   test('the documents name the times at which the schedules run', () {
@@ -222,7 +299,8 @@ void main() {
     }
   });
 
-  // Each run takes five of the few Macs that GitHub gives out at the same time.
+  // Pull requests take two Macs and main takes five, while GitHub gives out
+  // only a few at the same time.
   test('a newer commit stops the tests on a branch, but never on main', () {
     final rule = workflows['ios-ci-release.yml']!['concurrency'] as YamlMap;
     const onBranch =
@@ -243,7 +321,122 @@ void main() {
     final strategy = (jobs['screens'] as YamlMap)['strategy'] as YamlMap;
     expect(strategy['max-parallel'], 2);
     expect(strategy['fail-fast'], isFalse);
+    expect(strategy['matrix'], r'${{ fromJSON(needs.parity.outputs.matrix) }}');
   });
+
+  test('the app and tests are built once in parity and handed to screens', () {
+    final jobs = workflows['ios-ci-release.yml']!['jobs'] as YamlMap;
+    final paritySteps = ((jobs['parity'] as YamlMap)['steps'] as YamlList)
+        .cast<YamlMap>();
+    final screenSteps = ((jobs['screens'] as YamlMap)['steps'] as YamlList)
+        .cast<YamlMap>();
+
+    final parityRuns = [for (final step in paritySteps) '${step['run'] ?? ''}'];
+    final screenRuns = [for (final step in screenSteps) '${step['run'] ?? ''}'];
+
+    expect(
+      parityRuns.where((it) => it.contains('xcodebuild build-for-testing')),
+      hasLength(1),
+    );
+    expect(
+      parityRuns.where(
+        (it) =>
+            it.contains('xcodebuild test-without-building') &&
+            it.contains('-xctestrun'),
+      ),
+      hasLength(1),
+    );
+    expect(parityRuns, anyElement(contains('tar -cf ios-test-products.tar')));
+    final upload = paritySteps.singleWhere(
+      (it) => '${it['uses'] ?? ''}'.startsWith('actions/upload-artifact@'),
+    );
+    expect((upload['with'] as YamlMap)['name'], 'ios-test-products');
+    expect((upload['with'] as YamlMap)['retention-days'], 1);
+
+    expect(
+      screenRuns.where((it) => it.contains('xcodebuild build-for-testing')),
+      isEmpty,
+    );
+    expect(screenRuns.where((it) => it.contains('xcodegen')), isEmpty);
+    expect(
+      screenSteps.where(
+        (it) => '${it['uses'] ?? ''}'.contains('generate-xcode-project'),
+      ),
+      isEmpty,
+    );
+    final download = screenSteps.singleWhere(
+      (it) => '${it['uses'] ?? ''}'.startsWith('actions/download-artifact@'),
+    );
+    expect((download['with'] as YamlMap)['name'], 'ios-test-products');
+    expect(
+      screenRuns.where(
+        (it) =>
+            it.contains('xcodebuild test-without-building') &&
+            it.contains('-xctestrun'),
+      ),
+      hasLength(2),
+    );
+
+    final parityProblems = paritySteps.singleWhere(
+      (it) => '${it['run'] ?? ''}'.contains('ios/report_problems.sh'),
+    );
+    expect(
+      '${parityProblems['run']}',
+      contains('ios/report_problems.sh build.log test.log archive.log'),
+    );
+
+    final screenProblems = screenSteps.singleWhere(
+      (it) => '${it['run'] ?? ''}'.contains('ios/report_problems.sh'),
+    );
+    expect(
+      '${screenProblems['run']}',
+      contains('ios/report_problems.sh standard.log careful.log'),
+    );
+    expect('${screenProblems['run']}', isNot(contains('build.log')));
+
+    final release = jobs['release'] as YamlMap;
+    expect(release['needs'], ['generated', 'parity', 'screens']);
+  });
+
+  test(
+    'pull requests audit one phone while main and releases test all four',
+    () {
+      final jobs = workflows['ios-ci-release.yml']!['jobs'] as YamlMap;
+      final parity = jobs['parity'] as YamlMap;
+      expect(
+        (parity['outputs'] as YamlMap)['matrix'],
+        r'${{ steps.matrix.outputs.matrix }}',
+      );
+      final steps = (parity['steps'] as YamlList).cast<YamlMap>();
+      final step = steps.singleWhere((it) => it['id'] == 'matrix');
+      final script = '${step['run']}';
+      final payloads = [
+        for (final match in RegExp(r"matrix=(\{[^\n']+\})").allMatches(script))
+          jsonDecode(match[1]!) as Map<String, Object?>,
+      ];
+      expect(payloads, hasLength(2));
+
+      final full = (payloads[0]['include']! as List<Object?>)
+          .cast<Map<String, Object?>>();
+      expect(full.map((it) => it['device']), [
+        'iPhone SE (3rd generation)',
+        'iPad Pro 13-inch (M5)',
+        'iPhone 17',
+        'iPhone 17 Pro Max',
+      ]);
+      expect(full.where((it) => it['store'] == 'yes'), hasLength(3));
+
+      final branch = (payloads[1]['include']! as List<Object?>)
+          .cast<Map<String, Object?>>();
+      expect(branch, [
+        {
+          'device': 'iPhone SE (3rd generation)',
+          'window': '320x568',
+          'audit': 'yes',
+        },
+      ]);
+    },
+  );
 
   test('every run on a Mac names the complaints that do not count', () {
     final jobs = workflows['ios-ci-release.yml']!['jobs'] as YamlMap;
@@ -254,6 +447,7 @@ void main() {
     );
     expect('${step['run']}', contains('standard.log careful.log'));
     expect(step['if'], startsWith('(success() || failure())'));
+    expect(step['if'], contains("steps.products.outcome == 'success'"));
   });
 
   test('a step that explains a run on a Mac hands over its whole log', () {
@@ -266,6 +460,116 @@ void main() {
       final last = '${step['run']}'.trim().split('\n').last.trim();
       expect(last, 'ios/finish_log.sh', reason: '${step['name']}');
     }
+  });
+
+  test('xcodegen jobs use the pinned composite action', () {
+    final workflow = workflows['ios-ci-release.yml']!;
+    final events = workflow['on'] as YamlMap;
+    expect(
+      (events['push'] as YamlMap)['paths'],
+      allOf(
+        contains('ios/**'),
+        contains('.github/actions/generate-xcode-project/**'),
+      ),
+    );
+    expect(
+      (events['pull_request'] as YamlMap)['paths'],
+      allOf(
+        contains('ios/**'),
+        contains('.github/actions/generate-xcode-project/**'),
+      ),
+    );
+    final jobs = workflow['jobs'] as YamlMap;
+    for (final name in ['parity', 'release']) {
+      final steps = ((jobs[name] as YamlMap)['steps'] as YamlList)
+          .cast<YamlMap>();
+      expect(
+        steps.where(
+          (step) => step['uses'] == './.github/actions/generate-xcode-project',
+        ),
+        hasLength(1),
+        reason: name,
+      );
+    }
+    final action = loadYaml(
+      File(
+        p.join(
+          repositoryRoot(),
+          '.github',
+          'actions',
+          'generate-xcode-project',
+          'action.yml',
+        ),
+      ).readAsStringSync(),
+    ) as YamlMap;
+    final actionScripts = [
+      for (final step
+          in ((action['runs'] as YamlMap)['steps'] as YamlList).cast<YamlMap>())
+        '${step['run'] ?? ''}',
+    ].join('\n');
+    expect(actionScripts, contains('ios/install_xcodegen.sh'));
+    expect(actionScripts, contains('xcodegen generate --spec ios/project.yml'));
+    expect(actionScripts, isNot(contains('brew install xcodegen')));
+  });
+
+  test('only the release job has build provenance write permissions', () {
+    final workflow = workflows['ios-ci-release.yml']!;
+    expect(workflow['permissions'], {'contents': 'read'});
+    final jobs = workflow['jobs'] as YamlMap;
+    for (final MapEntry(key: name, value: job) in jobs.entries) {
+      final rights = (job as YamlMap)['permissions'];
+      if (name == 'release') {
+        expect(rights, {
+          'contents': 'read',
+          'id-token': 'write',
+          'attestations': 'write',
+        });
+      } else {
+        expect(rights, isNull, reason: '$name');
+      }
+    }
+  });
+
+  test('the release job records the IPA digest and attests provenance', () {
+    final jobs = workflows['ios-ci-release.yml']!['jobs'] as YamlMap;
+    final steps = ((jobs['release'] as YamlMap)['steps'] as YamlList)
+        .cast<YamlMap>()
+        .toList();
+    final inspect = steps.indexWhere(
+      (step) => step['name'] == 'Look inside the app',
+    );
+    final digest = steps.indexWhere(
+      (step) => '${step['run']}'.contains('GITHUB_STEP_SUMMARY'),
+    );
+    final attest = steps.indexWhere(
+      (step) =>
+          '${step['uses']}'.startsWith('actions/attest-build-provenance@'),
+    );
+    final upload = steps.indexWhere(
+      (step) => step['name'] == 'Send it to TestFlight',
+    );
+
+    expect(inspect, greaterThanOrEqualTo(0));
+    expect(digest, greaterThan(inspect));
+    expect(attest, greaterThan(digest));
+    expect(upload, greaterThan(attest));
+
+    expect(steps[digest]['env'], containsPair('BUILD', r'${{ inputs.build }}'));
+    expect(
+      '${steps[digest]['run']}',
+      allOf(
+        contains('shasum -a 256'),
+        contains('release/export/Chairside.ipa'),
+      ),
+    );
+    expect(
+      steps[attest]['uses'],
+      matches(RegExp(r'^actions/attest-build-provenance@[0-9a-f]{40}$')),
+    );
+    expect(
+      steps[attest]['with'],
+      containsPair('subject-path', 'release/export/Chairside.ipa'),
+    );
   });
 
   test('the last check waits for every other one', () {
@@ -286,6 +590,42 @@ void main() {
         contains("github.event_name == 'workflow_dispatch'"),
         contains("vars.SITE_AUTODEPLOY_ENABLED == 'true'"),
       ),
+    );
+  });
+
+  test('set-up-dart caches the Flutter SDK and pub packages', () {
+    final action = loadYaml(
+      File(
+        p.join(
+          repositoryRoot(),
+          '.github',
+          'actions',
+          'set-up-dart',
+          'action.yml',
+        ),
+      ).readAsStringSync(),
+    ) as YamlMap;
+    final steps = ((action['runs'] as YamlMap)['steps'] as YamlList)
+        .cast<YamlMap>()
+        .toList();
+    final flutterIndex = steps.indexWhere(
+      (step) => '${step['uses'] ?? ''}'.startsWith('subosito/flutter-action@'),
+    );
+    final cacheIndex = steps.indexWhere(
+      (step) => '${step['uses'] ?? ''}'.startsWith('actions/cache@'),
+    );
+    final pubGetIndex = steps.indexWhere(
+      (step) => '${step['run'] ?? ''}'.contains('flutter pub get'),
+    );
+    expect(flutterIndex, greaterThanOrEqualTo(0));
+    expect(cacheIndex, greaterThan(flutterIndex));
+    expect(pubGetIndex, greaterThan(cacheIndex));
+    expect(steps[flutterIndex]['with'], containsPair('cache', isTrue));
+    final cacheWith = steps[cacheIndex]['with'] as YamlMap;
+    expect(cacheWith['path'], '~/.pub-cache');
+    expect(
+      '${cacheWith['key']}',
+      allOf(contains('runner.os'), contains("hashFiles('pubspec.lock')")),
     );
   });
 }

@@ -776,6 +776,27 @@ jobs:
       expect(await check(workflow), [
         '.github/workflows/ci.yml: The job sync may not have contents: write.',
       ]);
+
+      const releaseWorkflow = '''
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  release:
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps: []
+''';
+      expect(await check(releaseWorkflow, name: 'ios-ci-release.yml'), isEmpty);
+      expect(await check(releaseWorkflow), [
+        '.github/workflows/ci.yml: The job release may not have id-token: write.',
+        '.github/workflows/ci.yml: The job release may not have attestations: write.',
+      ]);
+      expect(await check(workflow, name: 'ios-ci-release.yml'), [
+        '.github/workflows/ios-ci-release.yml: The job sync may not have contents: write.',
+      ]);
     });
 
     test('secrets stay inside an environment', () async {

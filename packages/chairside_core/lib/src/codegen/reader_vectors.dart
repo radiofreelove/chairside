@@ -1,4 +1,5 @@
 import '../crypto/encoding.dart';
+import '../design/app_copy.dart';
 import '../enums/wire_enums.dart';
 import '../model/calendar_date.dart';
 import '../model/edition.dart';
@@ -100,6 +101,21 @@ Future<Map<String, Object?>> readerVectors() async {
       ..savedOnly();
   }, today: _day);
   await scenario('visit prep with nothing in it', (_) {}, today: '2027-02-01');
+  await scenario(
+    'visit prep with only retracted stories and no note is empty for export',
+    (_) {},
+    start: {
+      'saved': [
+        {
+          'story': exerciseColonStory.toJson(),
+          'saved_on': _day,
+          'question': 'Keep my private question until I remove it.',
+          'is_retracted': true,
+        },
+      ],
+    },
+    today: _day,
+  );
   await scenario('a second press on save also removes the question', (script) {
     script
       ..save(scalpCoolingStory.id, on: _day)
@@ -107,6 +123,41 @@ Future<Map<String, Object?>> readerVectors() async {
       ..save(scalpCoolingStory.id, on: _day)
       ..save(scalpCoolingStory.id, on: '2027-01-16');
   });
+  await scenario(
+    'undo restores a removed story and its question at its original place',
+    (script) {
+      script
+        ..save(exerciseColonStory.id, on: _day)
+        ..save(scalpCoolingStory.id, on: _day)
+        ..question(scalpCoolingStory.id, 'Does our center offer scalp cooling?')
+        ..save(lungApprovalStory.id, on: _day)
+        ..save(scalpCoolingStory.id, on: _day)
+        ..undoRemove();
+    },
+  );
+  await scenario(
+    'undo restores a prior-edition story that is no longer in the edition',
+    (script) {
+      script
+        ..save('7d3f6f0e-0000-4000-8000-0000000000aa', on: _day)
+        ..undoRemove();
+    },
+    start: {
+      'watermark': {
+        'edition_date': '2027-01-14',
+        'published_at': '2027-01-14T08:20:00Z',
+      },
+      'saved': [
+        {
+          'story': mouthCoolingStory.toJson()
+            ..['id'] = '7d3f6f0e-0000-4000-8000-0000000000aa',
+          'saved_on': '2026-12-30',
+          'question': 'Can I try ice chips?',
+          'is_retracted': true,
+        },
+      ],
+    },
+  );
   await scenario('a question keeps its first 280 characters', (script) {
     script
       ..save(dpdTestingStory.id, on: _day)
@@ -173,6 +224,7 @@ Future<Map<String, Object?>> readerVectors() async {
       'nods': ['not-an-id', mouthCoolingStory.id, null],
       'visit_note': 12,
       'comfort': {'look': 'neon', 'text_size': 'larger', 'thumb_side': null},
+      'open_story_id': 'not-a-story-id',
     },
   );
 
@@ -182,6 +234,7 @@ Future<Map<String, Object?>> readerVectors() async {
     'trusted_keys': trustedKeysJson,
     'envelopes': envelopes,
     'scenarios': scenarios,
+    'removal_confirmation': _removalConfirmationVectors(),
     'typed_text': [
       for (final (input, limit) in [
         ('One line', 280),
@@ -286,6 +339,31 @@ Future<Map<String, Object?>> readerVectors() async {
       _follow(3, const ['a', 'b', 'c'], const ['a', 'c']),
       _follow(1, const ['a', 'b'], const []),
     ],
+    'deck_restore': [
+      for (final (stories, openStoryId) in [
+        (const <String>[], null),
+        (const <String>[], endOfEditionMarker),
+        (const ['a', 'b', 'c'], null),
+        (const ['a', 'b', 'c'], 'b'),
+        (const ['a', 'b', 'c'], endOfEditionMarker),
+        (const ['a', 'b', 'c'], 'missing'),
+      ])
+        {
+          'stories': stories,
+          'open_story_id': openStoryId,
+          'expected': EditionDeck.restore(
+            stories,
+            openStoryId: openStoryId,
+          ).index,
+        },
+    ],
+    'deck_jumps': [
+      _jump(0, const ['a', 'b', 'c'], 'c'),
+      _jump(2, const ['a', 'b', 'c'], 'a'),
+      _jump(3, const ['a', 'b', 'c'], 'b'),
+      _jump(1, const ['a', 'b', 'c'], 'missing'),
+      _jump(0, const [], 'a'),
+    ],
     'refetch': [
       for (final (cachedAt, now) in [
         (null, '2027-01-15T09:00:00Z'),
@@ -307,16 +385,19 @@ Future<Map<String, Object?>> readerVectors() async {
       for (final request in EditionRequest.values)
         for (final edition in [null, sampleEdition])
           for (final now in ['2027-01-15T09:00:00Z', '2027-01-17T09:00:00Z'])
-            {
-              'request': request.name,
-              'has_edition': edition != null,
-              'now': now,
-              'expected': editionNotice(
-                request: request,
-                edition: edition,
-                now: parseUtcTimestamp(now)!,
-              )?.name,
-            },
+            for (final manual in [false, true])
+              {
+                'request': request.name,
+                'has_edition': edition != null,
+                'now': now,
+                'is_manual_refresh': manual,
+                'expected': editionNotice(
+                  request: request,
+                  edition: edition,
+                  now: parseUtcTimestamp(now)!,
+                  isManualRefresh: manual,
+                )?.name,
+              },
     ],
     'empty_edition': {
       'edition': _emptyEdition.toJson(),
@@ -350,15 +431,162 @@ Future<Map<String, Object?>> readerVectors() async {
           ),
         },
     ],
+    'next_day_edition': {
+      'edition': _nextDayEdition.toJson(),
+      'envelope': await signedSample(_nextDayEdition.toJson()),
+    },
+    'filter_counts': [
+      _filterCountsCase('sample edition with none saved', sampleEdition),
+      _filterCountsCase(
+        'sample edition with two saved',
+        sampleEdition,
+        saved: [
+          SavedStory(
+            story: exerciseColonStory,
+            savedOn: sampleEdition.editionDate,
+          ),
+          SavedStory(
+            story: scalpCoolingStory,
+            savedOn: sampleEdition.editionDate,
+          ),
+        ],
+      ),
+      _filterCountsCase(
+        'empty edition with one saved',
+        _emptyEdition,
+        saved: [
+          SavedStory(
+            story: lungApprovalStory,
+            savedOn: sampleEdition.editionDate,
+          ),
+        ],
+      ),
+    ],
+    'filter_copy': [
+      for (final count in [0, 1, 2, 6])
+        {
+          'label': CancerTag.breast.wire,
+          'count': count,
+          'toggle': AppCopy.filterCount(CancerTag.breast.wire, count),
+          'accessible': AppCopy.filterCountAccessible(
+            CancerTag.breast.wire,
+            count,
+          ),
+          'done': AppCopy.filterDone(count),
+        },
+    ],
   };
 }
 
 const _day = '2027-01-15';
 
+List<Map<String, Object?>> _removalConfirmationVectors() {
+  final priorStoryId = '7d3f6f0e-0000-4000-8000-0000000000aa';
+  final priorStory = mouthCoolingStory.toJson()..['id'] = priorStoryId;
+  final cases =
+      <(String name, bool hasEdition, Map<String, Object?> start, String id)>[
+        ('not saved returns false', true, const {}, scalpCoolingStory.id),
+        (
+          'current-edition story without question returns false',
+          true,
+          {
+            'saved': [
+              {
+                'story': scalpCoolingStory.toJson(),
+                'saved_on': _day,
+                'question': null,
+                'is_retracted': false,
+              },
+            ],
+          },
+          scalpCoolingStory.id,
+        ),
+        (
+          'current-edition story with question returns true',
+          true,
+          {
+            'saved': [
+              {
+                'story': scalpCoolingStory.toJson(),
+                'saved_on': _day,
+                'question': 'Does our center offer scalp cooling?',
+                'is_retracted': false,
+              },
+            ],
+          },
+          scalpCoolingStory.id,
+        ),
+        (
+          'prior-edition story without question returns true',
+          true,
+          {
+            'saved': [
+              {
+                'story': priorStory,
+                'saved_on': '2026-12-30',
+                'question': null,
+                'is_retracted': false,
+              },
+            ],
+          },
+          priorStoryId,
+        ),
+        (
+          'prior-edition story with question returns true',
+          true,
+          {
+            'saved': [
+              {
+                'story': priorStory,
+                'saved_on': '2026-12-30',
+                'question': 'Can I try ice chips?',
+                'is_retracted': false,
+              },
+            ],
+          },
+          priorStoryId,
+        ),
+        (
+          'saved story with no edition loaded returns true',
+          false,
+          {
+            'saved': [
+              {
+                'story': scalpCoolingStory.toJson(),
+                'saved_on': _day,
+                'question': null,
+                'is_retracted': false,
+              },
+            ],
+          },
+          scalpCoolingStory.id,
+        ),
+      ];
+  return [
+    for (final (name, hasEdition, start, id) in cases)
+      {
+        'name': name,
+        'has_edition': hasEdition,
+        'start': start,
+        'story': id,
+        'expected': ReaderState.fromJson(start)
+            .copyWith(edition: hasEdition ? sampleEdition : null)
+            .needsRemovalConfirmation(id),
+      },
+  ];
+}
+
 final _emptyEdition = Edition(
   editionDate: sampleEdition.editionDate,
   publishedAt: samplePublishedAt,
   stories: const [],
+  retractedIds: const [],
+);
+
+final _nextDayEdition = Edition(
+  editionDate: CalendarDate.parse('2027-01-16'),
+  publishedAt: samplePublishedAt.add(const Duration(days: 1)),
+  stories: [sampleEdition.stories.last],
   retractedIds: const [],
 );
 
@@ -411,6 +639,44 @@ Map<String, Object?> _follow(
     index: page,
   ).follow(before, after).index,
 };
+
+Map<String, Object?> _filterCountsCase(
+  String name,
+  Edition edition, {
+  List<SavedStory> saved = const [],
+}) {
+  final counts = countFilterStories(edition.stories, saved: saved);
+  return {
+    'name': name,
+    'is_empty_edition': edition.stories.isEmpty,
+    'saved_count': saved.length,
+    'expected': {
+      'all': counts.all,
+      'saved': counts.saved,
+      'topics': {
+        for (final tag in CancerTag.values) tag.wire: counts.forTopic(tag),
+      },
+    },
+  };
+}
+
+Map<String, Object?> _jump(int page, List<String> stories, String target) {
+  final deck = EditionDeck(
+    storyCount: stories.length,
+    index: page,
+  ).jumpTo(target, stories);
+  return {
+    'stories': stories,
+    'page': page,
+    'target': target,
+    'expected': {
+      'story_count': deck.storyCount,
+      'page': deck.index,
+      'is_at_end': deck.isAtEnd,
+      'can_go_back': deck.canGoBack,
+    },
+  };
+}
 
 Map<String, Object?> _deck(
   int stories,

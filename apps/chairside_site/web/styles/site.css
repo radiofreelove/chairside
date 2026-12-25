@@ -944,6 +944,14 @@ tbody th {
   margin-top: var(--space-xl);
 }
 
+.glossary {
+  margin-top: var(--space-xxl);
+}
+
+.glossary > h4 {
+  margin: 0 0 var(--space-m);
+}
+
 .actions,
 .choices {
   display: flex;
@@ -1028,7 +1036,6 @@ tbody th {
   margin: var(--space-xxl) 0 var(--space-xs);
 }
 
-.notes > h4 + .word,
 .notes > p + p {
   margin-top: var(--space-m);
 }

@@ -13,7 +13,13 @@ void main() {
       EditionRequest request, {
       Edition? edition,
       DateTime? now,
-    }) => editionNotice(request: request, edition: edition, now: now ?? soon);
+      bool isManualRefresh = false,
+    }) => editionNotice(
+      request: request,
+      edition: edition,
+      now: now ?? soon,
+      isManualRefresh: isManualRefresh,
+    );
 
     test('a fresh edition needs no words', () {
       expect(notice(EditionRequest.accepted, edition: edition), isNull);
@@ -34,6 +40,22 @@ void main() {
       expect(
         notice(EditionRequest.running, edition: edition, now: late),
         isNull,
+      );
+    });
+
+    test('a manual refresh keeps a calm checking notice on screen', () {
+      expect(
+        notice(
+          EditionRequest.running,
+          edition: edition,
+          now: late,
+          isManualRefresh: true,
+        ),
+        ReaderNotice.checking,
+      );
+      expect(
+        notice(EditionRequest.running, isManualRefresh: true),
+        ReaderNotice.checking,
       );
     });
 
@@ -134,11 +156,48 @@ void main() {
     });
   });
 
+  group('retracted saved stories', () {
+    test('returns null when no saved story is retracted', () {
+      expect(retractedSavedNotice(const ReaderState()), isNull);
+      expect(
+        retractedSavedNotice(
+          ReaderState(
+            saved: [
+              SavedStory(
+                story: edition.stories.first,
+                savedOn: edition.editionDate,
+              ),
+            ],
+          ),
+        ),
+        isNull,
+      );
+    });
+
+    test('returns retractedSaved when any saved story is retracted', () {
+      final notice = retractedSavedNotice(
+        ReaderState(
+          saved: [
+            SavedStory(
+              story: edition.stories.first,
+              savedOn: edition.editionDate,
+              isRetracted: true,
+            ),
+          ],
+        ),
+      );
+      expect(notice, ReaderNotice.retractedSaved);
+      expect(notice!.text, AppCopy.retractedSavedNotice);
+      expect(notice.canRetry, isFalse);
+    });
+  });
+
   test('a second try is offered only where it can help', () {
     expect(ReaderNotice.values.where((notice) => notice.canRetry), {
       ReaderNotice.offlineCached,
       ReaderNotice.offlineEmpty,
       ReaderNotice.verifyFailed,
+      ReaderNotice.stale,
     });
   });
 }

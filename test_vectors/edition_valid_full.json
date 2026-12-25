@@ -389,7 +389,7 @@
         "position": "Story 1 of 6",
         "certainty": "Strong evidence, step 3 of 4",
         "published": "Published 1 June 2025",
-        "audit": "Drafted by Gemini Helium. Checked by 58 code rules, Llama 4 Scout, and Mistral Small 3.1.",
+        "audit": "Drafted by Google Gemini. Checked by 58 automated checks, Llama 4 Scout, and Mistral Small 3.1.",
         "comparison": {
           "first": {
             "value": "80.3%",
@@ -403,14 +403,18 @@
           }
         },
         "listen": [
+          "Phase 3 trial, Colon",
           "A three-year exercise program helped more people stay cancer-free after colon cancer treatment.",
+          "Strong evidence, step 3 of 4",
           "Why it matters. Everyone in this trial had finished surgery and chemotherapy for colon cancer. After 5 years, 80.3% of people in an exercise program were alive and cancer-free, compared with 73.9% of people who got only health information.",
           "By the numbers. The trial followed 889 people at 55 centers for a median of 7.9 years.",
           "Side effects. Muscle and joint problems were more common with exercise: 18.5% of people, compared with 11.5%.",
           "Who took part. Everyone had colon cancer removed by surgery and had finished chemotherapy."
         ],
         "listen_with_notes": [
+          "Phase 3 trial, Colon",
           "A three-year exercise program helped more people stay cancer-free after colon cancer treatment.",
+          "Strong evidence, step 3 of 4",
           "Why it matters. Everyone in this trial had finished surgery and chemotherapy for colon cancer. After 5 years, 80.3% of people in an exercise program were alive and cancer-free, compared with 73.9% of people who got only health information.",
           "By the numbers. The trial followed 889 people at 55 centers for a median of 7.9 years.",
           "Side effects. Muscle and joint problems were more common with exercise: 18.5% of people, compared with 11.5%.",
@@ -420,7 +424,9 @@
         ],
         "listen_retracted": [
           "This story was retracted after its source changed. Do not rely on it; remove it when ready.",
+          "Phase 3 trial, Colon",
           "A three-year exercise program helped more people stay cancer-free after colon cancer treatment.",
+          "Strong evidence, step 3 of 4",
           "Why it matters. Everyone in this trial had finished surgery and chemotherapy for colon cancer. After 5 years, 80.3% of people in an exercise program were alive and cancer-free, compared with 73.9% of people who got only health information.",
           "By the numbers. The trial followed 889 people at 55 centers for a median of 7.9 years.",
           "Side effects. Muscle and joint problems were more common with exercise: 18.5% of people, compared with 11.5%.",
@@ -431,17 +437,21 @@
         "position": "Story 2 of 6",
         "certainty": "Promising, more proof needed, step 2 of 4",
         "published": "Published 17 November 2026",
-        "audit": "Drafted by Gemini Helium. Checked by 58 code rules, Llama 4 Scout, and Mistral Small 3.1.",
+        "audit": "Drafted by Google Gemini. Checked by 58 automated checks, Llama 4 Scout, and Mistral Small 3.1.",
         "comparison": null,
         "listen": [
+          "FDA accelerated approval, Lung",
           "The FDA granted accelerated approval to neladalkib for some adults with ALK-positive lung cancer.",
+          "Promising, more proof needed, step 2 of 4",
           "Why it matters. Neladalkib is for adults whose ALK-positive lung cancer has spread and was already treated with similar drugs. Tumors shrank in 49% of 67 people who had taken one of them, alectinib. The trial did not have a comparison group.",
           "By the numbers. Tumors shrank in 32% of 155 people who had taken two or more similar drugs and platinum chemotherapy.",
           "The catch. The FDA notice does not say how long people lived.",
           "Side effects. The label warns of liver, kidney, and eye damage, and of harm to an unborn baby."
         ],
         "listen_with_notes": [
+          "FDA accelerated approval, Lung",
           "The FDA granted accelerated approval to neladalkib for some adults with ALK-positive lung cancer.",
+          "Promising, more proof needed, step 2 of 4",
           "Why it matters. Neladalkib is for adults whose ALK-positive lung cancer has spread and was already treated with similar drugs. Tumors shrank in 49% of 67 people who had taken one of them, alectinib. The trial did not have a comparison group.",
           "By the numbers. Tumors shrank in 32% of 155 people who had taken two or more similar drugs and platinum chemotherapy.",
           "The catch. The FDA notice does not say how long people lived.",
@@ -451,7 +461,9 @@
         ],
         "listen_retracted": [
           "This story was retracted after its source changed. Do not rely on it; remove it when ready.",
+          "FDA accelerated approval, Lung",
           "The FDA granted accelerated approval to neladalkib for some adults with ALK-positive lung cancer.",
+          "Promising, more proof needed, step 2 of 4",
           "Why it matters. Neladalkib is for adults whose ALK-positive lung cancer has spread and was already treated with similar drugs. Tumors shrank in 49% of 67 people who had taken one of them, alectinib. The trial did not have a comparison group.",
           "By the numbers. Tumors shrank in 32% of 155 people who had taken two or more similar drugs and platinum chemotherapy.",
           "The catch. The FDA notice does not say how long people lived.",
@@ -462,7 +474,7 @@
         "position": "Story 3 of 6",
         "certainty": "Strong evidence, step 3 of 4",
         "published": "Published 14 February 2017",
-        "audit": "Drafted by Gemini Helium. Checked by 58 code rules, Llama 4 Scout, and Mistral Small 3.1.",
+        "audit": "Drafted by Google Gemini. Checked by 58 automated checks, Llama 4 Scout, and Mistral Small 3.1.",
         "comparison": {
           "first": {
             "value": "48 of 95",
@@ -476,14 +488,18 @@
           }
         },
         "listen": [
+          "Randomized trial, Hair loss",
           "Scalp cooling helped about half of women keep most of their hair during chemotherapy.",
+          "Strong evidence, step 3 of 4",
           "Why it matters. Chemotherapy can cause hair loss. In this trial, 48 of 95 women who used scalp cooling kept most of their hair after 4 cycles, compared with 0 of 47 women who did not use it.",
           "By the numbers. Hair loss stayed below half for 50.5% of women with cooling and 0% without it.",
           "The catch. Quality-of-life scores did not differ between the two groups after 4 cycles.",
           "Side effects. Women reported 54 side effects from the device, and none were serious."
         ],
         "listen_with_notes": [
+          "Randomized trial, Hair loss",
           "Scalp cooling helped about half of women keep most of their hair during chemotherapy.",
+          "Strong evidence, step 3 of 4",
           "Why it matters. Chemotherapy can cause hair loss. In this trial, 48 of 95 women who used scalp cooling kept most of their hair after 4 cycles, compared with 0 of 47 women who did not use it.",
           "By the numbers. Hair loss stayed below half for 50.5% of women with cooling and 0% without it.",
           "The catch. Quality-of-life scores did not differ between the two groups after 4 cycles.",
@@ -493,7 +509,9 @@
         ],
         "listen_retracted": [
           "This story was retracted after its source changed. Do not rely on it; remove it when ready.",
+          "Randomized trial, Hair loss",
           "Scalp cooling helped about half of women keep most of their hair during chemotherapy.",
+          "Strong evidence, step 3 of 4",
           "Why it matters. Chemotherapy can cause hair loss. In this trial, 48 of 95 women who used scalp cooling kept most of their hair after 4 cycles, compared with 0 of 47 women who did not use it.",
           "By the numbers. Hair loss stayed below half for 50.5% of women with cooling and 0% without it.",
           "The catch. Quality-of-life scores did not differ between the two groups after 4 cycles.",
@@ -504,17 +522,21 @@
         "position": "Story 4 of 6",
         "certainty": "Strong evidence, step 3 of 4",
         "published": "Published 22 October 2020",
-        "audit": "Drafted by Gemini Helium. Checked by 58 code rules, Llama 4 Scout, and Mistral Small 3.1.",
+        "audit": "Drafted by Google Gemini. Checked by 58 automated checks, Llama 4 Scout, and Mistral Small 3.1.",
         "comparison": null,
         "listen": [
+          "MHRA safety notice, Chemotherapy",
           "The UK medicines regulator advises testing for an enzyme shortage before some chemotherapy drugs are given.",
+          "Strong evidence, step 3 of 4",
           "Why it matters. Some people do not have enough of an enzyme called DPD, which breaks down fluorouracil, capecitabine, and tegafur. For them, these drugs can cause severe or fatal side effects. The UK regulator tells doctors to test every patient before treatment starts.",
           "By the numbers. An estimated 3% to 9% of white people have a partial shortage, and rates may differ in other groups.",
           "The catch. Severe side effects can still happen after a normal test result.",
           "What it covers. The advice covers fluorouracil given by vein, capecitabine, and tegafur, but not fluorouracil creams."
         ],
         "listen_with_notes": [
+          "MHRA safety notice, Chemotherapy",
           "The UK medicines regulator advises testing for an enzyme shortage before some chemotherapy drugs are given.",
+          "Strong evidence, step 3 of 4",
           "Why it matters. Some people do not have enough of an enzyme called DPD, which breaks down fluorouracil, capecitabine, and tegafur. For them, these drugs can cause severe or fatal side effects. The UK regulator tells doctors to test every patient before treatment starts.",
           "By the numbers. An estimated 3% to 9% of white people have a partial shortage, and rates may differ in other groups.",
           "The catch. Severe side effects can still happen after a normal test result.",
@@ -524,7 +546,9 @@
         ],
         "listen_retracted": [
           "This story was retracted after its source changed. Do not rely on it; remove it when ready.",
+          "MHRA safety notice, Chemotherapy",
           "The UK medicines regulator advises testing for an enzyme shortage before some chemotherapy drugs are given.",
+          "Strong evidence, step 3 of 4",
           "Why it matters. Some people do not have enough of an enzyme called DPD, which breaks down fluorouracil, capecitabine, and tegafur. For them, these drugs can cause severe or fatal side effects. The UK regulator tells doctors to test every patient before treatment starts.",
           "By the numbers. An estimated 3% to 9% of white people have a partial shortage, and rates may differ in other groups.",
           "The catch. Severe side effects can still happen after a normal test result.",
@@ -535,7 +559,7 @@
         "position": "Story 5 of 6",
         "certainty": "Strong evidence, step 3 of 4",
         "published": "Published 23 December 2015",
-        "audit": "Drafted by Gemini Helium. Checked by 58 code rules, Llama 4 Scout, and Mistral Small 3.1.",
+        "audit": "Drafted by Google Gemini. Checked by 58 automated checks, Llama 4 Scout, and Mistral Small 3.1.",
         "comparison": {
           "first": {
             "value": "about 444 of 1,000",
@@ -549,14 +573,18 @@
           }
         },
         "listen": [
+          "Systematic review, Mouth sores",
           "Cooling the mouth during chemotherapy probably prevents mouth sores, a review of 14 trials found.",
+          "Strong evidence, step 3 of 4",
           "Why it matters. Mouth sores can make it painful to eat and drink. In adults getting fluorouracil, about 444 of 1,000 people would get mouth sores with cooling, compared with 728 of 1,000 people without it.",
           "By the numbers. The review combined 14 trials with 1,280 people.",
           "The catch. All of the trials had a high risk of bias.",
           "Side effects. Minor problems such as headaches, chills, numbness, and tooth pain were rare."
         ],
         "listen_with_notes": [
+          "Systematic review, Mouth sores",
           "Cooling the mouth during chemotherapy probably prevents mouth sores, a review of 14 trials found.",
+          "Strong evidence, step 3 of 4",
           "Why it matters. Mouth sores can make it painful to eat and drink. In adults getting fluorouracil, about 444 of 1,000 people would get mouth sores with cooling, compared with 728 of 1,000 people without it.",
           "By the numbers. The review combined 14 trials with 1,280 people.",
           "The catch. All of the trials had a high risk of bias.",
@@ -566,7 +594,9 @@
         ],
         "listen_retracted": [
           "This story was retracted after its source changed. Do not rely on it; remove it when ready.",
+          "Systematic review, Mouth sores",
           "Cooling the mouth during chemotherapy probably prevents mouth sores, a review of 14 trials found.",
+          "Strong evidence, step 3 of 4",
           "Why it matters. Mouth sores can make it painful to eat and drink. In adults getting fluorouracil, about 444 of 1,000 people would get mouth sores with cooling, compared with 728 of 1,000 people without it.",
           "By the numbers. The review combined 14 trials with 1,280 people.",
           "The catch. All of the trials had a high risk of bias.",
@@ -577,17 +607,21 @@
         "position": "Story 6 of 6",
         "certainty": "Well-established evidence, step 4 of 4",
         "published": "Published 16 May 2022",
-        "audit": "Drafted by Gemini Helium. Checked by 58 code rules, Llama 4 Scout, and Mistral Small 3.1.",
+        "audit": "Drafted by Google Gemini. Checked by 58 automated checks, Llama 4 Scout, and Mistral Small 3.1.",
         "comparison": null,
         "listen": [
+          "Clinical guideline, Exercise",
           "A US cancer doctors' group advises regular exercise during active cancer treatment.",
+          "Well-established evidence, step 4 of 4",
           "Why it matters. In many studies, people who exercised during cancer treatment were fitter, stronger, and less tired. The group says care teams should recommend regular aerobic and strength exercise. The advice is for people whose treatment aims to get rid of the cancer.",
           "By the numbers. The panel weighed 52 systematic reviews and 23 more randomized trials.",
           "The catch. Evidence on other diets and on weight loss was very limited.",
           "On diets. The group does not recommend neutropenic diets to prevent infection."
         ],
         "listen_with_notes": [
+          "Clinical guideline, Exercise",
           "A US cancer doctors' group advises regular exercise during active cancer treatment.",
+          "Well-established evidence, step 4 of 4",
           "Why it matters. In many studies, people who exercised during cancer treatment were fitter, stronger, and less tired. The group says care teams should recommend regular aerobic and strength exercise. The advice is for people whose treatment aims to get rid of the cancer.",
           "By the numbers. The panel weighed 52 systematic reviews and 23 more randomized trials.",
           "The catch. Evidence on other diets and on weight loss was very limited.",
@@ -597,7 +631,9 @@
         ],
         "listen_retracted": [
           "This story was retracted after its source changed. Do not rely on it; remove it when ready.",
+          "Clinical guideline, Exercise",
           "A US cancer doctors' group advises regular exercise during active cancer treatment.",
+          "Well-established evidence, step 4 of 4",
           "Why it matters. In many studies, people who exercised during cancer treatment were fitter, stronger, and less tired. The group says care teams should recommend regular aerobic and strength exercise. The advice is for people whose treatment aims to get rid of the cancer.",
           "By the numbers. The panel weighed 52 systematic reviews and 23 more randomized trials.",
           "The catch. Evidence on other diets and on weight loss was very limited.",
