@@ -75,7 +75,7 @@ void main() {
       AppCopy.textLargest,
     ]);
     expect(choices('studio-hand'), [AppCopy.handRight, AppCopy.handLeft]);
-    expect(studio.querySelectorAll('input[name="studio-page"]'), hasLength(3));
+    expect(studio.querySelectorAll('input[name="studio-page"]'), isEmpty);
     expect(studio.querySelectorAll('input[name="studio-topic"]'), hasLength(2));
     expect(studio.querySelectorAll('input[name="studio-save"]'), hasLength(2));
     expect(
@@ -97,11 +97,51 @@ void main() {
         AppCopy.dockAbout,
       ],
     );
-    expect(dock.querySelectorAll('.turn').map(wordsOf).toSet(), {
+    final turns = dock.querySelector('nav.turns')!;
+    expect(turns.attributes['aria-label'], 'Sample edition pages');
+    final links = turns.querySelectorAll('a.turn');
+    expect(links, hasLength(6));
+    expect(links.map(wordsOf).toSet(), {
       AppCopy.dockPrevious,
       AppCopy.dockNext,
       AppCopy.dockTop,
     });
+    expect(
+      {
+        for (final link in links)
+          link.classes.last: (link.attributes['href'], wordsOf(link)),
+      },
+      {
+        'back-to-first': ('#studio-page-1', AppCopy.dockPrevious),
+        'back-to-second': ('#studio-page-2', AppCopy.dockPrevious),
+        'on-to-second': ('#studio-page-2', AppCopy.dockNext),
+        'on-to-end': ('#studio-page-end', AppCopy.dockNext),
+        'to-top-first': ('#studio-page-1', AppCopy.dockTop),
+        'to-top-second': ('#studio-page-2', AppCopy.dockTop),
+      },
+    );
+  });
+
+  test('names each story page by its headline and gives each page an id', () {
+    final pages = studio.querySelectorAll('.sheet-page');
+    expect(pages.map((page) => page.id), [
+      'studio-page-1',
+      'studio-page-2',
+      'studio-page-end',
+    ]);
+    for (final page in pages) {
+      expect(page.attributes['role'], 'region');
+      expect(page.attributes['tabindex'], '0');
+    }
+    for (var number = 1; number <= sampleStudies.length; number++) {
+      final page = studio.querySelector('#studio-page-$number')!;
+      expect(page.attributes['aria-labelledby'], 'studio-headline-$number');
+      expect(page.attributes.containsKey('aria-label'), isFalse);
+    }
+    expect(
+      studio.querySelector('#studio-page-end')!.attributes['aria-label'],
+      AppCopy.railEnd,
+    );
   });
 
   test('opens with the masthead and gives later stories a short header', () {
@@ -154,7 +194,6 @@ void main() {
           .where((input) => input.attributes.containsKey('checked'))
           .map((input) => input.id),
       unorderedEquals([
-        'studio-page-1',
         'studio-look-match',
         'studio-text-standard',
         'studio-hand-right',

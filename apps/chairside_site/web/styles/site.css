@@ -701,12 +701,6 @@ tbody th {
   stroke-width: 1.9;
 }
 
-/* The radio buttons sit under the dock, so choosing one never scrolls. */
-.device > .visually-hidden {
-  bottom: var(--target-dock);
-  left: 50%;
-}
-
 /* A page of the edition. Each one scrolls by itself. */
 
 .sheet-page {
@@ -715,6 +709,7 @@ tbody th {
   display: none;
   overflow: hidden auto;
   background: var(--card);
+  scroll-margin-top: var(--space-xxl);
 }
 
 .sheet-page:focus-visible {
@@ -1090,7 +1085,14 @@ tbody th {
   border-radius: var(--radius-control);
   cursor: pointer;
   font: var(--type-control);
+  text-decoration: none;
   user-select: none;
+}
+
+.turn:focus-visible {
+  outline: 3px solid var(--primary-text);
+  outline-offset: 3px;
+  border-radius: var(--radius-control);
 }
 
 .on,
@@ -1229,17 +1231,17 @@ tbody th {
 
 /* What the reader has chosen on the phone --------------------------------- */
 
-.device:has(#studio-page-1:checked) .page-1,
-.device:has(#studio-page-2:checked) .page-2,
-.device:has(#studio-page-end:checked) .page-end {
+.device:not(:has(.sheet-page:target)) .page-1,
+.sheet-page:target {
   display: block;
 }
 
-.device:has(#studio-page-1:checked) .on-to-second,
-.device:has(#studio-page-2:checked) .back-to-first,
-.device:has(#studio-page-2:checked) .on-to-end,
-.device:has(#studio-page-end:checked) .back-to-second,
-.device:has(#studio-page-end:checked) .to-top {
+.device:not(:has(.sheet-page:target)) .on-to-second,
+.device:has(#studio-page-1:target) .on-to-second,
+.device:has(#studio-page-2:target) .back-to-first,
+.device:has(#studio-page-2:target) .on-to-end,
+.device:has(#studio-page-end:target) .back-to-second,
+.device:has(#studio-page-end:target) .to-top-first {
   display: flex;
 }
 
@@ -1254,22 +1256,24 @@ tbody th {
   display: block;
 }
 
-/* With one topic, its story stands on both story pages. */
-.device:has(#studio-topic-1:checked):not(:has(#studio-topic-2:checked)) .page-2,
-.device:has(#studio-topic-2:checked):not(:has(#studio-topic-1:checked)) .page-1,
+/* With one topic, only its story and the resting card remain reachable. */
 .device:has(#studio-topic-1:checked):not(:has(#studio-topic-2:checked))
-  :is(.in-all, .back-to-first, .on-to-second),
+  :is(.page-2, .in-all, .on-to-second, .back-to-second, .to-top-second),
+.device:has(#studio-topic-1:checked):not(:has(#studio-topic-2:checked)):not(
+    :has(#studio-page-end:target)
+  )
+  .back-to-first,
 .device:has(#studio-topic-2:checked):not(:has(#studio-topic-1:checked))
-  :is(.in-all, .back-to-first, .on-to-second) {
+  :is(.page-1, .in-all, .back-to-first, .on-to-second, .to-top-first) {
   display: none;
 }
 
-.device:has(#studio-topic-1:checked):not(:has(#studio-topic-2:checked)):has(
-    #studio-page-2:checked
+.device:has(#studio-topic-1:checked):not(:has(#studio-topic-2:checked)):not(
+    :has(#studio-page-end:target)
   )
   .page-1,
-.device:has(#studio-topic-2:checked):not(:has(#studio-topic-1:checked)):has(
-    #studio-page-1:checked
+.device:has(#studio-topic-2:checked):not(:has(#studio-topic-1:checked)):not(
+    :has(#studio-page-end:target)
   )
   .page-2 {
   display: block;
@@ -1277,14 +1281,22 @@ tbody th {
 
 .device:has(#studio-topic-1:checked):not(:has(#studio-topic-2:checked)) .in-one,
 .device:has(#studio-topic-2:checked):not(:has(#studio-topic-1:checked)) .in-one,
-.device:has(#studio-topic-1:checked):not(:has(#studio-topic-2:checked)):has(
-    #studio-page-1:checked
+.device:has(#studio-topic-1:checked):not(:has(#studio-topic-2:checked)):not(
+    :has(#studio-page-end:target)
   )
   .on-to-end,
-.device:has(#studio-topic-2:checked):not(:has(#studio-topic-1:checked)):has(
-    #studio-page-1:checked
+.device:has(#studio-topic-2:checked):not(:has(#studio-topic-1:checked)):not(
+    :has(#studio-page-end:target)
   )
-  .on-to-end {
+  .on-to-end,
+.device:has(#studio-topic-1:checked):not(:has(#studio-topic-2:checked)):has(
+    #studio-page-end:target
+  )
+  .back-to-first,
+.device:has(#studio-topic-2:checked):not(:has(#studio-topic-1:checked)):has(
+    #studio-page-end:target
+  )
+  .to-top-second {
   display: flex;
 }
 
@@ -1295,16 +1307,6 @@ tbody th {
 
 .device:has([name="studio-save"]:checked) .visit-empty {
   display: none;
-}
-
-/* The page buttons are out of sight, so the words they change show focus. */
-.device:has([name="studio-page"]:focus-visible) :is(.rail, .rest) {
-  outline: 3px solid var(--primary-text);
-  outline-offset: -5px;
-}
-
-.device:has([name="studio-page"]:focus-visible) .rail p::after {
-  content: ". Arrow keys turn the page.";
 }
 
 /* The main button moves to the other thumb. The tools stay where they are. */
