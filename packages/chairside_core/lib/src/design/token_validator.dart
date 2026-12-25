@@ -24,6 +24,9 @@ enum TokenRule {
   /// Control outlines reach 3.0 to 1.
   controlBorderContrast,
 
+  /// Lit panes and filled bars reach 3.0 to 1, or 6.0 to 1 in high contrast.
+  lightContrast,
+
   /// Accent text reaches 4.5 to 1.
   accentContrast,
 
@@ -153,6 +156,12 @@ Iterable<TokenFinding> _checkPalette(Palette palette) sync* {
     PaletteColor.controlBorder,
     _appSurfaces,
   );
+  yield* floor(
+    TokenRule.lightContrast,
+    _lightFloor(id),
+    PaletteColor.light,
+    const [PaletteColor.canvas, PaletteColor.inset],
+  );
   for (final accent in _accents) {
     yield* floor(TokenRule.accentContrast, 4.5, accent, _appSurfaces);
   }
@@ -182,6 +191,8 @@ Iterable<TokenFinding> _checkWebPalette(WebPalette web, Palette text) sync* {
 }
 
 double _secondaryFloor(PaletteId id) => id.isHighContrast ? 7 : 6;
+
+double _lightFloor(PaletteId id) => id.isHighContrast ? 6 : 3;
 
 Iterable<TokenFinding> _checkColor(String name, RgbColor color) sync* {
   if (isPureExtreme(color)) {

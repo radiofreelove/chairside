@@ -255,6 +255,7 @@ void main() {
         'palettes/daylight/control_border',
         '#B3A8B1',
       ),
+      TokenRule.lightContrast: _broken('palettes/daylight/light', '#F6E3B6'),
       TokenRule.accentContrast: _broken(
         'palettes/daylight/accent_attention',
         '#C98A74',
@@ -309,6 +310,18 @@ void main() {
         '#5E535C',
       );
       expect(_rulesFor(tokens), contains(TokenRule.secondaryTextContrast));
+    });
+
+    test('high contrast palettes hold lit panes to 6.0 to 1', () {
+      // This color passes the standard floor of 3.0 but not the higher one.
+      final inset = RgbColor.parse('#EAE5E8');
+      final ochre = RgbColor.parse('#865D1B');
+      expect(contrastRatio(inset, ochre), inInclusiveRange(3, 5.9));
+      final tokens = _broken(
+        'palettes/daylight_high_contrast/light',
+        '#865D1B',
+      );
+      expect(_rulesFor(tokens), contains(TokenRule.lightContrast));
     });
 
     test('a finding names the palette, the color, and the measured ratio', () {

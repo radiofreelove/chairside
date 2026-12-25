@@ -27,7 +27,7 @@ The app follows the device's light or dark setting, and the Comfort sheet can ov
 | `secondary_text` | `#544452` | `#CDC1C8` | `#3A2D39` | `#E6DCE2` |
 | `control_border` | `#7A6A77` | `#94858F` | `#58495A` | `#B8AAB5` |
 | `crease` | `#C6BDC3` | `#463D48` | `#A79CA5` | `#5D5260` |
-| `light` | `#F6E3B6` | `#EBCB92` | `#FFE29A` | `#FFDC98` |
+| `light` | `#865D1B` | `#EBCB92` | `#714D12` | `#FFDC98` |
 | `accent_positive` | `#36512F` | `#B1CAA1` | `#213C1C` | `#C9E3B8` |
 | `accent_attention` | `#7F331F` | `#EDB09A` | `#672110` | `#FFCAB5` |
 | `accent_info` | `#54407A` | `#CDBFEA` | `#3B2A5E` | `#E0D4F9` |
@@ -51,13 +51,14 @@ The app follows the device's light or dark setting, and the Comfort sheet can ov
 - **Blue ceiling:** on every surface, blue is at most 0.08 above the stronger of red and green, on a scale from 0 to 1. That keeps surfaces away from hospital blue.
 - The contrast floors in the next table, measured with the formula of [WCAG 2.2](https://www.w3.org/TR/WCAG22/#dfn-contrast-ratio).
 
-This is the lowest measured ratio in each group, across every surface where the color appears, as of 2026-12-23:
+This is the lowest measured ratio in each group, across every surface where the color appears, as of 2026-12-25:
 
 | Group | Floor | `daylight` | `evening` | `daylight_high_contrast` | `evening_high_contrast` |
 | --- | --- | --- | --- | --- | --- |
 | Primary text | 7.0 | 10.61 | 9.24 | 14.62 | 13.11 |
 | Secondary text | 6.0, or 7.0 in high contrast | 6.31 | 6.46 | 10.45 | 10.52 |
 | Control border | 3.0 | 3.53 | 3.53 | 6.71 | 6.79 |
+| Lit pane | 3.0, or 6.0 in high contrast | 4.08 | 8.45 | 6.09 | 12.23 |
 | Accent text | 4.5 | 6.13 | 6.63 | 9.36 | 10.31 |
 | Main button label | 7.0 | 11.50 | 10.09 | 15.35 | 13.82 |
 

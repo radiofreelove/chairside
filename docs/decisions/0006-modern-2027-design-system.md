@@ -33,7 +33,7 @@ That is the one bold element. Everything around it stays quiet: no shadows, no g
 
 ### Palettes
 
-Daylight is a pale mineral gray with a trace of plum. Evening is a warm graphite with the same trace. Accents are moss, clay, and heather. Lit panes are straw. No surface is hospital blue, and nothing is pure black or pure white.
+Daylight is a pale mineral gray with a trace of plum. Evening is a warm graphite with the same trace. Accents are moss, clay, and heather. Lit panes are warm ochre by day and straw in the evening. No surface is hospital blue, and nothing is pure black or pure white.
 
 | Role | `daylight` | `evening` | `daylight_high_contrast` | `evening_high_contrast` |
 | --- | --- | --- | --- | --- |
@@ -45,7 +45,7 @@ Daylight is a pale mineral gray with a trace of plum. Evening is a warm graphite
 | Primary text | `#2F2131` | `#F0E7E3` | `#1C121D` | `#FBF6F2` |
 | Secondary text | `#544452` | `#CDC1C8` | `#3A2D39` | `#E6DCE2` |
 | Control border | `#7A6A77` | `#94858F` | `#58495A` | `#B8AAB5` |
-| Lit pane | `#F6E3B6` | `#EBCB92` | `#FFE29A` | `#FFDC98` |
+| Lit pane | `#865D1B` | `#EBCB92` | `#714D12` | `#FFDC98` |
 | Positive accent | `#36512F` | `#B1CAA1` | `#213C1C` | `#C9E3B8` |
 | Attention accent | `#7F331F` | `#EDB09A` | `#672110` | `#FFCAB5` |
 | Info accent | `#54407A` | `#CDBFEA` | `#3B2A5E` | `#E0D4F9` |
@@ -61,6 +61,7 @@ The lowest measured WCAG 2.2 ratio in each group, across every surface where tha
 | Primary text | 7.0 | 10.61 | 9.24 | 14.62 | 13.11 |
 | Secondary text | 6.0, or 7.0 in high contrast | 6.31 | 6.46 | 10.45 | 10.52 |
 | Control border | 3.0 | 3.53 | 3.53 | 6.71 | 6.79 |
+| Lit pane | 3.0, or 6.0 in high contrast | 4.08 | 8.45 | 6.09 | 12.23 |
 | Accent text | 4.5 | 6.13 | 6.63 | 9.36 | 10.31 |
 | Main button label | 7.0 | 11.50 | 10.09 | 15.35 | 13.82 |
 
@@ -132,7 +133,7 @@ It has a standard, a dark, and a tinted version, because iOS asks for all three.
 ## Consequences
 
 - One file, `config/design_tokens.json`, feeds the website, the Flutter design twin, and the iOS app through generated code. The panes and the line icons are drawn from one list of shapes in `chairside_core`, and the shared test vectors carry the panes to the iOS app.
-- The token file has to pass sixteen design rules before a change can merge.
+- The token file has to pass seventeen design rules before a change can merge.
 - The panes carry meaning, so they never appear as decoration elsewhere.
 - Two rows take 64 points more of a phone than one row would. The short strip on later pages gives that space back to the story.
 - Renamed fonts are less recognizable to designers. The notices name each original.
