@@ -359,6 +359,54 @@ void main() {
       final steps = page.querySelectorAll('ol.gates > li');
       expect(steps, hasLength(7));
     });
+
+    test('shows pre-launch hero actions before the App Store link is set', () {
+      for (final name in ['before launch', 'repository public']) {
+        final home = pageOf(sites[name]!, '/index.html');
+        final actions = home.querySelector('.hero-actions');
+        expect(actions, isNotNull, reason: name);
+        final primary = actions!.querySelector('a.main-link');
+        expect(primary?.attributes['href'], '#studio-title', reason: name);
+        expect(wordsOf(primary), 'Try the sample edition', reason: name);
+        final secondary = actions.querySelector('a.secondary-link');
+        expect(
+          secondary?.attributes['href'],
+          '/editorial-standards',
+          reason: name,
+        );
+        expect(
+          wordsOf(secondary),
+          'Read our editorial standards',
+          reason: name,
+        );
+        expect(
+          wordsOf(home.querySelector('.hero-words .note')),
+          contains('not in the App Store yet'),
+          reason: name,
+        );
+        expect(
+          home.querySelectorAll('a[href^="https://apps.apple.com"]'),
+          isEmpty,
+          reason: name,
+        );
+      }
+    });
+
+    test(
+      'replaces pre-launch hero actions with the App Store link at launch',
+      () {
+        for (final name in ['App Store live', 'pre-order']) {
+          final home = pageOf(sites[name]!, '/index.html');
+          expect(home.querySelector('.hero-actions'), isNull, reason: name);
+          final primary = home.querySelector('.hero-words a.main-link');
+          expect(
+            primary?.attributes['href'],
+            'https://apps.apple.com/us/app/id1234567890',
+            reason: name,
+          );
+        }
+      },
+    );
   });
 
   group('about', () {

@@ -293,6 +293,20 @@ main:focus {
   text-decoration-thickness: 2px;
 }
 
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-m) var(--space-xl);
+}
+
+.secondary-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target-compact);
+  font: var(--web-control);
+}
+
 .terms {
   display: grid;
   gap: var(--space-s);
@@ -565,6 +579,23 @@ tbody th {
     overflow: visible;
   }
 
+  .hero .shade {
+    padding-block: var(--space-l) var(--space-xl);
+  }
+
+  .hero .studio {
+    gap: var(--space-m);
+  }
+
+  .hero .studio-words {
+    gap: var(--space-xs);
+  }
+
+  .hero .device {
+    height: clamp(32rem, calc(100vh - 14rem), 47rem);
+    height: clamp(32rem, calc(100svh - 14rem), 47rem);
+  }
+
   /* The claim stays beside its evidence while the evidence scrolls. */
   .claim {
     position: sticky;
@@ -630,6 +661,7 @@ tbody th {
   margin: 0;
   font: var(--web-subsection);
   letter-spacing: var(--web-subsection-tracking);
+  scroll-margin-top: var(--space-xxl);
 }
 
 .device {
@@ -1374,6 +1406,10 @@ tbody th {
 /* Motion: the light arrives, and a sheet rises from the dock. -------------- */
 
 @media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+
   @keyframes light-arrives {
     from {
       opacity: 0;
