@@ -134,9 +134,15 @@ abstract final class AppCopy {
   /// retracted.
   static const dockVisitPrepCountTemplate = 'Visit ({count})';
 
-  /// The accessible label of the Visit prep dock button when a saved story was
+  /// The accessible label of the Visit prep dock button when 1 saved story was
   /// retracted.
-  static const dockVisitPrepRetracted = 'Visit prep, retracted story to review';
+  static const dockVisitPrepRetractedOne =
+      'Visit (1), retracted story to review';
+
+  /// The accessible label of the Visit prep dock button when multiple saved
+  /// stories were retracted.
+  static const dockVisitPrepRetractedManyTemplate =
+      'Visit ({count}), retracted stories to review';
 
   /// The dock button for the publication's own facts.
   static const dockAbout = 'About';
@@ -446,6 +452,12 @@ abstract final class AppCopy {
   static String dockVisitPrepCount(int count) =>
       fillCopy(dockVisitPrepCountTemplate, {'count': '$count'});
 
+  /// The accessible label of the dock Visit prep button when [count] saved
+  /// stories were retracted.
+  static String dockVisitPrepRetracted(int count) => count == 1
+      ? dockVisitPrepRetractedOne
+      : fillCopy(dockVisitPrepRetractedManyTemplate, {'count': '$count'});
+
   /// The active banner text when [count] saved stories are shown.
   static String filterBannerSaved(int count) => count == 1
       ? filterBannerSavedOne
@@ -587,7 +599,8 @@ abstract final class AppCopy {
     'dockComfort': dockComfort,
     'dockVisitPrep': dockVisitPrep,
     'dockVisitPrepCount': dockVisitPrepCountTemplate,
-    'dockVisitPrepRetracted': dockVisitPrepRetracted,
+    'dockVisitPrepRetractedOne': dockVisitPrepRetractedOne,
+    'dockVisitPrepRetractedMany': dockVisitPrepRetractedManyTemplate,
     'dockAbout': dockAbout,
     'dockPrevious': dockPrevious,
     'dockNext': dockNext,

@@ -74,6 +74,9 @@ struct AuditedScreen {
     /// The suffix of a spoken filter chip with one story.
     let oneStorySuffix: String
 
+    /// The suffix appended to `Visit ({count})` when multiple stories are retracted.
+    let retractedManySuffix: String
+
     /// Formats the drawn filter chip label for a topic and count.
     let drawnFilterCount: @Sendable (String, Int) -> String
 
@@ -84,8 +87,8 @@ struct AuditedScreen {
     static let chairside = ControlCopy(
       rules: [
         .init(
-          spoken: ChairsideCopy.dockVisitPrepRetracted,
-          drawn: ChairsideCopy.dockVisitPrep,
+          spoken: ChairsideCopy.dockVisitPrepRetractedOne,
+          drawn: ChairsideCopy.dockVisitPrepCount(count: 1),
           isPrefix: false),
         .init(
           spoken: ChairsideCopy.visitConfirmRemove,
@@ -105,6 +108,9 @@ struct AuditedScreen {
           isPrefix: true),
       ],
       oneStorySuffix: ChairsideCopy.filterCountAccessibleOne(label: ""),
+      retractedManySuffix: String(
+        ChairsideCopy.dockVisitPrepRetractedMany(count: 2).dropFirst(
+          ChairsideCopy.dockVisitPrepCount(count: 2).count)),
       drawnFilterCount: { ChairsideCopy.filterCount(label: $0, count: $1) },
       spokenFilterMany: { ChairsideCopy.filterCountAccessibleMany(label: $0, count: $1) })
   }
@@ -114,6 +120,12 @@ struct AuditedScreen {
     for rule in copy.rules {
       if rule.isPrefix ? label.hasPrefix(rule.spoken) : label == rule.spoken {
         return rule.drawn
+      }
+    }
+    if !copy.retractedManySuffix.isEmpty, label.hasSuffix(copy.retractedManySuffix) {
+      let visible = String(label.dropLast(copy.retractedManySuffix.count))
+      if !visible.isEmpty {
+        return visible
       }
     }
     if label.hasSuffix(copy.oneStorySuffix) {

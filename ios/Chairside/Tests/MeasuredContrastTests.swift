@@ -274,10 +274,20 @@ final class MeasuredContrastTests: XCTestCase {
       AuditedScreen.visibleWords(
         forControlLabel: ChairsideCopy.visitConfirmRemove, copy: .chairside),
       ChairsideCopy.visitConfirmRemove)
+    XCTAssertTrue(
+      ChairsideCopy.dockVisitPrepRetractedOne.hasPrefix(
+        ChairsideCopy.dockVisitPrepCount(count: 1)))
+    XCTAssertTrue(
+      ChairsideCopy.dockVisitPrepRetractedMany(count: 2).hasPrefix(
+        ChairsideCopy.dockVisitPrepCount(count: 2)))
     XCTAssertEqual(
       AuditedScreen.visibleWords(
-        forControlLabel: ChairsideCopy.dockVisitPrepRetracted, copy: .chairside),
-      ChairsideCopy.dockVisitPrep)
+        forControlLabel: ChairsideCopy.dockVisitPrepRetractedOne, copy: .chairside),
+      ChairsideCopy.dockVisitPrepCount(count: 1))
+    XCTAssertEqual(
+      AuditedScreen.visibleWords(
+        forControlLabel: ChairsideCopy.dockVisitPrepRetractedMany(count: 2), copy: .chairside),
+      ChairsideCopy.dockVisitPrepCount(count: 2))
     XCTAssertEqual(
       AuditedScreen.visibleWords(forControlLabel: "Show 6 stories", copy: .chairside),
       "Show 6 stories")

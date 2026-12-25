@@ -211,7 +211,11 @@ struct EditionScreen: View {
       DockAction(label: ChairsideCopy.dockComfort, symbol: .comfort) { sheet = .comfort },
       DockAction(
         label: visitPrepLabel, symbol: .visitPrep, isAttention: model.hasRetractedSaved,
-        accessibilityLabel: model.hasRetractedSaved ? ChairsideCopy.dockVisitPrepRetracted : nil
+        accessibilityLabel: model.hasRetractedSaved
+          ? (model.retractedSavedCount == 1
+            ? ChairsideCopy.dockVisitPrepRetractedOne
+            : ChairsideCopy.dockVisitPrepRetractedMany(count: model.retractedSavedCount))
+          : nil
       ) { sheet = .visitPrep },
       DockAction(label: ChairsideCopy.dockAbout, symbol: .about) { sheet = .about },
     ])

@@ -400,8 +400,8 @@ void main() {
   });
 
   testWidgets(
-    'a retracted saved story adds a live notice and updates the visit prep '
-    'dock label without moving the dock',
+    'a retracted saved story adds a live notice and prefixes the visit prep '
+    'dock accessible name with the visible count label',
     (tester) async {
       final semantics = tester.ensureSemantics();
       final reader = await _open(
@@ -416,15 +416,69 @@ void main() {
           ],
         ),
       );
+      final visible = AppCopy.dockVisitPrepCount(1);
+      final spoken = AppCopy.dockVisitPrepRetracted(1);
+      expect(spoken, startsWith(visible));
+      expect(find.text(visible), findsOneWidget);
       expect(
         reader.heard,
         containsAllInOrder([
           'news: ${AppCopy.retractedSavedNotice}',
           'button: ${AppCopy.reviewVisitPrep}',
-          'button: ${AppCopy.dockVisitPrepRetracted}',
+          'button: $spoken',
         ]),
       );
       expect(reader.heard, isNot(contains('button: ${AppCopy.dockVisitPrep}')));
+      semantics.dispose();
+    },
+  );
+
+  testWidgets(
+    'multiple retracted saved stories expose the plural count prefix on both '
+    'the floating dock and stacked dock rows',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      final retractedState = ReaderState(
+        saved: [
+          SavedStory(
+            story: sampleEdition.stories.first,
+            savedOn: CalendarDate.parse('2027-01-10'),
+            isRetracted: true,
+          ),
+          SavedStory(
+            story: sampleEdition.stories.last,
+            savedOn: CalendarDate.parse('2027-01-10'),
+            isRetracted: true,
+          ),
+        ],
+      );
+      final visible = AppCopy.dockVisitPrepCount(2);
+      final spoken = AppCopy.dockVisitPrepRetracted(2);
+      expect(spoken, startsWith(visible));
+
+      final compact = await _open(tester, state: retractedState);
+      expect(find.byType(Dock), findsOneWidget);
+      expect(find.text(visible), findsOneWidget);
+      expect(compact.heard, contains('button: $spoken'));
+      expect(
+        compact.heard,
+        isNot(contains('button: ${AppCopy.dockVisitPrep}')),
+      );
+
+      final stacked = await Reader.open(
+        tester,
+        state: retractedState,
+        textScale: 3.1,
+      );
+      expect(find.byType(DockRows), findsOneWidget);
+      await tester.ensureVisible(find.byType(DockRows));
+      await tester.pumpAndSettle();
+      expect(find.text(visible), findsOneWidget);
+      expect(stacked.heard, contains('button: $spoken'));
+      expect(
+        stacked.heard,
+        isNot(contains('button: ${AppCopy.dockVisitPrep}')),
+      );
       semantics.dispose();
     },
   );
