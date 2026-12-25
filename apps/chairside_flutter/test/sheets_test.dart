@@ -5,6 +5,7 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/fit.dart';
 import 'support/reader.dart';
 
 void main() {
@@ -530,6 +531,24 @@ void main() {
       );
       expect(
         find.bySemanticsLabel(AppCopy.visitQuestionLabel(retracted.headline)),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(ReaderSheet),
+          matching: find.text(AppCopy.retractedQuestionLabel),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(ReaderSheet),
+          matching: find.text('Old question?'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.bySemanticsLabel(AppCopy.visitQuestionLabel(active.headline)),
         findsOneWidget,
       );
 
@@ -550,7 +569,8 @@ void main() {
     });
 
     testWidgets(
-      'hides share and print when only retracted stories remain without a note',
+      'shows exclusion notice and hides share/print when only retracted '
+      'stories remain without a note, and locks retracted story questions',
       (tester) async {
         final retracted = sampleEdition.stories.last;
         final reader = await Reader.open(
@@ -567,18 +587,24 @@ void main() {
         );
         await reader.press(AppCopy.dockVisitPrepCount(1));
         expect(find.text(AppCopy.retractedSaved), findsOneWidget);
+        expect(find.text(AppCopy.visitRetractedOnly), findsOneWidget);
         expect(find.text(AppCopy.visitRetractedExcluded), findsNothing);
+        expect(find.text(AppCopy.retractedQuestionLabel), findsNothing);
         expect(reader.button(AppCopy.visitShare), findsNothing);
         expect(reader.button(AppCopy.visitPrint), findsNothing);
 
+        // Only the general visit note field is editable; the retracted story
+        // has no question field.
         final noteField = find.descendant(
           of: find.byType(ReaderSheet),
           matching: find.byType(CupertinoTextField),
         );
-        await tester.ensureVisible(noteField.last);
-        await tester.enterText(noteField.last, 'Ask about lab timing.');
+        expect(noteField, findsOneWidget);
+        await tester.ensureVisible(noteField);
+        await tester.enterText(noteField, 'Ask about lab timing.');
         await tester.pumpAndSettle();
 
+        expect(find.text(AppCopy.visitRetractedOnly), findsNothing);
         expect(find.text(AppCopy.visitRetractedExcluded), findsOneWidget);
         expect(reader.button(AppCopy.visitShare), findsOneWidget);
         expect(reader.button(AppCopy.visitPrint), findsOneWidget);
@@ -589,6 +615,73 @@ void main() {
           reader.device.shared.single,
           isNot(contains(retracted.headline)),
         );
+      },
+    );
+
+    testWidgets(
+      'shows read-only saved question on retracted card, preserves removal '
+      'confirmation, and fits at 320x568 with 3.1x text scale',
+      (tester) async {
+        final retracted = sampleEdition.stories.first;
+        final reader = await Reader.open(
+          tester,
+          screen: Screen.small,
+          textScale: 3.1,
+          state: ReaderState(
+            saved: [
+              SavedStory(
+                story: retracted,
+                savedOn: sampleEdition.editionDate,
+                question: 'Could this fit my current infusion schedule?',
+                isRetracted: true,
+              ),
+            ],
+          ),
+        );
+        await reader.scroll(20000);
+        await reader.press(AppCopy.dockVisitPrepCount(1));
+        expect(
+          find.descendant(
+            of: find.byType(ReaderSheet),
+            matching: find.text(AppCopy.retractedSaved),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byType(ReaderSheet),
+            matching: find.text(AppCopy.retractedQuestionLabel),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byType(ReaderSheet),
+            matching: find.text('Could this fit my current infusion schedule?'),
+          ),
+          findsOneWidget,
+        );
+        expect(find.text(AppCopy.visitRetractedOnly), findsOneWidget);
+        expect(reader.button(AppCopy.visitShare), findsNothing);
+        expect(reader.button(AppCopy.visitPrint), findsNothing);
+        expect(
+          find.descendant(
+            of: find.byType(ReaderSheet),
+            matching: find.byType(CupertinoTextField),
+          ),
+          findsOneWidget,
+        );
+        expectEverythingFits(tester, Screen.small);
+
+        final removeButton = find.bySemanticsLabel(
+          AppCopy.visitRemoveStory(retracted.headline),
+        );
+        await tester.ensureVisible(removeButton);
+        await tester.pumpAndSettle();
+        await tester.tap(removeButton);
+        await tester.pumpAndSettle();
+        expect(find.text(AppCopy.visitRemoveConfirmQuestion), findsOneWidget);
+        expect(reader.controller.state.saved, hasLength(1));
       },
     );
 

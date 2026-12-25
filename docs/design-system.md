@@ -288,6 +288,8 @@ Every fixed string that a reader sees or hears. The source is [`app_copy.dart`](
 | `retractedSavedNotice` | A story you saved for Visit prep was retracted. It will not be included when you share or print. |
 | `reviewVisitPrep` | Review Visit prep |
 | `visitRetractedExcluded` | Retracted stories are left out when you share or print. |
+| `visitRetractedOnly` | Retracted stories are left out when you share or print. Add a visit note or save an active story to share or print. |
+| `retractedQuestionLabel` | Saved question (not included when you share or print) |
 | `aboutTitle` | About Chairside |
 | `aboutWhat` | Chairside is a short daily edition of cancer research news for people in treatment and the people beside them. It holds six stories at most, and then it ends. |
 | `aboutMethod` | Google Gemini drafts each story from public source text. Automated checks verify every number, unit, study outcome, and comparison against that source. Two independent AI models from other companies check the claims and the balance. A story is published only when every check passes. |

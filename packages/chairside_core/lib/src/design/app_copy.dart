@@ -382,6 +382,16 @@ abstract final class AppCopy {
   static const visitRetractedExcluded =
       'Retracted stories are left out when you share or print.';
 
+  /// Shown in visit prep when only retracted stories remain and the visit note
+  /// is empty.
+  static const visitRetractedOnly =
+      'Retracted stories are left out when you share or print. Add a visit '
+      'note or save an active story to share or print.';
+
+  /// Label above a saved question on a retracted story.
+  static const retractedQuestionLabel =
+      'Saved question (not included when you share or print)';
+
   /// The title of the about sheet.
   static const aboutTitle = 'About Chairside';
 
@@ -655,6 +665,8 @@ abstract final class AppCopy {
     'retractedSavedNotice': retractedSavedNotice,
     'reviewVisitPrep': reviewVisitPrep,
     'visitRetractedExcluded': visitRetractedExcluded,
+    'visitRetractedOnly': visitRetractedOnly,
+    'retractedQuestionLabel': retractedQuestionLabel,
     'aboutTitle': aboutTitle,
     'aboutWhat': aboutWhat,
     'aboutMethod': aboutMethod,

@@ -200,15 +200,37 @@ private struct StoryActions: View {
   }
 }
 
-/// Shows the private question field when `storyID` is saved.
+/// Shows the private question field when `storyID` is saved, or a read-only
+/// block when the saved story has been retracted.
 private struct StoryQuestionSection: View {
   let storyID: String
   let model: ReaderModel
 
   var body: some View {
     if model.isSaved(storyID) {
-      StoryQuestionField(storyID: storyID, model: model)
-        .inside(top: ChairsideLayoutTokens.Space.xl)
+      if model.isRetracted(storyID) {
+        let question = model.question(for: storyID)
+        if !question.isEmpty {
+          RetractedQuestionBlock(question: question)
+            .inside(top: ChairsideLayoutTokens.Space.xl)
+        }
+      } else {
+        StoryQuestionField(storyID: storyID, model: model)
+          .inside(top: ChairsideLayoutTokens.Space.xl)
+      }
+    }
+  }
+}
+
+/// Read-only display of a private question saved before a story was retracted.
+struct RetractedQuestionBlock: View {
+  /// The saved question text.
+  let question: String
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: ChairsideLayoutTokens.Space.xs) {
+      Words(ChairsideCopy.retractedQuestionLabel, ChairsideType.note, .secondary)
+      Words(question, ChairsideType.body)
     }
   }
 }

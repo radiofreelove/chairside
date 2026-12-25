@@ -487,30 +487,35 @@ class _VisitPrepActions extends StatelessWidget {
       context,
       aspect: ReaderAspect.visitPrepActions,
     );
-    if (!controller.hasVisitPrepExport) {
+    final hasExport = controller.hasVisitPrepExport;
+    final hasRetracted = controller.hasRetractedSaved;
+    if (!hasExport && !hasRetracted) {
       return const SizedBox.shrink();
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: ChairsideTokens.spaceM,
       children: [
-        if (controller.hasRetractedSaved)
-          const _Paragraph(
-            AppCopy.visitRetractedExcluded,
+        if (hasRetracted)
+          _Paragraph(
+            hasExport
+                ? AppCopy.visitRetractedExcluded
+                : AppCopy.visitRetractedOnly,
             style: ChairsideType.note,
           ),
-        CapsuleGroup(
-          children: [
-            Capsule(
-              label: AppCopy.visitShare,
-              onPressed: controller.shareVisitPrep,
-            ),
-            Capsule(
-              label: AppCopy.visitPrint,
-              onPressed: controller.printVisitPrep,
-            ),
-          ],
-        ),
+        if (hasExport)
+          CapsuleGroup(
+            children: [
+              Capsule(
+                label: AppCopy.visitShare,
+                onPressed: controller.shareVisitPrep,
+              ),
+              Capsule(
+                label: AppCopy.visitPrint,
+                onPressed: controller.printVisitPrep,
+              ),
+            ],
+          ),
       ],
     );
   }
@@ -545,8 +550,8 @@ class _SavedStory extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = ReaderTheme.of(context).palette;
-    final hasQuestion =
-        (controller.state.savedStory(story.id)?.question ?? '').isNotEmpty;
+    final question = controller.state.savedStory(story.id)?.question ?? '';
+    final hasQuestion = question.isNotEmpty;
     final metaLine =
         '${story.badgeLine}\u00A0· '
         '${AppCopy.visitSaved(formatLongDate(savedOn))}';
@@ -596,7 +601,10 @@ class _SavedStory extends StatelessWidget {
                 note,
                 leadColor: palette.accentAttention,
               ),
-            _SavedStoryQuestion(storyId: story.id, headline: story.headline),
+            if (isRetracted) ...[
+              if (hasQuestion) RetractedQuestionBlock(question: question),
+            ] else
+              _SavedStoryQuestion(storyId: story.id, headline: story.headline),
             if (isConfirmingRemoval)
               RemovalConfirmation(
                 hasQuestion: hasQuestion,
