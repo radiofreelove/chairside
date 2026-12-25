@@ -7,6 +7,42 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'support/reader.dart';
 
+final class _RebuildCounts {
+  var readerTheme = 0;
+  var editionScreen = 0;
+  var masthead = 0;
+  var storySheet = 0;
+  var studyNotes = 0;
+  var wholeWords = 0;
+  var privateField = 0;
+}
+
+_RebuildCounts _trackRebuilds() {
+  final counts = _RebuildCounts();
+  addTearDown(() => debugOnRebuildDirtyWidget = null);
+  debugOnRebuildDirtyWidget = (element, builtOnce) {
+    switch (element.widget) {
+      case ReaderTheme():
+        counts.readerTheme++;
+      case EditionScreen():
+        counts.editionScreen++;
+      case Masthead() || MastheadSliver():
+        counts.masthead++;
+      case StorySheet():
+        counts.storySheet++;
+      case StudyNotes():
+        counts.studyNotes++;
+      case WholeWords():
+        counts.wholeWords++;
+      case PrivateField():
+        counts.privateField++;
+      default:
+        break;
+    }
+  };
+  return counts;
+}
+
 void main() {
   ReaderThemeData baseTheme({
     ChairsidePalette palette = ChairsidePalette.daylight,
@@ -200,35 +236,7 @@ void main() {
         await tester.ensureVisible(field);
         await tester.pumpAndSettle();
 
-        var readerThemeBuilds = 0;
-        var editionScreenBuilds = 0;
-        var mastheadBuilds = 0;
-        var storySheetBuilds = 0;
-        var studyNotesBuilds = 0;
-        var wholeWordsBuilds = 0;
-        var privateFieldBuilds = 0;
-
-        addTearDown(() => debugOnRebuildDirtyWidget = null);
-        debugOnRebuildDirtyWidget = (element, builtOnce) {
-          switch (element.widget) {
-            case ReaderTheme():
-              readerThemeBuilds++;
-            case EditionScreen():
-              editionScreenBuilds++;
-            case Masthead() || MastheadSliver():
-              mastheadBuilds++;
-            case StorySheet():
-              storySheetBuilds++;
-            case StudyNotes():
-              studyNotesBuilds++;
-            case WholeWords():
-              wholeWordsBuilds++;
-            case PrivateField():
-              privateFieldBuilds++;
-            default:
-              break;
-          }
-        };
+        final counts = _trackRebuilds();
 
         var typed = '';
         for (var i = 1; i <= 50; i++) {
@@ -237,13 +245,13 @@ void main() {
           await tester.pump();
         }
 
-        expect(readerThemeBuilds, 0);
-        expect(editionScreenBuilds, 0);
-        expect(mastheadBuilds, 0);
-        expect(storySheetBuilds, 0);
-        expect(studyNotesBuilds, 0);
-        expect(wholeWordsBuilds, 0);
-        expect(privateFieldBuilds, greaterThan(0));
+        expect(counts.readerTheme, 0);
+        expect(counts.editionScreen, 0);
+        expect(counts.masthead, 0);
+        expect(counts.storySheet, 0);
+        expect(counts.studyNotes, 0);
+        expect(counts.wholeWords, 0);
+        expect(counts.privateField, greaterThan(0));
         expect(find.text(AppCopy.questionCount(50)), findsOneWidget);
         expect(reader.controller.state.saved.single.question, typed);
       },
@@ -265,34 +273,15 @@ void main() {
         await tester.ensureVisible(questionField);
         await tester.pumpAndSettle();
 
-        var readerThemeBuilds = 0;
-        var editionScreenBuilds = 0;
-        var mastheadBuilds = 0;
-        var wholeWordsBuilds = 0;
-
-        addTearDown(() => debugOnRebuildDirtyWidget = null);
-        debugOnRebuildDirtyWidget = (element, builtOnce) {
-          switch (element.widget) {
-            case ReaderTheme():
-              readerThemeBuilds++;
-            case EditionScreen():
-              editionScreenBuilds++;
-            case Masthead() || MastheadSliver():
-              mastheadBuilds++;
-            case WholeWords():
-              wholeWordsBuilds++;
-            default:
-              break;
-          }
-        };
+        final counts = _trackRebuilds();
 
         await tester.enterText(questionField, 'Ask about dosing schedule?');
         await tester.pump();
 
-        expect(readerThemeBuilds, 0);
-        expect(editionScreenBuilds, 0);
-        expect(mastheadBuilds, 0);
-        expect(wholeWordsBuilds, 0);
+        expect(counts.readerTheme, 0);
+        expect(counts.editionScreen, 0);
+        expect(counts.masthead, 0);
+        expect(counts.wholeWords, 0);
 
         debugOnRebuildDirtyWidget = null;
         await reader.press(AppCopy.sheetClose);
@@ -334,34 +323,15 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text(AppCopy.visitUndoNotice), findsOneWidget);
 
-        var readerThemeBuilds = 0;
-        var editionScreenBuilds = 0;
-        var mastheadBuilds = 0;
-        var wholeWordsBuilds = 0;
-
-        addTearDown(() => debugOnRebuildDirtyWidget = null);
-        debugOnRebuildDirtyWidget = (element, builtOnce) {
-          switch (element.widget) {
-            case ReaderTheme():
-              readerThemeBuilds++;
-            case EditionScreen():
-              editionScreenBuilds++;
-            case Masthead() || MastheadSliver():
-              mastheadBuilds++;
-            case WholeWords():
-              wholeWordsBuilds++;
-            default:
-              break;
-          }
-        };
+        final counts = _trackRebuilds();
 
         reader.controller.clearLastRemoved();
         await tester.pump();
 
-        expect(readerThemeBuilds, 0);
-        expect(editionScreenBuilds, 0);
-        expect(mastheadBuilds, 0);
-        expect(wholeWordsBuilds, 0);
+        expect(counts.readerTheme, 0);
+        expect(counts.editionScreen, 0);
+        expect(counts.masthead, 0);
+        expect(counts.wholeWords, 0);
         expect(find.text(AppCopy.visitUndoNotice), findsNothing);
       },
     );
