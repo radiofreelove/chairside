@@ -1,3 +1,4 @@
+import 'commentary_title.dart';
 import 'quantities.dart';
 import 'source_record.dart';
 import 'text.dart';
@@ -50,16 +51,8 @@ bool isLaterTrial(SourceRecord source) {
 }
 
 String _cleanTitle(String raw) =>
-    _commentaryTitle.hasMatch(raw) ? '' : raw.replaceAll(_quotedSpan, '');
+    commentaryTitlePattern.hasMatch(raw) ? '' : raw.replaceAll(_quotedSpan, '');
 
-final _commentaryTitle = _anyCase(
-  r'^\W*(?:commentary|editorial|viewpoint|perspective|opinion|comment|'
-  r'correspondence)\s*:|'
-  r'^\W*(?:(?:invited )?comment(?:s|ary)?|correspondence) on\b|'
-  r'^\W*(?:(?:author )?reply (?:to|from)\b|authors?.? reply\b|in reply\b|'
-  r'response to\b|re:)|'
-  r'\bletter to the editor\b',
-);
 final _quotedSpan = RegExp('["\u201c][^"\u201d]+["\u201d]');
 final _explicitlySingleArm = _anyCase(
   r'\bsingle-(?:arm|group)\b|\bno (?:control|comparison) group\b|'

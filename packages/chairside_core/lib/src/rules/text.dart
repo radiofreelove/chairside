@@ -200,6 +200,17 @@ final _outerPunctuation = RegExp(
   '^[^A-Za-z0-9\u00c0-\u024f]+|[^A-Za-z0-9\u00c0-\u024f]+\$',
 );
 
+/// Invisible Unicode filler marks and variation selectors outside category `C`.
+///
+/// These code points (combining grapheme joiner, Hangul fillers, Mongolian
+/// free variation selectors, and Unicode variation selectors) render invisibly
+/// without being classified as `\p{C}` control or format characters.
+final invisibleFillerMarks = RegExp(
+  r'[\u034f\u115f\u1160\u180b-\u180e\u3164\ufe00-\ufe0f\uffa0]|'
+  r'[\u{e0100}-\u{e01ef}]',
+  unicode: true,
+);
+
 /// Returns [text] without characters that nobody can see.
 ///
 /// Control codes, zero-width characters, direction marks, and Unicode variation
@@ -207,9 +218,35 @@ final _outerPunctuation = RegExp(
 String visibleText(String text) => text.replaceAll(_invisible, '');
 
 final _invisible = RegExp(
-  r'[^\P{C}\n\t]|[\u034f\u115f\u1160\u180b-\u180e\u3164\ufe00-\ufe0f\uffa0]|'
-  r'[\u{e0100}-\u{e01ef}]',
+  r'[^\P{C}\n\t]|'
+  '${invisibleFillerMarks.pattern}',
   unicode: true,
+);
+
+/// Unifies whitespace, decimal dots, dashes, and quotation marks in [text].
+///
+/// Replaces runs of whitespace with a single ASCII space, middle-dot decimal
+/// separators between digits with `.`, Unicode dashes and minus signs with `-`,
+/// and curly or prime quotation marks with `'` or `"`.
+String normalizeGlyphs(String text) {
+  var result = text;
+  for (final (pattern, replacement) in _glyphs) {
+    result = result.replaceAll(pattern, replacement);
+  }
+  return result;
+}
+
+final _glyphs = [
+  (RegExp(r'\s+'), ' '),
+  (RegExp('(?<=\\d)[\u00b7\u2027\u2219](?=\\d)'), '.'),
+  (RegExp('[\u2010-\u2015\u2212]'), '-'),
+  (RegExp('[\u2018-\u201b\u2032]'), "'"),
+  (RegExp('[\u201c-\u201f\u2033]'), '"'),
+];
+
+// Digit groups written with thin or non-breaking spaces.
+final _digitGroupSpace = RegExp(
+  '(?<=\\d)[\u2009\u202f\u00a0](?=\\d{3}(?!\\d))',
 );
 
 /// Rewrites typography so that the same fact always has the same spelling.
@@ -219,7 +256,7 @@ final _invisible = RegExp(
 /// write `74 percent` where a journal prints `74%`. After this step all of
 /// them compare as plain text.
 String normalizeClinicalText(String raw) {
-  var text = visibleText(raw);
+  var text = normalizeGlyphs(visibleText(raw).replaceAll(_digitGroupSpace, ''));
   for (final (pattern, replacement) in _typography) {
     text = text.replaceAllMapped(pattern, replacement);
   }
@@ -227,13 +264,6 @@ String normalizeClinicalText(String raw) {
 }
 
 final _typography = <(RegExp, String Function(Match))>[
-  // Digit groups written with thin or non-breaking spaces.
-  (RegExp('(?<=\\d)[\u2009\u202f\u00a0](?=\\d{3}(?!\\d))'), (_) => ''),
-  (RegExp(r'\s+'), (_) => ' '),
-  (RegExp('(?<=\\d)[\u00b7\u2027\u2219](?=\\d)'), (_) => '.'),
-  (RegExp('[\u2010-\u2015\u2212]'), (_) => '-'),
-  (RegExp('[\u2018-\u201b\u2032]'), (_) => "'"),
-  (RegExp('[\u201c-\u201f\u2033]'), (_) => '"'),
   // The signs for the Roman numerals one to four.
   (RegExp('\u2160'), (_) => 'I'),
   (RegExp('\u2161'), (_) => 'II'),
