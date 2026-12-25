@@ -19,10 +19,11 @@ The rules live in [`packages/chairside_core/lib/src/rules/`](../packages/chairsi
 
 A model proposes what kind of news a study is. Code confirms it from the source's own words, its index terms, or the trial registry. Then code writes the label, so a model cannot talk up the evidence.
 
-A study passes as a phase 3 trial only when two things hold:
+A study passes as a phase 3 trial only when three things hold:
 
 - Chance decided who got what. The registry has the last word. A mention of somebody else's randomized trial does not count, and neither does a computer that sorts records at random.
 - Nothing calls it an earlier phase. "A phase 3 trial is planned" says that this one was not phase 3.
+- The record is not a subgroup-only, post-hoc, exploratory, unplanned, or early-cutoff (below 50 percent of planned events) analysis. A prespecified interim analysis that passes gets the label `Phase 3 interim analysis` (or `Phase 2/3 interim analysis`).
 
 Many large trials of supportive care have no phase. They get the label `Randomized trial`. [`trial_design.dart`](../packages/chairside_core/lib/src/rules/trial_design.dart) holds the details.
 
@@ -31,15 +32,15 @@ Many large trials of supportive care have no phase. They get the label `Randomiz
 | Regular approval | `FDA approval` | 4, well-established evidence | 25 |
 | Clinical guideline | `Clinical guideline` | 4, well-established evidence | 24 |
 | Safety notice | `FDA safety notice` | 3, strong evidence | 23 |
-| Phase 3 trial | `Phase 3 trial` | 3, strong evidence | 22 |
+| Phase 3 trial | `Phase 3 trial` or `Phase 3 interim analysis` | 3, strong evidence | 22 |
 | Other regulatory decision | `FDA decision` | 3, strong evidence | 22 |
 | Accelerated approval | `FDA accelerated approval` | 2, promising, more proof needed | 21 |
 | Systematic review | `Systematic review` | 3, strong evidence | 20 |
 | Phase 2 trial | `Phase 2 trial` | 1, early evidence | 16 when randomized, otherwise 12 |
 
-Code reads the route of an approval in the regulator's own words. A notice that names both routes gets the label for a full approval only when every accelerated approval in it is an earlier one, as in "received accelerated approval in 2021". In any other case the label says accelerated. [`approval_pathway.dart`](../packages/chairside_engine/lib/src/pipeline/approval_pathway.dart) holds the details.
+Code reads the route of an approval in the regulator's own words, covering US accelerated approval, EU conditional marketing authorisation and authorisation under exceptional circumstances, UK and Australian provisional approval, Japanese conditional early approval, and Canadian Notice of Compliance with Conditions (`NOC/c`). A notice that names both routes gets the label for a full approval only when every early approval in it is an earlier one bound directly to a prior date or conversion verb, as in "received accelerated approval in 2021". In any other case the label says accelerated or conditional. [`approval_pathway.dart`](../packages/chairside_engine/lib/src/pipeline/approval_pathway.dart) holds the details.
 
-Decisions from the European Medicines Agency, the British MHRA, and Health Canada carry that agency's name in place of FDA. A phase 2 trial can never reach the evidence score of 20 that automatic publication needs, so no card about one goes out on its own.
+Decisions from the European Medicines Agency, the British MHRA, and Health Canada carry that agency's name in place of FDA (`<Agency> approval`, `<Agency> conditional approval`, or `<Agency> decision`). Other regulators use `Regulator approval`, `Conditional approval`, or `Regulator decision`. Systematic reviews match pooled analyses of trials, systematic literature reviews, and unhyphenated meta analysis titles, exclude primary trials with a trailing background review clause, and refuse reviews that found no eligible trials. A phase 2 trial can never reach the evidence score of 20 that automatic publication needs, so no card about one goes out on its own.
 
 Topics come from a fixed list of 13: breast, lung, colorectal and other digestive cancers, blood and marrow, prostate, gynecologic, melanoma, kidney and bladder, brain, head and neck, sarcoma, other or several cancers, and supportive care.
 

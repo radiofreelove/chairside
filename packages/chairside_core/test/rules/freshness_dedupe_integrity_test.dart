@@ -102,6 +102,65 @@ void main() {
       expect(on('2027-02-01'), isEmpty);
       expect(on('2027-02-02'), {RuleId.freshnessFutureDate});
     });
+
+    test('round-3 review detection and empty review checks', () {
+      for (final title in [
+        'Pooled analysis of four randomized trials',
+        'A systematic literature review of exercise during chemotherapy',
+        'Zorvatinib for nausea: a meta analysis',
+      ]) {
+        expect(
+          isSystematicReview(
+            record(title: title, publicationTypes: const ['Journal Article']),
+          ),
+          isTrue,
+          reason: title,
+        );
+      }
+
+      final trialWithReview = record(
+        title:
+            'Zorvatinib after surgery: a randomized trial, with a systematic '
+            'review of earlier evidence',
+        publicationTypes: const ['Randomized Controlled Trial'],
+        publishedOn: '2026-12-03',
+      );
+      expect(isSystematicReview(trialWithReview), isFalse);
+      expect(
+        checkFreshness(trialWithReview, today: today).map((it) => it.rule),
+        contains(RuleId.freshnessStale),
+      );
+
+      expect(
+        isEmptyReview(
+          record(
+            sourceId: 'pubmed_cochrane',
+            text:
+                'We searched three databases and found no eligible randomized '
+                'trials.',
+          ),
+        ),
+        isTrue,
+      );
+      expect(
+        isEmptyReview(
+          record(
+            sourceId: 'pubmed_cochrane',
+            text: 'No studies met the inclusion criteria.',
+          ),
+        ),
+        isTrue,
+      );
+      expect(
+        isEmptyReview(
+          record(
+            sourceId: 'pubmed_cochrane',
+            text: 'We included 14 randomized trials with 1,280 adults.',
+          ),
+        ),
+        isFalse,
+      );
+    });
   });
 
   group('canonicalUrl', () {

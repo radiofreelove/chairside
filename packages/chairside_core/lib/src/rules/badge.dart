@@ -28,8 +28,13 @@ String badgeFor(
 }
 
 String _laterTrial(SourceRecord source) {
-  if (isCombinedPhase(source)) return 'Phase 2/3 trial';
-  if (trialPhases(source).contains(3)) return 'Phase 3 trial';
+  final interim = isInterimAnalysis(source);
+  if (isCombinedPhase(source)) {
+    return interim ? 'Phase 2/3 interim analysis' : 'Phase 2/3 trial';
+  }
+  if (trialPhases(source).contains(3)) {
+    return interim ? 'Phase 3 interim analysis' : 'Phase 3 trial';
+  }
   return isRandomizedStudy(source) ? 'Randomized trial' : 'Clinical trial';
 }
 

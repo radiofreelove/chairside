@@ -28,35 +28,50 @@ ApprovalPathway approvalPathwayIn(
 /// [year].
 bool _namesOnlyPastOnes(String sentence, int year) {
   final approvals = [..._early.allMatches(sentence)];
-  if (approvals.length == 1 && _isAboutThePast(sentence, year)) return true;
-  return approvals.every(
-    (it) =>
-        _saysBefore.hasMatch(textBefore(sentence, it.start)) ||
-        _saysReplaced.hasMatch(textAfter(sentence, it.end)),
-  );
-}
-
-bool _isAboutThePast(String sentence, int year) {
-  if (_alsoOrTodayGranted.hasMatch(sentence)) return false;
-  if (_startsInThePast.hasMatch(sentence)) return true;
-  final years = [
-    for (final match in _yearInWords.allMatches(sentence))
-      if (!_trialStartBefore.hasMatch(textBefore(sentence, match.start)))
-        int.parse(match[1]!),
-  ];
-  return years.isNotEmpty && years.every((it) => it < year);
+  if (approvals.isEmpty) return true;
+  final hasOtherSignals =
+      _alsoOrTodayGranted.hasMatch(sentence) || _full.hasMatch(sentence);
+  final leadingDate = !hasOtherSignals
+      ? _leadingPastDate.firstMatch(sentence)
+      : null;
+  final hasLeadingPast =
+      !hasOtherSignals &&
+      (_startsInThePast.hasMatch(sentence) ||
+          (leadingDate != null && int.parse(leadingDate[1]!) < year));
+  return approvals.every((it) {
+    final before = textBefore(sentence, it.start);
+    final after = textAfter(sentence, it.end);
+    if (_saysBefore.hasMatch(before) || _saysReplaced.hasMatch(after)) {
+      return true;
+    }
+    if (hasLeadingPast) return true;
+    if (_alsoOrTodayGranted.hasMatch(sentence)) return false;
+    final yearBefore = _yearBeforeApproval.firstMatch(before);
+    if (yearBefore != null && int.parse(yearBefore[1]!) < year) return true;
+    final yearAfter = _yearAfterApproval.firstMatch(after);
+    return yearAfter != null && int.parse(yearAfter[1]!) < year;
+  });
 }
 
 RegExp _anyCase(String pattern) => RegExp(pattern, caseSensitive: false);
 
 final _early = _anyCase(
   r'\baccelerated approval\b'
-  r'|\bconditional (?:marketing )?(?:authori[sz]ation|approval)\b'
-  r'|\bnotice of compliance with conditions\b',
+  r'|\bconditional (?:(?:early|marketing|time-limited) )?'
+  r'(?:authori[sz]ation|approval)\b'
+  r'|\bconditionally (?:approved|authori[sz]ed)\b'
+  r'|\bprovisional (?:(?:marketing )?(?:authori[sz]ation|approval)|'
+  r'registration|consent)\b'
+  r'|\bprovisionally (?:approved|authori[sz]ed|registered)\b'
+  r'|\b(?:(?:marketing )?(?:authori[sz]ation|approval)|approved|'
+  r'authori[sz]ed) under exceptional circumstances\b'
+  r'|\bnotice of compliance with conditions\b'
+  r'|\bNOC/c\b',
 );
 final _full = _anyCase(
-  r'\b(?:regular|traditional|full) approval\b'
-  r'|\bstandard marketing authori[sz]ation\b',
+  r'\b(?:regular|traditional|full) (?:marketing )?'
+  r'(?:approval|authori[sz]ation|registration)\b'
+  r'|\bstandard (?:marketing )?(?:authori[sz]ation|approval)\b',
 );
 
 /// The words right before an early approval, as in `originally received` or
@@ -72,19 +87,25 @@ final _saysBefore = _anyCase(
 
 /// The words after an early approval, as in `was converted to`.
 final _saysReplaced = _anyCase(
-  r'^[^.;]{0,80}? (?:in)?to (?:an? )?(?:regular|traditional|full|standard)\b',
+  r'^[^.;]{0,80}? \b(?:convert(?:s|ed|ing)?|chang(?:e|ed|es|ing)|'
+  r'switch(?:ed|es|ing)?|transition(?:ed|s|ing)?|upgrad(?:e|ed|es|ing)|'
+  r'mov(?:e|ed|es|ing))\b[^.;]{0,40}? (?:in)?to (?:an? )?'
+  r'(?:regular|traditional|full|standard)\b',
 );
 final _startsInThePast = _anyCase(r'^(?:previously|earlier|originally)\b');
 final _alsoOrTodayGranted = _anyCase(
   r'\b(?:also|today) (?:granted|grants|approved|approves|gave)\b',
 );
-final _trialStartBefore = _anyCase(
-  r'\b(?:began|started|opened|initiated|launched|enrolled|recruited) $',
-);
 
-/// A year that is part of a date, and not a number of people.
-final _yearInWords = _anyCase(
-  r'\b(?:in|since|the|january|february|march|april|may|june|july|august|'
-  r'september|october|november|december)(?: \d{1,2},)? (20\d\d)\b'
-  r'(?! (?:people|patients|adults|participants|women|men|children|m[cg]g?)\b)',
+const _months =
+    r'(?:january|february|march|april|may|june|july|august|september|'
+    r'october|november|december)';
+final _leadingPastDate = _anyCase(
+  '^(?:in|on) (?:$_months(?: \\d{1,2},?)? )?(20\\d\\d)\\b,',
+);
+final _yearBeforeApproval = _anyCase(r'\b(20\d\d) $');
+final _yearAfterApproval = _anyCase(
+  r'^(?:(?![,;.]|\b(?:trials?|stud(?:y|ies)|cohorts?|readouts?|analys[ie]s|'
+  r'data|began|started|opened|initiated|launched|enrolled|recruited)\b).){0,70}?'
+  '\\bin (?:$_months )?(20\\d\\d)\\b',
 );

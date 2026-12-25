@@ -278,4 +278,214 @@ void main() {
       turnsDown(StudyStatus.rejected, 'stage_not_confirmed'),
     );
   });
+
+  group('round-3 conditional approvals and borrowed years', () {
+    ApprovalPathway pathway(String text, {String claimed = 'none'}) => settle(
+      fdaRecord(text: text),
+      stage: 'regulatory_decision',
+      pathway: claimed,
+    ).pathway;
+
+    test('international conditional routes count as accelerated', () {
+      for (final text in [
+        'The regulator granted conditional early approval to zorvatinib for '
+            'lung cancer.',
+        'The agency granted provisional approval to zorvatinib for adults with '
+            'lymphoma.',
+        'Zorvatinib was provisionally approved for advanced lung cancer.',
+        'The agency recommended marketing authorisation under exceptional '
+            'circumstances for zorvatinib.',
+        'Zorvatinib was approved under exceptional circumstances for rare '
+            'sarcoma.',
+        'Health Canada issued a Notice of Compliance with Conditions (NOC/c) '
+            'for zorvatinib.',
+        'Zorvatinib was authorized under NOC/c for adult leukemia.',
+      ]) {
+        expect(
+          pathway(text, claimed: 'regular'),
+          ApprovalPathway.accelerated,
+          reason: text,
+        );
+      }
+    });
+
+    test('unrelated past years and second approvals do not mask conditional', () {
+      for (final text in [
+        'Following the 2023 readout of the phase 2 study, the agency granted '
+            'a conditional marketing authorisation to zorvatinib, alongside a '
+            'full approval for halvotaxel in a different use.',
+        'The agency granted conditional approval to zorvatinib, in addition '
+            'to a full approval for halvotaxel.',
+      ]) {
+        expect(
+          pathway(text, claimed: 'regular'),
+          ApprovalPathway.accelerated,
+          reason: text,
+        );
+      }
+    });
+  });
+
+  group('round-3 subgroup, interim, and empty review gates', () {
+    test('subgroup, post-hoc, and early-cutoff looks are turned down', () {
+      final subgroup = studyRecord(
+        title: 'Subgroup analysis of older adults in the phase 3 KESTREL trial',
+        text:
+            'The KESTREL trial was a randomized phase 3 trial of 712 adults. '
+            'Here we report only the 118 patients aged 75 years and older.',
+      );
+      expect(
+        () => settle(subgroup),
+        turnsDown(StudyStatus.rejected, 'stage_not_confirmed'),
+      );
+
+      final postHoc = studyRecord(
+        text:
+            'In this randomized phase 3 trial, 610 adults received zorvatinib '
+            'or placebo. This analysis was post hoc and was limited to '
+            'patients who remained on treatment for at least 6 months.',
+      );
+      expect(
+        () => settle(postHoc),
+        turnsDown(StudyStatus.rejected, 'stage_not_confirmed'),
+      );
+
+      final earlyCutoff = studyRecord(
+        text:
+            'The KESTREL trial is a randomized phase 3 trial. At this updated '
+            'analysis at 40 percent of planned events, 402 adults had been '
+            'assigned by chance to zorvatinib or placebo.',
+      );
+      expect(
+        () => settle(earlyCutoff),
+        turnsDown(StudyStatus.rejected, 'stage_not_confirmed'),
+      );
+
+      final unplanned = studyRecord(
+        text:
+            'In this unplanned interim analysis of the randomized phase 3 '
+            'KESTREL trial, 402 adults had been assigned by chance to '
+            'zorvatinib or placebo.',
+      );
+      expect(
+        () => settle(unplanned),
+        turnsDown(StudyStatus.rejected, 'stage_not_confirmed'),
+      );
+    });
+
+    test('prespecified interim and subordinate-clause final trials settle', () {
+      final interim = studyRecord(
+        text:
+            'At this prespecified interim analysis of the randomized phase 3 '
+            'KESTREL trial, 402 adults had been assigned by chance to '
+            'zorvatinib or placebo.',
+      );
+      final interimDecision = settle(interim);
+      expect(interimDecision.stage, EvidenceStage.phase3Trial);
+      expect(interimDecision.randomized, isTrue);
+      expect(interimDecision.points, 22);
+      expect(
+        badgeFor(
+          interim,
+          stage: interimDecision.stage,
+          jurisdiction: interimDecision.jurisdiction,
+          pathway: interimDecision.pathway,
+          topic: 'Lung cancer',
+        ),
+        'Phase 3 interim analysis · Lung cancer',
+      );
+
+      final finalLook = studyRecord(
+        text:
+            'At the final analysis of the randomized phase 3 KESTREL trial, '
+            '402 adults had been assigned by chance to zorvatinib or placebo.',
+      );
+      final finalDecision = settle(finalLook);
+      expect(finalDecision.stage, EvidenceStage.phase3Trial);
+      expect(
+        badgeFor(
+          finalLook,
+          stage: finalDecision.stage,
+          jurisdiction: finalDecision.jurisdiction,
+          pathway: finalDecision.pathway,
+          topic: 'Lung cancer',
+        ),
+        'Phase 3 trial · Lung cancer',
+      );
+
+      final withSubgroupNote = studyRecord(
+        text:
+            'In this randomized phase 3 trial, 610 adults received zorvatinib '
+            'or placebo. Results were consistent across prespecified '
+            'subgroups.',
+      );
+      final noteDecision = settle(withSubgroupNote);
+      expect(noteDecision.stage, EvidenceStage.phase3Trial);
+      expect(
+        badgeFor(
+          withSubgroupNote,
+          stage: noteDecision.stage,
+          jurisdiction: noteDecision.jurisdiction,
+          pathway: noteDecision.pathway,
+          topic: 'Lung cancer',
+        ),
+        'Phase 3 trial · Lung cancer',
+      );
+    });
+
+    test('review detection and empty reviews are enforced at settlement', () {
+      for (final (title, types) in [
+        (
+          'Pooled analysis of four randomized trials of zorvatinib',
+          const ['Comparative Study'],
+        ),
+        (
+          'Zorvatinib for fatigue: a systematic literature review',
+          const ['Journal Article'],
+        ),
+        ('Zorvatinib for nausea: a meta analysis', const ['Journal Article']),
+      ]) {
+        final review = studyRecord(title: title, publicationTypes: types);
+        expect(
+          settle(review, stage: 'systematic_review').stage,
+          EvidenceStage.systematicReview,
+          reason: title,
+        );
+        expect(
+          () => settle(review),
+          turnsDown(StudyStatus.rejected, 'stage_not_confirmed'),
+          reason: title,
+        );
+      }
+
+      final trialWithReview = studyRecord(
+        title:
+            'Zorvatinib after surgery: a randomized trial, with a systematic '
+            'review of earlier evidence',
+        publicationTypes: const ['Randomized Controlled Trial'],
+      );
+      expect(settle(trialWithReview).stage, EvidenceStage.phase3Trial);
+      expect(
+        () => settle(trialWithReview, stage: 'systematic_review'),
+        turnsDown(StudyStatus.rejected, 'stage_not_confirmed'),
+      );
+
+      for (final text in [
+        'We searched three databases to January 2027 and found no eligible '
+            'randomized trials.',
+        'We searched four databases. No studies met the inclusion criteria.',
+      ]) {
+        final empty = studyRecord(
+          sourceId: 'pubmed_cochrane',
+          title: 'Zorvatinib for bone pain',
+          text: text,
+        );
+        expect(
+          () => settle(empty, stage: 'systematic_review'),
+          turnsDown(StudyStatus.rejected, 'stage_not_confirmed'),
+          reason: text,
+        );
+      }
+    });
+  });
 }

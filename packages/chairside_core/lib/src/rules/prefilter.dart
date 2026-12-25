@@ -1,4 +1,5 @@
 import 'findings.dart';
+import 'quantities.dart';
 import 'source_record.dart';
 import 'text.dart';
 
@@ -129,20 +130,64 @@ final _opinionTitle = _anyCase(
 
 final _wireText = _anyCase(
   r'\bpr ?newswire\b|\bbusiness ?wire\b|\bglobe ?newswire\b|\baccesswire\b|'
-  r'\(\s*(?:nasdaq|nyse|nyse american|amex|tsxv?|lse|otcqb|otcqx|euronext)'
-  r'(?: [a-z]+)?\s*:\s*[a-z.]{1,6}\s*\)|'
-  r'\bforward-looking statements?\b',
+  r'\b(?:nasdaq|nyse(?: american)?|amex|tsxv?|otcqb|otcqx|euronext|hkex)'
+  r'(?: [a-z]+)?\s*:\s*[a-z]{1,5}(?:\.[a-z])?\b|'
+  r'\bforward[- ]looking statements?\b|'
+  r'\b(?:safe harbor (?:statement|provisions?)|'
+  r'private securities litigation reform act)\b|'
+  r'\binvestor (?:relations|contacts?|inquiries)\b|'
+  r'\b(?:media|investor|corporate) contacts?\s*:|'
+  r'(?:^|\n)\s*about [^\n]{2,60}\b(?:inc\.?|corp\.?|corporation|ltd\.?|'
+  r'limited|llc|plc|therapeutics|pharmaceuticals?|pharma|biosciences?|'
+  r'biotech(?:nology)?|biopharma)\b|'
+  r'\b(?:inc\.?|corp\.?|corporation|ltd\.?|limited|llc|plc|therapeutics|'
+  r'pharmaceuticals?|pharma|biosciences?|biotech(?:nology)?|biopharma)\b'
+  r'[,.]? (?:today )?announces?\b',
 );
-final _todayAnnounced = _anyCase(r'\btoday announced\b|\bannounced today\b');
+final _uppercaseTicker = RegExp(r'\b(?:LSE|ASX|SIX)\s*:\s*[A-Z]{2,5}\b');
+final _todayAnnounced = _anyCase(
+  r'\btoday announces?(?:d)?\b|\bannounces?(?:d)? today\b|'
+  r'\bannounces? (?:(?:positive|topline|top-line|new|interim|updated) ){1,4}'
+  r'(?:phase [1-4/]+ |clinical )?'
+  r'(?:results|data|findings|readout|submission|filing)\b',
+);
+final _govAgencyBefore = _anyCase(
+  r'\b(?:national cancer institute|nci|national institutes of health|nih|'
+  r'centers for disease control|cdc|fda|ema|mhra|health canada|'
+  r'world health organization|who)\s*$',
+);
+final _investorHost = RegExp(r'^(?:ir|investor|investors)\.');
+final _investorPath = RegExp(r'/(?:investor-relations|investors)(?:/|$)');
 
 String? _pressRelease(SourceRecord source) {
   if (isBlockedPressWire(source.url)) return Uri.parse(source.url).host;
+  final uri = Uri.tryParse(source.url);
+  if (uri != null && !source.isRegulator) {
+    final host = uri.host.toLowerCase();
+    final isPublicHost =
+        host.endsWith('.gov') ||
+        host.endsWith('.edu') ||
+        host.endsWith('.ac.uk') ||
+        host.endsWith('.nhs.uk') ||
+        host == 'ema.europa.eu' ||
+        host.endsWith('.ema.europa.eu');
+    if (!isPublicHost &&
+        (_investorHost.hasMatch(host) ||
+            _investorPath.hasMatch(uri.path.toLowerCase()))) {
+      return host;
+    }
+  }
   final text = '${source.title}\n${source.text}';
-  return _find(_wireText, text) ??
-      // Agencies announce their own decisions in these words.
-      (source.isRegulator || source.sourceId.startsWith('nci_')
-          ? null
-          : _find(_todayAnnounced, text));
+  if (_find(_wireText, text) case final found?) return found;
+  if (_find(_uppercaseTicker, text) case final found?) return found;
+  // Agencies announce their own decisions in these words.
+  if (source.isRegulator) return null;
+  final match = _todayAnnounced.firstMatch(text);
+  if (match != null &&
+      !_govAgencyBefore.hasMatch(textBefore(text, match.start))) {
+    return match[0];
+  }
+  return null;
 }
 
 final _roundupTitle = _anyCase(
@@ -209,28 +254,79 @@ final _futureStudy = _anyCase(
   r'assess(?:ed)?|include|receive|compare|evaluate)\b',
 );
 
-/// People are still to join, so there can be no results yet, even when the
-/// text mentions those of an earlier trial.
+/// People are still to join, or this study explicitly aims to test something
+/// in the future, so earlier results in the same text do not shield it.
 final _futurePeople = _anyCase(
   r'\bwill (?:enroll?|recruit|be (?:enroll?ed|recruited|randomi[sz]ed))\b|'
   r'\b(?:trial|study) (?:that |which )?will be (?:performed|conducted|'
-  r'carried out|done)\b',
+  r'carried out|done)\b|'
+  r'\b(?:this|our|the present|the current) (?:[\w-]+ ){0,3}?(?:trial|study) '
+  r'will (?:evaluate|assess|compare|test|investigate|determine|examine)\b',
 );
 final _hasResults = _anyCase(
   r'\bresults?\b|\bwere randomi[sz]ed\b|\bwas (?:significantly )?(?:higher|'
   r'lower|longer|shorter|improved)\b|\bhazard ratio\b|\bfindings\b|'
   r'\bmedian follow-up\b',
 );
+final _otherTrialInProtocol = _anyCase(
+  r'\b(?:earlier|previous|prior|preceding|other|separate|background) '
+  r'(?:[\w-]+ ){0,3}?(?:trials?|stud(?:y|ies))\b|\bpreviously reported\b',
+);
+final _powerCalculation = _anyCase(
+  r'\b\d+(?:\.\d+)?% power\b|\bpower to detect\b|'
+  r'\bsample size (?:of|calculation)\b',
+);
+final _presentProtocol = _anyCase(
+  r'\benrollment (?:of \d[\d,]* )?(?:patients|adults|participants|people) '
+  r'is (?:planned|estimated|expected|targeted|ongoing)\b|'
+  r'\b(?:patients|adults|participants|people) are (?:being )?'
+  r'(?:randomly assigned|randomi[sz]ed|enrolled|recruited)\b|'
+  r'\brecruitment status\s*:\s*(?:recruiting|not yet recruiting|enrolling)\b|'
+  r'\bestimated enrollment\b|'
+  r'\b(?:gives?|provides?|has) \d+(?:\.\d+)?% power to detect\b|'
+  r'\bpower to detect a hazard ratio\b',
+);
+const _recruitingStatuses = {
+  'RECRUITING',
+  'NOT_YET_RECRUITING',
+  'ENROLLING_BY_INVITATION',
+};
 
-final _isProtocol = _anyCase(r'\bthis is a protocol for\b');
+final _isProtocol = _anyCase(
+  r'\bthis is a protocol for\b|\btrials?[- ]in[- ]progress\b|'
+  r'\bno results (?:are |have been )?(?:yet )?(?:available|reported|posted)\b',
+);
+
+bool _hasOwnResults(String normalizedText) {
+  for (final sentence in splitSentences(normalizedText)) {
+    if (_otherTrialInProtocol.hasMatch(sentence) ||
+        _powerCalculation.hasMatch(sentence)) {
+      continue;
+    }
+    if (_hasResults.hasMatch(sentence)) return true;
+  }
+  return false;
+}
 
 String? _protocol(SourceRecord source) {
   if (_find(_protocolTitle, source.title) case final found?) return found;
   for (final pattern in [_isProtocol, _futurePeople]) {
     if (_find(pattern, source.text) case final found?) return found;
   }
-  final planned = _find(_futureStudy, source.text);
-  return planned != null && !_hasResults.hasMatch(source.text) ? planned : null;
+  final status = source.registry?.status;
+  final recruiting =
+      status != null && _recruitingStatuses.contains(status.toUpperCase())
+      ? status
+      : null;
+  var candidate = _find(_futureStudy, source.text) ?? recruiting;
+  String? normalized;
+  if (candidate == null) {
+    normalized = normalizeClinicalText(source.text);
+    candidate = _find(_presentProtocol, normalized);
+  }
+  if (candidate == null) return null;
+  normalized ??= normalizeClinicalText(source.text);
+  return _hasOwnResults(normalized) ? null : candidate;
 }
 
 final _laboratory = _anyCase(
