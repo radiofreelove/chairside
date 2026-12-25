@@ -246,8 +246,10 @@ final class ReaderController extends ChangeNotifier {
   }
 
   /// Saves a story, or removes it with its question.
-  void toggleSave(String storyId) =>
-      _change(() => _machine.toggleSave(storyId, on: today));
+  void toggleSave(
+    String storyId, {
+    RemovalOrigin origin = RemovalOrigin.story,
+  }) => _change(() => _machine.toggleSave(storyId, on: today, origin: origin));
 
   /// Restores the most recently removed saved story to its previous position.
   void undoRemove() {
@@ -256,10 +258,13 @@ final class ReaderController extends ChangeNotifier {
   }
 
   /// Clears the in-memory undo record for the last removed saved story.
-  void clearLastRemoved() {
-    if (_machine.lastRemoved == null) return;
-    _machine.clearLastRemoved();
-    notifyListeners();
+  ///
+  /// When [origin] is given, clears the record only if it originated there.
+  void clearLastRemoved({RemovalOrigin? origin}) {
+    final before = _machine.lastRemoved;
+    if (before == null) return;
+    _machine.clearLastRemoved(origin: origin);
+    if (_machine.lastRemoved != before) notifyListeners();
   }
 
   /// Sets the private question on a saved story.

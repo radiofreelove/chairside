@@ -1,6 +1,7 @@
 import 'package:chairside_core/chairside_core.dart';
 import 'package:chairside_core/samples.dart';
 import 'package:chairside_flutter/chairside_flutter.dart';
+import 'package:chairside_flutter/ui/sheets.dart';
 import 'package:chairside_flutter/ui/study_notes.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -348,6 +349,90 @@ void main() {
       expect(find.text(AppCopy.visitUndoNotice), findsNothing);
     },
   );
+
+  testWidgets(
+    'story-page removal confirmation moves focus to Keep saved and returns '
+    'focus to Save on cancel',
+    (tester) async {
+      final reader = await Reader.open(
+        tester,
+        state: ReaderState(
+          saved: [
+            SavedStory(
+              story: story,
+              savedOn: sampleEdition.editionDate,
+              question: 'Should I ask about this?',
+            ),
+          ],
+        ),
+      );
+
+      await reader.press(AppCopy.saveOn);
+      expect(find.text(AppCopy.visitRemoveConfirmQuestion), findsOneWidget);
+      expect(FocusManager.instance.primaryFocus?.debugLabel, 'storyKeepSaved');
+
+      await reader.press(AppCopy.visitKeepSaved);
+      expect(find.text(AppCopy.visitRemoveConfirmQuestion), findsNothing);
+      expect(FocusManager.instance.primaryFocus?.debugLabel, 'storySave');
+    },
+  );
+
+  testWidgets(
+    'unsaving Story 1 in Saved mode pins InlineUndoBar in the viewport without '
+    'scrolling, including at 320x568 and 3.1x text scale',
+    (tester) async {
+      final first = sampleEdition.stories[0];
+      final second = sampleEdition.stories[1];
+      for (final (screen, scale) in [
+        (Screen.phone, 1.0),
+        (Screen.small, 3.1),
+      ]) {
+        final reader = await Reader.open(
+          tester,
+          screen: screen,
+          textScale: scale,
+          state: ReaderState(
+            filter: const StoryFilter(savedOnly: true),
+            saved: [
+              SavedStory(story: first, savedOn: sampleEdition.editionDate),
+              SavedStory(story: second, savedOn: sampleEdition.editionDate),
+            ],
+          ),
+        );
+        reader.controller.toggleSave(first.id);
+        await tester.pumpAndSettle();
+
+        expect(reader.controller.stories.single.id, second.id);
+        expect(reader.controller.deck.index, 0);
+        final undoBar = tester.getRect(find.byType(UndoRemovalBar));
+        expect(undoBar.top, greaterThanOrEqualTo(0));
+        expect(undoBar.bottom, lessThanOrEqualTo(screen.size.height + 0.01));
+        if (find.byType(Dock).evaluate().isNotEmpty) {
+          final dockRect = tester.getRect(find.byType(Dock));
+          expect(undoBar.bottom, lessThanOrEqualTo(dockRect.top - 8 + 0.01));
+        }
+        expectEverythingFits(tester, screen);
+        await tester.pumpWidget(const SizedBox());
+      }
+    },
+  );
+
+  testWidgets('pinned InlineUndoBar hides while the keyboard is visible', (
+    tester,
+  ) async {
+    final reader = await Reader.open(tester);
+    await reader.press(AppCopy.saveOff);
+    await reader.press(AppCopy.saveOn);
+    expect(find.byType(UndoRemovalBar), findsOneWidget);
+
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    await tester.pumpAndSettle();
+    expect(find.byType(UndoRemovalBar), findsNothing);
+
+    tester.view.viewInsets = FakeViewPadding.zero;
+    await tester.pumpAndSettle();
+    expect(find.byType(UndoRemovalBar), findsOneWidget);
+  });
 
   testWidgets('a question ends at 280 characters', (tester) async {
     final reader = await Reader.open(tester);

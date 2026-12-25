@@ -5,7 +5,7 @@ import SwiftUI
 /// Its words scroll. `Done` stays at the bottom, where the main button of the
 /// dock was, so the same thumb closes it. While the keyboard is up, `Done`
 /// stands right above it and first puts the keyboard away.
-struct ReaderSheet<Content: View>: View {
+struct ReaderSheet<Content: View, Footer: View>: View {
   private typealias Tokens = ChairsideLayoutTokens
 
   /// What the sheet is about.
@@ -17,14 +17,35 @@ struct ReaderSheet<Content: View>: View {
   /// Whether the content lays out lazily as the reader scrolls.
   var isLazy = false
 
+  /// Optional view pinned directly above `DoneBar`.
+  @ViewBuilder let footer: Footer
+
   /// The content, from top to bottom.
   @ViewBuilder let content: Content
 
   /// The height of all the words, whether they fit or not.
   @State private var wordsHeight: Double = 0
 
+  /// The height of the pinned footer above `DoneBar`, or zero when empty.
+  @State private var footerHeight: Double = 0
+
   @Environment(\.theme) private var window
   @Environment(\.dismiss) private var dismiss
+
+  /// Creates a sheet with a pinned `footer` above `DoneBar`.
+  init(
+    title: String,
+    closeLabel: String = ChairsideCopy.sheetClose,
+    isLazy: Bool = false,
+    @ViewBuilder footer: () -> Footer,
+    @ViewBuilder content: () -> Content
+  ) {
+    self.title = title
+    self.closeLabel = closeLabel
+    self.isLazy = isLazy
+    self.footer = footer()
+    self.content = content()
+  }
 
   var body: some View {
     RoomReader { room in
@@ -53,20 +74,26 @@ struct ReaderSheet<Content: View>: View {
     return Tokens.Space.s + button + edge
   }
 
+  private var bottomBarHeight: Double {
+    (footerHeight > 0 ? footerHeight + Tokens.Space.s : 0) + doneBarHeight
+  }
+
   /// The content height at or above which the sheet uses the `.large` detent.
   private var largeWordsThreshold: Double {
-    max(0, (maxDetentHeight - doneBarHeight) / (1 + Tokens.Page.sheetSpareRoom))
+    max(0, (maxDetentHeight - bottomBarHeight) / (1 + Tokens.Page.sheetSpareRoom))
   }
 
   /// The words with room for the next larger text size, or the whole window when
   /// that is not enough.
   private var height: PresentationDetent {
     guard wordsHeight < largeWordsThreshold else { return .large }
-    let needed = wordsHeight * (1 + Tokens.Page.sheetSpareRoom) + doneBarHeight
+    let needed = wordsHeight * (1 + Tokens.Page.sheetSpareRoom) + bottomBarHeight
     return needed < maxDetentHeight ? .height(needed) : .large
   }
 
   private func sheet(isTyping: Bool) -> some View {
+    let color = Color(token: window.palette.card)
+    let edge = Tokens.Dock.margin + Tokens.Dock.padding
     let threshold = largeWordsThreshold
     return ScrollView {
       SheetWords(title: title, isLazy: isLazy) { content }
@@ -81,10 +108,44 @@ struct ReaderSheet<Content: View>: View {
     .scrollBounceBehavior(.basedOnSize)
     .scrollDismissesKeyboard(.interactively)
     .safeAreaInset(edge: .bottom, spacing: 0) {
-      DoneBar(surface: window.palette.card, isTyping: isTyping, label: closeLabel) {
-        if isTyping { Keyboard.hide() } else { dismiss() }
+      VStack(spacing: 0) {
+        footer
+          .frame(maxWidth: max(0, window.columnWidth - 2 * edge))
+          .onGeometryChange(for: Double.self) { Double($0.size.height) } action: {
+            footerHeight = $0
+          }
+          .padding(.horizontal, edge)
+          .padding(.top, footerHeight > 0 ? Tokens.Space.s : 0)
+          .frame(maxWidth: .infinity)
+          .background(color)
+        DoneBar(
+          surface: window.palette.card, isTyping: isTyping, label: closeLabel, showsFade: false
+        ) {
+          if isTyping { Keyboard.hide() } else { dismiss() }
+        }
+      }
+      .overlay(alignment: .top) {
+        LinearGradient(colors: [color.opacity(0), color], startPoint: .top, endPoint: .bottom)
+          .frame(height: Tokens.Space.xl)
+          .offset(y: -Tokens.Space.xl)
+          .allowsHitTesting(false)
+          .accessibilityHidden(true)
       }
     }
+  }
+}
+
+extension ReaderSheet where Footer == EmptyView {
+  /// Creates a sheet without a pinned footer above `DoneBar`.
+  init(
+    title: String,
+    closeLabel: String = ChairsideCopy.sheetClose,
+    isLazy: Bool = false,
+    @ViewBuilder content: () -> Content
+  ) {
+    self.init(
+      title: title, closeLabel: closeLabel, isLazy: isLazy, footer: { EmptyView() },
+      content: content)
   }
 }
 
@@ -139,6 +200,9 @@ struct DoneBar: View {
   /// What the button says. Defaults to `Done`.
   var label: String = ChairsideCopy.sheetClose
 
+  /// Whether to draw the top fade gradient above the bar.
+  var showsFade = true
+
   /// Closes what is open.
   let action: @MainActor () -> Void
 
@@ -157,11 +221,13 @@ struct DoneBar: View {
     .padding(.bottom, isOnHomeStrip ? Tokens.Dock.padding : edge)
     .background(color.ignoresSafeArea(.container))
     .overlay(alignment: .top) {
-      LinearGradient(colors: [color.opacity(0), color], startPoint: .top, endPoint: .bottom)
-        .frame(height: Tokens.Space.xl)
-        .offset(y: -Tokens.Space.xl)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
+      if showsFade {
+        LinearGradient(colors: [color.opacity(0), color], startPoint: .top, endPoint: .bottom)
+          .frame(height: Tokens.Space.xl)
+          .offset(y: -Tokens.Space.xl)
+          .allowsHitTesting(false)
+          .accessibilityHidden(true)
+      }
     }
   }
 }

@@ -21,6 +21,7 @@ class ReaderSheet extends StatefulWidget {
   const ReaderSheet({
     required this.title,
     required this.children,
+    this.footer,
     this.closeLabel = AppCopy.sheetClose,
     super.key,
   }) : itemCount = null,
@@ -35,6 +36,7 @@ class ReaderSheet extends StatefulWidget {
     required this.title,
     required int this.itemCount,
     required IndexedWidgetBuilder this.itemBuilder,
+    this.footer,
     this.closeLabel = AppCopy.sheetClose,
     super.key,
   }) : children = const [];
@@ -53,6 +55,9 @@ class ReaderSheet extends StatefulWidget {
 
   /// The content, from top to bottom.
   final List<Widget> children;
+
+  /// Optional widget pinned directly above the bottom close button.
+  final Widget? footer;
 
   /// What the close button says. Defaults to [AppCopy.sheetClose].
   final String closeLabel;
@@ -223,8 +228,23 @@ class _ReaderSheetState extends State<ReaderSheet> {
                         ),
                       ),
                     ),
+                    if (widget.footer case final pinnedFooter?)
+                      FocusTraversalOrder(
+                        order: const NumericFocusOrder(1),
+                        child: Padding(
+                          padding: EdgeInsets.fromLTRB(
+                            ChairsideTokens.dock.margin +
+                                ChairsideTokens.dock.padding,
+                            ChairsideTokens.spaceS,
+                            ChairsideTokens.dock.margin +
+                                ChairsideTokens.dock.padding,
+                            0,
+                          ),
+                          child: pinnedFooter,
+                        ),
+                      ),
                     FocusTraversalOrder(
-                      order: const NumericFocusOrder(1),
+                      order: const NumericFocusOrder(2),
                       child: DoneBar(
                         label: widget.closeLabel,
                         onPressed: _handleDone,

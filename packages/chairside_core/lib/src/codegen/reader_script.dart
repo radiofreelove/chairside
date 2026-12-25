@@ -67,15 +67,30 @@ final class ReaderScript {
   }
 
   /// Presses save.
-  void save(String story, {required String on}) {
-    steps.add({'do': 'save', 'story': story, 'on': on});
-    _machine.toggleSave(story, on: CalendarDate.parse(on));
+  void save(String story, {required String on, RemovalOrigin? origin}) {
+    steps.add({
+      'do': 'save',
+      'story': story,
+      'on': on,
+      'origin': ?origin?.wire,
+    });
+    _machine.toggleSave(
+      story,
+      on: CalendarDate.parse(on),
+      origin: origin ?? RemovalOrigin.story,
+    );
   }
 
   /// Restores the most recently removed saved story.
   void undoRemove() {
     steps.add({'do': 'undo_remove'});
     _machine.undoRemove();
+  }
+
+  /// Clears the in-memory undo record, optionally scoped to [origin].
+  void clearLastRemoved({RemovalOrigin? origin}) {
+    steps.add({'do': 'clear_last_removed', 'origin': ?origin?.wire});
+    _machine.clearLastRemoved(origin: origin);
   }
 
   /// Types a private question.

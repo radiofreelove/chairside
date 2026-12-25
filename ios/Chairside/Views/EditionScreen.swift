@@ -76,11 +76,19 @@ struct EditionScreen: View {
       .safeAreaInset(edge: .bottom, spacing: 0) {
         if isTypingOnPage {
           DoneBar(surface: theme.palette.canvas, isTyping: true) { Keyboard.hide() }
-        } else if dock.height > 0 {
-          ZStack(alignment: .bottom) {
-            DockFade(height: dock.height + theme.bottomMargin - Tokens.Space.xxl)
-            Dock(shape: dock, actions: buttons)
-              .padding(.bottom, theme.bottomMargin)
+        } else {
+          VStack(spacing: Tokens.Space.s) {
+            if sheet == nil, model.lastRemoved != nil {
+              InlineUndoSection(model: model, isVisible: true)
+                .padding(.bottom, dock.height > 0 ? 0 : theme.bottomMargin)
+            }
+            if dock.height > 0 {
+              ZStack(alignment: .bottom) {
+                DockFade(height: dock.height + theme.bottomMargin - Tokens.Space.xxl)
+                Dock(shape: dock, actions: buttons)
+                  .padding(.bottom, theme.bottomMargin)
+              }
+            }
           }
         }
       }
@@ -484,8 +492,7 @@ private struct StoryPage: View {
           }
         }
       }
-      StoryView(
-        story: story, model: model, openWord: openWord, showsInlineUndo: !frame.hasSheet)
+      StoryView(story: story, model: model, openWord: openWord)
     }
   }
 }
@@ -543,8 +550,6 @@ private struct NoticePage: View {
           NoticeText(notice: retracted, model: model, openVisitPrep: openVisitPrep)
         }
       }
-      InlineUndoSection(
-        model: model, isVisible: !frame.hasSheet, top: ChairsideLayoutTokens.Space.xl)
       ForEach(notices, id: \.self) { notice in
         NoticeText(
           notice: notice, style: ChairsideType.lead, model: model, openVisitPrep: openVisitPrep
@@ -639,7 +644,6 @@ private struct RestingPage: View {
             }
           }
         }
-        InlineUndoSection(model: model, isVisible: !frame.hasSheet, top: Space.xl)
         WholeWords(headline, ChairsideType.endHeadline, room: theme.textWidth)
           .accessibilityAddTraits(.isHeader)
           .accessibilityHeading(.h2)

@@ -586,10 +586,19 @@ extension ChairsideCoreParityTests {
       case "saved_only":
         machine.showSavedOnly()
       case "save":
+        let origin = try step.optionalText("origin").map {
+          try XCTUnwrap(ChairsideRemovalOrigin(rawValue: $0))
+        } ?? .story
         machine.toggleSave(
-          try step.text("story"), on: try XCTUnwrap(ChairsideDate(step.text("on"))))
+          try step.text("story"), on: try XCTUnwrap(ChairsideDate(step.text("on"))),
+          origin: origin)
       case "undo_remove":
         machine.undoRemove()
+      case "clear_last_removed":
+        let origin = try step.optionalText("origin").map {
+          try XCTUnwrap(ChairsideRemovalOrigin(rawValue: $0))
+        }
+        machine.clearLastRemoved(origin: origin)
       case "question":
         machine.updateQuestion(try step.text("story"), try step.text("text"))
       case "nod":

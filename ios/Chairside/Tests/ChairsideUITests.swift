@@ -68,7 +68,7 @@ final class ReaderJourneyTests: XCTestCase {
     second.press(ChairsideCopy.visitRemoveStory(headline: headline))
     second.press(ChairsideCopy.visitConfirmRemove)
     second.expect(second.text(ChairsideCopy.visitEmpty))
-    second.expect(second.text(ChairsideCopy.visitUndoNotice))
+    second.expect(second.text(ChairsideCopy.visitRemoved(headline: headline)))
 
     second.press(ChairsideCopy.visitUndo)
     second.expect(saved)
@@ -286,7 +286,7 @@ final class ReaderJourneyTests: XCTestCase {
     reader.expect(reader.text(firstHeadline))
     reader.press(ChairsideCopy.saveOn)
     reader.expect(reader.text(ChairsideCopy.endCardSavedHeadline))
-    reader.expect(reader.text(ChairsideCopy.visitUndoNotice))
+    reader.expect(reader.text(ChairsideCopy.visitRemoved(headline: firstHeadline)))
 
     reader.press(ChairsideCopy.visitUndo)
     reader.expect(reader.text(firstHeadline))
@@ -298,7 +298,7 @@ final class ReaderJourneyTests: XCTestCase {
     reader.expect(reader.text(secondHeadline))
     reader.press(ChairsideCopy.saveOn)
     reader.expect(reader.text(ChairsideCopy.visitEmpty))
-    reader.expect(reader.text(ChairsideCopy.visitUndoNotice))
+    reader.expect(reader.text(ChairsideCopy.visitRemoved(headline: secondHeadline)))
 
     reader.press(ChairsideCopy.visitUndo)
     reader.expect(reader.text(secondHeadline))
