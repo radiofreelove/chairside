@@ -126,8 +126,9 @@ void main() {
     await publish(live);
     expect(await store.latestEdition(), live);
     expect((await store.waiting()).single.story.id, storyId(2));
-    final [published] = await store.publishedSince(day('2027-01-15'));
+    final published = (await store.byId(first.id))!;
     expect(published.story, first);
+    expect(published.approvedOn, day('2027-01-15'));
     expect(database.rows('SELECT edition_date, story_count FROM editions'), [
       {'edition_date': '2027-01-15', 'story_count': 1},
     ]);
@@ -249,8 +250,11 @@ void main() {
     });
 
     test('the sweep looks back over the days it asks for', () async {
-      expect(await store.publishedSince(day('2027-01-15')), hasLength(1));
-      expect(await store.publishedSince(day('2027-01-16')), isEmpty);
+      expect(
+        await store.publishedForSweepSince(day('2027-01-15')),
+        hasLength(1),
+      );
+      expect(await store.publishedForSweepSince(day('2027-01-16')), isEmpty);
     });
 
     test('a retraction moves the story to the retracted ids', () async {
@@ -262,7 +266,7 @@ void main() {
         now: now,
       );
       expect(await store.retractedIds(), [story.id]);
-      expect(await store.publishedSince(day('2027-01-15')), isEmpty);
+      expect(await store.publishedForSweepSince(day('2027-01-15')), isEmpty);
       final after = await store.byId(story.id);
       expect(after?.status, RetractionStatus.retracted);
       expect(
@@ -306,7 +310,10 @@ void main() {
       expect(found.status, RetractionStatus.flagged);
       expect(found.notices, notices);
       expect(found.dismissed, isEmpty);
-      expect(await store.publishedSince(day('2027-01-15')), hasLength(1));
+      expect(
+        await store.publishedForSweepSince(day('2027-01-15')),
+        hasLength(1),
+      );
 
       await store.dismiss(found, const {
         IntegritySignal.trialSuspended,
@@ -410,7 +417,12 @@ void main() {
     test('persists flags and retractions across chunks in one request', () async {
       final publishedStories = [for (var i = 1; i <= 24; i++) await approve(i)];
       await publish(edition(publishedStories));
-      final loaded = await store.publishedSince(day('2027-01-15'));
+      final loadedById = await store.byIds([
+        for (final story in publishedStories) story.id,
+      ]);
+      final loaded = [
+        for (final story in publishedStories) loadedById[story.id]!,
+      ];
       expect(loaded, hasLength(24));
 
       database.requests = 0;
@@ -475,7 +487,8 @@ void main() {
       final first = await approve(1);
       final second = await approve(2);
       await publish(edition([first, second]));
-      final loaded = await store.publishedSince(day('2027-01-15'));
+      final loadedById = await store.byIds([first.id, second.id]);
+      final loaded = [loadedById[first.id]!, loadedById[second.id]!];
 
       database.execute(
         'CREATE TRIGGER fail_second_retract BEFORE UPDATE ON published_stories '
@@ -520,19 +533,6 @@ void main() {
       expect(plan, anyElement(contains('idx_published_stories_cluster_mode')));
       expect(plan, everyElement(isNot(contains('SCAN studies'))));
       expect(plan, everyElement(isNot(contains('SCAN published_stories'))));
-    });
-
-    test('publishedSince uses idx_published_stories_mode_date_asc without a temp sort', () async {
-      await store.publishedSince(day('2027-01-15'));
-      final call = database.calls.last;
-      final plan = database.queryPlan(call.sql, call.values);
-      expect(plan, anyElement(contains('idx_published_stories_mode_date_asc')));
-      expect(plan, everyElement(isNot(contains('SCAN published_stories'))));
-      expect(plan, everyElement(isNot(contains('SCAN studies'))));
-      expect(
-        plan,
-        everyElement(isNot(contains('USE TEMP B-TREE FOR ORDER BY'))),
-      );
     });
 
     test('publishedForSweepSince uses idx_published_stories_mode_date_asc without a temp sort', () async {

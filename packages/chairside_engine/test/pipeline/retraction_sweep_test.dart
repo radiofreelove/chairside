@@ -19,10 +19,10 @@ void main() {
 
   /// The id of the published story about the study [number].
   Future<String> storyAbout(int number) async => [
-    for (final it in await room.stores.stories.publishedSince(
+    for (final it in await room.stores.stories.publishedForSweepSince(
       CalendarDate.parse('2026-01-01'),
     ))
-      if (it.story.primarySource.identifiers.doi == doi(number)) it.story.id,
+      if (it.identifiers.doi == doi(number)) it.storyId,
   ].single;
 
   Future<void> publishTwoStudies() async {
@@ -346,12 +346,12 @@ void main() {
       }
       await local.run();
       local.now = DateTime.utc(2027, 1, 18, 9, 24);
-      final published = await local.stores.stories.publishedSince(
+      final published = await local.stores.stories.publishedForSweepSince(
         CalendarDate.parse('2026-01-01'),
       );
       expect(published, hasLength(storyCount));
       for (final (index, item) in published.indexed) {
-        final doi = item.story.primarySource.identifiers.doi!;
+        final doi = item.identifiers.doi!;
         local.notices[doi] = index.isEven
             ? ['retraction']
             : ['expression_of_concern'];
@@ -361,9 +361,9 @@ void main() {
       expect(local.alerts(), [
         for (final (index, item) in published.indexed)
           if (index.isEven)
-            'Took down story ${item.story.id}'
+            'Took down story ${item.storyId}'
           else
-            'Read a notice about story ${item.story.id}: the journal '
+            'Read a notice about story ${item.storyId}: the journal '
                 'published an expression of concern',
       ]);
       return (local.database.requests, local.alerts());
