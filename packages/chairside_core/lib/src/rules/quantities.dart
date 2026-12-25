@@ -128,8 +128,23 @@ final class Quantity {
 /// Names that contain digits, such as `HER2` or `5-FU`, are not quantities.
 List<Quantity> parseQuantities(String sentence) {
   final found = <Quantity>[];
-  for (final match in _scanner.allMatches(sentence)) {
-    found.addAll(_read(match, sentence));
+  var offset = 0;
+  while (offset < sentence.length) {
+    var restarted = false;
+    for (final match in _scanner.allMatches(sentence, offset)) {
+      if (match.namedGroup('number') != null) {
+        final (:quantity, :end) = _readNumberOrPair(match, sentence);
+        if (quantity != null) found.add(quantity);
+        if (end > match.end) {
+          offset = end;
+          restarted = true;
+          break;
+        }
+      } else {
+        found.addAll(_read(match, sentence));
+      }
+    }
+    if (!restarted) break;
   }
   return _inheritUnits(found, sentence);
 }
@@ -212,6 +227,15 @@ final _wordNumber =
 /// Digits or number words, in any capitalization.
 final _number = '(?:\\d+(?:\\.\\d+)?|${_eitherCase(_wordNumber)})';
 
+/// A single starter token for a number word, kept compact for [_scanner].
+final _wordNumberHead = '(?:$_tensWords|$_smallWords|a hundred)(?![a-z])';
+
+/// Digits or a single number-word starter token for [_scanner].
+final _numberHead = '(?:\\d+(?:\\.\\d+)?|${_eitherCase(_wordNumberHead)})';
+
+/// Anchored matcher that extends a word-number starter to a full word number.
+final _wordNumberMatcher = RegExp(_eitherCase(_wordNumber));
+
 /// Lets the first letter of each word in [pattern] be a capital.
 String _eitherCase(String pattern) => pattern.replaceAllMapped(
   RegExp(r'(?<![a-z\\(?!\[])([a-z])(?=[a-z]+)'),
@@ -284,16 +308,6 @@ final _scanner = RegExp(
         r'(?:day|daily|week|weekly|month|monthly|year|yearly)\b)?)',
     r'(?<vague>\b(?:[Dd]ozens|[Hh]undreds|[Tt]housands|[Mm]illions|'
         r'[Bb]illions)\b)',
-    // 48 of 95, 728 per 1000, 1 in 4, 48/95
-    '(?<pair>(?<![\\w./-])(?<part>$_number)(?: out of | of )'
-        '(?:(?:the|every|all|these) )?(?<whole>$_number)(?![\\d%]|\\.\\d|/)|'
-        '(?<![\\w./-])(?<part4>$_number) per (?:every )?(?<whole4>$_number)'
-        '(?![\\d%]|\\.\\d|/| ?(?:$_timeUnits)\\b| (?:person|patient|'
-        'participant|woman|treatment)s?[- ](?:years?|months?|days?)\\b)|'
-        '(?<![\\w./-])(?<part2>[1-9]|${_eitherCase('one|two|three|four|five|six|seven|eight|nine')}) in '
-        '(?:every )?(?<whole2>\\d{1,2}|100|${_eitherCase(_below100)})'
-        '(?![\\d%]|\\.\\d| ?(?:$_timeUnits)\\b)|'
-        r'(?<![\w./-])(?<part3>\d+)/(?<whole3>\d+)(?![\w./]))',
     // week 24, day 1
     r'(?<point>(?<![A-Za-z])(?<pointUnit>[Ww]eek|[Dd]ay|[Mm]onth|[Yy]ear|'
         r'[Cc]ycle)s?[ -](?<points>\d+(?![\d.]*\d|%| ?%)'
@@ -309,25 +323,47 @@ final _scanner = RegExp(
         r'[Ii]nterleukin|[Cc]laudin|[Pp]eptide|[Oo]mega|[Ee]xons?|'
         r'[Cc]hromosome|[Tt]opoisomerase|CDK|PD|PARP|IL|CA)[ -]\d+(?:\.\d+)?'
         r'(?:(?:/| and | or )\d+(?![\d%]|\.\d))?))',
-    // 74%, 12-month, 3 more weeks, 604, -8.4 points
+    // 74%, 12-month, 3 more weeks, 604, -8.4 points, and pair heads
     '(?<number>(?<![\\w.])(?<sign>(?:(?<=^)|(?<=[ (\\[:=,<>]))-(?=\\d))?'
-        '(?<value>$_number)'
-        r'(?:'
-        r'(?<points2>[- ]?(?:% ?points?|percentage[- ]points?)\b)|'
-        r'(?<percent>%| (?:percent|per cent)\b)|'
-        r'(?<fold>[- ]?fold\b|x\b| times\b(?<often2> (?:an?|per|each|every) '
-        r'(?:day|week|month|year)\b| (?:daily|weekly|monthly|yearly)\b)?)|'
-        r'(?<age>[- ](?:and|or)[- ](?:older|over|above|younger|under|up)\b)|'
-        '(?<unit>(?<hyphen>-)?(?: ?|(?: (?:more|extra|additional|full|whole|'
-        r'consecutive|straight|weekly|monthly|daily))? )'
-        '(?<measure>$_timeUnits|$_doseUnits|$_eventUnits|points?)\\b'
-        r'(?<old>[- ]olds?\b| of age\b|(?:,? (?:and|or))? (?:older|younger|'
-        r'over|under)\b)?)'
-        r')?)',
+        '(?<value>$_numberHead))',
     // after a year
     r'(?<single>(?<=\b(?:after|within|for|at|over|by|about|nearly|almost) )'
         r'an? (?:full )?(?<singleUnit>year|month|week|day|hour)\b)',
   ].join('|'),
+);
+
+final _integerDigits = RegExp(r'^\d+$');
+final _inPart = RegExp(
+  '^(?:[1-9]|${_eitherCase('one|two|three|four|five|six|seven|eight|nine')})\$',
+);
+final _pairOfTail = RegExp(
+  '(?: out of | of )(?:(?:the|every|all|these) )?(?<whole>$_number)'
+  r'(?![\d%]|\.\d|/)',
+);
+final _pairPerTail = RegExp(
+  ' per (?:every )?(?<whole>$_number)'
+  '(?![\\d%]|\\.\\d|/| ?(?:$_timeUnits)\\b| (?:person|patient|'
+  'participant|woman|treatment)s?[- ](?:years?|months?|days?)\\b)',
+);
+final _pairInTail = RegExp(
+  ' in (?:every )?(?<whole>\\d{1,2}|100|${_eitherCase(_below100)})'
+  '(?![\\d%]|\\.\\d| ?(?:$_timeUnits)\\b)',
+);
+final _pairSlashTail = RegExp(r'/(?<whole>\d+)(?![\w./])');
+
+final _numberSuffix = RegExp(
+  r'(?:'
+  r'(?<points2>[- ]?(?:% ?points?|percentage[- ]points?)\b)|'
+  r'(?<percent>%| (?:percent|per cent)\b)|'
+  r'(?<fold>[- ]?fold\b|x\b| times\b(?<often2> (?:an?|per|each|every) '
+  r'(?:day|week|month|year)\b| (?:daily|weekly|monthly|yearly)\b)?)|'
+  r'(?<age>[- ](?:and|or)[- ](?:older|over|above|younger|under|up)\b)|'
+  '(?<unit>(?<hyphen>-)?(?: ?|(?: (?:more|extra|additional|full|whole|'
+  r'consecutive|straight|weekly|monthly|daily))? )'
+  '(?<measure>$_timeUnits|$_doseUnits|$_eventUnits|points?)\\b'
+  r'(?<old>[- ]olds?\b| of age\b|(?:,? (?:and|or))? (?:older|younger|'
+  r'over|under)\b)?)'
+  r')',
 );
 
 Iterable<Quantity> _read(RegExpMatch match, String sentence) sync* {
@@ -386,18 +422,6 @@ Iterable<Quantity> _read(RegExpMatch match, String sentence) sync* {
     );
   } else if (group('vague') != null) {
     yield make(match[0]!.toLowerCase(), QuantityUnit.vague);
-  } else if (group('pair') != null) {
-    final part =
-        group('part') ?? group('part2') ?? group('part3') ?? group('part4')!;
-    final whole =
-        group('whole') ??
-        group('whole2') ??
-        group('whole3') ??
-        group('whole4')!;
-    yield make(
-      '${_numberValue(part)}/${_numberValue(whole)}',
-      QuantityUnit.pair,
-    );
   } else if (group('point') != null) {
     final unit = group('pointUnit')!.toLowerCase();
     for (final value in _digits.allMatches(group('points')!)) {
@@ -409,9 +433,104 @@ Iterable<Quantity> _read(RegExpMatch match, String sentence) sync* {
     }
   } else if (group('single') != null) {
     yield make('1', group('singleUnit')!);
-  } else if (group('number') != null) {
-    if (_readNumber(match, sentence, make) case final quantity?) yield quantity;
   }
+}
+
+RegExpMatch? _prefix(RegExp pattern, String text, int start) =>
+    pattern.matchAsPrefix(text, start) as RegExpMatch?;
+
+bool _canStartPair(String sentence, int start, String? sign) {
+  if (sign != null) return false;
+  if (start == 0) return true;
+  final prev = sentence.codeUnitAt(start - 1);
+  return prev != 0x2F /* / */ && prev != 0x2D /* - */;
+}
+
+RegExpMatch? _matchPairTail(String sentence, String raw, int numberEnd) {
+  if (numberEnd >= sentence.length) return null;
+  final next = sentence.codeUnitAt(numberEnd);
+  if (next == 0x2F /* / */ ) {
+    if (!_integerDigits.hasMatch(raw)) return null;
+    return _prefix(_pairSlashTail, sentence, numberEnd);
+  }
+  if (next != 0x20 /* space */ ) return null;
+  if (sentence.startsWith(' out of ', numberEnd) ||
+      sentence.startsWith(' of ', numberEnd)) {
+    return _prefix(_pairOfTail, sentence, numberEnd);
+  }
+  if (sentence.startsWith(' per ', numberEnd)) {
+    return _prefix(_pairPerTail, sentence, numberEnd);
+  }
+  if (sentence.startsWith(' in ', numberEnd) && _inPart.hasMatch(raw)) {
+    return _prefix(_pairInTail, sentence, numberEnd);
+  }
+  return null;
+}
+
+({Quantity? quantity, int end}) _readNumberOrPair(
+  RegExpMatch match,
+  String sentence,
+) {
+  final sign = match.namedGroup('sign');
+  var raw = match.namedGroup('value')!;
+  var numberEnd = match.end;
+
+  if (sign == null && !_startsWithDigit.hasMatch(raw)) {
+    final wordMatch = _prefix(_wordNumberMatcher, sentence, match.start);
+    if (wordMatch != null) {
+      raw = wordMatch[0]!;
+      numberEnd = wordMatch.end;
+    }
+  }
+
+  if (_canStartPair(sentence, match.start, sign)) {
+    final pairMatch = _matchPairTail(sentence, raw, numberEnd);
+    if (pairMatch != null) {
+      final whole = pairMatch.namedGroup('whole')!;
+      final end = pairMatch.end;
+      return (
+        quantity: Quantity(
+          '${_numberValue(raw)}/${_numberValue(whole)}',
+          QuantityUnit.pair,
+          start: match.start,
+          end: end,
+          text: sentence.substring(match.start, end).trim(),
+        ),
+        end: end,
+      );
+    }
+  }
+
+  final suffixMatch = _prefix(_numberSuffix, sentence, numberEnd);
+  final end = suffixMatch?.end ?? numberEnd;
+  Quantity make(
+    String value,
+    String unit, {
+    String? text,
+    bool isAge = false,
+    bool isAdjective = false,
+  }) => Quantity(
+    value,
+    unit,
+    start: match.start,
+    end: end,
+    text: (text ?? sentence.substring(match.start, end)).trim(),
+    isAge: isAge,
+    isAdjective: isAdjective,
+  );
+
+  return (
+    quantity: _readNumber(
+      raw: raw,
+      sign: sign,
+      start: match.start,
+      end: end,
+      suffix: suffixMatch,
+      sentence: sentence,
+      make: make,
+    ),
+    end: end,
+  );
 }
 
 typedef _Make = Quantity Function(
@@ -422,12 +541,19 @@ typedef _Make = Quantity Function(
   bool isAdjective,
 });
 
-Quantity? _readNumber(RegExpMatch match, String sentence, _Make make) {
-  String? group(String name) => match.namedGroup(name);
-  final raw = group('value')!;
+Quantity? _readNumber({
+  required String raw,
+  required String? sign,
+  required int start,
+  required int end,
+  required RegExpMatch? suffix,
+  required String sentence,
+  required _Make make,
+}) {
+  String? group(String name) => suffix?.namedGroup(name);
   final base = _numberValue(raw);
-  final value = group('sign') != null && base != '0' ? '-$base' : base;
-  final rest = textAfter(sentence, match.end);
+  final value = sign != null && base != '0' ? '-$base' : base;
+  final rest = textAfter(sentence, end);
 
   if (group('points2') != null) {
     return make(value, QuantityUnit.percentagePoint);
@@ -442,7 +568,7 @@ Quantity? _readNumber(RegExpMatch match, String sentence, _Make make) {
   if (group('age') != null) return make(value, QuantityUnit.year, isAge: true);
   if (group('unit') != null) {
     final unit = _singular(group('measure')!);
-    final before = textBefore(sentence, match.start);
+    final before = textBefore(sentence, start);
     return make(
       value,
       unit,
@@ -458,7 +584,7 @@ Quantity? _readNumber(RegExpMatch match, String sentence, _Make make) {
   return make(
     value,
     QuantityUnit.none,
-    isAge: _ageBefore.hasMatch(textBefore(sentence, match.start)),
+    isAge: _ageBefore.hasMatch(textBefore(sentence, start)),
   );
 }
 
