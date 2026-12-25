@@ -683,8 +683,8 @@ tbody th {
   container: phone / size;
   width: 100%;
   max-width: 24.5rem;
-  height: min(47rem, 88vh);
-  height: min(47rem, 88svh);
+  height: clamp(28rem, 88vh, 47rem);
+  height: clamp(28rem, 88svh, 47rem);
   overflow: hidden;
   overflow: clip;
   border: 1.5px solid var(--control-border);
@@ -693,7 +693,7 @@ tbody th {
   color: var(--primary-text);
   font: var(--type-body);
   letter-spacing: normal;
-  overflow-wrap: normal;
+  overflow-wrap: anywhere;
 }
 
 /* Stories end far enough down to clear every row of the dock. */
@@ -782,10 +782,15 @@ tbody th {
 .masthead {
   position: relative;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-xs);
   padding: var(--space-xxxl) var(--gutter) 0;
   overflow: clip;
   background: var(--canvas);
+}
+
+.masthead > * {
+  min-width: 0;
 }
 
 .device .wash {
@@ -906,7 +911,7 @@ tbody th {
 
 .figures {
   display: grid;
-  grid-template-columns: max-content 1fr;
+  grid-template-columns: max-content minmax(0, 1fr);
   gap: var(--space-l) var(--space-m);
   margin: var(--space-xl) calc(-1 * var(--gutter)) 0;
   padding: var(--space-xl) var(--gutter);
@@ -919,6 +924,10 @@ tbody th {
   grid-column: 1 / -1;
   align-items: center;
   row-gap: var(--space-xs);
+}
+
+.figure > * {
+  min-width: 0;
 }
 
 .figure-value {
@@ -1340,6 +1349,41 @@ tbody th {
   .studio:has(#studio-text-largest:checked) .masthead-notice {
     font-size: 0.8438rem;
   }
+}
+
+/* Keep tool sheets scrollable on short frames without covering the Done button. */
+@container phone (height < 32rem) {
+  .tool-sheet {
+    max-height: calc(100cqh - 2.5rem);
+  }
+
+  .sheet-body {
+    padding-block: var(--space-l);
+  }
+}
+
+/* Collapse side-by-side masthead and comparison figures on narrow frames. */
+@container phone (width < 20rem) {
+  .masthead {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .figures {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .figure-caption {
+    grid-column: 1;
+  }
+}
+
+/* Stack comparison figures at Largest text scale so values never clip bars. */
+.studio:has(#studio-text-largest:checked) .figures {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.studio:has(#studio-text-largest:checked) .figure-caption {
+  grid-column: 1;
 }
 
 .choices legend {

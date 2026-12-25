@@ -277,8 +277,16 @@ void main() {
 
     final device = ruleBody(RegExp(r'^\.device$'));
     expect(device, contains('container: phone / size;'));
-    expect(device, matches(RegExp(r'height:\s*min\([^;]*\b88vh\b[^;]*\);')));
-    expect(device, matches(RegExp(r'height:\s*min\([^;]*\b88svh\b[^;]*\);')));
+    expect(
+      device,
+      matches(RegExp(r'height:\s*clamp\(28rem,\s*88vh,\s*47rem\);')),
+    );
+    expect(
+      device,
+      matches(RegExp(r'height:\s*clamp\(28rem,\s*88svh,\s*47rem\);')),
+    );
+    expect(device, isNot(matches(RegExp(r'overflow-wrap:\s*normal\b'))));
+    expect(device, matches(RegExp(r'overflow-wrap:\s*anywhere;')));
     for (final minHeight in RegExp(
       r'min-height\s*:\s*([^;]+);',
     ).allMatches(device)) {
@@ -380,6 +388,52 @@ void main() {
     expect(fade, isNotNull);
     expect(fade, contains('height:'));
     expect(fade, isNot(contains('7rem')));
+  });
+
+  test('keeps tool sheets usable and wraps masthead and figures in narrow or short frames', () {
+    final shortSheet = RegExp(
+      r'@container phone \(height < 32rem\) \{((?:[^{}]*\{[^{}]*\})*[^{}]*)\}',
+    ).firstMatch(code)?[1];
+    expect(
+      shortSheet,
+      isNotNull,
+      reason: 'site.css must include @container phone (height < 32rem)',
+    );
+    final toolSheet = RegExp(r'\.tool-sheet\s*\{([^{}]*)\}')
+        .firstMatch(shortSheet!)?[1];
+    expect(toolSheet, contains('max-height: calc(100cqh - 2.5rem);'));
+
+    final sheetBody = RegExp(r'\.sheet-body\s*\{([^{}]*)\}')
+        .firstMatch(shortSheet)?[1];
+    expect(sheetBody, contains('padding-block: var(--space-l);'));
+
+    final mastheadChildren = RegExp(r'\.masthead\s*>\s*\*\s*\{([^{}]*)\}')
+        .firstMatch(code)?[1];
+    expect(mastheadChildren, contains('min-width: 0;'));
+
+    final figureChildren = RegExp(r'\.figure\s*>\s*\*\s*\{([^{}]*)\}')
+        .firstMatch(code)?[1];
+    expect(figureChildren, contains('min-width: 0;'));
+
+    final narrow = RegExp(
+      r'@container phone \(width < 20rem\) \{((?:[^{}]*\{[^{}]*\})*[^{}]*)\}',
+    ).firstMatch(code)?[1];
+    expect(
+      narrow,
+      isNotNull,
+      reason: 'site.css must include @container phone (width < 20rem)',
+    );
+    final narrowMasthead = RegExp(r'\.masthead\s*\{([^{}]*)\}')
+        .firstMatch(narrow!)?[1];
+    expect(narrowMasthead, contains('grid-template-columns: minmax(0, 1fr);'));
+
+    final narrowFigures = RegExp(r'\.figures\s*\{([^{}]*)\}')
+        .firstMatch(narrow)?[1];
+    expect(narrowFigures, contains('grid-template-columns: minmax(0, 1fr);'));
+
+    final narrowCaption = RegExp(r'\.figure-caption\s*\{([^{}]*)\}')
+        .firstMatch(narrow)?[1];
+    expect(narrowCaption, contains('grid-column: 1;'));
   });
 
   test(
