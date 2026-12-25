@@ -5,6 +5,7 @@ import 'package:chairside_flutter/ui/study_notes.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/fit.dart';
 import 'support/reader.dart';
 
 void main() {
@@ -68,6 +69,7 @@ void main() {
       story.whatsMissing,
       AppCopy.sourceHeading,
       story.primarySource.title,
+      formatSourceCitation(story.primarySource, nonBreakingDots: true),
       AppCopy.auditStamp(
         drafter: 'Google Gemini',
         rules: 58,
@@ -86,6 +88,124 @@ void main() {
     await reader.press(AppCopy.layerTwoToggle);
     expect(find.text(story.howItWorks), findsNothing);
   });
+
+  testWidgets(
+    'study notes render partial and missing identifiers cleanly with credit',
+    (tester) async {
+      final partial = Story.fromJson({
+        ...story.toJson(),
+        'primary_source': {
+          ...story.primarySource.toJson(),
+          'credit': 'Trial sponsored by National Cancer Institute.',
+          'identifiers': {'doi': null, 'nct': null, 'pmid': '40450658'},
+        },
+      });
+      final none = Story.fromJson({
+        ...story.toJson(),
+        'id': '8d2f41c7-0b3a-4e6d-8a57-91c4e2b7f699',
+        'primary_source': {
+          ...story.primarySource.toJson(),
+          'credit': null,
+          'identifiers': {'doi': null, 'nct': null, 'pmid': null},
+        },
+      });
+      final reader = await Reader.open(
+        tester,
+        fetch: () => signed(
+          Edition(
+            editionDate: sampleEdition.editionDate,
+            publishedAt: sampleEdition.publishedAt,
+            stories: [partial, none],
+            retractedIds: const [],
+          ),
+        ),
+      );
+      await reader.press(AppCopy.layerTwoToggle);
+      final partialCitation = formatSourceCitation(
+        partial.primarySource,
+        nonBreakingDots: true,
+      );
+      expect(partialCitation, contains('PMID 40450658'));
+      expect(partialCitation, isNot(contains('NCT')));
+      expect(partialCitation, isNot(contains('DOI')));
+      expect(find.text(partialCitation), findsOneWidget);
+      expect(
+        find.text('Trial sponsored by National Cancer Institute.'),
+        findsOneWidget,
+      );
+      expect(
+        tester.getRect(find.text(partial.primarySource.title)).bottom,
+        lessThan(tester.getRect(find.text(partialCitation)).top),
+      );
+      expect(
+        tester.getRect(find.text(partialCitation)).bottom,
+        lessThanOrEqualTo(
+          tester
+              .getRect(
+                find.text('Trial sponsored by National Cancer Institute.'),
+              )
+              .top,
+        ),
+      );
+
+      await reader.turn();
+      await reader.press(AppCopy.layerTwoToggle);
+      final noneCitation = formatSourceCitation(
+        none.primarySource,
+        nonBreakingDots: true,
+      );
+      expect(noneCitation.endsWith('·'), isFalse);
+      expect(noneCitation, isNot(contains('NCT')));
+      expect(noneCitation, isNot(contains('PMID')));
+      expect(noneCitation, isNot(contains('DOI')));
+      expect(find.text(noneCitation), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'study notes wrap a long DOI cleanly at 320x568 and 3.1x text scale',
+    (tester) async {
+      final longDoiStory = Story.fromJson({
+        ...story.toJson(),
+        'primary_source': {
+          ...story.primarySource.toJson(),
+          'identifiers': {
+            'nct': 'NCT00819208',
+            'pmid': '40450658',
+            'doi': '10.1056/NEJMoa2502760-supplementary-protocol-update-2027-extended',
+          },
+        },
+      });
+      final reader = await Reader.open(
+        tester,
+        screen: Screen.small,
+        textScale: 3.1,
+        fetch: () => signed(
+          Edition(
+            editionDate: sampleEdition.editionDate,
+            publishedAt: sampleEdition.publishedAt,
+            stories: [longDoiStory],
+            retractedIds: const [],
+          ),
+        ),
+      );
+      reader.controller.toggleNotes(longDoiStory.id);
+      await tester.pumpAndSettle();
+      final citation = formatSourceCitation(
+        longDoiStory.primarySource,
+        nonBreakingDots: true,
+      );
+      for (
+        var step = 0;
+        step < 20 && find.text(citation).evaluate().isEmpty;
+        step++
+      ) {
+        await reader.scroll(400);
+      }
+      expect(find.text(citation), findsOneWidget);
+      expectEverythingFits(tester, Screen.small);
+    },
+  );
 
   testWidgets('notes stay open when the reader comes back', (tester) async {
     final reader = await Reader.open(tester);
@@ -267,6 +387,14 @@ void main() {
     expect(
       reader.device.speaking,
       listenScript(story, withNotes: true, isRetracted: false),
+    );
+    expect(
+      reader.device.speaking!.join(' '),
+      allOf(
+        isNot(contains('NCT00819208')),
+        isNot(contains('PMID')),
+        isNot(contains('DOI')),
+      ),
     );
     reader.device.finishSpeaking();
     await tester.pumpAndSettle();

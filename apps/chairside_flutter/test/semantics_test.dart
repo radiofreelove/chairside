@@ -69,7 +69,7 @@ void main() {
       'text: ${story.whatsMissing}',
       'heading 3: ${AppCopy.sourceHeading}',
       'text: ${source.title}',
-      'text: The New England Journal of Medicine. Published 1 June 2025.',
+      'text: ${formatSourceCitation(source, nonBreakingDots: true)}',
       'link: ${AppCopy.sourceLink} (${AppCopy.sourceLinkHint})',
       'text: ${auditLine(story.audit)}',
     ]);

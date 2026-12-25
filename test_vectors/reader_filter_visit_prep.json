@@ -3530,5 +3530,128 @@
       "accessible": "Breast, 6 stories",
       "done": "Show 6 stories"
     }
+  ],
+  "source_citations": [
+    {
+      "name": "all identifiers in display order",
+      "source": {
+        "title": "Structured Exercise after Adjuvant Chemotherapy for Colon Cancer.",
+        "publisher": "The New England Journal of Medicine",
+        "url": "https://doi.org/10.1056/NEJMoa2502760",
+        "published_on": "2025-06-01",
+        "credit": null,
+        "identifiers": {
+          "doi": "10.1056/NEJMoa2502760",
+          "nct": "NCT00819208",
+          "pmid": "40450658"
+        }
+      },
+      "identifiers": [
+        "NCT00819208",
+        "PMID 40450658",
+        "DOI 10.1056/NEJMoa2502760"
+      ],
+      "citation": "The New England Journal of Medicine · Published 1 June 2025 · NCT00819208 · PMID 40450658 · DOI 10.1056/NEJMoa2502760",
+      "citation_non_breaking": "The New England Journal of Medicine · Published 1 June 2025 · NCT00819208 · PMID 40450658 · DOI 10.1056/NEJMoa2502760"
+    },
+    {
+      "name": "only NCT identifier",
+      "source": {
+        "title": "Structured Exercise after Adjuvant Chemotherapy for Colon Cancer.",
+        "publisher": "The New England Journal of Medicine",
+        "url": "https://doi.org/10.1056/NEJMoa2502760",
+        "published_on": "2025-06-01",
+        "credit": null,
+        "identifiers": {
+          "doi": null,
+          "nct": "NCT02116530",
+          "pmid": null
+        }
+      },
+      "identifiers": [
+        "NCT02116530"
+      ],
+      "citation": "The New England Journal of Medicine · Published 1 June 2025 · NCT02116530",
+      "citation_non_breaking": "The New England Journal of Medicine · Published 1 June 2025 · NCT02116530"
+    },
+    {
+      "name": "only PMID identifier",
+      "source": {
+        "title": "Structured Exercise after Adjuvant Chemotherapy for Colon Cancer.",
+        "publisher": "The New England Journal of Medicine",
+        "url": "https://doi.org/10.1056/NEJMoa2502760",
+        "published_on": "2025-06-01",
+        "credit": null,
+        "identifiers": {
+          "doi": null,
+          "nct": null,
+          "pmid": "40450658"
+        }
+      },
+      "identifiers": [
+        "PMID 40450658"
+      ],
+      "citation": "The New England Journal of Medicine · Published 1 June 2025 · PMID 40450658",
+      "citation_non_breaking": "The New England Journal of Medicine · Published 1 June 2025 · PMID 40450658"
+    },
+    {
+      "name": "NCT and DOI without PMID",
+      "source": {
+        "title": "Structured Exercise after Adjuvant Chemotherapy for Colon Cancer.",
+        "publisher": "The New England Journal of Medicine",
+        "url": "https://doi.org/10.1056/NEJMoa2502760",
+        "published_on": "2025-06-01",
+        "credit": null,
+        "identifiers": {
+          "doi": "10.1056/NEJMoa2502760",
+          "nct": "NCT00819208",
+          "pmid": null
+        }
+      },
+      "identifiers": [
+        "NCT00819208",
+        "DOI 10.1056/NEJMoa2502760"
+      ],
+      "citation": "The New England Journal of Medicine · Published 1 June 2025 · NCT00819208 · DOI 10.1056/NEJMoa2502760",
+      "citation_non_breaking": "The New England Journal of Medicine · Published 1 June 2025 · NCT00819208 · DOI 10.1056/NEJMoa2502760"
+    },
+    {
+      "name": "only long DOI identifier",
+      "source": {
+        "title": "Structured Exercise after Adjuvant Chemotherapy for Colon Cancer.",
+        "publisher": "The New England Journal of Medicine",
+        "url": "https://doi.org/10.1056/NEJMoa2502760",
+        "published_on": "2025-06-01",
+        "credit": null,
+        "identifiers": {
+          "doi": "10.1056/NEJMoa2502760-supplementary-protocol-update-2027",
+          "nct": null,
+          "pmid": null
+        }
+      },
+      "identifiers": [
+        "DOI 10.1056/NEJMoa2502760-supplementary-protocol-update-2027"
+      ],
+      "citation": "The New England Journal of Medicine · Published 1 June 2025 · DOI 10.1056/NEJMoa2502760-supplementary-protocol-update-2027",
+      "citation_non_breaking": "The New England Journal of Medicine · Published 1 June 2025 · DOI 10.1056/NEJMoa2502760-supplementary-protocol-update-2027"
+    },
+    {
+      "name": "no identifiers",
+      "source": {
+        "title": "Structured Exercise after Adjuvant Chemotherapy for Colon Cancer.",
+        "publisher": "The New England Journal of Medicine",
+        "url": "https://doi.org/10.1056/NEJMoa2502760",
+        "published_on": "2025-06-01",
+        "credit": null,
+        "identifiers": {
+          "doi": null,
+          "nct": null,
+          "pmid": null
+        }
+      },
+      "identifiers": [],
+      "citation": "The New England Journal of Medicine · Published 1 June 2025",
+      "citation_non_breaking": "The New England Journal of Medicine · Published 1 June 2025"
+    }
   ]
 }

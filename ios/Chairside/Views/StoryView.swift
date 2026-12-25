@@ -271,9 +271,8 @@ struct StudyNotes: View {
   @ViewBuilder
   private var source: some View {
     let source = story.primarySource
-    let published = ChairsideCopy.published(date: source.publishedOn.longText)
     Words(source.title, ChairsideType.body)
-    Words("\(source.publisher). \(published).", ChairsideType.caption, .secondary)
+    Words(source.citationLine(nonBreakingDots: true), ChairsideType.caption, .secondary)
       .padding(.top, Space.xs)
     if let credit = source.credit {
       Words(credit, ChairsideType.caption, .secondary)

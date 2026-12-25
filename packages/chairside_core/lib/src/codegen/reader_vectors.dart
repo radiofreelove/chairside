@@ -2,6 +2,7 @@ import '../design/app_copy.dart';
 import '../enums/wire_enums.dart';
 import '../model/calendar_date.dart';
 import '../model/edition.dart';
+import '../model/story.dart';
 import '../reader/comparison.dart';
 import '../reader/dates.dart';
 import '../reader/edition_deck.dart';
@@ -9,6 +10,7 @@ import '../reader/model_names.dart';
 import '../reader/notices.dart';
 import '../reader/reader_state.dart';
 import '../reader/reader_state_machine.dart';
+import '../reader/visit_prep.dart';
 import '../rules/limits.dart';
 import 'number_text.dart';
 import 'reader_script.dart';
@@ -442,7 +444,61 @@ Future<Map<String, Object?>> readerVectors() async {
           'done': AppCopy.filterDone(count),
         },
     ],
+    'source_citations': _sourceCitationVectors(),
   };
+}
+
+List<Map<String, Object?>> _sourceCitationVectors() {
+  PrimarySource makeSource(SourceIdentifiers identifiers) => PrimarySource(
+    title: exerciseColonStory.primarySource.title,
+    publisher: exerciseColonStory.primarySource.publisher,
+    url: exerciseColonStory.primarySource.url,
+    publishedOn: exerciseColonStory.primarySource.publishedOn,
+    credit: null,
+    identifiers: identifiers,
+  );
+  final cases = <(String name, PrimarySource source)>[
+    ('all identifiers in display order', exerciseColonStory.primarySource),
+    (
+      'only NCT identifier',
+      makeSource(const SourceIdentifiers(nct: 'NCT02116530')),
+    ),
+    (
+      'only PMID identifier',
+      makeSource(const SourceIdentifiers(pmid: '40450658')),
+    ),
+    (
+      'NCT and DOI without PMID',
+      makeSource(
+        const SourceIdentifiers(
+          nct: 'NCT00819208',
+          doi: '10.1056/NEJMoa2502760',
+        ),
+      ),
+    ),
+    (
+      'only long DOI identifier',
+      makeSource(
+        const SourceIdentifiers(
+          doi: '10.1056/NEJMoa2502760-supplementary-protocol-update-2027',
+        ),
+      ),
+    ),
+    ('no identifiers', makeSource(const SourceIdentifiers())),
+  ];
+  return [
+    for (final (name, source) in cases)
+      {
+        'name': name,
+        'source': source.toJson(),
+        'identifiers': formatSourceIdentifiers(source.identifiers),
+        'citation': formatSourceCitation(source),
+        'citation_non_breaking': formatSourceCitation(
+          source,
+          nonBreakingDots: true,
+        ),
+      },
+  ];
 }
 
 const _day = '2027-01-15';

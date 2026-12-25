@@ -97,6 +97,11 @@ void main() {
             EvidenceCertainty.maxSteps,
           ),
           'published': AppCopy.published(formatLongDate(source.publishedOn)),
+          'citation': formatSourceCitation(source),
+          'citation_non_breaking': formatSourceCitation(
+            source,
+            nonBreakingDots: true,
+          ),
           'audit': auditLine(story.audit),
           'comparison': _comparison(story.whyItMatters),
           'listen': listenScript(story, withNotes: false, isRetracted: false),
@@ -400,6 +405,29 @@ void main() {
         expect(AppCopy.filterCount(label, count), item['toggle']);
         expect(AppCopy.filterCountAccessible(label, count), item['accessible']);
         expect(AppCopy.filterDone(count), item['done']);
+      }
+    });
+
+    test('formats source identifiers and citation lines the same way', () {
+      final cases = _objects(file['source_citations']);
+      expect(cases, isNotEmpty);
+      for (final item in cases) {
+        final name = item['name']! as String;
+        final source = Story.fromJson({
+          ...sampleEdition.stories.first.toJson(),
+          'primary_source': item['source'],
+        }).primarySource;
+        expect(
+          formatSourceIdentifiers(source.identifiers),
+          item['identifiers'],
+          reason: name,
+        );
+        expect(formatSourceCitation(source), item['citation'], reason: name);
+        expect(
+          formatSourceCitation(source, nonBreakingDots: true),
+          item['citation_non_breaking'],
+          reason: name,
+        );
       }
     });
   });

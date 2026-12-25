@@ -18,6 +18,7 @@ Until the first build goes to TestFlight, changes are grouped by day. From 1.0 (
 
 ### Changed
 
+- Study notes on iOS and in the Flutter design twin now render the shared source citation line (`publisher`, publication date, and available `NCT`, `PMID`, and `DOI` identifiers with non-breaking middle-dot separators), matching Visit prep cards while keeping read-aloud scripts unchanged.
 - Plain-language reader copy and model names (PR #52); mode-aware masthead, active filter banner, and dock status indicators (PR #53); and glossary term capsules surfaced in layer one with certainty spoken first when reading aloud (PR #55).
 - The daily run schedule in `.github/workflows/daily-edition.yml` and matching docs and wiki pages moves from `08:17 UTC` to `10:17 UTC` so the initial run starts after these updates land.
 - The iOS workflow (`.github/workflows/ios-ci-release.yml`) now compiles the `Chairside` scheme once in `parity` with `xcodebuild build-for-testing`, packs `ios/DerivedData/Build/Products` into a tar artifact with 1-day retention, and runs `screens` via `xcodebuild test-without-building -xctestrun` without installing XcodeGen or recompiling. Pull requests and `claude/**` pushes now run `screens` on `iPhone SE (3rd generation)` (`320x568`, audited), cutting pull request `macos-26` runner acquisitions from five to two, while pushes to `main` and `workflow_dispatch` runs still verify all four simulators and produce all three App Store screenshot sets before `release`. See [ADR-0019](docs/decisions/0019-ios-single-build-and-split-pr-matrix.md) (PR #46).

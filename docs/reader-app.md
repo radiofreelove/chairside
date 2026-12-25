@@ -9,7 +9,7 @@ It is not in the App Store yet. The [roadmap](roadmap.md) shows what is missing.
 | Place | What it is for |
 | --- | --- |
 | Story | One page for each story, six at most, with plain-language words to know below the takeaways, then a resting page |
-| Study notes | How the treatment works, what is still unknown, and the primary source, folded away until someone wants them |
+| Study notes | How the treatment works, what is still unknown, and the primary source with its publisher, publication date, and clinical identifiers (`NCT`, `PMID`, `DOI`), folded away until someone wants them |
 | Filter | 13 topics, saved stories, or everything, with on-device story counts on every option and a live total before closing. When a topic or saved filter is active, the dock button names it (`Saved` or `Filter (N)`), the first page opens with a shaded summary banner and reset button, saved mode replaces today's date in the masthead with `Saved stories`, and the resting page names the end of the filtered or saved list with a button back to today's edition. |
 | Comfort | Light or evening colors, three steps of text size on top of the device's own, and the side of the thumb |
 | Visit prep | Saved stories with saved date, clinical identifiers, any correction notice, a private question each, direct story and source links, inline confirmation before removing a story with a question or from an earlier edition, an in-session undo bar after removal, a note for the visit, and one page to share or print |
