@@ -226,4 +226,55 @@ void main() {
       expect(log, isNot(contains(secret)));
     }
   });
+
+  test(
+    'bounds concurrent registry checks to four and preserves story order',
+    () async {
+      // Publish 10 stories across two days so the sweep checks more than 4.
+      for (var number = 1; number <= 5; number++) {
+        room.listStudy(number);
+      }
+      await room.run();
+      room.now = room.now.add(const Duration(days: 1));
+      for (var number = 6; number <= 10; number++) {
+        room.listStudy(number);
+      }
+      await room.run();
+      room.now = room.now.add(const Duration(days: 2));
+
+      final retractedId = await storyAbout(2);
+      final flaggedId = await storyAbout(8);
+      room.notices[doi(2)] = ['retraction'];
+      room.notices[doi(8)] = ['expression_of_concern'];
+
+      var active = 0;
+      var peak = 0;
+      room.onRegistry = (url) async {
+        active++;
+        if (active > peak) peak = active;
+        final studyNumber = int.parse(url.path.split('.').last);
+        // Earlier studies finish slower so out-of-order completion would
+        // misattribute results if order were not preserved.
+        await Future<void>.delayed(
+          Duration(milliseconds: (11 - studyNumber) * 4),
+        );
+        active--;
+      };
+
+      await room.sweep();
+      expect(peak, 4);
+      expect(
+        (await room.stores.stories.byId(retractedId))!.status,
+        RetractionStatus.retracted,
+      );
+      expect(
+        (await room.stores.stories.byId(flaggedId))!.status,
+        RetractionStatus.flagged,
+      );
+      expect(
+        lastRun()['counts_json'],
+        '{"checked":10,"retracted":1,"flagged":1,"refreshed":1}',
+      );
+    },
+  );
 }

@@ -7,6 +7,7 @@ import '../storage/pipeline_stores.dart';
 import '../storage/run_log.dart';
 import '../storage/story_store.dart';
 import 'edition_publisher.dart';
+import 'worker_queue.dart';
 
 /// Checks the stories of the past year for retractions.
 ///
@@ -50,10 +51,11 @@ final class RetractionSweep {
   Future<Map<String, int>> _sweep() async {
     final since = CalendarDate.fromInstant(_now()).addDays(-days);
     final stories = await _stores.stories.publishedSince(since);
-    final answers = await Future.wait([
-      for (final it in stories)
-        _integrity.signalsFor(it.story.primarySource.identifiers),
-    ]);
+    final answers = await runBounded(
+      stories,
+      (it) => _integrity.signalsFor(it.story.primarySource.identifiers),
+      limit: studiesAtOnce,
+    );
     final counts = {'checked': stories.length};
     for (final (index, it) in stories.indexed) {
       final result = await _handle(it, answers[index]);

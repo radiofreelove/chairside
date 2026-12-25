@@ -19,6 +19,7 @@ import 'edition_publisher.dart';
 import 'editorial_desk.dart';
 import 'intake.dart';
 import 'stage_breaker.dart';
+import 'worker_queue.dart';
 
 /// Not a single public source answered.
 final class NoSourceException implements PublicException {
@@ -70,7 +71,7 @@ final class DailyRun {
   static const _lastTriage = Duration(minutes: 5);
   static const _lastDraft = Duration(minutes: 8);
 
-  static const _studiesAtOnce = 4;
+  static const _studiesAtOnce = studiesAtOnce;
 
   /// From this many failures in a row on, a source is worth a look.
   static const _worryingFailures = 3;
@@ -166,9 +167,11 @@ final class DailyRun {
 
   /// Gate 2. A study that nobody could check stays where it is.
   Future<List<Study>> _checkIntegrity(List<Study> studies) async {
-    final reports = await Future.wait([
-      for (final study in studies) _integrity.check(study.source),
-    ]);
+    final reports = await runBounded(
+      studies,
+      (study) => _integrity.check(study.source),
+      limit: _studiesAtOnce,
+    );
     final clear = <Study>[];
     for (final (index, report) in reports.indexed) {
       final study = studies[index].withCheck(report);
@@ -433,9 +436,11 @@ final class DailyRun {
     final stories = _stores.stories;
     final today = CalendarDate.fromInstant(_now());
     final waiting = await stories.waiting();
-    final areReady = await Future.wait([
-      for (final it in waiting) _isReady(it, today),
-    ]);
+    final areReady = await runBounded(
+      waiting,
+      (it) => _isReady(it, today),
+      limit: _studiesAtOnce,
+    );
     final approved = [
       for (final (index, it) in waiting.indexed)
         if (areReady[index]) it.story,

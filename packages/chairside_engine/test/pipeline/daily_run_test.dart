@@ -180,6 +180,42 @@ void main() {
         contains('integrityRetractedOrTerminated'),
       );
     });
+
+    test(
+      'bounds concurrent Gate 2 checks to four and preserves study order',
+      () async {
+        for (var number = 1; number <= 8; number++) {
+          final day = (15 - number).toString().padLeft(2, '0');
+          room.listStudy(number, publishedOn: '2027-01-$day');
+        }
+        room.notices['10.5555/example.3'] = ['retraction'];
+        room.notices['10.5555/example.7'] = ['withdrawal'];
+
+        var active = 0;
+        var peak = 0;
+        room.onRegistry = (url) async {
+          active++;
+          if (active > peak) peak = active;
+          final studyNumber = int.parse(url.path.split('.').last);
+          await Future<void>.delayed(
+            Duration(milliseconds: (9 - studyNumber) * 4),
+          );
+          active--;
+        };
+
+        expect(await room.run(), RunStatus.succeeded);
+        expect(peak, 4);
+        expect(room.standing()['study-3'], 'quarantined');
+        expect(room.standing()['study-7'], 'quarantined');
+        expect(
+          [
+            for (final input in services.aiInputs['triage']!)
+              RegExp(r'<title>(Study \d+)').firstMatch(input)![1]!,
+          ],
+          ['Study 1', 'Study 2', 'Study 4', 'Study 5', 'Study 6', 'Study 8'],
+        );
+      },
+    );
   });
 
   group('the order', () {
@@ -590,6 +626,52 @@ void main() {
       await room.run();
       expect(services.liveEdition, same(before));
       expect(await room.stores.stories.waiting(), isEmpty);
+    });
+
+    test('re-checks overnight waiting stories with bounded concurrency and '
+        'preserves order', () async {
+      // Accumulate 6 overnight waiting stories (8 approved per day, 6 fit in
+      // each edition) so _publishNew checks more than 4 at once.
+      var nextStudy = 1;
+      for (var day = 0; day < 3; day++) {
+        for (var i = 0; i < 8; i++) {
+          room.listStudy(nextStudy++);
+        }
+        await room.run();
+        addDays(1);
+      }
+      final waiting = await room.stores.stories.waiting();
+      expect(waiting, hasLength(6));
+
+      final droppedDois = {
+        waiting[1].story.primarySource.identifiers.doi!,
+        waiting[4].story.primarySource.identifiers.doi!,
+      };
+      for (final doi in droppedDois) {
+        room.notices[doi] = ['retraction'];
+      }
+
+      var active = 0;
+      var peak = 0;
+      room.onRegistry = (url) async {
+        active++;
+        if (active > peak) peak = active;
+        final studyNumber = int.parse(url.path.split('.').last);
+        await Future<void>.delayed(
+          Duration(milliseconds: (30 - studyNumber) * 2),
+        );
+        active--;
+      };
+
+      expect(await room.run(), RunStatus.succeeded);
+      expect(peak, 4);
+      final expectedOrder = [
+        for (final it in waiting)
+          if (!droppedDois.contains(it.story.primarySource.identifiers.doi))
+            it.story.id,
+      ];
+      final live = (await room.liveEdition())!;
+      expect(live.stories.map((it) => it.id), expectedOrder);
     });
   });
 

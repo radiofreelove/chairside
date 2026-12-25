@@ -38,6 +38,9 @@ final class NewsRoom {
   /// DOIs that Crossref gives no answer about.
   final Set<String> unreachable = {};
 
+  /// Optional hook called on each registry lookup before answering.
+  Future<void> Function(Uri url)? onRegistry;
+
   /// The time on the wall.
   DateTime now = DateTime.utc(2027, 1, 15, 8, 20);
 
@@ -192,11 +195,14 @@ final class NewsRoom {
     ).run();
   }
 
-  FetchedPage _registryAnswer(Uri url) => switch (url.host) {
-    'api.crossref.org' => _paper(url.pathSegments.skip(1).join('/')),
-    'clinicaltrials.gov' => _trial(url.pathSegments.last),
-    _ => throw StateError('Not expected: $url'),
-  };
+  Future<FetchedPage> _registryAnswer(Uri url) async {
+    await onRegistry?.call(url);
+    return switch (url.host) {
+      'api.crossref.org' => _paper(url.pathSegments.skip(1).join('/')),
+      'clinicaltrials.gov' => _trial(url.pathSegments.last),
+      _ => throw StateError('Not expected: $url'),
+    };
+  }
 
   static FetchedPage _trial(String nct) => fakePage({
     'protocolSection': {

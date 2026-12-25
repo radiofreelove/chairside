@@ -32,7 +32,7 @@ void main() {
     connections = [];
     waits = [];
     now = Duration.zero;
-    return SafeHttpClient(
+    final client = SafeHttpClient(
       timeout: timeout,
       maxBytes: maxBytes,
       lookup: (host) async => hosts[host] ?? [_public4],
@@ -49,6 +49,8 @@ void main() {
       },
       elapsed: () => now,
     );
+    addTearDown(client.close);
+    return client;
   }
 
   Matcher refuses(String words) => throwsA(
@@ -125,6 +127,7 @@ void main() {
         lookup: (_) async => [_public4],
         connect: (_, _) => Socket.startConnect(raw.address, raw.port),
       );
+      addTearDown(client.close);
       await expectLater(
         client.fetch(Uri.parse('https://www.fda.gov/x')),
         refuses('more than 1000 bytes'),
@@ -246,6 +249,30 @@ void main() {
         refuses('The connection to www.fda.gov failed'),
       );
     });
+
+    test(
+      'reuses one keep-alive socket across repeated requests to one host',
+      () async {
+        final client = await start((request) => reply(200, request.uri.path));
+        for (var i = 1; i <= 4; i++) {
+          final page = await client.fetch(
+            Uri.parse('https://www.fda.gov/page-$i'),
+          );
+          expect(page.statusCode, 200);
+          expect(page.text, '/page-$i');
+        }
+        expect(server.requests, hasLength(4));
+        expect(connections, [(address: _public4.address, host: 'www.fda.gov')]);
+      },
+    );
+
+    test('closes cleanly before and after requests', () async {
+      final client = await start((_) => reply(200, 'ok'));
+      client.close();
+      final page = await client.fetch(Uri.parse('https://www.fda.gov/a'));
+      expect(page.statusCode, 200);
+      client.close();
+    });
   });
 
   group('redirects', () {
@@ -264,9 +291,10 @@ void main() {
       final page = await client.fetch(Uri.parse('https://www.fda.gov/a'));
       expect(page.text, 'there');
       expect('${page.url}', 'https://www.cancer.gov/c');
+      expect(server.lines, ['GET /a', 'GET /b', 'GET /c']);
       expect(
         [for (final connection in connections) connection.host],
-        ['www.fda.gov', 'www.fda.gov', 'www.cancer.gov'],
+        ['www.fda.gov', 'www.cancer.gov'],
       );
     });
 
@@ -358,6 +386,57 @@ void main() {
       now += const Duration(milliseconds: 100);
       await client.fetch(Uri.parse('https://www.fda.gov/b'));
       expect(waits, [const Duration(milliseconds: 150)]);
+    });
+
+    test('wait their turn before looking up the host address', () async {
+      final localServer = await FakeApiServer.start(
+        (_) => reply(200, 'ok', headers: {'connection': 'close'}),
+      );
+      addTearDown(localServer.close);
+      var clock = Duration.zero;
+      final lookupTimes = <Duration>[];
+      final waitQueue = <({Duration wakeAt, Completer<void> done})>[];
+      final client = SafeHttpClient(
+        lookup: (_) async {
+          lookupTimes.add(clock);
+          return [_public4];
+        },
+        connect: (_, _) =>
+            Socket.startConnect(localServer.base.host, localServer.base.port),
+        wait: (duration) {
+          final done = Completer<void>();
+          waitQueue.add((wakeAt: clock + duration, done: done));
+          return done.future;
+        },
+        elapsed: () => clock,
+      );
+      addTearDown(client.close);
+
+      const spacing = Duration(milliseconds: 250);
+      final futures = [
+        client.fetch(Uri.parse('https://api.crossref.org/a'), spacing: spacing),
+        client.fetch(Uri.parse('https://api.crossref.org/b'), spacing: spacing),
+        client.fetch(Uri.parse('https://api.crossref.org/c'), spacing: spacing),
+      ];
+
+      // Only the first request should have started DNS lookup before waits fire.
+      await Future<void>.delayed(Duration.zero);
+      expect(lookupTimes, [Duration.zero]);
+      expect(waitQueue, hasLength(2));
+
+      waitQueue.sort((a, b) => a.wakeAt.compareTo(b.wakeAt));
+      for (final entry in waitQueue) {
+        clock = entry.wakeAt;
+        entry.done.complete();
+        await Future<void>.delayed(Duration.zero);
+      }
+
+      await Future.wait(futures);
+      expect(lookupTimes, [
+        Duration.zero,
+        const Duration(milliseconds: 250),
+        const Duration(milliseconds: 500),
+      ]);
     });
   });
 
