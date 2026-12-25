@@ -148,13 +148,17 @@ struct EditionScreen: View {
     } else {
       filterLabel = ChairsideCopy.dockFilter
     }
+    let visitPrepLabel =
+      model.hasRetractedSaved
+      ? ChairsideCopy.dockVisitPrepCount(count: model.retractedSavedCount)
+      : ChairsideCopy.dockVisitPrep
     var actions = DockActions(tools: [
       DockAction(label: filterLabel, symbol: .filter, isActive: !filter.isEverything) {
         sheet = .filter
       },
       DockAction(label: ChairsideCopy.dockComfort, symbol: .comfort) { sheet = .comfort },
       DockAction(
-        label: ChairsideCopy.dockVisitPrep, symbol: .visitPrep,
+        label: visitPrepLabel, symbol: .visitPrep, isAttention: model.hasRetractedSaved,
         accessibilityLabel: model.hasRetractedSaved ? ChairsideCopy.dockVisitPrepRetracted : nil
       ) { sheet = .visitPrep },
       DockAction(label: ChairsideCopy.dockAbout, symbol: .about) { sheet = .about },
@@ -388,7 +392,7 @@ private struct StoryPage: View {
       : MastheadLayout.strip(theme, place: place)
     let notices = [
       model.editionNotice,
-      isFirst ? model.retractedSavedNotice : nil,
+      model.retractedSavedNotice,
     ].compactMap { $0 }
     let showFilterBanner = isFirst && !filter.isEverything
     SheetPage(header: header, frame: frame) {
@@ -542,13 +546,21 @@ private struct RestingPage: View {
     let isNoStories = model.emptyNotice == .noStories
     let header = MastheadLayout.strip(
       theme, place: .end(of: model.stories.count, words: railWords), isClear: true)
+    let notices = [
+      model.editionNotice,
+      model.retractedSavedNotice,
+    ].compactMap { $0 }
     ScrollingPage(header: header, frame: frame) {
       WindowLight(panes: ChairsideLayoutTokens.endCardLight)
     } content: {
       VStack(alignment: .leading, spacing: 0) {
-        if let notice = model.editionNotice {
+        if !notices.isEmpty {
           ShadedPart {
-            NoticeText(notice: notice, model: model, openVisitPrep: openVisitPrep)
+            VStack(alignment: .leading, spacing: ChairsideLayoutTokens.Space.l) {
+              ForEach(notices, id: \.self) { notice in
+                NoticeText(notice: notice, model: model, openVisitPrep: openVisitPrep)
+              }
+            }
           }
         }
         WholeWords(headline, ChairsideType.endHeadline, room: theme.textWidth)
@@ -570,7 +582,7 @@ private struct RestingPage: View {
       .frame(width: theme.columnWidth, alignment: .leading)
       .frame(
         minHeight: max(0, theme.height - header.full - frame.bottomRoom),
-        alignment: model.editionNotice == nil ? .bottom : .top)
+        alignment: notices.isEmpty ? .bottom : .top)
     }
     .task {
       guard model.emptyNotice == nil else { return }

@@ -343,42 +343,50 @@ void main() {
   });
 
   group('retracted saved story notice', () {
-    testWidgets('warns on the first story page, opens Visit prep, and clears '
-        'when removed', (tester) async {
-      final story = sampleEdition.stories.first;
-      var edition = sampleEdition;
-      final reader = await Reader.open(tester, fetch: () => signed(edition));
-      await reader.press(AppCopy.saveOff);
+    testWidgets(
+      'warns on every story page and the resting page, opens Visit prep, and '
+      'clears when removed',
+      (tester) async {
+        final story = sampleEdition.stories.first;
+        var edition = sampleEdition;
+        final reader = await Reader.open(tester, fetch: () => signed(edition));
+        await reader.press(AppCopy.saveOff);
 
-      edition = Edition(
-        editionDate: sampleEdition.editionDate,
-        publishedAt: sampleEdition.publishedAt.add(const Duration(minutes: 5)),
-        stories: sampleEdition.stories.sublist(1),
-        retractedIds: [story.id],
-      );
-      await tester.runAsync(reader.controller.refresh);
-      await tester.pumpAndSettle();
+        edition = Edition(
+          editionDate: sampleEdition.editionDate,
+          publishedAt: sampleEdition.publishedAt.add(
+            const Duration(minutes: 5),
+          ),
+          stories: sampleEdition.stories.sublist(1),
+          retractedIds: [story.id],
+        );
+        await tester.runAsync(reader.controller.refresh);
+        await tester.pumpAndSettle();
 
-      expect(find.text(AppCopy.retractedSavedNotice), findsOneWidget);
-      expect(reader.button(AppCopy.reviewVisitPrep), findsOneWidget);
+        expect(find.text(AppCopy.retractedSavedNotice), findsOneWidget);
+        expect(reader.button(AppCopy.reviewVisitPrep), findsOneWidget);
 
-      await reader.turn();
-      expect(find.text(AppCopy.retractedSavedNotice), findsNothing);
-      expect(reader.button(AppCopy.reviewVisitPrep), findsNothing);
+        await reader.turn();
+        expect(find.text(AppCopy.storyPosition(2, 5)), findsOneWidget);
+        expect(find.text(AppCopy.retractedSavedNotice), findsOneWidget);
+        expect(reader.button(AppCopy.reviewVisitPrep), findsOneWidget);
 
-      await reader.press(AppCopy.dockPrevious);
-      expect(find.text(AppCopy.retractedSavedNotice), findsOneWidget);
+        await reader.turn(4);
+        expect(find.text(AppCopy.railEnd), findsOneWidget);
+        expect(find.text(AppCopy.retractedSavedNotice), findsOneWidget);
+        expect(reader.button(AppCopy.reviewVisitPrep), findsOneWidget);
 
-      await reader.press(AppCopy.reviewVisitPrep);
-      expect(find.byType(ReaderSheet), findsOneWidget);
-      expect(find.text(AppCopy.retractedSaved), findsOneWidget);
+        await reader.press(AppCopy.reviewVisitPrep);
+        expect(find.byType(ReaderSheet), findsOneWidget);
+        expect(find.text(AppCopy.retractedSaved), findsOneWidget);
 
-      await reader.press(AppCopy.visitRemove);
-      expect(find.text(AppCopy.visitRemoveConfirmPrior), findsOneWidget);
-      await reader.press(AppCopy.visitConfirmRemove);
-      await reader.press(AppCopy.sheetClose);
-      expect(find.text(AppCopy.retractedSavedNotice), findsNothing);
-    });
+        await reader.press(AppCopy.visitRemove);
+        expect(find.text(AppCopy.visitRemoveConfirmPrior), findsOneWidget);
+        await reader.press(AppCopy.visitConfirmRemove);
+        await reader.press(AppCopy.sheetClose);
+        expect(find.text(AppCopy.retractedSavedNotice), findsNothing);
+      },
+    );
 
     testWidgets('still appears on a notice page when the filter is empty', (
       tester,
@@ -436,6 +444,163 @@ void main() {
           floating: [Dock.shapeKey, ReaderSheet.shapeKey],
         );
         semantics.dispose();
+      },
+    );
+
+    testWidgets('refreshing while on story 2 or the resting page shows the retraction '
+        'banner without navigating away', (tester) async {
+      final saved = sampleEdition.stories.first;
+      var edition = sampleEdition;
+      final reader = await Reader.open(tester, fetch: () => signed(edition));
+      await reader.press(AppCopy.saveOff);
+
+      // Advance to story 3 so story 2 remains open after story 1 is retracted.
+      await reader.turn(2);
+      expect(find.text(AppCopy.storyPosition(3, 6)), findsOneWidget);
+      final openHeadline = sampleEdition.stories[2].headline;
+
+      edition = Edition(
+        editionDate: sampleEdition.editionDate,
+        publishedAt: sampleEdition.publishedAt.add(const Duration(minutes: 5)),
+        stories: sampleEdition.stories.sublist(1),
+        retractedIds: [saved.id],
+      );
+      await tester.runAsync(reader.controller.refresh);
+      await tester.pumpAndSettle();
+
+      expect(find.text(AppCopy.storyPosition(2, 5)), findsOneWidget);
+      expect(find.text(openHeadline), findsOneWidget);
+      expect(find.text(AppCopy.retractedSavedNotice), findsOneWidget);
+      expect(reader.button(AppCopy.reviewVisitPrep), findsOneWidget);
+
+      // Also verify refreshing while on the resting page keeps the reader
+      // on the resting page and shows both edition and retraction notices.
+      await reader.turn(4);
+      expect(find.text(AppCopy.railEnd), findsOneWidget);
+      expect(find.text(AppCopy.retractedSavedNotice), findsOneWidget);
+      expect(reader.button(AppCopy.reviewVisitPrep), findsOneWidget);
+    });
+
+    testWidgets(
+      'Visit prep dock button shows attention styling and count across '
+      'one-row, two-row, and stacked layouts and clears when removed',
+      (tester) async {
+        BoxDecoration? buttonDecoration(String label) {
+          final button = find.byWidgetPredicate(
+            (widget) => widget is Pressable && widget.label == label,
+          );
+          final boxes = find.descendant(
+            of: button,
+            matching: find.byType(DecoratedBox),
+          );
+          if (boxes.evaluate().isEmpty) return null;
+          return tester.widget<DecoratedBox>(boxes.first).decoration
+              as BoxDecoration?;
+        }
+
+        final twoRetracted = ReaderState(
+          saved: [
+            SavedStory(
+              story: sampleEdition.stories[0],
+              savedOn: CalendarDate.parse('2027-01-10'),
+              isRetracted: true,
+            ),
+            SavedStory(
+              story: sampleEdition.stories[1],
+              savedOn: CalendarDate.parse('2027-01-10'),
+              isRetracted: true,
+            ),
+          ],
+        );
+
+        for (final (screen, scale) in [
+          (Screen.tablet, 1.0),
+          (Screen.small, 1.0),
+          (Screen.small, 3.1),
+        ]) {
+          final reader = await Reader.open(
+            tester,
+            screen: screen,
+            textScale: scale,
+            state: twoRetracted,
+          );
+          if (scale == 3.1) await reader.scroll(20000);
+          final twoLabel = AppCopy.dockVisitPrepCount(2);
+          expect(reader.button(twoLabel), findsOneWidget);
+          final box = buttonDecoration(twoLabel);
+          expect(box, isNotNull);
+          expect(box!.color, ChairsidePalette.daylight.wash);
+          expect(
+            (box.border as Border?)?.top.color,
+            ChairsidePalette.daylight.accentAttention,
+          );
+          expectEverythingFits(tester, screen);
+        }
+
+        // Removing one retracted story decrements the count from 2 to 1, and
+        // removing the last clears attention styling and restores the label.
+        final reader = await Reader.open(tester, state: twoRetracted);
+        expect(reader.button(AppCopy.dockVisitPrepCount(2)), findsOneWidget);
+
+        await reader.press(AppCopy.dockVisitPrepCount(2));
+        final removeFirst = find.bySemanticsLabel(
+          AppCopy.visitRemoveStory(sampleEdition.stories[0].headline),
+        );
+        await tester.ensureVisible(removeFirst);
+        await tester.pumpAndSettle();
+        await tester.tap(removeFirst);
+        await tester.pumpAndSettle();
+        await reader.press(AppCopy.sheetClose);
+
+        expect(reader.button(AppCopy.dockVisitPrepCount(1)), findsOneWidget);
+        expect(find.text(AppCopy.retractedSavedNotice), findsOneWidget);
+
+        await reader.press(AppCopy.dockVisitPrepCount(1));
+        final removeSecond = find.bySemanticsLabel(
+          AppCopy.visitRemoveStory(sampleEdition.stories[1].headline),
+        );
+        await tester.ensureVisible(removeSecond);
+        await tester.pumpAndSettle();
+        await tester.tap(removeSecond);
+        await tester.pumpAndSettle();
+        await reader.press(AppCopy.sheetClose);
+
+        expect(reader.button(AppCopy.dockVisitPrep), findsOneWidget);
+        expect(buttonDecoration(AppCopy.dockVisitPrep), isNull);
+        expect(find.text(AppCopy.retractedSavedNotice), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'story 2 and resting page with retraction notice fit on small screen '
+      'across text scales',
+      (tester) async {
+        final retracted = ReaderState(
+          saved: [
+            SavedStory(
+              story: sampleEdition.stories.last,
+              savedOn: CalendarDate.parse('2027-01-10'),
+              isRetracted: true,
+            ),
+          ],
+        );
+        for (final scale in const [1.0, 1.6, 3.1]) {
+          final reader = await Reader.open(
+            tester,
+            screen: Screen.small,
+            textScale: scale,
+            state: retracted,
+          );
+          await reader.turn();
+          expect(find.text(AppCopy.storyPosition(2, 6)), findsOneWidget);
+          expect(find.text(AppCopy.retractedSavedNotice), findsOneWidget);
+          expectEverythingFits(tester, Screen.small);
+
+          await reader.turn(5);
+          expect(find.text(AppCopy.railEnd), findsOneWidget);
+          expect(find.text(AppCopy.retractedSavedNotice), findsOneWidget);
+          expectEverythingFits(tester, Screen.small);
+        }
       },
     );
   });

@@ -124,6 +124,10 @@ abstract final class AppCopy {
   /// The dock button for saved stories and questions.
   static const dockVisitPrep = 'Visit prep';
 
+  /// The dock button for Visit prep when one or more saved stories were
+  /// retracted.
+  static const dockVisitPrepCountTemplate = 'Visit ({count})';
+
   /// The accessible label of the Visit prep dock button when a saved story was
   /// retracted.
   static const dockVisitPrepRetracted = 'Visit prep, retracted story to review';
@@ -425,6 +429,10 @@ abstract final class AppCopy {
   static String dockFilterCount(int count) =>
       fillCopy(dockFilterCountTemplate, {'count': '$count'});
 
+  /// The dock Visit prep label when [count] saved stories were retracted.
+  static String dockVisitPrepCount(int count) =>
+      fillCopy(dockVisitPrepCountTemplate, {'count': '$count'});
+
   /// The active banner text when [count] saved stories are shown.
   static String filterBannerSaved(int count) => count == 1
       ? filterBannerSavedOne
@@ -555,6 +563,7 @@ abstract final class AppCopy {
     'dockFilterCount': dockFilterCountTemplate,
     'dockComfort': dockComfort,
     'dockVisitPrep': dockVisitPrep,
+    'dockVisitPrepCount': dockVisitPrepCountTemplate,
     'dockVisitPrepRetracted': dockVisitPrepRetracted,
     'dockAbout': dockAbout,
     'dockPrevious': dockPrevious,

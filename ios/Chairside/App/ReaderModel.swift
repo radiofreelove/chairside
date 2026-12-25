@@ -161,6 +161,9 @@ final class ReaderModel {
     return ReaderNotice.aboutRetractedSaved(in: machine.state)
   }
 
+  /// How many saved stories have been retracted.
+  var retractedSavedCount: Int { retractedSavedIDs.count }
+
   /// Whether any saved story has been retracted.
   var hasRetractedSaved: Bool { !retractedSavedIDs.isEmpty }
 

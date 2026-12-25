@@ -1381,6 +1381,11 @@ enum ChairsideCopy {
 
   static let dockComfort = "Comfort"
   static let dockVisitPrep = "Visit prep"
+
+  static func dockVisitPrepCount(count: Int) -> String {
+    "Visit (\(count))"
+  }
+
   static let dockVisitPrepRetracted = "Visit prep, retracted story to review"
   static let dockAbout = "About"
   static let dockPrevious = "Previous"

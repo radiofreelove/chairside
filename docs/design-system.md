@@ -210,6 +210,7 @@ Every fixed string that a reader sees or hears. The source is [`app_copy.dart`](
 | `dockFilterCount` | Filter ({count}) |
 | `dockComfort` | Comfort |
 | `dockVisitPrep` | Visit prep |
+| `dockVisitPrepCount` | Visit ({count}) |
 | `dockVisitPrepRetracted` | Visit prep, retracted story to review |
 | `dockAbout` | About |
 | `dockPrevious` | Previous |

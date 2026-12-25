@@ -115,8 +115,10 @@ ReaderNotice? emptyNotice(
       : null;
 }
 
+/// How many saved stories have been retracted by a later edition.
+int retractedSavedCount(ReaderState state) =>
+    state.saved.where((item) => item.isRetracted).length;
+
 /// What to say when at least one saved story has been retracted, or null.
 ReaderNotice? retractedSavedNotice(ReaderState state) =>
-    state.saved.any((item) => item.isRetracted)
-    ? ReaderNotice.retractedSaved
-    : null;
+    retractedSavedCount(state) > 0 ? ReaderNotice.retractedSaved : null;

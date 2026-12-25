@@ -267,7 +267,7 @@ void main() {
             ],
           ),
         );
-        await reader.press(AppCopy.dockVisitPrep);
+        await reader.press(AppCopy.dockVisitPrepCount(1));
 
         final removePrior = find.bySemanticsLabel(
           AppCopy.visitRemoveStory(priorStory.headline),
@@ -318,7 +318,7 @@ void main() {
           ],
         ),
       );
-      await reader.press(AppCopy.dockVisitPrep);
+      await reader.press(AppCopy.dockVisitPrepCount(1));
       expect(find.text(AppCopy.retractedSaved), findsOneWidget);
     });
 
@@ -345,7 +345,7 @@ void main() {
           ],
         ),
       );
-      await reader.press(AppCopy.dockVisitPrep);
+      await reader.press(AppCopy.dockVisitPrepCount(1));
       expect(
         find.descendant(
           of: find.byType(ReaderSheet),
@@ -395,7 +395,7 @@ void main() {
             ],
           ),
         );
-        await reader.press(AppCopy.dockVisitPrep);
+        await reader.press(AppCopy.dockVisitPrepCount(1));
         expect(find.text(AppCopy.retractedSaved), findsOneWidget);
         expect(find.text(AppCopy.visitRetractedExcluded), findsNothing);
         expect(reader.button(AppCopy.visitShare), findsNothing);

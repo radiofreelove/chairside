@@ -120,6 +120,9 @@ class _EditionScreenState extends State<EditionScreen> {
       VisitPrepSheet(onJumpToStory: _jumpToStory),
       onClose: controller.clearLastRemoved,
     );
+    final visitPrepLabel = controller.hasRetractedSaved
+        ? AppCopy.dockVisitPrepCount(controller.retractedSavedCount)
+        : AppCopy.dockVisitPrep;
     final actions = DockActions(
       tools: [
         DockAction(
@@ -134,9 +137,10 @@ class _EditionScreenState extends State<EditionScreen> {
           () => _openSheet(const ComfortSheet()),
         ),
         DockAction(
-          AppCopy.dockVisitPrep,
+          visitPrepLabel,
           LineIcon.visitPrep,
           openVisitPrep,
+          isAttention: controller.hasRetractedSaved,
           semanticsLabel: controller.hasRetractedSaved
               ? AppCopy.dockVisitPrepRetracted
               : null,
@@ -497,10 +501,7 @@ class _StoryPage extends StatelessWidget {
       aspect: ReaderAspect.filter,
     ).state.filter;
     final isFirst = place.current == 1;
-    final notes = [
-      ?controller.editionNote,
-      if (isFirst) ?controller.retractedSavedNote,
-    ];
+    final notes = [?controller.editionNote, ?controller.retractedSavedNote];
     final showFilterBanner = isFirst && !filter.isEverything;
     return _SheetPage(
       header: isFirst
@@ -691,10 +692,14 @@ class _RestingPage extends StatelessWidget {
       context,
       aspect: ReaderAspect.filter,
     ).state.filter;
-    final editionNote = ReaderScope.of(
+    final editionController = ReaderScope.of(
       context,
       aspect: ReaderAspect.edition,
-    ).editionNote;
+    );
+    final notes = [
+      ?editionController.editionNote,
+      ?editionController.retractedSavedNote,
+    ];
     final railWords = switch (filter) {
       _ when isNoStories => AppCopy.railEnd,
       StoryFilter(savedOnly: true) => AppCopy.railEndSaved,
@@ -719,15 +724,19 @@ class _RestingPage extends StatelessWidget {
         child: _Column(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisAlignment: editionNote == null
+            mainAxisAlignment: notes.isEmpty
                 ? MainAxisAlignment.end
                 : MainAxisAlignment.start,
             children: [
-              if (editionNote != null)
+              if (notes.isNotEmpty)
                 ShadedPart(
-                  child: _Notice(
-                    editionNote,
-                    onReviewVisitPrep: onReviewVisitPrep,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: ChairsideTokens.spaceL,
+                    children: [
+                      for (final note in notes)
+                        _Notice(note, onReviewVisitPrep: onReviewVisitPrep),
+                    ],
                   ),
                 ),
               Inside(

@@ -752,12 +752,14 @@ final class ReaderModelTests: XCTestCase {
     model.toggleSave(second.id)
     XCTAssertNil(model.retractedSavedNotice)
     XCTAssertFalse(model.hasRetractedSaved)
+    XCTAssertEqual(model.retractedSavedCount, 0)
 
     await device.server.serve(try samples.second())
     await model.refresh()
 
     XCTAssertEqual(model.retractedSavedNotice, .retractedSaved)
     XCTAssertTrue(model.hasRetractedSaved)
+    XCTAssertEqual(model.retractedSavedCount, 1)
     XCTAssertFalse(model.visitPrep.isEmpty)
     XCTAssertFalse(model.visitPrep.plainText.contains(first.headline))
     XCTAssertFalse(model.visitPrep.printHTML.contains(first.headline))
@@ -772,6 +774,7 @@ final class ReaderModelTests: XCTestCase {
     model.toggleSave(first.id)
     XCTAssertNil(model.retractedSavedNotice)
     XCTAssertFalse(model.hasRetractedSaved)
+    XCTAssertEqual(model.retractedSavedCount, 0)
   }
 
   func testRemovalConfirmationAndUndoPreserveQuestionAndPosition() async throws {

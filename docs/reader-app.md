@@ -41,7 +41,7 @@ There are no feature flags, no remote settings, and no hidden modes.
 | A day without stories | "There are no stories today. The next edition comes tomorrow." |
 | A saved edition without stories that is late, or that nothing newer could replace | The line about the edition, and "The latest edition has no stories." |
 
-An active edition notice stays visible on every story page and on the resting page. Automatic checks on launch or after three hours stay quiet over a saved edition. Only an explicit press on Try again shows the checking line.
+An active edition notice stays visible on every story page and on the resting page. Automatic checks on launch or after three hours stay quiet over a saved edition. Only an explicit press on Try again shows the checking line. When a saved story is retracted, its notice and Review Visit prep action stay visible on every story page and on the resting page, and the Visit prep dock button shows the count of retracted stories (`Visit (N)`) in the attention style until they are removed.
 
 The app never falls back to sample stories. A release build does not contain any.
 

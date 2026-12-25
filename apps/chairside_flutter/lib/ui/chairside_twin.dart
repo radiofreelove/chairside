@@ -139,6 +139,7 @@ final class _ReaderSnapshot {
       visitNote = controller.state.visitNote,
       hasVisitPrep = controller.hasVisitPrepExport,
       hasRetractedSaved = controller.hasRetractedSaved,
+      retractedSavedCount = controller.retractedSavedCount,
       openNotes = Set<String>.of(controller.openNoteIds),
       speakingId = controller.speakingStoryId;
 
@@ -160,6 +161,7 @@ final class _ReaderSnapshot {
   final String visitNote;
   final bool hasVisitPrep;
   final bool hasRetractedSaved;
+  final int retractedSavedCount;
   final Set<String> openNotes;
   final String? speakingId;
 
@@ -169,6 +171,7 @@ final class _ReaderSnapshot {
       deck != old.deck ||
           emptyNote != old.emptyNote ||
           hasRetractedSaved != old.hasRetractedSaved ||
+          retractedSavedCount != old.retractedSavedCount ||
           !listEquals(stories, old.stories),
     _SimpleAspect(name: 'edition') =>
       editionDate != old.editionDate ||

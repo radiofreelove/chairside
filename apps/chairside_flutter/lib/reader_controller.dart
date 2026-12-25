@@ -82,8 +82,11 @@ final class ReaderController extends ChangeNotifier {
   /// What to say when at least one saved story has been retracted, or null.
   ReaderNotice? get retractedSavedNote => retractedSavedNotice(state);
 
+  /// How many saved stories have been retracted.
+  int get retractedSavedCount => _retractedSavedCount(state);
+
   /// Whether any saved story has been retracted.
-  bool get hasRetractedSaved => retractedSavedNote != null;
+  bool get hasRetractedSaved => retractedSavedCount > 0;
 
   /// Whether visit prep has active saved stories or note text to export.
   bool get hasVisitPrepExport => hasExportableVisitPrep(state);
@@ -286,3 +289,5 @@ final class ReaderController extends ChangeNotifier {
   void printVisitPrep() =>
       device.printPage(formatVisitPrepPrintHtml(state, today: today));
 }
+
+int _retractedSavedCount(ReaderState state) => retractedSavedCount(state);
