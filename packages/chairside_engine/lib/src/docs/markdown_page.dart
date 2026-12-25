@@ -8,7 +8,6 @@ final class MarkdownLink {
     this._start,
     this._end, {
     required this.line,
-    required this.isImage,
   });
 
   /// Where it leads, as it is written.
@@ -16,9 +15,6 @@ final class MarkdownLink {
 
   /// The line on which it stands, counted from 1.
   final int line;
-
-  /// Whether it shows a picture.
-  final bool isImage;
 
   final int _start;
   final int _end;
@@ -39,7 +35,7 @@ final class MarkdownPage {
   static final _comment = RegExp('<!--.*?-->', dotAll: true);
   static final _heading = RegExp(r'^ {0,3}#{1,6} +(.+?) *#*$', multiLine: true);
   static final _link = RegExp(
-    r'(!?)\[(?:[^\[\]]|\[[^\]]*\])*\]\((<[^>\n]*>|[^()\s]*)(?: +"[^"]*")?\)',
+    r'!?\[(?:[^\[\]]|\[[^\]]*\])*\]\((<[^>\n]*>|[^()\s]*)(?: +"[^"]*")?\)',
   );
   static final _address = RegExp(
     r'<(?:https?|mailto):[^>]*>|https?://[^\s)>]+',
@@ -117,7 +113,7 @@ final class MarkdownPage {
   /// The links and pictures, in order.
   late final List<MarkdownLink> links = [
     for (final match in _link.allMatches(_open))
-      if (match[2]!.isNotEmpty) _linkFrom(match),
+      if (match[1]!.isNotEmpty) _linkFrom(match),
   ];
 
   MarkdownLink _linkFrom(RegExpMatch match) {
@@ -125,14 +121,13 @@ final class MarkdownPage {
     // place that reads "](".
     final whole = match[0]!;
     final start = match.start + whole.lastIndexOf('](') + 2;
-    final written = match[2]!;
+    final written = match[1]!;
     final isWrapped = written.startsWith('<');
     return MarkdownLink._(
       isWrapped ? written.substring(1, written.length - 1) : written,
       start,
       start + written.length,
       line: _lineAt(match.start),
-      isImage: match[1] == '!',
     );
   }
 
@@ -150,7 +145,7 @@ final class MarkdownPage {
           .replaceAllMapped(_link, (link) {
             final whole = link[0]!;
             return whole.substring(
-              link[1]!.length + 1,
+              whole.startsWith('!') ? 2 : 1,
               whole.lastIndexOf(']('),
             );
           })

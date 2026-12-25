@@ -223,7 +223,7 @@ void main() {
       '',
     );
     expect(outside, isNot(contains('animation:')));
-    expect(outside, isNot(contains('scroll-behavior')));
+    expect(outside, isNot(matches(RegExp(r'(?<![a-z-])scroll-behavior\b'))));
     for (final match in RegExp(r'transition:[^;]*;').allMatches(outside)) {
       expect(match[0], contains('var(--motion-'));
     }
@@ -272,24 +272,32 @@ void main() {
     expect(rest, contains('margin-top: auto;'));
   });
 
-  test('uses only tokens that exist', () {
+  test('uses only tokens that exist, and uses every property it defines', () {
     final tokens = File(
       p.join(
         repositoryRoot().path,
         'apps/chairside_site/web/styles/tokens.g.css',
       ),
     ).readAsStringSync();
-    final defined = {
-      for (final match in RegExp(
-        r'(--[a-z0-9-]+)\s*:',
-      ).allMatches('$tokens$code'))
+    final localDefined = {
+      for (final match in RegExp(r'(--[a-z0-9-]+)\s*:').allMatches(code))
         match[1],
+    };
+    final defined = {
+      for (final match in RegExp(r'(--[a-z0-9-]+)\s*:').allMatches(tokens))
+        match[1],
+      ...localDefined,
     };
     final used = {
       for (final match in RegExp(r'var\((--[a-z0-9-]+)').allMatches(code))
         match[1],
     };
-    expect(used.difference(defined), isEmpty);
+    expect(used.difference(defined), isEmpty, reason: 'used but never defined');
+    expect(
+      localDefined.difference(used),
+      isEmpty,
+      reason: 'defined in site.css but never used',
+    );
   });
 
   test('keeps native table display and scrolls in a wrapper', () {
@@ -306,6 +314,86 @@ void main() {
         .firstMatch(code)?[1];
     expect(wrapperRule, contains('overflow-x: auto;'));
   });
+
+  test('keeps the first story readable inside short phone frames', () {
+    final compact = RegExp(
+      r'@container phone \(height < 36rem\) \{((?:[^{}]*\{[^{}]*\})*[^{}]*)\}',
+    ).firstMatch(code)?[1];
+    expect(
+      compact,
+      isNotNull,
+      reason: 'site.css must include @container phone (height < 36rem)',
+    );
+    final block = compact!;
+
+    final rail = RegExp(r'\.rail\s*\{([^{}]*)\}').firstMatch(block)?[1];
+    expect(rail, contains('position: static;'));
+    expect(rail, contains('var(--space-m)'));
+    expect(rail, contains('var(--space-s)'));
+
+    final masthead = RegExp(r'\.masthead\s*\{([^{}]*)\}').firstMatch(block)?[1];
+    expect(masthead, contains('var(--space-m)'));
+
+    final story = RegExp(r'\.story\s*\{([^{}]*)\}').firstMatch(block)?[1];
+    expect(story, contains('var(--gutter-compact)'));
+
+    final largestMasthead = RegExp(
+      r'\.studio:has\(#studio-text-largest:checked\)\s+\.masthead-name\s*'
+      r'\{([^{}]*)\}',
+    ).firstMatch(block)?[1];
+    expect(largestMasthead, isNotNull);
+    expect(largestMasthead, contains('font-size:'));
+
+    final fade = RegExp(r'\.device::after\s*\{([^{}]*)\}')
+        .firstMatch(block)?[1];
+    expect(fade, isNotNull);
+    expect(fade, contains('height:'));
+    expect(fade, isNot(contains('7rem')));
+  });
+
+  test(
+    'keeps the inner-page sidebar sticky and scrollable on wide screens',
+    () {
+      expect(
+        code,
+        isNot(matches(RegExp(r'@media[^{]*min-height:\s*54rem'))),
+        reason: 'sticky .flap-text must not be gated behind min-height: 54rem',
+      );
+
+      final wide = RegExp(
+        r'@media \(min-width: 60rem\) \{((?:[^{}]*\{[^{}]*\})*[^{}]*)\}',
+      ).firstMatch(code)?[1];
+      expect(
+        wide,
+        isNotNull,
+        reason: 'site.css must include @media (min-width: 60rem)',
+      );
+
+      final flapText = RegExp(r'\.flap-text\s*\{([^{}]*)\}')
+          .firstMatch(wide!)?[1];
+      expect(
+        flapText,
+        isNotNull,
+        reason: '.flap-text must be styled inside @media (min-width: 60rem)',
+      );
+
+      expect(flapText, contains('position: sticky;'));
+      expect(flapText, contains('top: var(--space-xxl);'));
+      expect(
+        flapText,
+        contains('max-height: calc(100vh - var(--space-xxl) * 2);'),
+      );
+      expect(
+        flapText,
+        contains('max-height: calc(100svh - var(--space-xxl) * 2);'),
+      );
+      expect(flapText, contains('overflow-y: auto;'));
+      expect(flapText, contains('overscroll-behavior-y: contain;'));
+      expect(flapText, contains('align-content: start;'));
+      expect(flapText, contains('padding: var(--space-s);'));
+      expect(flapText, contains('margin: calc(-1 * var(--space-s));'));
+    },
+  );
 
   test(
     'styles only classes that a page uses, and every class it uses',
