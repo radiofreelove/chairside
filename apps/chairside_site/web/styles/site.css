@@ -19,7 +19,6 @@ html {
 
 body {
   --edge: max(var(--gutter-compact), 5vw);
-  --inside: var(--edge);
   display: flex;
   flex-direction: column;
   min-height: 100vh;

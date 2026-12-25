@@ -272,24 +272,32 @@ void main() {
     expect(rest, contains('margin-top: auto;'));
   });
 
-  test('uses only tokens that exist', () {
+  test('uses only tokens that exist, and uses every property it defines', () {
     final tokens = File(
       p.join(
         repositoryRoot().path,
         'apps/chairside_site/web/styles/tokens.g.css',
       ),
     ).readAsStringSync();
-    final defined = {
-      for (final match in RegExp(
-        r'(--[a-z0-9-]+)\s*:',
-      ).allMatches('$tokens$code'))
+    final localDefined = {
+      for (final match in RegExp(r'(--[a-z0-9-]+)\s*:').allMatches(code))
         match[1],
+    };
+    final defined = {
+      for (final match in RegExp(r'(--[a-z0-9-]+)\s*:').allMatches(tokens))
+        match[1],
+      ...localDefined,
     };
     final used = {
       for (final match in RegExp(r'var\((--[a-z0-9-]+)').allMatches(code))
         match[1],
     };
-    expect(used.difference(defined), isEmpty);
+    expect(used.difference(defined), isEmpty, reason: 'used but never defined');
+    expect(
+      localDefined.difference(used),
+      isEmpty,
+      reason: 'defined in site.css but never used',
+    );
   });
 
   test('keeps native table display and scrolls in a wrapper', () {
