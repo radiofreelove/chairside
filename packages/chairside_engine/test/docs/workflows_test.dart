@@ -92,28 +92,55 @@ void main() {
     }
   });
 
-  // Without a value GitHub hands over an empty string and says nothing.
+  // Secrets used by a called job with an environment come from that
+  // environment directly; callers without an environment would pass an empty
+  // string if they tried to forward them. Secrets used by called jobs without
+  // an environment must still be declared and handed over explicitly.
   test('a workflow that calls another one hands over what it needs', () {
+    final pattern = RegExp(r'secrets\.(\w+)');
     for (final MapEntry(key: name, value: workflow) in workflows.entries) {
       for (final job in jobsOf(workflow)) {
         final called = '${job['uses'] ?? ''}'.split('/').last;
         if (called.isEmpty) continue;
         final offer =
-            (workflows[called]!['on'] as YamlMap)['workflow_call'] as YamlMap;
-        final wanted = {
-          for (final step in stepsOf(workflows[called]!))
-            for (final match in RegExp(
-              r'secrets\.(\w+)',
-            ).allMatches(jsonEncode(step)))
-              match[1]!,
-        };
-        expect(offer['secrets'], {
-          for (final secret in wanted)
-            secret: allOf(containsPair('required', true)),
-        }, reason: called);
-        expect(job['secrets'], {
-          for (final secret in wanted) secret: '\${{ secrets.$secret }}',
-        }, reason: name);
+            (workflows[called]!['on'] as YamlMap)['workflow_call'] as YamlMap?;
+        final environmentScoped = <String>{};
+        final callerProvided = <String>{};
+        for (final calledJob in jobsOf(workflows[called]!)) {
+          final steps = (calledJob['steps'] as YamlList? ?? const <Object?>[])
+              .cast<YamlMap>();
+          final target = calledJob.containsKey('environment')
+              ? environmentScoped
+              : callerProvided;
+          for (final step in steps) {
+            for (final match in pattern.allMatches(jsonEncode(step))) {
+              target.add(match[1]!);
+            }
+          }
+        }
+        final offerSecrets = offer?['secrets'] as Object?;
+        final callerSecrets = job['secrets'] as Object?;
+        if (callerProvided.isEmpty) {
+          expect(offerSecrets, isNull, reason: called);
+          expect(callerSecrets, isNull, reason: name);
+        } else {
+          expect(offerSecrets, {
+            for (final secret in callerProvided)
+              secret: allOf(containsPair('required', true)),
+          }, reason: called);
+          expect(callerSecrets, {
+            for (final secret in callerProvided)
+              secret: '\${{ secrets.$secret }}',
+          }, reason: name);
+        }
+        for (final secret in environmentScoped.difference(callerProvided)) {
+          if (offerSecrets is Map) {
+            expect(offerSecrets, isNot(contains(secret)), reason: called);
+          }
+          if (callerSecrets is Map) {
+            expect(callerSecrets, isNot(contains(secret)), reason: name);
+          }
+        }
       }
     }
   });

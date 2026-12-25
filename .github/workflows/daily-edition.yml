@@ -82,7 +82,3 @@ jobs:
       actions: read
       contents: write
     uses: ./.github/workflows/publish-corrections.yml
-    secrets:
-      # The value comes from the environment of the job that uses it. Without
-      # this line the job would get an empty one.
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
