@@ -207,19 +207,6 @@ bool usesRelativeFraming(String text) => clinicalSentences(text).any(
       _sentenceUsesRelativeFraming(sentence, parseQuantities(sentence)),
 );
 
-Map<String, Set<Endpoint>> _sourceOutcomes(SourceRecord source) {
-  final outcomes = <String, Set<Endpoint>>{};
-  for (final sentence in clinicalSentences(source.groundingText)) {
-    for (final (:quantity, :endpoints) in attributeEndpoints(sentence)) {
-      outcomes.putIfAbsent(quantity.key, () => {}).addAll(endpoints);
-      if (quantity.isInherited) {
-        outcomes.putIfAbsent('${quantity.value}|', () => {}).addAll(endpoints);
-      }
-    }
-  }
-  return outcomes;
-}
-
 /// Whether [text] gives a plain group rate, a difference between groups, or a
 /// length of time for an outcome.
 ///
@@ -397,7 +384,7 @@ Iterable<Finding> _checkAbsoluteMeasures(
     }
     final resolvedOutcomes = wanted.isEmpty
         ? const <String, Set<Endpoint>>{}
-        : (outcomes ??= _sourceOutcomes(source));
+        : (outcomes ??= sourceOutcomes(source));
     if (scope.any(
       (other) => givesAbsoluteMeasure(
         other,
