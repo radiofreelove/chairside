@@ -90,6 +90,130 @@ void main() {
     expect(solid, contains('backdrop-filter: none;'));
   });
 
+  test('gives primary links and dock tools a transparent border', () {
+    for (final selector in const [
+      '.skip-link',
+      '.main-link',
+      '.tool > summary',
+    ]) {
+      final block = RegExp(
+        '${RegExp.escape(selector)}'
+        r'\s*\{([^{}]*)\}',
+      ).firstMatch(code)?[1];
+      expect(
+        block,
+        contains('border: 1.25px solid transparent;'),
+        reason: '$selector should declare a transparent structural border',
+      );
+    }
+  });
+
+  test(
+    'keeps controls, focus rings, and drawings legible in forced colors',
+    () {
+      final forced = RegExp(
+        r'@media \(forced-colors: active\) \{((?:[^{}]*\{[^{}]*\})*[^{}]*)\}',
+      ).firstMatch(code)?[1];
+      expect(
+        forced,
+        isNotNull,
+        reason: 'site.css must include @media (forced-colors: active)',
+      );
+      final block = forced!;
+
+      for (final selector in const [
+        '.skip-link',
+        '.main-link',
+        '.on',
+        '.tool[open] > summary',
+        ':checked + .capsule',
+      ]) {
+        expect(block, contains(selector));
+      }
+      expect(block, contains('forced-color-adjust: none;'));
+      expect(block, contains('border-color: Highlight;'));
+      expect(block, contains('background: Highlight;'));
+      expect(block, contains('color: HighlightText;'));
+
+      for (final selector in const [
+        ':focus-visible',
+        '.device :focus-visible',
+        ':focus-visible + .capsule',
+        '.turn:focus-visible',
+      ]) {
+        expect(block, contains(selector));
+      }
+      expect(
+        block,
+        matches(RegExp(r'outline-color:\s*(?:Highlight|CanvasText);')),
+      );
+
+      for (final selector in const [
+        '.pane',
+        '.step',
+        '.bar-outline',
+        '.bar-lines',
+        '.rail-mark',
+        '.pane.is-lit',
+        '.bar-light',
+        '.step.is-met',
+      ]) {
+        expect(block, contains(selector));
+      }
+      expect(block, contains('stroke: CanvasText;'));
+      expect(block, contains('fill: Highlight;'));
+      expect(block, contains('fill: CanvasText;'));
+
+      for (final selector in const [
+        '.light',
+        '.wash',
+        '.device::after',
+        '.tool-sheet::after',
+        '.dock',
+      ]) {
+        expect(block, contains(selector));
+      }
+      expect(block, contains('display: none;'));
+      expect(block, contains('background: Canvas;'));
+      expect(block, contains('backdrop-filter: none;'));
+    },
+  );
+
+  test('keeps focused controls clear of the dock and rail when scrolling', () {
+    final sheetPage = RegExp(r'\.sheet-page\s*\{([^{}]*)\}')
+        .firstMatch(code)?[1];
+    expect(sheetPage, isNotNull);
+    expect(sheetPage, matches(RegExp(r'scroll-padding-top:\s*calc\(')));
+    expect(
+      sheetPage,
+      matches(
+        RegExp(r'scroll-padding-bottom:\s*calc\([^;]*var\(--dock-room\)'),
+      ),
+    );
+
+    final sheetBody = RegExp(r'\.sheet-body\s*\{([^{}]*)\}')
+        .firstMatch(code)?[1];
+    expect(sheetBody, isNotNull);
+    expect(sheetBody, contains('position: relative;'));
+    expect(
+      sheetBody,
+      matches(RegExp(r'scroll-padding-bottom:\s*calc\([^;]*var\(--space-xl\)')),
+    );
+  });
+
+  test('keeps covered story controls out of the tab order while a tool sheet is open', () {
+    final hidden = RegExp(
+      r'\.device:has\(\.tool\[open\]\)\s*\.sheet-page\s*\{([^{}]*)\}',
+    ).firstMatch(code)?[1];
+    expect(hidden, contains('visibility: hidden;'));
+
+    final visibleHeader = RegExp(
+      r'\.device:has\(\.tool\[open\]\)\s*\.sheet-page\s*>\s*'
+      r':is\(\.masthead,\s*\.running-head,\s*\.rail\)\s*\{([^{}]*)\}',
+    ).firstMatch(code)?[1];
+    expect(visibleHeader, contains('visibility: visible;'));
+  });
+
   test('moves only for readers who have not asked for less motion', () {
     final outside = code.replaceAll(
       RegExp(
@@ -103,6 +227,49 @@ void main() {
     for (final match in RegExp(r'transition:[^;]*;').allMatches(outside)) {
       expect(match[0], contains('var(--motion-'));
     }
+  });
+
+  test('lets readers resize text and scroll the phone and end card', () {
+    expect(
+      code,
+      isNot(matches(RegExp(r'(?:-webkit-)?text-size-adjust\s*:\s*none\b'))),
+    );
+
+    String ruleBody(RegExp selector) {
+      final matches = [
+        for (final rule in RegExp(r'([^{}]*)\{([^{}]*)\}').allMatches(code))
+          if (selector.hasMatch(rule[1]!.trim())) rule[2]!,
+      ];
+      expect(matches, isNotEmpty, reason: 'missing rule for $selector');
+      return matches.join('\n');
+    }
+
+    final device = ruleBody(RegExp(r'^\.device$'));
+    expect(device, contains('container: phone / size;'));
+    expect(device, matches(RegExp(r'height:\s*min\([^;]*\b88vh\b[^;]*\);')));
+    expect(device, matches(RegExp(r'height:\s*min\([^;]*\b88svh\b[^;]*\);')));
+    for (final minHeight in RegExp(
+      r'min-height\s*:\s*([^;]+);',
+    ).allMatches(device)) {
+      expect(minHeight[1]!.trim(), matches(RegExp(r'^min\(.*\bs?vh\b')));
+    }
+
+    final pageEnd = ruleBody(RegExp(r'^\.page-end$'));
+    expect(pageEnd, contains('flex-direction: column;'));
+
+    final activePageEnd = ruleBody(RegExp(r'^\.page-end:target$'));
+    expect(activePageEnd, contains('display: flex;'));
+
+    final activeStory = ruleBody(
+      RegExp(r'\.sheet-page:not\(\.page-end\):target$'),
+    );
+    expect(activeStory, contains('display: block;'));
+
+    final rest = ruleBody(RegExp(r'^\.rest$'));
+    expect(rest, isNot(matches(RegExp(r'position\s*:\s*absolute\b'))));
+    expect(rest, isNot(matches(RegExp(r'\b(?:inset|bottom)\s*:'))));
+    expect(rest, contains('position: relative;'));
+    expect(rest, contains('margin-top: auto;'));
   });
 
   test('uses only tokens that exist', () {
@@ -123,6 +290,21 @@ void main() {
         match[1],
     };
     expect(used.difference(defined), isEmpty);
+  });
+
+  test('keeps native table display and scrolls in a wrapper', () {
+    final tableRules = [
+      for (final rule in RegExp(r'([^{}]*)\{([^{}]*)\}').allMatches(code))
+        if (rule[1]!.trim() == 'table') rule[2]!,
+    ];
+    expect(tableRules, isNotEmpty);
+    for (final body in tableRules) {
+      expect(body, isNot(contains('display: block')));
+      expect(body, isNot(contains('overflow-x:')));
+    }
+    final wrapperRule = RegExp(r'\.table-scroll\s*\{([^{}]*)\}')
+        .firstMatch(code)?[1];
+    expect(wrapperRule, contains('overflow-x: auto;'));
   });
 
   test(
