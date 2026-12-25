@@ -161,10 +161,13 @@ List<String>? _proseLines(String path, RepositoryFiles files) {
     case '.dart' || '.swift':
       return [
         for (final line in files.text(path).split('\n'))
-          switch (_comment.firstMatch(line)?[0]) {
-            final text? => text.replaceAll(_inlineCode, ''),
-            null => '',
-          },
+          if (!line.contains('//'))
+            ''
+          else
+            switch (_comment.firstMatch(line)?[0]) {
+              final text? => text.replaceAll(_inlineCode, ''),
+              null => '',
+            },
       ];
     default:
       return null;

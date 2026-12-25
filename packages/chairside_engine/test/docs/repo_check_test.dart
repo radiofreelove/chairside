@@ -411,6 +411,27 @@ if (!isCalm) print('Wow!'); // Leftover: ${'TO'
         );
       },
     );
+
+    test(
+      'ignores URLs without preceding whitespace while checking comments',
+      () async {
+        expect(
+          await check({
+            'lib/urls.dart':
+                "const a = 'https://example.com/path!done';\n"
+                "const b = 'http://example.com/a\u2014b';\n"
+                "const c = 'https://example.com'; /"
+                '/ Shout!\n'
+                'final d = 1;\n',
+            'ios/Urls.swift':
+                'let a = "https://example.com/path!done"\n'
+                'let b = "https://example.com" /'
+                '/ Dash \u2014 here\n',
+          }),
+          ['ios/Urls.swift:2: long dash', 'lib/urls.dart:3: exclamation mark'],
+        );
+      },
+    );
   });
 
   group('design_token_and_swift_codegen_parity', () {
