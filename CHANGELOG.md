@@ -15,6 +15,7 @@ Until the first build goes to TestFlight, changes are grouped by day. From 1.0 (
 
 ### Security
 
+- Website deploys in `.github/workflows/site-deploy.yml` and `.github/workflows/publish-corrections.yml` now hash every file under `build/site` in deterministic `LC_ALL=C` order into `build/site-manifest.sha256`, record the file count and manifest SHA-256 digest in `$GITHUB_STEP_SUMMARY`, and generate a signed GitHub build provenance attestation with commit-pinned `actions/attest-build-provenance` before running `deploy-site`, using job-scoped `id-token: write` and `attestations: write` permissions passed through `daily-edition.yml`, `editorial-override.yml`, and `retraction-sweep.yml`.
 - All macOS XcodeGen jobs in `.github/workflows/ios-ci-release.yml` (`parity` and `release`) now generate the Xcode project through the local `.github/actions/generate-xcode-project/action.yml` composite action, which installs a pinned, SHA-256-verified `yonaskolb/XcodeGen` release archive via `ios/install_xcodegen.sh` instead of unpinned `brew install xcodegen`. The `release` job records the SHA-256 digest of `release/export/Chairside.ipa` in the workflow summary and generates a signed build provenance attestation with a commit-pinned `actions/attest-build-provenance` step using job-scoped `id-token: write` and `attestations: write` permissions (PRs #37, #47).
 
 ### Changed

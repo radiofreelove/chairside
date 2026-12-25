@@ -905,12 +905,20 @@ jobs:
     steps: []
 ''';
       expect(await check(releaseWorkflow, name: 'ios-ci-release.yml'), isEmpty);
+      expect(await check(releaseWorkflow, name: 'site-deploy.yml'), isEmpty);
+      expect(
+        await check(releaseWorkflow, name: 'publish-corrections.yml'),
+        isEmpty,
+      );
       expect(await check(releaseWorkflow), [
         '.github/workflows/ci.yml: The job release may not have id-token: write.',
         '.github/workflows/ci.yml: The job release may not have attestations: write.',
       ]);
       expect(await check(workflow, name: 'ios-ci-release.yml'), [
         '.github/workflows/ios-ci-release.yml: The job sync may not have contents: write.',
+      ]);
+      expect(await check(workflow, name: 'site-deploy.yml'), [
+        '.github/workflows/site-deploy.yml: The job sync may not have contents: write.',
       ]);
     });
 
