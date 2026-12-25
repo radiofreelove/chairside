@@ -849,6 +849,185 @@ void main() {
       expect(find.text(earlier.headline), findsOneWidget);
       expect(FocusManager.instance.primaryFocus?.debugLabel, 'page');
     });
+
+    testWidgets(
+      'lazily builds large saved lists and keeps undo, confirmation, and focus '
+      'handoff intact',
+      (tester) async {
+        final baseJson = sampleEdition.stories.first.toJson();
+        final saved = [
+          SavedStory(
+            story: sampleEdition.stories[0],
+            savedOn: sampleEdition.editionDate,
+          ),
+          SavedStory(
+            story: sampleEdition.stories[1],
+            savedOn: sampleEdition.editionDate,
+            question: 'Ask about side effects?',
+          ),
+          for (var i = 2; i < 25; i++)
+            SavedStory(
+              story: Story.fromJson({
+                ...baseJson,
+                'id':
+                    '7d3f6f0e-0000-4000-8000-'
+                    '${(i + 1).toString().padLeft(12, '0')}',
+                'headline': 'Saved study number ${i + 1} headline.',
+              }),
+              savedOn: sampleEdition.editionDate,
+            ),
+        ];
+        final reader = await Reader.open(
+          tester,
+          state: ReaderState(saved: saved),
+        );
+        await reader.press(AppCopy.dockVisitPrep);
+
+        expect(
+          find.descendant(
+            of: find.byType(ReaderSheet),
+            matching: find.byType(ListView),
+          ),
+          findsOneWidget,
+        );
+        final builtHeadlines = find.descendant(
+          of: find.byType(ReaderSheet),
+          matching: find.byType(WholeWords),
+        );
+        // Only the sheet title and the visible/cached cards build up front.
+        expect(builtHeadlines.evaluate().length, lessThan(10));
+        expect(
+          find.descendant(
+            of: find.byType(ReaderSheet),
+            matching: find.text(saved.first.story.headline),
+          ),
+          findsOneWidget,
+        );
+        expect(find.text(saved.last.story.headline), findsNothing);
+
+        // Removing the first card moves focus to the second and exposes Undo at
+        // the top of the sheet.
+        final removeFirst = find.bySemanticsLabel(
+          AppCopy.visitRemoveStory(saved[0].story.headline),
+        );
+        await tester.ensureVisible(removeFirst);
+        await tester.pumpAndSettle();
+        await tester.tap(removeFirst);
+        await tester.pumpAndSettle();
+        expect(reader.controller.state.saved, hasLength(24));
+        expect(
+          FocusManager.instance.primaryFocus?.debugLabel,
+          'story:${saved[1].story.id}',
+        );
+        final sheetScrollable = find
+            .descendant(
+              of: find.byType(ListView),
+              matching: find.byType(Scrollable),
+            )
+            .first;
+        await tester.drag(find.byType(ListView), const Offset(0, 600));
+        await tester.pumpAndSettle();
+        expect(find.text(AppCopy.visitUndoNotice), findsOneWidget);
+
+        // Removing a card with a question asks for inline confirmation.
+        final removeSecond = find.bySemanticsLabel(
+          AppCopy.visitRemoveStory(saved[1].story.headline),
+        );
+        await Scrollable.ensureVisible(
+          tester.element(removeSecond),
+          alignment: 0.5,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(removeSecond);
+        await tester.pumpAndSettle();
+        expect(find.text(AppCopy.visitRemoveConfirmQuestion), findsOneWidget);
+        await reader.press(AppCopy.visitConfirmRemove);
+        expect(
+          FocusManager.instance.primaryFocus?.debugLabel,
+          'story:${saved[2].story.id}',
+        );
+
+        // Scrolling down lazily materializes the last saved card.
+        await tester.scrollUntilVisible(
+          find.text(saved.last.story.headline),
+          600,
+          scrollable: sheetScrollable,
+        );
+        expect(find.text(saved.last.story.headline), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'keeps natural height sizing with spare room for a single saved story',
+      (tester) async {
+        final reader = await Reader.open(
+          tester,
+          screen: Screen.tablet,
+          state: ReaderState(
+            saved: [
+              SavedStory(
+                story: sampleEdition.stories.first,
+                savedOn: sampleEdition.editionDate,
+              ),
+            ],
+          ),
+        );
+        await reader.press(AppCopy.dockVisitPrep);
+        final sheet = tester.getRect(find.byKey(ReaderSheet.shapeKey));
+        final words = tester.getRect(
+          find.descendant(
+            of: find.byType(ReaderSheet),
+            matching: find.byType(SingleChildScrollView),
+          ),
+        );
+        expect(words.top, sheet.top);
+        final end = reader.place(AppCopy.sheetClose).top - 8;
+        expect(end - sheet.top, closeTo(words.height * 1.125, 0.01));
+      },
+    );
+
+    testWidgets(
+      'preserves focus handoff and undo bar when dropping from lazy to eager',
+      (tester) async {
+        final saved = [
+          for (final story in sampleEdition.stories.take(4))
+            SavedStory(story: story, savedOn: sampleEdition.editionDate),
+        ];
+        final reader = await Reader.open(
+          tester,
+          state: ReaderState(saved: saved),
+        );
+        await reader.press(AppCopy.dockVisitPrep);
+        expect(
+          find.descendant(
+            of: find.byType(ReaderSheet),
+            matching: find.byType(ListView),
+          ),
+          findsOneWidget,
+        );
+
+        final removeFirst = find.bySemanticsLabel(
+          AppCopy.visitRemoveStory(saved[0].story.headline),
+        );
+        await tester.ensureVisible(removeFirst);
+        await tester.pumpAndSettle();
+        await tester.tap(removeFirst);
+        await tester.pumpAndSettle();
+
+        expect(
+          find.descendant(
+            of: find.byType(ReaderSheet),
+            matching: find.byType(SingleChildScrollView),
+          ),
+          findsOneWidget,
+        );
+        expect(find.text(AppCopy.visitUndoNotice), findsOneWidget);
+        expect(
+          FocusManager.instance.primaryFocus?.debugLabel,
+          'story:${saved[1].story.id}',
+        );
+      },
+    );
   });
 
   testWidgets('About says what Chairside is and opens the longer pages', (

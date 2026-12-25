@@ -413,11 +413,74 @@ class _VisitPrepSheetState extends State<VisitPrepSheet> {
     super.dispose();
   }
 
+  static const _lazyThreshold = 3;
+
+  Widget _buildSavedStory(
+    BuildContext context,
+    ReaderController controller,
+    List<SavedStory> savedStories,
+    int index,
+    SavedStory saved,
+  ) => _SavedStory(
+    key: ValueKey(saved.story.id),
+    story: saved.story,
+    savedOn: saved.savedOn,
+    isRetracted: saved.isRetracted,
+    isConfirmingRemoval: _confirmingIds.contains(saved.story.id),
+    controller: controller,
+    headingFocusNode: _focusNodeFor(saved.story.id),
+    onReadStory: () {
+      if (widget.onJumpToStory case final jump?) {
+        jump(saved.story.id);
+      } else {
+        controller.jumpToStory(saved.story.id);
+        Navigator.of(context).maybePop();
+      }
+    },
+    onRemove: () => _requestRemove(controller, savedStories, index),
+    onKeepSaved: () => setState(() => _confirmingIds.remove(saved.story.id)),
+    onConfirmRemove: () => _confirmRemove(controller, savedStories, index),
+  );
+
   @override
   Widget build(BuildContext context) {
     final controller = ReaderScope.of(context, aspect: ReaderAspect.savedList);
     final savedStories = controller.state.saved;
     final lastRemoved = controller.lastRemoved;
+    if (savedStories.length > _lazyThreshold) {
+      final storiesStart = lastRemoved != null ? 2 : 1;
+      final noteIndex = storiesStart + savedStories.length;
+      final actionsIndex = noteIndex + 1;
+      return ReaderSheet.builder(
+        title: AppCopy.visitTitle,
+        itemCount: actionsIndex + 1,
+        itemBuilder: (context, index) {
+          if (index == 0) {
+            return const _Paragraph(
+              AppCopy.visitIntro,
+              style: ChairsideType.note,
+            );
+          }
+          if (lastRemoved != null && index == 1) {
+            return UndoRemovalBar(
+              key: ValueKey('undo:${lastRemoved.saved.story.id}'),
+              headline: lastRemoved.saved.story.headline,
+              onUndo: controller.undoRemove,
+            );
+          }
+          if (index == noteIndex) return const _VisitNoteField();
+          if (index == actionsIndex) return const _VisitPrepActions();
+          final storyIndex = index - storiesStart;
+          return _buildSavedStory(
+            context,
+            controller,
+            savedStories,
+            storyIndex,
+            savedStories[storyIndex],
+          );
+        },
+      );
+    }
     return ReaderSheet(
       title: AppCopy.visitTitle,
       children: [
@@ -434,28 +497,7 @@ class _VisitPrepSheetState extends State<VisitPrepSheet> {
             child: const _Paragraph(AppCopy.visitEmpty),
           ),
         for (final (index, saved) in savedStories.indexed)
-          _SavedStory(
-            key: ValueKey(saved.story.id),
-            story: saved.story,
-            savedOn: saved.savedOn,
-            isRetracted: saved.isRetracted,
-            isConfirmingRemoval: _confirmingIds.contains(saved.story.id),
-            controller: controller,
-            headingFocusNode: _focusNodeFor(saved.story.id),
-            onReadStory: () {
-              if (widget.onJumpToStory case final jump?) {
-                jump(saved.story.id);
-              } else {
-                controller.jumpToStory(saved.story.id);
-                Navigator.of(context).maybePop();
-              }
-            },
-            onRemove: () => _requestRemove(controller, savedStories, index),
-            onKeepSaved: () =>
-                setState(() => _confirmingIds.remove(saved.story.id)),
-            onConfirmRemove: () =>
-                _confirmRemove(controller, savedStories, index),
-          ),
+          _buildSavedStory(context, controller, savedStories, index, saved),
         const _VisitNoteField(),
         const _VisitPrepActions(),
       ],

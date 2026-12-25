@@ -14,6 +14,9 @@ struct ReaderSheet<Content: View>: View {
   /// What the close button says. Defaults to `Done`.
   var closeLabel: String = ChairsideCopy.sheetClose
 
+  /// Whether the content lays out lazily as the reader scrolls.
+  var isLazy = false
+
   /// The content, from top to bottom.
   @ViewBuilder let content: Content
 
@@ -34,9 +37,11 @@ struct ReaderSheet<Content: View>: View {
     .presentationBackground(Color(token: window.palette.card))
   }
 
-  /// The words with room for the next larger text size, or the whole window when
-  /// that is not enough.
-  private var height: PresentationDetent {
+  private var maxDetentHeight: Double {
+    window.height - window.safeTop - Tokens.Space.xxxl
+  }
+
+  private var doneBarHeight: Double {
     let edge = Tokens.Dock.margin + Tokens.Dock.padding
     let textRoom = window.columnWidth - 2 * edge - 2 * Tokens.Space.l
     let points = window.pointsForWholeWords(
@@ -45,16 +50,32 @@ struct ReaderSheet<Content: View>: View {
       Tokens.Target.dockPrimary,
       window.height(of: closeLabel, in: ChairsideType.dockPrimary, points: points, room: textRoom)
         + 2 * Tokens.Space.s)
-    let bar = Tokens.Space.s + button + edge
-    let needed = wordsHeight * (1 + Tokens.Page.sheetSpareRoom) + bar
-    return needed < window.height - window.safeTop - Tokens.Space.xxxl ? .height(needed) : .large
+    return Tokens.Space.s + button + edge
+  }
+
+  /// The content height at or above which the sheet uses the `.large` detent.
+  private var largeWordsThreshold: Double {
+    max(0, (maxDetentHeight - doneBarHeight) / (1 + Tokens.Page.sheetSpareRoom))
+  }
+
+  /// The words with room for the next larger text size, or the whole window when
+  /// that is not enough.
+  private var height: PresentationDetent {
+    guard wordsHeight < largeWordsThreshold else { return .large }
+    let needed = wordsHeight * (1 + Tokens.Page.sheetSpareRoom) + doneBarHeight
+    return needed < maxDetentHeight ? .height(needed) : .large
   }
 
   private func sheet(isTyping: Bool) -> some View {
-    ScrollView {
-      SheetWords(title: title) { content }
-        .onGeometryChange(for: Double.self) { Double($0.size.height) } action: {
-          wordsHeight = $0
+    let threshold = largeWordsThreshold
+    return ScrollView {
+      SheetWords(title: title, isLazy: isLazy) { content }
+        .onGeometryChange(for: Double.self) { proxy in
+          min(Double(proxy.size.height), threshold)
+        } action: { clamped in
+          if wordsHeight != clamped {
+            wordsHeight = clamped
+          }
         }
     }
     .scrollBounceBehavior(.basedOnSize)
@@ -72,21 +93,35 @@ private struct SheetWords<Content: View>: View {
   private typealias Space = ChairsideLayoutTokens.Space
 
   let title: String
+  let isLazy: Bool
   @ViewBuilder let content: Content
 
   @Environment(\.theme) private var theme
 
   var body: some View {
-    VStack(alignment: .leading, spacing: Space.l) {
-      WholeWords(title, ChairsideType.sheetTitle, room: theme.textWidth)
-        .accessibilityAddTraits(.isHeader)
-        .accessibilityHeading(.h1)
-      content
+    Group {
+      if isLazy {
+        LazyVStack(alignment: .leading, spacing: Space.l) {
+          header
+          content
+        }
+      } else {
+        VStack(alignment: .leading, spacing: Space.l) {
+          header
+          content
+        }
+      }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .padding(.horizontal, theme.gutter)
     .padding(.top, Space.xxl)
     .padding(.bottom, Space.xl)
+  }
+
+  private var header: some View {
+    WholeWords(title, ChairsideType.sheetTitle, room: theme.textWidth)
+      .accessibilityAddTraits(.isHeader)
+      .accessibilityHeading(.h1)
   }
 }
 

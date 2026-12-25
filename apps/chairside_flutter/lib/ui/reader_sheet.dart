@@ -23,7 +23,21 @@ class ReaderSheet extends StatefulWidget {
     required this.children,
     this.closeLabel = AppCopy.sheetClose,
     super.key,
-  });
+  }) : itemCount = null,
+       itemBuilder = null;
+
+  /// Creates a sheet with a [title] over lazily built items.
+  ///
+  /// Use this for long repeating sheets that already fill the available height,
+  /// so offscreen items defer layout and headline measurement until scrolled
+  /// into view.
+  const ReaderSheet.builder({
+    required this.title,
+    required int this.itemCount,
+    required IndexedWidgetBuilder this.itemBuilder,
+    this.closeLabel = AppCopy.sheetClose,
+    super.key,
+  }) : children = const [];
 
   /// Finds the outside of the sheet.
   static const shapeKey = Key('sheet');
@@ -42,6 +56,13 @@ class ReaderSheet extends StatefulWidget {
 
   /// What the close button says. Defaults to [AppCopy.sheetClose].
   final String closeLabel;
+
+  /// Number of lazily built items, or null when [children] are provided eagerly.
+  final int? itemCount;
+
+  /// Builder for lazily constructed sheet items, or null when [children] are
+  /// provided eagerly.
+  final IndexedWidgetBuilder? itemBuilder;
 
   /// Opens the sheet that [builder] makes.
   static Future<void> open(BuildContext context, WidgetBuilder builder) {
@@ -98,6 +119,62 @@ class _ReaderSheetState extends State<ReaderSheet> {
     final kept = theme.isVeryLarge
         ? ChairsideTokens.spaceS
         : ChairsideTokens.layout.mastheadMinHeight;
+    final padding = EdgeInsets.fromLTRB(
+      theme.gutter,
+      ChairsideTokens.spaceXxl,
+      theme.gutter,
+      ReaderSheet._fade,
+    );
+    final header = Semantics(
+      header: true,
+      headingLevel: 1,
+      child: WholeWords(widget.title, style: ChairsideType.sheetTitle),
+    );
+    final builder = widget.itemBuilder;
+    final scrollable = builder != null
+        ? ListView.separated(
+            controller: _scroll,
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            padding: padding,
+            itemCount: widget.itemCount! + 1,
+            itemBuilder: (context, index) =>
+                index == 0 ? header : builder(context, index - 1),
+            separatorBuilder: (_, _) =>
+                const SizedBox(height: ChairsideTokens.spaceL),
+          )
+        : SingleChildScrollView(
+            controller: _scroll,
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            padding: padding,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: ChairsideTokens.spaceL,
+              children: [header, ...widget.children],
+            ),
+          );
+    final body = Stack(
+      children: [
+        FocusReveal(reveal: _revealFocused, child: scrollable),
+        Positioned(
+          left: ChairsideTokens.spaceXs,
+          right: ChairsideTokens.spaceXs,
+          bottom: 0,
+          height: ReaderSheet._fade,
+          child: IgnorePointer(
+            child: DecoratedBox(
+              key: ReaderSheet.fadeKey,
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [palette.card.withValues(alpha: 0), palette.card],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
     return Padding(
       padding: EdgeInsets.only(
         top: theme.safeArea.top + kept,
@@ -135,67 +212,14 @@ class _ReaderSheetState extends State<ReaderSheet> {
                         order: const NumericFocusOrder(0),
                         child: FocusTraversalGroup(
                           policy: ReadingOrderTraversalPolicy(),
-                          child: Align(
-                            alignment: Alignment.topCenter,
-                            heightFactor:
-                                1 + ChairsideTokens.layout.sheetSpareRoom,
-                            child: Stack(
-                              children: [
-                                FocusReveal(
-                                  reveal: _revealFocused,
-                                  child: SingleChildScrollView(
-                                    controller: _scroll,
-                                    keyboardDismissBehavior:
-                                        ScrollViewKeyboardDismissBehavior
-                                            .onDrag,
-                                    padding: EdgeInsets.fromLTRB(
-                                      theme.gutter,
-                                      ChairsideTokens.spaceXxl,
-                                      theme.gutter,
-                                      ReaderSheet._fade,
-                                    ),
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.stretch,
-                                      spacing: ChairsideTokens.spaceL,
-                                      children: [
-                                        Semantics(
-                                          header: true,
-                                          headingLevel: 1,
-                                          child: WholeWords(
-                                            widget.title,
-                                            style: ChairsideType.sheetTitle,
-                                          ),
-                                        ),
-                                        ...widget.children,
-                                      ],
-                                    ),
-                                  ),
+                          child: builder != null
+                              ? body
+                              : Align(
+                                  alignment: Alignment.topCenter,
+                                  heightFactor:
+                                      1 + ChairsideTokens.layout.sheetSpareRoom,
+                                  child: body,
                                 ),
-                                Positioned(
-                                  left: ChairsideTokens.spaceXs,
-                                  right: ChairsideTokens.spaceXs,
-                                  bottom: 0,
-                                  height: ReaderSheet._fade,
-                                  child: IgnorePointer(
-                                    child: DecoratedBox(
-                                      key: ReaderSheet.fadeKey,
-                                      decoration: BoxDecoration(
-                                        gradient: LinearGradient(
-                                          begin: Alignment.topCenter,
-                                          end: Alignment.bottomCenter,
-                                          colors: [
-                                            palette.card.withValues(alpha: 0),
-                                            palette.card,
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
                         ),
                       ),
                     ),
