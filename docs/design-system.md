@@ -243,6 +243,7 @@ Every fixed string that a reader sees or hears. The source is [`app_copy.dart`](
 | `filterCountAccessibleOne` | {label}, 1 story |
 | `filterCountAccessibleMany` | {label}, {count} stories |
 | `filterDoneZero` | Done (0 stories today) |
+| `filterDoneSavedZero` | Done (0 saved stories) |
 | `filterDoneOne` | Show 1 story |
 | `filterDoneMany` | Show {count} stories |
 | `comfortTitle` | Comfort |

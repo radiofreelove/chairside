@@ -100,9 +100,9 @@ extension ChairsideCopy {
   }
 
   /// The close button label on the filter sheet for `count` matching stories.
-  static func filterDone(count: Int) -> String {
+  static func filterDone(count: Int, savedOnly: Bool = false) -> String {
     switch count {
-    case 0: filterDoneZero
+    case 0: savedOnly ? filterDoneSavedZero : filterDoneZero
     case 1: filterDoneOne
     default: filterDoneMany(count: count)
     }

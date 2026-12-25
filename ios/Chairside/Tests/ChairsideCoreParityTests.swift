@@ -369,11 +369,14 @@ final class ChairsideCoreParityTests: XCTestCase {
     for item in cases {
       let label = try item.text("label")
       let count = try item.integer("count")
+      let savedOnly = try item.flag("saved_only")
       XCTAssertEqual(ChairsideCopy.filterCount(label: label, count: count), try item.text("toggle"))
       XCTAssertEqual(
         ChairsideCopy.filterCountAccessible(label: label, count: count),
         try item.text("accessible"))
-      XCTAssertEqual(ChairsideCopy.filterDone(count: count), try item.text("done"))
+      XCTAssertEqual(
+        ChairsideCopy.filterDone(count: count, savedOnly: savedOnly),
+        try item.text("done"))
     }
   }
 

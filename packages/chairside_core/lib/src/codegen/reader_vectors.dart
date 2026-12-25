@@ -434,12 +434,25 @@ Future<Map<String, Object?>> readerVectors() async {
         {
           'label': CancerTag.breast.wire,
           'count': count,
+          'saved_only': false,
           'toggle': AppCopy.filterCount(CancerTag.breast.wire, count),
           'accessible': AppCopy.filterCountAccessible(
             CancerTag.breast.wire,
             count,
           ),
           'done': AppCopy.filterDone(count),
+        },
+      for (final count in [0, 1])
+        {
+          'label': AppCopy.filterSaved,
+          'count': count,
+          'saved_only': true,
+          'toggle': AppCopy.filterCount(AppCopy.filterSaved, count),
+          'accessible': AppCopy.filterCountAccessible(
+            AppCopy.filterSaved,
+            count,
+          ),
+          'done': AppCopy.filterDone(count, savedOnly: true),
         },
     ],
   };

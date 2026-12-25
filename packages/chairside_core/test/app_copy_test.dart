@@ -93,8 +93,11 @@ void main() {
     expect(AppCopy.filterCountAccessible('Breast', 1), 'Breast, 1 story');
     expect(AppCopy.filterCountAccessible('Breast', 2), 'Breast, 2 stories');
     expect(AppCopy.filterDone(0), 'Done (0 stories today)');
+    expect(AppCopy.filterDone(0, savedOnly: true), 'Done (0 saved stories)');
     expect(AppCopy.filterDone(1), 'Show 1 story');
+    expect(AppCopy.filterDone(1, savedOnly: true), 'Show 1 story');
     expect(AppCopy.filterDone(2), 'Show 2 stories');
+    expect(AppCopy.filterDone(2, savedOnly: true), 'Show 2 stories');
     expect(AppCopy.filterDone(6), 'Show 6 stories');
     expect(AppCopy.published('5 June 2025'), 'Published 5 June 2025');
     expect(

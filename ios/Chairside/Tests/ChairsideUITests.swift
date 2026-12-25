@@ -193,7 +193,7 @@ final class ReaderJourneyTests: XCTestCase {
 
     reader.press(ChairsideCopy.dockFilterCount(count: 1))
     reader.press(reader.toggle(savedLabel))
-    reader.expect(reader.button(ChairsideCopy.filterDoneZero))
+    reader.expect(reader.button(ChairsideCopy.filterDoneSavedZero))
     reader.closeSheet()
     reader.expect(reader.text(ChairsideCopy.mastheadSaved))
     reader.expect(reader.text(ChairsideCopy.visitEmpty))

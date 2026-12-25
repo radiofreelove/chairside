@@ -82,6 +82,21 @@ void main() {
       expect(find.text(AppCopy.storyPosition(1, 1)), findsOneWidget);
     });
 
+    testWidgets('uses saved-scope zero copy when Saved is empty', (
+      tester,
+    ) async {
+      final reader = await Reader.open(tester);
+      await reader.press(AppCopy.dockFilter);
+      await reader.press(AppCopy.filterCount(AppCopy.filterSaved, 0));
+      expect(
+        reader.button(AppCopy.filterDone(0, savedOnly: true)),
+        findsOneWidget,
+      );
+      expect(reader.button(AppCopy.filterDoneZero), findsNothing);
+      await reader.press(AppCopy.filterDoneSavedZero);
+      expect(find.text(AppCopy.visitEmpty), findsOneWidget);
+    });
+
     testWidgets(
       'deduplicates supportive care overlap on Done and keeps zero-story topics interactive',
       (tester) async {

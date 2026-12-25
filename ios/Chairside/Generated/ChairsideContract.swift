@@ -1438,6 +1438,7 @@ enum ChairsideCopy {
   }
 
   static let filterDoneZero = "Done (0 stories today)"
+  static let filterDoneSavedZero = "Done (0 saved stories)"
   static let filterDoneOne = "Show 1 story"
 
   static func filterDoneMany(count: Int) -> String {

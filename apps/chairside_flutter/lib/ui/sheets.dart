@@ -48,7 +48,10 @@ class FilterSheet extends StatelessWidget {
     final counts = controller.filterCounts;
     return ReaderSheet(
       title: AppCopy.filterTitle,
-      closeLabel: AppCopy.filterDone(controller.stories.length),
+      closeLabel: AppCopy.filterDone(
+        controller.stories.length,
+        savedOnly: filter.savedOnly,
+      ),
       children: [
         const _Paragraph(AppCopy.filterIntro, style: ChairsideType.note),
         CapsuleGroup(

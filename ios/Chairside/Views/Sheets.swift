@@ -52,7 +52,7 @@ private struct FilterSheet: View {
     let matchCount = model.stories.count
     ReaderSheet(
       title: ChairsideCopy.filterTitle,
-      closeLabel: ChairsideCopy.filterDone(count: matchCount)
+      closeLabel: ChairsideCopy.filterDone(count: matchCount, savedOnly: model.filter.savedOnly)
     ) {
       Words(ChairsideCopy.filterIntro, ChairsideType.note)
       CapsuleGroup {

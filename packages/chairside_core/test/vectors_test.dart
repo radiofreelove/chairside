@@ -397,9 +397,10 @@ void main() {
       for (final item in cases) {
         final label = item['label']! as String;
         final count = item['count']! as int;
+        final savedOnly = item['saved_only']! as bool;
         expect(AppCopy.filterCount(label, count), item['toggle']);
         expect(AppCopy.filterCountAccessible(label, count), item['accessible']);
-        expect(AppCopy.filterDone(count), item['done']);
+        expect(AppCopy.filterDone(count, savedOnly: savedOnly), item['done']);
       }
     });
   });

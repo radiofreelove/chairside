@@ -236,6 +236,10 @@ abstract final class AppCopy {
   /// The close button on the filter sheet when no story matches today.
   static const filterDoneZero = 'Done (0 stories today)';
 
+  /// The close button on the filter sheet when Saved is active with no saved
+  /// stories.
+  static const filterDoneSavedZero = 'Done (0 saved stories)';
+
   /// The close button on the filter sheet when one story matches.
   static const filterDoneOne = 'Show 1 story';
 
@@ -496,11 +500,15 @@ abstract final class AppCopy {
         });
 
   /// The close button label on the filter sheet for [count] matching stories.
-  static String filterDone(int count) => switch (count) {
-    0 => filterDoneZero,
-    1 => filterDoneOne,
-    _ => fillCopy(filterDoneManyTemplate, {'count': '$count'}),
-  };
+  ///
+  /// When [savedOnly] is true and [count] is zero, returns
+  /// [filterDoneSavedZero] instead of [filterDoneZero].
+  static String filterDone(int count, {bool savedOnly = false}) =>
+      switch (count) {
+        0 => savedOnly ? filterDoneSavedZero : filterDoneZero,
+        1 => filterDoneOne,
+        _ => fillCopy(filterDoneManyTemplate, {'count': '$count'}),
+      };
 
   /// Who drafted a story and what checked it.
   static String auditStamp({
@@ -588,6 +596,7 @@ abstract final class AppCopy {
     'filterCountAccessibleOne': filterCountAccessibleOneTemplate,
     'filterCountAccessibleMany': filterCountAccessibleManyTemplate,
     'filterDoneZero': filterDoneZero,
+    'filterDoneSavedZero': filterDoneSavedZero,
     'filterDoneOne': filterDoneOne,
     'filterDoneMany': filterDoneManyTemplate,
     'comfortTitle': comfortTitle,
