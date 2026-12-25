@@ -177,10 +177,21 @@ main:focus {
   background: var(--fold);
 }
 
+.site-footer > *,
+.publisher > * {
+  min-width: 0;
+}
+
 .publisher {
   display: grid;
   gap: var(--space-m);
   max-width: var(--reading-width);
+}
+
+.publisher p,
+.publisher a {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .publisher span {
@@ -783,9 +794,11 @@ tbody th {
   position: relative;
   display: grid;
   gap: var(--space-xs);
+  min-width: 0;
   padding: var(--space-xxxl) var(--gutter) 0;
   overflow: clip;
   background: var(--canvas);
+  overflow-wrap: break-word;
 }
 
 .device .wash {
@@ -794,6 +807,8 @@ tbody th {
 
 .masthead > p {
   position: relative;
+  min-width: 0;
+  overflow-wrap: break-word;
 }
 
 .masthead-name {
@@ -1293,19 +1308,11 @@ tbody th {
   }
 
   .masthead {
-    grid-template-columns: 1fr auto;
-    align-items: baseline;
-    column-gap: var(--space-s);
     padding: var(--space-m) var(--gutter) var(--space-s);
   }
 
   .masthead-name {
     font-size: 1.75rem;
-  }
-
-  .masthead-line,
-  .masthead-notice {
-    grid-column: 1 / -1;
   }
 
   .running-head {
@@ -1339,6 +1346,19 @@ tbody th {
   .studio:has(#studio-text-larger:checked) .masthead-notice,
   .studio:has(#studio-text-largest:checked) .masthead-notice {
     font-size: 0.8438rem;
+  }
+}
+
+@container phone (height < 36rem) and (width >= 20rem) {
+  .masthead {
+    grid-template-columns: 1fr auto;
+    align-items: baseline;
+    column-gap: var(--space-s);
+  }
+
+  .masthead-line,
+  .masthead-notice {
+    grid-column: 1 / -1;
   }
 }
 
