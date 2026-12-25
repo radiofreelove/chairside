@@ -6,6 +6,7 @@ import '../reader_controller.dart';
 import '../theme/reader_theme.dart';
 import '../theme/whole_words.dart';
 import 'chairside_twin.dart';
+import 'focus_ring.dart';
 import 'pressable.dart';
 import 'question_field.dart';
 import 'reader_sheet.dart';
@@ -32,6 +33,28 @@ class _Heading extends StatelessWidget {
     header: true,
     headingLevel: 2,
     child: WholeWords(text, style: ChairsideType.bodyStrong),
+  );
+}
+
+class _FocusAnchor extends StatelessWidget {
+  const _FocusAnchor({required this.focusNode, required this.child});
+
+  final FocusNode focusNode;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Focus(
+    focusNode: focusNode,
+    skipTraversal: true,
+    child: ListenableBuilder(
+      listenable: focusNode,
+      builder: (context, child) => FocusRing(
+        isFocused: focusNode.hasFocus,
+        radius: ChairsideTokens.radiusPaper,
+        child: child!,
+      ),
+      child: child,
+    ),
   );
 }
 
@@ -236,7 +259,7 @@ class _VisitPrepSheetState extends State<VisitPrepSheet> {
             child: _Paragraph(notice, style: ChairsideType.note),
           ),
         if (savedStories.isEmpty)
-          Focus(
+          _FocusAnchor(
             focusNode: _emptyFocusNode,
             child: const _Paragraph(AppCopy.visitEmpty),
           ),
@@ -329,7 +352,10 @@ class _SavedStory extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: ChairsideTokens.spaceM,
           children: [
-            Focus(focusNode: headingFocusNode, child: _Heading(story.headline)),
+            _FocusAnchor(
+              focusNode: headingFocusNode,
+              child: _Heading(story.headline),
+            ),
             _Paragraph(
               story.badgeLine,
               style: ChairsideType.badge,
