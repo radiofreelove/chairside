@@ -1360,7 +1360,7 @@ enum ChairsideCopy {
   static let correctionLabel = "Correction"
 
   static func auditStamp(drafter: String, rules: Int, auditors: String) -> String {
-    "Drafted by \(drafter). Checked by \(rules) code rules, \(auditors)."
+    "Drafted by \(drafter). Checked by \(rules) automated checks, \(auditors)."
   }
 
   static let privateNoteLabel = "Question for my oncologist (up to 280 characters, private)"
@@ -1369,7 +1369,7 @@ enum ChairsideCopy {
     "\(count) of \(limit) characters"
   }
 
-  static let verificationFooter = "Source-checked by code and cross-family AI audit\u{A0}· Not medical advice"
+  static let verificationFooter = "Checked against the original source\u{A0}· Not medical advice"
   static let dockFilter = "Filter"
   static let dockComfort = "Comfort"
   static let dockVisitPrep = "Visit prep"
@@ -1438,7 +1438,7 @@ enum ChairsideCopy {
   static let retractedSaved = "This story was retracted after its source changed. Do not rely on it; remove it when ready."
   static let aboutTitle = "About Chairside"
   static let aboutWhat = "Chairside is a short daily edition of cancer research news for people in treatment and the people beside them. It holds six stories at most, and then it ends."
-  static let aboutMethod = "Gemini Helium drafts each story from public source text. Open-source code checks every number, unit, endpoint, and comparison against that source. Two independent AI auditors that Google did not make check the claims and the balance. A story is published only when every check passes."
+  static let aboutMethod = "Google Gemini drafts each story from public source text. Automated checks verify every number, unit, study outcome, and comparison against that source. Two independent AI models from other companies check the claims and the balance. A story is published only when every check passes."
   static let aboutPeople = "No person reads each story before it is published. A human editor handles corrections, retractions, and errors that readers report."
   static let aboutPrivacy = "What you save, write, and choose stays on this device. The app makes one request, for the daily edition, and it sends nothing about you."
   static let aboutReminder = "Chairside is educational and is not medical advice. Bring any questions to your care team."
@@ -1469,11 +1469,11 @@ enum ChairsideLinks {
 
 /// What readers call each model, by its identifier.
 let chairsideModelNames: [String: String] = [
-  "gemini-helium": "Gemini Helium",
+  "gemini-helium": "Google Gemini",
   "@cf/meta/llama-4-scout-17b-16e-instruct": "Llama 4 Scout",
   "@cf/meta/llama-3.3-70b-instruct-fp8-fast": "Llama 3.3",
   "@cf/mistralai/mistral-small-3.1-24b-instruct": "Mistral Small 3.1",
-  "@cf/openai/gpt-oss-20b": "gpt-oss-20b",
+  "@cf/openai/gpt-oss-20b": "OpenAI GPT-OSS 20B",
 ]
 
 /// The style of the printed visit prep page.

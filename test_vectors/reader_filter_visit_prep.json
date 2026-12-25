@@ -1287,7 +1287,7 @@
   "model_names": [
     {
       "id": "gemini-helium",
-      "name": "Gemini Helium"
+      "name": "Google Gemini"
     },
     {
       "id": "@cf/meta/llama-4-scout-17b-16e-instruct",
@@ -1303,7 +1303,7 @@
     },
     {
       "id": "@cf/openai/gpt-oss-20b",
-      "name": "gpt-oss-20b"
+      "name": "OpenAI GPT-OSS 20B"
     },
     {
       "id": "@cf/maker/some-model-9",

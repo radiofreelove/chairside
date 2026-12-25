@@ -21,8 +21,7 @@ const _contract = {
   'privateNoteLabel':
       'Question for my oncologist (up to 280 characters, private)',
   'verificationFooter':
-      'Source-checked by code and cross-family AI audit\u00A0· Not medical '
-      'advice',
+      'Checked against the original source\u00A0· Not medical advice',
   'dockFilter': 'Filter',
   'dockComfort': 'Comfort',
   'dockVisitPrep': 'Visit prep',
@@ -92,12 +91,12 @@ void main() {
     );
     expect(
       AppCopy.auditStamp(
-        drafter: 'gemini-helium',
+        drafter: 'Google Gemini',
         rules: 58,
         auditors: ['Llama 4 Scout', 'Mistral Small 3.1'],
       ),
-      'Drafted by gemini-helium. Checked by 58 code rules, Llama 4 Scout, and '
-      'Mistral Small 3.1.',
+      'Drafted by Google Gemini. Checked by 58 automated checks, Llama 4 '
+      'Scout, and Mistral Small 3.1.',
     );
   });
 

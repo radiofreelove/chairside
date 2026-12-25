@@ -199,10 +199,10 @@ Every fixed string that a reader sees or hears. The source is [`app_copy.dart`](
 | `sourceLinkHint` | Opens in your browser |
 | `published` | Published {date} |
 | `correctionLabel` | Correction |
-| `auditStamp` | Drafted by {drafter}. Checked by {rules} code rules, {auditors}. |
+| `auditStamp` | Drafted by {drafter}. Checked by {rules} automated checks, {auditors}. |
 | `privateNoteLabel` | Question for my oncologist (up to 280 characters, private) |
 | `questionCount` | {count} of {limit} characters |
-| `verificationFooter` | Source-checked by code and cross-family AI audit · Not medical advice |
+| `verificationFooter` | Checked against the original source · Not medical advice |
 | `dockFilter` | Filter |
 | `dockComfort` | Comfort |
 | `dockVisitPrep` | Visit prep |
@@ -255,7 +255,7 @@ Every fixed string that a reader sees or hears. The source is [`app_copy.dart`](
 | `retractedSaved` | This story was retracted after its source changed. Do not rely on it; remove it when ready. |
 | `aboutTitle` | About Chairside |
 | `aboutWhat` | Chairside is a short daily edition of cancer research news for people in treatment and the people beside them. It holds six stories at most, and then it ends. |
-| `aboutMethod` | Gemini Helium drafts each story from public source text. Open-source code checks every number, unit, endpoint, and comparison against that source. Two independent AI auditors that Google did not make check the claims and the balance. A story is published only when every check passes. |
+| `aboutMethod` | Google Gemini drafts each story from public source text. Automated checks verify every number, unit, study outcome, and comparison against that source. Two independent AI models from other companies check the claims and the balance. A story is published only when every check passes. |
 | `aboutPeople` | No person reads each story before it is published. A human editor handles corrections, retractions, and errors that readers report. |
 | `aboutPrivacy` | What you save, write, and choose stays on this device. The app makes one request, for the daily edition, and it sends nothing about you. |
 | `aboutReminder` | Chairside is educational and is not medical advice. Bring any questions to your care team. |

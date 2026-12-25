@@ -90,7 +90,7 @@ abstract final class AppCopy {
 
   /// Who drafted a story and what checked it.
   static const auditStampTemplate =
-      'Drafted by {drafter}. Checked by {rules} code rules, {auditors}.';
+      'Drafted by {drafter}. Checked by {rules} automated checks, {auditors}.';
 
   /// The label of the private question field.
   static const privateNoteLabel =
@@ -101,8 +101,7 @@ abstract final class AppCopy {
 
   /// The line at the foot of every story.
   static const verificationFooter =
-      'Source-checked by code and cross-family AI audit\u00A0· Not medical '
-      'advice';
+      'Checked against the original source\u00A0· Not medical advice';
 
   /// The dock button for topics.
   static const dockFilter = 'Filter';
@@ -278,9 +277,9 @@ abstract final class AppCopy {
 
   /// How a story is made.
   static const aboutMethod =
-      'Gemini Helium drafts each story from public source text. Open-source '
-      'code checks every number, unit, endpoint, and comparison against that '
-      'source. Two independent AI auditors that Google did not make check the '
+      'Google Gemini drafts each story from public source text. Automated '
+      'checks verify every number, unit, study outcome, and comparison against '
+      'that source. Two independent AI models from other companies check the '
       'claims and the balance. A story is published only when every check '
       'passes.';
 

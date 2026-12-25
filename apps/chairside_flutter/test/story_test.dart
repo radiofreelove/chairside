@@ -45,7 +45,7 @@ void main() {
       AppCopy.sourceHeading,
       story.primarySource.title,
       AppCopy.auditStamp(
-        drafter: 'Gemini Helium',
+        drafter: 'Google Gemini',
         rules: 58,
         auditors: ['Llama 4 Scout', 'Mistral Small 3.1'],
       ),
