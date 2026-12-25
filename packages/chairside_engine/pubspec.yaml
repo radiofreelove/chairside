@@ -18,7 +18,6 @@ dependencies:
     path: ../chairside_core
   collection: ^1.19.1
   crypto: ^3.0.8
-  cryptography: ^2.9.0
   hashlib: ^4.2.4
   html: ^0.15.8
   http: ^1.7.0
