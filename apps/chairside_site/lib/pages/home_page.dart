@@ -58,7 +58,7 @@ class HomePage extends StatelessComponent {
     ],
   );
 
-  /// Where to get the app, or an honest word that it is not there yet.
+  /// Where to get the app, or actions to try the sample before launch.
   Component _status() {
     final launch = inputs.launch;
     final url = launch.appStoreUrl;
@@ -67,11 +67,21 @@ class HomePage extends StatelessComponent {
         a(href: url, classes: 'main-link', [.text(launch.appStoreLabel)]),
       ]);
     }
-    return const p(classes: 'note', [
-      .text(
-        'Chairside is being built for iPhone and iPad. It is not in the App '
-        'Store yet.',
-      ),
+    return const .fragment([
+      div(classes: 'hero-actions', [
+        a(href: '#studio-title', classes: 'main-link', [
+          .text('Try the sample edition'),
+        ]),
+        a(href: '/editorial-standards', classes: 'secondary-link', [
+          .text('Read our editorial standards'),
+        ]),
+      ]),
+      p(classes: 'note', [
+        .text(
+          'Chairside is being built for iPhone and iPad. It is not in the App '
+          'Store yet.',
+        ),
+      ]),
     ]);
   }
 
