@@ -47,6 +47,7 @@ class PrivateField extends StatefulWidget {
 class _PrivateFieldState extends State<PrivateField> {
   late final _controller = TextEditingController(text: widget.text);
   late final _focusNode = FocusNode()..addListener(_onFocusChanged);
+  var _wasTrimmed = false;
 
   void _onFocusChanged() {
     DoneBar.updateEditableFocus(_focusNode, hasFocus: _focusNode.hasFocus);
@@ -57,11 +58,26 @@ class _PrivateFieldState extends State<PrivateField> {
     });
   }
 
+  void _onTrimmed() {
+    if (_wasTrimmed) return;
+    setState(() => _wasTrimmed = true);
+  }
+
+  void _onChanged(String text) {
+    if (_wasTrimmed && text.runes.length < widget.limit) {
+      setState(() => _wasTrimmed = false);
+    }
+    widget.onChanged(text);
+  }
+
   @override
   void didUpdateWidget(PrivateField oldWidget) {
     super.didUpdateWidget(oldWidget);
     // The same question can be open on the story and in visit prep.
     if (_controller.text != widget.text) _controller.text = widget.text;
+    if (_wasTrimmed && widget.text.runes.length < widget.limit) {
+      _wasTrimmed = false;
+    }
   }
 
   @override
@@ -97,8 +113,10 @@ class _PrivateFieldState extends State<PrivateField> {
             child: CupertinoTextField(
               controller: _controller,
               focusNode: _focusNode,
-              onChanged: widget.onChanged,
-              inputFormatters: [_CleanText(widget.limit)],
+              onChanged: _onChanged,
+              inputFormatters: [
+                _CleanText(widget.limit, onTrimmed: _onTrimmed),
+              ],
               minLines: 3,
               maxLines: null,
               textCapitalization: TextCapitalization.sentences,
@@ -117,9 +135,23 @@ class _PrivateFieldState extends State<PrivateField> {
         ),
         if (widget.showsCount)
           Text(
-            AppCopy.questionCount(widget.text.runes.length),
+            AppCopy.questionCount(
+              widget.text.runes.length,
+              limit: widget.limit,
+            ),
             style: caption,
             textAlign: TextAlign.end,
+          ),
+        if (_wasTrimmed)
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              AppCopy.textTrimmed(widget.limit),
+              style: theme.text(
+                ChairsideType.caption,
+                color: palette.accentAttention,
+              ),
+            ),
           ),
       ],
     );
@@ -128,9 +160,10 @@ class _PrivateFieldState extends State<PrivateField> {
 
 /// Keeps what a reader types inside the shared rules.
 class _CleanText extends TextInputFormatter {
-  _CleanText(this.limit);
+  _CleanText(this.limit, {required this.onTrimmed});
 
   final int limit;
+  final VoidCallback onTrimmed;
 
   @override
   TextEditingValue formatEditUpdate(
@@ -138,6 +171,10 @@ class _CleanText extends TextInputFormatter {
     TextEditingValue newValue,
   ) {
     final clean = cleanReaderText(newValue.text, limit: limit);
+    final wasTrimmed =
+        clean.runes.length == limit &&
+        cleanReaderText(newValue.text, limit: limit + 1).runes.length > limit;
+    if (wasTrimmed) onTrimmed();
     if (clean == newValue.text) return newValue;
     return TextEditingValue(
       text: clean,

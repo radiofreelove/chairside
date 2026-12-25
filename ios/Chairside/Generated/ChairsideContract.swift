@@ -1374,6 +1374,11 @@ enum ChairsideCopy {
     "\(count) of \(limit) characters"
   }
 
+
+  static func textTrimmed(limit: Int) -> String {
+    "Text past \(limit) characters was trimmed."
+  }
+
   static let verificationFooter = "Checked against the original source\u{A0}· Not medical advice"
   static let dockFilter = "Filter"
 
@@ -1472,7 +1477,7 @@ enum ChairsideCopy {
   static let visitTitle = "Visit prep"
   static let visitIntro = "Stories you saved and questions you wrote. Everything here stays on this device unless you share or print it."
   static let visitEmpty = "Nothing saved yet. Save a story to bring it to your next visit."
-  static let visitNoteLabel = "Notes for this visit (private)"
+  static let visitNoteLabel = "Notes for this visit (up to 4,000 characters, private)"
   static let visitShare = "Share"
   static let visitPrint = "Print"
   static let visitRemove = "Remove"

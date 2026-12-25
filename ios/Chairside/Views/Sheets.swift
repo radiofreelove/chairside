@@ -306,7 +306,7 @@ private struct VisitNoteField: View {
   var body: some View {
     PrivateField(
       label: ChairsideCopy.visitNoteLabel, text: model.visitNote,
-      limit: ChairsideLimits.maxVisitNoteLength
+      limit: ChairsideLimits.maxVisitNoteLength, showsCount: true
     ) { model.updateVisitNote($0) }
   }
 }

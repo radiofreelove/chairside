@@ -207,6 +207,7 @@ Every fixed string that a reader sees or hears. The source is [`app_copy.dart`](
 | `auditStamp` | Drafted by {drafter}. Checked by {rules} automated checks, {auditors}. |
 | `privateNoteLabel` | Question for my oncologist (up to 280 characters, private) |
 | `questionCount` | {count} of {limit} characters |
+| `textTrimmed` | Text past {limit} characters was trimmed. |
 | `verificationFooter` | Checked against the original source · Not medical advice |
 | `dockFilter` | Filter |
 | `dockFilterCount` | Filter ({count}) |
@@ -265,7 +266,7 @@ Every fixed string that a reader sees or hears. The source is [`app_copy.dart`](
 | `visitTitle` | Visit prep |
 | `visitIntro` | Stories you saved and questions you wrote. Everything here stays on this device unless you share or print it. |
 | `visitEmpty` | Nothing saved yet. Save a story to bring it to your next visit. |
-| `visitNoteLabel` | Notes for this visit (private) |
+| `visitNoteLabel` | Notes for this visit (up to 4,000 characters, private) |
 | `visitShare` | Share |
 | `visitPrint` | Print |
 | `visitRemove` | Remove |

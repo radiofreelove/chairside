@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// A private text field with its label above it.
 ///
@@ -27,6 +28,7 @@ struct PrivateField: View {
   let onChange: @MainActor (String) -> Void
 
   @State private var draft: String
+  @State private var wasTrimmed = false
   @FocusState private var isFocused: Bool
   @Environment(\.theme) private var theme
 
@@ -83,15 +85,39 @@ struct PrivateField: View {
         )
         .frame(maxWidth: .infinity, alignment: .trailing)
       }
+      if wasTrimmed {
+        Words(ChairsideCopy.textTrimmed(limit: limit), ChairsideType.caption, .attention)
+      }
     }
     .onChange(of: draft) { _, typed in
       let clean = ReaderText.clean(typed, limit: limit)
+      let cleanLength = ReaderText.length(of: clean)
+      let trimmed =
+        cleanLength == limit
+        && ReaderText.length(of: ReaderText.clean(typed, limit: limit + 1)) > limit
+      if trimmed {
+        if !wasTrimmed {
+          wasTrimmed = true
+          UIAccessibility.post(
+            notification: .announcement,
+            argument: NSAttributedString(
+              string: ChairsideCopy.textTrimmed(limit: limit),
+              attributes: [.accessibilitySpeechQueueAnnouncement: true]
+            )
+          )
+        }
+      } else if cleanLength < limit && wasTrimmed {
+        wasTrimmed = false
+      }
       if clean != typed { draft = clean }
       if clean != text { onChange(clean) }
     }
     .onChange(of: text) { _, saved in
       // The same question can be open on the story and in visit prep.
       if saved != draft { draft = saved }
+      if wasTrimmed && ReaderText.length(of: saved) < limit {
+        wasTrimmed = false
+      }
     }
   }
 }

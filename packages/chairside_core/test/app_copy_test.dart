@@ -22,6 +22,7 @@ const _contract = {
   'layerTwoToggle': 'Go deeper: study notes',
   'privateNoteLabel':
       'Question for my oncologist (up to 280 characters, private)',
+  'visitNoteLabel': 'Notes for this visit (up to 4,000 characters, private)',
   'verificationFooter':
       'Checked against the original source\u00A0· Not medical advice',
   'dockFilter': 'Filter',
@@ -109,6 +110,9 @@ void main() {
       'Strong evidence, step 3 of 4',
     );
     expect(AppCopy.questionCount(12), '12 of 280 characters');
+    expect(AppCopy.questionCount(42, limit: 4000), '42 of 4000 characters');
+    expect(AppCopy.textTrimmed(280), 'Text past 280 characters was trimmed.');
+    expect(AppCopy.textTrimmed(4000), 'Text past 4000 characters was trimmed.');
     expect(AppCopy.filterCount('Breast', 2), 'Breast (2)');
     expect(AppCopy.filterCount('Lung', 0), 'Lung (0)');
     expect(AppCopy.filterCountAccessible('Lung', 0), 'Lung, 0 stories');

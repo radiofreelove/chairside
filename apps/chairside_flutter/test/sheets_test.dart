@@ -169,6 +169,88 @@ void main() {
       expect(find.text(AppCopy.visitEmpty), findsOneWidget);
     });
 
+    testWidgets(
+      'shows visit note limit, live count, and clears trim notice below limit',
+      (tester) async {
+        final reader = await Reader.open(tester);
+        await reader.press(AppCopy.dockVisitPrep);
+
+        expect(find.text(AppCopy.visitNoteLabel), findsOneWidget);
+        expect(
+          find.text(AppCopy.questionCount(0, limit: maxVisitNoteLength)),
+          findsOneWidget,
+        );
+        expect(
+          find.text(AppCopy.textTrimmed(maxVisitNoteLength)),
+          findsNothing,
+        );
+
+        final field = find.descendant(
+          of: find.byType(ReaderSheet),
+          matching: find.byType(CupertinoTextField),
+        );
+
+        // Line-ending normalization under the limit does not show a trim notice.
+        await tester.enterText(field, 'First line\r\nSecond line');
+        await tester.pumpAndSettle();
+        expect(
+          find.text(AppCopy.questionCount(22, limit: maxVisitNoteLength)),
+          findsOneWidget,
+        );
+        expect(
+          find.text(AppCopy.textTrimmed(maxVisitNoteLength)),
+          findsNothing,
+        );
+
+        // Reaching the exact limit does not show a trim notice.
+        final atLimit = 'a' * maxVisitNoteLength;
+        await tester.enterText(field, atLimit);
+        await tester.pumpAndSettle();
+        expect(
+          find.text(
+            AppCopy.questionCount(
+              maxVisitNoteLength,
+              limit: maxVisitNoteLength,
+            ),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.text(AppCopy.textTrimmed(maxVisitNoteLength)),
+          findsNothing,
+        );
+
+        // Typing or pasting past the limit trims and shows an attention notice.
+        await tester.enterText(field, '${atLimit}extra');
+        await tester.pumpAndSettle();
+        expect(
+          reader.controller.state.visitNote.runes.length,
+          maxVisitNoteLength,
+        );
+        final noticeFinder = find.text(AppCopy.textTrimmed(maxVisitNoteLength));
+        expect(noticeFinder, findsOneWidget);
+        final noticeText = tester.widget<Text>(noticeFinder);
+        expect(
+          noticeText.style?.color,
+          ChairsidePalette.daylight.accentAttention,
+        );
+
+        // Editing below the limit clears the trim notice.
+        await tester.enterText(field, 'a' * (maxVisitNoteLength - 1));
+        await tester.pumpAndSettle();
+        expect(
+          find.text(
+            AppCopy.questionCount(
+              maxVisitNoteLength - 1,
+              limit: maxVisitNoteLength,
+            ),
+          ),
+          findsOneWidget,
+        );
+        expect(noticeFinder, findsNothing);
+      },
+    );
+
     testWidgets('holds saved stories, questions, and a note', (tester) async {
       final reader = await Reader.open(tester);
       final story = sampleEdition.stories.first;
