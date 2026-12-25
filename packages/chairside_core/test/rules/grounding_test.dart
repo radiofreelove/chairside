@@ -758,5 +758,33 @@ void main() {
         contains(RuleId.missingHarmsOrLimits),
       );
     });
+
+    test('direction checks ignore registry metadata in both direct and context paths', () {
+      final source =
+          record(
+            title: 'Zelvorafine in colon cancer',
+            text: 'In this randomized trial, 400 adults took zelvorafine or placebo.',
+          ).withRegistry(
+            const TrialRegistryRecord(
+              nct: 'NCT01234567',
+              status: 'COMPLETED',
+              phases: ['PHASE3'],
+              allocation: 'RANDOMIZED',
+              enrollment: 400,
+              title: 'Zelvorafine was superior to placebo',
+            ),
+          );
+      final draft = quietStory(
+        headline: 'Zelvorafine worked better than placebo for colon cancer',
+      );
+      expect(
+        rulesOf(checkGrounding(draft, source)),
+        contains(RuleId.superiorityDirection),
+      );
+      expect(
+        rulesOf(checkDraft(draft, source)),
+        contains(RuleId.superiorityDirection),
+      );
+    });
   });
 }

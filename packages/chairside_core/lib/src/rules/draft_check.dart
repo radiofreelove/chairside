@@ -21,7 +21,7 @@ List<Finding> checkDraftWithContext(
   SourceRecord source,
   ParsedDraftContext context,
 ) => [
-  ...checkLimits(draft, source),
+  ...checkLimitsWithContext(draft, source, context),
   for (final MapEntry(key: field, value: text) in draft.allFields.entries)
     ...checkLanguageWithSentences(
       text,

@@ -318,4 +318,100 @@ void main() {
       expect(outcomes.keys, {'10|', '2027|'});
     });
   });
+
+  group('endpointMentions optional-prefix and precedence regressions', () {
+    List<(Endpoint, String)> mentionsOf(String sentence) {
+      final normalized = normalizedPhrase(sentence);
+      return [
+        for (final mention in endpointMentions(normalized))
+          (mention.endpoint, normalized.substring(mention.start, mention.end)),
+      ];
+    }
+
+    test('optional prefixes keep full span and suppress death/alive overlaps', () {
+      expect(
+        mentionsOf('Hazard ratio for disease progression or death was 0.70.'),
+        [
+          (
+            Endpoint.progressionFree,
+            'Hazard ratio for disease progression or death',
+          ),
+        ],
+      );
+      expect(
+        mentionsOf('Disease progression or death from any cause occurred.'),
+        [
+          (
+            Endpoint.progressionFree,
+            'Disease progression or death from any cause',
+          ),
+        ],
+      );
+      expect(
+        mentionsOf(
+          'Progression occurred in 12% and disease progression rates fell.',
+        ),
+        [
+          (Endpoint.progressionFree, 'Progression occurred'),
+          (Endpoint.progressionFree, 'disease progression rates'),
+        ],
+      );
+      expect(mentionsOf('Patients were alive and still free of progression.'), [
+        (Endpoint.progressionFree, 'alive and still free of progression'),
+      ]);
+      expect(
+        mentionsOf('Patients were still free from progression at 2 years.'),
+        [(Endpoint.progressionFree, 'still free from progression')],
+      );
+      expect(
+        mentionsOf(
+          'Hazard ratio for disease recurrence, new primary cancer, or death was 0.65.',
+        ),
+        [
+          (
+            Endpoint.eventFree,
+            'Hazard ratio for disease recurrence, new primary cancer, or death',
+          ),
+        ],
+      );
+      expect(
+        mentionsOf(
+          'At 3 years, 81% were alive and still free of any sign of cancer.',
+        ),
+        [(Endpoint.eventFree, 'alive and still free of any sign of cancer')],
+      );
+      expect(
+        mentionsOf(
+          'Invasive disease-free survival and distant metastasis-free survival improved.',
+        ),
+        [
+          (Endpoint.eventFree, 'Invasive disease-free survival'),
+          (Endpoint.eventFree, 'distant metastasis-free survival'),
+        ],
+      );
+      expect(mentionsOf('Pathological complete tumor response rate was 42%.'), [
+        (
+          Endpoint.completeResponse,
+          'Pathological complete tumor response rate',
+        ),
+      ]);
+      expect(mentionsOf('Complete metabolic remission was achieved in 30%.'), [
+        (Endpoint.completeResponse, 'Complete metabolic remission'),
+      ]);
+    });
+
+    test('preserves reading order across multiple endpoints', () {
+      expect(
+        mentionsOf(
+          'Pathological complete response was 24%, invasive disease-free '
+          'survival was 81%, and overall survival was 90%.',
+        ),
+        [
+          (Endpoint.completeResponse, 'Pathological complete response'),
+          (Endpoint.eventFree, 'invasive disease-free survival'),
+          (Endpoint.overallSurvival, 'overall survival'),
+        ],
+      );
+    });
+  });
 }

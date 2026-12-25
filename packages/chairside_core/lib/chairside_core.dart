@@ -53,7 +53,7 @@ export 'src/rules/freshness.dart';
 export 'src/rules/grounding.dart' hide checkGroundingWithContext;
 export 'src/rules/integrity.dart';
 export 'src/rules/language.dart' hide checkLanguageWithSentences;
-export 'src/rules/limits.dart';
+export 'src/rules/limits.dart' hide checkLimitsWithContext;
 export 'src/rules/numbers.dart'
     hide
         checkNumbersWithContext,
@@ -67,7 +67,8 @@ export 'src/rules/scoring.dart';
 export 'src/rules/sentence.dart';
 export 'src/rules/source_record.dart';
 export 'src/rules/story_draft.dart';
-export 'src/rules/survival.dart' hide checkSurvivalClaimsWithContext;
+export 'src/rules/survival.dart'
+    hide checkSurvivalClaimsWithContext, provesLongerSurvivalWithContext;
 export 'src/rules/text.dart';
 export 'src/rules/trial_design.dart';
 export 'src/rules/trial_registry_record.dart';
