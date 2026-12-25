@@ -594,19 +594,26 @@ tbody th {
     background: none;
   }
 
+  /* Keep the sidebar sticky across all desktop heights and scroll long lists
+     internally, with padding so focus rings stay unclipped. */
+  .flap-text {
+    position: sticky;
+    top: var(--space-xxl);
+    align-content: start;
+    max-height: calc(100vh - var(--space-xxl) * 2);
+    max-height: calc(100svh - var(--space-xxl) * 2);
+    margin: calc(-1 * var(--space-s));
+    padding: var(--space-s);
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+  }
+
   .parts ul {
     display: block;
   }
 
   .text {
     padding-left: 5rem;
-  }
-}
-
-@media (min-width: 60rem) and (min-height: 54rem) {
-  .flap-text {
-    position: sticky;
-    top: var(--space-xxl);
   }
 }
 

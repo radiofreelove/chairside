@@ -223,7 +223,7 @@ void main() {
       '',
     );
     expect(outside, isNot(contains('animation:')));
-    expect(outside, isNot(contains('scroll-behavior')));
+    expect(outside, isNot(matches(RegExp(r'(?<![a-z-])scroll-behavior\b'))));
     for (final match in RegExp(r'transition:[^;]*;').allMatches(outside)) {
       expect(match[0], contains('var(--motion-'));
     }
@@ -306,6 +306,50 @@ void main() {
         .firstMatch(code)?[1];
     expect(wrapperRule, contains('overflow-x: auto;'));
   });
+
+  test(
+    'keeps the inner-page sidebar sticky and scrollable on wide screens',
+    () {
+      expect(
+        code,
+        isNot(matches(RegExp(r'@media[^{]*min-height:\s*54rem'))),
+        reason: 'sticky .flap-text must not be gated behind min-height: 54rem',
+      );
+
+      final wide = RegExp(
+        r'@media \(min-width: 60rem\) \{((?:[^{}]*\{[^{}]*\})*[^{}]*)\}',
+      ).firstMatch(code)?[1];
+      expect(
+        wide,
+        isNotNull,
+        reason: 'site.css must include @media (min-width: 60rem)',
+      );
+
+      final flapText = RegExp(r'\.flap-text\s*\{([^{}]*)\}')
+          .firstMatch(wide!)?[1];
+      expect(
+        flapText,
+        isNotNull,
+        reason: '.flap-text must be styled inside @media (min-width: 60rem)',
+      );
+
+      expect(flapText, contains('position: sticky;'));
+      expect(flapText, contains('top: var(--space-xxl);'));
+      expect(
+        flapText,
+        contains('max-height: calc(100vh - var(--space-xxl) * 2);'),
+      );
+      expect(
+        flapText,
+        contains('max-height: calc(100svh - var(--space-xxl) * 2);'),
+      );
+      expect(flapText, contains('overflow-y: auto;'));
+      expect(flapText, contains('overscroll-behavior-y: contain;'));
+      expect(flapText, contains('align-content: start;'));
+      expect(flapText, contains('padding: var(--space-s);'));
+      expect(flapText, contains('margin: calc(-1 * var(--space-s));'));
+    },
+  );
 
   test(
     'styles only classes that a page uses, and every class it uses',
