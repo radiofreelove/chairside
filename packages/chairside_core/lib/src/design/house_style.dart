@@ -16,7 +16,10 @@ final _problems = <(String, RegExp)>[
 ///
 /// House style asks for straight quotes, no long dashes, no exclamation marks,
 /// and no emoji. The same check covers app copy, the website, and the docs.
-List<String> houseStyleProblems(String text) => [
-  for (final (name, pattern) in _problems)
-    if (pattern.hasMatch(text)) name,
-];
+List<String> houseStyleProblems(String text) {
+  if (text.isEmpty) return const [];
+  return [
+    for (final (name, pattern) in _problems)
+      if (pattern.hasMatch(text)) name,
+  ];
+}
