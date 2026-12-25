@@ -176,12 +176,16 @@ struct CapsuleToggle: View {
 struct CapsuleLink: View {
   let label: String
   let address: String
+
+  /// What assistive technology calls the link when it needs more context than `label`.
+  var accessibilityLabel: String?
   var hint = ChairsideCopy.sourceLinkHint
 
   var body: some View {
     if let url = URL(string: address) {
       Link(destination: url) { CapsuleFace(label: label) }
         .buttonStyle(PressStyle())
+        .accessibilityLabel(accessibilityLabel ?? label)
         .accessibilityHint(hint)
     }
   }

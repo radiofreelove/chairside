@@ -1489,6 +1489,11 @@ enum ChairsideCopy {
   }
 
 
+  static func visitSourceLinkLabel(headline: String) -> String {
+    "Read the original source: \(headline)"
+  }
+
+
   static func visitRemoveStory(headline: String) -> String {
     "Remove \(headline)"
   }

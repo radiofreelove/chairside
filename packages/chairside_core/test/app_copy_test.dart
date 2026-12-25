@@ -113,6 +113,10 @@ void main() {
       '${AppCopy.visitReadStory}: Exercise after treatment.',
     );
     expect(
+      AppCopy.visitSourceLinkLabel('Exercise after treatment.'),
+      '${AppCopy.sourceLink}: Exercise after treatment.',
+    );
+    expect(
       AppCopy.visitRemoveStory('Exercise after treatment.'),
       '${AppCopy.visitRemove} Exercise after treatment.',
     );

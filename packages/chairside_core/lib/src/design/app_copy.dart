@@ -344,6 +344,9 @@ abstract final class AppCopy {
   /// The accessible label of the button that opens a specific saved story.
   static const visitReadStoryLabelTemplate = '$visitReadStory: {headline}';
 
+  /// The accessible label of the source link for a specific saved story.
+  static const visitSourceLinkLabelTemplate = '$sourceLink: {headline}';
+
   /// The accessible label of the button that removes a specific saved story.
   static const visitRemoveStoryTemplate = '$visitRemove {headline}';
 
@@ -481,6 +484,10 @@ abstract final class AppCopy {
   /// The accessible label of the read story button for [headline].
   static String visitReadStoryLabel(String headline) =>
       fillCopy(visitReadStoryLabelTemplate, {'headline': headline});
+
+  /// The accessible label of the source link for [headline].
+  static String visitSourceLinkLabel(String headline) =>
+      fillCopy(visitSourceLinkLabelTemplate, {'headline': headline});
 
   /// The accessible label of the remove button for [headline].
   static String visitRemoveStory(String headline) =>
@@ -644,6 +651,7 @@ abstract final class AppCopy {
     'visitReadStory': visitReadStory,
     'visitQuestionLabel': visitQuestionLabelTemplate,
     'visitReadStoryLabel': visitReadStoryLabelTemplate,
+    'visitSourceLinkLabel': visitSourceLinkLabelTemplate,
     'visitRemoveStory': visitRemoveStoryTemplate,
     'visitRemoved': visitRemovedTemplate,
     'visitSaved': visitSavedTemplate,
