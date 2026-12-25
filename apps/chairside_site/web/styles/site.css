@@ -177,10 +177,21 @@ main:focus {
   background: var(--fold);
 }
 
+.site-footer > *,
+.publisher > * {
+  min-width: 0;
+}
+
 .publisher {
   display: grid;
   gap: var(--space-m);
   max-width: var(--reading-width);
+}
+
+.publisher p,
+.publisher a {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .publisher span {
@@ -683,8 +694,8 @@ tbody th {
   container: phone / size;
   width: 100%;
   max-width: 24.5rem;
-  height: min(47rem, 88vh);
-  height: min(47rem, 88svh);
+  height: clamp(28rem, 88vh, 47rem);
+  height: clamp(28rem, 88svh, 47rem);
   overflow: hidden;
   overflow: clip;
   border: 1.5px solid var(--control-border);
@@ -693,7 +704,7 @@ tbody th {
   color: var(--primary-text);
   font: var(--type-body);
   letter-spacing: normal;
-  overflow-wrap: normal;
+  overflow-wrap: anywhere;
 }
 
 /* Stories end far enough down to clear every row of the dock. */
@@ -782,10 +793,17 @@ tbody th {
 .masthead {
   position: relative;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-xs);
+  min-width: 0;
   padding: var(--space-xxxl) var(--gutter) 0;
   overflow: clip;
   background: var(--canvas);
+  overflow-wrap: break-word;
+}
+
+.masthead > * {
+  min-width: 0;
 }
 
 .device .wash {
@@ -794,6 +812,8 @@ tbody th {
 
 .masthead > p {
   position: relative;
+  min-width: 0;
+  overflow-wrap: break-word;
 }
 
 .masthead-name {
@@ -906,7 +926,7 @@ tbody th {
 
 .figures {
   display: grid;
-  grid-template-columns: max-content 1fr;
+  grid-template-columns: max-content minmax(0, 1fr);
   gap: var(--space-l) var(--space-m);
   margin: var(--space-xl) calc(-1 * var(--gutter)) 0;
   padding: var(--space-xl) var(--gutter);
@@ -919,6 +939,10 @@ tbody th {
   grid-column: 1 / -1;
   align-items: center;
   row-gap: var(--space-xs);
+}
+
+.figure > * {
+  min-width: 0;
 }
 
 .figure-value {
@@ -1086,6 +1110,10 @@ tbody th {
   letter-spacing: var(--type-end-headline-tracking);
 }
 
+.rest-filtered {
+  display: none;
+}
+
 /* The dock: two level rows. The tools stand above, and Previous and the main
    button stand below, closest to the thumb. */
 
@@ -1185,6 +1213,10 @@ tbody th {
 }
 
 .when-open,
+.filter-one,
+.filter-two,
+.visit-one,
+.visit-two,
 [open] > summary > .when-closed {
   display: none;
 }
@@ -1293,19 +1325,11 @@ tbody th {
   }
 
   .masthead {
-    grid-template-columns: 1fr auto;
-    align-items: baseline;
-    column-gap: var(--space-s);
     padding: var(--space-m) var(--gutter) var(--space-s);
   }
 
   .masthead-name {
     font-size: 1.75rem;
-  }
-
-  .masthead-line,
-  .masthead-notice {
-    grid-column: 1 / -1;
   }
 
   .running-head {
@@ -1340,6 +1364,54 @@ tbody th {
   .studio:has(#studio-text-largest:checked) .masthead-notice {
     font-size: 0.8438rem;
   }
+}
+
+@container phone (height < 36rem) and (width >= 20rem) {
+  .masthead {
+    grid-template-columns: 1fr auto;
+    align-items: baseline;
+    column-gap: var(--space-s);
+  }
+
+  .masthead-line,
+  .masthead-notice {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Keep tool sheets scrollable on short frames without covering the Done button. */
+@container phone (height < 32rem) {
+  .tool-sheet {
+    max-height: calc(100cqh - 2.5rem);
+  }
+
+  .sheet-body {
+    padding-block: var(--space-l);
+  }
+}
+
+/* Collapse side-by-side masthead and comparison figures on narrow frames. */
+@container phone (width < 20rem) {
+  .masthead {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .figures {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .figure-caption {
+    grid-column: 1;
+  }
+}
+
+/* Stack comparison figures at Largest text scale so values never clip bars. */
+.studio:has(#studio-text-largest:checked) .figures {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.studio:has(#studio-text-largest:checked) .figure-caption {
+  grid-column: 1;
 }
 
 .choices legend {
@@ -1393,13 +1465,13 @@ tbody th {
 
 /* With one topic, only its story and the resting card remain reachable. */
 .device:has(#studio-topic-1:checked):not(:has(#studio-topic-2:checked))
-  :is(.page-2, .in-all, .on-to-second, .back-to-second, .to-top-second),
+  :is(.page-2, .in-all, .rest-all, .on-to-second, .back-to-second, .to-top-second),
 .device:has(#studio-topic-1:checked):not(:has(#studio-topic-2:checked)):not(
     :has(#studio-page-end:target)
   )
   .back-to-first,
 .device:has(#studio-topic-2:checked):not(:has(#studio-topic-1:checked))
-  :is(.page-1, .in-all, .back-to-first, .on-to-second, .to-top-first) {
+  :is(.page-1, .in-all, .rest-all, .back-to-first, .on-to-second, .to-top-first) {
   display: none;
 }
 
@@ -1410,7 +1482,11 @@ tbody th {
 .device:has(#studio-topic-2:checked):not(:has(#studio-topic-1:checked)):not(
     :has(#studio-page-end:target)
   )
-  .page-2 {
+  .page-2,
+.device:has(#studio-topic-1:checked):not(:has(#studio-topic-2:checked))
+  .rest-filtered,
+.device:has(#studio-topic-2:checked):not(:has(#studio-topic-1:checked))
+  .rest-filtered {
   display: block;
 }
 
@@ -1433,6 +1509,52 @@ tbody th {
   )
   .to-top-second {
   display: flex;
+}
+
+.device:has(#studio-topic-1:checked, #studio-topic-2:checked)
+  .tool-filter:not([open])
+  > summary,
+.device:has([name="studio-save"]:checked) .tool-visit:not([open]) > summary {
+  border-color: var(--control-border);
+  background: var(--wash);
+}
+
+.device:has(#studio-topic-1:checked, #studio-topic-2:checked)
+  .tool-filter:not([open])
+  > summary
+  > .tool-default,
+.device:has([name="studio-save"]:checked)
+  .tool-visit:not([open])
+  > summary
+  > .tool-default {
+  display: none;
+}
+
+.device:has(#studio-topic-1:checked):not(:has(#studio-topic-2:checked))
+  .tool-filter:not([open])
+  > summary
+  > .filter-one,
+.device:has(#studio-topic-2:checked):not(:has(#studio-topic-1:checked))
+  .tool-filter:not([open])
+  > summary
+  > .filter-one,
+.device:has(#studio-topic-1:checked):has(#studio-topic-2:checked)
+  .tool-filter:not([open])
+  > summary
+  > .filter-two,
+.device:has(#studio-save-1:checked):not(:has(#studio-save-2:checked))
+  .tool-visit:not([open])
+  > summary
+  > .visit-one,
+.device:has(#studio-save-2:checked):not(:has(#studio-save-1:checked))
+  .tool-visit:not([open])
+  > summary
+  > .visit-one,
+.device:has(#studio-save-1:checked):has(#studio-save-2:checked)
+  .tool-visit:not([open])
+  > summary
+  > .visit-two {
+  display: inline;
 }
 
 .device:has(#studio-save-1:checked) .visit-story-1,
@@ -1463,35 +1585,11 @@ tbody th {
   display: none;
 }
 
-/* Keep covered story controls out of the tab order while a tool sheet is
-   open, without losing the story's scroll position. Non-interactive reading
-   content stays visible behind a dimmed scrim. */
+/* Yield the background story to the canvas while a tool sheet is open, keeping
+   scroll position intact and covered controls out of the tab order. */
 .device:has(.tool[open]) .sheet-page {
   visibility: hidden;
   pointer-events: none;
-}
-
-.device:has(.tool[open]) .sheet-page > * {
-  visibility: visible;
-}
-
-.device:has(.tool[open]) .sheet-page :is(a, button, input, summary, [tabindex]) {
-  visibility: hidden;
-}
-
-.device:has(.tool[open])::before {
-  content: "";
-  position: absolute;
-  z-index: 2;
-  inset: 0;
-  background: color-mix(in srgb, var(--canvas) 55%, transparent);
-  pointer-events: none;
-}
-
-@media (prefers-reduced-transparency: reduce) {
-  .device:has(.tool[open])::before {
-    display: none;
-  }
 }
 
 /* Without :has() the first story still reads well, and nothing pretends to
@@ -1548,6 +1646,10 @@ tbody th {
   .main-link,
   .on,
   .tool[open] > summary,
+  .device:has(#studio-topic-1:checked, #studio-topic-2:checked)
+    .tool-filter:not([open])
+    > summary,
+  .device:has([name="studio-save"]:checked) .tool-visit:not([open]) > summary,
   :checked + .capsule {
     forced-color-adjust: none;
     border-color: Highlight;
@@ -1582,7 +1684,6 @@ tbody th {
   .light,
   .wash,
   .device::after,
-  .device:has(.tool[open])::before,
   .tool-sheet::after {
     display: none;
   }

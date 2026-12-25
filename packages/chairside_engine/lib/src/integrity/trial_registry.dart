@@ -2,7 +2,21 @@ import 'package:chairside_core/chairside_core.dart';
 
 import '../http/safe_http.dart';
 import '../json/json_at.dart';
+import '../pipeline/worker_queue.dart';
 import '../sources/clinical_trials.dart';
+
+/// Maximum number of NCT identifiers requested in one ClinicalTrials.gov batch.
+const trialMaxBatchSize = 100;
+
+/// Maximum URL length allowed for a batched ClinicalTrials.gov request.
+const trialMaxUrlLength = 2000;
+
+const _trialFields =
+    'NCTId,BriefTitle,OfficialTitle,OverallStatus,Phase,'
+    'DesignAllocation,DesignMasking,EnrollmentCount';
+
+/// Normalizes a ClinicalTrials.gov identifier for deduplication and matching.
+String normalizeNct(String nct) => nct.trim().toUpperCase();
 
 /// What the registry said about one trial.
 typedef TrialAnswer = ({
@@ -12,26 +26,131 @@ typedef TrialAnswer = ({
 
 /// Reads the entry [nct] at ClinicalTrials.gov.
 Future<TrialAnswer> readTrial(PageFetcher pages, String nct) async {
+  final normalized = normalizeNct(nct);
   final FetchedPage page;
   try {
     page = await pages.fetch(
-      Uri.https('clinicaltrials.gov', '/api/v2/studies/$nct', {
+      Uri.https('clinicaltrials.gov', '/api/v2/studies/$normalized', {
         'format': 'json',
-        'fields':
-            'NCTId,BriefTitle,OfficialTitle,OverallStatus,Phase,'
-            'DesignAllocation,DesignMasking,EnrollmentCount',
+        'fields': _trialFields,
       }),
     );
   } on PageFetchException {
     return _unreachable;
   }
   if (page.statusCode == 404) {
-    return (record: null, signals: const {IntegritySignal.trialNotFound});
+    return _notFound;
   }
   final record = page.isFine ? trialRecordFrom(page.json) : null;
   if (record == null) return _unreachable;
   return (record: record, signals: trialSignals(record));
 }
+
+/// Reads entries for [ncts] at ClinicalTrials.gov in bounded, deduplicated
+/// batch queries.
+///
+/// Returns a map keyed by normalized NCT (`normalizeNct`). Any requested NCT
+/// missing from a successful batch response maps to
+/// `{IntegritySignal.trialNotFound}`. Any batch request failure maps every NCT
+/// in that chunk to `{IntegritySignal.unreachable}`.
+Future<Map<String, TrialAnswer>> readTrialsBatch(
+  PageFetcher pages,
+  Iterable<String> ncts, {
+  int maxBatchSize = trialMaxBatchSize,
+  int maxUrlLength = trialMaxUrlLength,
+}) async {
+  final unique = <String>{
+    for (final raw in ncts)
+      if (normalizeNct(raw) case final normalized when normalized.isNotEmpty)
+        normalized,
+  };
+  if (unique.isEmpty) return const {};
+
+  final chunks = _chunkNcts(
+    unique.toList(),
+    maxBatchSize: maxBatchSize,
+    maxUrlLength: maxUrlLength,
+  );
+  final batchMaps = await runBounded(
+    chunks,
+    (chunk) => _fetchTrialsBatch(pages, chunk),
+    limit: studiesAtOnce,
+  );
+  return {for (final map in batchMaps) ...map};
+}
+
+Uri _trialsBatchUri(List<String> chunk) =>
+    Uri.https('clinicaltrials.gov', '/api/v2/studies', {
+      'filter.ids': chunk.join(','),
+      'pageSize': '${chunk.length}',
+      'format': 'json',
+      'fields': _trialFields,
+    });
+
+List<List<String>> _chunkNcts(
+  List<String> ncts, {
+  required int maxBatchSize,
+  required int maxUrlLength,
+}) {
+  final chunks = <List<String>>[];
+  var current = <String>[];
+  for (final nct in ncts) {
+    if (current.isEmpty) {
+      current.add(nct);
+      continue;
+    }
+    final candidate = [...current, nct];
+    if (candidate.length <= maxBatchSize &&
+        _trialsBatchUri(candidate).toString().length <= maxUrlLength) {
+      current = candidate;
+    } else {
+      chunks.add(current);
+      current = [nct];
+    }
+  }
+  if (current.isNotEmpty) chunks.add(current);
+  return chunks;
+}
+
+Future<Map<String, TrialAnswer>> _fetchTrialsBatch(
+  PageFetcher pages,
+  List<String> chunk,
+) async {
+  Map<String, TrialAnswer> allUnreachable() => {
+    for (final nct in chunk) nct: _unreachable,
+  };
+  final FetchedPage page;
+  try {
+    page = await pages.fetch(_trialsBatchUri(chunk));
+  } on PageFetchException {
+    return allUnreachable();
+  }
+  final studies = page.isFine
+      ? jsonAt<List<Object?>>(page.json, 'studies')
+      : null;
+  if (studies == null) return allUnreachable();
+  final requested = chunk.toSet();
+  final found = <String, TrialAnswer>{};
+  for (final study in studies) {
+    final rawNct = jsonAt<String>(
+      study,
+      'protocolSection.identificationModule.nctId',
+    );
+    if (rawNct == null) continue;
+    final normalized = normalizeNct(rawNct);
+    if (!requested.contains(normalized)) continue;
+    final record = trialRecordFrom(study);
+    found[normalized] = record == null
+        ? _unreachable
+        : (record: record, signals: trialSignals(record));
+  }
+  return {for (final nct in chunk) nct: found[nct] ?? _notFound};
+}
+
+const TrialAnswer _notFound = (
+  record: null,
+  signals: {IntegritySignal.trialNotFound},
+);
 
 const TrialAnswer _unreachable = (
   record: null,

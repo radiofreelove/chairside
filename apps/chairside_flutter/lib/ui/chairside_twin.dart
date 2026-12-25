@@ -105,44 +105,205 @@ final class _StoryNotesAspect extends ReaderAspect {
 
 typedef _SavedEntry = ({Story story, CalendarDate savedOn, bool isRetracted});
 
+typedef _SavedSnapshot = ({
+  List<_SavedEntry> entries,
+  Set<String> savedIds,
+  Set<String> retractedIds,
+  Map<String, String> questions,
+  int retractedCount,
+  bool hasActiveSaved,
+});
+
+_SavedSnapshot _collectSaved(List<SavedStory> savedStories) {
+  final entries = <_SavedEntry>[];
+  final savedIds = <String>{};
+  final retractedIds = <String>{};
+  final questions = <String, String>{};
+  var retractedCount = 0;
+  var hasActiveSaved = false;
+  for (final saved in savedStories) {
+    final id = saved.story.id;
+    entries.add((
+      story: saved.story,
+      savedOn: saved.savedOn,
+      isRetracted: saved.isRetracted,
+    ));
+    savedIds.add(id);
+    if (saved.isRetracted) {
+      retractedIds.add(id);
+      retractedCount++;
+    } else {
+      hasActiveSaved = true;
+    }
+    questions[id] = saved.question;
+  }
+  return (
+    entries: entries,
+    savedIds: savedIds,
+    retractedIds: retractedIds,
+    questions: questions,
+    retractedCount: retractedCount,
+    hasActiveSaved: hasActiveSaved,
+  );
+}
+
 @immutable
 final class _ReaderSnapshot {
-  _ReaderSnapshot.from(ReaderController controller)
-    : comfort = controller.state.comfort,
-      deck = controller.deck,
-      stories = List<Story>.of(controller.stories),
-      editionDate = controller.state.edition?.editionDate,
-      editionNote = controller.editionNote,
-      emptyNote = controller.emptyNote,
-      retractedSavedNote = controller.retractedSavedNote,
-      filter = controller.state.filter,
-      filterCounts = controller.filterCounts,
-      savedEntries = [
-        for (final saved in controller.state.saved)
-          (
-            story: saved.story,
-            savedOn: saved.savedOn,
-            isRetracted: saved.isRetracted,
-          ),
-      ],
-      lastRemoved = controller.lastRemoved,
-      savedIds = {for (final saved in controller.state.saved) saved.story.id},
-      retractedIds = {
-        for (final saved in controller.state.saved)
-          if (saved.isRetracted) saved.story.id,
-      },
-      questions = {
-        for (final saved in controller.state.saved)
-          saved.story.id: saved.question,
-      },
-      nods = Set<String>.of(controller.state.nods),
-      visitNote = controller.state.visitNote,
-      hasVisitPrep = controller.hasVisitPrepExport,
-      hasRetractedSaved = controller.hasRetractedSaved,
-      retractedSavedCount = controller.retractedSavedCount,
-      openNotes = Set<String>.of(controller.openNoteIds),
-      speakingId = controller.speakingStoryId,
-      isSpeechPaused = controller.isSpeechPaused;
+  const _ReaderSnapshot._({
+    required this.comfort,
+    required this.deck,
+    required this.stories,
+    required this.editionDate,
+    required this.editionNote,
+    required this.emptyNote,
+    required this.retractedSavedNote,
+    required this.filter,
+    required this.filterCounts,
+    required this.savedEntries,
+    required this.lastRemoved,
+    required this.savedIds,
+    required this.retractedIds,
+    required this.questions,
+    required this.nods,
+    required this.visitNote,
+    required this.hasActiveSaved,
+    required this.hasVisitPrep,
+    required this.hasRetractedSaved,
+    required this.retractedSavedCount,
+    required this.openNotes,
+    required this.speakingId,
+    required this.isSpeechPaused,
+    required this.storiesRevision,
+    required this.deckRevision,
+    required this.editionRevision,
+    required this.filterRevision,
+    required this.savedRevision,
+    required this.questionsRevision,
+    required this.visitNoteRevision,
+    required this.nodsRevision,
+    required this.comfortRevision,
+    required this.openNotesRevision,
+    required this.speechRevision,
+  });
+
+  factory _ReaderSnapshot.from(
+    ReaderController controller, {
+    _ReaderSnapshot? previous,
+  }) {
+    final storiesRevision = controller.storiesRevision;
+    final deckRevision = controller.deckRevision;
+    final editionRevision = controller.editionRevision;
+    final filterRevision = controller.filterRevision;
+    final savedRevision = controller.savedRevision;
+    final questionsRevision = controller.questionsRevision;
+    final visitNoteRevision = controller.visitNoteRevision;
+    final nodsRevision = controller.nodsRevision;
+    final comfortRevision = controller.comfortRevision;
+    final openNotesRevision = controller.openNotesRevision;
+    final speechRevision = controller.speechRevision;
+
+    final storiesChanged =
+        previous == null || previous.storiesRevision != storiesRevision;
+    final deckChanged =
+        previous == null || previous.deckRevision != deckRevision;
+    final editionChanged =
+        previous == null || previous.editionRevision != editionRevision;
+    final filterChanged =
+        previous == null || previous.filterRevision != filterRevision;
+    final savedChanged =
+        previous == null || previous.savedRevision != savedRevision;
+    final questionsChanged =
+        previous == null || previous.questionsRevision != questionsRevision;
+    final visitNoteChanged =
+        previous == null || previous.visitNoteRevision != visitNoteRevision;
+    final nodsChanged =
+        previous == null || previous.nodsRevision != nodsRevision;
+    final comfortChanged =
+        previous == null || previous.comfortRevision != comfortRevision;
+    final openNotesChanged =
+        previous == null || previous.openNotesRevision != openNotesRevision;
+    final speechChanged =
+        previous == null || previous.speechRevision != speechRevision;
+
+    final savedData = savedChanged
+        ? _collectSaved(controller.state.saved)
+        : null;
+    final savedEntries = savedData?.entries ?? previous!.savedEntries;
+    final savedIds = savedData?.savedIds ?? previous!.savedIds;
+    final retractedIds = savedData?.retractedIds ?? previous!.retractedIds;
+    final retractedSavedCount =
+        savedData?.retractedCount ?? previous!.retractedSavedCount;
+    final hasRetractedSaved = retractedSavedCount > 0;
+    final retractedSavedNote = savedData != null
+        ? (hasRetractedSaved ? ReaderNotice.retractedSaved : null)
+        : previous!.retractedSavedNote;
+    final hasActiveSaved =
+        savedData?.hasActiveSaved ?? previous!.hasActiveSaved;
+    final questions = savedData != null
+        ? savedData.questions
+        : (questionsChanged
+              ? {
+                  for (final saved in controller.state.saved)
+                    saved.story.id: saved.question,
+                }
+              : previous.questions);
+    final visitNote = visitNoteChanged
+        ? controller.state.visitNote
+        : previous.visitNote;
+
+    return _ReaderSnapshot._(
+      comfort: comfortChanged ? controller.state.comfort : previous.comfort,
+      deck: deckChanged ? controller.deck : previous.deck,
+      stories: storiesChanged
+          ? List<Story>.of(controller.stories)
+          : previous.stories,
+      editionDate: editionChanged
+          ? controller.state.edition?.editionDate
+          : previous.editionDate,
+      editionNote: editionChanged
+          ? controller.editionNote
+          : previous.editionNote,
+      emptyNote: (editionChanged || filterChanged || savedChanged)
+          ? controller.emptyNote
+          : previous.emptyNote,
+      retractedSavedNote: retractedSavedNote,
+      filter: filterChanged ? controller.state.filter : previous.filter,
+      filterCounts: savedChanged
+          ? controller.filterCounts
+          : previous.filterCounts,
+      savedEntries: savedEntries,
+      lastRemoved: controller.lastRemoved,
+      savedIds: savedIds,
+      retractedIds: retractedIds,
+      questions: questions,
+      nods: nodsChanged ? Set<String>.of(controller.state.nods) : previous.nods,
+      visitNote: visitNote,
+      hasActiveSaved: hasActiveSaved,
+      hasVisitPrep: hasActiveSaved || visitNote.isNotEmpty,
+      hasRetractedSaved: hasRetractedSaved,
+      retractedSavedCount: retractedSavedCount,
+      openNotes: openNotesChanged
+          ? Set<String>.of(controller.openNoteIds)
+          : previous.openNotes,
+      speakingId: speechChanged
+          ? controller.speakingStoryId
+          : previous.speakingId,
+      isSpeechPaused: speechChanged
+          ? controller.isSpeechPaused
+          : previous.isSpeechPaused,
+      storiesRevision: storiesRevision,
+      deckRevision: deckRevision,
+      editionRevision: editionRevision,
+      filterRevision: filterRevision,
+      savedRevision: savedRevision,
+      questionsRevision: questionsRevision,
+      visitNoteRevision: visitNoteRevision,
+      nodsRevision: nodsRevision,
+      comfortRevision: comfortRevision,
+      openNotesRevision: openNotesRevision,
+      speechRevision: speechRevision,
+    );
+  }
 
   final ComfortPreferences comfort;
   final EditionDeck deck;
@@ -160,12 +321,24 @@ final class _ReaderSnapshot {
   final Map<String, String> questions;
   final Set<String> nods;
   final String visitNote;
+  final bool hasActiveSaved;
   final bool hasVisitPrep;
   final bool hasRetractedSaved;
   final int retractedSavedCount;
   final Set<String> openNotes;
   final String? speakingId;
   final bool isSpeechPaused;
+  final int storiesRevision;
+  final int deckRevision;
+  final int editionRevision;
+  final int filterRevision;
+  final int savedRevision;
+  final int questionsRevision;
+  final int visitNoteRevision;
+  final int nodsRevision;
+  final int comfortRevision;
+  final int openNotesRevision;
+  final int speechRevision;
 
   bool changedFor(ReaderAspect aspect, _ReaderSnapshot old) => switch (aspect) {
     _SimpleAspect(name: 'comfort') => comfort != old.comfort,
@@ -293,7 +466,7 @@ class _ReaderScopeState extends State<ReaderScope> {
 
   void _onControllerChanged() {
     setState(() {
-      _snapshot = _ReaderSnapshot.from(widget.controller);
+      _snapshot = _ReaderSnapshot.from(widget.controller, previous: _snapshot);
       _version++;
     });
   }

@@ -106,3 +106,23 @@ final class SiteInputs {
         now: now,
       );
 }
+
+/// Finds the top folder of the Chairside repository starting at [from].
+///
+/// Defaults to [Directory.current] when [from] is omitted, and throws a
+/// [StateError] when no repository root is found above the starting folder.
+Directory findRepositoryRoot([Directory? from]) {
+  for (
+    var folder = (from ?? Directory.current).absolute;
+    ;
+    folder = folder.parent
+  ) {
+    if (File(p.join(folder.path, 'config', 'design_tokens.json'))
+        .existsSync()) {
+      return folder;
+    }
+    if (folder.path == folder.parent.path) {
+      throw StateError('This is not inside the Chairside repository.');
+    }
+  }
+}
