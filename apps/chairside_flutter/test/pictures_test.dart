@@ -86,6 +86,47 @@ void main() {
     state: _withSavedStories,
     steps: (r) => r.press(AppCopy.dockVisitPrep),
   );
+  _picture(
+    'visit-prep-confirm-undo',
+    state: ReaderState(
+      saved: [
+        SavedStory(
+          story: scalpCoolingStory,
+          savedOn: sampleEdition.editionDate,
+          question: 'Does our infusion center offer scalp cooling?',
+        ),
+        SavedStory(
+          story: exerciseColonStory,
+          savedOn: sampleEdition.editionDate,
+        ),
+        SavedStory(
+          story: lungApprovalStory,
+          savedOn: sampleEdition.editionDate,
+        ),
+      ],
+      visitNote: 'Ask about the new pill schedule.',
+    ),
+    steps: (r) async {
+      await r.press(AppCopy.dockVisitPrep);
+      final removeThird = find.bySemanticsLabel(
+        AppCopy.visitRemoveStory(lungApprovalStory.headline),
+      );
+      await r.tester.ensureVisible(removeThird);
+      await r.tester.pumpAndSettle();
+      await r.tester.tap(removeThird);
+      await r.tester.pumpAndSettle();
+
+      final removeFirst = find.bySemanticsLabel(
+        AppCopy.visitRemoveStory(scalpCoolingStory.headline),
+      );
+      await r.tester.ensureVisible(removeFirst);
+      await r.tester.pumpAndSettle();
+      await r.tester.tap(removeFirst);
+      await r.tester.pumpAndSettle();
+      await r.tester.ensureVisible(find.text(AppCopy.visitTitle).last);
+      await r.tester.pumpAndSettle();
+    },
+  );
   _picture('about', steps: (r) => r.press(AppCopy.dockAbout));
   _picture(
     'glossary',

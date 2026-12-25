@@ -45,6 +45,9 @@ final class ReaderController extends ChangeNotifier {
   /// What the app remembers.
   ReaderState get state => _machine.state;
 
+  /// The most recently removed saved story in this session, or null.
+  RemovedSavedStory? get lastRemoved => _machine.lastRemoved;
+
   /// The stories to show, after the reader's filter.
   List<Story> get stories => _machine.visibleStories;
 
@@ -103,6 +106,7 @@ final class ReaderController extends ChangeNotifier {
 
   void _turnTo(EditionDeck deck) {
     _stopSpeaking();
+    _machine.clearLastRemoved();
     _deck = deck;
     notifyListeners();
   }
@@ -119,6 +123,7 @@ final class ReaderController extends ChangeNotifier {
 
   void _changeFilter(void Function() change) {
     _stopSpeaking();
+    _machine.clearLastRemoved();
     change();
     _deck = EditionDeck(storyCount: stories.length);
     notifyListeners();
@@ -127,6 +132,16 @@ final class ReaderController extends ChangeNotifier {
   /// Saves a story, or removes it with its question.
   void toggleSave(String storyId) =>
       _change(() => _machine.toggleSave(storyId, on: today));
+
+  /// Restores the most recently removed saved story to its previous position.
+  void undoRemove() => _change(_machine.undoRemove);
+
+  /// Clears the in-memory undo record for the last removed saved story.
+  void clearLastRemoved() {
+    if (_machine.lastRemoved == null) return;
+    _machine.clearLastRemoved();
+    notifyListeners();
+  }
 
   /// Sets the private question on a saved story.
   void updateQuestion(String storyId, String text) =>

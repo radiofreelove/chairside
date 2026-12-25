@@ -81,6 +81,12 @@ final class ReaderScript {
     _machine.toggleSave(story, on: CalendarDate.parse(on));
   }
 
+  /// Restores the most recently removed saved story.
+  void undoRemove() {
+    steps.add({'do': 'undo_remove'});
+    _machine.undoRemove();
+  }
+
   /// Types a private question.
   void question(String story, String text) {
     steps.add({'do': 'question', 'story': story, 'text': text});

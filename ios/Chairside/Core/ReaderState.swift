@@ -155,6 +155,18 @@ struct ReaderState: Hashable, Sendable {
   /// The saved copy of the story with `id`, or nil.
   func savedStory(_ id: String) -> SavedStory? { saved.first { $0.id == id } }
 
+  /// Whether removing the saved story with `storyID` needs confirmation first.
+  ///
+  /// Returns `true` when the saved copy has a non-empty private question or
+  /// when the story is absent from `edition`, because removing it would lose
+  /// the only local copy. Returns `false` when the story is not saved.
+  func needsRemovalConfirmation(_ storyID: String) -> Bool {
+    guard let item = savedStory(storyID) else { return false }
+    if !item.question.isEmpty { return true }
+    let inEdition = edition?.stories.contains { $0.id == storyID } ?? false
+    return !inEdition
+  }
+
   /// Whether everything that is written to settings matches `other`.
   func hasSamePersistedFields(as other: ReaderState) -> Bool {
     watermark == other.watermark

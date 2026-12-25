@@ -272,6 +272,20 @@ final class ReaderState {
   SavedStory? savedStory(String id) =>
       saved.firstWhereOrNull((item) => item.story.id == id);
 
+  /// Whether removing the saved story with [storyId] needs confirmation first.
+  ///
+  /// Returns `true` when the saved copy has a non-empty private question or
+  /// when the story is absent from [edition], because removing it would lose
+  /// the only local copy. Returns `false` when the story is not saved.
+  bool needsRemovalConfirmation(String storyId) {
+    final item = savedStory(storyId);
+    if (item == null) return false;
+    if (item.question.isNotEmpty) return true;
+    final inEdition =
+        edition?.stories.any((story) => story.id == storyId) ?? false;
+    return !inEdition;
+  }
+
   /// Whether the story with [id] has a quiet nod.
   bool hasNod(String id) => nods.contains(id);
 

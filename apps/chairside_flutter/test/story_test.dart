@@ -150,9 +150,53 @@ void main() {
     expect(find.text('Is a walking plan safe for me?'), findsOneWidget);
 
     await reader.press(AppCopy.saveOn);
+    expect(find.text(AppCopy.visitRemoveConfirmQuestion), findsOneWidget);
+    expect(reader.controller.state.saved, hasLength(1));
+
+    await reader.press(AppCopy.visitKeepSaved);
+    expect(find.text(AppCopy.visitRemoveConfirmQuestion), findsNothing);
+    expect(
+      reader.controller.state.saved.single.question,
+      'Is a walking plan safe for me?',
+    );
+
+    await reader.press(AppCopy.saveOn);
+    await reader.press(AppCopy.visitConfirmRemove);
     expect(reader.controller.state.saved, isEmpty);
     expect(field, findsNothing);
+    expect(find.text(AppCopy.visitUndoNotice), findsOneWidget);
+
+    await reader.press(AppCopy.visitUndo);
+    expect(reader.controller.state.saved, hasLength(1));
+    expect(
+      reader.controller.state.saved.single.question,
+      'Is a walking plan safe for me?',
+    );
+    expect(find.text(AppCopy.visitUndoNotice), findsNothing);
   });
+
+  testWidgets(
+    'unsaving a current-edition story without a question removes it at once '
+    'with an inline undo bar that clears when leaving the page',
+    (tester) async {
+      final reader = await Reader.open(tester);
+      await reader.press(AppCopy.saveOff);
+      await reader.press(AppCopy.saveOn);
+      expect(reader.controller.state.saved, isEmpty);
+      expect(find.text(AppCopy.visitRemoveConfirmQuestion), findsNothing);
+      expect(find.text(AppCopy.visitUndoNotice), findsOneWidget);
+
+      await reader.press(AppCopy.visitUndo);
+      expect(reader.controller.state.saved, hasLength(1));
+      expect(find.text(AppCopy.visitUndoNotice), findsNothing);
+
+      await reader.press(AppCopy.saveOn);
+      expect(find.text(AppCopy.visitUndoNotice), findsOneWidget);
+      await reader.turn();
+      expect(reader.controller.lastRemoved, isNull);
+      expect(find.text(AppCopy.visitUndoNotice), findsNothing);
+    },
+  );
 
   testWidgets('a question ends at 280 characters', (tester) async {
     final reader = await Reader.open(tester);

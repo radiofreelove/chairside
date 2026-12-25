@@ -1,5 +1,14 @@
 import Foundation
 
+/// A saved story removed during this session, kept in memory for undo.
+struct RemovedSavedStory: Hashable, Sendable {
+  /// The saved story snapshot, including its question and retraction flag.
+  let saved: SavedStory
+
+  /// The position in `ReaderState.saved` before removal.
+  let index: Int
+}
+
 /// The whole behavior of the reader app, without a screen or a network.
 ///
 /// This is the Swift twin of `ReaderStateMachine` in `chairside_core`. The
@@ -11,6 +20,9 @@ struct ReaderStateMachine: Sendable {
 
   /// What the app remembers now.
   private(set) var state: ReaderState
+
+  /// The most recently removed saved story in this session, or nil.
+  private(set) var lastRemoved: RemovedSavedStory?
 
   /// Creates a machine that trusts `trustedKeys` and starts from `state`.
   init(trustedKeys: [String: Data], state: ReaderState = ReaderState()) {
@@ -38,6 +50,10 @@ struct ReaderStateMachine: Sendable {
     state.edition = edition
     state.watermark = incoming
     state.saved = state.saved.map { $0.refreshed(by: edition) }
+    if let removed = lastRemoved {
+      lastRemoved = RemovedSavedStory(
+        saved: removed.saved.refreshed(by: edition), index: removed.index)
+    }
   }
 
   /// Adds or removes `topic` from the filter.
@@ -59,11 +75,31 @@ struct ReaderStateMachine: Sendable {
 
   /// Saves the story with `storyID`, or removes it with its question.
   mutating func toggleSave(_ storyID: String, on day: ChairsideDate) {
-    if state.savedStory(storyID) != nil {
-      state.saved.removeAll { $0.id == storyID }
+    if let existingIndex = state.saved.firstIndex(where: { $0.id == storyID }) {
+      lastRemoved = RemovedSavedStory(saved: state.saved[existingIndex], index: existingIndex)
+      state.saved.remove(at: existingIndex)
     } else if let story = state.edition?.stories.first(where: { $0.id == storyID }) {
+      if lastRemoved?.saved.id == storyID {
+        lastRemoved = nil
+      }
       state.saved.insert(SavedStory(story: story, savedOn: day), at: 0)
     }
+  }
+
+  /// Restores the most recently removed saved story to its previous position.
+  ///
+  /// Does nothing when no removal is held in memory.
+  mutating func undoRemove() {
+    guard let removed = lastRemoved else { return }
+    lastRemoved = nil
+    guard state.savedStory(removed.saved.id) == nil else { return }
+    let target = min(max(removed.index, 0), state.saved.count)
+    state.saved.insert(removed.saved, at: target)
+  }
+
+  /// Clears the in-memory undo record for the last removed saved story.
+  mutating func clearLastRemoved() {
+    lastRemoved = nil
   }
 
   /// Sets the private question on a saved story.

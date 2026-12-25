@@ -146,6 +146,7 @@ class Capsule extends StatelessWidget {
     this.semanticsLabel,
     this.kind = ControlKind.button,
     this.isOn = false,
+    this.isAttention = false,
     this.hasCheckMark = true,
     this.hint,
     this.icon,
@@ -168,6 +169,9 @@ class Capsule extends StatelessWidget {
   /// Whether it is chosen, on, or open.
   final bool isOn;
 
+  /// Whether the capsule marks a careful action, such as confirming removal.
+  final bool isAttention;
+
   /// Whether a chosen capsule shows a check mark.
   final bool hasCheckMark;
 
@@ -185,6 +189,14 @@ class Capsule extends StatelessWidget {
     final isLit = isOn && !isDisclosure;
     final leading = isLit && hasCheckMark ? LineIcon.chosen : icon;
     final iconSize = LineIcon.size * theme.drawingScale;
+    final foreground = isAttention
+        ? palette.accentAttention
+        : palette.primaryText;
+    final borderColor = isAttention
+        ? palette.accentAttention
+        : isLit
+        ? palette.primaryText
+        : palette.controlBorder;
     return Pressable(
       label: label,
       semanticsLabel: semanticsLabel,
@@ -195,10 +207,7 @@ class Capsule extends StatelessWidget {
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: isLit ? palette.wash : null,
-          border: Border.all(
-            color: isLit ? palette.primaryText : palette.controlBorder,
-            width: 1.25,
-          ),
+          border: Border.all(color: borderColor, width: 1.25),
           borderRadius: BorderRadius.circular(ChairsideTokens.radiusControl),
         ),
         child: ConstrainedBox(
@@ -217,14 +226,14 @@ class Capsule extends StatelessWidget {
               spacing: ChairsideTokens.spaceS,
               children: [
                 if (leading != null)
-                  LineDrawing(
-                    leading,
-                    color: palette.primaryText,
-                    size: iconSize,
-                  ),
+                  LineDrawing(leading, color: foreground, size: iconSize),
                 Flexible(
                   fit: isDisclosure ? FlexFit.tight : FlexFit.loose,
-                  child: WholeWords(label, style: ChairsideType.control),
+                  child: WholeWords(
+                    label,
+                    style: ChairsideType.control,
+                    color: isAttention ? palette.accentAttention : null,
+                  ),
                 ),
                 if (isDisclosure)
                   AnimatedRotation(
@@ -232,7 +241,7 @@ class Capsule extends StatelessWidget {
                     duration: theme.duration(MotionToken.unfold),
                     child: LineDrawing(
                       LineIcon.unfold,
-                      color: palette.primaryText,
+                      color: foreground,
                       size: iconSize,
                     ),
                   ),

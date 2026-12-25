@@ -74,6 +74,41 @@ Future<Map<String, Object?>> readerVectors() async {
       ..save(scalpCoolingStory.id, on: _day)
       ..save(scalpCoolingStory.id, on: '2027-01-16');
   });
+  await scenario(
+    'undo restores a removed story and its question at its original place',
+    (script) {
+      script
+        ..save(exerciseColonStory.id, on: _day)
+        ..save(scalpCoolingStory.id, on: _day)
+        ..question(scalpCoolingStory.id, 'Does our center offer scalp cooling?')
+        ..save(lungApprovalStory.id, on: _day)
+        ..save(scalpCoolingStory.id, on: _day)
+        ..undoRemove();
+    },
+  );
+  await scenario(
+    'undo restores a prior-edition story that is no longer in the edition',
+    (script) {
+      script
+        ..save('7d3f6f0e-0000-4000-8000-0000000000aa', on: _day)
+        ..undoRemove();
+    },
+    start: {
+      'watermark': {
+        'edition_date': '2027-01-14',
+        'published_at': '2027-01-14T08:20:00Z',
+      },
+      'saved': [
+        {
+          'story': mouthCoolingStory.toJson()
+            ..['id'] = '7d3f6f0e-0000-4000-8000-0000000000aa',
+          'saved_on': '2026-12-30',
+          'question': 'Can I try ice chips?',
+          'is_retracted': true,
+        },
+      ],
+    },
+  );
   await scenario('a question keeps its first 280 characters', (script) {
     script
       ..save(dpdTestingStory.id, on: _day)
@@ -149,6 +184,7 @@ Future<Map<String, Object?>> readerVectors() async {
     'trusted_keys': await sampleTrustedKeys(),
     'envelopes': (await ReaderScript.open(editions)).envelopes,
     'scenarios': scenarios,
+    'removal_confirmation': _removalConfirmationVectors(),
     'typed_text': [
       for (final (input, limit) in [
         ('One line', 280),
@@ -321,6 +357,102 @@ Future<Map<String, Object?>> readerVectors() async {
 }
 
 const _day = '2027-01-15';
+
+List<Map<String, Object?>> _removalConfirmationVectors() {
+  final priorStoryId = '7d3f6f0e-0000-4000-8000-0000000000aa';
+  final priorStory = mouthCoolingStory.toJson()..['id'] = priorStoryId;
+  final cases =
+      <(String name, bool hasEdition, Map<String, Object?> start, String id)>[
+        ('not saved returns false', true, const {}, scalpCoolingStory.id),
+        (
+          'current-edition story without question returns false',
+          true,
+          {
+            'saved': [
+              {
+                'story': scalpCoolingStory.toJson(),
+                'saved_on': _day,
+                'question': null,
+                'is_retracted': false,
+              },
+            ],
+          },
+          scalpCoolingStory.id,
+        ),
+        (
+          'current-edition story with question returns true',
+          true,
+          {
+            'saved': [
+              {
+                'story': scalpCoolingStory.toJson(),
+                'saved_on': _day,
+                'question': 'Does our center offer scalp cooling?',
+                'is_retracted': false,
+              },
+            ],
+          },
+          scalpCoolingStory.id,
+        ),
+        (
+          'prior-edition story without question returns true',
+          true,
+          {
+            'saved': [
+              {
+                'story': priorStory,
+                'saved_on': '2026-12-30',
+                'question': null,
+                'is_retracted': false,
+              },
+            ],
+          },
+          priorStoryId,
+        ),
+        (
+          'prior-edition story with question returns true',
+          true,
+          {
+            'saved': [
+              {
+                'story': priorStory,
+                'saved_on': '2026-12-30',
+                'question': 'Can I try ice chips?',
+                'is_retracted': false,
+              },
+            ],
+          },
+          priorStoryId,
+        ),
+        (
+          'saved story with no edition loaded returns true',
+          false,
+          {
+            'saved': [
+              {
+                'story': scalpCoolingStory.toJson(),
+                'saved_on': _day,
+                'question': null,
+                'is_retracted': false,
+              },
+            ],
+          },
+          scalpCoolingStory.id,
+        ),
+      ];
+  return [
+    for (final (name, hasEdition, start, id) in cases)
+      {
+        'name': name,
+        'has_edition': hasEdition,
+        'start': start,
+        'story': id,
+        'expected': ReaderState.fromJson(start)
+            .copyWith(edition: hasEdition ? sampleEdition : null)
+            .needsRemovalConfirmation(id),
+      },
+  ];
+}
 
 final _emptyEdition = Edition(
   editionDate: sampleEdition.editionDate,

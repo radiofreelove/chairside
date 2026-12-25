@@ -60,7 +60,19 @@ final class ReaderJourneyTests: XCTestCase {
     second.expect(saved)
     XCTAssertEqual(saved.value as? String, question)
     second.press(ChairsideCopy.visitRemoveStory(headline: headline))
+    second.expect(second.text(ChairsideCopy.visitRemoveConfirmQuestion))
+    second.press(ChairsideCopy.visitKeepSaved)
+    second.expectGone(second.text(ChairsideCopy.visitRemoveConfirmQuestion))
+    second.expect(saved)
+
+    second.press(ChairsideCopy.visitRemoveStory(headline: headline))
+    second.press(ChairsideCopy.visitConfirmRemove)
     second.expect(second.text(ChairsideCopy.visitEmpty))
+    second.expect(second.text(ChairsideCopy.visitUndoNotice))
+
+    second.press(ChairsideCopy.visitUndo)
+    second.expect(saved)
+    XCTAssertEqual(saved.value as? String, question)
   }
 
   /// Each saved story in visit prep exposes its own question field and remove button.

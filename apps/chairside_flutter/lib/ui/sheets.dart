@@ -160,6 +160,112 @@ class _Choices<T extends Object> extends StatelessWidget {
   );
 }
 
+/// Inline confirmation shown before removing a saved story with a question
+/// or from an earlier edition.
+class RemovalConfirmation extends StatelessWidget {
+  /// Creates an inline confirmation prompt.
+  const RemovalConfirmation({
+    required this.hasQuestion,
+    required this.onKeep,
+    required this.onConfirm,
+    super.key,
+  });
+
+  /// Whether the saved story has a written private question.
+  final bool hasQuestion;
+
+  /// Keeps the story saved and closes the prompt.
+  final VoidCallback onKeep;
+
+  /// Confirms removing the story.
+  final VoidCallback onConfirm;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = ReaderTheme.of(context).palette;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: ChairsideTokens.spaceM,
+      children: [
+        _Paragraph(
+          hasQuestion
+              ? AppCopy.visitRemoveConfirmQuestion
+              : AppCopy.visitRemoveConfirmPrior,
+          style: ChairsideType.bodyStrong,
+          color: palette.accentAttention,
+        ),
+        CapsuleGroup(
+          children: [
+            Capsule(label: AppCopy.visitKeepSaved, onPressed: onKeep),
+            Capsule(
+              label: AppCopy.visitConfirmRemove,
+              isAttention: true,
+              onPressed: onConfirm,
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// Non-expiring inline undo bar shown after a saved story is removed.
+class UndoRemovalBar extends StatelessWidget {
+  /// Creates an inline undo bar.
+  const UndoRemovalBar({
+    required this.headline,
+    required this.onUndo,
+    super.key,
+  });
+
+  /// Headline of the removed story, used for the live-region announcement.
+  final String headline;
+
+  /// Restores the most recently removed saved story.
+  final VoidCallback onUndo;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = ReaderTheme.of(context);
+    final palette = theme.palette;
+    final label = Semantics(
+      liveRegion: true,
+      label: AppCopy.visitRemoved(headline),
+      excludeSemantics: true,
+      child: const _Paragraph(
+        AppCopy.visitUndoNotice,
+        style: ChairsideType.note,
+      ),
+    );
+    final undoButton = Capsule(label: AppCopy.visitUndo, onPressed: onUndo);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: palette.inset,
+        borderRadius: BorderRadius.circular(ChairsideTokens.radiusPaper),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: ChairsideTokens.spaceL,
+          vertical: ChairsideTokens.spaceM,
+        ),
+        child: theme.stacksRows
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: ChairsideTokens.spaceS,
+                children: [label, undoButton],
+              )
+            : Row(
+                spacing: ChairsideTokens.spaceM,
+                children: [
+                  Expanded(child: label),
+                  undoButton,
+                ],
+              ),
+      ),
+    );
+  }
+}
+
 /// Saved stories, private questions, and a note for the next visit.
 class VisitPrepSheet extends StatefulWidget {
   /// Creates the sheet.
@@ -172,15 +278,27 @@ class VisitPrepSheet extends StatefulWidget {
 class _VisitPrepSheetState extends State<VisitPrepSheet> {
   final _emptyFocusNode = FocusNode(debugLabel: 'visitEmpty');
   final _storyFocusNodes = <String, FocusNode>{};
-  String? _removalNotice;
-  var _removalCount = 0;
+  final _confirmingIds = <String>{};
 
   FocusNode _focusNodeFor(String storyId) => _storyFocusNodes.putIfAbsent(
     storyId,
     () => FocusNode(debugLabel: 'story:$storyId'),
   );
 
-  void _removeStory(
+  void _requestRemove(
+    ReaderController controller,
+    List<SavedStory> savedStories,
+    int index,
+  ) {
+    final storyId = savedStories[index].story.id;
+    if (controller.state.needsRemovalConfirmation(storyId)) {
+      setState(() => _confirmingIds.add(storyId));
+      return;
+    }
+    _confirmRemove(controller, savedStories, index);
+  }
+
+  void _confirmRemove(
     ReaderController controller,
     List<SavedStory> savedStories,
     int index,
@@ -195,10 +313,7 @@ class _VisitPrepSheetState extends State<VisitPrepSheet> {
         : remaining[index < remaining.length ? index : remaining.length - 1]
               .story
               .id;
-    setState(() {
-      _removalCount++;
-      _removalNotice = AppCopy.visitRemoved(story.headline);
-    });
+    setState(() => _confirmingIds.remove(story.id));
     controller.toggleSave(story.id);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -225,15 +340,16 @@ class _VisitPrepSheetState extends State<VisitPrepSheet> {
   Widget build(BuildContext context) {
     final controller = ReaderScope.of(context, aspect: ReaderAspect.savedList);
     final savedStories = controller.state.saved;
+    final lastRemoved = controller.lastRemoved;
     return ReaderSheet(
       title: AppCopy.visitTitle,
       children: [
         const _Paragraph(AppCopy.visitIntro, style: ChairsideType.note),
-        if (_removalNotice case final notice?)
-          Semantics(
-            key: ValueKey(_removalCount),
-            liveRegion: true,
-            child: _Paragraph(notice, style: ChairsideType.note),
+        if (lastRemoved != null)
+          UndoRemovalBar(
+            key: ValueKey('undo:${lastRemoved.saved.story.id}'),
+            headline: lastRemoved.saved.story.headline,
+            onUndo: controller.undoRemove,
           ),
         if (savedStories.isEmpty)
           Focus(
@@ -245,9 +361,14 @@ class _VisitPrepSheetState extends State<VisitPrepSheet> {
             key: ValueKey(saved.story.id),
             story: saved.story,
             isRetracted: saved.isRetracted,
+            isConfirmingRemoval: _confirmingIds.contains(saved.story.id),
             controller: controller,
             headingFocusNode: _focusNodeFor(saved.story.id),
-            onRemove: () => _removeStory(controller, savedStories, index),
+            onRemove: () => _requestRemove(controller, savedStories, index),
+            onKeepSaved: () =>
+                setState(() => _confirmingIds.remove(saved.story.id)),
+            onConfirmRemove: () =>
+                _confirmRemove(controller, savedStories, index),
           ),
         const _VisitNoteField(),
         const _VisitPrepActions(),
@@ -303,21 +424,29 @@ class _SavedStory extends StatelessWidget {
   const _SavedStory({
     required this.story,
     required this.isRetracted,
+    required this.isConfirmingRemoval,
     required this.controller,
     required this.headingFocusNode,
     required this.onRemove,
+    required this.onKeepSaved,
+    required this.onConfirmRemove,
     super.key,
   });
 
   final Story story;
   final bool isRetracted;
+  final bool isConfirmingRemoval;
   final ReaderController controller;
   final FocusNode headingFocusNode;
   final VoidCallback onRemove;
+  final VoidCallback onKeepSaved;
+  final VoidCallback onConfirmRemove;
 
   @override
   Widget build(BuildContext context) {
     final palette = ReaderTheme.of(context).palette;
+    final hasQuestion =
+        (controller.state.savedStory(story.id)?.question ?? '').isNotEmpty;
     return DecoratedBox(
       decoration: BoxDecoration(
         color: palette.inset,
@@ -342,15 +471,22 @@ class _SavedStory extends StatelessWidget {
                 color: palette.accentAttention,
               ),
             _SavedStoryQuestion(storyId: story.id, headline: story.headline),
-            CapsuleGroup(
-              children: [
-                Capsule(
-                  label: AppCopy.visitRemove,
-                  semanticsLabel: AppCopy.visitRemoveStory(story.headline),
-                  onPressed: onRemove,
-                ),
-              ],
-            ),
+            if (isConfirmingRemoval)
+              RemovalConfirmation(
+                hasQuestion: hasQuestion,
+                onKeep: onKeepSaved,
+                onConfirm: onConfirmRemove,
+              )
+            else
+              CapsuleGroup(
+                children: [
+                  Capsule(
+                    label: AppCopy.visitRemove,
+                    semanticsLabel: AppCopy.visitRemoveStory(story.headline),
+                    onPressed: onRemove,
+                  ),
+                ],
+              ),
           ],
         ),
       ),

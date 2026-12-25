@@ -1,5 +1,7 @@
 import 'dart:typed_data';
 
+import 'package:meta/meta.dart';
+
 import '../crypto/edition_verifier.dart';
 import '../design/design_tokens.dart';
 import '../enums/wire_enums.dart';
@@ -50,6 +52,29 @@ String cleanReaderText(String text, {required int limit}) {
 
 final _controlCharacters = RegExp('[\u0000-\u0008\u000b-\u001f\u007f]');
 
+/// A saved story removed during this session, kept in memory for undo.
+@immutable
+final class RemovedSavedStory {
+  /// Creates a record of [saved] removed from [index].
+  const RemovedSavedStory({required this.saved, required this.index});
+
+  /// The saved story snapshot, including its question and retraction flag.
+  final SavedStory saved;
+
+  /// The position in [ReaderState.saved] before removal.
+  final int index;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RemovedSavedStory &&
+          other.saved == saved &&
+          other.index == index;
+
+  @override
+  int get hashCode => Object.hash(saved, index);
+}
+
 /// The whole behavior of the reader app, without a screen or a network.
 ///
 /// Every method replaces [state] with a new value. The Flutter design twin
@@ -67,6 +92,11 @@ final class ReaderStateMachine {
 
   /// What the app remembers now.
   ReaderState state;
+
+  RemovedSavedStory? _lastRemoved;
+
+  /// The most recently removed saved story in this session, or null.
+  RemovedSavedStory? get lastRemoved => _lastRemoved;
 
   /// The stories to show, after the reader's filter.
   List<Story> get visibleStories => filterStories(
@@ -103,6 +133,12 @@ final class ReaderStateMachine {
       watermark: incoming,
       saved: [for (final item in state.saved) _refresh(item, edition)],
     );
+    if (_lastRemoved case final removed?) {
+      _lastRemoved = RemovedSavedStory(
+        saved: _refresh(removed.saved, edition),
+        index: removed.index,
+      );
+    }
   }
 
   static SavedStory _refresh(SavedStory item, Edition edition) {
@@ -137,17 +173,27 @@ final class ReaderStateMachine {
 
   /// Saves the story with [storyId], or removes it with its question.
   void toggleSave(String storyId, {required CalendarDate on}) {
-    if (state.isSaved(storyId)) {
+    final existingIndex = state.saved.indexWhere(
+      (item) => item.story.id == storyId,
+    );
+    if (existingIndex >= 0) {
+      _lastRemoved = RemovedSavedStory(
+        saved: state.saved[existingIndex],
+        index: existingIndex,
+      );
       state = state.copyWith(
         saved: [
-          for (final item in state.saved)
-            if (item.story.id != storyId) item,
+          for (var i = 0; i < state.saved.length; i++)
+            if (i != existingIndex) state.saved[i],
         ],
       );
       return;
     }
     for (final story in state.edition?.stories ?? const <Story>[]) {
       if (story.id == storyId) {
+        if (_lastRemoved?.saved.story.id == storyId) {
+          _lastRemoved = null;
+        }
         state = state.copyWith(
           saved: [
             SavedStory(story: story, savedOn: on),
@@ -156,6 +202,25 @@ final class ReaderStateMachine {
         );
       }
     }
+  }
+
+  /// Restores the most recently removed saved story to its previous position.
+  ///
+  /// Does nothing when no removal is held in memory.
+  void undoRemove() {
+    final removed = _lastRemoved;
+    if (removed == null) return;
+    _lastRemoved = null;
+    if (state.isSaved(removed.saved.story.id)) return;
+    final saved = [...state.saved];
+    final target = removed.index.clamp(0, saved.length);
+    saved.insert(target, removed.saved);
+    state = state.copyWith(saved: saved);
+  }
+
+  /// Clears the in-memory undo record for the last removed saved story.
+  void clearLastRemoved() {
+    _lastRemoved = null;
   }
 
   /// Sets the private question on a saved story.

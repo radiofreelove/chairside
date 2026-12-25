@@ -613,6 +613,36 @@ final class ReaderModelTests: XCTestCase {
     let afterTurn = LocalStore(defaults: defaults).state
     XCTAssertEqual(afterTurn.savedStory(story.id)?.question, "Updated before turning page.")
   }
+
+  func testRemovalConfirmationAndUndoPreserveQuestionAndPosition() async throws {
+    let device = try TestDevice(for: self)
+    await device.server.serve(try samples.first())
+    let model = await device.launch()
+    let first = model.stories[0]
+    let second = model.stories[1]
+
+    model.toggleSave(first.id)
+    model.toggleSave(second.id)
+    XCTAssertFalse(model.needsRemovalConfirmation(first.id))
+
+    model.updateQuestion(first.id, "Does our center offer this?")
+    XCTAssertTrue(model.needsRemovalConfirmation(first.id))
+
+    model.toggleSave(first.id)
+    XCTAssertEqual(model.savedStories.map(\.id), [second.id])
+    XCTAssertEqual(model.lastRemoved?.saved.id, first.id)
+    XCTAssertEqual(model.lastRemoved?.index, 1)
+
+    model.undoRemove()
+    XCTAssertNil(model.lastRemoved)
+    XCTAssertEqual(model.savedStories.map(\.id), [second.id, first.id])
+    XCTAssertEqual(model.question(for: first.id), "Does our center offer this?")
+
+    model.toggleSave(second.id)
+    XCTAssertNotNil(model.lastRemoved)
+    model.turnOn()
+    XCTAssertNil(model.lastRemoved)
+  }
 }
 
 /// A `UserDefaults` subclass that counts writes per key.

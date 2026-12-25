@@ -598,6 +598,450 @@
       }
     },
     {
+      "name": "undo restores a removed story and its question at its original place",
+      "steps": [
+        {
+          "do": "open",
+          "envelope": "sample"
+        },
+        {
+          "do": "save",
+          "story": "5b0e6c52-7a1f-4d0e-9c1b-2f6a8d3e4b01",
+          "on": "2027-01-15"
+        },
+        {
+          "do": "save",
+          "story": "c41a9e03-5d68-4b92-b1f7-0a7e5d2c8f03",
+          "on": "2027-01-15"
+        },
+        {
+          "do": "question",
+          "story": "c41a9e03-5d68-4b92-b1f7-0a7e5d2c8f03",
+          "text": "Does our center offer scalp cooling?"
+        },
+        {
+          "do": "save",
+          "story": "8d2f41c7-0b3a-4e6d-8a57-91c4e2b7f602",
+          "on": "2027-01-15"
+        },
+        {
+          "do": "save",
+          "story": "c41a9e03-5d68-4b92-b1f7-0a7e5d2c8f03",
+          "on": "2027-01-15"
+        },
+        {
+          "do": "undo_remove"
+        }
+      ],
+      "expected": {
+        "visible": [
+          "5b0e6c52-7a1f-4d0e-9c1b-2f6a8d3e4b01",
+          "8d2f41c7-0b3a-4e6d-8a57-91c4e2b7f602",
+          "c41a9e03-5d68-4b92-b1f7-0a7e5d2c8f03",
+          "1e7c5a94-3f20-4c8b-a6d9-7b41f0c3e204",
+          "94b3d6f1-82ce-4a17-9e40-c5d8a1b7e605",
+          "e06f2b8d-4c71-4395-8d2a-6f9b3e1c5a06"
+        ],
+        "notice": null,
+        "state": {
+          "watermark": {
+            "edition_date": "2027-01-15",
+            "published_at": "2027-01-15T08:21:04Z"
+          },
+          "topics": [],
+          "saved_only": false,
+          "saved": [
+            {
+              "story": {
+                "id": "8d2f41c7-0b3a-4e6d-8a57-91c4e2b7f602",
+                "cancer_tag": "Lung",
+                "evidence_stage": "regulatory_decision",
+                "jurisdiction": "us",
+                "approval_pathway": "accelerated",
+                "is_supportive_care": false,
+                "badge": "FDA accelerated approval · Lung",
+                "headline": "The FDA granted accelerated approval to neladalkib for some adults with ALK-positive lung cancer.",
+                "why_it_matters": "Neladalkib is for adults whose ALK-positive lung cancer has spread and was already treated with similar drugs. Tumors shrank in 49% of 67 people who had taken one of them, alectinib. The trial did not have a comparison group.",
+                "key_takeaways": [
+                  {
+                    "label": "By the numbers",
+                    "text": "Tumors shrank in 32% of 155 people who had taken two or more similar drugs and platinum chemotherapy."
+                  },
+                  {
+                    "label": "The catch",
+                    "text": "The FDA notice does not say how long people lived."
+                  },
+                  {
+                    "label": "Side effects",
+                    "text": "The label warns of liver, kidney, and eye damage, and of harm to an unborn baby."
+                  }
+                ],
+                "how_it_works": "Neladalkib is taken by mouth. It blocks ALK, a protein that helps some lung cancers grow. Everyone in the trial took the drug, and reviewers who did not run the trial judged whether tumors shrank. Among people whose tumors shrank after alectinib, 52% had a response that lasted at least 12 months.",
+                "whats_missing": "An accelerated approval rests on early signs of benefit, so more proof is still needed. Nobody took a different treatment, so the trial cannot show whether this drug works better than others. The most common side effects included liver problems, muscle and bone pain, constipation, changes in taste, and tiredness.",
+                "glossary": [
+                  {
+                    "term": "Accelerated approval",
+                    "definition": "An FDA approval based on an early sign of benefit. More studies must confirm it."
+                  },
+                  {
+                    "term": "ALK-positive",
+                    "definition": "A cancer with a change in a gene called ALK that helps it grow."
+                  }
+                ],
+                "primary_source": {
+                  "title": "FDA grants accelerated approval to neladalkib for previously treated locally advanced or metastatic ALK-positive non-small cell lung cancer",
+                  "publisher": "US Food and Drug Administration",
+                  "url": "https://www.fda.gov/drugs/cancer-approvals/fda-grants-accelerated-approval-neladalkib-previously-treated-locally-advanced-or-metastatic-alk",
+                  "published_on": "2026-11-17",
+                  "credit": null,
+                  "identifiers": {
+                    "doi": null,
+                    "nct": "NCT05384626",
+                    "pmid": null
+                  }
+                },
+                "audit": {
+                  "rules_passed": 58,
+                  "composite_score": 86,
+                  "verified_claims": 13,
+                  "drafter_model": "gemini-helium",
+                  "auditor_models": [
+                    "@cf/meta/llama-4-scout-17b-16e-instruct",
+                    "@cf/mistralai/mistral-small-3.1-24b-instruct"
+                  ]
+                },
+                "correction_note": null,
+                "updated_at": "2027-01-15T08:21:04Z"
+              },
+              "saved_on": "2027-01-15",
+              "question": null,
+              "is_retracted": false
+            },
+            {
+              "story": {
+                "id": "c41a9e03-5d68-4b92-b1f7-0a7e5d2c8f03",
+                "cancer_tag": "Breast",
+                "evidence_stage": "phase3_trial",
+                "jurisdiction": "international",
+                "approval_pathway": "none",
+                "is_supportive_care": true,
+                "badge": "Randomized trial · Hair loss",
+                "headline": "Scalp cooling helped about half of women keep most of their hair during chemotherapy.",
+                "why_it_matters": "Chemotherapy can cause hair loss. In this trial, 48 of 95 women who used scalp cooling kept most of their hair after 4 cycles, compared with 0 of 47 women who did not use it.",
+                "key_takeaways": [
+                  {
+                    "label": "By the numbers",
+                    "text": "Hair loss stayed below half for 50.5% of women with cooling and 0% without it."
+                  },
+                  {
+                    "label": "The catch",
+                    "text": "Quality-of-life scores did not differ between the two groups after 4 cycles."
+                  },
+                  {
+                    "label": "Side effects",
+                    "text": "Women reported 54 side effects from the device, and none were serious."
+                  }
+                ],
+                "how_it_works": "Researchers at 7 sites in the United States split 182 women with breast cancer at random. In one group, 119 women used a scalp cooling device, and 63 women in the other group did not. A clinician who did not know who used the device judged hair loss after 4 cycles of chemotherapy.",
+                "whats_missing": "The results come from an early check of 142 women, and the trial stopped after that. Only side effects from the device were counted. More research is needed on lasting benefits and side effects.",
+                "glossary": [
+                  {
+                    "term": "Cycle",
+                    "definition": "One round of treatment, followed by time to recover."
+                  }
+                ],
+                "primary_source": {
+                  "title": "Effect of a Scalp Cooling Device on Alopecia in Women Undergoing Chemotherapy for Breast Cancer: The SCALP Randomized Clinical Trial.",
+                  "publisher": "JAMA",
+                  "url": "https://doi.org/10.1001/jama.2016.20939",
+                  "published_on": "2017-02-14",
+                  "credit": null,
+                  "identifiers": {
+                    "doi": "10.1001/jama.2016.20939",
+                    "nct": "NCT01986140",
+                    "pmid": "28196254"
+                  }
+                },
+                "audit": {
+                  "rules_passed": 58,
+                  "composite_score": 88,
+                  "verified_claims": 14,
+                  "drafter_model": "gemini-helium",
+                  "auditor_models": [
+                    "@cf/meta/llama-4-scout-17b-16e-instruct",
+                    "@cf/mistralai/mistral-small-3.1-24b-instruct"
+                  ]
+                },
+                "correction_note": null,
+                "updated_at": "2027-01-15T08:21:04Z"
+              },
+              "saved_on": "2027-01-15",
+              "question": "Does our center offer scalp cooling?",
+              "is_retracted": false
+            },
+            {
+              "story": {
+                "id": "5b0e6c52-7a1f-4d0e-9c1b-2f6a8d3e4b01",
+                "cancer_tag": "Colorectal & GI",
+                "evidence_stage": "phase3_trial",
+                "jurisdiction": "international",
+                "approval_pathway": "none",
+                "is_supportive_care": false,
+                "badge": "Phase 3 trial · Colon",
+                "headline": "A three-year exercise program helped more people stay cancer-free after colon cancer treatment.",
+                "why_it_matters": "Everyone in this trial had finished surgery and chemotherapy for colon cancer. After 5 years, 80.3% of people in an exercise program were alive and cancer-free, compared with 73.9% of people who got only health information.",
+                "key_takeaways": [
+                  {
+                    "label": "By the numbers",
+                    "text": "The trial followed 889 people at 55 centers for a median of 7.9 years."
+                  },
+                  {
+                    "label": "Side effects",
+                    "text": "Muscle and joint problems were more common with exercise: 18.5% of people, compared with 11.5%."
+                  },
+                  {
+                    "label": "Who took part",
+                    "text": "Everyone had colon cancer removed by surgery and had finished chemotherapy."
+                  }
+                ],
+                "how_it_works": "Researchers split 889 people at random into two groups. One group joined a structured exercise program for 3 years, and the other got health-education materials alone. The main question was how long people stayed free of cancer.",
+                "whats_missing": "It is not yet certain whether exercise helps people live longer, because that was not the main question. The study summary does not say how much exercise people did each week. The Canadian Cancer Society and others paid for the study.",
+                "glossary": [
+                  {
+                    "term": "Disease-free survival",
+                    "definition": "How long people live without the cancer coming back or a new cancer."
+                  },
+                  {
+                    "term": "Median",
+                    "definition": "The middle value: half are higher and half are lower."
+                  }
+                ],
+                "primary_source": {
+                  "title": "Structured Exercise after Adjuvant Chemotherapy for Colon Cancer.",
+                  "publisher": "The New England Journal of Medicine",
+                  "url": "https://doi.org/10.1056/NEJMoa2502760",
+                  "published_on": "2025-06-01",
+                  "credit": null,
+                  "identifiers": {
+                    "doi": "10.1056/NEJMoa2502760",
+                    "nct": "NCT00819208",
+                    "pmid": "40450658"
+                  }
+                },
+                "audit": {
+                  "rules_passed": 58,
+                  "composite_score": 91,
+                  "verified_claims": 12,
+                  "drafter_model": "gemini-helium",
+                  "auditor_models": [
+                    "@cf/meta/llama-4-scout-17b-16e-instruct",
+                    "@cf/mistralai/mistral-small-3.1-24b-instruct"
+                  ]
+                },
+                "correction_note": null,
+                "updated_at": "2027-01-15T08:21:04Z"
+              },
+              "saved_on": "2027-01-15",
+              "question": null,
+              "is_retracted": false
+            }
+          ],
+          "nods": [],
+          "visit_note": "",
+          "comfort": {
+            "look": "match",
+            "text_size": "standard",
+            "thumb_side": "right"
+          }
+        }
+      }
+    },
+    {
+      "name": "undo restores a prior-edition story that is no longer in the edition",
+      "start": {
+        "watermark": {
+          "edition_date": "2027-01-14",
+          "published_at": "2027-01-14T08:20:00Z"
+        },
+        "saved": [
+          {
+            "story": {
+              "id": "7d3f6f0e-0000-4000-8000-0000000000aa",
+              "cancer_tag": "Supportive Care",
+              "evidence_stage": "systematic_review",
+              "jurisdiction": "international",
+              "approval_pathway": "none",
+              "is_supportive_care": true,
+              "badge": "Systematic review · Mouth sores",
+              "headline": "Cooling the mouth during chemotherapy probably prevents mouth sores, a review of 14 trials found.",
+              "why_it_matters": "Mouth sores can make it painful to eat and drink. In adults getting fluorouracil, about 444 of 1,000 people would get mouth sores with cooling, compared with 728 of 1,000 people without it.",
+              "key_takeaways": [
+                {
+                  "label": "By the numbers",
+                  "text": "The review combined 14 trials with 1,280 people."
+                },
+                {
+                  "label": "The catch",
+                  "text": "All of the trials had a high risk of bias."
+                },
+                {
+                  "label": "Side effects",
+                  "text": "Minor problems such as headaches, chills, numbness, and tooth pain were rare."
+                }
+              ],
+              "how_it_works": "The trials put people into groups at random. Some people cooled their mouths, and others had standard care or no treatment. The main result comes from 5 trials with 444 adults who had fluorouracil for solid cancers.",
+              "whats_missing": "There was little or no evidence on other chemotherapy, radiation, or targeted drugs, and none in children. For adults getting high-dose melphalan before a stem cell transplant, the size of the benefit is less certain. The search for trials ended in June 2015.",
+              "glossary": [
+                {
+                  "term": "Systematic review",
+                  "definition": "A study that finds every trial on a question and weighs them together."
+                },
+                {
+                  "term": "Risk of bias",
+                  "definition": "How likely it is that the way a study was run pushed its result one way."
+                }
+              ],
+              "primary_source": {
+                "title": "Interventions for preventing oral mucositis in patients with cancer receiving treatment: oral cryotherapy.",
+                "publisher": "The Cochrane Database of Systematic Reviews",
+                "url": "https://doi.org/10.1002/14651858.CD011552.pub2",
+                "published_on": "2015-12-23",
+                "credit": null,
+                "identifiers": {
+                  "doi": "10.1002/14651858.CD011552.pub2",
+                  "nct": null,
+                  "pmid": "26695736"
+                }
+              },
+              "audit": {
+                "rules_passed": 58,
+                "composite_score": 87,
+                "verified_claims": 10,
+                "drafter_model": "gemini-helium",
+                "auditor_models": [
+                  "@cf/meta/llama-4-scout-17b-16e-instruct",
+                  "@cf/mistralai/mistral-small-3.1-24b-instruct"
+                ]
+              },
+              "correction_note": null,
+              "updated_at": "2027-01-15T08:21:04Z"
+            },
+            "saved_on": "2026-12-30",
+            "question": "Can I try ice chips?",
+            "is_retracted": true
+          }
+        ]
+      },
+      "steps": [
+        {
+          "do": "open",
+          "envelope": "sample"
+        },
+        {
+          "do": "save",
+          "story": "7d3f6f0e-0000-4000-8000-0000000000aa",
+          "on": "2027-01-15"
+        },
+        {
+          "do": "undo_remove"
+        }
+      ],
+      "expected": {
+        "visible": [
+          "5b0e6c52-7a1f-4d0e-9c1b-2f6a8d3e4b01",
+          "8d2f41c7-0b3a-4e6d-8a57-91c4e2b7f602",
+          "c41a9e03-5d68-4b92-b1f7-0a7e5d2c8f03",
+          "1e7c5a94-3f20-4c8b-a6d9-7b41f0c3e204",
+          "94b3d6f1-82ce-4a17-9e40-c5d8a1b7e605",
+          "e06f2b8d-4c71-4395-8d2a-6f9b3e1c5a06"
+        ],
+        "notice": null,
+        "state": {
+          "watermark": {
+            "edition_date": "2027-01-15",
+            "published_at": "2027-01-15T08:21:04Z"
+          },
+          "topics": [],
+          "saved_only": false,
+          "saved": [
+            {
+              "story": {
+                "id": "7d3f6f0e-0000-4000-8000-0000000000aa",
+                "cancer_tag": "Supportive Care",
+                "evidence_stage": "systematic_review",
+                "jurisdiction": "international",
+                "approval_pathway": "none",
+                "is_supportive_care": true,
+                "badge": "Systematic review · Mouth sores",
+                "headline": "Cooling the mouth during chemotherapy probably prevents mouth sores, a review of 14 trials found.",
+                "why_it_matters": "Mouth sores can make it painful to eat and drink. In adults getting fluorouracil, about 444 of 1,000 people would get mouth sores with cooling, compared with 728 of 1,000 people without it.",
+                "key_takeaways": [
+                  {
+                    "label": "By the numbers",
+                    "text": "The review combined 14 trials with 1,280 people."
+                  },
+                  {
+                    "label": "The catch",
+                    "text": "All of the trials had a high risk of bias."
+                  },
+                  {
+                    "label": "Side effects",
+                    "text": "Minor problems such as headaches, chills, numbness, and tooth pain were rare."
+                  }
+                ],
+                "how_it_works": "The trials put people into groups at random. Some people cooled their mouths, and others had standard care or no treatment. The main result comes from 5 trials with 444 adults who had fluorouracil for solid cancers.",
+                "whats_missing": "There was little or no evidence on other chemotherapy, radiation, or targeted drugs, and none in children. For adults getting high-dose melphalan before a stem cell transplant, the size of the benefit is less certain. The search for trials ended in June 2015.",
+                "glossary": [
+                  {
+                    "term": "Systematic review",
+                    "definition": "A study that finds every trial on a question and weighs them together."
+                  },
+                  {
+                    "term": "Risk of bias",
+                    "definition": "How likely it is that the way a study was run pushed its result one way."
+                  }
+                ],
+                "primary_source": {
+                  "title": "Interventions for preventing oral mucositis in patients with cancer receiving treatment: oral cryotherapy.",
+                  "publisher": "The Cochrane Database of Systematic Reviews",
+                  "url": "https://doi.org/10.1002/14651858.CD011552.pub2",
+                  "published_on": "2015-12-23",
+                  "credit": null,
+                  "identifiers": {
+                    "doi": "10.1002/14651858.CD011552.pub2",
+                    "nct": null,
+                    "pmid": "26695736"
+                  }
+                },
+                "audit": {
+                  "rules_passed": 58,
+                  "composite_score": 87,
+                  "verified_claims": 10,
+                  "drafter_model": "gemini-helium",
+                  "auditor_models": [
+                    "@cf/meta/llama-4-scout-17b-16e-instruct",
+                    "@cf/mistralai/mistral-small-3.1-24b-instruct"
+                  ]
+                },
+                "correction_note": null,
+                "updated_at": "2027-01-15T08:21:04Z"
+              },
+              "saved_on": "2026-12-30",
+              "question": "Can I try ice chips?",
+              "is_retracted": true
+            }
+          ],
+          "nods": [],
+          "visit_note": "",
+          "comfort": {
+            "look": "match",
+            "text_size": "standard",
+            "thumb_side": "right"
+          }
+        }
+      }
+    },
+    {
       "name": "a question keeps its first 280 characters",
       "steps": [
         {
@@ -1240,6 +1684,383 @@
           }
         }
       }
+    }
+  ],
+  "removal_confirmation": [
+    {
+      "name": "not saved returns false",
+      "has_edition": true,
+      "start": {},
+      "story": "c41a9e03-5d68-4b92-b1f7-0a7e5d2c8f03",
+      "expected": false
+    },
+    {
+      "name": "current-edition story without question returns false",
+      "has_edition": true,
+      "start": {
+        "saved": [
+          {
+            "story": {
+              "id": "c41a9e03-5d68-4b92-b1f7-0a7e5d2c8f03",
+              "cancer_tag": "Breast",
+              "evidence_stage": "phase3_trial",
+              "jurisdiction": "international",
+              "approval_pathway": "none",
+              "is_supportive_care": true,
+              "badge": "Randomized trial · Hair loss",
+              "headline": "Scalp cooling helped about half of women keep most of their hair during chemotherapy.",
+              "why_it_matters": "Chemotherapy can cause hair loss. In this trial, 48 of 95 women who used scalp cooling kept most of their hair after 4 cycles, compared with 0 of 47 women who did not use it.",
+              "key_takeaways": [
+                {
+                  "label": "By the numbers",
+                  "text": "Hair loss stayed below half for 50.5% of women with cooling and 0% without it."
+                },
+                {
+                  "label": "The catch",
+                  "text": "Quality-of-life scores did not differ between the two groups after 4 cycles."
+                },
+                {
+                  "label": "Side effects",
+                  "text": "Women reported 54 side effects from the device, and none were serious."
+                }
+              ],
+              "how_it_works": "Researchers at 7 sites in the United States split 182 women with breast cancer at random. In one group, 119 women used a scalp cooling device, and 63 women in the other group did not. A clinician who did not know who used the device judged hair loss after 4 cycles of chemotherapy.",
+              "whats_missing": "The results come from an early check of 142 women, and the trial stopped after that. Only side effects from the device were counted. More research is needed on lasting benefits and side effects.",
+              "glossary": [
+                {
+                  "term": "Cycle",
+                  "definition": "One round of treatment, followed by time to recover."
+                }
+              ],
+              "primary_source": {
+                "title": "Effect of a Scalp Cooling Device on Alopecia in Women Undergoing Chemotherapy for Breast Cancer: The SCALP Randomized Clinical Trial.",
+                "publisher": "JAMA",
+                "url": "https://doi.org/10.1001/jama.2016.20939",
+                "published_on": "2017-02-14",
+                "credit": null,
+                "identifiers": {
+                  "doi": "10.1001/jama.2016.20939",
+                  "nct": "NCT01986140",
+                  "pmid": "28196254"
+                }
+              },
+              "audit": {
+                "rules_passed": 58,
+                "composite_score": 88,
+                "verified_claims": 14,
+                "drafter_model": "gemini-helium",
+                "auditor_models": [
+                  "@cf/meta/llama-4-scout-17b-16e-instruct",
+                  "@cf/mistralai/mistral-small-3.1-24b-instruct"
+                ]
+              },
+              "correction_note": null,
+              "updated_at": "2027-01-15T08:21:04Z"
+            },
+            "saved_on": "2027-01-15",
+            "question": null,
+            "is_retracted": false
+          }
+        ]
+      },
+      "story": "c41a9e03-5d68-4b92-b1f7-0a7e5d2c8f03",
+      "expected": false
+    },
+    {
+      "name": "current-edition story with question returns true",
+      "has_edition": true,
+      "start": {
+        "saved": [
+          {
+            "story": {
+              "id": "c41a9e03-5d68-4b92-b1f7-0a7e5d2c8f03",
+              "cancer_tag": "Breast",
+              "evidence_stage": "phase3_trial",
+              "jurisdiction": "international",
+              "approval_pathway": "none",
+              "is_supportive_care": true,
+              "badge": "Randomized trial · Hair loss",
+              "headline": "Scalp cooling helped about half of women keep most of their hair during chemotherapy.",
+              "why_it_matters": "Chemotherapy can cause hair loss. In this trial, 48 of 95 women who used scalp cooling kept most of their hair after 4 cycles, compared with 0 of 47 women who did not use it.",
+              "key_takeaways": [
+                {
+                  "label": "By the numbers",
+                  "text": "Hair loss stayed below half for 50.5% of women with cooling and 0% without it."
+                },
+                {
+                  "label": "The catch",
+                  "text": "Quality-of-life scores did not differ between the two groups after 4 cycles."
+                },
+                {
+                  "label": "Side effects",
+                  "text": "Women reported 54 side effects from the device, and none were serious."
+                }
+              ],
+              "how_it_works": "Researchers at 7 sites in the United States split 182 women with breast cancer at random. In one group, 119 women used a scalp cooling device, and 63 women in the other group did not. A clinician who did not know who used the device judged hair loss after 4 cycles of chemotherapy.",
+              "whats_missing": "The results come from an early check of 142 women, and the trial stopped after that. Only side effects from the device were counted. More research is needed on lasting benefits and side effects.",
+              "glossary": [
+                {
+                  "term": "Cycle",
+                  "definition": "One round of treatment, followed by time to recover."
+                }
+              ],
+              "primary_source": {
+                "title": "Effect of a Scalp Cooling Device on Alopecia in Women Undergoing Chemotherapy for Breast Cancer: The SCALP Randomized Clinical Trial.",
+                "publisher": "JAMA",
+                "url": "https://doi.org/10.1001/jama.2016.20939",
+                "published_on": "2017-02-14",
+                "credit": null,
+                "identifiers": {
+                  "doi": "10.1001/jama.2016.20939",
+                  "nct": "NCT01986140",
+                  "pmid": "28196254"
+                }
+              },
+              "audit": {
+                "rules_passed": 58,
+                "composite_score": 88,
+                "verified_claims": 14,
+                "drafter_model": "gemini-helium",
+                "auditor_models": [
+                  "@cf/meta/llama-4-scout-17b-16e-instruct",
+                  "@cf/mistralai/mistral-small-3.1-24b-instruct"
+                ]
+              },
+              "correction_note": null,
+              "updated_at": "2027-01-15T08:21:04Z"
+            },
+            "saved_on": "2027-01-15",
+            "question": "Does our center offer scalp cooling?",
+            "is_retracted": false
+          }
+        ]
+      },
+      "story": "c41a9e03-5d68-4b92-b1f7-0a7e5d2c8f03",
+      "expected": true
+    },
+    {
+      "name": "prior-edition story without question returns true",
+      "has_edition": true,
+      "start": {
+        "saved": [
+          {
+            "story": {
+              "id": "7d3f6f0e-0000-4000-8000-0000000000aa",
+              "cancer_tag": "Supportive Care",
+              "evidence_stage": "systematic_review",
+              "jurisdiction": "international",
+              "approval_pathway": "none",
+              "is_supportive_care": true,
+              "badge": "Systematic review · Mouth sores",
+              "headline": "Cooling the mouth during chemotherapy probably prevents mouth sores, a review of 14 trials found.",
+              "why_it_matters": "Mouth sores can make it painful to eat and drink. In adults getting fluorouracil, about 444 of 1,000 people would get mouth sores with cooling, compared with 728 of 1,000 people without it.",
+              "key_takeaways": [
+                {
+                  "label": "By the numbers",
+                  "text": "The review combined 14 trials with 1,280 people."
+                },
+                {
+                  "label": "The catch",
+                  "text": "All of the trials had a high risk of bias."
+                },
+                {
+                  "label": "Side effects",
+                  "text": "Minor problems such as headaches, chills, numbness, and tooth pain were rare."
+                }
+              ],
+              "how_it_works": "The trials put people into groups at random. Some people cooled their mouths, and others had standard care or no treatment. The main result comes from 5 trials with 444 adults who had fluorouracil for solid cancers.",
+              "whats_missing": "There was little or no evidence on other chemotherapy, radiation, or targeted drugs, and none in children. For adults getting high-dose melphalan before a stem cell transplant, the size of the benefit is less certain. The search for trials ended in June 2015.",
+              "glossary": [
+                {
+                  "term": "Systematic review",
+                  "definition": "A study that finds every trial on a question and weighs them together."
+                },
+                {
+                  "term": "Risk of bias",
+                  "definition": "How likely it is that the way a study was run pushed its result one way."
+                }
+              ],
+              "primary_source": {
+                "title": "Interventions for preventing oral mucositis in patients with cancer receiving treatment: oral cryotherapy.",
+                "publisher": "The Cochrane Database of Systematic Reviews",
+                "url": "https://doi.org/10.1002/14651858.CD011552.pub2",
+                "published_on": "2015-12-23",
+                "credit": null,
+                "identifiers": {
+                  "doi": "10.1002/14651858.CD011552.pub2",
+                  "nct": null,
+                  "pmid": "26695736"
+                }
+              },
+              "audit": {
+                "rules_passed": 58,
+                "composite_score": 87,
+                "verified_claims": 10,
+                "drafter_model": "gemini-helium",
+                "auditor_models": [
+                  "@cf/meta/llama-4-scout-17b-16e-instruct",
+                  "@cf/mistralai/mistral-small-3.1-24b-instruct"
+                ]
+              },
+              "correction_note": null,
+              "updated_at": "2027-01-15T08:21:04Z"
+            },
+            "saved_on": "2026-12-30",
+            "question": null,
+            "is_retracted": false
+          }
+        ]
+      },
+      "story": "7d3f6f0e-0000-4000-8000-0000000000aa",
+      "expected": true
+    },
+    {
+      "name": "prior-edition story with question returns true",
+      "has_edition": true,
+      "start": {
+        "saved": [
+          {
+            "story": {
+              "id": "7d3f6f0e-0000-4000-8000-0000000000aa",
+              "cancer_tag": "Supportive Care",
+              "evidence_stage": "systematic_review",
+              "jurisdiction": "international",
+              "approval_pathway": "none",
+              "is_supportive_care": true,
+              "badge": "Systematic review · Mouth sores",
+              "headline": "Cooling the mouth during chemotherapy probably prevents mouth sores, a review of 14 trials found.",
+              "why_it_matters": "Mouth sores can make it painful to eat and drink. In adults getting fluorouracil, about 444 of 1,000 people would get mouth sores with cooling, compared with 728 of 1,000 people without it.",
+              "key_takeaways": [
+                {
+                  "label": "By the numbers",
+                  "text": "The review combined 14 trials with 1,280 people."
+                },
+                {
+                  "label": "The catch",
+                  "text": "All of the trials had a high risk of bias."
+                },
+                {
+                  "label": "Side effects",
+                  "text": "Minor problems such as headaches, chills, numbness, and tooth pain were rare."
+                }
+              ],
+              "how_it_works": "The trials put people into groups at random. Some people cooled their mouths, and others had standard care or no treatment. The main result comes from 5 trials with 444 adults who had fluorouracil for solid cancers.",
+              "whats_missing": "There was little or no evidence on other chemotherapy, radiation, or targeted drugs, and none in children. For adults getting high-dose melphalan before a stem cell transplant, the size of the benefit is less certain. The search for trials ended in June 2015.",
+              "glossary": [
+                {
+                  "term": "Systematic review",
+                  "definition": "A study that finds every trial on a question and weighs them together."
+                },
+                {
+                  "term": "Risk of bias",
+                  "definition": "How likely it is that the way a study was run pushed its result one way."
+                }
+              ],
+              "primary_source": {
+                "title": "Interventions for preventing oral mucositis in patients with cancer receiving treatment: oral cryotherapy.",
+                "publisher": "The Cochrane Database of Systematic Reviews",
+                "url": "https://doi.org/10.1002/14651858.CD011552.pub2",
+                "published_on": "2015-12-23",
+                "credit": null,
+                "identifiers": {
+                  "doi": "10.1002/14651858.CD011552.pub2",
+                  "nct": null,
+                  "pmid": "26695736"
+                }
+              },
+              "audit": {
+                "rules_passed": 58,
+                "composite_score": 87,
+                "verified_claims": 10,
+                "drafter_model": "gemini-helium",
+                "auditor_models": [
+                  "@cf/meta/llama-4-scout-17b-16e-instruct",
+                  "@cf/mistralai/mistral-small-3.1-24b-instruct"
+                ]
+              },
+              "correction_note": null,
+              "updated_at": "2027-01-15T08:21:04Z"
+            },
+            "saved_on": "2026-12-30",
+            "question": "Can I try ice chips?",
+            "is_retracted": false
+          }
+        ]
+      },
+      "story": "7d3f6f0e-0000-4000-8000-0000000000aa",
+      "expected": true
+    },
+    {
+      "name": "saved story with no edition loaded returns true",
+      "has_edition": false,
+      "start": {
+        "saved": [
+          {
+            "story": {
+              "id": "c41a9e03-5d68-4b92-b1f7-0a7e5d2c8f03",
+              "cancer_tag": "Breast",
+              "evidence_stage": "phase3_trial",
+              "jurisdiction": "international",
+              "approval_pathway": "none",
+              "is_supportive_care": true,
+              "badge": "Randomized trial · Hair loss",
+              "headline": "Scalp cooling helped about half of women keep most of their hair during chemotherapy.",
+              "why_it_matters": "Chemotherapy can cause hair loss. In this trial, 48 of 95 women who used scalp cooling kept most of their hair after 4 cycles, compared with 0 of 47 women who did not use it.",
+              "key_takeaways": [
+                {
+                  "label": "By the numbers",
+                  "text": "Hair loss stayed below half for 50.5% of women with cooling and 0% without it."
+                },
+                {
+                  "label": "The catch",
+                  "text": "Quality-of-life scores did not differ between the two groups after 4 cycles."
+                },
+                {
+                  "label": "Side effects",
+                  "text": "Women reported 54 side effects from the device, and none were serious."
+                }
+              ],
+              "how_it_works": "Researchers at 7 sites in the United States split 182 women with breast cancer at random. In one group, 119 women used a scalp cooling device, and 63 women in the other group did not. A clinician who did not know who used the device judged hair loss after 4 cycles of chemotherapy.",
+              "whats_missing": "The results come from an early check of 142 women, and the trial stopped after that. Only side effects from the device were counted. More research is needed on lasting benefits and side effects.",
+              "glossary": [
+                {
+                  "term": "Cycle",
+                  "definition": "One round of treatment, followed by time to recover."
+                }
+              ],
+              "primary_source": {
+                "title": "Effect of a Scalp Cooling Device on Alopecia in Women Undergoing Chemotherapy for Breast Cancer: The SCALP Randomized Clinical Trial.",
+                "publisher": "JAMA",
+                "url": "https://doi.org/10.1001/jama.2016.20939",
+                "published_on": "2017-02-14",
+                "credit": null,
+                "identifiers": {
+                  "doi": "10.1001/jama.2016.20939",
+                  "nct": "NCT01986140",
+                  "pmid": "28196254"
+                }
+              },
+              "audit": {
+                "rules_passed": 58,
+                "composite_score": 88,
+                "verified_claims": 14,
+                "drafter_model": "gemini-helium",
+                "auditor_models": [
+                  "@cf/meta/llama-4-scout-17b-16e-instruct",
+                  "@cf/mistralai/mistral-small-3.1-24b-instruct"
+                ]
+              },
+              "correction_note": null,
+              "updated_at": "2027-01-15T08:21:04Z"
+            },
+            "saved_on": "2027-01-15",
+            "question": null,
+            "is_retracted": false
+          }
+        ]
+      },
+      "story": "c41a9e03-5d68-4b92-b1f7-0a7e5d2c8f03",
+      "expected": true
     }
   ],
   "typed_text": [

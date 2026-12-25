@@ -245,6 +245,12 @@ Every fixed string that a reader sees or hears. The source is [`app_copy.dart`](
 | `visitShare` | Share |
 | `visitPrint` | Print |
 | `visitRemove` | Remove |
+| `visitRemoveConfirmQuestion` | Remove this story and its question? |
+| `visitRemoveConfirmPrior` | Remove this saved story? |
+| `visitKeepSaved` | Keep saved |
+| `visitConfirmRemove` | Remove story |
+| `visitUndoNotice` | Removed from Visit prep |
+| `visitUndo` | Undo |
 | `visitQuestionLabel` | Question for my oncologist (up to 280 characters, private): {headline} |
 | `visitRemoveStory` | Remove {headline} |
 | `visitRemoved` | Removed from visit prep: {headline} |

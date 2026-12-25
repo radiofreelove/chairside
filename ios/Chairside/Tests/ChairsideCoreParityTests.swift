@@ -146,6 +146,26 @@ final class ChairsideCoreParityTests: XCTestCase {
     }
   }
 
+  func testRemovalConfirmationMatchesDart() throws {
+    let valid = try VectorObject(file: "edition_valid_full")
+    let edition = try JSONDecoder().decode(ChairsideEdition.self, from: valid.json("edition"))
+    let cases = try VectorObject(file: "reader_filter_visit_prep").objects("removal_confirmation")
+    XCTAssertEqual(Set(try cases.map { try $0.flag("expected") }), [true, false])
+    for item in cases {
+      let name = try item.text("name")
+      var state = try JSONDecoder().decode(
+        ReaderState.self,
+        from: JSONSerialization.data(withJSONObject: item.object("start").raw))
+      if try item.flag("has_edition") {
+        state.edition = edition
+      }
+      XCTAssertEqual(
+        state.needsRemovalConfirmation(try item.text("story")),
+        try item.flag("expected"),
+        name)
+    }
+  }
+
   func testTypedTextIsCleanedTheSameWay() throws {
     let cases = try VectorObject(file: "reader_filter_visit_prep").objects("typed_text")
     XCTAssertFalse(cases.isEmpty)
@@ -478,6 +498,8 @@ extension ChairsideCoreParityTests {
       case "save":
         machine.toggleSave(
           try step.text("story"), on: try XCTUnwrap(ChairsideDate(step.text("on"))))
+      case "undo_remove":
+        machine.undoRemove()
       case "question":
         machine.updateQuestion(try step.text("story"), try step.text("text"))
       case "nod":

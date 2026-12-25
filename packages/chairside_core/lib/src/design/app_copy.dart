@@ -241,6 +241,25 @@ abstract final class AppCopy {
   /// The button that removes a saved story.
   static const visitRemove = 'Remove';
 
+  /// The inline prompt before removing a saved story that has a private question.
+  static const visitRemoveConfirmQuestion =
+      'Remove this story and its question?';
+
+  /// The inline prompt before removing a saved story from an earlier edition.
+  static const visitRemoveConfirmPrior = 'Remove this saved story?';
+
+  /// The button that cancels removing a saved story.
+  static const visitKeepSaved = 'Keep saved';
+
+  /// The button that confirms removing a saved story.
+  static const visitConfirmRemove = 'Remove story';
+
+  /// Shown in the inline undo bar after a saved story is removed.
+  static const visitUndoNotice = 'Removed from Visit prep';
+
+  /// The button that restores the most recently removed saved story.
+  static const visitUndo = 'Undo';
+
   /// The accessible label of a saved story's private question field.
   static const visitQuestionLabelTemplate = '$privateNoteLabel: {headline}';
 
@@ -440,6 +459,12 @@ abstract final class AppCopy {
     'visitShare': visitShare,
     'visitPrint': visitPrint,
     'visitRemove': visitRemove,
+    'visitRemoveConfirmQuestion': visitRemoveConfirmQuestion,
+    'visitRemoveConfirmPrior': visitRemoveConfirmPrior,
+    'visitKeepSaved': visitKeepSaved,
+    'visitConfirmRemove': visitConfirmRemove,
+    'visitUndoNotice': visitUndoNotice,
+    'visitUndo': visitUndo,
     'visitQuestionLabel': visitQuestionLabelTemplate,
     'visitRemoveStory': visitRemoveStoryTemplate,
     'visitRemoved': visitRemovedTemplate,

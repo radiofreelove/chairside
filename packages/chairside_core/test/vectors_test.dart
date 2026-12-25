@@ -175,6 +175,25 @@ void main() {
       });
     }
 
+    test('asks for removal confirmation on the same stories', () {
+      final cases = _objects(file['removal_confirmation']);
+      expect(cases, isNotEmpty);
+      expect(cases.map((item) => item['expected']).toSet(), {true, false});
+      for (final item in cases) {
+        final start = ReaderState.fromJson(
+          item['start']! as Map<String, Object?>,
+        );
+        final state = item['has_edition']! as bool
+            ? start.copyWith(edition: sampleEdition)
+            : start;
+        expect(
+          state.needsRemovalConfirmation(item['story']! as String),
+          item['expected'],
+          reason: item['name']! as String,
+        );
+      }
+    });
+
     test('cleans typed text', () {
       final cases = _objects(file['typed_text']);
       expect(cases, isNotEmpty);
@@ -601,6 +620,8 @@ Future<void> _run(
         machine.showSavedOnly();
       case 'save':
         machine.toggleSave(text('story'), on: CalendarDate.parse(text('on')));
+      case 'undo_remove':
+        machine.undoRemove();
       case 'question':
         machine.updateQuestion(text('story'), text('text'));
       case 'nod':

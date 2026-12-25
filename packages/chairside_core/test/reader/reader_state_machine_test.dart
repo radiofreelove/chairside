@@ -270,6 +270,87 @@ void main() {
       )..toggleSave(storyId(1), on: today);
       expect(restored.state.saved, isEmpty);
     });
+
+    test('asks for removal confirmation when a question exists or the story '
+        'is absent from the edition', () {
+      expect(machine.state.needsRemovalConfirmation(storyId(1)), isFalse);
+
+      machine.toggleSave(storyId(1), on: today);
+      expect(machine.state.needsRemovalConfirmation(storyId(1)), isFalse);
+
+      machine.updateQuestion(storyId(1), 'Does this apply to me?');
+      expect(machine.state.needsRemovalConfirmation(storyId(1)), isTrue);
+
+      machine.updateQuestion(storyId(1), '');
+      expect(machine.state.needsRemovalConfirmation(storyId(1)), isFalse);
+
+      final withoutEdition = ReaderState.fromJson(machine.state.toJson());
+      expect(withoutEdition.needsRemovalConfirmation(storyId(1)), isTrue);
+    });
+
+    test('undo restores a removed story and its question at its original '
+        'position', () {
+      machine
+        ..toggleSave(storyId(0), on: today)
+        ..toggleSave(storyId(1), on: today)
+        ..updateQuestion(storyId(1), 'Ask about dosing?')
+        ..toggleSave(storyId(2), on: today);
+      // Saved list is newest-first: [2, 1, 0].
+      machine.toggleSave(storyId(1), on: today);
+      expect(machine.state.saved.map((item) => item.story.id), [
+        storyId(2),
+        storyId(0),
+      ]);
+      expect(machine.lastRemoved?.index, 1);
+      expect(machine.lastRemoved?.saved.question, 'Ask about dosing?');
+
+      machine.undoRemove();
+      expect(machine.lastRemoved, isNull);
+      expect(machine.state.saved.map((item) => item.story.id), [
+        storyId(2),
+        storyId(1),
+        storyId(0),
+      ]);
+      expect(machine.state.saved[1].question, 'Ask about dosing?');
+      expect(machine.state.saved[1].savedOn, today);
+    });
+
+    test('undo restores a prior-edition story even when absent from the '
+        'edition', () {
+      machine
+        ..toggleSave(storyId(1), on: today)
+        ..updateQuestion(storyId(1), 'Keep this question?');
+      final persisted = ReaderState.fromJson(machine.state.toJson());
+      final later = ReaderStateMachine(trustedKeys: const {}, state: persisted);
+      later.toggleSave(storyId(1), on: today);
+      expect(later.state.saved, isEmpty);
+      expect(later.lastRemoved, isNotNull);
+
+      later.undoRemove();
+      expect(later.state.saved, hasLength(1));
+      expect(later.state.saved.single.story.id, storyId(1));
+      expect(later.state.saved.single.question, 'Keep this question?');
+      expect(later.lastRemoved, isNull);
+
+      later.clearLastRemoved();
+      expect(later.lastRemoved, isNull);
+    });
+
+    test('re-saving the same story or clearing drops the undo record', () {
+      machine
+        ..toggleSave(storyId(1), on: today)
+        ..toggleSave(storyId(1), on: today);
+      expect(machine.lastRemoved, isNotNull);
+      machine.toggleSave(storyId(1), on: today);
+      expect(machine.lastRemoved, isNull);
+
+      machine.toggleSave(storyId(1), on: today);
+      expect(machine.lastRemoved, isNotNull);
+      machine.clearLastRemoved();
+      expect(machine.lastRemoved, isNull);
+      machine.undoRemove();
+      expect(machine.state.saved, isEmpty);
+    });
   });
 
   group('a private question', () {

@@ -73,12 +73,13 @@ class _EditionScreenState extends State<EditionScreen> {
     }
   }
 
-  void _openSheet(Widget sheet) {
+  void _openSheet(Widget sheet, {VoidCallback? onClose}) {
     _cancelHandoff();
     _openSheets++;
     unawaited(
       ReaderSheet.open(context, (_) => sheet).whenComplete(() {
         _openSheets--;
+        onClose?.call();
       }),
     );
   }
@@ -109,7 +110,10 @@ class _EditionScreenState extends State<EditionScreen> {
         DockAction(
           AppCopy.dockVisitPrep,
           LineIcon.visitPrep,
-          () => _openSheet(const VisitPrepSheet()),
+          () => _openSheet(
+            const VisitPrepSheet(),
+            onClose: controller.clearLastRemoved,
+          ),
         ),
         DockAction(
           AppCopy.dockAbout,

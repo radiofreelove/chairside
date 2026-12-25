@@ -6,6 +6,10 @@ Until the first build goes to TestFlight, changes are grouped by day. From 1.0 (
 
 ## 2026-12-25
 
+### Added
+
+- Inline removal confirmation (`"Keep saved"` / `"Remove story"`) and a non-expiring in-session undo bar (`"Removed from Visit prep"` + `"Undo"`) across both the iOS app and the Flutter design twin: removing a saved story that carries a private question or comes from an earlier edition asks inline first, and any removal keeps the exact `SavedStory` snapshot and position in memory for one-tap restoration via `ReaderStateMachine.undoRemove()`, backed by shared Dart/Swift test vectors.
+
 ### Changed
 
 - Core rule evaluation, D1 queries, spend reservations, and mobile clients now avoid redundant work and extra round trips: `migrations/0002_performance_indexes.sql` adds eight indexes and `spend_ledger.dart` and `study_store.dart` use sargable predicates (PR #19); `dedupe.dart` indexes study clusters by key (PR #20); `selectStories` uses an `O(1)` tie-rank map with direct field equality on edition and reader models (PR #21); `SpendBudgetGuard`, `NeuronBudgetGuard`, and `EditorialDesk.auditsLeft` check caps and reserve worst-case spend atomically in single D1 requests (PR #22); `chairside_core` shares a call-scoped `ParsedDraftContext` and hoists loop regexes across rule checks (PR #24); iOS verifies cached editions off the main actor with zero-re-encode `StrictBase64`, chunked `URLSessionDataDelegate` downloads, and unchanged-settings write skipping (PR #25); and Flutter and iOS isolate per-field note state with `InheritedModel<ReaderAspect>`, value equality on theme and layout objects, isolated `@Observable` `NoteDraft` slices, coalesced `LocalStore` writes with synchronous flush on leave and page turns, and cached `NSRegularExpression` instances (PR #30).

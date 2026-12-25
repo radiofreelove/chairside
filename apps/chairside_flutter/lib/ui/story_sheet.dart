@@ -9,6 +9,7 @@ import 'chairside_twin.dart';
 import 'panes.dart';
 import 'pressable.dart';
 import 'question_field.dart';
+import 'sheets.dart';
 import 'study_notes.dart';
 
 /// One story: what happened, what it means, and what to do with it.
@@ -117,6 +118,7 @@ class StorySheet extends StatelessWidget {
           top: ChairsideTokens.spaceXxl,
           child: _StoryActions(story: story),
         ),
+        const _StoryUndoBar(),
         _StoryQuestion(storyId: story.id),
         Padding(
           padding: const EdgeInsets.only(top: ChairsideTokens.spaceXxl),
@@ -171,39 +173,108 @@ class _RetractionBanner extends StatelessWidget {
   }
 }
 
-class _StoryActions extends StatelessWidget {
+class _StoryActions extends StatefulWidget {
   const _StoryActions({required this.story});
 
   final Story story;
 
   @override
+  State<_StoryActions> createState() => _StoryActionsState();
+}
+
+class _StoryActionsState extends State<_StoryActions> {
+  var _confirmingRemoval = false;
+
+  @override
+  void didUpdateWidget(_StoryActions oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.story.id != widget.story.id) {
+      _confirmingRemoval = false;
+    }
+  }
+
+  void _onSavePressed(ReaderController controller) {
+    final storyId = widget.story.id;
+    if (controller.state.needsRemovalConfirmation(storyId)) {
+      setState(() => _confirmingRemoval = true);
+      return;
+    }
+    setState(() => _confirmingRemoval = false);
+    controller.toggleSave(storyId);
+  }
+
+  void _onConfirmRemove(ReaderController controller) {
+    setState(() => _confirmingRemoval = false);
+    controller.toggleSave(widget.story.id);
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final story = widget.story;
     final controller = ReaderScope.of(
       context,
       aspect: ReaderAspect.storyControls(story.id),
     );
-    final isSaved = controller.state.savedStory(story.id) != null;
+    final saved = controller.state.savedStory(story.id);
+    final isSaved = saved != null;
     final isSpeaking = controller.isSpeaking(story.id);
     final hasNod = controller.state.hasNod(story.id);
-    return CapsuleGroup(
+    final showConfirm = _confirmingRemoval && isSaved;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: ChairsideTokens.spaceM,
       children: [
-        Capsule(
-          label: isSpeaking ? AppCopy.listenOn : AppCopy.listenOff,
-          isOn: isSpeaking,
-          hasCheckMark: false,
-          onPressed: () => controller.toggleListening(story),
+        CapsuleGroup(
+          children: [
+            Capsule(
+              label: isSpeaking ? AppCopy.listenOn : AppCopy.listenOff,
+              isOn: isSpeaking,
+              hasCheckMark: false,
+              onPressed: () => controller.toggleListening(story),
+            ),
+            Capsule(
+              label: isSaved ? AppCopy.saveOn : AppCopy.saveOff,
+              isOn: isSaved,
+              onPressed: () => _onSavePressed(controller),
+            ),
+            Capsule(
+              label: hasNod ? AppCopy.nodOn : AppCopy.nodOff,
+              isOn: hasNod,
+              onPressed: () => controller.toggleNod(story.id),
+            ),
+          ],
         ),
-        Capsule(
-          label: isSaved ? AppCopy.saveOn : AppCopy.saveOff,
-          isOn: isSaved,
-          onPressed: () => controller.toggleSave(story.id),
-        ),
-        Capsule(
-          label: hasNod ? AppCopy.nodOn : AppCopy.nodOff,
-          isOn: hasNod,
-          onPressed: () => controller.toggleNod(story.id),
-        ),
+        if (showConfirm)
+          RemovalConfirmation(
+            hasQuestion: saved.question.isNotEmpty,
+            onKeep: () => setState(() => _confirmingRemoval = false),
+            onConfirm: () => _onConfirmRemove(controller),
+          ),
       ],
+    );
+  }
+}
+
+class _StoryUndoBar extends StatelessWidget {
+  const _StoryUndoBar();
+
+  @override
+  Widget build(BuildContext context) {
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) {
+      return const SizedBox.shrink();
+    }
+    final controller = ReaderScope.of(
+      context,
+      aspect: ReaderAspect.lastRemoved,
+    );
+    final lastRemoved = controller.lastRemoved;
+    if (lastRemoved == null) return const SizedBox.shrink();
+    return Inside(
+      top: ChairsideTokens.spaceM,
+      child: UndoRemovalBar(
+        headline: lastRemoved.saved.story.headline,
+        onUndo: controller.undoRemove,
+      ),
     );
   }
 }

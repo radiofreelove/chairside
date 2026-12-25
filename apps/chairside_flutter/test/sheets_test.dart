@@ -133,9 +133,18 @@ void main() {
       ]);
 
       await reader.press(AppCopy.visitRemove);
+      expect(find.text(AppCopy.visitRemoveConfirmQuestion), findsOneWidget);
+      expect(reader.controller.state.saved, hasLength(1));
+      await reader.press(AppCopy.visitKeepSaved);
+      expect(find.text(AppCopy.visitRemoveConfirmQuestion), findsNothing);
+      expect(reader.controller.state.saved, hasLength(1));
+
+      await reader.press(AppCopy.visitRemove);
+      await reader.press(AppCopy.visitConfirmRemove);
       expect(reader.controller.state.saved, isEmpty);
       expect(find.text(AppCopy.visitEmpty), findsOneWidget);
-      expect(find.text(AppCopy.visitRemoved(story.headline)), findsOneWidget);
+      expect(find.text(AppCopy.visitUndoNotice), findsOneWidget);
+      expect(reader.button(AppCopy.visitUndo), findsOneWidget);
       expect(FocusManager.instance.primaryFocus?.debugLabel, 'visitEmpty');
     });
 
@@ -168,28 +177,87 @@ void main() {
         }
 
         await removeStory(first);
-        expect(find.text(AppCopy.visitRemoved(first.headline)), findsOneWidget);
+        expect(find.text(AppCopy.visitUndoNotice), findsOneWidget);
         expect(
           FocusManager.instance.primaryFocus?.debugLabel,
           'story:${second.id}',
         );
 
         await removeStory(third);
-        expect(find.text(AppCopy.visitRemoved(third.headline)), findsOneWidget);
+        expect(find.text(AppCopy.visitUndoNotice), findsOneWidget);
         expect(
           FocusManager.instance.primaryFocus?.debugLabel,
           'story:${second.id}',
         );
 
         await removeStory(second);
-        expect(
-          find.text(AppCopy.visitRemoved(second.headline)),
-          findsOneWidget,
-        );
+        expect(find.text(AppCopy.visitUndoNotice), findsOneWidget);
         expect(find.text(AppCopy.visitEmpty), findsOneWidget);
         expect(FocusManager.instance.primaryFocus?.debugLabel, 'visitEmpty');
       },
     );
+
+    testWidgets(
+      'confirms prior-edition removal and restores exact snapshot on Undo',
+      (tester) async {
+        final priorStory = Story.fromJson({
+          ...sampleEdition.stories.first.toJson(),
+          'id': '7d3f6f0e-0000-4000-8000-0000000000bb',
+        });
+        final savedOn = CalendarDate.parse('2027-01-10');
+        final reader = await Reader.open(
+          tester,
+          state: ReaderState(
+            saved: [
+              SavedStory(
+                story: priorStory,
+                savedOn: savedOn,
+                isRetracted: true,
+              ),
+              SavedStory(
+                story: sampleEdition.stories.last,
+                savedOn: sampleEdition.editionDate,
+              ),
+            ],
+          ),
+        );
+        await reader.press(AppCopy.dockVisitPrep);
+
+        final removePrior = find.bySemanticsLabel(
+          AppCopy.visitRemoveStory(priorStory.headline),
+        );
+        await tester.ensureVisible(removePrior);
+        await tester.pumpAndSettle();
+        await tester.tap(removePrior);
+        await tester.pumpAndSettle();
+
+        expect(find.text(AppCopy.visitRemoveConfirmPrior), findsOneWidget);
+        expect(reader.controller.state.saved, hasLength(2));
+
+        await reader.press(AppCopy.visitConfirmRemove);
+        expect(reader.controller.state.saved, hasLength(1));
+        expect(find.text(AppCopy.visitUndoNotice), findsOneWidget);
+
+        await reader.press(AppCopy.visitUndo);
+        expect(reader.controller.state.saved, hasLength(2));
+        expect(reader.controller.state.saved.first.story.id, priorStory.id);
+        expect(reader.controller.state.saved.first.savedOn, savedOn);
+        expect(reader.controller.state.saved.first.isRetracted, isTrue);
+        expect(find.text(AppCopy.visitUndoNotice), findsNothing);
+      },
+    );
+
+    testWidgets('clears the undo bar when Visit prep closes', (tester) async {
+      final reader = await Reader.open(tester);
+      await reader.press(AppCopy.saveOff);
+      await reader.press(AppCopy.dockVisitPrep);
+      await reader.press(AppCopy.visitRemove);
+      expect(find.text(AppCopy.visitUndoNotice), findsOneWidget);
+
+      await reader.press(AppCopy.sheetClose);
+      expect(reader.controller.lastRemoved, isNull);
+      expect(find.text(AppCopy.visitUndoNotice), findsNothing);
+    });
 
     testWidgets('warns about a story that was retracted', (tester) async {
       final reader = await Reader.open(

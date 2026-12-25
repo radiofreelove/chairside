@@ -12,7 +12,7 @@ It is not in the App Store yet. The [roadmap](roadmap.md) shows what is missing.
 | Study notes | How the treatment works, what is still unknown, and words to know, folded away until someone wants them |
 | Filter | 13 topics, saved stories, or everything |
 | Comfort | Light or evening colors, three steps of text size on top of the device's own, and the side of the thumb |
-| Visit prep | Saved stories with a private question each, a note for the visit, and one page to share or print |
+| Visit prep | Saved stories with a private question each, inline confirmation before removing a story with a question or from an earlier edition, an in-session undo bar after removal, a note for the visit, and one page to share or print |
 | About | How stories are made, links to the method, the corrections, and the privacy policy, and a way to report an error |
 | Listen | Reads a story aloud on the device. A saved story that was retracted starts with its warning. |
 | Quiet nod | A private mark that a story mattered. Nobody else sees it. |

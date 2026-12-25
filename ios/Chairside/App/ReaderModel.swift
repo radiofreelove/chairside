@@ -91,6 +91,9 @@ final class ReaderModel {
   /// Saved stories in display order, without their private questions.
   private(set) var savedStories: [SavedStorySummary] = []
 
+  /// The most recently removed saved story in this session, or nil.
+  private(set) var lastRemoved: RemovedSavedStory?
+
   private var savedIDs: Set<String> = []
   private var retractedSavedIDs: Set<String> = []
   private var request = EditionRequest.running
@@ -167,6 +170,11 @@ final class ReaderModel {
 
   /// Whether `storyID` is saved.
   func isSaved(_ storyID: String) -> Bool { savedIDs.contains(storyID) }
+
+  /// Whether removing `storyID` needs confirmation first.
+  func needsRemovalConfirmation(_ storyID: String) -> Bool {
+    machine.state.needsRemovalConfirmation(storyID)
+  }
 
   /// Whether a saved copy of `storyID` was retracted.
   func isRetracted(_ storyID: String) -> Bool { retractedSavedIDs.contains(storyID) }
@@ -283,6 +291,7 @@ final class ReaderModel {
 
   private func turn(to page: EditionDeck) {
     stopReading()
+    clearLastRemoved()
     store.flush()
     deck = page
   }
@@ -322,6 +331,7 @@ final class ReaderModel {
 
   private func changeFilter(_ filter: (inout ReaderStateMachine) -> Void) {
     stopReading()
+    machine.clearLastRemoved()
     filter(&machine)
     syncSlices()
     deck = EditionDeck(storyCount: stories.count)
@@ -330,6 +340,16 @@ final class ReaderModel {
 
   /// Saves a story, or removes it with its question.
   func toggleSave(_ storyID: String) { change { $0.toggleSave(storyID, on: today) } }
+
+  /// Restores the most recently removed saved story to its previous position.
+  func undoRemove() { change { $0.undoRemove() } }
+
+  /// Clears the in-memory undo record for the last removed saved story.
+  func clearLastRemoved() {
+    guard machine.lastRemoved != nil || lastRemoved != nil else { return }
+    machine.clearLastRemoved()
+    lastRemoved = nil
+  }
 
   /// Sets the private question on a saved story.
   func updateQuestion(_ storyID: String, _ text: String) {
@@ -401,6 +421,9 @@ final class ReaderModel {
       savedIDs = Set(summaries.map(\.id))
       retractedSavedIDs = Set(summaries.filter(\.isRetracted).map(\.id))
       visitPrepRevision &+= 1
+    }
+    if lastRemoved != machine.lastRemoved {
+      lastRemoved = machine.lastRemoved
     }
 
     let activeIDs = Set(current.saved.map(\.id))

@@ -28,6 +28,9 @@ sealed class ReaderAspect {
   /// Ordered list of saved stories and their retraction status, excluding notes.
   static const ReaderAspect savedList = _SimpleAspect._('savedList');
 
+  /// The most recently removed saved story available for in-session undo.
+  static const ReaderAspect lastRemoved = _SimpleAspect._('lastRemoved');
+
   /// Free-text note for the next visit.
   static const ReaderAspect visitNote = _SimpleAspect._('visitNote');
 
@@ -116,6 +119,7 @@ final class _ReaderSnapshot {
         for (final saved in controller.state.saved)
           (story: saved.story, isRetracted: saved.isRetracted),
       ],
+      lastRemoved = controller.lastRemoved,
       savedIds = {for (final saved in controller.state.saved) saved.story.id},
       retractedIds = {
         for (final saved in controller.state.saved)
@@ -141,6 +145,7 @@ final class _ReaderSnapshot {
   final ReaderNotice? emptyNote;
   final StoryFilter filter;
   final List<_SavedEntry> savedEntries;
+  final RemovedSavedStory? lastRemoved;
   final Set<String> savedIds;
   final Set<String> retractedIds;
   final Map<String, String> questions;
@@ -161,10 +166,10 @@ final class _ReaderSnapshot {
           editionNote != old.editionNote ||
           emptyNote != old.emptyNote,
     _SimpleAspect(name: 'filter') => filter != old.filter,
-    _SimpleAspect(name: 'savedList') => !listEquals(
-      savedEntries,
-      old.savedEntries,
-    ),
+    _SimpleAspect(name: 'savedList') =>
+      !listEquals(savedEntries, old.savedEntries) ||
+          lastRemoved != old.lastRemoved,
+    _SimpleAspect(name: 'lastRemoved') => lastRemoved != old.lastRemoved,
     _SimpleAspect(name: 'visitNote') => visitNote != old.visitNote,
     _SimpleAspect(name: 'visitPrepActions') => hasVisitPrep != old.hasVisitPrep,
     _SimpleAspect() => true,
