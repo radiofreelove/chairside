@@ -218,6 +218,20 @@ final class ThemeTests: XCTestCase {
       XCTAssertEqual(later.full, opening.strip)
       XCTAssertEqual(later.strip, opening.strip)
       XCTAssertTrue(later.lines.isEmpty)
+      XCTAssertNil(later.stripLine)
+    }
+  }
+
+  func testSavedStripShowsModeLineWithoutOverlap() {
+    for theme in [small, phone, tablet, scaled(small, by: 3.1)] {
+      let saved = MastheadLayout.strip(theme, place: .story(2, of: 3), savedOnly: true)
+      XCTAssertEqual(saved.full, saved.strip)
+      XCTAssertTrue(saved.lines.isEmpty)
+      XCTAssertEqual(saved.stripLine?.text, ChairsideCopy.mastheadSaved)
+      if let stripLine = saved.stripLine {
+        XCTAssertGreaterThan(stripLine.top, saved.stripNameTop)
+        XCTAssertLessThan(stripLine.bottom, saved.placeTop(foldedBy: 0))
+      }
     }
   }
 

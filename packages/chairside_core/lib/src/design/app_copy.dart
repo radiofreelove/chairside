@@ -217,16 +217,16 @@ abstract final class AppCopy {
   /// The button that returns from saved or filtered views to today's edition.
   static const backToToday = "Back to today's edition";
 
-  /// Shown on the first page when one saved story is active.
+  /// Shown on each story page when one saved story is active.
   static const filterBannerSavedOne = 'Showing 1 saved story.';
 
-  /// Shown on the first page when multiple saved stories are active.
+  /// Shown on each story page when multiple saved stories are active.
   static const filterBannerSavedTemplate = 'Showing {count} saved stories.';
 
-  /// Shown on the first page when one story matches active topic filters.
+  /// Shown on each story page when one story matches active topic filters.
   static const filterBannerTopicsOneTemplate = 'Showing 1 story for {topics}.';
 
-  /// Shown on the first page when multiple stories match active topic filters.
+  /// Shown on each story page when multiple stories match active topic filters.
   static const filterBannerTopicsTemplate =
       'Showing {count} stories for {topics}.';
 

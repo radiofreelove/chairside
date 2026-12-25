@@ -274,6 +274,41 @@ final class ReaderJourneyTests: XCTestCase {
     reader.expect(reader.text(secondHeadline))
     reader.expect(reader.text(ChairsideCopy.storyPosition(current: 1, total: 1)))
   }
+
+  /// Non-first pages in topic-filtered and Saved modes keep the mode banner and one-tap reset.
+  func testFilteredAndSavedLaterPagesShowModeBanner() throws {
+    let reader = try AppUnderTest()
+    let breastLabel = ChairsideCopy.filterCountAccessibleOne(label: CancerTag.breast.rawValue)
+    let lungLabel = ChairsideCopy.filterCountAccessibleOne(label: CancerTag.lung.rawValue)
+
+    reader.press(ChairsideCopy.dockFilter)
+    reader.press(reader.toggle(breastLabel))
+    reader.press(reader.toggle(lungLabel))
+    reader.closeSheet()
+
+    reader.turn(to: 2, of: 2)
+    reader.expect(
+      reader.text(
+        ChairsideCopy.filterBannerTopics(
+          count: 2, topics: "\(CancerTag.breast.rawValue), \(CancerTag.lung.rawValue)")))
+    reader.press(ChairsideCopy.filterClear)
+    reader.expect(reader.text(ChairsideCopy.storyPosition(current: 1, total: 6)))
+
+    reader.press(ChairsideCopy.saveOff)
+    reader.turn(to: 2)
+    reader.press(ChairsideCopy.saveOff)
+    reader.press(ChairsideCopy.dockFilter)
+    let savedLabel = ChairsideCopy.filterCountAccessibleMany(
+      label: ChairsideCopy.filterSaved, count: 2)
+    reader.press(reader.toggle(savedLabel))
+    reader.closeSheet()
+
+    reader.turn(to: 2, of: 2)
+    reader.expect(reader.text(ChairsideCopy.mastheadSaved))
+    reader.expect(reader.text(ChairsideCopy.filterBannerSaved(count: 2)))
+    reader.press(ChairsideCopy.backToToday)
+    reader.expect(reader.text(ChairsideCopy.storyPosition(current: 1, total: 6)))
+  }
 }
 
 /// Takes the five pictures for the App Store on the device that runs the test.

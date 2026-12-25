@@ -49,6 +49,31 @@ final class ReadingOrderTests: XCTestCase {
       words(of: model.stories[1]), tools, [ChairsideCopy.dockPrevious, ChairsideCopy.dockNext])
   }
 
+  func testASavedLaterPageReadsModeAndBannerBeforeStory() async throws {
+    let model = try await openEdition()
+    model.toggleSave(model.stories[0].id)
+    model.toggleSave(model.stories[1].id)
+    model.showSavedOnly()
+    model.turnOn()
+    try show(ReaderWindow(model: model))
+    let savedTools = [
+      ChairsideCopy.filterSaved, ChairsideCopy.dockComfort, ChairsideCopy.dockVisitPrep,
+      ChairsideCopy.dockAbout,
+    ]
+    let labels = try await stops().map { label($0) }
+    let expectedPrefix = [
+      ChairsideCopy.mastheadTitle,
+      ChairsideCopy.mastheadSaved,
+      ChairsideCopy.storyPosition(current: 2, total: 2),
+      ChairsideCopy.filterBannerSaved(count: 2),
+      ChairsideCopy.backToToday,
+    ]
+    XCTAssertEqual(Array(labels.prefix(expectedPrefix.count)), expectedPrefix)
+    XCTAssertEqual(
+      Array(labels.suffix(savedTools.count + 2)),
+      savedTools + [ChairsideCopy.dockPrevious, ChairsideCopy.dockNext])
+  }
+
   func testTheDockReadsTheSameForLeftHandThumb() async throws {
     let model = try await openEdition()
     model.updateComfort(thumbSide: .left)

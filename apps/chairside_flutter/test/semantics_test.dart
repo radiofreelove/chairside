@@ -476,4 +476,40 @@ void main() {
       expect(retractedVisit, normalVisit);
     },
   );
+
+  testWidgets(
+    'a non-first saved story reads Saved stories and the filter banner before the story',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      final reader = await _open(
+        tester,
+        state: ReaderState(
+          filter: const StoryFilter(savedOnly: true),
+          saved: [
+            SavedStory(
+              story: scalpCoolingStory,
+              savedOn: sampleEdition.editionDate,
+            ),
+            SavedStory(
+              story: exerciseColonStory,
+              savedOn: sampleEdition.editionDate,
+            ),
+          ],
+        ),
+      );
+      await reader.turn();
+      expect(
+        reader.heard,
+        containsAllInOrder([
+          'heading 1: ${AppCopy.mastheadTitle}',
+          'text: ${AppCopy.mastheadSaved}',
+          'news: ${AppCopy.storyPosition(2, 2)}',
+          'text: ${AppCopy.filterBannerSaved(2)}',
+          'button: ${AppCopy.backToToday}',
+          'heading 2: ${exerciseColonStory.headline}',
+        ]),
+      );
+      semantics.dispose();
+    },
+  );
 }

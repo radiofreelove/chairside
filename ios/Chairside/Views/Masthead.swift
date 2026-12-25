@@ -63,6 +63,9 @@ struct MastheadLayout: Equatable, Sendable {
   /// The size of the name in the strip.
   let stripNamePoints: Double
 
+  /// A mode line kept in the compact strip, such as Saved stories on later pages.
+  let stripLine: Line?
+
   /// The day and the lines after it. The strip of a later page has none.
   let lines: [Line]
 
@@ -108,15 +111,17 @@ struct MastheadLayout: Equatable, Sendable {
   /// The strip of a later page. A clear one lets the light behind it show.
   @MainActor
   static func strip(
-    _ theme: ChairsideTheme, place: EditionPlace?, isClear: Bool = false
+    _ theme: ChairsideTheme, place: EditionPlace?, savedOnly: Bool = false, isClear: Bool = false
   ) -> MastheadLayout {
-    MastheadLayout(theme, words: [], place: place, isClear: isClear)
+    MastheadLayout(
+      theme, words: [], stripMode: savedOnly ? ChairsideCopy.mastheadSaved : nil, place: place,
+      isClear: isClear)
   }
 
   @MainActor
   private init(
-    _ theme: ChairsideTheme, words: [(String, ChairsideTypeStyle, Ink)], place: EditionPlace?,
-    isClear: Bool
+    _ theme: ChairsideTheme, words: [(String, ChairsideTypeStyle, Ink)], stripMode: String? = nil,
+    place: EditionPlace?, isClear: Bool
   ) {
     let room = theme.textWidth
     let name = ChairsideCopy.mastheadTitle
@@ -160,9 +165,19 @@ struct MastheadLayout: Equatable, Sendable {
     let railGap = theme.isVeryLarge ? Space.m : Space.xs
     stripNamePoints = fitted(ChairsideType.sheetTitle)
     stripNameTop = theme.safeTop + Self.stripTop
+    var stripBottomOfName = stripNameTop + nameHeight(stripNamePoints)
+    if let stripMode {
+      let top = stripBottomOfName + Space.xs
+      let bottom = top + theme.height(of: stripMode, in: ChairsideType.date, room: room)
+      stripLine = Line(
+        text: stripMode, style: ChairsideType.date, ink: .primary, top: top, bottom: bottom)
+      stripBottomOfName = bottom
+    } else {
+      stripLine = nil
+    }
     let stripPlace = place == nil ? 0 : railGap + placeHeight
     let stripContent =
-      Self.stripTop + nameHeight(stripNamePoints) + stripPlace + Self.stripBottom
+      (stripBottomOfName - theme.safeTop) + stripPlace + Self.stripBottom
     strip = theme.safeTop + max(ChairsideLayoutTokens.Page.mastheadMinHeight, stripContent)
 
     // The open header.
@@ -274,6 +289,11 @@ struct Masthead: View {
       name(points: basePoints, scale: titleScale)
         .padding(.top, between(layout.stripNameTop, layout.nameTop))
         .padding(.horizontal, side)
+      if let stripLine = layout.stripLine {
+        Words(stripLine.text, stripLine.style, stripLine.ink)
+          .padding(.top, stripLine.top)
+          .padding(.horizontal, side)
+      }
       MastheadLines(shown: shown)
         .equatable()
         .padding(.horizontal, side)
