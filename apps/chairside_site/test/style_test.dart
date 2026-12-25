@@ -201,49 +201,63 @@ void main() {
     );
   });
 
-  test('keeps covered story controls out of the tab order while keeping non-interactive content visible behind a scrim', () {
+  test('yields the background story cleanly while a tool sheet is open', () {
     final hidden = RegExp(
       r'\.device:has\(\.tool\[open\]\)\s*\.sheet-page\s*\{([^{}]*)\}',
     ).firstMatch(code)?[1];
     expect(hidden, contains('visibility: hidden;'));
     expect(hidden, contains('pointer-events: none;'));
 
-    final visibleChildren = RegExp(
-      r'\.device:has\(\.tool\[open\]\)\s*\.sheet-page\s*>\s*\*\s*\{([^{}]*)\}',
-    ).firstMatch(code)?[1];
-    expect(visibleChildren, contains('visibility: visible;'));
-
-    final hiddenControls = RegExp(
-      r'\.device:has\(\.tool\[open\]\)\s*\.sheet-page\s*'
-      r':is\(a,\s*button,\s*input,\s*summary,\s*\[tabindex\]\)\s*\{([^{}]*)\}',
-    ).firstMatch(code)?[1];
-    expect(hiddenControls, contains('visibility: hidden;'));
-
-    final scrim = RegExp(
-      r'\.device:has\(\.tool\[open\]\)::before\s*\{([^{}]*)\}',
-    ).firstMatch(code)?[1];
-    expect(scrim, isNotNull);
-    expect(scrim, contains('content: "";'));
-    expect(scrim, contains('pointer-events: none;'));
-    expect(scrim, matches(RegExp(r'color-mix\([^;]*var\(--canvas\)')));
-
-    final reducedTransparency = RegExp(
-      r'@media \(prefers-reduced-transparency: reduce\) '
-      r'\{((?:[^{}]*\{[^{}]*\})*[^{}]*)\}',
-    ).allMatches(code).map((match) => match[1]!).join('\n');
-    final reducedScrim = RegExp(
-      r'\.device:has\(\.tool\[open\]\)::before\s*\{([^{}]*)\}',
-    ).firstMatch(reducedTransparency)?[1];
     expect(
-      reducedScrim,
-      anyOf(contains('display: none;'), contains('background: none;')),
+      code,
+      isNot(
+        matches(
+          RegExp(r'\.device:has\(\.tool\[open\]\)\s*\.sheet-page\s*>\s*\*'),
+        ),
+      ),
     );
-
-    final forced = RegExp(
-      r'@media \(forced-colors: active\) \{((?:[^{}]*\{[^{}]*\})*[^{}]*)\}',
-    ).firstMatch(code)?[1];
-    expect(forced, contains('.device:has(.tool[open])::before'));
+    expect(
+      code,
+      isNot(
+        matches(
+          RegExp(r'\.device:has\(\.tool\[open\]\)\s*\.sheet-page\s*:is\('),
+        ),
+      ),
+    );
+    expect(
+      code,
+      isNot(matches(RegExp(r'\.device:has\(\.tool\[open\]\)::before'))),
+    );
   });
+
+  test(
+    'styles active Filter and Visit prep dock cues and filtered end card',
+    () {
+      final activeDock = RegExp(
+        r'\.device:has\(#studio-topic-1:checked,\s*#studio-topic-2:checked\)\s*'
+        r'\.tool-filter:not\(\[open\]\)\s*>\s*summary,\s*'
+        r'\.device:has\(\[name="studio-save"\]:checked\)\s*'
+        r'\.tool-visit:not\(\[open\]\)\s*>\s*summary\s*\{([^{}]*)\}',
+      ).firstMatch(code)?[1];
+      expect(activeDock, isNotNull);
+      expect(activeDock, contains('border-color: var(--control-border);'));
+      expect(activeDock, contains('background: var(--wash);'));
+
+      expect(code, contains('.filter-one'));
+      expect(code, contains('.filter-two'));
+      expect(code, contains('.visit-one'));
+      expect(code, contains('.visit-two'));
+      expect(code, contains('.rest-all'));
+      expect(code, contains('.rest-filtered'));
+
+      final forced = RegExp(
+        r'@media \(forced-colors: active\) \{((?:[^{}]*\{[^{}]*\})*[^{}]*)\}',
+      ).firstMatch(code)?[1];
+      expect(forced, isNotNull);
+      expect(forced, contains('.tool-filter:not([open])'));
+      expect(forced, contains('.tool-visit:not([open])'));
+    },
+  );
 
   test('moves only for readers who have not asked for less motion', () {
     final outside = code.replaceAll(
