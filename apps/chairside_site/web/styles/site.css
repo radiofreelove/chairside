@@ -1074,7 +1074,7 @@ tbody th {
 
 .dock {
   position: absolute;
-  z-index: 2;
+  z-index: 3;
   inset: auto var(--dock-margin) var(--dock-margin);
   display: grid;
   gap: var(--target-gap);
@@ -1447,13 +1447,34 @@ tbody th {
 }
 
 /* Keep covered story controls out of the tab order while a tool sheet is
-   open, without losing the story's scroll position. */
+   open, without losing the story's scroll position. Non-interactive reading
+   content stays visible behind a dimmed scrim. */
 .device:has(.tool[open]) .sheet-page {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.device:has(.tool[open]) .sheet-page > * {
+  visibility: visible;
+}
+
+.device:has(.tool[open]) .sheet-page :is(a, button, input, summary, [tabindex]) {
   visibility: hidden;
 }
 
-.device:has(.tool[open]) .sheet-page > :is(.masthead, .running-head, .rail) {
-  visibility: visible;
+.device:has(.tool[open])::before {
+  content: "";
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  background: color-mix(in srgb, var(--canvas) 55%, transparent);
+  pointer-events: none;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .device:has(.tool[open])::before {
+    display: none;
+  }
 }
 
 /* Without :has() the first story still reads well, and nothing pretends to
@@ -1544,6 +1565,7 @@ tbody th {
   .light,
   .wash,
   .device::after,
+  .device:has(.tool[open])::before,
   .tool-sheet::after {
     display: none;
   }

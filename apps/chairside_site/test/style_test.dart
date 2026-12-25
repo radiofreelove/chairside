@@ -201,17 +201,48 @@ void main() {
     );
   });
 
-  test('keeps covered story controls out of the tab order while a tool sheet is open', () {
+  test('keeps covered story controls out of the tab order while keeping non-interactive content visible behind a scrim', () {
     final hidden = RegExp(
       r'\.device:has\(\.tool\[open\]\)\s*\.sheet-page\s*\{([^{}]*)\}',
     ).firstMatch(code)?[1];
     expect(hidden, contains('visibility: hidden;'));
+    expect(hidden, contains('pointer-events: none;'));
 
-    final visibleHeader = RegExp(
-      r'\.device:has\(\.tool\[open\]\)\s*\.sheet-page\s*>\s*'
-      r':is\(\.masthead,\s*\.running-head,\s*\.rail\)\s*\{([^{}]*)\}',
+    final visibleChildren = RegExp(
+      r'\.device:has\(\.tool\[open\]\)\s*\.sheet-page\s*>\s*\*\s*\{([^{}]*)\}',
     ).firstMatch(code)?[1];
-    expect(visibleHeader, contains('visibility: visible;'));
+    expect(visibleChildren, contains('visibility: visible;'));
+
+    final hiddenControls = RegExp(
+      r'\.device:has\(\.tool\[open\]\)\s*\.sheet-page\s*'
+      r':is\(a,\s*button,\s*input,\s*summary,\s*\[tabindex\]\)\s*\{([^{}]*)\}',
+    ).firstMatch(code)?[1];
+    expect(hiddenControls, contains('visibility: hidden;'));
+
+    final scrim = RegExp(
+      r'\.device:has\(\.tool\[open\]\)::before\s*\{([^{}]*)\}',
+    ).firstMatch(code)?[1];
+    expect(scrim, isNotNull);
+    expect(scrim, contains('content: "";'));
+    expect(scrim, contains('pointer-events: none;'));
+    expect(scrim, matches(RegExp(r'color-mix\([^;]*var\(--canvas\)')));
+
+    final reducedTransparency = RegExp(
+      r'@media \(prefers-reduced-transparency: reduce\) '
+      r'\{((?:[^{}]*\{[^{}]*\})*[^{}]*)\}',
+    ).allMatches(code).map((match) => match[1]!).join('\n');
+    final reducedScrim = RegExp(
+      r'\.device:has\(\.tool\[open\]\)::before\s*\{([^{}]*)\}',
+    ).firstMatch(reducedTransparency)?[1];
+    expect(
+      reducedScrim,
+      anyOf(contains('display: none;'), contains('background: none;')),
+    );
+
+    final forced = RegExp(
+      r'@media \(forced-colors: active\) \{((?:[^{}]*\{[^{}]*\})*[^{}]*)\}',
+    ).firstMatch(code)?[1];
+    expect(forced, contains('.device:has(.tool[open])::before'));
   });
 
   test('moves only for readers who have not asked for less motion', () {

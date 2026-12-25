@@ -205,9 +205,16 @@ void main() {
   });
 
   test('ends with the resting card', () {
-    final words = wordsOf(studio);
+    final end = studio.querySelector('#studio-page-end')!;
+    final words = wordsOf(end);
     expect(words, contains(AppCopy.endCardHeadline));
     expect(words, contains(AppCopy.endCardReminder));
+    expect(
+      end.querySelectorAll(
+        'a, button, input, summary, label, select, textarea, [tabindex]',
+      ),
+      isEmpty,
+    );
   });
 
   test('starts on the first story with the look of the device', () {
