@@ -200,11 +200,14 @@ List<String> _documents(RepositoryFiles files) {
         _withCommas(amount),
     ],
   };
-  return [
-    for (final MapEntry(key: path, value: names) in needed.entries)
-      for (final name in names)
-        if (!files.text(path).contains(name)) '$path does not name $name.',
-  ];
+  final problems = <String>[];
+  for (final MapEntry(key: path, value: names) in needed.entries) {
+    final content = files.text(path);
+    for (final name in names) {
+      if (!content.contains(name)) problems.add('$path does not name $name.');
+    }
+  }
+  return problems;
 }
 
 String _withCommas(int amount) =>

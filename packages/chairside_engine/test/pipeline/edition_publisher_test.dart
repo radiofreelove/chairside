@@ -223,6 +223,36 @@ void main() {
       expect(live.edition.publishedAt, now.add(const Duration(seconds: 1)));
       expect(await publisher().refresh(), isFalse);
     });
+
+    test(
+      'reads editions once during refresh and zero times when latest is passed',
+      () async {
+        await publish(edition);
+        services.database.statements.clear();
+
+        expect(await publisher().refresh(), isFalse);
+        final editionReads = services.database.statements.where(
+          (sql) => sql.startsWith(
+            'SELECT payload_sha256, envelope_json FROM editions',
+          ),
+        );
+        expect(editionReads, hasLength(1));
+
+        final latest = (await stories.latest())!;
+        services.database.statements.clear();
+
+        expect(await publisher().hasArrived(latest: latest), isTrue);
+        expect(await publisher().refresh(latest: latest), isFalse);
+        expect(
+          services.database.statements.where(
+            (sql) => sql.startsWith(
+              'SELECT payload_sha256, envelope_json FROM editions',
+            ),
+          ),
+          isEmpty,
+        );
+      },
+    );
   });
 
   test('never uploads an edition that readers would refuse', () async {

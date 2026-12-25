@@ -16,6 +16,12 @@ final class FakePages implements PageFetcher {
   /// The spacing that came with each request.
   final List<Duration> spacings = [];
 
+  /// Whether [close] has been called.
+  bool isClosed = false;
+
+  @override
+  void close() => isClosed = true;
+
   @override
   Future<FetchedPage> fetch(
     Uri url, {

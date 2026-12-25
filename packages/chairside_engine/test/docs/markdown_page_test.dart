@@ -116,4 +116,46 @@ A last line.
     expect(lines[1], endsWith('today.'));
     expect(lines[5], 'A last line.');
   });
+
+  test('link line numbers hold at file start, newlines, CRLF, and end', () {
+    expect(MarkdownPage('').links, isEmpty);
+
+    const text =
+        '[start](a.md)\n'
+        '\n'
+        '[after-blank](b.md)\r\n'
+        'prefix [multi\nline](c.md) suffix\n'
+        '[end](d.md)';
+    final page = MarkdownPage(text);
+    expect(
+      [for (final link in page.links) (link.target, link.line)],
+      [('a.md', 1), ('b.md', 3), ('c.md', 4), ('d.md', 6)],
+    );
+
+    const trailing = 'first\n[last](e.md)\n';
+    final trailingPage = MarkdownPage(trailing);
+    expect(
+      [for (final link in trailingPage.links) (link.target, link.line)],
+      [('e.md', 2)],
+    );
+  });
+
+  test('prose masks targets across pages with many links', () {
+    const count = 200;
+    final buffer = StringBuffer();
+    for (var i = 0; i < count; i++) {
+      buffer.writeln('Item $i [label $i](https://example.com/item/$i!) end.');
+    }
+    final page = MarkdownPage(buffer.toString());
+    expect(page.links, hasLength(count));
+    expect(page.links.first.line, 1);
+    expect(page.links.last.line, count);
+
+    final lines = page.prose.split('\n');
+    expect(lines, hasLength(count + 1));
+    expect(page.prose, isNot(contains('!')));
+    expect(lines[0], contains('Item 0 [label 0]'));
+    expect(lines[0], endsWith('end.'));
+    expect(lines[count - 1], contains('Item ${count - 1}'));
+  });
 }

@@ -8,6 +8,7 @@ Until the first build goes to TestFlight, changes are grouped by day. From 1.0 (
 
 ### Changed
 
+- Pipeline intake, daily runs, retraction sweeps, HTTP fetching, and documentation checks now avoid redundant work and extra D1 calls: `house_style.dart` and the docs checkers hoist repeated patterns and memoize repository reads (PR #23); `DailyRun`, `EditionPublisher`, `RetractionSweep`, `StudyStore`, and `StoryStore` defer `source_text` loading until studies are selected, reuse loaded `SignedEdition` records, and project narrow sweep metadata (PR #26); `SafeHttpClient` reuses keep-alive HTTPS connections with strict per-hop address checks and closes cleanly in `PipelineSetup.use`, while `worker_queue.dart` bounds concurrent checks to four workers in order (PR #27); and `Intake`, `RunLog`, `StoryStore`, and `StudyStore` batch D1 writes and hydration via `seenPages`, `recordSources`, `decideMany`, `recordChecks`, `byIds`, and `recordSweep` (PR #29).
 - Prespecified Phase 3 interim analyses that pass settlement now carry the badge `Phase 3 interim analysis` (or `Phase 2/3 interim analysis` for combined phase 2/3). EMA, MHRA, and Health Canada regulatory decisions now carry `<Agency> approval`, `<Agency> conditional approval`, or `<Agency> decision` depending on the pathway. See [ADR-0017](docs/decisions/0017-round3-intake-and-evidence-stage-hardening.md).
 
 ### Fixed
