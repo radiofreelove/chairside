@@ -1,5 +1,23 @@
 import 'package:meta/meta.dart';
 
+/// The stage or concern that a deterministic editorial rule checks.
+enum RuleGroup {
+  /// Checks run on a candidate source before drafting begins.
+  beforeDrafting,
+
+  /// Checks on required fields, links, length, reading level, and jargon.
+  structure,
+
+  /// Checks on medical advice, hype, battle language, and formatting.
+  language,
+
+  /// Checks that numbers, endpoints, comparisons, and quotes match the source.
+  grounding,
+
+  /// Checks on harms, auditor consensus, scoring, and edition assembly.
+  balanceAndEdition,
+}
+
 /// Every deterministic rule, in the order of the published catalog.
 ///
 /// A story is signed only when all of them pass. The count is stamped into
@@ -8,186 +26,192 @@ enum RuleId {
   // Before drafting.
 
   /// The record is an erratum, correction, or retraction notice.
-  prefilterErratumOrCorrection,
+  prefilterErratumOrCorrection(RuleGroup.beforeDrafting),
 
   /// The record is an editorial, a letter, or another opinion piece.
-  prefilterCommentaryOrOpinion,
+  prefilterCommentaryOrOpinion(RuleGroup.beforeDrafting),
 
   /// The record is commercial press-wire copy.
-  prefilterPressRelease,
+  prefilterPressRelease(RuleGroup.beforeDrafting),
 
   /// The record is an index page or covers several findings.
-  prefilterHubOrRoundup,
+  prefilterHubOrRoundup(RuleGroup.beforeDrafting),
 
   /// The record is about staffing, meetings, money, or process.
-  prefilterAdministrative,
+  prefilterAdministrative(RuleGroup.beforeDrafting),
 
   /// The record promotes a hospital or clinic.
-  prefilterHospitalPromotion,
+  prefilterHospitalPromotion(RuleGroup.beforeDrafting),
 
   /// The record is about what might cause cancer.
-  prefilterEpidemiologyScare,
+  prefilterEpidemiologyScare(RuleGroup.beforeDrafting),
 
   /// The record describes a study that has no results.
-  prefilterProtocolWithoutResults,
+  prefilterProtocolWithoutResults(RuleGroup.beforeDrafting),
 
   /// The study was done only in animals or in a laboratory.
-  prefilterAnimalOrCellLineOnly,
+  prefilterAnimalOrCellLineOnly(RuleGroup.beforeDrafting),
 
   /// The public text is too short or asks for a subscription.
-  prefilterPaywallTeaser,
+  prefilterPaywallTeaser(RuleGroup.beforeDrafting),
 
   /// The record is too old to be news.
-  freshnessStale,
+  freshnessStale(RuleGroup.beforeDrafting),
 
   /// The record is dated in the future.
-  freshnessFutureDate,
+  freshnessFutureDate(RuleGroup.beforeDrafting),
 
   /// The page was read in an earlier run.
-  dedupeUrlSeen,
+  dedupeUrlSeen(RuleGroup.beforeDrafting),
 
   /// The study was covered in an earlier run.
-  dedupeStudySeen,
+  dedupeStudySeen(RuleGroup.beforeDrafting),
 
   /// The paper or trial has a warning attached, or could not be checked.
-  integrityRetractedOrTerminated,
+  integrityRetractedOrTerminated(RuleGroup.beforeDrafting),
 
   // Structure, link, and length.
 
   /// A required field is blank.
-  requiredField,
+  requiredField(RuleGroup.structure),
 
   /// The source link is not https.
-  sourceUrlHttps,
+  sourceUrlHttps(RuleGroup.structure),
 
   /// The source link differs from the source record.
-  sourceUrlMatches,
+  sourceUrlMatches(RuleGroup.structure),
 
   /// A field has too many words.
-  wordLimit,
+  wordLimit(RuleGroup.structure),
 
   /// A field has too many sentences.
-  sentenceLimit,
+  sentenceLimit(RuleGroup.structure),
 
   /// A story has fewer than two or more than three takeaways.
-  takeawayCount,
+  takeawayCount(RuleGroup.structure),
 
   /// The first layer reads above grade 9.
-  readabilityCeiling,
+  readabilityCeiling(RuleGroup.structure),
 
   /// The first layer uses an abbreviation that nobody explained.
-  unexplainedJargonInLayerOne,
+  unexplainedJargonInLayerOne(RuleGroup.structure),
 
   /// A private reader question is longer than 280 characters.
-  questionLength,
+  questionLength(RuleGroup.structure),
 
   // Language and house style.
 
   /// An instruction to start, stop, skip, or change a treatment or dose.
-  directMedicalAdvice,
+  directMedicalAdvice(RuleGroup.language),
 
   /// The word cure in any form.
-  hypeCure,
+  hypeCure(RuleGroup.language),
 
   /// The word miracle in any form.
-  hypeMiracle,
+  hypeMiracle(RuleGroup.language),
 
   /// The word breakthrough outside its clinical and FDA meanings.
-  hypeBreakthrough,
+  hypeBreakthrough(RuleGroup.language),
 
   /// The phrase game changer.
-  hypeGameChanger,
+  hypeGameChanger(RuleGroup.language),
 
   /// The phrase magic bullet.
-  hypeMagicBullet,
+  hypeMagicBullet(RuleGroup.language),
 
   /// The phrase silver bullet.
-  hypeSilverBullet,
+  hypeSilverBullet(RuleGroup.language),
 
   /// The phrase war on cancer.
-  hypeWarOnCancer,
+  hypeWarOnCancer(RuleGroup.language),
 
   /// Fighting language about people with cancer.
-  hypeFighting,
+  hypeFighting(RuleGroup.language),
 
   /// Battle language about people with cancer.
-  hypeBattling,
+  hypeBattling(RuleGroup.language),
 
   /// The word warrior.
-  hypeWarrior,
+  hypeWarrior(RuleGroup.language),
 
   /// Any version of losing the battle.
-  hypeLoseTheBattle,
+  hypeLoseTheBattle(RuleGroup.language),
 
   /// The word revolutionary and its relatives.
-  hypeRevolutionary,
+  hypeRevolutionary(RuleGroup.language),
 
   /// An exclamation mark.
-  formExclamationMark,
+  formExclamationMark(RuleGroup.language),
 
   /// A dash longer than a hyphen.
-  formLongDash,
+  formLongDash(RuleGroup.language),
 
   /// A curly quotation mark or a prime mark.
-  formCurlyQuote,
+  formCurlyQuote(RuleGroup.language),
 
   /// Leftover template text.
-  formPlaceholder,
+  formPlaceholder(RuleGroup.language),
 
   /// A headline that covers more than one finding.
-  formOmnibusHeadline,
+  formOmnibusHeadline(RuleGroup.language),
 
   // Grounding in the source.
 
   /// A number that the source does not contain.
-  numberNotInSource,
+  numberNotInSource(RuleGroup.grounding),
 
   /// Hazard ratio arithmetic that reads like a share of people.
-  hrComplementFraming,
+  hrComplementFraming(RuleGroup.grounding),
 
   /// A relative number with no plain group number beside it.
-  absoluteMeasureMissing,
+  absoluteMeasureMissing(RuleGroup.grounding),
 
   /// A number attached to the wrong outcome.
-  endpointMismatch,
+  endpointMismatch(RuleGroup.grounding),
 
   /// A comparison that the source did not make.
-  comparatorNotInSource,
+  comparatorNotInSource(RuleGroup.grounding),
 
   /// A claim of better, worse, or equal that the source does not support.
-  superiorityDirection,
+  superiorityDirection(RuleGroup.grounding),
 
   /// A claim that people lived longer without mature, significant proof.
-  survivalClaimUnsupported,
+  survivalClaimUnsupported(RuleGroup.grounding),
 
   /// An audit quote that is not in the source word for word.
-  verbatimQuoteUnmatched,
+  verbatimQuoteUnmatched(RuleGroup.grounding),
 
   /// A model request that breaks the privacy or spending contract.
-  spendOrPrivacyContractViolated,
+  spendOrPrivacyContractViolated(RuleGroup.grounding),
 
   // Balance, scoring, and assembly.
 
   /// No side effect, limit, or open question.
-  missingHarmsOrLimits,
+  missingHarmsOrLimits(RuleGroup.balanceAndEdition),
 
   /// An independent auditor found a problem.
-  auditorConsensusFailed,
+  auditorConsensusFailed(RuleGroup.balanceAndEdition),
 
   /// A small gain on a stand-in outcome, which caps the hope score.
-  surrogateHopeCap,
+  surrogateHopeCap(RuleGroup.balanceAndEdition),
 
   /// The scores are too low for automatic publication.
-  autonomousScoreGate,
+  autonomousScoreGate(RuleGroup.balanceAndEdition),
 
   /// An edition with more than six stories.
-  editionStoryCap,
+  editionStoryCap(RuleGroup.balanceAndEdition),
 
   /// A repeated story id, or one that was retracted.
-  editionDuplicateOrRetraction,
+  editionDuplicateOrRetraction(RuleGroup.balanceAndEdition),
 
   /// An edition that left out waiting supportive care stories.
-  editionSupportiveReserve,
+  editionSupportiveReserve(RuleGroup.balanceAndEdition);
+
+  /// Associates a rule with its catalog group.
+  const RuleId(this.group);
+
+  /// The group this rule belongs to.
+  final RuleGroup group;
 }
 
 /// One rule that a record, draft, request, or edition broke.

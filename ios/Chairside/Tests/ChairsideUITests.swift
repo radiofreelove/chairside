@@ -29,11 +29,11 @@ final class ReaderJourneyTests: XCTestCase {
     let reader = try AppUnderTest()
     let notes = reader.button(ChairsideCopy.layerTwoToggle)
     XCTAssertFalse(reader.text(ChairsideCopy.howItWorks).exists)
-    reader.press(notes)
-    reader.expect(reader.text(ChairsideCopy.howItWorks))
     reader.press("Disease-free survival")
     reader.expect(reader.button(ChairsideCopy.sheetClose))
     reader.closeSheet()
+    reader.press(notes)
+    reader.expect(reader.text(ChairsideCopy.howItWorks))
     reader.press(notes)
     reader.expectGone(reader.text(ChairsideCopy.howItWorks))
   }
@@ -60,7 +60,19 @@ final class ReaderJourneyTests: XCTestCase {
     second.expect(saved)
     XCTAssertEqual(saved.value as? String, question)
     second.press(ChairsideCopy.visitRemoveStory(headline: headline))
+    second.expect(second.text(ChairsideCopy.visitRemoveConfirmQuestion))
+    second.press(ChairsideCopy.visitKeepSaved)
+    second.expectGone(second.text(ChairsideCopy.visitRemoveConfirmQuestion))
+    second.expect(saved)
+
+    second.press(ChairsideCopy.visitRemoveStory(headline: headline))
+    second.press(ChairsideCopy.visitConfirmRemove)
     second.expect(second.text(ChairsideCopy.visitEmpty))
+    second.expect(second.text(ChairsideCopy.visitUndoNotice))
+
+    second.press(ChairsideCopy.visitUndo)
+    second.expect(saved)
+    XCTAssertEqual(saved.value as? String, question)
   }
 
   /// Each saved story in visit prep exposes its own question field and remove button.
@@ -162,19 +174,30 @@ final class ReaderJourneyTests: XCTestCase {
 
   func testTopicsNarrowTheEditionAndComeBack() throws {
     let reader = try AppUnderTest()
-    reader.press(ChairsideCopy.dockFilter)
-    XCTAssertEqual(reader.toggle(ChairsideCopy.filterAll).value as? String, "1")
-    reader.press(reader.toggle(CancerTag.lung.rawValue))
-    XCTAssertEqual(reader.toggle(CancerTag.lung.rawValue).value as? String, "1")
-    XCTAssertEqual(reader.toggle(ChairsideCopy.filterAll).value as? String, "0")
-    reader.closeSheet()
-    reader.expect(reader.text(ChairsideCopy.storyPosition(current: 1, total: 1)))
+    let allLabel = ChairsideCopy.filterCountAccessibleMany(
+      label: ChairsideCopy.filterAll, count: 6)
+    let lungLabel = ChairsideCopy.filterCountAccessibleOne(label: CancerTag.lung.rawValue)
+    let savedLabel = ChairsideCopy.filterCountAccessibleMany(
+      label: ChairsideCopy.filterSaved, count: 0)
 
     reader.press(ChairsideCopy.dockFilter)
-    reader.press(reader.toggle(ChairsideCopy.filterSaved))
+    reader.expect(reader.button(ChairsideCopy.filterDoneMany(count: 6)))
+    XCTAssertEqual(reader.toggle(allLabel).value as? String, "1")
+    reader.press(reader.toggle(lungLabel))
+    XCTAssertEqual(reader.toggle(lungLabel).value as? String, "1")
+    XCTAssertEqual(reader.toggle(allLabel).value as? String, "0")
+    reader.expect(reader.button(ChairsideCopy.filterDoneOne))
     reader.closeSheet()
+    reader.expect(reader.text(ChairsideCopy.storyPosition(current: 1, total: 1)))
+    reader.expect(reader.text(ChairsideCopy.filterBannerTopicsOne(topics: CancerTag.lung.rawValue)))
+
+    reader.press(ChairsideCopy.dockFilterCount(count: 1))
+    reader.press(reader.toggle(savedLabel))
+    reader.expect(reader.button(ChairsideCopy.filterDoneZero))
+    reader.closeSheet()
+    reader.expect(reader.text(ChairsideCopy.mastheadSaved))
     reader.expect(reader.text(ChairsideCopy.visitEmpty))
-    reader.press(ChairsideCopy.filterClear)
+    reader.press(ChairsideCopy.backToToday)
     reader.expect(reader.text(ChairsideCopy.storyPosition(current: 1, total: 6)))
   }
 
@@ -229,7 +252,7 @@ final class StoreScreenshotTests: XCTestCase {
 
     reader.press(ChairsideCopy.saveOff)
     reader.press(ChairsideCopy.layerTwoToggle)
-    reader.reveal(reader.text(ChairsideCopy.glossaryHeading))
+    reader.reveal(reader.text(ChairsideCopy.whatsMissing))
     take("2-study-notes")
 
     reader.press(ChairsideCopy.dockVisitPrep)

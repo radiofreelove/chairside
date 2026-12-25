@@ -11,21 +11,13 @@ import 'pressable.dart';
 /// The second layer of a story, folded away until the reader wants it.
 class StudyNotes extends StatelessWidget {
   /// Creates the notes of [story].
-  const StudyNotes({
-    required this.story,
-    required this.controller,
-    required this.onOpenWord,
-    super.key,
-  });
+  const StudyNotes({required this.story, required this.controller, super.key});
 
   /// The story.
   final Story story;
 
   /// Knows whether the notes are open.
   final ReaderController controller;
-
-  /// Opens the meaning of a word.
-  final ValueChanged<GlossaryItem> onOpenWord;
 
   @override
   Widget build(BuildContext context) {
@@ -71,20 +63,6 @@ class StudyNotes extends StatelessWidget {
       body(story.howItWorks),
       const _Heading(AppCopy.whatsMissing),
       body(story.whatsMissing),
-      if (story.glossary.isNotEmpty) ...[
-        const _Heading(AppCopy.glossaryHeading),
-        const SizedBox(height: ChairsideTokens.spaceS),
-        CapsuleGroup(
-          children: [
-            for (final item in story.glossary)
-              Capsule(
-                label: item.term,
-                hint: AppCopy.glossaryHint,
-                onPressed: () => onOpenWord(item),
-              ),
-          ],
-        ),
-      ],
       const _Heading(AppCopy.sourceHeading),
       body(source.title),
       const SizedBox(height: ChairsideTokens.spaceXs),

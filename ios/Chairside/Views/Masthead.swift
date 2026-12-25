@@ -18,9 +18,9 @@ struct EditionPlace: Hashable, Sendable {
       words: ChairsideCopy.storyPosition(current: current, total: total))
   }
 
-  /// The end of an edition.
-  static func end(of total: Int) -> EditionPlace {
-    EditionPlace(current: nil, total: total, words: ChairsideCopy.railEnd)
+  /// The end of a list of stories.
+  static func end(of total: Int, words: String = ChairsideCopy.railEnd) -> EditionPlace {
+    EditionPlace(current: nil, total: total, words: words)
   }
 
   /// Whether there is a pane for every story.
@@ -88,16 +88,20 @@ struct MastheadLayout: Equatable, Sendable {
   /// stays, until text is very large.
   let scrollsAway: Bool
 
-  /// The header of the first page, with the day of the edition.
+  /// The header of the first page, with the day of the edition or saved mode.
   @MainActor
   static func opening(
-    _ theme: ChairsideTheme, date: ChairsideDate?, place: EditionPlace?
+    _ theme: ChairsideTheme, date: ChairsideDate?, savedOnly: Bool = false, place: EditionPlace?
   ) -> MastheadLayout {
     var words = [
       (ChairsideCopy.mastheadPresenceLine, ChairsideType.note, Ink.primary),
       (ChairsideCopy.mastheadDisclaimer, ChairsideType.caption, Ink.secondary),
     ]
-    if let date { words.insert((date.editionText, ChairsideType.date, .primary), at: 0) }
+    if savedOnly {
+      words.insert((ChairsideCopy.mastheadSaved, ChairsideType.date, .primary), at: 0)
+    } else if let date {
+      words.insert((date.editionText, ChairsideType.date, .primary), at: 0)
+    }
     return MastheadLayout(theme, words: words, place: place, isClear: false)
   }
 

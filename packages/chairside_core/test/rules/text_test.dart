@@ -152,6 +152,33 @@ void main() {
     });
   });
 
+  group('normalizeGlyphs', () {
+    void becomes(String raw, String expected) =>
+        expect(normalizeGlyphs(raw), expected, reason: raw);
+
+    test('collapses runs of whitespace into a single space', () {
+      becomes('a  b\n\tc', 'a b c');
+      becomes('n\u2009=\u2009119', 'n = 119');
+      becomes('a\u00a0\u202fb', 'a b');
+    });
+
+    test('unifies middle-dot decimal points between digits only', () {
+      becomes('HR 0\u00b749', 'HR 0.49');
+      becomes('1\u20275 mg', '1.5 mg');
+      becomes('2\u22198 months', '2.8 months');
+      becomes('Phase 3 trial \u00b7 Nausea', 'Phase 3 trial \u00b7 Nausea');
+    });
+
+    test('unifies dashes and quotation marks', () {
+      becomes(
+        'a\u2010b\u2011c\u2012d\u2013e\u2014f\u2015g\u2212h',
+        'a-b-c-d-e-f-g-h',
+      );
+      becomes('\u2018a\u2019 \u201ab\u201b 5\u2032', "'a' 'b' 5'");
+      becomes('\u201ca\u201d \u201eb\u201f 5\u2033', '"a" "b" 5"');
+    });
+  });
+
   group('normalizeClinicalText', () {
     void becomes(String raw, String expected) =>
         expect(normalizeClinicalText(raw), expected, reason: raw);
@@ -189,6 +216,28 @@ void main() {
         normalizeClinicalText('Quenlivatinib\u200b was\ufe0f taken.'),
         'Quenlivatinib was taken.',
       );
+    });
+  });
+
+  group('invisibleFillerMarks', () {
+    test('matches filler marks and supplementary variation selectors', () {
+      expect(invisibleFillerMarks.isUnicode, isTrue);
+      for (final mark in [
+        '\u034f',
+        '\u115f',
+        '\u1160',
+        '\u180b',
+        '\u180e',
+        '\u3164',
+        '\ufe00',
+        '\ufe0f',
+        '\uffa0',
+        '\u{e0100}',
+        '\u{e01ef}',
+      ]) {
+        expect(invisibleFillerMarks.hasMatch(mark), isTrue);
+      }
+      expect(invisibleFillerMarks.hasMatch('plain text\n\t'), isFalse);
     });
   });
 }

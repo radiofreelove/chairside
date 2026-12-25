@@ -1,3 +1,4 @@
+import 'commentary_title.dart';
 import 'findings.dart';
 import 'quantities.dart';
 import 'source_record.dart';
@@ -46,7 +47,8 @@ final _checks = <({RuleId id, _Excerpt excerpt, String message})>[
   (
     id: RuleId.prefilterCommentaryOrOpinion,
     excerpt: (source) =>
-        _type(source, _opinionTypes) ?? _find(_opinionTitle, source.title),
+        _type(source, _opinionTypes) ??
+        _find(commentaryTitlePattern, source.title),
     message: 'This is commentary, not a finding.',
   ),
   (
@@ -119,14 +121,6 @@ const _opinionTypes = {
   'personal narrative',
   'introductory journal article',
 };
-final _opinionTitle = _anyCase(
-  r'^\W*(?:commentary|editorial|viewpoint|perspective|opinion|comment|'
-  r'correspondence)\s*:|'
-  r'^\W*(?:(?:invited )?comment(?:s|ary)?|correspondence) on\b|'
-  r'^\W*(?:(?:author )?reply (?:to|from)\b|authors?.? reply\b|in reply\b|'
-  r'response to\b|re:)|'
-  r'\bletter to the editor\b',
-);
 
 final _wireText = _anyCase(
   r'\bpr ?newswire\b|\bbusiness ?wire\b|\bglobe ?newswire\b|\baccesswire\b|'

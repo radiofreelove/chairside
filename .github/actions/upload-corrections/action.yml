@@ -1,0 +1,22 @@
+name: Upload corrections
+description: Checks whether config/corrections.json changed and uploads it as the corrections artifact.
+
+outputs:
+  changed:
+    description: Set to true when config/corrections.json has uncommitted changes.
+    value: ${{ steps.diff.outputs.changed }}
+
+runs:
+  using: composite
+  steps:
+    - name: See whether the public list of corrections changed
+      id: diff
+      shell: bash
+      run: git diff --quiet config/corrections.json || echo "changed=true" >> "$GITHUB_OUTPUT"
+
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      if: "!cancelled() && steps.diff.outputs.changed == 'true'"
+      with:
+        name: corrections
+        path: config/corrections.json
+        if-no-files-found: error

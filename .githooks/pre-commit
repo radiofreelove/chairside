@@ -1,0 +1,11 @@
+#!/bin/sh
+# Runs fast formatting and codegen checks before a commit.
+#
+# Enable once per clone: git config core.hooksPath .githooks
+set -eu
+
+repo_root=$(git rev-parse --show-toplevel)
+cd "$repo_root"
+
+dart format --output=none --set-exit-if-changed .
+dart run chairside_engine codegen --check

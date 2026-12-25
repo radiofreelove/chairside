@@ -2,6 +2,9 @@ import Foundation
 
 /// The pages of an edition: one for each story, then the resting card.
 struct EditionDeck: Hashable, Sendable {
+  /// The stored marker for the resting card at the end of an edition.
+  static let endOfEditionMarker = "end"
+
   /// How many stories there are.
   let storyCount: Int
 
@@ -33,9 +36,40 @@ struct EditionDeck: Hashable, Sendable {
   /// The deck at its first page.
   func toTop() -> EditionDeck { EditionDeck(storyCount: storyCount) }
 
+  /// The deck open at `storyID` inside `storyIDs`, or unchanged when absent.
+  func jump(to storyID: String, in storyIDs: [String]) -> EditionDeck {
+    guard let place = storyIDs.firstIndex(of: storyID) else { return self }
+    return EditionDeck(storyCount: storyIDs.count, index: place)
+  }
+
   /// The same place in an edition with a different number of stories.
   func withStoryCount(_ count: Int) -> EditionDeck {
     EditionDeck(storyCount: count, index: min(index, count))
+  }
+
+  /// Opens a deck at the page matching `openStoryID`, or at the first story.
+  ///
+  /// Returns the resting card when `openStoryID` is `endOfEditionMarker` and
+  /// there is at least one story. Returns the first story when `openStoryID`
+  /// is nil or is no longer in `storyIDs`.
+  static func restore(_ storyIDs: [String], openStoryID: String?) -> EditionDeck {
+    guard let openStoryID, !storyIDs.isEmpty else {
+      return EditionDeck(storyCount: storyIDs.count)
+    }
+    if openStoryID == endOfEditionMarker {
+      return EditionDeck(storyCount: storyIDs.count, index: storyIDs.count)
+    }
+    if let place = storyIDs.firstIndex(of: openStoryID) {
+      return EditionDeck(storyCount: storyIDs.count, index: place)
+    }
+    return EditionDeck(storyCount: storyIDs.count)
+  }
+
+  /// The stored marker for the open page in `storyIDs`, or nil when empty.
+  func marker(for storyIDs: [String]) -> String? {
+    guard !storyIDs.isEmpty else { return nil }
+    if isAtEnd { return Self.endOfEditionMarker }
+    return storyIDs.indices.contains(index) ? storyIDs[index] : nil
   }
 
   /// The place to open when the ids of the stories change from `before` to
@@ -97,6 +131,9 @@ enum ReaderNotice: String, CaseIterable, Hashable, Sendable {
   /// The first edition is on its way.
   case loading
 
+  /// A manual check for today's edition is running.
+  case checking
+
   /// The saved edition shows, because there is no connection.
   case offlineCached
 
@@ -122,10 +159,14 @@ enum ReaderNotice: String, CaseIterable, Hashable, Sendable {
   /// The reader asked for saved stories and has none.
   case nothingSaved
 
+  /// At least one saved story was retracted by a later edition.
+  case retractedSaved
+
   /// What the reader sees and hears.
   var text: String {
     switch self {
     case .loading: ChairsideCopy.loading
+    case .checking: ChairsideCopy.checking
     case .offlineCached: ChairsideCopy.offlineCached
     case .offlineEmpty: ChairsideCopy.offlineEmpty
     case .verifyFailed: ChairsideCopy.verifyFailed
@@ -134,22 +175,26 @@ enum ReaderNotice: String, CaseIterable, Hashable, Sendable {
     case .latestIsEmpty: ChairsideCopy.latestIsEmpty
     case .filterEmpty: ChairsideCopy.filterEmpty
     case .nothingSaved: ChairsideCopy.visitEmpty
+    case .retractedSaved: ChairsideCopy.retractedSavedNotice
     }
   }
 
   /// Whether asking for the edition again can help.
   var canRetry: Bool {
-    self == .offlineCached || self == .offlineEmpty || self == .verifyFailed
+    self == .offlineCached || self == .offlineEmpty || self == .verifyFailed || self == .stale
   }
 
   /// What to say about the edition itself, above its stories.
   ///
   /// Nil means that nothing needs to be said. A refresh in the background stays
-  /// quiet, so words never appear and vanish while somebody reads.
+  /// quiet, so words never appear and vanish while somebody reads. A manual
+  /// refresh keeps a calm checking notice on screen until the request finishes.
   static func about(
-    _ edition: ChairsideEdition?, after request: EditionRequest, now: Date
+    _ edition: ChairsideEdition?, after request: EditionRequest, now: Date,
+    isManualRefresh: Bool = false
   ) -> ReaderNotice? {
     switch (request, edition) {
+    case (.running, _) where isManualRefresh: .checking
     case (.running, nil): .loading
     case (.running, _): nil
     case (.offline, nil): .offlineEmpty
@@ -177,5 +222,10 @@ enum ReaderNotice: String, CaseIterable, Hashable, Sendable {
       return isToday ? .noStories : .latestIsEmpty
     }
     return state.visibleStories.isEmpty ? .filterEmpty : nil
+  }
+
+  /// What to say when at least one saved story has been retracted, or nil.
+  static func aboutRetractedSaved(in state: ReaderState) -> ReaderNotice? {
+    state.saved.contains { $0.isRetracted } ? .retractedSaved : nil
   }
 }

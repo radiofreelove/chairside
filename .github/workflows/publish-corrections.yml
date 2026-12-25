@@ -4,10 +4,6 @@ name: Publish corrections
 # corrections changed. The list is their artifact named corrections.
 on:
   workflow_call:
-    secrets:
-      CLOUDFLARE_API_TOKEN:
-        description: The token of the environment site, which may replace the website
-        required: true
 
 permissions:
   contents: read

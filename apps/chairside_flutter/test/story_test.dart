@@ -1,6 +1,7 @@
 import 'package:chairside_core/chairside_core.dart';
 import 'package:chairside_core/samples.dart';
 import 'package:chairside_flutter/chairside_flutter.dart';
+import 'package:chairside_flutter/ui/study_notes.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -20,6 +21,8 @@ void main() {
       story.headline,
       AppCopy.evidenceStep(certainty.label, certainty.steps, 4),
       story.whyItMatters,
+      AppCopy.glossaryHeading,
+      for (final item in story.glossary) item.term,
       AppCopy.verificationFooter,
     ]) {
       expect(find.text(words), findsOneWidget, reason: words);
@@ -33,6 +36,28 @@ void main() {
     expect(find.text(story.howItWorks), findsNothing);
   });
 
+  testWidgets('a story without glossary items hides Words to know', (
+    tester,
+  ) async {
+    final noGlossary = Story.fromJson({
+      ...story.toJson(),
+      'glossary': const <Object?>[],
+    });
+    await Reader.open(
+      tester,
+      screen: Screen.tablet,
+      fetch: () => signed(
+        Edition(
+          editionDate: sampleEdition.editionDate,
+          publishedAt: sampleEdition.publishedAt,
+          stories: [noGlossary],
+          retractedIds: const [],
+        ),
+      ),
+    );
+    expect(find.text(AppCopy.glossaryHeading), findsNothing);
+  });
+
   testWidgets('the study notes unfold and fold again', (tester) async {
     final reader = await Reader.open(tester);
     await reader.press(AppCopy.layerTwoToggle);
@@ -41,17 +66,23 @@ void main() {
       story.howItWorks,
       AppCopy.whatsMissing,
       story.whatsMissing,
-      AppCopy.glossaryHeading,
       AppCopy.sourceHeading,
       story.primarySource.title,
       AppCopy.auditStamp(
-        drafter: 'Gemini Helium',
+        drafter: 'Google Gemini',
         rules: 58,
         auditors: ['Llama 4 Scout', 'Mistral Small 3.1'],
       ),
     ]) {
       expect(find.text(words), findsOneWidget, reason: words);
     }
+    expect(
+      find.descendant(
+        of: find.byType(StudyNotes),
+        matching: find.text(AppCopy.glossaryHeading),
+      ),
+      findsNothing,
+    );
     await reader.press(AppCopy.layerTwoToggle);
     expect(find.text(story.howItWorks), findsNothing);
   });
@@ -67,7 +98,6 @@ void main() {
 
   testWidgets('a word opens its meaning in a sheet', (tester) async {
     final reader = await Reader.open(tester);
-    await reader.press(AppCopy.layerTwoToggle);
     final word = story.glossary.first;
     await reader.press(word.term);
     expect(find.text(word.definition), findsOneWidget);
@@ -150,9 +180,53 @@ void main() {
     expect(find.text('Is a walking plan safe for me?'), findsOneWidget);
 
     await reader.press(AppCopy.saveOn);
+    expect(find.text(AppCopy.visitRemoveConfirmQuestion), findsOneWidget);
+    expect(reader.controller.state.saved, hasLength(1));
+
+    await reader.press(AppCopy.visitKeepSaved);
+    expect(find.text(AppCopy.visitRemoveConfirmQuestion), findsNothing);
+    expect(
+      reader.controller.state.saved.single.question,
+      'Is a walking plan safe for me?',
+    );
+
+    await reader.press(AppCopy.saveOn);
+    await reader.press(AppCopy.visitConfirmRemove);
     expect(reader.controller.state.saved, isEmpty);
     expect(field, findsNothing);
+    expect(find.text(AppCopy.visitUndoNotice), findsOneWidget);
+
+    await reader.press(AppCopy.visitUndo);
+    expect(reader.controller.state.saved, hasLength(1));
+    expect(
+      reader.controller.state.saved.single.question,
+      'Is a walking plan safe for me?',
+    );
+    expect(find.text(AppCopy.visitUndoNotice), findsNothing);
   });
+
+  testWidgets(
+    'unsaving a current-edition story without a question removes it at once '
+    'with an inline undo bar that clears when leaving the page',
+    (tester) async {
+      final reader = await Reader.open(tester);
+      await reader.press(AppCopy.saveOff);
+      await reader.press(AppCopy.saveOn);
+      expect(reader.controller.state.saved, isEmpty);
+      expect(find.text(AppCopy.visitRemoveConfirmQuestion), findsNothing);
+      expect(find.text(AppCopy.visitUndoNotice), findsOneWidget);
+
+      await reader.press(AppCopy.visitUndo);
+      expect(reader.controller.state.saved, hasLength(1));
+      expect(find.text(AppCopy.visitUndoNotice), findsNothing);
+
+      await reader.press(AppCopy.saveOn);
+      expect(find.text(AppCopy.visitUndoNotice), findsOneWidget);
+      await reader.turn();
+      expect(reader.controller.lastRemoved, isNull);
+      expect(find.text(AppCopy.visitUndoNotice), findsNothing);
+    },
+  );
 
   testWidgets('a question ends at 280 characters', (tester) async {
     final reader = await Reader.open(tester);

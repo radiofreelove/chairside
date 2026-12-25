@@ -43,6 +43,29 @@ void main() {
     }
   });
 
+  test('places Words to know in layer one above actions, not inside notes', () {
+    for (final article in studio.querySelectorAll('article.story')) {
+      final children = article.children;
+      final takeaways = children.indexWhere(
+        (el) => el.classes.contains('takeaways'),
+      );
+      final glossary = children.indexWhere(
+        (el) => el.classes.contains('glossary'),
+      );
+      final actions = children.indexWhere(
+        (el) => el.classes.contains('actions'),
+      );
+      expect(glossary, greaterThan(takeaways));
+      expect(glossary, lessThan(actions));
+      expect(wordsOf(children[glossary]), contains(AppCopy.glossaryHeading));
+      expect(children[glossary].querySelectorAll('details.word'), isNotEmpty);
+
+      final notes = article.querySelector('details.notes')!;
+      expect(notes.querySelectorAll('details.word'), isEmpty);
+      expect(wordsOf(notes), isNot(contains(AppCopy.glossaryHeading)));
+    }
+  });
+
   test('shows stories that pass every editorial rule', () {
     for (final story in sampleStudies) {
       final source = sampleSources[story.id]!;

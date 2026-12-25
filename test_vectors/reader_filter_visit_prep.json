@@ -32,6 +32,7 @@
           "e06f2b8d-4c71-4395-8d2a-6f9b3e1c5a06"
         ],
         "notice": null,
+        "retracted_saved_notice": null,
         "state": {
           "watermark": {
             "edition_date": "2027-01-15",
@@ -46,7 +47,8 @@
             "look": "match",
             "text_size": "standard",
             "thumb_side": "right"
-          }
+          },
+          "open_story_id": null
         }
       }
     },
@@ -67,6 +69,7 @@
           "8d2f41c7-0b3a-4e6d-8a57-91c4e2b7f602"
         ],
         "notice": null,
+        "retracted_saved_notice": null,
         "state": {
           "watermark": {
             "edition_date": "2027-01-15",
@@ -83,7 +86,8 @@
             "look": "match",
             "text_size": "standard",
             "thumb_side": "right"
-          }
+          },
+          "open_story_id": null
         }
       }
     },
@@ -106,6 +110,7 @@
           "e06f2b8d-4c71-4395-8d2a-6f9b3e1c5a06"
         ],
         "notice": null,
+        "retracted_saved_notice": null,
         "state": {
           "watermark": {
             "edition_date": "2027-01-15",
@@ -122,7 +127,8 @@
             "look": "match",
             "text_size": "standard",
             "thumb_side": "right"
-          }
+          },
+          "open_story_id": null
         }
       }
     },
@@ -151,6 +157,7 @@
           "5b0e6c52-7a1f-4d0e-9c1b-2f6a8d3e4b01"
         ],
         "notice": null,
+        "retracted_saved_notice": null,
         "state": {
           "watermark": {
             "edition_date": "2027-01-15",
@@ -167,7 +174,8 @@
             "look": "match",
             "text_size": "standard",
             "thumb_side": "right"
-          }
+          },
+          "open_story_id": null
         }
       }
     },
@@ -186,6 +194,7 @@
       "expected": {
         "visible": [],
         "notice": "filterEmpty",
+        "retracted_saved_notice": null,
         "state": {
           "watermark": {
             "edition_date": "2027-01-15",
@@ -202,7 +211,8 @@
             "look": "match",
             "text_size": "standard",
             "thumb_side": "right"
-          }
+          },
+          "open_story_id": null
         }
       }
     },
@@ -231,6 +241,7 @@
           "e06f2b8d-4c71-4395-8d2a-6f9b3e1c5a06"
         ],
         "notice": null,
+        "retracted_saved_notice": null,
         "state": {
           "watermark": {
             "edition_date": "2027-01-15",
@@ -245,7 +256,8 @@
             "look": "match",
             "text_size": "standard",
             "thumb_side": "right"
-          }
+          },
+          "open_story_id": null
         }
       }
     },
@@ -285,6 +297,7 @@
           "5b0e6c52-7a1f-4d0e-9c1b-2f6a8d3e4b01"
         ],
         "notice": null,
+        "retracted_saved_notice": null,
         "state": {
           "watermark": {
             "edition_date": "2027-01-15",
@@ -432,11 +445,13 @@
             "look": "match",
             "text_size": "standard",
             "thumb_side": "right"
-          }
+          },
+          "open_story_id": null
         },
         "today": "2027-01-15",
-        "plain_text": "Visit prep\nMade with Chairside on 15 January 2027\n\nSaved stories\n\n1. The FDA granted accelerated approval to neladalkib for some adults with ALK-positive lung cancer.\nFDA accelerated approval · Lung\nSource: US Food and Drug Administration, https://www.fda.gov/drugs/cancer-approvals/fda-grants-accelerated-approval-neladalkib-previously-treated-locally-advanced-or-metastatic-alk\n\n2. A three-year exercise program helped more people stay cancer-free after colon cancer treatment.\nPhase 3 trial · Colon\nSource: The New England Journal of Medicine, https://doi.org/10.1056/NEJMoa2502760\nMy question: Is a walking plan safe for me <now>?\n\nNotes for this visit\n\nBring the pill list.\nAsk about \"chemo\" & Friday's scan.\n\nChairside is educational and is not medical advice. Bring any questions to your care team.\n",
-        "print_html": "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Visit prep</title>\n<style>body{margin:0;color:#1C121D;font:16pt/1.5 Georgia,serif}h1{margin:0;font-size:26pt;line-height:1.2}h2{margin:24pt 0 8pt;font-size:20pt}h3{margin:18pt 0 4pt;font-size:17pt;line-height:1.3}p{margin:0 0 8pt}.question{padding-left:12pt;border-left:3pt solid #58495A}</style>\n</head>\n<body>\n<h1>Visit prep</h1>\n<p>Made with Chairside on 15 January 2027</p>\n<h2>Saved stories</h2>\n<h3>1. The FDA granted accelerated approval to neladalkib for some adults with ALK-positive lung cancer.</h3>\n<p>FDA accelerated approval · Lung</p>\n<p>Source: US Food and Drug Administration, https://www.fda.gov/drugs/cancer-approvals/fda-grants-accelerated-approval-neladalkib-previously-treated-locally-advanced-or-metastatic-alk</p>\n<h3>2. A three-year exercise program helped more people stay cancer-free after colon cancer treatment.</h3>\n<p>Phase 3 trial · Colon</p>\n<p class=\"question\"><strong>My question:</strong> Is a walking plan safe for me &lt;now&gt;?</p>\n<p>Source: The New England Journal of Medicine, https://doi.org/10.1056/NEJMoa2502760</p>\n<h2>Notes for this visit</h2>\n<p>Bring the pill list.<br>Ask about &quot;chemo&quot; &amp; Friday&#39;s scan.</p>\n<p>Chairside is educational and is not medical advice. Bring any questions to your care team.</p>\n</body>\n</html>\n"
+        "visit_prep_is_empty": false,
+        "plain_text": "Visit prep\nMade with Chairside on 15 January 2027\n\nSaved stories\n\n1. The FDA granted accelerated approval to neladalkib for some adults with ALK-positive lung cancer.\nFDA accelerated approval · Lung\nNeladalkib is for adults whose ALK-positive lung cancer has spread and was already treated with similar drugs. Tumors shrank in 49% of 67 people who had taken one of them, alectinib. The trial did not have a comparison group.\n- By the numbers: Tumors shrank in 32% of 155 people who had taken two or more similar drugs and platinum chemotherapy.\n- The catch: The FDA notice does not say how long people lived.\n- Side effects: The label warns of liver, kidney, and eye damage, and of harm to an unborn baby.\nSource: US Food and Drug Administration · Published 17 November 2026 · NCT05384626, https://www.fda.gov/drugs/cancer-approvals/fda-grants-accelerated-approval-neladalkib-previously-treated-locally-advanced-or-metastatic-alk\n\n2. A three-year exercise program helped more people stay cancer-free after colon cancer treatment.\nPhase 3 trial · Colon\nEveryone in this trial had finished surgery and chemotherapy for colon cancer. After 5 years, 80.3% of people in an exercise program were alive and cancer-free, compared with 73.9% of people who got only health information.\n- By the numbers: The trial followed 889 people at 55 centers for a median of 7.9 years.\n- Side effects: Muscle and joint problems were more common with exercise: 18.5% of people, compared with 11.5%.\n- Who took part: Everyone had colon cancer removed by surgery and had finished chemotherapy.\nSource: The New England Journal of Medicine · Published 1 June 2025 · NCT00819208 · PMID 40450658 · DOI 10.1056/NEJMoa2502760, https://doi.org/10.1056/NEJMoa2502760\nMy question: Is a walking plan safe for me <now>?\n\nNotes for this visit\n\nBring the pill list.\nAsk about \"chemo\" & Friday's scan.\n\nChairside is educational and is not medical advice. Bring any questions to your care team.\n",
+        "print_html": "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Visit prep</title>\n<style>body{margin:0;color:#1C121D;font:16pt/1.5 Georgia,serif}h1{margin:0;font-size:26pt;line-height:1.2}h2{margin:24pt 0 8pt;font-size:20pt}h3{margin:18pt 0 4pt;font-size:17pt;line-height:1.3}p{margin:0 0 8pt}ul{margin:0 0 8pt;padding-left:20pt}li{margin:0 0 4pt}.question{padding-left:12pt;border-left:3pt solid #58495A}</style>\n</head>\n<body>\n<h1>Visit prep</h1>\n<p>Made with Chairside on 15 January 2027</p>\n<h2>Saved stories</h2>\n<h3>1. The FDA granted accelerated approval to neladalkib for some adults with ALK-positive lung cancer.</h3>\n<p>FDA accelerated approval · Lung</p>\n<p>Neladalkib is for adults whose ALK-positive lung cancer has spread and was already treated with similar drugs. Tumors shrank in 49% of 67 people who had taken one of them, alectinib. The trial did not have a comparison group.</p>\n<ul>\n<li><strong>By the numbers:</strong> Tumors shrank in 32% of 155 people who had taken two or more similar drugs and platinum chemotherapy.</li>\n<li><strong>The catch:</strong> The FDA notice does not say how long people lived.</li>\n<li><strong>Side effects:</strong> The label warns of liver, kidney, and eye damage, and of harm to an unborn baby.</li>\n</ul>\n<p>Source: US Food and Drug Administration · Published 17 November 2026 · NCT05384626, https://www.fda.gov/drugs/cancer-approvals/fda-grants-accelerated-approval-neladalkib-previously-treated-locally-advanced-or-metastatic-alk</p>\n<h3>2. A three-year exercise program helped more people stay cancer-free after colon cancer treatment.</h3>\n<p>Phase 3 trial · Colon</p>\n<p>Everyone in this trial had finished surgery and chemotherapy for colon cancer. After 5 years, 80.3% of people in an exercise program were alive and cancer-free, compared with 73.9% of people who got only health information.</p>\n<ul>\n<li><strong>By the numbers:</strong> The trial followed 889 people at 55 centers for a median of 7.9 years.</li>\n<li><strong>Side effects:</strong> Muscle and joint problems were more common with exercise: 18.5% of people, compared with 11.5%.</li>\n<li><strong>Who took part:</strong> Everyone had colon cancer removed by surgery and had finished chemotherapy.</li>\n</ul>\n<p class=\"question\"><strong>My question:</strong> Is a walking plan safe for me &lt;now&gt;?</p>\n<p>Source: The New England Journal of Medicine · Published 1 June 2025 · NCT00819208 · PMID 40450658 · DOI 10.1056/NEJMoa2502760, https://doi.org/10.1056/NEJMoa2502760</p>\n<h2>Notes for this visit</h2>\n<p>Bring the pill list.<br>Ask about &quot;chemo&quot; &amp; Friday&#39;s scan.</p>\n<p>Chairside is educational and is not medical advice. Bring any questions to your care team.</p>\n</body>\n</html>\n"
       }
     },
     {
@@ -457,6 +472,7 @@
           "e06f2b8d-4c71-4395-8d2a-6f9b3e1c5a06"
         ],
         "notice": null,
+        "retracted_saved_notice": null,
         "state": {
           "watermark": {
             "edition_date": "2027-01-15",
@@ -471,11 +487,192 @@
             "look": "match",
             "text_size": "standard",
             "thumb_side": "right"
-          }
+          },
+          "open_story_id": null
         },
         "today": "2027-02-01",
+        "visit_prep_is_empty": true,
         "plain_text": "Visit prep\nMade with Chairside on 1 February 2027\n\nNothing saved yet. Save a story to bring it to your next visit.\n\nChairside is educational and is not medical advice. Bring any questions to your care team.\n",
-        "print_html": "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Visit prep</title>\n<style>body{margin:0;color:#1C121D;font:16pt/1.5 Georgia,serif}h1{margin:0;font-size:26pt;line-height:1.2}h2{margin:24pt 0 8pt;font-size:20pt}h3{margin:18pt 0 4pt;font-size:17pt;line-height:1.3}p{margin:0 0 8pt}.question{padding-left:12pt;border-left:3pt solid #58495A}</style>\n</head>\n<body>\n<h1>Visit prep</h1>\n<p>Made with Chairside on 1 February 2027</p>\n<p>Nothing saved yet. Save a story to bring it to your next visit.</p>\n<p>Chairside is educational and is not medical advice. Bring any questions to your care team.</p>\n</body>\n</html>\n"
+        "print_html": "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Visit prep</title>\n<style>body{margin:0;color:#1C121D;font:16pt/1.5 Georgia,serif}h1{margin:0;font-size:26pt;line-height:1.2}h2{margin:24pt 0 8pt;font-size:20pt}h3{margin:18pt 0 4pt;font-size:17pt;line-height:1.3}p{margin:0 0 8pt}ul{margin:0 0 8pt;padding-left:20pt}li{margin:0 0 4pt}.question{padding-left:12pt;border-left:3pt solid #58495A}</style>\n</head>\n<body>\n<h1>Visit prep</h1>\n<p>Made with Chairside on 1 February 2027</p>\n<p>Nothing saved yet. Save a story to bring it to your next visit.</p>\n<p>Chairside is educational and is not medical advice. Bring any questions to your care team.</p>\n</body>\n</html>\n"
+      }
+    },
+    {
+      "name": "visit prep with only retracted stories and no note is empty for export",
+      "start": {
+        "saved": [
+          {
+            "story": {
+              "id": "5b0e6c52-7a1f-4d0e-9c1b-2f6a8d3e4b01",
+              "cancer_tag": "Colorectal & GI",
+              "evidence_stage": "phase3_trial",
+              "jurisdiction": "international",
+              "approval_pathway": "none",
+              "is_supportive_care": false,
+              "badge": "Phase 3 trial · Colon",
+              "headline": "A three-year exercise program helped more people stay cancer-free after colon cancer treatment.",
+              "why_it_matters": "Everyone in this trial had finished surgery and chemotherapy for colon cancer. After 5 years, 80.3% of people in an exercise program were alive and cancer-free, compared with 73.9% of people who got only health information.",
+              "key_takeaways": [
+                {
+                  "label": "By the numbers",
+                  "text": "The trial followed 889 people at 55 centers for a median of 7.9 years."
+                },
+                {
+                  "label": "Side effects",
+                  "text": "Muscle and joint problems were more common with exercise: 18.5% of people, compared with 11.5%."
+                },
+                {
+                  "label": "Who took part",
+                  "text": "Everyone had colon cancer removed by surgery and had finished chemotherapy."
+                }
+              ],
+              "how_it_works": "Researchers split 889 people at random into two groups. One group joined a structured exercise program for 3 years, and the other got health-education materials alone. The main question was how long people stayed free of cancer.",
+              "whats_missing": "It is not yet certain whether exercise helps people live longer, because that was not the main question. The study summary does not say how much exercise people did each week. The Canadian Cancer Society and others paid for the study.",
+              "glossary": [
+                {
+                  "term": "Disease-free survival",
+                  "definition": "How long people live without the cancer coming back or a new cancer."
+                },
+                {
+                  "term": "Median",
+                  "definition": "The middle value: half are higher and half are lower."
+                }
+              ],
+              "primary_source": {
+                "title": "Structured Exercise after Adjuvant Chemotherapy for Colon Cancer.",
+                "publisher": "The New England Journal of Medicine",
+                "url": "https://doi.org/10.1056/NEJMoa2502760",
+                "published_on": "2025-06-01",
+                "credit": null,
+                "identifiers": {
+                  "doi": "10.1056/NEJMoa2502760",
+                  "nct": "NCT00819208",
+                  "pmid": "40450658"
+                }
+              },
+              "audit": {
+                "rules_passed": 58,
+                "composite_score": 91,
+                "verified_claims": 12,
+                "drafter_model": "gemini-helium",
+                "auditor_models": [
+                  "@cf/meta/llama-4-scout-17b-16e-instruct",
+                  "@cf/mistralai/mistral-small-3.1-24b-instruct"
+                ]
+              },
+              "correction_note": null,
+              "updated_at": "2027-01-15T08:21:04Z"
+            },
+            "saved_on": "2027-01-15",
+            "question": "Keep my private question until I remove it.",
+            "is_retracted": true
+          }
+        ]
+      },
+      "steps": [
+        {
+          "do": "open",
+          "envelope": "sample"
+        }
+      ],
+      "expected": {
+        "visible": [
+          "5b0e6c52-7a1f-4d0e-9c1b-2f6a8d3e4b01",
+          "8d2f41c7-0b3a-4e6d-8a57-91c4e2b7f602",
+          "c41a9e03-5d68-4b92-b1f7-0a7e5d2c8f03",
+          "1e7c5a94-3f20-4c8b-a6d9-7b41f0c3e204",
+          "94b3d6f1-82ce-4a17-9e40-c5d8a1b7e605",
+          "e06f2b8d-4c71-4395-8d2a-6f9b3e1c5a06"
+        ],
+        "notice": null,
+        "retracted_saved_notice": "retractedSaved",
+        "state": {
+          "watermark": {
+            "edition_date": "2027-01-15",
+            "published_at": "2027-01-15T08:21:04Z"
+          },
+          "topics": [],
+          "saved_only": false,
+          "saved": [
+            {
+              "story": {
+                "id": "5b0e6c52-7a1f-4d0e-9c1b-2f6a8d3e4b01",
+                "cancer_tag": "Colorectal & GI",
+                "evidence_stage": "phase3_trial",
+                "jurisdiction": "international",
+                "approval_pathway": "none",
+                "is_supportive_care": false,
+                "badge": "Phase 3 trial · Colon",
+                "headline": "A three-year exercise program helped more people stay cancer-free after colon cancer treatment.",
+                "why_it_matters": "Everyone in this trial had finished surgery and chemotherapy for colon cancer. After 5 years, 80.3% of people in an exercise program were alive and cancer-free, compared with 73.9% of people who got only health information.",
+                "key_takeaways": [
+                  {
+                    "label": "By the numbers",
+                    "text": "The trial followed 889 people at 55 centers for a median of 7.9 years."
+                  },
+                  {
+                    "label": "Side effects",
+                    "text": "Muscle and joint problems were more common with exercise: 18.5% of people, compared with 11.5%."
+                  },
+                  {
+                    "label": "Who took part",
+                    "text": "Everyone had colon cancer removed by surgery and had finished chemotherapy."
+                  }
+                ],
+                "how_it_works": "Researchers split 889 people at random into two groups. One group joined a structured exercise program for 3 years, and the other got health-education materials alone. The main question was how long people stayed free of cancer.",
+                "whats_missing": "It is not yet certain whether exercise helps people live longer, because that was not the main question. The study summary does not say how much exercise people did each week. The Canadian Cancer Society and others paid for the study.",
+                "glossary": [
+                  {
+                    "term": "Disease-free survival",
+                    "definition": "How long people live without the cancer coming back or a new cancer."
+                  },
+                  {
+                    "term": "Median",
+                    "definition": "The middle value: half are higher and half are lower."
+                  }
+                ],
+                "primary_source": {
+                  "title": "Structured Exercise after Adjuvant Chemotherapy for Colon Cancer.",
+                  "publisher": "The New England Journal of Medicine",
+                  "url": "https://doi.org/10.1056/NEJMoa2502760",
+                  "published_on": "2025-06-01",
+                  "credit": null,
+                  "identifiers": {
+                    "doi": "10.1056/NEJMoa2502760",
+                    "nct": "NCT00819208",
+                    "pmid": "40450658"
+                  }
+                },
+                "audit": {
+                  "rules_passed": 58,
+                  "composite_score": 91,
+                  "verified_claims": 12,
+                  "drafter_model": "gemini-helium",
+                  "auditor_models": [
+                    "@cf/meta/llama-4-scout-17b-16e-instruct",
+                    "@cf/mistralai/mistral-small-3.1-24b-instruct"
+                  ]
+                },
+                "correction_note": null,
+                "updated_at": "2027-01-15T08:21:04Z"
+              },
+              "saved_on": "2027-01-15",
+              "question": "Keep my private question until I remove it.",
+              "is_retracted": true
+            }
+          ],
+          "nods": [],
+          "visit_note": "",
+          "comfort": {
+            "look": "match",
+            "text_size": "standard",
+            "thumb_side": "right"
+          },
+          "open_story_id": null
+        },
+        "today": "2027-01-15",
+        "visit_prep_is_empty": true,
+        "plain_text": "Visit prep\nMade with Chairside on 15 January 2027\n\nNothing saved yet. Save a story to bring it to your next visit.\n\nChairside is educational and is not medical advice. Bring any questions to your care team.\n",
+        "print_html": "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Visit prep</title>\n<style>body{margin:0;color:#1C121D;font:16pt/1.5 Georgia,serif}h1{margin:0;font-size:26pt;line-height:1.2}h2{margin:24pt 0 8pt;font-size:20pt}h3{margin:18pt 0 4pt;font-size:17pt;line-height:1.3}p{margin:0 0 8pt}ul{margin:0 0 8pt;padding-left:20pt}li{margin:0 0 4pt}.question{padding-left:12pt;border-left:3pt solid #58495A}</style>\n</head>\n<body>\n<h1>Visit prep</h1>\n<p>Made with Chairside on 15 January 2027</p>\n<p>Nothing saved yet. Save a story to bring it to your next visit.</p>\n<p>Chairside is educational and is not medical advice. Bring any questions to your care team.</p>\n</body>\n</html>\n"
       }
     },
     {
@@ -516,6 +713,7 @@
           "e06f2b8d-4c71-4395-8d2a-6f9b3e1c5a06"
         ],
         "notice": null,
+        "retracted_saved_notice": null,
         "state": {
           "watermark": {
             "edition_date": "2027-01-15",
@@ -593,7 +791,456 @@
             "look": "match",
             "text_size": "standard",
             "thumb_side": "right"
+          },
+          "open_story_id": null
+        }
+      }
+    },
+    {
+      "name": "undo restores a removed story and its question at its original place",
+      "steps": [
+        {
+          "do": "open",
+          "envelope": "sample"
+        },
+        {
+          "do": "save",
+          "story": "5b0e6c52-7a1f-4d0e-9c1b-2f6a8d3e4b01",
+          "on": "2027-01-15"
+        },
+        {
+          "do": "save",
+          "story": "c41a9e03-5d68-4b92-b1f7-0a7e5d2c8f03",
+          "on": "2027-01-15"
+        },
+        {
+          "do": "question",
+          "story": "c41a9e03-5d68-4b92-b1f7-0a7e5d2c8f03",
+          "text": "Does our center offer scalp cooling?"
+        },
+        {
+          "do": "save",
+          "story": "8d2f41c7-0b3a-4e6d-8a57-91c4e2b7f602",
+          "on": "2027-01-15"
+        },
+        {
+          "do": "save",
+          "story": "c41a9e03-5d68-4b92-b1f7-0a7e5d2c8f03",
+          "on": "2027-01-15"
+        },
+        {
+          "do": "undo_remove"
+        }
+      ],
+      "expected": {
+        "visible": [
+          "5b0e6c52-7a1f-4d0e-9c1b-2f6a8d3e4b01",
+          "8d2f41c7-0b3a-4e6d-8a57-91c4e2b7f602",
+          "c41a9e03-5d68-4b92-b1f7-0a7e5d2c8f03",
+          "1e7c5a94-3f20-4c8b-a6d9-7b41f0c3e204",
+          "94b3d6f1-82ce-4a17-9e40-c5d8a1b7e605",
+          "e06f2b8d-4c71-4395-8d2a-6f9b3e1c5a06"
+        ],
+        "notice": null,
+        "retracted_saved_notice": null,
+        "state": {
+          "watermark": {
+            "edition_date": "2027-01-15",
+            "published_at": "2027-01-15T08:21:04Z"
+          },
+          "topics": [],
+          "saved_only": false,
+          "saved": [
+            {
+              "story": {
+                "id": "8d2f41c7-0b3a-4e6d-8a57-91c4e2b7f602",
+                "cancer_tag": "Lung",
+                "evidence_stage": "regulatory_decision",
+                "jurisdiction": "us",
+                "approval_pathway": "accelerated",
+                "is_supportive_care": false,
+                "badge": "FDA accelerated approval · Lung",
+                "headline": "The FDA granted accelerated approval to neladalkib for some adults with ALK-positive lung cancer.",
+                "why_it_matters": "Neladalkib is for adults whose ALK-positive lung cancer has spread and was already treated with similar drugs. Tumors shrank in 49% of 67 people who had taken one of them, alectinib. The trial did not have a comparison group.",
+                "key_takeaways": [
+                  {
+                    "label": "By the numbers",
+                    "text": "Tumors shrank in 32% of 155 people who had taken two or more similar drugs and platinum chemotherapy."
+                  },
+                  {
+                    "label": "The catch",
+                    "text": "The FDA notice does not say how long people lived."
+                  },
+                  {
+                    "label": "Side effects",
+                    "text": "The label warns of liver, kidney, and eye damage, and of harm to an unborn baby."
+                  }
+                ],
+                "how_it_works": "Neladalkib is taken by mouth. It blocks ALK, a protein that helps some lung cancers grow. Everyone in the trial took the drug, and reviewers who did not run the trial judged whether tumors shrank. Among people whose tumors shrank after alectinib, 52% had a response that lasted at least 12 months.",
+                "whats_missing": "An accelerated approval rests on early signs of benefit, so more proof is still needed. Nobody took a different treatment, so the trial cannot show whether this drug works better than others. The most common side effects included liver problems, muscle and bone pain, constipation, changes in taste, and tiredness.",
+                "glossary": [
+                  {
+                    "term": "Accelerated approval",
+                    "definition": "An FDA approval based on an early sign of benefit. More studies must confirm it."
+                  },
+                  {
+                    "term": "ALK-positive",
+                    "definition": "A cancer with a change in a gene called ALK that helps it grow."
+                  }
+                ],
+                "primary_source": {
+                  "title": "FDA grants accelerated approval to neladalkib for previously treated locally advanced or metastatic ALK-positive non-small cell lung cancer",
+                  "publisher": "US Food and Drug Administration",
+                  "url": "https://www.fda.gov/drugs/cancer-approvals/fda-grants-accelerated-approval-neladalkib-previously-treated-locally-advanced-or-metastatic-alk",
+                  "published_on": "2026-11-17",
+                  "credit": null,
+                  "identifiers": {
+                    "doi": null,
+                    "nct": "NCT05384626",
+                    "pmid": null
+                  }
+                },
+                "audit": {
+                  "rules_passed": 58,
+                  "composite_score": 86,
+                  "verified_claims": 13,
+                  "drafter_model": "gemini-helium",
+                  "auditor_models": [
+                    "@cf/meta/llama-4-scout-17b-16e-instruct",
+                    "@cf/mistralai/mistral-small-3.1-24b-instruct"
+                  ]
+                },
+                "correction_note": null,
+                "updated_at": "2027-01-15T08:21:04Z"
+              },
+              "saved_on": "2027-01-15",
+              "question": null,
+              "is_retracted": false
+            },
+            {
+              "story": {
+                "id": "c41a9e03-5d68-4b92-b1f7-0a7e5d2c8f03",
+                "cancer_tag": "Breast",
+                "evidence_stage": "phase3_trial",
+                "jurisdiction": "international",
+                "approval_pathway": "none",
+                "is_supportive_care": true,
+                "badge": "Randomized trial · Hair loss",
+                "headline": "Scalp cooling helped about half of women keep most of their hair during chemotherapy.",
+                "why_it_matters": "Chemotherapy can cause hair loss. In this trial, 48 of 95 women who used scalp cooling kept most of their hair after 4 cycles, compared with 0 of 47 women who did not use it.",
+                "key_takeaways": [
+                  {
+                    "label": "By the numbers",
+                    "text": "Hair loss stayed below half for 50.5% of women with cooling and 0% without it."
+                  },
+                  {
+                    "label": "The catch",
+                    "text": "Quality-of-life scores did not differ between the two groups after 4 cycles."
+                  },
+                  {
+                    "label": "Side effects",
+                    "text": "Women reported 54 side effects from the device, and none were serious."
+                  }
+                ],
+                "how_it_works": "Researchers at 7 sites in the United States split 182 women with breast cancer at random. In one group, 119 women used a scalp cooling device, and 63 women in the other group did not. A clinician who did not know who used the device judged hair loss after 4 cycles of chemotherapy.",
+                "whats_missing": "The results come from an early check of 142 women, and the trial stopped after that. Only side effects from the device were counted. More research is needed on lasting benefits and side effects.",
+                "glossary": [
+                  {
+                    "term": "Cycle",
+                    "definition": "One round of treatment, followed by time to recover."
+                  }
+                ],
+                "primary_source": {
+                  "title": "Effect of a Scalp Cooling Device on Alopecia in Women Undergoing Chemotherapy for Breast Cancer: The SCALP Randomized Clinical Trial.",
+                  "publisher": "JAMA",
+                  "url": "https://doi.org/10.1001/jama.2016.20939",
+                  "published_on": "2017-02-14",
+                  "credit": null,
+                  "identifiers": {
+                    "doi": "10.1001/jama.2016.20939",
+                    "nct": "NCT01986140",
+                    "pmid": "28196254"
+                  }
+                },
+                "audit": {
+                  "rules_passed": 58,
+                  "composite_score": 88,
+                  "verified_claims": 14,
+                  "drafter_model": "gemini-helium",
+                  "auditor_models": [
+                    "@cf/meta/llama-4-scout-17b-16e-instruct",
+                    "@cf/mistralai/mistral-small-3.1-24b-instruct"
+                  ]
+                },
+                "correction_note": null,
+                "updated_at": "2027-01-15T08:21:04Z"
+              },
+              "saved_on": "2027-01-15",
+              "question": "Does our center offer scalp cooling?",
+              "is_retracted": false
+            },
+            {
+              "story": {
+                "id": "5b0e6c52-7a1f-4d0e-9c1b-2f6a8d3e4b01",
+                "cancer_tag": "Colorectal & GI",
+                "evidence_stage": "phase3_trial",
+                "jurisdiction": "international",
+                "approval_pathway": "none",
+                "is_supportive_care": false,
+                "badge": "Phase 3 trial · Colon",
+                "headline": "A three-year exercise program helped more people stay cancer-free after colon cancer treatment.",
+                "why_it_matters": "Everyone in this trial had finished surgery and chemotherapy for colon cancer. After 5 years, 80.3% of people in an exercise program were alive and cancer-free, compared with 73.9% of people who got only health information.",
+                "key_takeaways": [
+                  {
+                    "label": "By the numbers",
+                    "text": "The trial followed 889 people at 55 centers for a median of 7.9 years."
+                  },
+                  {
+                    "label": "Side effects",
+                    "text": "Muscle and joint problems were more common with exercise: 18.5% of people, compared with 11.5%."
+                  },
+                  {
+                    "label": "Who took part",
+                    "text": "Everyone had colon cancer removed by surgery and had finished chemotherapy."
+                  }
+                ],
+                "how_it_works": "Researchers split 889 people at random into two groups. One group joined a structured exercise program for 3 years, and the other got health-education materials alone. The main question was how long people stayed free of cancer.",
+                "whats_missing": "It is not yet certain whether exercise helps people live longer, because that was not the main question. The study summary does not say how much exercise people did each week. The Canadian Cancer Society and others paid for the study.",
+                "glossary": [
+                  {
+                    "term": "Disease-free survival",
+                    "definition": "How long people live without the cancer coming back or a new cancer."
+                  },
+                  {
+                    "term": "Median",
+                    "definition": "The middle value: half are higher and half are lower."
+                  }
+                ],
+                "primary_source": {
+                  "title": "Structured Exercise after Adjuvant Chemotherapy for Colon Cancer.",
+                  "publisher": "The New England Journal of Medicine",
+                  "url": "https://doi.org/10.1056/NEJMoa2502760",
+                  "published_on": "2025-06-01",
+                  "credit": null,
+                  "identifiers": {
+                    "doi": "10.1056/NEJMoa2502760",
+                    "nct": "NCT00819208",
+                    "pmid": "40450658"
+                  }
+                },
+                "audit": {
+                  "rules_passed": 58,
+                  "composite_score": 91,
+                  "verified_claims": 12,
+                  "drafter_model": "gemini-helium",
+                  "auditor_models": [
+                    "@cf/meta/llama-4-scout-17b-16e-instruct",
+                    "@cf/mistralai/mistral-small-3.1-24b-instruct"
+                  ]
+                },
+                "correction_note": null,
+                "updated_at": "2027-01-15T08:21:04Z"
+              },
+              "saved_on": "2027-01-15",
+              "question": null,
+              "is_retracted": false
+            }
+          ],
+          "nods": [],
+          "visit_note": "",
+          "comfort": {
+            "look": "match",
+            "text_size": "standard",
+            "thumb_side": "right"
+          },
+          "open_story_id": null
+        }
+      }
+    },
+    {
+      "name": "undo restores a prior-edition story that is no longer in the edition",
+      "start": {
+        "watermark": {
+          "edition_date": "2027-01-14",
+          "published_at": "2027-01-14T08:20:00Z"
+        },
+        "saved": [
+          {
+            "story": {
+              "id": "7d3f6f0e-0000-4000-8000-0000000000aa",
+              "cancer_tag": "Supportive Care",
+              "evidence_stage": "systematic_review",
+              "jurisdiction": "international",
+              "approval_pathway": "none",
+              "is_supportive_care": true,
+              "badge": "Systematic review · Mouth sores",
+              "headline": "Cooling the mouth during chemotherapy probably prevents mouth sores, a review of 14 trials found.",
+              "why_it_matters": "Mouth sores can make it painful to eat and drink. In adults getting fluorouracil, about 444 of 1,000 people would get mouth sores with cooling, compared with 728 of 1,000 people without it.",
+              "key_takeaways": [
+                {
+                  "label": "By the numbers",
+                  "text": "The review combined 14 trials with 1,280 people."
+                },
+                {
+                  "label": "The catch",
+                  "text": "All of the trials had a high risk of bias."
+                },
+                {
+                  "label": "Side effects",
+                  "text": "Minor problems such as headaches, chills, numbness, and tooth pain were rare."
+                }
+              ],
+              "how_it_works": "The trials put people into groups at random. Some people cooled their mouths, and others had standard care or no treatment. The main result comes from 5 trials with 444 adults who had fluorouracil for solid cancers.",
+              "whats_missing": "There was little or no evidence on other chemotherapy, radiation, or targeted drugs, and none in children. For adults getting high-dose melphalan before a stem cell transplant, the size of the benefit is less certain. The search for trials ended in June 2015.",
+              "glossary": [
+                {
+                  "term": "Systematic review",
+                  "definition": "A study that finds every trial on a question and weighs them together."
+                },
+                {
+                  "term": "Risk of bias",
+                  "definition": "How likely it is that the way a study was run pushed its result one way."
+                }
+              ],
+              "primary_source": {
+                "title": "Interventions for preventing oral mucositis in patients with cancer receiving treatment: oral cryotherapy.",
+                "publisher": "The Cochrane Database of Systematic Reviews",
+                "url": "https://doi.org/10.1002/14651858.CD011552.pub2",
+                "published_on": "2015-12-23",
+                "credit": null,
+                "identifiers": {
+                  "doi": "10.1002/14651858.CD011552.pub2",
+                  "nct": null,
+                  "pmid": "26695736"
+                }
+              },
+              "audit": {
+                "rules_passed": 58,
+                "composite_score": 87,
+                "verified_claims": 10,
+                "drafter_model": "gemini-helium",
+                "auditor_models": [
+                  "@cf/meta/llama-4-scout-17b-16e-instruct",
+                  "@cf/mistralai/mistral-small-3.1-24b-instruct"
+                ]
+              },
+              "correction_note": null,
+              "updated_at": "2027-01-15T08:21:04Z"
+            },
+            "saved_on": "2026-12-30",
+            "question": "Can I try ice chips?",
+            "is_retracted": true
           }
+        ]
+      },
+      "steps": [
+        {
+          "do": "open",
+          "envelope": "sample"
+        },
+        {
+          "do": "save",
+          "story": "7d3f6f0e-0000-4000-8000-0000000000aa",
+          "on": "2027-01-15"
+        },
+        {
+          "do": "undo_remove"
+        }
+      ],
+      "expected": {
+        "visible": [
+          "5b0e6c52-7a1f-4d0e-9c1b-2f6a8d3e4b01",
+          "8d2f41c7-0b3a-4e6d-8a57-91c4e2b7f602",
+          "c41a9e03-5d68-4b92-b1f7-0a7e5d2c8f03",
+          "1e7c5a94-3f20-4c8b-a6d9-7b41f0c3e204",
+          "94b3d6f1-82ce-4a17-9e40-c5d8a1b7e605",
+          "e06f2b8d-4c71-4395-8d2a-6f9b3e1c5a06"
+        ],
+        "notice": null,
+        "retracted_saved_notice": "retractedSaved",
+        "state": {
+          "watermark": {
+            "edition_date": "2027-01-15",
+            "published_at": "2027-01-15T08:21:04Z"
+          },
+          "topics": [],
+          "saved_only": false,
+          "saved": [
+            {
+              "story": {
+                "id": "7d3f6f0e-0000-4000-8000-0000000000aa",
+                "cancer_tag": "Supportive Care",
+                "evidence_stage": "systematic_review",
+                "jurisdiction": "international",
+                "approval_pathway": "none",
+                "is_supportive_care": true,
+                "badge": "Systematic review · Mouth sores",
+                "headline": "Cooling the mouth during chemotherapy probably prevents mouth sores, a review of 14 trials found.",
+                "why_it_matters": "Mouth sores can make it painful to eat and drink. In adults getting fluorouracil, about 444 of 1,000 people would get mouth sores with cooling, compared with 728 of 1,000 people without it.",
+                "key_takeaways": [
+                  {
+                    "label": "By the numbers",
+                    "text": "The review combined 14 trials with 1,280 people."
+                  },
+                  {
+                    "label": "The catch",
+                    "text": "All of the trials had a high risk of bias."
+                  },
+                  {
+                    "label": "Side effects",
+                    "text": "Minor problems such as headaches, chills, numbness, and tooth pain were rare."
+                  }
+                ],
+                "how_it_works": "The trials put people into groups at random. Some people cooled their mouths, and others had standard care or no treatment. The main result comes from 5 trials with 444 adults who had fluorouracil for solid cancers.",
+                "whats_missing": "There was little or no evidence on other chemotherapy, radiation, or targeted drugs, and none in children. For adults getting high-dose melphalan before a stem cell transplant, the size of the benefit is less certain. The search for trials ended in June 2015.",
+                "glossary": [
+                  {
+                    "term": "Systematic review",
+                    "definition": "A study that finds every trial on a question and weighs them together."
+                  },
+                  {
+                    "term": "Risk of bias",
+                    "definition": "How likely it is that the way a study was run pushed its result one way."
+                  }
+                ],
+                "primary_source": {
+                  "title": "Interventions for preventing oral mucositis in patients with cancer receiving treatment: oral cryotherapy.",
+                  "publisher": "The Cochrane Database of Systematic Reviews",
+                  "url": "https://doi.org/10.1002/14651858.CD011552.pub2",
+                  "published_on": "2015-12-23",
+                  "credit": null,
+                  "identifiers": {
+                    "doi": "10.1002/14651858.CD011552.pub2",
+                    "nct": null,
+                    "pmid": "26695736"
+                  }
+                },
+                "audit": {
+                  "rules_passed": 58,
+                  "composite_score": 87,
+                  "verified_claims": 10,
+                  "drafter_model": "gemini-helium",
+                  "auditor_models": [
+                    "@cf/meta/llama-4-scout-17b-16e-instruct",
+                    "@cf/mistralai/mistral-small-3.1-24b-instruct"
+                  ]
+                },
+                "correction_note": null,
+                "updated_at": "2027-01-15T08:21:04Z"
+              },
+              "saved_on": "2026-12-30",
+              "question": "Can I try ice chips?",
+              "is_retracted": true
+            }
+          ],
+          "nods": [],
+          "visit_note": "",
+          "comfort": {
+            "look": "match",
+            "text_size": "standard",
+            "thumb_side": "right"
+          },
+          "open_story_id": null
         }
       }
     },
@@ -625,6 +1272,7 @@
           "e06f2b8d-4c71-4395-8d2a-6f9b3e1c5a06"
         ],
         "notice": null,
+        "retracted_saved_notice": null,
         "state": {
           "watermark": {
             "edition_date": "2027-01-15",
@@ -706,7 +1354,8 @@
             "look": "match",
             "text_size": "standard",
             "thumb_side": "right"
-          }
+          },
+          "open_story_id": null
         }
       }
     },
@@ -733,6 +1382,7 @@
           "e06f2b8d-4c71-4395-8d2a-6f9b3e1c5a06"
         ],
         "notice": null,
+        "retracted_saved_notice": null,
         "state": {
           "watermark": {
             "edition_date": "2027-01-15",
@@ -747,7 +1397,8 @@
             "look": "match",
             "text_size": "standard",
             "thumb_side": "right"
-          }
+          },
+          "open_story_id": null
         }
       }
     },
@@ -781,6 +1432,7 @@
           "e06f2b8d-4c71-4395-8d2a-6f9b3e1c5a06"
         ],
         "notice": null,
+        "retracted_saved_notice": null,
         "state": {
           "watermark": {
             "edition_date": "2027-01-15",
@@ -797,7 +1449,8 @@
             "look": "match",
             "text_size": "standard",
             "thumb_side": "right"
-          }
+          },
+          "open_story_id": null
         }
       }
     },
@@ -824,6 +1477,7 @@
           "e06f2b8d-4c71-4395-8d2a-6f9b3e1c5a06"
         ],
         "notice": null,
+        "retracted_saved_notice": null,
         "nod_count": 500,
         "oldest_nod": "00000000-0000-4000-8000-000000000002"
       }
@@ -862,6 +1516,7 @@
           "e06f2b8d-4c71-4395-8d2a-6f9b3e1c5a06"
         ],
         "notice": null,
+        "retracted_saved_notice": null,
         "state": {
           "watermark": {
             "edition_date": "2027-01-15",
@@ -876,7 +1531,8 @@
             "look": "daylight",
             "text_size": "largest",
             "thumb_side": "left"
-          }
+          },
+          "open_story_id": null
         }
       }
     },
@@ -968,6 +1624,7 @@
           "7d3f6f0e-0000-4000-8000-0000000000aa"
         ],
         "notice": null,
+        "retracted_saved_notice": null,
         "state": {
           "watermark": {
             "edition_date": "2027-01-15",
@@ -1049,7 +1706,8 @@
             "look": "match",
             "text_size": "standard",
             "thumb_side": "right"
-          }
+          },
+          "open_story_id": null
         }
       }
     },
@@ -1149,12 +1807,14 @@
           "look": "neon",
           "text_size": "larger",
           "thumb_side": null
-        }
+        },
+        "open_story_id": "not-a-story-id"
       },
       "steps": [],
       "expected": {
         "visible": [],
         "notice": null,
+        "retracted_saved_notice": null,
         "state": {
           "watermark": null,
           "topics": [
@@ -1237,9 +1897,387 @@
             "look": "match",
             "text_size": "larger",
             "thumb_side": "right"
-          }
+          },
+          "open_story_id": null
         }
       }
+    }
+  ],
+  "removal_confirmation": [
+    {
+      "name": "not saved returns false",
+      "has_edition": true,
+      "start": {},
+      "story": "c41a9e03-5d68-4b92-b1f7-0a7e5d2c8f03",
+      "expected": false
+    },
+    {
+      "name": "current-edition story without question returns false",
+      "has_edition": true,
+      "start": {
+        "saved": [
+          {
+            "story": {
+              "id": "c41a9e03-5d68-4b92-b1f7-0a7e5d2c8f03",
+              "cancer_tag": "Breast",
+              "evidence_stage": "phase3_trial",
+              "jurisdiction": "international",
+              "approval_pathway": "none",
+              "is_supportive_care": true,
+              "badge": "Randomized trial · Hair loss",
+              "headline": "Scalp cooling helped about half of women keep most of their hair during chemotherapy.",
+              "why_it_matters": "Chemotherapy can cause hair loss. In this trial, 48 of 95 women who used scalp cooling kept most of their hair after 4 cycles, compared with 0 of 47 women who did not use it.",
+              "key_takeaways": [
+                {
+                  "label": "By the numbers",
+                  "text": "Hair loss stayed below half for 50.5% of women with cooling and 0% without it."
+                },
+                {
+                  "label": "The catch",
+                  "text": "Quality-of-life scores did not differ between the two groups after 4 cycles."
+                },
+                {
+                  "label": "Side effects",
+                  "text": "Women reported 54 side effects from the device, and none were serious."
+                }
+              ],
+              "how_it_works": "Researchers at 7 sites in the United States split 182 women with breast cancer at random. In one group, 119 women used a scalp cooling device, and 63 women in the other group did not. A clinician who did not know who used the device judged hair loss after 4 cycles of chemotherapy.",
+              "whats_missing": "The results come from an early check of 142 women, and the trial stopped after that. Only side effects from the device were counted. More research is needed on lasting benefits and side effects.",
+              "glossary": [
+                {
+                  "term": "Cycle",
+                  "definition": "One round of treatment, followed by time to recover."
+                }
+              ],
+              "primary_source": {
+                "title": "Effect of a Scalp Cooling Device on Alopecia in Women Undergoing Chemotherapy for Breast Cancer: The SCALP Randomized Clinical Trial.",
+                "publisher": "JAMA",
+                "url": "https://doi.org/10.1001/jama.2016.20939",
+                "published_on": "2017-02-14",
+                "credit": null,
+                "identifiers": {
+                  "doi": "10.1001/jama.2016.20939",
+                  "nct": "NCT01986140",
+                  "pmid": "28196254"
+                }
+              },
+              "audit": {
+                "rules_passed": 58,
+                "composite_score": 88,
+                "verified_claims": 14,
+                "drafter_model": "gemini-helium",
+                "auditor_models": [
+                  "@cf/meta/llama-4-scout-17b-16e-instruct",
+                  "@cf/mistralai/mistral-small-3.1-24b-instruct"
+                ]
+              },
+              "correction_note": null,
+              "updated_at": "2027-01-15T08:21:04Z"
+            },
+            "saved_on": "2027-01-15",
+            "question": null,
+            "is_retracted": false
+          }
+        ]
+      },
+      "story": "c41a9e03-5d68-4b92-b1f7-0a7e5d2c8f03",
+      "expected": false
+    },
+    {
+      "name": "current-edition story with question returns true",
+      "has_edition": true,
+      "start": {
+        "saved": [
+          {
+            "story": {
+              "id": "c41a9e03-5d68-4b92-b1f7-0a7e5d2c8f03",
+              "cancer_tag": "Breast",
+              "evidence_stage": "phase3_trial",
+              "jurisdiction": "international",
+              "approval_pathway": "none",
+              "is_supportive_care": true,
+              "badge": "Randomized trial · Hair loss",
+              "headline": "Scalp cooling helped about half of women keep most of their hair during chemotherapy.",
+              "why_it_matters": "Chemotherapy can cause hair loss. In this trial, 48 of 95 women who used scalp cooling kept most of their hair after 4 cycles, compared with 0 of 47 women who did not use it.",
+              "key_takeaways": [
+                {
+                  "label": "By the numbers",
+                  "text": "Hair loss stayed below half for 50.5% of women with cooling and 0% without it."
+                },
+                {
+                  "label": "The catch",
+                  "text": "Quality-of-life scores did not differ between the two groups after 4 cycles."
+                },
+                {
+                  "label": "Side effects",
+                  "text": "Women reported 54 side effects from the device, and none were serious."
+                }
+              ],
+              "how_it_works": "Researchers at 7 sites in the United States split 182 women with breast cancer at random. In one group, 119 women used a scalp cooling device, and 63 women in the other group did not. A clinician who did not know who used the device judged hair loss after 4 cycles of chemotherapy.",
+              "whats_missing": "The results come from an early check of 142 women, and the trial stopped after that. Only side effects from the device were counted. More research is needed on lasting benefits and side effects.",
+              "glossary": [
+                {
+                  "term": "Cycle",
+                  "definition": "One round of treatment, followed by time to recover."
+                }
+              ],
+              "primary_source": {
+                "title": "Effect of a Scalp Cooling Device on Alopecia in Women Undergoing Chemotherapy for Breast Cancer: The SCALP Randomized Clinical Trial.",
+                "publisher": "JAMA",
+                "url": "https://doi.org/10.1001/jama.2016.20939",
+                "published_on": "2017-02-14",
+                "credit": null,
+                "identifiers": {
+                  "doi": "10.1001/jama.2016.20939",
+                  "nct": "NCT01986140",
+                  "pmid": "28196254"
+                }
+              },
+              "audit": {
+                "rules_passed": 58,
+                "composite_score": 88,
+                "verified_claims": 14,
+                "drafter_model": "gemini-helium",
+                "auditor_models": [
+                  "@cf/meta/llama-4-scout-17b-16e-instruct",
+                  "@cf/mistralai/mistral-small-3.1-24b-instruct"
+                ]
+              },
+              "correction_note": null,
+              "updated_at": "2027-01-15T08:21:04Z"
+            },
+            "saved_on": "2027-01-15",
+            "question": "Does our center offer scalp cooling?",
+            "is_retracted": false
+          }
+        ]
+      },
+      "story": "c41a9e03-5d68-4b92-b1f7-0a7e5d2c8f03",
+      "expected": true
+    },
+    {
+      "name": "prior-edition story without question returns true",
+      "has_edition": true,
+      "start": {
+        "saved": [
+          {
+            "story": {
+              "id": "7d3f6f0e-0000-4000-8000-0000000000aa",
+              "cancer_tag": "Supportive Care",
+              "evidence_stage": "systematic_review",
+              "jurisdiction": "international",
+              "approval_pathway": "none",
+              "is_supportive_care": true,
+              "badge": "Systematic review · Mouth sores",
+              "headline": "Cooling the mouth during chemotherapy probably prevents mouth sores, a review of 14 trials found.",
+              "why_it_matters": "Mouth sores can make it painful to eat and drink. In adults getting fluorouracil, about 444 of 1,000 people would get mouth sores with cooling, compared with 728 of 1,000 people without it.",
+              "key_takeaways": [
+                {
+                  "label": "By the numbers",
+                  "text": "The review combined 14 trials with 1,280 people."
+                },
+                {
+                  "label": "The catch",
+                  "text": "All of the trials had a high risk of bias."
+                },
+                {
+                  "label": "Side effects",
+                  "text": "Minor problems such as headaches, chills, numbness, and tooth pain were rare."
+                }
+              ],
+              "how_it_works": "The trials put people into groups at random. Some people cooled their mouths, and others had standard care or no treatment. The main result comes from 5 trials with 444 adults who had fluorouracil for solid cancers.",
+              "whats_missing": "There was little or no evidence on other chemotherapy, radiation, or targeted drugs, and none in children. For adults getting high-dose melphalan before a stem cell transplant, the size of the benefit is less certain. The search for trials ended in June 2015.",
+              "glossary": [
+                {
+                  "term": "Systematic review",
+                  "definition": "A study that finds every trial on a question and weighs them together."
+                },
+                {
+                  "term": "Risk of bias",
+                  "definition": "How likely it is that the way a study was run pushed its result one way."
+                }
+              ],
+              "primary_source": {
+                "title": "Interventions for preventing oral mucositis in patients with cancer receiving treatment: oral cryotherapy.",
+                "publisher": "The Cochrane Database of Systematic Reviews",
+                "url": "https://doi.org/10.1002/14651858.CD011552.pub2",
+                "published_on": "2015-12-23",
+                "credit": null,
+                "identifiers": {
+                  "doi": "10.1002/14651858.CD011552.pub2",
+                  "nct": null,
+                  "pmid": "26695736"
+                }
+              },
+              "audit": {
+                "rules_passed": 58,
+                "composite_score": 87,
+                "verified_claims": 10,
+                "drafter_model": "gemini-helium",
+                "auditor_models": [
+                  "@cf/meta/llama-4-scout-17b-16e-instruct",
+                  "@cf/mistralai/mistral-small-3.1-24b-instruct"
+                ]
+              },
+              "correction_note": null,
+              "updated_at": "2027-01-15T08:21:04Z"
+            },
+            "saved_on": "2026-12-30",
+            "question": null,
+            "is_retracted": false
+          }
+        ]
+      },
+      "story": "7d3f6f0e-0000-4000-8000-0000000000aa",
+      "expected": true
+    },
+    {
+      "name": "prior-edition story with question returns true",
+      "has_edition": true,
+      "start": {
+        "saved": [
+          {
+            "story": {
+              "id": "7d3f6f0e-0000-4000-8000-0000000000aa",
+              "cancer_tag": "Supportive Care",
+              "evidence_stage": "systematic_review",
+              "jurisdiction": "international",
+              "approval_pathway": "none",
+              "is_supportive_care": true,
+              "badge": "Systematic review · Mouth sores",
+              "headline": "Cooling the mouth during chemotherapy probably prevents mouth sores, a review of 14 trials found.",
+              "why_it_matters": "Mouth sores can make it painful to eat and drink. In adults getting fluorouracil, about 444 of 1,000 people would get mouth sores with cooling, compared with 728 of 1,000 people without it.",
+              "key_takeaways": [
+                {
+                  "label": "By the numbers",
+                  "text": "The review combined 14 trials with 1,280 people."
+                },
+                {
+                  "label": "The catch",
+                  "text": "All of the trials had a high risk of bias."
+                },
+                {
+                  "label": "Side effects",
+                  "text": "Minor problems such as headaches, chills, numbness, and tooth pain were rare."
+                }
+              ],
+              "how_it_works": "The trials put people into groups at random. Some people cooled their mouths, and others had standard care or no treatment. The main result comes from 5 trials with 444 adults who had fluorouracil for solid cancers.",
+              "whats_missing": "There was little or no evidence on other chemotherapy, radiation, or targeted drugs, and none in children. For adults getting high-dose melphalan before a stem cell transplant, the size of the benefit is less certain. The search for trials ended in June 2015.",
+              "glossary": [
+                {
+                  "term": "Systematic review",
+                  "definition": "A study that finds every trial on a question and weighs them together."
+                },
+                {
+                  "term": "Risk of bias",
+                  "definition": "How likely it is that the way a study was run pushed its result one way."
+                }
+              ],
+              "primary_source": {
+                "title": "Interventions for preventing oral mucositis in patients with cancer receiving treatment: oral cryotherapy.",
+                "publisher": "The Cochrane Database of Systematic Reviews",
+                "url": "https://doi.org/10.1002/14651858.CD011552.pub2",
+                "published_on": "2015-12-23",
+                "credit": null,
+                "identifiers": {
+                  "doi": "10.1002/14651858.CD011552.pub2",
+                  "nct": null,
+                  "pmid": "26695736"
+                }
+              },
+              "audit": {
+                "rules_passed": 58,
+                "composite_score": 87,
+                "verified_claims": 10,
+                "drafter_model": "gemini-helium",
+                "auditor_models": [
+                  "@cf/meta/llama-4-scout-17b-16e-instruct",
+                  "@cf/mistralai/mistral-small-3.1-24b-instruct"
+                ]
+              },
+              "correction_note": null,
+              "updated_at": "2027-01-15T08:21:04Z"
+            },
+            "saved_on": "2026-12-30",
+            "question": "Can I try ice chips?",
+            "is_retracted": false
+          }
+        ]
+      },
+      "story": "7d3f6f0e-0000-4000-8000-0000000000aa",
+      "expected": true
+    },
+    {
+      "name": "saved story with no edition loaded returns true",
+      "has_edition": false,
+      "start": {
+        "saved": [
+          {
+            "story": {
+              "id": "c41a9e03-5d68-4b92-b1f7-0a7e5d2c8f03",
+              "cancer_tag": "Breast",
+              "evidence_stage": "phase3_trial",
+              "jurisdiction": "international",
+              "approval_pathway": "none",
+              "is_supportive_care": true,
+              "badge": "Randomized trial · Hair loss",
+              "headline": "Scalp cooling helped about half of women keep most of their hair during chemotherapy.",
+              "why_it_matters": "Chemotherapy can cause hair loss. In this trial, 48 of 95 women who used scalp cooling kept most of their hair after 4 cycles, compared with 0 of 47 women who did not use it.",
+              "key_takeaways": [
+                {
+                  "label": "By the numbers",
+                  "text": "Hair loss stayed below half for 50.5% of women with cooling and 0% without it."
+                },
+                {
+                  "label": "The catch",
+                  "text": "Quality-of-life scores did not differ between the two groups after 4 cycles."
+                },
+                {
+                  "label": "Side effects",
+                  "text": "Women reported 54 side effects from the device, and none were serious."
+                }
+              ],
+              "how_it_works": "Researchers at 7 sites in the United States split 182 women with breast cancer at random. In one group, 119 women used a scalp cooling device, and 63 women in the other group did not. A clinician who did not know who used the device judged hair loss after 4 cycles of chemotherapy.",
+              "whats_missing": "The results come from an early check of 142 women, and the trial stopped after that. Only side effects from the device were counted. More research is needed on lasting benefits and side effects.",
+              "glossary": [
+                {
+                  "term": "Cycle",
+                  "definition": "One round of treatment, followed by time to recover."
+                }
+              ],
+              "primary_source": {
+                "title": "Effect of a Scalp Cooling Device on Alopecia in Women Undergoing Chemotherapy for Breast Cancer: The SCALP Randomized Clinical Trial.",
+                "publisher": "JAMA",
+                "url": "https://doi.org/10.1001/jama.2016.20939",
+                "published_on": "2017-02-14",
+                "credit": null,
+                "identifiers": {
+                  "doi": "10.1001/jama.2016.20939",
+                  "nct": "NCT01986140",
+                  "pmid": "28196254"
+                }
+              },
+              "audit": {
+                "rules_passed": 58,
+                "composite_score": 88,
+                "verified_claims": 14,
+                "drafter_model": "gemini-helium",
+                "auditor_models": [
+                  "@cf/meta/llama-4-scout-17b-16e-instruct",
+                  "@cf/mistralai/mistral-small-3.1-24b-instruct"
+                ]
+              },
+              "correction_note": null,
+              "updated_at": "2027-01-15T08:21:04Z"
+            },
+            "saved_on": "2027-01-15",
+            "question": null,
+            "is_retracted": false
+          }
+        ]
+      },
+      "story": "c41a9e03-5d68-4b92-b1f7-0a7e5d2c8f03",
+      "expected": true
     }
   ],
   "typed_text": [
@@ -1287,7 +2325,7 @@
   "model_names": [
     {
       "id": "gemini-helium",
-      "name": "Gemini Helium"
+      "name": "Google Gemini"
     },
     {
       "id": "@cf/meta/llama-4-scout-17b-16e-instruct",
@@ -1303,7 +2341,7 @@
     },
     {
       "id": "@cf/openai/gpt-oss-20b",
-      "name": "gpt-oss-20b"
+      "name": "OpenAI GPT-OSS 20B"
     },
     {
       "id": "@cf/maker/some-model-9",
@@ -1860,6 +2898,127 @@
       "expected": 0
     }
   ],
+  "deck_restore": [
+    {
+      "stories": [],
+      "open_story_id": null,
+      "expected": 0
+    },
+    {
+      "stories": [],
+      "open_story_id": "end",
+      "expected": 0
+    },
+    {
+      "stories": [
+        "a",
+        "b",
+        "c"
+      ],
+      "open_story_id": null,
+      "expected": 0
+    },
+    {
+      "stories": [
+        "a",
+        "b",
+        "c"
+      ],
+      "open_story_id": "b",
+      "expected": 1
+    },
+    {
+      "stories": [
+        "a",
+        "b",
+        "c"
+      ],
+      "open_story_id": "end",
+      "expected": 3
+    },
+    {
+      "stories": [
+        "a",
+        "b",
+        "c"
+      ],
+      "open_story_id": "missing",
+      "expected": 0
+    }
+  ],
+  "deck_jumps": [
+    {
+      "stories": [
+        "a",
+        "b",
+        "c"
+      ],
+      "page": 0,
+      "target": "c",
+      "expected": {
+        "story_count": 3,
+        "page": 2,
+        "is_at_end": false,
+        "can_go_back": true
+      }
+    },
+    {
+      "stories": [
+        "a",
+        "b",
+        "c"
+      ],
+      "page": 2,
+      "target": "a",
+      "expected": {
+        "story_count": 3,
+        "page": 0,
+        "is_at_end": false,
+        "can_go_back": false
+      }
+    },
+    {
+      "stories": [
+        "a",
+        "b",
+        "c"
+      ],
+      "page": 3,
+      "target": "b",
+      "expected": {
+        "story_count": 3,
+        "page": 1,
+        "is_at_end": false,
+        "can_go_back": true
+      }
+    },
+    {
+      "stories": [
+        "a",
+        "b",
+        "c"
+      ],
+      "page": 1,
+      "target": "missing",
+      "expected": {
+        "story_count": 3,
+        "page": 1,
+        "is_at_end": false,
+        "can_go_back": true
+      }
+    },
+    {
+      "stories": [],
+      "page": 0,
+      "target": "a",
+      "expected": {
+        "story_count": 0,
+        "page": 0,
+        "is_at_end": true,
+        "can_go_back": false
+      }
+    }
+  ],
   "refetch": [
     {
       "cached_at": null,
@@ -1892,96 +3051,224 @@
       "request": "running",
       "has_edition": false,
       "now": "2027-01-15T09:00:00Z",
+      "is_manual_refresh": false,
+      "expected": "loading"
+    },
+    {
+      "request": "running",
+      "has_edition": false,
+      "now": "2027-01-15T09:00:00Z",
+      "is_manual_refresh": true,
+      "expected": "checking"
+    },
+    {
+      "request": "running",
+      "has_edition": false,
+      "now": "2027-01-17T09:00:00Z",
+      "is_manual_refresh": false,
       "expected": "loading"
     },
     {
       "request": "running",
       "has_edition": false,
       "now": "2027-01-17T09:00:00Z",
-      "expected": "loading"
+      "is_manual_refresh": true,
+      "expected": "checking"
     },
     {
       "request": "running",
       "has_edition": true,
       "now": "2027-01-15T09:00:00Z",
+      "is_manual_refresh": false,
+      "expected": null
+    },
+    {
+      "request": "running",
+      "has_edition": true,
+      "now": "2027-01-15T09:00:00Z",
+      "is_manual_refresh": true,
+      "expected": "checking"
+    },
+    {
+      "request": "running",
+      "has_edition": true,
+      "now": "2027-01-17T09:00:00Z",
+      "is_manual_refresh": false,
       "expected": null
     },
     {
       "request": "running",
       "has_edition": true,
       "now": "2027-01-17T09:00:00Z",
+      "is_manual_refresh": true,
+      "expected": "checking"
+    },
+    {
+      "request": "accepted",
+      "has_edition": false,
+      "now": "2027-01-15T09:00:00Z",
+      "is_manual_refresh": false,
       "expected": null
     },
     {
       "request": "accepted",
       "has_edition": false,
       "now": "2027-01-15T09:00:00Z",
+      "is_manual_refresh": true,
       "expected": null
     },
     {
       "request": "accepted",
       "has_edition": false,
       "now": "2027-01-17T09:00:00Z",
+      "is_manual_refresh": false,
+      "expected": null
+    },
+    {
+      "request": "accepted",
+      "has_edition": false,
+      "now": "2027-01-17T09:00:00Z",
+      "is_manual_refresh": true,
       "expected": null
     },
     {
       "request": "accepted",
       "has_edition": true,
       "now": "2027-01-15T09:00:00Z",
+      "is_manual_refresh": false,
+      "expected": null
+    },
+    {
+      "request": "accepted",
+      "has_edition": true,
+      "now": "2027-01-15T09:00:00Z",
+      "is_manual_refresh": true,
       "expected": null
     },
     {
       "request": "accepted",
       "has_edition": true,
       "now": "2027-01-17T09:00:00Z",
+      "is_manual_refresh": false,
+      "expected": "stale"
+    },
+    {
+      "request": "accepted",
+      "has_edition": true,
+      "now": "2027-01-17T09:00:00Z",
+      "is_manual_refresh": true,
       "expected": "stale"
     },
     {
       "request": "offline",
       "has_edition": false,
       "now": "2027-01-15T09:00:00Z",
+      "is_manual_refresh": false,
+      "expected": "offlineEmpty"
+    },
+    {
+      "request": "offline",
+      "has_edition": false,
+      "now": "2027-01-15T09:00:00Z",
+      "is_manual_refresh": true,
       "expected": "offlineEmpty"
     },
     {
       "request": "offline",
       "has_edition": false,
       "now": "2027-01-17T09:00:00Z",
+      "is_manual_refresh": false,
+      "expected": "offlineEmpty"
+    },
+    {
+      "request": "offline",
+      "has_edition": false,
+      "now": "2027-01-17T09:00:00Z",
+      "is_manual_refresh": true,
       "expected": "offlineEmpty"
     },
     {
       "request": "offline",
       "has_edition": true,
       "now": "2027-01-15T09:00:00Z",
+      "is_manual_refresh": false,
+      "expected": "offlineCached"
+    },
+    {
+      "request": "offline",
+      "has_edition": true,
+      "now": "2027-01-15T09:00:00Z",
+      "is_manual_refresh": true,
       "expected": "offlineCached"
     },
     {
       "request": "offline",
       "has_edition": true,
       "now": "2027-01-17T09:00:00Z",
+      "is_manual_refresh": false,
+      "expected": "offlineCached"
+    },
+    {
+      "request": "offline",
+      "has_edition": true,
+      "now": "2027-01-17T09:00:00Z",
+      "is_manual_refresh": true,
       "expected": "offlineCached"
     },
     {
       "request": "refused",
       "has_edition": false,
       "now": "2027-01-15T09:00:00Z",
+      "is_manual_refresh": false,
+      "expected": "verifyFailed"
+    },
+    {
+      "request": "refused",
+      "has_edition": false,
+      "now": "2027-01-15T09:00:00Z",
+      "is_manual_refresh": true,
       "expected": "verifyFailed"
     },
     {
       "request": "refused",
       "has_edition": false,
       "now": "2027-01-17T09:00:00Z",
+      "is_manual_refresh": false,
+      "expected": "verifyFailed"
+    },
+    {
+      "request": "refused",
+      "has_edition": false,
+      "now": "2027-01-17T09:00:00Z",
+      "is_manual_refresh": true,
       "expected": "verifyFailed"
     },
     {
       "request": "refused",
       "has_edition": true,
       "now": "2027-01-15T09:00:00Z",
+      "is_manual_refresh": false,
+      "expected": "verifyFailed"
+    },
+    {
+      "request": "refused",
+      "has_edition": true,
+      "now": "2027-01-15T09:00:00Z",
+      "is_manual_refresh": true,
       "expected": "verifyFailed"
     },
     {
       "request": "refused",
       "has_edition": true,
       "now": "2027-01-17T09:00:00Z",
+      "is_manual_refresh": false,
+      "expected": "verifyFailed"
+    },
+    {
+      "request": "refused",
+      "has_edition": true,
+      "now": "2027-01-17T09:00:00Z",
+      "is_manual_refresh": true,
       "expected": "verifyFailed"
     }
   ],
@@ -2059,6 +3346,189 @@
       "published_at": "2027-01-15T08:21:04Z",
       "now": "2027-01-16T20:21:05Z",
       "expected": true
+    }
+  ],
+  "next_day_edition": {
+    "edition": {
+      "format": "chairside.edition",
+      "version": 1,
+      "edition_date": "2027-01-16",
+      "published_at": "2027-01-16T08:21:04Z",
+      "stories": [
+        {
+          "id": "e06f2b8d-4c71-4395-8d2a-6f9b3e1c5a06",
+          "cancer_tag": "Other & Multi-Cancer",
+          "evidence_stage": "clinical_guideline",
+          "jurisdiction": "international",
+          "approval_pathway": "none",
+          "is_supportive_care": true,
+          "badge": "Clinical guideline · Exercise",
+          "headline": "A US cancer doctors' group advises regular exercise during active cancer treatment.",
+          "why_it_matters": "In many studies, people who exercised during cancer treatment were fitter, stronger, and less tired. The group says care teams should recommend regular aerobic and strength exercise. The advice is for people whose treatment aims to get rid of the cancer.",
+          "key_takeaways": [
+            {
+              "label": "By the numbers",
+              "text": "The panel weighed 52 systematic reviews and 23 more randomized trials."
+            },
+            {
+              "label": "The catch",
+              "text": "Evidence on other diets and on weight loss was very limited."
+            },
+            {
+              "label": "On diets",
+              "text": "The group does not recommend neutropenic diets to prevent infection."
+            }
+          ],
+          "how_it_works": "The group is the American Society of Clinical Oncology, or ASCO. Its expert panel searched for studies from January 2000 to May 2021. The most common cancers studied were breast, prostate, lung, and colorectal. In people with lung cancer, exercise before surgery led to shorter hospital stays and fewer complications.",
+          "whats_missing": "People with advanced cancer need special consideration, the panel says. It asks for more research, above all on diet and weight loss. The summary does not say how much exercise is enough.",
+          "glossary": [
+            {
+              "term": "Aerobic exercise",
+              "definition": "Movement that raises the heart rate, such as walking fast."
+            },
+            {
+              "term": "Neutropenic diet",
+              "definition": "A diet that avoids foods thought to carry germs."
+            }
+          ],
+          "primary_source": {
+            "title": "Exercise, Diet, and Weight Management During Cancer Treatment: ASCO Guideline.",
+            "publisher": "Journal of Clinical Oncology",
+            "url": "https://doi.org/10.1200/JCO.22.00687",
+            "published_on": "2022-05-16",
+            "credit": null,
+            "identifiers": {
+              "doi": "10.1200/JCO.22.00687",
+              "nct": null,
+              "pmid": "35576506"
+            }
+          },
+          "audit": {
+            "rules_passed": 58,
+            "composite_score": 90,
+            "verified_claims": 9,
+            "drafter_model": "gemini-helium",
+            "auditor_models": [
+              "@cf/meta/llama-4-scout-17b-16e-instruct",
+              "@cf/mistralai/mistral-small-3.1-24b-instruct"
+            ]
+          },
+          "correction_note": null,
+          "updated_at": "2027-01-15T08:21:04Z"
+        }
+      ],
+      "retracted_ids": []
+    },
+    "envelope": {
+      "format": "chairside.signed-edition",
+      "version": 1,
+      "key_id": "2000-01",
+      "payload": "eyJmb3JtYXQiOiJjaGFpcnNpZGUuZWRpdGlvbiIsInZlcnNpb24iOjEsImVkaXRpb25fZGF0ZSI6IjIwMjctMDEtMTYiLCJwdWJsaXNoZWRfYXQiOiIyMDI3LTAxLTE2VDA4OjIxOjA0WiIsInN0b3JpZXMiOlt7ImlkIjoiZTA2ZjJiOGQtNGM3MS00Mzk1LThkMmEtNmY5YjNlMWM1YTA2IiwiY2FuY2VyX3RhZyI6Ik90aGVyICYgTXVsdGktQ2FuY2VyIiwiZXZpZGVuY2Vfc3RhZ2UiOiJjbGluaWNhbF9ndWlkZWxpbmUiLCJqdXJpc2RpY3Rpb24iOiJpbnRlcm5hdGlvbmFsIiwiYXBwcm92YWxfcGF0aHdheSI6Im5vbmUiLCJpc19zdXBwb3J0aXZlX2NhcmUiOnRydWUsImJhZGdlIjoiQ2xpbmljYWwgZ3VpZGVsaW5lIMK3IEV4ZXJjaXNlIiwiaGVhZGxpbmUiOiJBIFVTIGNhbmNlciBkb2N0b3JzJyBncm91cCBhZHZpc2VzIHJlZ3VsYXIgZXhlcmNpc2UgZHVyaW5nIGFjdGl2ZSBjYW5jZXIgdHJlYXRtZW50LiIsIndoeV9pdF9tYXR0ZXJzIjoiSW4gbWFueSBzdHVkaWVzLCBwZW9wbGUgd2hvIGV4ZXJjaXNlZCBkdXJpbmcgY2FuY2VyIHRyZWF0bWVudCB3ZXJlIGZpdHRlciwgc3Ryb25nZXIsIGFuZCBsZXNzIHRpcmVkLiBUaGUgZ3JvdXAgc2F5cyBjYXJlIHRlYW1zIHNob3VsZCByZWNvbW1lbmQgcmVndWxhciBhZXJvYmljIGFuZCBzdHJlbmd0aCBleGVyY2lzZS4gVGhlIGFkdmljZSBpcyBmb3IgcGVvcGxlIHdob3NlIHRyZWF0bWVudCBhaW1zIHRvIGdldCByaWQgb2YgdGhlIGNhbmNlci4iLCJrZXlfdGFrZWF3YXlzIjpbeyJsYWJlbCI6IkJ5IHRoZSBudW1iZXJzIiwidGV4dCI6IlRoZSBwYW5lbCB3ZWlnaGVkIDUyIHN5c3RlbWF0aWMgcmV2aWV3cyBhbmQgMjMgbW9yZSByYW5kb21pemVkIHRyaWFscy4ifSx7ImxhYmVsIjoiVGhlIGNhdGNoIiwidGV4dCI6IkV2aWRlbmNlIG9uIG90aGVyIGRpZXRzIGFuZCBvbiB3ZWlnaHQgbG9zcyB3YXMgdmVyeSBsaW1pdGVkLiJ9LHsibGFiZWwiOiJPbiBkaWV0cyIsInRleHQiOiJUaGUgZ3JvdXAgZG9lcyBub3QgcmVjb21tZW5kIG5ldXRyb3BlbmljIGRpZXRzIHRvIHByZXZlbnQgaW5mZWN0aW9uLiJ9XSwiaG93X2l0X3dvcmtzIjoiVGhlIGdyb3VwIGlzIHRoZSBBbWVyaWNhbiBTb2NpZXR5IG9mIENsaW5pY2FsIE9uY29sb2d5LCBvciBBU0NPLiBJdHMgZXhwZXJ0IHBhbmVsIHNlYXJjaGVkIGZvciBzdHVkaWVzIGZyb20gSmFudWFyeSAyMDAwIHRvIE1heSAyMDIxLiBUaGUgbW9zdCBjb21tb24gY2FuY2VycyBzdHVkaWVkIHdlcmUgYnJlYXN0LCBwcm9zdGF0ZSwgbHVuZywgYW5kIGNvbG9yZWN0YWwuIEluIHBlb3BsZSB3aXRoIGx1bmcgY2FuY2VyLCBleGVyY2lzZSBiZWZvcmUgc3VyZ2VyeSBsZWQgdG8gc2hvcnRlciBob3NwaXRhbCBzdGF5cyBhbmQgZmV3ZXIgY29tcGxpY2F0aW9ucy4iLCJ3aGF0c19taXNzaW5nIjoiUGVvcGxlIHdpdGggYWR2YW5jZWQgY2FuY2VyIG5lZWQgc3BlY2lhbCBjb25zaWRlcmF0aW9uLCB0aGUgcGFuZWwgc2F5cy4gSXQgYXNrcyBmb3IgbW9yZSByZXNlYXJjaCwgYWJvdmUgYWxsIG9uIGRpZXQgYW5kIHdlaWdodCBsb3NzLiBUaGUgc3VtbWFyeSBkb2VzIG5vdCBzYXkgaG93IG11Y2ggZXhlcmNpc2UgaXMgZW5vdWdoLiIsImdsb3NzYXJ5IjpbeyJ0ZXJtIjoiQWVyb2JpYyBleGVyY2lzZSIsImRlZmluaXRpb24iOiJNb3ZlbWVudCB0aGF0IHJhaXNlcyB0aGUgaGVhcnQgcmF0ZSwgc3VjaCBhcyB3YWxraW5nIGZhc3QuIn0seyJ0ZXJtIjoiTmV1dHJvcGVuaWMgZGlldCIsImRlZmluaXRpb24iOiJBIGRpZXQgdGhhdCBhdm9pZHMgZm9vZHMgdGhvdWdodCB0byBjYXJyeSBnZXJtcy4ifV0sInByaW1hcnlfc291cmNlIjp7InRpdGxlIjoiRXhlcmNpc2UsIERpZXQsIGFuZCBXZWlnaHQgTWFuYWdlbWVudCBEdXJpbmcgQ2FuY2VyIFRyZWF0bWVudDogQVNDTyBHdWlkZWxpbmUuIiwicHVibGlzaGVyIjoiSm91cm5hbCBvZiBDbGluaWNhbCBPbmNvbG9neSIsInVybCI6Imh0dHBzOi8vZG9pLm9yZy8xMC4xMjAwL0pDTy4yMi4wMDY4NyIsInB1Ymxpc2hlZF9vbiI6IjIwMjItMDUtMTYiLCJjcmVkaXQiOm51bGwsImlkZW50aWZpZXJzIjp7ImRvaSI6IjEwLjEyMDAvSkNPLjIyLjAwNjg3IiwibmN0IjpudWxsLCJwbWlkIjoiMzU1NzY1MDYifX0sImF1ZGl0Ijp7InJ1bGVzX3Bhc3NlZCI6NTgsImNvbXBvc2l0ZV9zY29yZSI6OTAsInZlcmlmaWVkX2NsYWltcyI6OSwiZHJhZnRlcl9tb2RlbCI6ImdlbWluaS1oZWxpdW0iLCJhdWRpdG9yX21vZGVscyI6WyJAY2YvbWV0YS9sbGFtYS00LXNjb3V0LTE3Yi0xNmUtaW5zdHJ1Y3QiLCJAY2YvbWlzdHJhbGFpL21pc3RyYWwtc21hbGwtMy4xLTI0Yi1pbnN0cnVjdCJdfSwiY29ycmVjdGlvbl9ub3RlIjpudWxsLCJ1cGRhdGVkX2F0IjoiMjAyNy0wMS0xNVQwODoyMTowNFoifV0sInJldHJhY3RlZF9pZHMiOltdfQ==",
+      "signature": "kSuEz0kXWM9iM4vBE7lHWBm/QTIqoAGExfLKkro/KxaXlVMgCt5rc6hJdIJsFODPPiUds7FB5TCP9sRNZPoOAw=="
+    }
+  },
+  "filter_counts": [
+    {
+      "name": "sample edition with none saved",
+      "is_empty_edition": false,
+      "saved_count": 0,
+      "expected": {
+        "all": 6,
+        "saved": 0,
+        "topics": {
+          "Breast": 1,
+          "Lung": 1,
+          "Colorectal & GI": 1,
+          "Blood & Marrow": 0,
+          "Prostate": 0,
+          "Gynecologic": 0,
+          "Melanoma": 0,
+          "Kidney & Bladder": 0,
+          "Brain & CNS": 0,
+          "Head & Neck": 0,
+          "Sarcoma": 0,
+          "Other & Multi-Cancer": 2,
+          "Supportive Care": 3
+        }
+      }
+    },
+    {
+      "name": "sample edition with two saved",
+      "is_empty_edition": false,
+      "saved_count": 2,
+      "expected": {
+        "all": 6,
+        "saved": 2,
+        "topics": {
+          "Breast": 1,
+          "Lung": 1,
+          "Colorectal & GI": 1,
+          "Blood & Marrow": 0,
+          "Prostate": 0,
+          "Gynecologic": 0,
+          "Melanoma": 0,
+          "Kidney & Bladder": 0,
+          "Brain & CNS": 0,
+          "Head & Neck": 0,
+          "Sarcoma": 0,
+          "Other & Multi-Cancer": 2,
+          "Supportive Care": 3
+        }
+      }
+    },
+    {
+      "name": "empty edition with one saved",
+      "is_empty_edition": true,
+      "saved_count": 1,
+      "expected": {
+        "all": 0,
+        "saved": 1,
+        "topics": {
+          "Breast": 0,
+          "Lung": 0,
+          "Colorectal & GI": 0,
+          "Blood & Marrow": 0,
+          "Prostate": 0,
+          "Gynecologic": 0,
+          "Melanoma": 0,
+          "Kidney & Bladder": 0,
+          "Brain & CNS": 0,
+          "Head & Neck": 0,
+          "Sarcoma": 0,
+          "Other & Multi-Cancer": 0,
+          "Supportive Care": 0
+        }
+      }
+    }
+  ],
+  "filter_copy": [
+    {
+      "label": "Breast",
+      "count": 0,
+      "toggle": "Breast (0)",
+      "accessible": "Breast, 0 stories",
+      "done": "Done (0 stories today)"
+    },
+    {
+      "label": "Breast",
+      "count": 1,
+      "toggle": "Breast (1)",
+      "accessible": "Breast, 1 story",
+      "done": "Show 1 story"
+    },
+    {
+      "label": "Breast",
+      "count": 2,
+      "toggle": "Breast (2)",
+      "accessible": "Breast, 2 stories",
+      "done": "Show 2 stories"
+    },
+    {
+      "label": "Breast",
+      "count": 6,
+      "toggle": "Breast (6)",
+      "accessible": "Breast, 6 stories",
+      "done": "Show 6 stories"
     }
   ]
 }
