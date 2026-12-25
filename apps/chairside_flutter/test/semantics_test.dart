@@ -22,6 +22,19 @@ const _tools = [
   'button: ${AppCopy.dockAbout}',
 ];
 
+bool _hasRing(Reader reader, String label) =>
+    reader.tester
+        .widget<CustomPaint>(
+          find
+              .descendant(
+                of: reader.button(label),
+                matching: find.byType(CustomPaint),
+              )
+              .first,
+        )
+        .foregroundPainter !=
+    null;
+
 void main() {
   final story = sampleEdition.stories.first;
 
@@ -260,25 +273,13 @@ void main() {
     'everything works from a keyboard, with a ring around the focus',
     (tester) async {
       final reader = await Reader.open(tester);
-      bool hasRing(String label) =>
-          tester
-              .widget<CustomPaint>(
-                find
-                    .descendant(
-                      of: reader.button(label),
-                      matching: find.byType(CustomPaint),
-                    )
-                    .first,
-              )
-              .foregroundPainter !=
-          null;
 
-      for (var i = 0; i < 40 && !hasRing(AppCopy.dockNext); i++) {
+      for (var i = 0; i < 40 && !_hasRing(reader, AppCopy.dockNext); i++) {
         await tester.sendKeyEvent(LogicalKeyboardKey.tab);
         await tester.pumpAndSettle();
       }
-      expect(hasRing(AppCopy.dockNext), isTrue);
-      expect(hasRing(AppCopy.dockFilter), isFalse);
+      expect(_hasRing(reader, AppCopy.dockNext), isTrue);
+      expect(_hasRing(reader, AppCopy.dockFilter), isFalse);
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pumpAndSettle();
       expect(find.text(AppCopy.storyPosition(2, 6)), findsOneWidget);
@@ -338,19 +339,6 @@ void main() {
         AppCopy.dockNext,
       ];
 
-      bool hasRing(String label) =>
-          tester
-              .widget<CustomPaint>(
-                find
-                    .descendant(
-                      of: reader.button(label),
-                      matching: find.byType(CustomPaint),
-                    )
-                    .first,
-              )
-              .foregroundPainter !=
-          null;
-
       Future<List<String>> tabThroughDock() async {
         FocusManager.instance.primaryFocus?.unfocus();
         await tester.pumpAndSettle();
@@ -359,7 +347,8 @@ void main() {
           await tester.sendKeyEvent(LogicalKeyboardKey.tab);
           await tester.pumpAndSettle();
           for (final label in dockLabels) {
-            if (hasRing(label) && (visited.isEmpty || visited.last != label)) {
+            if (_hasRing(reader, label) &&
+                (visited.isEmpty || visited.last != label)) {
               visited.add(label);
             }
           }
@@ -382,24 +371,11 @@ void main() {
     await reader.turn();
     expect(find.text(AppCopy.storyPosition(2, 6)), findsOneWidget);
 
-    bool hasRing(String label) =>
-        tester
-            .widget<CustomPaint>(
-              find
-                  .descendant(
-                    of: reader.button(label),
-                    matching: find.byType(CustomPaint),
-                  )
-                  .first,
-            )
-            .foregroundPainter !=
-        null;
-
-    for (var i = 0; i < 40 && !hasRing(AppCopy.dockPrevious); i++) {
+    for (var i = 0; i < 40 && !_hasRing(reader, AppCopy.dockPrevious); i++) {
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
       await tester.pumpAndSettle();
     }
-    expect(hasRing(AppCopy.dockPrevious), isTrue);
+    expect(_hasRing(reader, AppCopy.dockPrevious), isTrue);
 
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
@@ -416,7 +392,7 @@ void main() {
 
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.pumpAndSettle();
-    expect(hasRing(story.glossary.first.term), isTrue);
+    expect(_hasRing(reader, story.glossary.first.term), isTrue);
   });
 
   testWidgets('opening a sheet right after a turn cancels page focus handoff', (

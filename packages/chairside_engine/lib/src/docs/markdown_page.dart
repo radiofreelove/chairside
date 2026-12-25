@@ -31,11 +31,10 @@ final class MarkdownPage {
   }
 
   static final _fence = RegExp('^( *)(`{3,}|~{3,})(.*)\$');
-  static final _inlineCode = RegExp('(?<!`)(`+)(?!`)(.+?)(?<!`)\\1(?!`)');
   static final _comment = RegExp('<!--.*?-->', dotAll: true);
   static final _heading = RegExp(r'^ {0,3}#{1,6} +(.+?) *#*$', multiLine: true);
   static final _link = RegExp(
-    r'!?\[(?:[^\[\]]|\[[^\]]*\])*\]\((<[^>\n]*>|[^()\s]*)(?: +"[^"]*")?\)',
+    r'\[(?:[^\[\]]|\[[^\]]*\])*\]\((<[^>\n]*>|[^()\s]*)(?: +"[^"]*")?\)',
   );
   static final _address = RegExp(
     r'<(?:https?|mailto):[^>]*>|https?://[^\s)>]+',
@@ -62,7 +61,7 @@ final class MarkdownPage {
     var start = 0;
     var code = <String>[];
     for (final (index, line) in lines.indexed) {
-      final match = _fence.firstMatch(line);
+      final match = _matchFence(line);
       final mark = match?.group(2);
       if (fence == null) {
         if (mark == null || mark.startsWith('`') && match![3]!.contains('`')) {
@@ -81,12 +80,65 @@ final class MarkdownPage {
       } else {
         code.add(line);
       }
-      kept.add(_blank(line));
+      kept.add(' ' * line.length);
     }
-    _open = kept
-        .join('\n')
-        .replaceAllMapped(_inlineCode, (match) => _blank(match[0]!))
+    _open = _hideInlineCode(kept.join('\n'))
         .replaceAllMapped(_comment, (match) => _blank(match[0]!));
+  }
+
+  static RegExpMatch? _matchFence(String line) {
+    var i = 0;
+    while (i < line.length && line.codeUnitAt(i) == 0x20) {
+      i++;
+    }
+    if (i == line.length) return null;
+    final first = line.codeUnitAt(i);
+    if (first != 0x60 && first != 0x7e) return null;
+    return _fence.firstMatch(line);
+  }
+
+  static String _hideInlineCode(String text) {
+    var tick = text.indexOf('`');
+    if (tick < 0) return text;
+    StringBuffer? out;
+    var copied = 0;
+    while (tick >= 0) {
+      var openEnd = tick + 1;
+      while (openEnd < text.length && text.codeUnitAt(openEnd) == 0x60) {
+        openEnd++;
+      }
+      final count = openEnd - tick;
+      final lineEnd = text.indexOf('\n', openEnd);
+      final limit = lineEnd < 0 ? text.length : lineEnd;
+      var scan = openEnd;
+      var closeEnd = -1;
+      while (scan < limit) {
+        final next = text.indexOf('`', scan);
+        if (next < 0 || next >= limit) break;
+        var runEnd = next + 1;
+        while (runEnd < limit && text.codeUnitAt(runEnd) == 0x60) {
+          runEnd++;
+        }
+        if (runEnd - next == count) {
+          closeEnd = runEnd;
+          break;
+        }
+        scan = runEnd;
+      }
+      if (closeEnd >= 0) {
+        out ??= StringBuffer();
+        out
+          ..write(text.substring(copied, tick))
+          ..write(' ' * (closeEnd - tick));
+        copied = closeEnd;
+        tick = text.indexOf('`', closeEnd);
+      } else {
+        tick = text.indexOf('`', openEnd);
+      }
+    }
+    if (out == null) return text;
+    out.write(text.substring(copied));
+    return out.toString();
   }
 
   /// Spaces in place of everything but the ends of lines.
@@ -144,10 +196,7 @@ final class MarkdownPage {
           .firstMatch(line)![1]!
           .replaceAllMapped(_link, (link) {
             final whole = link[0]!;
-            return whole.substring(
-              whole.startsWith('!') ? 2 : 1,
-              whole.lastIndexOf(']('),
-            );
+            return whole.substring(1, whole.lastIndexOf(']('));
           })
           .toLowerCase()
           .replaceAll(_anchorStrip, '')
