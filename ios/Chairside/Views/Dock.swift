@@ -8,6 +8,9 @@ struct DockAction {
   /// The symbol beside or above the words.
   let symbol: Symbol
 
+  /// What assistive technology calls the button when it needs more context than `label`.
+  var accessibilityLabel: String? = nil
+
   /// What it does.
   let perform: @MainActor () -> Void
 }
@@ -184,6 +187,7 @@ struct Dock: View {
           .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .buttonStyle(PressStyle())
+        .accessibilityLabel(action.accessibilityLabel ?? action.label)
         .accessibilitySortPriority(order(index))
       }
     }
@@ -291,6 +295,8 @@ struct DockRows: View {
   }
 
   private func row(_ action: DockAction) -> some View {
-    CapsuleButton(label: action.label, symbol: action.symbol, action: action.perform)
+    CapsuleButton(
+      label: action.label, symbol: action.symbol, accessibilityLabel: action.accessibilityLabel,
+      action: action.perform)
   }
 }

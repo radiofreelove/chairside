@@ -113,6 +113,10 @@ abstract final class AppCopy {
   /// The dock button for saved stories and questions.
   static const dockVisitPrep = 'Visit prep';
 
+  /// The accessible label of the Visit prep dock button when a saved story was
+  /// retracted.
+  static const dockVisitPrepRetracted = 'Visit prep, retracted story to review';
+
   /// The dock button for the publication's own facts.
   static const dockAbout = 'About';
 
@@ -267,6 +271,18 @@ abstract final class AppCopy {
       'This story was retracted after its source changed. Do not rely on it; '
       'remove it when ready.';
 
+  /// Shown on the main screen when at least one saved story was retracted.
+  static const retractedSavedNotice =
+      'A story you saved for Visit prep was retracted. It will not be included '
+      'when you share or print.';
+
+  /// The button in the main-screen retraction notice that opens visit prep.
+  static const reviewVisitPrep = 'Review Visit prep';
+
+  /// Shown above Share and Print in visit prep when retracted stories exist.
+  static const visitRetractedExcluded =
+      'Retracted stories are left out when you share or print.';
+
   /// The title of the about sheet.
   static const aboutTitle = 'About Chairside';
 
@@ -401,6 +417,7 @@ abstract final class AppCopy {
     'dockFilter': dockFilter,
     'dockComfort': dockComfort,
     'dockVisitPrep': dockVisitPrep,
+    'dockVisitPrepRetracted': dockVisitPrepRetracted,
     'dockAbout': dockAbout,
     'dockPrevious': dockPrevious,
     'dockNext': dockNext,
@@ -448,6 +465,9 @@ abstract final class AppCopy {
     'visitNotes': visitNotes,
     'visitMade': visitMadeTemplate,
     'retractedSaved': retractedSaved,
+    'retractedSavedNotice': retractedSavedNotice,
+    'reviewVisitPrep': reviewVisitPrep,
+    'visitRetractedExcluded': visitRetractedExcluded,
     'aboutTitle': aboutTitle,
     'aboutWhat': aboutWhat,
     'aboutMethod': aboutMethod,

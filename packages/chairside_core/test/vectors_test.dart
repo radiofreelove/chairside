@@ -641,12 +641,20 @@ void _expectState(ReaderStateMachine machine, Map<String, Object?> expected) {
     now: sampleNow,
   );
   expect(notice?.name, expected['notice']);
+  expect(
+    retractedSavedNotice(machine.state)?.name,
+    expected['retracted_saved_notice'],
+  );
   if (expected['nod_count'] case final int count) {
     expect(machine.state.nods, hasLength(count));
     expect(machine.state.nods.first, expected['oldest_nod']);
   }
   if (expected['today'] case final String today) {
     final date = CalendarDate.parse(today);
+    expect(
+      !hasExportableVisitPrep(machine.state),
+      expected['visit_prep_is_empty'],
+    );
     expect(
       formatVisitPrepPlainText(machine.state, today: date),
       expected['plain_text'],

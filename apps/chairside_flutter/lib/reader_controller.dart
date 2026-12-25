@@ -67,6 +67,15 @@ final class ReaderController extends ChangeNotifier {
   ReaderNotice? get emptyNote =>
       emptyNotice(state, request: _request, now: _now());
 
+  /// What to say when at least one saved story has been retracted, or null.
+  ReaderNotice? get retractedSavedNote => retractedSavedNotice(state);
+
+  /// Whether any saved story has been retracted.
+  bool get hasRetractedSaved => retractedSavedNote != null;
+
+  /// Whether visit prep has active saved stories or note text to export.
+  bool get hasVisitPrepExport => hasExportableVisitPrep(state);
+
   List<String> get _storyIds => [for (final story in stories) story.id];
 
   Story? get _openStory =>

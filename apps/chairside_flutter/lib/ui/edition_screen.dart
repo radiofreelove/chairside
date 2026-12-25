@@ -110,6 +110,9 @@ class _EditionScreenState extends State<EditionScreen> {
           AppCopy.dockVisitPrep,
           LineIcon.visitPrep,
           () => _openSheet(const VisitPrepSheet()),
+          semanticsLabel: controller.hasRetractedSaved
+              ? AppCopy.dockVisitPrepRetracted
+              : null,
         ),
         DockAction(
           AppCopy.dockAbout,
@@ -148,7 +151,13 @@ class _EditionScreenState extends State<EditionScreen> {
         'end',
         _RestingPage(after: after, headline: ReaderNotice.noStories.text),
       ),
-      _ when stories.isEmpty => ('notice', _NoticePage(after: after)),
+      _ when stories.isEmpty => (
+        'notice',
+        _NoticePage(
+          after: after,
+          onReviewVisitPrep: () => _openSheet(const VisitPrepSheet()),
+        ),
+      ),
       _ when deck.isAtEnd => (
         'end',
         _RestingPage(after: after, headline: AppCopy.endCardHeadline),
@@ -160,6 +169,7 @@ class _EditionScreenState extends State<EditionScreen> {
           place: EditionPlace.story(deck.index + 1, stories.length),
           after: after,
           onOpenWord: (item) => _openSheet(GlossarySheet(item)),
+          onReviewVisitPrep: () => _openSheet(const VisitPrepSheet()),
         ),
       ),
     };
@@ -431,19 +441,23 @@ class _StoryPage extends StatelessWidget {
     required this.place,
     required this.after,
     required this.onOpenWord,
+    required this.onReviewVisitPrep,
   });
 
   final Story story;
   final EditionPlace place;
   final _AfterPage after;
   final ValueChanged<GlossaryItem> onOpenWord;
+  final VoidCallback onReviewVisitPrep;
 
   @override
   Widget build(BuildContext context) {
     final theme = ReaderTheme.of(context);
     final controller = ReaderScope.of(context, aspect: ReaderAspect.edition);
     final isFirst = place.current == 1;
-    final note = isFirst ? controller.editionNote : null;
+    final notes = isFirst
+        ? [?controller.editionNote, ?controller.retractedSavedNote]
+        : const <ReaderNotice>[];
     return _SheetPage(
       header: isFirst
           ? MastheadLayout.opening(
@@ -454,7 +468,17 @@ class _StoryPage extends StatelessWidget {
           : MastheadLayout.strip(theme, place: place),
       after: after,
       children: [
-        if (note != null) ShadedPart(child: _Notice(note)),
+        if (notes.isNotEmpty)
+          ShadedPart(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: ChairsideTokens.spaceL,
+              children: [
+                for (final note in notes)
+                  _Notice(note, onReviewVisitPrep: onReviewVisitPrep),
+              ],
+            ),
+          ),
         StorySheet(
           story: story,
           controller: controller,
@@ -467,14 +491,23 @@ class _StoryPage extends StatelessWidget {
 
 /// A calm sentence, and a way to do something about it if there is one.
 class _Notice extends StatelessWidget {
-  const _Notice(this.notice, {this.style = ChairsideType.note});
+  const _Notice(
+    this.notice, {
+    required this.onReviewVisitPrep,
+    this.style = ChairsideType.note,
+  });
 
   final ReaderNotice notice;
+  final VoidCallback onReviewVisitPrep;
   final TextStyle style;
 
   @override
   Widget build(BuildContext context) {
+    final theme = ReaderTheme.of(context);
     final controller = ReaderScope.read(context);
+    final color = notice == ReaderNotice.retractedSaved
+        ? theme.palette.accentAttention
+        : null;
     final action = switch (notice) {
       ReaderNotice(canRetry: true) => (
         AppCopy.retry,
@@ -484,6 +517,10 @@ class _Notice extends StatelessWidget {
         AppCopy.filterClear,
         controller.showEverything,
       ),
+      ReaderNotice.retractedSaved => (
+        AppCopy.reviewVisitPrep,
+        onReviewVisitPrep,
+      ),
       _ => null,
     };
     return Column(
@@ -492,7 +529,7 @@ class _Notice extends StatelessWidget {
       children: [
         Semantics(
           liveRegion: true,
-          child: Text(notice.text, style: ReaderTheme.of(context).text(style)),
+          child: Text(notice.text, style: theme.text(style, color: color)),
         ),
         if (action case (final label, final onPressed))
           CapsuleGroup(
@@ -505,9 +542,10 @@ class _Notice extends StatelessWidget {
 
 /// The first page when there is no story to show.
 class _NoticePage extends StatelessWidget {
-  const _NoticePage({required this.after});
+  const _NoticePage({required this.after, required this.onReviewVisitPrep});
 
   final _AfterPage after;
+  final VoidCallback onReviewVisitPrep;
 
   @override
   Widget build(BuildContext context) {
@@ -519,10 +557,18 @@ class _NoticePage extends StatelessWidget {
       ),
       after: after,
       children: [
+        if (controller.retractedSavedNote case final retracted?)
+          ShadedPart(
+            child: _Notice(retracted, onReviewVisitPrep: onReviewVisitPrep),
+          ),
         for (final notice in [?controller.editionNote, ?controller.emptyNote])
           Inside(
             top: ChairsideTokens.spaceXxl,
-            child: _Notice(notice, style: ChairsideType.lead),
+            child: _Notice(
+              notice,
+              style: ChairsideType.lead,
+              onReviewVisitPrep: onReviewVisitPrep,
+            ),
           ),
       ],
     );

@@ -406,4 +406,60 @@ void main() {
       isNotNull,
     );
   });
+
+  testWidgets(
+    'a retracted saved story adds a live notice and updates the visit prep '
+    'dock label without moving the dock',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      final reader = await _open(
+        tester,
+        state: ReaderState(
+          saved: [
+            SavedStory(
+              story: sampleEdition.stories.last,
+              savedOn: CalendarDate.parse('2027-01-10'),
+              isRetracted: true,
+            ),
+          ],
+        ),
+      );
+      expect(
+        reader.heard,
+        containsAllInOrder([
+          'news: ${AppCopy.retractedSavedNotice}',
+          'button: ${AppCopy.reviewVisitPrep}',
+          'button: ${AppCopy.dockVisitPrepRetracted}',
+        ]),
+      );
+      expect(reader.heard, isNot(contains('button: ${AppCopy.dockVisitPrep}')));
+      semantics.dispose();
+    },
+  );
+
+  testWidgets(
+    'the dock keeps its exact geometry when a saved story is retracted',
+    (tester) async {
+      await Reader.open(tester);
+      final normalDock = tester.getRect(find.byKey(Dock.shapeKey));
+      final normalVisit = tester.getRect(find.text(AppCopy.dockVisitPrep));
+
+      await Reader.open(
+        tester,
+        state: ReaderState(
+          saved: [
+            SavedStory(
+              story: sampleEdition.stories.last,
+              savedOn: CalendarDate.parse('2027-01-10'),
+              isRetracted: true,
+            ),
+          ],
+        ),
+      );
+      final retractedDock = tester.getRect(find.byKey(Dock.shapeKey));
+      final retractedVisit = tester.getRect(find.text(AppCopy.dockVisitPrep));
+      expect(retractedDock, normalDock);
+      expect(retractedVisit, normalVisit);
+    },
+  );
 }

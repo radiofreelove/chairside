@@ -5,8 +5,11 @@ import 'dart:typed_data';
 import 'package:chairside_core/chairside_core.dart';
 import 'package:chairside_core/samples.dart';
 import 'package:chairside_flutter/chairside_flutter.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/contrast.dart';
+import 'support/fit.dart';
 import 'support/reader.dart';
 
 void main() {
@@ -203,5 +206,101 @@ void main() {
     expect(find.text(AppCopy.endCardReminder), findsOneWidget);
     expect(find.text(AppCopy.railEnd), findsOneWidget);
     expect(find.byType(WindowLight), findsOneWidget);
+  });
+
+  group('retracted saved story notice', () {
+    testWidgets('warns on the first story page, opens Visit prep, and clears '
+        'when removed', (tester) async {
+      final story = sampleEdition.stories.first;
+      var edition = sampleEdition;
+      final reader = await Reader.open(tester, fetch: () => signed(edition));
+      await reader.press(AppCopy.saveOff);
+
+      edition = Edition(
+        editionDate: sampleEdition.editionDate,
+        publishedAt: sampleEdition.publishedAt.add(const Duration(minutes: 5)),
+        stories: sampleEdition.stories.sublist(1),
+        retractedIds: [story.id],
+      );
+      await tester.runAsync(reader.controller.refresh);
+      await tester.pumpAndSettle();
+
+      expect(find.text(AppCopy.retractedSavedNotice), findsOneWidget);
+      expect(reader.button(AppCopy.reviewVisitPrep), findsOneWidget);
+
+      await reader.turn();
+      expect(find.text(AppCopy.retractedSavedNotice), findsNothing);
+      expect(reader.button(AppCopy.reviewVisitPrep), findsNothing);
+
+      await reader.press(AppCopy.dockPrevious);
+      expect(find.text(AppCopy.retractedSavedNotice), findsOneWidget);
+
+      await reader.press(AppCopy.reviewVisitPrep);
+      expect(find.byType(ReaderSheet), findsOneWidget);
+      expect(find.text(AppCopy.retractedSaved), findsOneWidget);
+
+      await reader.press(AppCopy.visitRemove);
+      await reader.press(AppCopy.sheetClose);
+      expect(find.text(AppCopy.retractedSavedNotice), findsNothing);
+    });
+
+    testWidgets('still appears on a notice page when the filter is empty', (
+      tester,
+    ) async {
+      final reader = await Reader.open(
+        tester,
+        state: ReaderState(
+          filter: const StoryFilter(topics: {CancerTag.sarcoma}),
+          saved: [
+            SavedStory(
+              story: sampleEdition.stories.last,
+              savedOn: CalendarDate.parse('2027-01-10'),
+              isRetracted: true,
+            ),
+          ],
+        ),
+      );
+      expect(find.text(AppCopy.retractedSavedNotice), findsOneWidget);
+      expect(reader.button(AppCopy.reviewVisitPrep), findsOneWidget);
+      expect(find.text(AppCopy.filterEmpty), findsOneWidget);
+    });
+
+    testWidgets(
+      'fits and meets contrast on the smallest screen at largest text',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        await Reader.open(
+          tester,
+          screen: Screen.small,
+          look: Look.daylight,
+          textScale: 3.1,
+          reduceMotion: true,
+          reduceTransparency: true,
+          state: ReaderState(
+            saved: [
+              SavedStory(
+                story: sampleEdition.stories.last,
+                savedOn: CalendarDate.parse('2027-01-10'),
+                isRetracted: true,
+              ),
+            ],
+          ),
+        );
+        await tester.scrollUntilVisible(
+          find.text(AppCopy.retractedSavedNotice),
+          200,
+          scrollable: find.byType(Scrollable).last,
+        );
+        await tester.pumpAndSettle();
+        expect(find.text(AppCopy.retractedSavedNotice), findsOneWidget);
+        expectEverythingFits(tester, Screen.small);
+        await expectContrast(
+          tester,
+          atLeast: 6,
+          floating: [Dock.shapeKey, ReaderSheet.shapeKey],
+        );
+        semantics.dispose();
+      },
+    );
   });
 }

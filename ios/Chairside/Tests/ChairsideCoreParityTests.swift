@@ -515,6 +515,9 @@ extension ChairsideCoreParityTests {
     XCTAssertEqual(
       ReaderNotice.aboutEmptyPages(of: machine.state, after: .accepted, now: now)?.rawValue,
       expected.optionalText("notice"), name)
+    XCTAssertEqual(
+      ReaderNotice.aboutRetractedSaved(in: machine.state)?.rawValue,
+      expected.optionalText("retracted_saved_notice"), name)
     if let count = expected.raw["nod_count"] as? Int {
       XCTAssertEqual(machine.state.nods.count, count, name)
       XCTAssertEqual(machine.state.nods.first, try expected.text("oldest_nod"), name)
@@ -522,6 +525,7 @@ extension ChairsideCoreParityTests {
     if let text = expected.optionalText("today") {
       let today = try XCTUnwrap(ChairsideDate(text))
       let visit = VisitPrep(state: machine.state, today: today)
+      XCTAssertEqual(visit.isEmpty, try expected.flag("visit_prep_is_empty"), name)
       XCTAssertEqual(visit.plainText, try expected.text("plain_text"), name)
       XCTAssertEqual(visit.printHTML, try expected.text("print_html"), name)
     }

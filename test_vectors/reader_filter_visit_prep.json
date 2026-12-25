@@ -32,6 +32,7 @@
           "e06f2b8d-4c71-4395-8d2a-6f9b3e1c5a06"
         ],
         "notice": null,
+        "retracted_saved_notice": null,
         "state": {
           "watermark": {
             "edition_date": "2027-01-15",
@@ -67,6 +68,7 @@
           "8d2f41c7-0b3a-4e6d-8a57-91c4e2b7f602"
         ],
         "notice": null,
+        "retracted_saved_notice": null,
         "state": {
           "watermark": {
             "edition_date": "2027-01-15",
@@ -106,6 +108,7 @@
           "e06f2b8d-4c71-4395-8d2a-6f9b3e1c5a06"
         ],
         "notice": null,
+        "retracted_saved_notice": null,
         "state": {
           "watermark": {
             "edition_date": "2027-01-15",
@@ -151,6 +154,7 @@
           "5b0e6c52-7a1f-4d0e-9c1b-2f6a8d3e4b01"
         ],
         "notice": null,
+        "retracted_saved_notice": null,
         "state": {
           "watermark": {
             "edition_date": "2027-01-15",
@@ -186,6 +190,7 @@
       "expected": {
         "visible": [],
         "notice": "filterEmpty",
+        "retracted_saved_notice": null,
         "state": {
           "watermark": {
             "edition_date": "2027-01-15",
@@ -231,6 +236,7 @@
           "e06f2b8d-4c71-4395-8d2a-6f9b3e1c5a06"
         ],
         "notice": null,
+        "retracted_saved_notice": null,
         "state": {
           "watermark": {
             "edition_date": "2027-01-15",
@@ -285,6 +291,7 @@
           "5b0e6c52-7a1f-4d0e-9c1b-2f6a8d3e4b01"
         ],
         "notice": null,
+        "retracted_saved_notice": null,
         "state": {
           "watermark": {
             "edition_date": "2027-01-15",
@@ -435,6 +442,7 @@
           }
         },
         "today": "2027-01-15",
+        "visit_prep_is_empty": false,
         "plain_text": "Visit prep\nMade with Chairside on 15 January 2027\n\nSaved stories\n\n1. The FDA granted accelerated approval to neladalkib for some adults with ALK-positive lung cancer.\nFDA accelerated approval · Lung\nSource: US Food and Drug Administration, https://www.fda.gov/drugs/cancer-approvals/fda-grants-accelerated-approval-neladalkib-previously-treated-locally-advanced-or-metastatic-alk\n\n2. A three-year exercise program helped more people stay cancer-free after colon cancer treatment.\nPhase 3 trial · Colon\nSource: The New England Journal of Medicine, https://doi.org/10.1056/NEJMoa2502760\nMy question: Is a walking plan safe for me <now>?\n\nNotes for this visit\n\nBring the pill list.\nAsk about \"chemo\" & Friday's scan.\n\nChairside is educational and is not medical advice. Bring any questions to your care team.\n",
         "print_html": "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Visit prep</title>\n<style>body{margin:0;color:#1C121D;font:16pt/1.5 Georgia,serif}h1{margin:0;font-size:26pt;line-height:1.2}h2{margin:24pt 0 8pt;font-size:20pt}h3{margin:18pt 0 4pt;font-size:17pt;line-height:1.3}p{margin:0 0 8pt}.question{padding-left:12pt;border-left:3pt solid #58495A}</style>\n</head>\n<body>\n<h1>Visit prep</h1>\n<p>Made with Chairside on 15 January 2027</p>\n<h2>Saved stories</h2>\n<h3>1. The FDA granted accelerated approval to neladalkib for some adults with ALK-positive lung cancer.</h3>\n<p>FDA accelerated approval · Lung</p>\n<p>Source: US Food and Drug Administration, https://www.fda.gov/drugs/cancer-approvals/fda-grants-accelerated-approval-neladalkib-previously-treated-locally-advanced-or-metastatic-alk</p>\n<h3>2. A three-year exercise program helped more people stay cancer-free after colon cancer treatment.</h3>\n<p>Phase 3 trial · Colon</p>\n<p class=\"question\"><strong>My question:</strong> Is a walking plan safe for me &lt;now&gt;?</p>\n<p>Source: The New England Journal of Medicine, https://doi.org/10.1056/NEJMoa2502760</p>\n<h2>Notes for this visit</h2>\n<p>Bring the pill list.<br>Ask about &quot;chemo&quot; &amp; Friday&#39;s scan.</p>\n<p>Chairside is educational and is not medical advice. Bring any questions to your care team.</p>\n</body>\n</html>\n"
       }
@@ -457,6 +465,7 @@
           "e06f2b8d-4c71-4395-8d2a-6f9b3e1c5a06"
         ],
         "notice": null,
+        "retracted_saved_notice": null,
         "state": {
           "watermark": {
             "edition_date": "2027-01-15",
@@ -474,8 +483,187 @@
           }
         },
         "today": "2027-02-01",
+        "visit_prep_is_empty": true,
         "plain_text": "Visit prep\nMade with Chairside on 1 February 2027\n\nNothing saved yet. Save a story to bring it to your next visit.\n\nChairside is educational and is not medical advice. Bring any questions to your care team.\n",
         "print_html": "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Visit prep</title>\n<style>body{margin:0;color:#1C121D;font:16pt/1.5 Georgia,serif}h1{margin:0;font-size:26pt;line-height:1.2}h2{margin:24pt 0 8pt;font-size:20pt}h3{margin:18pt 0 4pt;font-size:17pt;line-height:1.3}p{margin:0 0 8pt}.question{padding-left:12pt;border-left:3pt solid #58495A}</style>\n</head>\n<body>\n<h1>Visit prep</h1>\n<p>Made with Chairside on 1 February 2027</p>\n<p>Nothing saved yet. Save a story to bring it to your next visit.</p>\n<p>Chairside is educational and is not medical advice. Bring any questions to your care team.</p>\n</body>\n</html>\n"
+      }
+    },
+    {
+      "name": "visit prep with only retracted stories and no note is empty for export",
+      "start": {
+        "saved": [
+          {
+            "story": {
+              "id": "5b0e6c52-7a1f-4d0e-9c1b-2f6a8d3e4b01",
+              "cancer_tag": "Colorectal & GI",
+              "evidence_stage": "phase3_trial",
+              "jurisdiction": "international",
+              "approval_pathway": "none",
+              "is_supportive_care": false,
+              "badge": "Phase 3 trial · Colon",
+              "headline": "A three-year exercise program helped more people stay cancer-free after colon cancer treatment.",
+              "why_it_matters": "Everyone in this trial had finished surgery and chemotherapy for colon cancer. After 5 years, 80.3% of people in an exercise program were alive and cancer-free, compared with 73.9% of people who got only health information.",
+              "key_takeaways": [
+                {
+                  "label": "By the numbers",
+                  "text": "The trial followed 889 people at 55 centers for a median of 7.9 years."
+                },
+                {
+                  "label": "Side effects",
+                  "text": "Muscle and joint problems were more common with exercise: 18.5% of people, compared with 11.5%."
+                },
+                {
+                  "label": "Who took part",
+                  "text": "Everyone had colon cancer removed by surgery and had finished chemotherapy."
+                }
+              ],
+              "how_it_works": "Researchers split 889 people at random into two groups. One group joined a structured exercise program for 3 years, and the other got health-education materials alone. The main question was how long people stayed free of cancer.",
+              "whats_missing": "It is not yet certain whether exercise helps people live longer, because that was not the main question. The study summary does not say how much exercise people did each week. The Canadian Cancer Society and others paid for the study.",
+              "glossary": [
+                {
+                  "term": "Disease-free survival",
+                  "definition": "How long people live without the cancer coming back or a new cancer."
+                },
+                {
+                  "term": "Median",
+                  "definition": "The middle value: half are higher and half are lower."
+                }
+              ],
+              "primary_source": {
+                "title": "Structured Exercise after Adjuvant Chemotherapy for Colon Cancer.",
+                "publisher": "The New England Journal of Medicine",
+                "url": "https://doi.org/10.1056/NEJMoa2502760",
+                "published_on": "2025-06-01",
+                "credit": null,
+                "identifiers": {
+                  "doi": "10.1056/NEJMoa2502760",
+                  "nct": "NCT00819208",
+                  "pmid": "40450658"
+                }
+              },
+              "audit": {
+                "rules_passed": 58,
+                "composite_score": 91,
+                "verified_claims": 12,
+                "drafter_model": "gemini-helium",
+                "auditor_models": [
+                  "@cf/meta/llama-4-scout-17b-16e-instruct",
+                  "@cf/mistralai/mistral-small-3.1-24b-instruct"
+                ]
+              },
+              "correction_note": null,
+              "updated_at": "2027-01-15T08:21:04Z"
+            },
+            "saved_on": "2027-01-15",
+            "question": "Keep my private question until I remove it.",
+            "is_retracted": true
+          }
+        ]
+      },
+      "steps": [
+        {
+          "do": "open",
+          "envelope": "sample"
+        }
+      ],
+      "expected": {
+        "visible": [
+          "5b0e6c52-7a1f-4d0e-9c1b-2f6a8d3e4b01",
+          "8d2f41c7-0b3a-4e6d-8a57-91c4e2b7f602",
+          "c41a9e03-5d68-4b92-b1f7-0a7e5d2c8f03",
+          "1e7c5a94-3f20-4c8b-a6d9-7b41f0c3e204",
+          "94b3d6f1-82ce-4a17-9e40-c5d8a1b7e605",
+          "e06f2b8d-4c71-4395-8d2a-6f9b3e1c5a06"
+        ],
+        "notice": null,
+        "retracted_saved_notice": "retractedSaved",
+        "state": {
+          "watermark": {
+            "edition_date": "2027-01-15",
+            "published_at": "2027-01-15T08:21:04Z"
+          },
+          "topics": [],
+          "saved_only": false,
+          "saved": [
+            {
+              "story": {
+                "id": "5b0e6c52-7a1f-4d0e-9c1b-2f6a8d3e4b01",
+                "cancer_tag": "Colorectal & GI",
+                "evidence_stage": "phase3_trial",
+                "jurisdiction": "international",
+                "approval_pathway": "none",
+                "is_supportive_care": false,
+                "badge": "Phase 3 trial · Colon",
+                "headline": "A three-year exercise program helped more people stay cancer-free after colon cancer treatment.",
+                "why_it_matters": "Everyone in this trial had finished surgery and chemotherapy for colon cancer. After 5 years, 80.3% of people in an exercise program were alive and cancer-free, compared with 73.9% of people who got only health information.",
+                "key_takeaways": [
+                  {
+                    "label": "By the numbers",
+                    "text": "The trial followed 889 people at 55 centers for a median of 7.9 years."
+                  },
+                  {
+                    "label": "Side effects",
+                    "text": "Muscle and joint problems were more common with exercise: 18.5% of people, compared with 11.5%."
+                  },
+                  {
+                    "label": "Who took part",
+                    "text": "Everyone had colon cancer removed by surgery and had finished chemotherapy."
+                  }
+                ],
+                "how_it_works": "Researchers split 889 people at random into two groups. One group joined a structured exercise program for 3 years, and the other got health-education materials alone. The main question was how long people stayed free of cancer.",
+                "whats_missing": "It is not yet certain whether exercise helps people live longer, because that was not the main question. The study summary does not say how much exercise people did each week. The Canadian Cancer Society and others paid for the study.",
+                "glossary": [
+                  {
+                    "term": "Disease-free survival",
+                    "definition": "How long people live without the cancer coming back or a new cancer."
+                  },
+                  {
+                    "term": "Median",
+                    "definition": "The middle value: half are higher and half are lower."
+                  }
+                ],
+                "primary_source": {
+                  "title": "Structured Exercise after Adjuvant Chemotherapy for Colon Cancer.",
+                  "publisher": "The New England Journal of Medicine",
+                  "url": "https://doi.org/10.1056/NEJMoa2502760",
+                  "published_on": "2025-06-01",
+                  "credit": null,
+                  "identifiers": {
+                    "doi": "10.1056/NEJMoa2502760",
+                    "nct": "NCT00819208",
+                    "pmid": "40450658"
+                  }
+                },
+                "audit": {
+                  "rules_passed": 58,
+                  "composite_score": 91,
+                  "verified_claims": 12,
+                  "drafter_model": "gemini-helium",
+                  "auditor_models": [
+                    "@cf/meta/llama-4-scout-17b-16e-instruct",
+                    "@cf/mistralai/mistral-small-3.1-24b-instruct"
+                  ]
+                },
+                "correction_note": null,
+                "updated_at": "2027-01-15T08:21:04Z"
+              },
+              "saved_on": "2027-01-15",
+              "question": "Keep my private question until I remove it.",
+              "is_retracted": true
+            }
+          ],
+          "nods": [],
+          "visit_note": "",
+          "comfort": {
+            "look": "match",
+            "text_size": "standard",
+            "thumb_side": "right"
+          }
+        },
+        "today": "2027-01-15",
+        "visit_prep_is_empty": true,
+        "plain_text": "Visit prep\nMade with Chairside on 15 January 2027\n\nNothing saved yet. Save a story to bring it to your next visit.\n\nChairside is educational and is not medical advice. Bring any questions to your care team.\n",
+        "print_html": "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Visit prep</title>\n<style>body{margin:0;color:#1C121D;font:16pt/1.5 Georgia,serif}h1{margin:0;font-size:26pt;line-height:1.2}h2{margin:24pt 0 8pt;font-size:20pt}h3{margin:18pt 0 4pt;font-size:17pt;line-height:1.3}p{margin:0 0 8pt}.question{padding-left:12pt;border-left:3pt solid #58495A}</style>\n</head>\n<body>\n<h1>Visit prep</h1>\n<p>Made with Chairside on 15 January 2027</p>\n<p>Nothing saved yet. Save a story to bring it to your next visit.</p>\n<p>Chairside is educational and is not medical advice. Bring any questions to your care team.</p>\n</body>\n</html>\n"
       }
     },
     {
@@ -516,6 +704,7 @@
           "e06f2b8d-4c71-4395-8d2a-6f9b3e1c5a06"
         ],
         "notice": null,
+        "retracted_saved_notice": null,
         "state": {
           "watermark": {
             "edition_date": "2027-01-15",
@@ -625,6 +814,7 @@
           "e06f2b8d-4c71-4395-8d2a-6f9b3e1c5a06"
         ],
         "notice": null,
+        "retracted_saved_notice": null,
         "state": {
           "watermark": {
             "edition_date": "2027-01-15",
@@ -733,6 +923,7 @@
           "e06f2b8d-4c71-4395-8d2a-6f9b3e1c5a06"
         ],
         "notice": null,
+        "retracted_saved_notice": null,
         "state": {
           "watermark": {
             "edition_date": "2027-01-15",
@@ -781,6 +972,7 @@
           "e06f2b8d-4c71-4395-8d2a-6f9b3e1c5a06"
         ],
         "notice": null,
+        "retracted_saved_notice": null,
         "state": {
           "watermark": {
             "edition_date": "2027-01-15",
@@ -824,6 +1016,7 @@
           "e06f2b8d-4c71-4395-8d2a-6f9b3e1c5a06"
         ],
         "notice": null,
+        "retracted_saved_notice": null,
         "nod_count": 500,
         "oldest_nod": "00000000-0000-4000-8000-000000000002"
       }
@@ -862,6 +1055,7 @@
           "e06f2b8d-4c71-4395-8d2a-6f9b3e1c5a06"
         ],
         "notice": null,
+        "retracted_saved_notice": null,
         "state": {
           "watermark": {
             "edition_date": "2027-01-15",
@@ -968,6 +1162,7 @@
           "7d3f6f0e-0000-4000-8000-0000000000aa"
         ],
         "notice": null,
+        "retracted_saved_notice": null,
         "state": {
           "watermark": {
             "edition_date": "2027-01-15",
@@ -1155,6 +1350,7 @@
       "expected": {
         "visible": [],
         "notice": null,
+        "retracted_saved_notice": null,
         "state": {
           "watermark": null,
           "topics": [

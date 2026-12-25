@@ -546,6 +546,8 @@ final class ReaderModelTests: XCTestCase {
       _ = model.editionDate
       _ = model.editionNotice
       _ = model.emptyNotice
+      _ = model.retractedSavedNotice
+      _ = model.hasRetractedSaved
       _ = model.isSaved(first.id)
       _ = model.isRetracted(first.id)
       _ = model.hasNod(first.id)
@@ -612,6 +614,39 @@ final class ReaderModelTests: XCTestCase {
 
     let afterTurn = LocalStore(defaults: defaults).state
     XCTAssertEqual(afterTurn.savedStory(story.id)?.question, "Updated before turning page.")
+  }
+
+  func testRetractedSavedStorySurfacesNoticeAndIsExcludedFromVisitPrepExport() async throws {
+    let device = try TestDevice(for: self)
+    await device.server.serve(try samples.first())
+    let model = await device.launch()
+    let first = model.stories[0]
+    let second = model.stories[1]
+    model.toggleSave(first.id)
+    model.updateQuestion(first.id, "Keep this private question.")
+    model.toggleSave(second.id)
+    XCTAssertNil(model.retractedSavedNotice)
+    XCTAssertFalse(model.hasRetractedSaved)
+
+    await device.server.serve(try samples.second())
+    await model.refresh()
+
+    XCTAssertEqual(model.retractedSavedNotice, .retractedSaved)
+    XCTAssertTrue(model.hasRetractedSaved)
+    XCTAssertFalse(model.visitPrep.isEmpty)
+    XCTAssertFalse(model.visitPrep.plainText.contains(first.headline))
+    XCTAssertFalse(model.visitPrep.printHTML.contains(first.headline))
+    XCTAssertTrue(model.visitPrep.plainText.contains("1. \(second.headline)"))
+    XCTAssertTrue(model.visitPrep.printHTML.contains("<h3>1. \(second.headline)</h3>"))
+
+    // Removing the only active story leaves only the retracted one, so export is empty.
+    model.toggleSave(second.id)
+    XCTAssertTrue(model.visitPrep.isEmpty)
+
+    // Removing the retracted story clears the notice.
+    model.toggleSave(first.id)
+    XCTAssertNil(model.retractedSavedNotice)
+    XCTAssertFalse(model.hasRetractedSaved)
   }
 }
 

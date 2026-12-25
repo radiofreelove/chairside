@@ -14,10 +14,19 @@ import 'pressable.dart';
 @immutable
 final class DockAction {
   /// Creates a button that says [label].
-  const DockAction(this.label, this.icon, this.onPressed);
+  const DockAction(
+    this.label,
+    this.icon,
+    this.onPressed, {
+    this.semanticsLabel,
+  });
 
   /// What it says.
   final String label;
+
+  /// What assistive technology calls the button when it needs more context
+  /// than [label].
+  final String? semanticsLabel;
 
   /// The drawing beside the words.
   final LineIcon icon;
@@ -256,6 +265,7 @@ class _Tool extends StatelessWidget {
     final theme = ReaderTheme.of(context);
     return Pressable(
       label: action.label,
+      semanticsLabel: action.semanticsLabel,
       order: order,
       onPressed: action.onPressed,
       child: Column(
@@ -333,6 +343,7 @@ class DockRows extends StatelessWidget {
       for (final action in [?actions.previous, ...actions.tools])
         Capsule(
           label: action.label,
+          semanticsLabel: action.semanticsLabel,
           icon: action.icon,
           onPressed: action.onPressed,
         ),

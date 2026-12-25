@@ -46,17 +46,70 @@ Chairside is educational and is not medical advice. Bring any questions to your 
 ''');
   });
 
-  test('a retracted story carries its warning in both forms', () {
-    final state = ReaderState(
-      saved: [SavedStory(story: story, savedOn: today, isRetracted: true)],
+  test('retracted stories are excluded from both export forms and active '
+      'stories are renumbered from 1', () {
+    final retracted = Story.fromJson(
+      specificationStory()
+        ..['id'] = '00000000-0000-4000-8000-000000000001'
+        ..['headline'] = 'Withdrawn finding headline.',
+    );
+    final activeTwo = Story.fromJson(
+      specificationStory()
+        ..['id'] = '00000000-0000-4000-8000-000000000002'
+        ..['headline'] = 'Second active finding headline.',
+    );
+    final mixed = ReaderState(
+      saved: [
+        SavedStory(
+          story: retracted,
+          savedOn: today,
+          question: 'Private retracted question?',
+          isRetracted: true,
+        ),
+        SavedStory(story: story, savedOn: today),
+        SavedStory(story: activeTwo, savedOn: today),
+      ],
+      visitNote: 'Bring medication list.',
+    );
+    final plain = formatVisitPrepPlainText(mixed, today: today);
+    final html = formatVisitPrepPrintHtml(mixed, today: today);
+
+    expect(plain, isNot(contains(retracted.headline)));
+    expect(plain, isNot(contains('Private retracted question?')));
+    expect(plain, isNot(contains(AppCopy.retractedSaved)));
+    expect(plain, contains('1. ${story.headline}'));
+    expect(plain, contains('2. ${activeTwo.headline}'));
+    expect(plain, contains('Bring medication list.'));
+
+    expect(html, isNot(contains(retracted.headline)));
+    expect(html, isNot(contains('Private retracted question?')));
+    expect(html, isNot(contains(AppCopy.retractedSaved)));
+    expect(html, contains('<h3>1. ${story.headline}</h3>'));
+    expect(html, contains('<h3>2. ${activeTwo.headline}</h3>'));
+    expect(html, contains('Bring medication list.'));
+
+    final retractedOnly = ReaderState(
+      saved: [SavedStory(story: retracted, savedOn: today, isRetracted: true)],
+    );
+    expect(hasExportableVisitPrep(retractedOnly), isFalse);
+    expect(
+      formatVisitPrepPlainText(retractedOnly, today: today),
+      contains(AppCopy.visitEmpty),
     );
     expect(
-      formatVisitPrepPlainText(state, today: today),
-      contains(AppCopy.retractedSaved),
+      formatVisitPrepPrintHtml(retractedOnly, today: today),
+      contains(AppCopy.visitEmpty),
+    );
+
+    final retractedWithNote = retractedOnly.copyWith(visitNote: 'Ask Monday.');
+    expect(hasExportableVisitPrep(retractedWithNote), isTrue);
+    expect(
+      formatVisitPrepPlainText(retractedWithNote, today: today),
+      isNot(contains(AppCopy.visitStories)),
     );
     expect(
-      formatVisitPrepPrintHtml(state, today: today),
-      contains('This story was retracted'),
+      formatVisitPrepPlainText(retractedWithNote, today: today),
+      contains('Ask Monday.'),
     );
   });
 

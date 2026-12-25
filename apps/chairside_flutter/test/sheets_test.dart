@@ -207,6 +207,106 @@ void main() {
       await reader.press(AppCopy.dockVisitPrep);
       expect(find.text(AppCopy.retractedSaved), findsOneWidget);
     });
+
+    testWidgets('omits retracted stories from share and print and says so', (
+      tester,
+    ) async {
+      final retracted = sampleEdition.stories[0];
+      final active = sampleEdition.stories[1];
+      final reader = await Reader.open(
+        tester,
+        state: ReaderState(
+          saved: [
+            SavedStory(
+              story: retracted,
+              savedOn: CalendarDate.parse('2027-01-10'),
+              question: 'Old question?',
+              isRetracted: true,
+            ),
+            SavedStory(
+              story: active,
+              savedOn: CalendarDate.parse('2027-01-15'),
+              question: 'Still active?',
+            ),
+          ],
+        ),
+      );
+      await reader.press(AppCopy.dockVisitPrep);
+      expect(
+        find.descendant(
+          of: find.byType(ReaderSheet),
+          matching: find.text(AppCopy.retractedSaved),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text(AppCopy.visitRetractedExcluded), findsOneWidget);
+      expect(
+        find.bySemanticsLabel(AppCopy.visitRemoveStory(retracted.headline)),
+        findsOneWidget,
+      );
+      expect(
+        find.bySemanticsLabel(AppCopy.visitQuestionLabel(retracted.headline)),
+        findsOneWidget,
+      );
+
+      final noteRect = tester.getRect(
+        find.text(AppCopy.visitRetractedExcluded),
+      );
+      final shareRect = reader.place(AppCopy.visitShare);
+      expect(noteRect.bottom, lessThanOrEqualTo(shareRect.top));
+
+      await reader.press(AppCopy.visitShare);
+      await reader.press(AppCopy.visitPrint);
+      expect(reader.device.shared.single, contains('1. ${active.headline}'));
+      expect(reader.device.shared.single, contains('Still active?'));
+      expect(reader.device.shared.single, isNot(contains(retracted.headline)));
+      expect(reader.device.shared.single, isNot(contains('Old question?')));
+      expect(reader.device.printed.single, contains('1. ${active.headline}'));
+      expect(reader.device.printed.single, isNot(contains(retracted.headline)));
+    });
+
+    testWidgets(
+      'hides share and print when only retracted stories remain without a note',
+      (tester) async {
+        final retracted = sampleEdition.stories.last;
+        final reader = await Reader.open(
+          tester,
+          state: ReaderState(
+            saved: [
+              SavedStory(
+                story: retracted,
+                savedOn: CalendarDate.parse('2027-01-10'),
+                isRetracted: true,
+              ),
+            ],
+          ),
+        );
+        await reader.press(AppCopy.dockVisitPrep);
+        expect(find.text(AppCopy.retractedSaved), findsOneWidget);
+        expect(find.text(AppCopy.visitRetractedExcluded), findsNothing);
+        expect(reader.button(AppCopy.visitShare), findsNothing);
+        expect(reader.button(AppCopy.visitPrint), findsNothing);
+
+        final noteField = find.descendant(
+          of: find.byType(ReaderSheet),
+          matching: find.byType(CupertinoTextField),
+        );
+        await tester.ensureVisible(noteField.last);
+        await tester.enterText(noteField.last, 'Ask about lab timing.');
+        await tester.pumpAndSettle();
+
+        expect(find.text(AppCopy.visitRetractedExcluded), findsOneWidget);
+        expect(reader.button(AppCopy.visitShare), findsOneWidget);
+        expect(reader.button(AppCopy.visitPrint), findsOneWidget);
+
+        await reader.press(AppCopy.visitShare);
+        expect(reader.device.shared.single, contains('Ask about lab timing.'));
+        expect(
+          reader.device.shared.single,
+          isNot(contains(retracted.headline)),
+        );
+      },
+    );
   });
 
   testWidgets('About says what Chairside is and opens the longer pages', (

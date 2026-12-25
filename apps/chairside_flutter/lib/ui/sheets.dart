@@ -280,19 +280,29 @@ class _VisitPrepActions extends StatelessWidget {
       context,
       aspect: ReaderAspect.visitPrepActions,
     );
-    final state = controller.state;
-    if (state.saved.isEmpty && state.visitNote.isEmpty) {
+    if (!controller.hasVisitPrepExport) {
       return const SizedBox.shrink();
     }
-    return CapsuleGroup(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: ChairsideTokens.spaceM,
       children: [
-        Capsule(
-          label: AppCopy.visitShare,
-          onPressed: controller.shareVisitPrep,
-        ),
-        Capsule(
-          label: AppCopy.visitPrint,
-          onPressed: controller.printVisitPrep,
+        if (controller.hasRetractedSaved)
+          const _Paragraph(
+            AppCopy.visitRetractedExcluded,
+            style: ChairsideType.note,
+          ),
+        CapsuleGroup(
+          children: [
+            Capsule(
+              label: AppCopy.visitShare,
+              onPressed: controller.shareVisitPrep,
+            ),
+            Capsule(
+              label: AppCopy.visitPrint,
+              onPressed: controller.printVisitPrep,
+            ),
+          ],
         ),
       ],
     );

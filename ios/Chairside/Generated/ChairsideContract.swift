@@ -1373,6 +1373,7 @@ enum ChairsideCopy {
   static let dockFilter = "Filter"
   static let dockComfort = "Comfort"
   static let dockVisitPrep = "Visit prep"
+  static let dockVisitPrepRetracted = "Visit prep, retracted story to review"
   static let dockAbout = "About"
   static let dockPrevious = "Previous"
   static let dockNext = "Next story"
@@ -1436,6 +1437,9 @@ enum ChairsideCopy {
   }
 
   static let retractedSaved = "This story was retracted after its source changed. Do not rely on it; remove it when ready."
+  static let retractedSavedNotice = "A story you saved for Visit prep was retracted. It will not be included when you share or print."
+  static let reviewVisitPrep = "Review Visit prep"
+  static let visitRetractedExcluded = "Retracted stories are left out when you share or print."
   static let aboutTitle = "About Chairside"
   static let aboutWhat = "Chairside is a short daily edition of cancer research news for people in treatment and the people beside them. It holds six stories at most, and then it ends."
   static let aboutMethod = "Gemini Helium drafts each story from public source text. Open-source code checks every number, unit, endpoint, and comparison against that source. Two independent AI auditors that Google did not make check the claims and the balance. A story is published only when every check passes."

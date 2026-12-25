@@ -103,10 +103,10 @@ struct EditionScreen: View {
       if let index = model.stories.firstIndex(where: { $0.id == id }) {
         StoryPage(
           story: model.stories[index], place: .story(index + 1, of: model.stories.count),
-          model: model, frame: frame
-        ) { sheet = .word($0) }
+          model: model, frame: frame, openWord: { sheet = .word($0) },
+          openVisitPrep: { sheet = .visitPrep })
       }
-    case .notice: NoticePage(model: model, frame: frame)
+    case .notice: NoticePage(model: model, frame: frame, openVisitPrep: { sheet = .visitPrep })
     case .end: RestingPage(model: model, frame: frame)
     }
   }
@@ -131,7 +131,10 @@ struct EditionScreen: View {
     var actions = DockActions(tools: [
       DockAction(label: ChairsideCopy.dockFilter, symbol: .filter) { sheet = .filter },
       DockAction(label: ChairsideCopy.dockComfort, symbol: .comfort) { sheet = .comfort },
-      DockAction(label: ChairsideCopy.dockVisitPrep, symbol: .visitPrep) { sheet = .visitPrep },
+      DockAction(
+        label: ChairsideCopy.dockVisitPrep, symbol: .visitPrep,
+        accessibilityLabel: model.hasRetractedSaved ? ChairsideCopy.dockVisitPrepRetracted : nil
+      ) { sheet = .visitPrep },
       DockAction(label: ChairsideCopy.dockAbout, symbol: .about) { sheet = .about },
     ])
     guard !model.stories.isEmpty else { return actions }
@@ -349,6 +352,7 @@ private struct StoryPage: View {
   let model: ReaderModel
   let frame: PageFrame
   let openWord: @MainActor (ChairsideGlossaryItem) -> Void
+  let openVisitPrep: @MainActor () -> Void
 
   @Environment(\.theme) private var theme
 
@@ -358,9 +362,16 @@ private struct StoryPage: View {
       isFirst
       ? MastheadLayout.opening(theme, date: model.editionDate, place: place)
       : MastheadLayout.strip(theme, place: place)
+    let notices = isFirst ? [model.editionNotice, model.retractedSavedNotice].compactMap { $0 } : []
     SheetPage(header: header, frame: frame) {
-      if isFirst, let notice = model.editionNotice {
-        ShadedPart { NoticeText(notice: notice, model: model) }
+      if !notices.isEmpty {
+        ShadedPart {
+          VStack(alignment: .leading, spacing: ChairsideLayoutTokens.Space.l) {
+            ForEach(notices, id: \.self) { notice in
+              NoticeText(notice: notice, model: model, openVisitPrep: openVisitPrep)
+            }
+          }
+        }
       }
       StoryView(story: story, model: model, openWord: openWord)
     }
@@ -371,6 +382,7 @@ private struct StoryPage: View {
 private struct NoticePage: View {
   let model: ReaderModel
   let frame: PageFrame
+  let openVisitPrep: @MainActor () -> Void
 
   @Environment(\.theme) private var theme
 
@@ -379,9 +391,16 @@ private struct NoticePage: View {
       theme, date: model.editionDate, place: nil)
     let notices = [model.editionNotice, model.emptyNotice].compactMap { $0 }
     SheetPage(header: header, frame: frame) {
+      if let retracted = model.retractedSavedNotice {
+        ShadedPart {
+          NoticeText(notice: retracted, model: model, openVisitPrep: openVisitPrep)
+        }
+      }
       ForEach(notices, id: \.self) { notice in
-        NoticeText(notice: notice, style: ChairsideType.lead, model: model)
-          .inside(top: ChairsideLayoutTokens.Space.xxl)
+        NoticeText(
+          notice: notice, style: ChairsideType.lead, model: model, openVisitPrep: openVisitPrep
+        )
+        .inside(top: ChairsideLayoutTokens.Space.xxl)
       }
     }
   }
@@ -392,10 +411,12 @@ private struct NoticeText: View {
   let notice: ReaderNotice
   var style = ChairsideType.note
   let model: ReaderModel
+  let openVisitPrep: @MainActor () -> Void
 
   var body: some View {
+    let ink: Ink = notice == .retractedSaved ? .attention : .primary
     VStack(alignment: .leading, spacing: ChairsideLayoutTokens.Space.m) {
-      Words(notice.text, style)
+      Words(notice.text, style, ink)
         .onChange(of: notice, initial: true) { _, notice in
           UIAccessibility.post(notification: .announcement, argument: notice.text)
         }
@@ -406,6 +427,10 @@ private struct NoticeText: View {
       } else if notice == .filterEmpty || notice == .nothingSaved {
         CapsuleGroup {
           CapsuleButton(label: ChairsideCopy.filterClear) { model.showEverything() }
+        }
+      } else if notice == .retractedSaved {
+        CapsuleGroup {
+          CapsuleButton(label: ChairsideCopy.reviewVisitPrep, action: openVisitPrep)
         }
       }
     }

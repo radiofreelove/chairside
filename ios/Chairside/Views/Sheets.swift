@@ -179,12 +179,17 @@ private struct VisitPrepActions: View {
   var body: some View {
     let prep = model.visitPrep
     if !prep.isEmpty {
-      CapsuleGroup {
-        ShareLink(item: prep.plainText) {
-          CapsuleFace(label: ChairsideCopy.visitShare)
+      VStack(alignment: .leading, spacing: ChairsideLayoutTokens.Space.m) {
+        if model.hasRetractedSaved {
+          Words(ChairsideCopy.visitRetractedExcluded, ChairsideType.note)
         }
-        .buttonStyle(PressStyle())
-        PrintButton(model: model)
+        CapsuleGroup {
+          ShareLink(item: prep.plainText) {
+            CapsuleFace(label: ChairsideCopy.visitShare)
+          }
+          .buttonStyle(PressStyle())
+          PrintButton(model: model)
+        }
       }
     }
   }

@@ -122,6 +122,9 @@ enum ReaderNotice: String, CaseIterable, Hashable, Sendable {
   /// The reader asked for saved stories and has none.
   case nothingSaved
 
+  /// At least one saved story was retracted by a later edition.
+  case retractedSaved
+
   /// What the reader sees and hears.
   var text: String {
     switch self {
@@ -134,6 +137,7 @@ enum ReaderNotice: String, CaseIterable, Hashable, Sendable {
     case .latestIsEmpty: ChairsideCopy.latestIsEmpty
     case .filterEmpty: ChairsideCopy.filterEmpty
     case .nothingSaved: ChairsideCopy.visitEmpty
+    case .retractedSaved: ChairsideCopy.retractedSavedNotice
     }
   }
 
@@ -177,5 +181,10 @@ enum ReaderNotice: String, CaseIterable, Hashable, Sendable {
       return isToday ? .noStories : .latestIsEmpty
     }
     return state.visibleStories.isEmpty ? .filterEmpty : nil
+  }
+
+  /// What to say when at least one saved story has been retracted, or nil.
+  static func aboutRetractedSaved(in state: ReaderState) -> ReaderNotice? {
+    state.saved.contains { $0.isRetracted } ? .retractedSaved : nil
   }
 }

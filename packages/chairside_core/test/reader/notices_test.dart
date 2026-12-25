@@ -134,6 +134,42 @@ void main() {
     });
   });
 
+  group('retracted saved stories', () {
+    test('returns null when no saved story is retracted', () {
+      expect(retractedSavedNotice(const ReaderState()), isNull);
+      expect(
+        retractedSavedNotice(
+          ReaderState(
+            saved: [
+              SavedStory(
+                story: edition.stories.first,
+                savedOn: edition.editionDate,
+              ),
+            ],
+          ),
+        ),
+        isNull,
+      );
+    });
+
+    test('returns retractedSaved when any saved story is retracted', () {
+      final notice = retractedSavedNotice(
+        ReaderState(
+          saved: [
+            SavedStory(
+              story: edition.stories.first,
+              savedOn: edition.editionDate,
+              isRetracted: true,
+            ),
+          ],
+        ),
+      );
+      expect(notice, ReaderNotice.retractedSaved);
+      expect(notice!.text, AppCopy.retractedSavedNotice);
+      expect(notice.canRetry, isFalse);
+    });
+  });
+
   test('a second try is offered only where it can help', () {
     expect(ReaderNotice.values.where((notice) => notice.canRetry), {
       ReaderNotice.offlineCached,

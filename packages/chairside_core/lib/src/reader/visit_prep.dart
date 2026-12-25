@@ -4,25 +4,33 @@ import '../model/story.dart';
 import 'dates.dart';
 import 'reader_state.dart';
 
+/// Whether [state] has any active saved stories or visit note text to export.
+bool hasExportableVisitPrep(ReaderState state) =>
+    state.saved.any((item) => !item.isRetracted) || state.visitNote.isNotEmpty;
+
 /// Visit prep as plain text, for the share sheet.
 String formatVisitPrepPlainText(
   ReaderState state, {
   required CalendarDate today,
 }) {
+  final activeSaved = [
+    for (final saved in state.saved)
+      if (!saved.isRetracted) saved,
+  ];
   final out = StringBuffer()
     ..writeln(AppCopy.visitTitle)
     ..writeln(AppCopy.visitMade(formatLongDate(today)))
     ..writeln();
-  if (state.saved.isEmpty && state.visitNote.isEmpty) {
+  if (activeSaved.isEmpty && state.visitNote.isEmpty) {
     out
       ..writeln(AppCopy.visitEmpty)
       ..writeln();
   }
-  if (state.saved.isNotEmpty) {
+  if (activeSaved.isNotEmpty) {
     out
       ..writeln(AppCopy.visitStories)
       ..writeln();
-    for (final (index, saved) in state.saved.indexed) {
+    for (final (index, saved) in activeSaved.indexed) {
       final story = saved.story;
       out
         ..writeln('${index + 1}. ${story.headline}')
@@ -31,7 +39,6 @@ String formatVisitPrepPlainText(
           '${AppCopy.sourceHeading}: ${story.primarySource.publisher}, '
           '${story.primarySource.url}',
         );
-      if (saved.isRetracted) out.writeln(AppCopy.retractedSaved);
       if (saved.question.isNotEmpty) {
         out.writeln('${AppCopy.visitQuestion}: ${saved.question}');
       }
@@ -65,17 +72,19 @@ String formatVisitPrepPrintHtml(
   ReaderState state, {
   required CalendarDate today,
 }) {
+  final activeSaved = [
+    for (final saved in state.saved)
+      if (!saved.isRetracted) saved,
+  ];
   final body = <String>[
     '<h1>${escapeHtml(AppCopy.visitTitle)}</h1>',
     '<p>${escapeHtml(AppCopy.visitMade(formatLongDate(today)))}</p>',
-    if (state.saved.isEmpty && state.visitNote.isEmpty)
+    if (activeSaved.isEmpty && state.visitNote.isEmpty)
       '<p>${escapeHtml(AppCopy.visitEmpty)}</p>',
-    if (state.saved.isNotEmpty) '<h2>${escapeHtml(AppCopy.visitStories)}</h2>',
-    for (final (index, saved) in state.saved.indexed) ...[
+    if (activeSaved.isNotEmpty) '<h2>${escapeHtml(AppCopy.visitStories)}</h2>',
+    for (final (index, saved) in activeSaved.indexed) ...[
       '<h3>${index + 1}. ${escapeHtml(saved.story.headline)}</h3>',
       '<p>${escapeHtml(saved.story.badge)}</p>',
-      if (saved.isRetracted)
-        '<p><strong>${escapeHtml(AppCopy.retractedSaved)}</strong></p>',
       if (saved.question.isNotEmpty)
         '<p class="question"><strong>${escapeHtml(AppCopy.visitQuestion)}:'
             '</strong> ${_lines(saved.question)}</p>',

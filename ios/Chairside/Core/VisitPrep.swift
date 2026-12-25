@@ -11,26 +11,29 @@ struct VisitPrep: Sendable {
   /// The reader's own calendar day.
   let today: ChairsideDate
 
+  /// Saved stories that have not been retracted.
+  private var activeSaved: [SavedStory] { state.saved.filter { !$0.isRetracted } }
+
   /// Whether there is nothing to share yet.
-  var isEmpty: Bool { state.saved.isEmpty && state.visitNote.isEmpty }
+  var isEmpty: Bool { activeSaved.isEmpty && state.visitNote.isEmpty }
 
   /// The page as plain text, for the share sheet.
   var plainText: String {
+    let active = activeSaved
     var lines = [
       ChairsideCopy.visitTitle,
       ChairsideCopy.visitMade(date: today.longText),
       "",
     ]
-    if isEmpty { lines += [ChairsideCopy.visitEmpty, ""] }
-    if !state.saved.isEmpty { lines += [ChairsideCopy.visitStories, ""] }
-    for (index, saved) in state.saved.enumerated() {
+    if active.isEmpty && state.visitNote.isEmpty { lines += [ChairsideCopy.visitEmpty, ""] }
+    if !active.isEmpty { lines += [ChairsideCopy.visitStories, ""] }
+    for (index, saved) in active.enumerated() {
       let source = saved.story.primarySource
       lines += [
         "\(index + 1). \(saved.story.headline)",
         saved.story.badge,
         "\(ChairsideCopy.sourceHeading): \(source.publisher), \(source.url)",
       ]
-      if saved.isRetracted { lines.append(ChairsideCopy.retractedSaved) }
       if !saved.question.isEmpty {
         lines.append("\(ChairsideCopy.visitQuestion): \(saved.question)")
       }
@@ -45,22 +48,22 @@ struct VisitPrep: Sendable {
   ///
   /// Every word that a reader typed or a source wrote is escaped.
   var printHTML: String {
+    let active = activeSaved
     let title = Self.escape(ChairsideCopy.visitTitle)
     var body = [
       "<h1>\(title)</h1>",
       "<p>\(Self.escape(ChairsideCopy.visitMade(date: today.longText)))</p>",
     ]
-    if isEmpty { body.append("<p>\(Self.escape(ChairsideCopy.visitEmpty))</p>") }
-    if !state.saved.isEmpty {
+    if active.isEmpty && state.visitNote.isEmpty {
+      body.append("<p>\(Self.escape(ChairsideCopy.visitEmpty))</p>")
+    }
+    if !active.isEmpty {
       body.append("<h2>\(Self.escape(ChairsideCopy.visitStories))</h2>")
     }
-    for (index, saved) in state.saved.enumerated() {
+    for (index, saved) in active.enumerated() {
       let source = saved.story.primarySource
       body.append("<h3>\(index + 1). \(Self.escape(saved.story.headline))</h3>")
       body.append("<p>\(Self.escape(saved.story.badge))</p>")
-      if saved.isRetracted {
-        body.append("<p><strong>\(Self.escape(ChairsideCopy.retractedSaved))</strong></p>")
-      }
       if !saved.question.isEmpty {
         let label = Self.escape(ChairsideCopy.visitQuestion)
         body.append(

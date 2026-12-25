@@ -206,6 +206,7 @@ Every fixed string that a reader sees or hears. The source is [`app_copy.dart`](
 | `dockFilter` | Filter |
 | `dockComfort` | Comfort |
 | `dockVisitPrep` | Visit prep |
+| `dockVisitPrepRetracted` | Visit prep, retracted story to review |
 | `dockAbout` | About |
 | `dockPrevious` | Previous |
 | `dockNext` | Next story |
@@ -253,6 +254,9 @@ Every fixed string that a reader sees or hears. The source is [`app_copy.dart`](
 | `visitNotes` | Notes for this visit |
 | `visitMade` | Made with Chairside on {date} |
 | `retractedSaved` | This story was retracted after its source changed. Do not rely on it; remove it when ready. |
+| `retractedSavedNotice` | A story you saved for Visit prep was retracted. It will not be included when you share or print. |
+| `reviewVisitPrep` | Review Visit prep |
+| `visitRetractedExcluded` | Retracted stories are left out when you share or print. |
 | `aboutTitle` | About Chairside |
 | `aboutWhat` | Chairside is a short daily edition of cancer research news for people in treatment and the people beside them. It holds six stories at most, and then it ends. |
 | `aboutMethod` | Gemini Helium drafts each story from public source text. Open-source code checks every number, unit, endpoint, and comparison against that source. Two independent AI auditors that Google did not make check the claims and the balance. A story is published only when every check passes. |

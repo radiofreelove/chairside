@@ -145,6 +145,15 @@ final class ReaderModel {
     return ReaderNotice.aboutEmptyPages(of: machine.state, after: request, now: now())
   }
 
+  /// What to say when at least one saved story has been retracted, or nil.
+  var retractedSavedNotice: ReaderNotice? {
+    _ = retractedSavedIDs
+    return ReaderNotice.aboutRetractedSaved(in: machine.state)
+  }
+
+  /// Whether any saved story has been retracted.
+  var hasRetractedSaved: Bool { !retractedSavedIDs.isEmpty }
+
   /// The open page.
   ///
   /// A day without stories is over at once. An older edition without stories

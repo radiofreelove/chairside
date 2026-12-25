@@ -47,7 +47,10 @@ enum ReaderNotice {
   filterEmpty(AppCopy.filterEmpty),
 
   /// The reader asked for saved stories and has none.
-  nothingSaved(AppCopy.visitEmpty);
+  nothingSaved(AppCopy.visitEmpty),
+
+  /// At least one saved story was retracted by a later edition.
+  retractedSaved(AppCopy.retractedSavedNotice);
 
   const ReaderNotice(this.text);
 
@@ -102,3 +105,9 @@ ReaderNotice? emptyNotice(
       ? ReaderNotice.filterEmpty
       : null;
 }
+
+/// What to say when at least one saved story has been retracted, or null.
+ReaderNotice? retractedSavedNotice(ReaderState state) =>
+    state.saved.any((item) => item.isRetracted)
+    ? ReaderNotice.retractedSaved
+    : null;

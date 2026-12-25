@@ -67,6 +67,21 @@ Future<Map<String, Object?>> readerVectors() async {
       ..savedOnly();
   }, today: _day);
   await scenario('visit prep with nothing in it', (_) {}, today: '2027-02-01');
+  await scenario(
+    'visit prep with only retracted stories and no note is empty for export',
+    (_) {},
+    start: {
+      'saved': [
+        {
+          'story': exerciseColonStory.toJson(),
+          'saved_on': _day,
+          'question': 'Keep my private question until I remove it.',
+          'is_retracted': true,
+        },
+      ],
+    },
+    today: _day,
+  );
   await scenario('a second press on save also removes the question', (script) {
     script
       ..save(scalpCoolingStory.id, on: _day)
