@@ -582,6 +582,32 @@ void main() {
     expect(last['if'], 'always()');
   });
 
+  test(
+    'the lint job checks git hooks with shellcheck and runs bare actionlint',
+    () {
+      final jobs = workflows['ci.yml']!['jobs'] as YamlMap;
+      final lint = jobs['lint'] as YamlMap;
+      final steps = (lint['steps'] as YamlList).cast<YamlMap>().toList();
+      final shellcheckStep = steps.singleWhere(
+        (step) => '${step['run'] ?? ''}'.contains('shellcheck'),
+      );
+      expect(
+        '${shellcheckStep['run']}',
+        contains("git ls-files -z '*.sh' '.githooks/*' | xargs -0 shellcheck"),
+      );
+
+      final actionlintStep = steps.singleWhere(
+        (step) => '${step['run'] ?? ''}'.contains('actionlint'),
+      );
+      final lastLine = '${actionlintStep['run']}'
+          .trim()
+          .split('\n')
+          .last
+          .trim();
+      expect(lastLine, r'"$dir/actionlint"');
+    },
+  );
+
   test('a merge does not replace the website before the owner says so', () {
     final job = jobsOf(workflows['site-deploy.yml']!).single;
     expect(

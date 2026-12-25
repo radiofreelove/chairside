@@ -195,6 +195,8 @@ List<String> workflowShaPinningAndPermissions(RepositoryFiles files) => [
   )) ...[
     if (path.startsWith('.github/workflows/'))
       ..._workflowProblems(path, files.text(path)),
+    if (path.startsWith('.github/actions/'))
+      ..._untrustedInScripts(path, files.text(path)),
     ..._unpinned(path, files.text(path)),
   ],
 ];
@@ -203,7 +205,7 @@ final _uses = RegExp(r'^\s*(?:-\s+)?uses:\s*([^\s#]+)\s*(#.*)?$');
 final _pinned = RegExp(r'^[\w.-]+/[\w./-]+@[0-9a-f]{40}$');
 final _version = RegExp(r'^#\s*v?\d');
 final _expression = RegExp(
-  r'\$\{\{\s*(github\.event\.[\w.\-]+|github\.head_ref)',
+  r'\$\{\{\s*(github\.event\.[\w.\-]+|github\.head_ref|inputs\.[\w.\-]+)',
 );
 
 Iterable<String> _unpinned(String path, String text) sync* {
@@ -285,7 +287,7 @@ Iterable<String> _untrustedInScripts(String path, String text) sync* {
     final indent = line.length - line.trimLeft().length;
     final run = RegExp(r'^\s*(?:-\s+)?run:\s*(.*)$').firstMatch(line);
     if (run != null) {
-      scriptIndent = indent;
+      scriptIndent = line.indexOf('run:');
     } else if (scriptIndent == null ||
         line.trim().isNotEmpty && indent <= scriptIndent) {
       scriptIndent = null;

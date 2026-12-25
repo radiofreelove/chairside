@@ -85,7 +85,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Lint shell scripts
-        run: git ls-files -z '*.sh' | xargs -0 shellcheck --severity=style
+        run: git ls-files -z '*.sh' '.githooks/*' | xargs -0 shellcheck --severity=style
       - name: Lint workflows
         env:
           ACTIONLINT_VERSION: 1.7.12
@@ -99,7 +99,7 @@ jobs:
             -o "$archive"
           printf '%s  %s\n' "$ACTIONLINT_SHA256" "$archive" | sha256sum -c -
           tar -xzf "$archive" -C "$dir" actionlint
-          "$dir/actionlint" .github/workflows/*.yml
+          "$dir/actionlint"
 
   # The one check that the rules for the main branch have to ask for.
   passed:

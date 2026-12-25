@@ -57,7 +57,7 @@ dart run chairside_engine codegen --check
 dart run chairside_engine check
 ```
 
-If you changed a screen, also run `flutter test` in `apps/chairside_flutter`. If you changed a public comment in Dart, run `tool/api_docs.sh`. If you changed a shell script or a workflow, run `git ls-files -z '*.sh' | xargs -0 shellcheck --severity=style` and `actionlint .github/workflows/*.yml`.
+If you changed a screen, also run `flutter test` in `apps/chairside_flutter`. If you changed a public comment in Dart, run `tool/api_docs.sh`. If you changed a shell script, a Git hook, or a workflow, run `git ls-files -z '*.sh' '.githooks/*' | xargs -0 shellcheck --severity=style` and `actionlint`.
 
 ## How tests are written
 
@@ -80,14 +80,14 @@ If you changed a screen, also run `flutter test` in `apps/chairside_flutter`. If
 | `design_token_and_swift_codegen_parity` | a generated file is not up to date |
 | `config_and_doc_parity` | a document names an old rule, source, model, color, word, or limit, or a cap is above what the code allows |
 | `zero_banned_vendors_and_secrets` | a tracker, a script on the website, a key, or a Gemini call with storage appears |
-| `workflow_sha_pinning_and_permissions` | an action is not pinned to a commit, or a workflow has more rights than it needs |
+| `workflow_sha_pinning_and_permissions` | an action is not pinned to a commit, a workflow has more rights than it needs, or a workflow or composite action script interpolates untrusted values or `inputs.*` directly instead of through `env` |
 | `fonts_and_notices_integrity` | a font or a package is not in the [notices](../THIRD_PARTY_NOTICES.md), or a file does not match its hash |
 
 ## Workflows
 
 | Workflow | When | What |
 | --- | --- | --- |
-| [`ci.yml`](../.github/workflows/ci.yml) | Every push and pull request | Everything above, plus `shellcheck` on shell scripts and `actionlint` on workflows, on Linux |
+| [`ci.yml`](../.github/workflows/ci.yml) | Every push and pull request | Everything above, plus `shellcheck` on shell scripts and `.githooks/*` hooks and `actionlint` on all `.yml` and `.yaml` workflows, on Linux |
 | [`ios-ci-release.yml`](../.github/workflows/ios-ci-release.yml) | Changes to the app or the shared files | Builds and uses the app on simulators |
 | [`daily-edition.yml`](../.github/workflows/daily-edition.yml) | 10:17 UTC every day, or by hand with a mode | [The daily run](autonomous-pipeline.md) |
 | [`spend-watchdog.yml`](../.github/workflows/spend-watchdog.yml) | 22:07 UTC every day | Looks at costs and schedules |
