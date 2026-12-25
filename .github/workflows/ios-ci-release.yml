@@ -22,10 +22,11 @@ on:
 permissions:
   contents: read
 
-# A run takes five Macs, and GitHub gives out only a few at a time. On a feature
-# branch and in a pull request a newer commit therefore stops the older run. On
-# main every commit is tested to the end, and nothing stops a run that a person
-# has started, such as a release: each of them is in a group of its own.
+# A pull request takes two Macs, and a run on main takes five, while GitHub
+# gives out only a few at a time. On a feature branch and in a pull request a
+# newer commit therefore stops the older run. On main every commit is tested to
+# the end, and nothing stops a run that a person has started, such as a
+# release: each of them is in a group of its own.
 concurrency:
   group: ios-${{ github.event_name != 'workflow_dispatch' && github.ref != 'refs/heads/main' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' && github.ref != 'refs/heads/main' }}
@@ -49,10 +50,26 @@ jobs:
     runs-on: macos-26
     # Some of GitHub's Macs are ten times slower than others (seen 2026-12-23).
     timeout-minutes: 90
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      # Pull requests and feature branches audit the smallest phone; main and
+      # manual runs verify all four devices and produce App Store screenshots.
+      - name: Choose the test devices
+        id: matrix
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          GIT_REF: ${{ github.ref }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] || [ "$GIT_REF" = "refs/heads/main" ]; then
+            echo 'matrix={"include":[{"device":"iPhone SE (3rd generation)","window":"320x568","audit":"yes"},{"device":"iPad Pro 13-inch (M5)","audit":"yes","store":"yes"},{"device":"iPhone 17","store":"yes"},{"device":"iPhone 17 Pro Max","store":"yes"}]}' >> "$GITHUB_OUTPUT"
+          else
+            echo 'matrix={"include":[{"device":"iPhone SE (3rd generation)","window":"320x568","audit":"yes"}]}' >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Generate the Xcode project
         run: |
@@ -64,15 +81,25 @@ jobs:
       - name: Start a new simulator
         run: ios/start_simulator.sh "iPhone 17"
 
-      - name: Replay the vectors
+      - name: Build the app and its tests
         run: |
           set -o pipefail
-          xcodebuild test \
+          xcodebuild build-for-testing \
             -project ios/Chairside.xcodeproj \
             -scheme Chairside \
             -destination "id=$SIMULATOR" \
-            -only-testing:ChairsideCoreParityTests \
             -derivedDataPath ios/DerivedData \
+            2>&1 | tee build.log | xcbeautify --renderer github-actions
+
+      - name: Replay the vectors
+        run: |
+          set -o pipefail
+          xctestrun=$(find ios/DerivedData/Build/Products -maxdepth 1 -name '*.xctestrun' | head -n 1)
+          test -n "$xctestrun"
+          xcodebuild test-without-building \
+            -xctestrun "$xctestrun" \
+            -destination "id=$SIMULATOR" \
+            -only-testing:ChairsideCoreParityTests \
             2>&1 | tee test.log | xcbeautify --renderer github-actions
 
       - name: Build the app as readers get it
@@ -96,10 +123,20 @@ jobs:
             exit 1
           fi
 
+      # Preserve execute bits and bundle symlinks across the artifact handoff.
+      - name: Pack the test products
+        run: tar -cf ios-test-products.tar -C ios/DerivedData/Build Products
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-test-products
+          path: ios-test-products.tar
+          retention-days: 1
+
       - name: Show every problem
         if: failure()
         run: |
-          ios/report_problems.sh test.log archive.log
+          ios/report_problems.sh build.log test.log archive.log
           ios/finish_log.sh
 
   # The devices start only when the code compiles and passes its tests.
@@ -115,21 +152,10 @@ jobs:
       # it rarely has four of them at once (seen 2026-12-24). So the devices take
       # turns on two, the slowest ones first.
       max-parallel: 2
-      matrix:
-        # The smallest phone and the 13-inch iPad run Apple's accessibility
-        # audit at the boundary sizes and in every palette. All four devices
-        # run the reader journeys, and the three App Store sizes take pictures.
-        include:
-          - device: iPhone SE (3rd generation)
-            window: 320x568
-            audit: "yes"
-          - device: iPad Pro 13-inch (M5)
-            audit: "yes"
-            store: "yes"
-          - device: iPhone 17
-            store: "yes"
-          - device: iPhone 17 Pro Max
-            store: "yes"
+      # On pull requests and feature branches this holds only the smallest phone.
+      # On main and manual runs it holds all four devices, with accessibility
+      # audits at the boundaries and App Store screenshots on the three store sizes.
+      matrix: ${{ fromJSON(needs.parity.outputs.matrix) }}
     env:
       DEVICE: ${{ matrix.device }}
       AUDIT: ${{ matrix.audit }}
@@ -140,28 +166,26 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Generate the Xcode project
-        run: |
-          brew install xcodegen
-          xcodegen generate --spec ios/project.yml
-
-      # The first start of a simulator takes minutes, so it goes on while the app
-      # is built.
+      # The first start of a simulator takes minutes, so it goes on while the
+      # prebuilt test products download and unpack.
       - name: Start a new simulator
         run: |
           defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
           ios/start_simulator.sh "$DEVICE"
 
-      - name: Build the app and its tests
-        id: build
+      - name: Download the test products
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: ios-test-products
+
+      - name: Unpack the test products
+        id: products
         run: |
-          set -o pipefail
-          xcodebuild build-for-testing \
-            -project ios/Chairside.xcodeproj \
-            -scheme Chairside \
-            -destination "id=$SIMULATOR" \
-            -derivedDataPath ios/DerivedData \
-            2>&1 | tee build.log | xcbeautify --renderer github-actions
+          mkdir -p ios/DerivedData/Build
+          tar -xf ios-test-products.tar -C ios/DerivedData/Build
+          xctestrun=$(find ios/DerivedData/Build/Products -maxdepth 1 -name '*.xctestrun' | head -n 1)
+          test -n "$xctestrun"
+          echo "XCTESTRUN=$xctestrun" >> "$GITHUB_ENV"
 
       - name: Prepare the simulator
         run: |
@@ -180,16 +204,14 @@ jobs:
             selection+=(-skip-testing:ChairsideUITests/AccessibilityAuditTests)
           fi
           xcodebuild test-without-building \
-            -project ios/Chairside.xcodeproj \
-            -scheme Chairside \
+            -xctestrun "$XCTESTRUN" \
             -destination "id=$SIMULATOR" \
             "${selection[@]}" \
-            -derivedDataPath ios/DerivedData \
             -resultBundlePath standard.xcresult \
             2>&1 | tee standard.log | xcbeautify --renderer github-actions
 
       - name: Use every screen with less motion and more contrast
-        if: matrix.audit == 'yes' && (success() || failure()) && steps.build.outcome == 'success'
+        if: matrix.audit == 'yes' && (success() || failure()) && steps.products.outcome == 'success'
         env:
           TEST_RUNNER_CHAIRSIDE_CAREFUL: "yes"
           TEST_RUNNER_CHAIRSIDE_STORE: ""
@@ -202,31 +224,29 @@ jobs:
           xcrun simctl bootstatus "$SIMULATOR" -b | grep -v "Migration\|Reason" || true
           xcrun simctl ui "$SIMULATOR" increase_contrast enabled
           xcodebuild test-without-building \
-            -project ios/Chairside.xcodeproj \
-            -scheme Chairside \
+            -xctestrun "$XCTESTRUN" \
             -destination "id=$SIMULATOR" \
             -only-testing:ChairsideUITests/AccessibilityAuditTests/testTheStandardText \
             -only-testing:ChairsideUITests/AccessibilityAuditTests/testTheStandardTextInTheEvening \
-            -derivedDataPath ios/DerivedData \
             -resultBundlePath careful.xcresult \
             2>&1 | tee careful.log | xcbeautify --renderer github-actions
 
       - name: Collect the pictures
-        if: (success() || failure()) && steps.build.outcome == 'success'
+        if: (success() || failure()) && steps.products.outcome == 'success'
         run: |
           ios/collect_pictures.sh standard.xcresult pictures/standard
           ios/collect_pictures.sh careful.xcresult pictures/careful
           ios/finish_log.sh
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: (success() || failure()) && steps.build.outcome == 'success'
+        if: (success() || failure()) && steps.products.outcome == 'success'
         with:
           name: pictures-${{ strategy.job-index }}
           path: pictures
           retention-days: 14
 
       - name: Show what does not count and where the time went
-        if: (success() || failure()) && steps.build.outcome == 'success'
+        if: (success() || failure()) && steps.products.outcome == 'success'
         run: |
           ios/report_excuses.sh standard.log careful.log
           ios/report_times.sh standard.log careful.log
@@ -236,7 +256,7 @@ jobs:
         if: failure()
         run: |
           ios/report_crashes.sh
-          ios/report_problems.sh build.log standard.log careful.log
+          ios/report_problems.sh standard.log careful.log
           ios/finish_log.sh
 
   # Signs the app and sends it to TestFlight. Only a person starts this, on the

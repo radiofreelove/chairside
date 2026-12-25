@@ -222,7 +222,8 @@ void main() {
     }
   });
 
-  // Each run takes five of the few Macs that GitHub gives out at the same time.
+  // Pull requests take two Macs and main takes five, while GitHub gives out
+  // only a few at the same time.
   test('a newer commit stops the tests on a branch, but never on main', () {
     final rule = workflows['ios-ci-release.yml']!['concurrency'] as YamlMap;
     const onBranch =
@@ -243,7 +244,116 @@ void main() {
     final strategy = (jobs['screens'] as YamlMap)['strategy'] as YamlMap;
     expect(strategy['max-parallel'], 2);
     expect(strategy['fail-fast'], isFalse);
+    expect(strategy['matrix'], r'${{ fromJSON(needs.parity.outputs.matrix) }}');
   });
+
+  test('the app and tests are built once in parity and handed to screens', () {
+    final jobs = workflows['ios-ci-release.yml']!['jobs'] as YamlMap;
+    final paritySteps = ((jobs['parity'] as YamlMap)['steps'] as YamlList)
+        .cast<YamlMap>();
+    final screenSteps = ((jobs['screens'] as YamlMap)['steps'] as YamlList)
+        .cast<YamlMap>();
+
+    final parityRuns = [for (final step in paritySteps) '${step['run'] ?? ''}'];
+    final screenRuns = [for (final step in screenSteps) '${step['run'] ?? ''}'];
+
+    expect(
+      parityRuns.where((it) => it.contains('xcodebuild build-for-testing')),
+      hasLength(1),
+    );
+    expect(
+      parityRuns.where(
+        (it) =>
+            it.contains('xcodebuild test-without-building') &&
+            it.contains('-xctestrun'),
+      ),
+      hasLength(1),
+    );
+    expect(parityRuns, anyElement(contains('tar -cf ios-test-products.tar')));
+    final upload = paritySteps.singleWhere(
+      (it) => '${it['uses'] ?? ''}'.startsWith('actions/upload-artifact@'),
+    );
+    expect((upload['with'] as YamlMap)['name'], 'ios-test-products');
+    expect((upload['with'] as YamlMap)['retention-days'], 1);
+
+    expect(
+      screenRuns.where((it) => it.contains('xcodebuild build-for-testing')),
+      isEmpty,
+    );
+    expect(screenRuns.where((it) => it.contains('xcodegen')), isEmpty);
+    final download = screenSteps.singleWhere(
+      (it) => '${it['uses'] ?? ''}'.startsWith('actions/download-artifact@'),
+    );
+    expect((download['with'] as YamlMap)['name'], 'ios-test-products');
+    expect(
+      screenRuns.where(
+        (it) =>
+            it.contains('xcodebuild test-without-building') &&
+            it.contains('-xctestrun'),
+      ),
+      hasLength(2),
+    );
+
+    final parityProblems = paritySteps.singleWhere(
+      (it) => '${it['run'] ?? ''}'.contains('ios/report_problems.sh'),
+    );
+    expect(
+      '${parityProblems['run']}',
+      contains('ios/report_problems.sh build.log test.log archive.log'),
+    );
+
+    final screenProblems = screenSteps.singleWhere(
+      (it) => '${it['run'] ?? ''}'.contains('ios/report_problems.sh'),
+    );
+    expect(
+      '${screenProblems['run']}',
+      contains('ios/report_problems.sh standard.log careful.log'),
+    );
+    expect('${screenProblems['run']}', isNot(contains('build.log')));
+
+    final release = jobs['release'] as YamlMap;
+    expect(release['needs'], ['generated', 'parity', 'screens']);
+  });
+
+  test(
+    'pull requests audit one phone while main and releases test all four',
+    () {
+      final jobs = workflows['ios-ci-release.yml']!['jobs'] as YamlMap;
+      final parity = jobs['parity'] as YamlMap;
+      expect(
+        (parity['outputs'] as YamlMap)['matrix'],
+        r'${{ steps.matrix.outputs.matrix }}',
+      );
+      final steps = (parity['steps'] as YamlList).cast<YamlMap>();
+      final step = steps.singleWhere((it) => it['id'] == 'matrix');
+      final script = '${step['run']}';
+      final payloads = [
+        for (final match in RegExp(r"matrix=(\{[^\n']+\})").allMatches(script))
+          jsonDecode(match[1]!) as Map<String, Object?>,
+      ];
+      expect(payloads, hasLength(2));
+
+      final full = (payloads[0]['include']! as List<Object?>)
+          .cast<Map<String, Object?>>();
+      expect(full.map((it) => it['device']), [
+        'iPhone SE (3rd generation)',
+        'iPad Pro 13-inch (M5)',
+        'iPhone 17',
+        'iPhone 17 Pro Max',
+      ]);
+      expect(full.where((it) => it['store'] == 'yes'), hasLength(3));
+
+      final branch = (payloads[1]['include']! as List<Object?>)
+          .cast<Map<String, Object?>>();
+      expect(branch, [
+        {
+          'device': 'iPhone SE (3rd generation)',
+          'window': '320x568',
+          'audit': 'yes',
+        },
+      ]);
+    },
+  );
 
   test('every run on a Mac names the complaints that do not count', () {
     final jobs = workflows['ios-ci-release.yml']!['jobs'] as YamlMap;
@@ -254,6 +364,7 @@ void main() {
     );
     expect('${step['run']}', contains('standard.log careful.log'));
     expect(step['if'], startsWith('(success() || failure())'));
+    expect(step['if'], contains("steps.products.outcome == 'success'"));
   });
 
   test('a step that explains a run on a Mac hands over its whole log', () {
