@@ -251,6 +251,7 @@ final class ReaderController extends ChangeNotifier {
   /// Opens the study notes of a story, or folds them away.
   void toggleNotes(String storyId) {
     if (!_openNotes.remove(storyId)) _openNotes.add(storyId);
+    if (_speakingId == storyId) _stopSpeaking();
     notifyListeners();
   }
 

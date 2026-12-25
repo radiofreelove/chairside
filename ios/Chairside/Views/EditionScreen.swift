@@ -90,6 +90,9 @@ struct EditionScreen: View {
     .sheet(item: $sheet) {
       SheetView(sheet: $0, model: model) { jumpToStory($0) }
     }
+    .onChange(of: sheet) { _, next in
+      Self.handleSheetPresentation(next, model: model)
+    }
     .task(id: FocusHandoff(page: page.name, turn: turnCount, hasSheet: sheet != nil)) {
       if sheet != nil {
         pendingFocus = nil
@@ -116,6 +119,15 @@ struct EditionScreen: View {
       ) {
         postNoticeAnnouncement(announcement)
       }
+    }
+  }
+
+  /// Pauses active read-aloud whenever a modal sheet opens and leaves it paused
+  /// when the sheet closes.
+  @MainActor
+  static func handleSheetPresentation(_ sheet: OpenSheet?, model: ReaderModel) {
+    if sheet != nil {
+      model.pauseListening()
     }
   }
 

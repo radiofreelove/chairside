@@ -243,42 +243,46 @@ class _StoryActionsState extends State<_StoryActions> {
     final isPaused = controller.isPaused(story.id);
     final hasNod = controller.state.hasNod(story.id);
     final showConfirm = _confirmingRemoval && isSaved;
+    final accessibleNavigation = MediaQuery.accessibleNavigationOf(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: ChairsideTokens.spaceM,
       children: [
         CapsuleGroup(
           children: [
-            if (isSpeaking) ...[
-              Capsule(
-                label: AppCopy.listenPause,
-                isOn: true,
-                hasCheckMark: false,
-                onPressed: controller.pauseListening,
-              ),
-              Capsule(
-                label: AppCopy.listenOn,
-                hasCheckMark: false,
-                onPressed: controller.stopListening,
-              ),
-            ] else if (isPaused) ...[
-              Capsule(
-                label: AppCopy.listenResume,
-                isOn: true,
-                hasCheckMark: false,
-                onPressed: controller.resumeListening,
-              ),
-              Capsule(
-                label: AppCopy.listenOn,
-                hasCheckMark: false,
-                onPressed: controller.stopListening,
-              ),
-            ] else
-              Capsule(
-                label: AppCopy.listenOff,
-                hasCheckMark: false,
-                onPressed: () => controller.toggleListening(story),
-              ),
+            // Screen readers read the page themselves. A second voice would
+            // talk over them.
+            if (!accessibleNavigation)
+              if (isSpeaking) ...[
+                Capsule(
+                  label: AppCopy.listenPause,
+                  isOn: true,
+                  hasCheckMark: false,
+                  onPressed: controller.pauseListening,
+                ),
+                Capsule(
+                  label: AppCopy.listenOn,
+                  hasCheckMark: false,
+                  onPressed: controller.stopListening,
+                ),
+              ] else if (isPaused) ...[
+                Capsule(
+                  label: AppCopy.listenResume,
+                  isOn: true,
+                  hasCheckMark: false,
+                  onPressed: controller.resumeListening,
+                ),
+                Capsule(
+                  label: AppCopy.listenOn,
+                  hasCheckMark: false,
+                  onPressed: controller.stopListening,
+                ),
+              ] else
+                Capsule(
+                  label: AppCopy.listenOff,
+                  hasCheckMark: false,
+                  onPressed: () => controller.toggleListening(story),
+                ),
             Capsule(
               label: isSaved ? AppCopy.saveOn : AppCopy.saveOff,
               isOn: isSaved,

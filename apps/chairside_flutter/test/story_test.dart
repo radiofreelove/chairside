@@ -451,6 +451,112 @@ void main() {
     expect(reader.button(AppCopy.listenOff), findsOneWidget);
   });
 
+  testWidgets('toggling study notes stops speaking or paused playback so the '
+      'next Listen reads the visible text', (tester) async {
+    final reader = await Reader.open(tester);
+    final otherStory = sampleEdition.stories[1];
+
+    // Opening study notes while speaking stops speech and resets to Listen.
+    await reader.press(AppCopy.listenOff);
+    expect(
+      reader.device.speaking,
+      listenScript(story, withNotes: false, isRetracted: false),
+    );
+    await reader.press(AppCopy.layerTwoToggle);
+    expect(reader.device.speaking, isNull);
+    expect(reader.device.isPaused, isFalse);
+    expect(reader.controller.speakingStoryId, isNull);
+    expect(reader.button(AppCopy.listenOff), findsOneWidget);
+    expect(reader.button(AppCopy.listenPause), findsNothing);
+
+    // Tapping Listen again reads the story with study notes included.
+    await reader.press(AppCopy.listenOff);
+    expect(
+      reader.device.speaking,
+      listenScript(story, withNotes: true, isRetracted: false),
+    );
+
+    // Toggling study notes on a different story does not interrupt playback.
+    reader.controller.toggleNotes(otherStory.id);
+    await tester.pumpAndSettle();
+    expect(reader.controller.isSpeaking(story.id), isTrue);
+    expect(reader.device.speaking, isNotNull);
+
+    // Closing study notes while paused also stops speech and resets to Listen.
+    await reader.press(AppCopy.listenPause);
+    expect(reader.controller.isPaused(story.id), isTrue);
+    await reader.press(AppCopy.layerTwoToggle);
+    expect(reader.device.speaking, isNull);
+    expect(reader.device.isPaused, isFalse);
+    expect(reader.controller.speakingStoryId, isNull);
+    expect(reader.button(AppCopy.listenOff), findsOneWidget);
+    expect(reader.button(AppCopy.listenResume), findsNothing);
+
+    // Next Listen omits study notes again.
+    await reader.press(AppCopy.listenOff);
+    expect(
+      reader.device.speaking,
+      listenScript(story, withNotes: false, isRetracted: false),
+    );
+  });
+
+  testWidgets('Listen controls stay hidden when accessibleNavigation is on', (
+    tester,
+  ) async {
+    final reader = await Reader.open(tester, accessibleNavigation: true);
+    expect(reader.button(AppCopy.listenOff), findsNothing);
+    expect(reader.button(AppCopy.listenPause), findsNothing);
+    expect(reader.button(AppCopy.listenResume), findsNothing);
+    expect(reader.button(AppCopy.listenOn), findsNothing);
+    expect(reader.button(AppCopy.saveOff), findsOneWidget);
+    expect(reader.button(AppCopy.nodOff), findsOneWidget);
+  });
+
+  testWidgets('enabling accessibleNavigation during playback stops speech and '
+      'hides Listen controls', (tester) async {
+    final reader = await Reader.open(tester);
+    await reader.press(AppCopy.listenOff);
+    expect(reader.controller.isSpeaking(story.id), isTrue);
+    expect(reader.device.speaking, isNotNull);
+
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(
+          reduceMotion: true,
+          accessibleNavigation: true,
+        );
+    await tester.pumpAndSettle();
+
+    expect(reader.device.speaking, isNull);
+    expect(reader.controller.speakingStoryId, isNull);
+    expect(reader.button(AppCopy.listenOff), findsNothing);
+    expect(reader.button(AppCopy.listenPause), findsNothing);
+    expect(reader.button(AppCopy.listenOn), findsNothing);
+
+    // Disabling accessibleNavigation restores Listen, and enabling it while
+    // paused also stops speech.
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(reduceMotion: true);
+    await tester.pumpAndSettle();
+    expect(reader.button(AppCopy.listenOff), findsOneWidget);
+
+    await reader.press(AppCopy.listenOff);
+    await reader.press(AppCopy.listenPause);
+    expect(reader.controller.isPaused(story.id), isTrue);
+
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(
+          reduceMotion: true,
+          accessibleNavigation: true,
+        );
+    await tester.pumpAndSettle();
+
+    expect(reader.device.speaking, isNull);
+    expect(reader.device.isPaused, isFalse);
+    expect(reader.controller.speakingStoryId, isNull);
+    expect(reader.button(AppCopy.listenResume), findsNothing);
+    expect(reader.button(AppCopy.listenOn), findsNothing);
+  });
+
   testWidgets('pause and resume controls stay accessible on small and large '
       'text screens', (tester) async {
     for (final (screen, scale) in [(Screen.small, 1.0), (Screen.phone, 3.1)]) {

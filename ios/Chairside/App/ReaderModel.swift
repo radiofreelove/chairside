@@ -544,7 +544,12 @@ final class ReaderModel {
   subscript(hasOpenNotes storyID: String) -> Bool {
     get { openNotes.contains(storyID) }
     set {
+      let wasOpen = openNotes.contains(storyID)
+      guard newValue != wasOpen else { return }
       if newValue { openNotes.insert(storyID) } else { openNotes.remove(storyID) }
+      if isReadingAloud(storyID) || isPausedReading(storyID) {
+        stopReading()
+      }
     }
   }
 
