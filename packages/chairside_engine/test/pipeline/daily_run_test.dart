@@ -114,6 +114,122 @@ void main() {
       expect(services.aiCalls, isEmpty);
       expect(services.liveEdition, isNull);
     });
+
+    test('queries editions only once per cycle', () async {
+      room.listStudy(1);
+      await room.run();
+      addDays(1);
+      room.database.statements.clear();
+
+      expect(await room.run(), RunStatus.succeeded);
+      final editionReads = room.database.statements.where(
+        (sql) => sql.startsWith(
+          'SELECT payload_sha256, envelope_json FROM editions',
+        ),
+      );
+      expect(editionReads, hasLength(1));
+    });
+
+    test('queries editions once when no edition exists yet', () async {
+      room.database.statements.clear();
+      expect(await room.run(), RunStatus.succeeded);
+      final editionReads = room.database.statements.where(
+        (sql) => sql.startsWith(
+          'SELECT payload_sha256, envelope_json FROM editions',
+        ),
+      );
+      expect(editionReads, hasLength(1));
+    });
+  });
+
+  group('deferred source_text loading in daily run', () {
+    test(
+      'skips source_text lookup when all pending studies are stale',
+      () async {
+        room.listFdaNotice(1);
+        await room.run(hasModels: false);
+        room.sources.listings.clear();
+        addDays(26);
+        room.database.statements.clear();
+
+        expect(await room.run(), RunStatus.succeeded);
+        expect(
+          room.database.statements.where(
+            (sql) => sql.startsWith('SELECT * FROM studies'),
+          ),
+          isEmpty,
+        );
+        expect(
+          room.database.statements.where(
+            (sql) =>
+                sql.startsWith('SELECT cluster_key, source_text FROM studies'),
+          ),
+          isEmpty,
+        );
+      },
+    );
+
+    test('skips source_text lookup when triage cap is exhausted', () async {
+      room.listStudy(1);
+      await room.run(hasModels: false);
+      room.sources.listings.clear();
+      for (var i = 0; i < 40; i++) {
+        room.database.execute(
+          'INSERT INTO ai_spend_ledger (utc_month, utc_day, run_id, provider, '
+          'stage, model_id, thinking_level, store_flag, input_tokens, '
+          'output_tokens, thought_tokens, billable_output_tokens, '
+          'cost_micro_usd, status, created_at) '
+          "VALUES ('2027-01', '2027-01-15', 'x', 'google_gemini', 'triage', "
+          "'x', 'low', 0, 0, 0, 0, 0, 1, 'completed', 'x')",
+        );
+      }
+      room.database.statements.clear();
+
+      expect(await room.run(), RunStatus.succeeded);
+      expect(services.aiCalls, isEmpty);
+      expect(
+        room.database.statements.where(
+          (sql) =>
+              sql.startsWith('SELECT cluster_key, source_text FROM studies'),
+        ),
+        isEmpty,
+      );
+    });
+
+    test(
+      'hydrates source_text only for selected fresh studies in sorted order',
+      () async {
+        room
+          ..listStudy(1, publishedOn: '2027-01-08')
+          ..listStudy(2, publishedOn: '2027-01-12')
+          ..listFdaNotice(3);
+        await room.run(hasModels: false);
+        room.sources.listings.clear();
+        room.database.statements.clear();
+
+        expect(await room.run(), RunStatus.succeeded);
+        expect(
+          room.database.statements.where(
+            (sql) => sql.startsWith('SELECT * FROM studies'),
+          ),
+          isEmpty,
+        );
+        expect(
+          room.database.statements.where(
+            (sql) =>
+                sql.startsWith('SELECT cluster_key, source_text FROM studies'),
+          ),
+          hasLength(1),
+        );
+        expect(
+          [
+            for (final input in services.aiInputs['triage']!)
+              RegExp(r'<title>(\w+ \d+)').firstMatch(input)![1]!,
+          ],
+          ['Notice 3', 'Study 2', 'Study 1'],
+        );
+      },
+    );
   });
 
   test('a rehearsal goes through every gate and publishes nothing', () async {
@@ -180,6 +296,42 @@ void main() {
         contains('integrityRetractedOrTerminated'),
       );
     });
+
+    test(
+      'bounds concurrent Gate 2 checks to four and preserves study order',
+      () async {
+        for (var number = 1; number <= 8; number++) {
+          final day = (15 - number).toString().padLeft(2, '0');
+          room.listStudy(number, publishedOn: '2027-01-$day');
+        }
+        room.notices['10.5555/example.3'] = ['retraction'];
+        room.notices['10.5555/example.7'] = ['withdrawal'];
+
+        var active = 0;
+        var peak = 0;
+        room.onRegistry = (url) async {
+          active++;
+          if (active > peak) peak = active;
+          final studyNumber = int.parse(url.path.split('.').last);
+          await Future<void>.delayed(
+            Duration(milliseconds: (9 - studyNumber) * 4),
+          );
+          active--;
+        };
+
+        expect(await room.run(), RunStatus.succeeded);
+        expect(peak, 4);
+        expect(room.standing()['study-3'], 'quarantined');
+        expect(room.standing()['study-7'], 'quarantined');
+        expect(
+          [
+            for (final input in services.aiInputs['triage']!)
+              RegExp(r'<title>(Study \d+)').firstMatch(input)![1]!,
+          ],
+          ['Study 1', 'Study 2', 'Study 4', 'Study 5', 'Study 6', 'Study 8'],
+        );
+      },
+    );
   });
 
   group('the order', () {
@@ -591,6 +743,52 @@ void main() {
       expect(services.liveEdition, same(before));
       expect(await room.stores.stories.waiting(), isEmpty);
     });
+
+    test('re-checks overnight waiting stories with bounded concurrency and '
+        'preserves order', () async {
+      // Accumulate 6 overnight waiting stories (8 approved per day, 6 fit in
+      // each edition) so _publishNew checks more than 4 at once.
+      var nextStudy = 1;
+      for (var day = 0; day < 3; day++) {
+        for (var i = 0; i < 8; i++) {
+          room.listStudy(nextStudy++);
+        }
+        await room.run();
+        addDays(1);
+      }
+      final waiting = await room.stores.stories.waiting();
+      expect(waiting, hasLength(6));
+
+      final droppedDois = {
+        waiting[1].story.primarySource.identifiers.doi!,
+        waiting[4].story.primarySource.identifiers.doi!,
+      };
+      for (final doi in droppedDois) {
+        room.notices[doi] = ['retraction'];
+      }
+
+      var active = 0;
+      var peak = 0;
+      room.onRegistry = (url) async {
+        active++;
+        if (active > peak) peak = active;
+        final studyNumber = int.parse(url.path.split('.').last);
+        await Future<void>.delayed(
+          Duration(milliseconds: (30 - studyNumber) * 2),
+        );
+        active--;
+      };
+
+      expect(await room.run(), RunStatus.succeeded);
+      expect(peak, 4);
+      final expectedOrder = [
+        for (final it in waiting)
+          if (!droppedDois.contains(it.story.primarySource.identifiers.doi))
+            it.story.id,
+      ];
+      final live = (await room.liveEdition())!;
+      expect(live.stories.map((it) => it.id), expectedOrder);
+    });
   });
 
   test('a second run on the same day adds to the edition', () async {
@@ -763,5 +961,119 @@ void main() {
     ]) {
       expect(log.toLowerCase(), isNot(contains(secret.toLowerCase())));
     }
+  });
+
+  group('batched database writes', () {
+    Future<int> runStaleRejection(int count) async {
+      final local = NewsRoom();
+      addTearDown(local.close);
+      for (var i = 1; i <= count; i++) {
+        local.listFdaNotice(i);
+      }
+      await local.run(hasModels: false);
+      local.sources.listings.clear();
+      final pending = await local.stores.studies.pending();
+      local.now = local.now.add(const Duration(days: 26));
+      local.database.requests = 0;
+
+      expect(await local.run(), RunStatus.succeeded);
+      expect(local.alerts(), [
+        for (final s in pending) 'FDA notice held back: ${s.source.url}',
+      ], reason: 'Tier 1 alerts stay in original study order');
+      return local.database.requests;
+    }
+
+    test(
+      'rejecting multiple stale studies uses constant D1 requests',
+      () async {
+        final one = await runStaleRejection(1);
+        final five = await runStaleRejection(5);
+        expect(five, one);
+      },
+    );
+
+    Future<int> runIntegrityQuarantine(int count) async {
+      final local = NewsRoom();
+      addTearDown(local.close);
+      for (var i = 1; i <= count; i++) {
+        local
+          ..listFdaNotice(i, doi: '10.5555/fda.$i')
+          ..notices['10.5555/fda.$i'] = ['retraction'];
+      }
+      await local.run(hasModels: false);
+      local.sources.listings.clear();
+      final pending = await local.stores.studies.pending();
+      local.database.requests = 0;
+
+      expect(await local.run(), RunStatus.succeeded);
+      expect(local.alerts(), [
+        for (final s in pending) 'FDA notice held back: ${s.source.url}',
+      ], reason: 'Tier 1 alerts stay in original study order');
+      return local.database.requests;
+    }
+
+    test(
+      'checking integrity for multiple studies uses constant D1 requests',
+      () async {
+        final one = await runIntegrityQuarantine(1);
+        final five = await runIntegrityQuarantine(5);
+        expect(five, one);
+      },
+    );
+
+    Future<int> runDuplicateRejection(int duplicateCount) async {
+      final local = NewsRoom();
+      addTearDown(local.close);
+      const nct = 'NCT09999999';
+      local.listStudy(1, nct: nct);
+      await local.run();
+      local.sources.listings.clear();
+      local.now = local.now.add(const Duration(days: 1));
+      for (var i = 2; i < 2 + duplicateCount; i++) {
+        local.listStudy(i, nct: nct);
+      }
+      await local.run(hasModels: false);
+      local.sources.listings.clear();
+      local.database.requests = 0;
+
+      expect(await local.run(), RunStatus.succeeded);
+      return local.database.requests;
+    }
+
+    test(
+      'rejecting multiple duplicate trials uses constant D1 requests',
+      () async {
+        final one = await runDuplicateRejection(1);
+        final five = await runDuplicateRejection(5);
+        expect(five, one);
+      },
+    );
+
+    test('a failing integrity batch rolls back and raises no alerts', () async {
+      room
+        ..listFdaNotice(1, doi: '10.5555/fda.1')
+        ..listFdaNotice(2, doi: '10.5555/fda.2')
+        ..notices['10.5555/fda.1'] = ['retraction']
+        ..notices['10.5555/fda.2'] = ['withdrawal'];
+      await room.run(hasModels: false);
+      room.sources.listings.clear();
+      room.database.execute(
+        'CREATE TRIGGER fail_second_fda BEFORE UPDATE ON seen_urls '
+        "WHEN NEW.canonical_url = 'https://two.example.org/notice-2' "
+        "BEGIN SELECT RAISE(ABORT, 'simulated failure'); END",
+      );
+
+      await expectLater(room.run(), throwsA(isA<CloudflareException>()));
+      expect(room.alerts(), isEmpty);
+      expect(room.standing(), {'notice-1': 'pending', 'notice-2': 'pending'});
+      expect(
+        room.database.rows(
+          'SELECT DISTINCT integrity_status AS it FROM studies',
+        ),
+        [
+          {'it': 'unavailable'},
+        ],
+      );
+    });
   });
 }

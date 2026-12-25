@@ -49,6 +49,8 @@ final class RepositoryFiles {
   RepositoryFiles._(this._root, this.paths);
 
   final Directory _root;
+  final _bytes = <String, Uint8List>{};
+  final _texts = <String, String>{};
   final _pages = <String, MarkdownPage>{};
 
   /// The path of every file, from the top folder and with `/`, in order.
@@ -77,12 +79,14 @@ final class RepositoryFiles {
   /// Everything in the file at [path].
   ///
   /// Throws a [RepositoryException] when there is no such file.
-  Uint8List bytes(String path) => hasFile(path)
-      ? File(p.join(_root.path, path)).readAsBytesSync()
-      : throw RepositoryException('$path is missing.');
+  Uint8List bytes(String path) {
+    if (!hasFile(path)) throw RepositoryException('$path is missing.');
+    return _bytes[path] ??= File(p.join(_root.path, path)).readAsBytesSync();
+  }
 
   /// The text in the file at [path].
-  String text(String path) => utf8.decode(bytes(path), allowMalformed: true);
+  String text(String path) =>
+      _texts[path] ??= utf8.decode(bytes(path), allowMalformed: true);
 
   /// The settings in the JSON file at [path], as [read] understands them.
   ///

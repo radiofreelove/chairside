@@ -463,6 +463,22 @@ void main() {
         isEmpty,
       );
     });
+
+    test('wraps each table in a keyboard-focusable scroll region', () {
+      final tables = page.querySelectorAll('table');
+      expect(tables, hasLength(2));
+      for (final table in tables) {
+        final wrapper = table.parent;
+        expect(wrapper?.localName, 'div');
+        expect(wrapper?.classes, contains('table-scroll'));
+        expect(wrapper?.attributes['role'], 'region');
+        expect(wrapper?.attributes['tabindex'], '0');
+        final caption = table.querySelector('caption');
+        expect(caption, isNotNull);
+        expect(caption!.id, isNotEmpty);
+        expect(wrapper?.attributes['aria-labelledby'], caption.id);
+      }
+    });
   });
 
   group('corrections', () {

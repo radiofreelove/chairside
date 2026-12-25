@@ -11,6 +11,7 @@ import '../ai/workers_ai.dart';
 import '../alerts/alert_desk.dart';
 import '../deploy/cf_direct.dart';
 import '../http/cloudflare_api.dart';
+import '../http/safe_http.dart';
 import '../integrity/integrity_checker.dart';
 import '../logging/public_exception.dart';
 import '../pipeline/credits.dart';
@@ -51,6 +52,7 @@ final class PipelineSetup {
     try {
       return await work(setup);
     } finally {
+      setup._pages?.close();
       setup._client.close();
     }
   }
@@ -125,15 +127,17 @@ final class PipelineSetup {
     wait: _context.wait,
   );
 
-  late final _pages = _context.newPages();
+  PageFetcher? _pages;
+
+  PageFetcher get _pageFetcher => _pages ??= _context.newPages();
 
   /// Asks the registries about notices.
-  late final IntegrityChecker integrity = IntegrityChecker(_pages);
+  late final IntegrityChecker integrity = IntegrityChecker(_pageFetcher);
 
   /// Reads the public sources.
   late final Intake intake = Intake(
     registry: sources,
-    library: SourceReader(_pages),
+    library: SourceReader(_pageFetcher),
     studies: stores.studies,
     runs: stores.runs,
     now: _context.now,

@@ -8,7 +8,7 @@ Treatment can take away focus, steady hands, and a clear view. Chairside is buil
 | --- | --- |
 | Small text is hard to read | Text grows up to 3.1 times, and nothing is cut off |
 | Bright screens hurt | There is no pure white, no glaring blue, and nothing that flashes. The evening look is soft and dark. |
-| You need more contrast | The high contrast looks follow the setting **Increase Contrast** on your device |
+| You need more contrast | The high contrast looks follow the setting **Increase Contrast** on your device, and the website follows forced colors on Windows |
 | Only one hand is free, or your hands shake | You never have to swipe. Buttons are large and stand apart, and the main one can sit under either thumb. |
 | You are too tired to concentrate | One story on a page, short sentences, and an end |
 | You use VoiceOver | Every button has a name, and pages are read in the order you see them |

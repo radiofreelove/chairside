@@ -14,11 +14,13 @@ import '../storage/pipeline_stores.dart';
 import '../storage/run_log.dart';
 import '../storage/story_store.dart';
 import '../storage/study.dart';
+import '../storage/study_store.dart';
 import 'decision.dart';
 import 'edition_publisher.dart';
 import 'editorial_desk.dart';
 import 'intake.dart';
 import 'stage_breaker.dart';
+import 'worker_queue.dart';
 
 /// Not a single public source answered.
 final class NoSourceException implements PublicException {
@@ -70,7 +72,7 @@ final class DailyRun {
   static const _lastTriage = Duration(minutes: 5);
   static const _lastDraft = Duration(minutes: 8);
 
-  static const _studiesAtOnce = 4;
+  static const _studiesAtOnce = studiesAtOnce;
 
   /// From this many failures in a row on, a source is worth a look.
   static const _worryingFailures = 3;
@@ -141,15 +143,20 @@ final class DailyRun {
   Future<List<Study>> _nextStudies(EditorialDesk desk) async {
     final today = CalendarDate.fromInstant(_now());
     final fresh = <Study>[];
-    for (final study in await _stores.studies.pending()) {
+    final stale = <({Study study, TurnedDown answer})>[];
+    for (final study in await _stores.studies.pendingMetadata()) {
       final findings = checkFreshness(study.source, today: today);
       if (findings.isEmpty) {
         fresh.add(study);
       } else {
-        await _turnDown(study, TurnedDown.by(findings, StudyStatus.rejected));
+        stale.add((
+          study: study,
+          answer: TurnedDown.by(findings, StudyStatus.rejected),
+        ));
       }
     }
-    return fresh
+    await _turnDownMany(stale);
+    final selected = fresh
         .sorted(
           (a, b) => _firstDifference([
             a.tries.compareTo(b.tries),
@@ -159,6 +166,14 @@ final class DailyRun {
         )
         .take(await desk.triageCallsLeft())
         .toList();
+    if (selected.isEmpty) return const [];
+    final texts = await _stores.studies.sourceTexts([
+      for (final study in selected) study.clusterKey,
+    ]);
+    return [
+      for (final study in selected)
+        if (texts[study.clusterKey] case final text?) study.withText(text),
+    ];
   }
 
   static int _firstDifference(List<int> comparisons) =>
@@ -166,30 +181,43 @@ final class DailyRun {
 
   /// Gate 2. A study that nobody could check stays where it is.
   Future<List<Study>> _checkIntegrity(List<Study> studies) async {
-    final reports = await Future.wait([
-      for (final study in studies) _integrity.check(study.source),
-    ]);
+    if (studies.isEmpty) return const [];
+    final reports = await runBounded(
+      studies,
+      (study) => _integrity.check(study.source),
+      limit: _studiesAtOnce,
+    );
     final clear = <Study>[];
+    final checks = <StudyCheck>[];
+    final quarantined = <({Study study, TurnedDown answer})>[];
+    var unchecked = 0;
     for (final (index, report) in reports.indexed) {
       final study = studies[index].withCheck(report);
       final status = IntegrityStatus.of(report.signals);
-      await _stores.studies.recordCheck(study, status);
-      _count('checked');
+      StudyDecision? decision;
       switch (status) {
         case IntegrityStatus.clear:
           clear.add(study);
         case IntegrityStatus.unavailable:
-          _count('unchecked');
+          unchecked++;
         case _:
-          await _turnDown(
-            study,
-            TurnedDown.by(
-              checkIntegrity(report.signals),
-              StudyStatus.quarantined,
-            ),
+          final answer = TurnedDown.by(
+            checkIntegrity(report.signals),
+            StudyStatus.quarantined,
+          );
+          quarantined.add((study: study, answer: answer));
+          decision = StudyDecision(
+            study: study,
+            status: answer.status,
+            reason: answer.reason,
           );
       }
+      checks.add(StudyCheck(study: study, status: status, decision: decision));
     }
+    await _stores.studies.recordChecks(checks, now: _now());
+    _count('checked', checks.length);
+    if (unchecked > 0) _count('unchecked', unchecked);
+    await _recordTurnedDown(quarantined);
     return clear;
   }
 
@@ -203,6 +231,7 @@ final class DailyRun {
         if (study.source.identifiers.nct case final nct?) trialKey(nct),
     }, now: _now());
     final others = <Study>[];
+    final repeats = <({Study study, TurnedDown answer})>[];
     for (final study in studies) {
       final findings = checkDuplicates(
         study.source,
@@ -212,9 +241,13 @@ final class DailyRun {
       if (findings.isEmpty) {
         others.add(study);
       } else {
-        await _turnDown(study, TurnedDown.by(findings, StudyStatus.rejected));
+        repeats.add((
+          study: study,
+          answer: TurnedDown.by(findings, StudyStatus.rejected),
+        ));
       }
     }
+    await _turnDownMany(repeats);
     return others;
   }
 
@@ -367,15 +400,38 @@ final class DailyRun {
       now: _now(),
       reason: answer.reason,
     );
-    _count('turned_down');
-    for (final reason in answer.reason.split(', ')) {
-      _reasons[reason] = (_reasons[reason] ?? 0) + 1;
-    }
-    if (study.source.authority == SourceAuthority.usFda &&
-        answer.status != StudyStatus.notNews) {
-      await _alerts.raise(
-        Alert.tier1Quarantine(url: study.source.url, rules: answer.rules),
-      );
+    await _recordTurnedDown([(study: study, answer: answer)]);
+  }
+
+  Future<void> _turnDownMany(
+    List<({Study study, TurnedDown answer})> turnedDown,
+  ) async {
+    if (turnedDown.isEmpty) return;
+    await _stores.studies.decideMany([
+      for (final (:study, :answer) in turnedDown)
+        StudyDecision(
+          study: study,
+          status: answer.status,
+          reason: answer.reason,
+        ),
+    ], now: _now());
+    await _recordTurnedDown(turnedDown);
+  }
+
+  Future<void> _recordTurnedDown(
+    List<({Study study, TurnedDown answer})> turnedDown,
+  ) async {
+    for (final (:study, :answer) in turnedDown) {
+      _count('turned_down');
+      for (final reason in answer.reason.split(', ')) {
+        _reasons[reason] = (_reasons[reason] ?? 0) + 1;
+      }
+      if (study.source.authority == SourceAuthority.usFda &&
+          answer.status != StudyStatus.notNews) {
+        await _alerts.raise(
+          Alert.tier1Quarantine(url: study.source.url, rules: answer.rules),
+        );
+      }
     }
   }
 
@@ -416,10 +472,11 @@ final class DailyRun {
   /// retraction or a correction has not reached it yet.
   Future<void> _publish(EditionPublisher publisher) async {
     try {
-      final added = await _publishNew(publisher);
+      final latest = await _stores.stories.latest();
+      final added = await _publishNew(publisher, latest);
       if (added > 0) {
         _count('published', added);
-      } else if (await publisher.refresh()) {
+      } else if (latest != null && await publisher.refresh(latest: latest)) {
         _count('refreshed');
       }
     } on ReadBackException {
@@ -429,24 +486,30 @@ final class DailyRun {
   }
 
   /// Publishes the stories that are ready and returns how many are new.
-  Future<int> _publishNew(EditionPublisher publisher) async {
+  Future<int> _publishNew(
+    EditionPublisher publisher,
+    SignedEdition? latest,
+  ) async {
     final stories = _stores.stories;
     final today = CalendarDate.fromInstant(_now());
     final waiting = await stories.waiting();
-    final areReady = await Future.wait([
-      for (final it in waiting) _isReady(it, today),
-    ]);
+    final areReady = await runBounded(
+      waiting,
+      (it) => _isReady(it, today),
+      limit: _studiesAtOnce,
+    );
     final approved = [
       for (final (index, it) in waiting.indexed)
         if (areReady[index]) it.story,
     ];
-    final latest = await stories.latestEdition();
+    final latestEdition = latest?.edition;
     // The stories of an edition that never reached readers come with this one.
     final isOpen =
         latest != null &&
-        (latest.editionDate == today || !await publisher.hasArrived());
+        (latest.edition.editionDate == today ||
+            !await publisher.hasArrived(latest: latest));
     final alreadyLive = isOpen
-        ? (await stories.revise(latest)).stories
+        ? (await stories.revise(latest.edition)).stories
         : const <Story>[];
     final chosen = selectStories(approved: approved, alreadyLive: alreadyLive);
     final added = chosen.skip(alreadyLive.length).toList();
@@ -454,7 +517,7 @@ final class DailyRun {
 
     final edition = Edition(
       editionDate: today,
-      publishedAt: publishTimeAfter(latest, _now()),
+      publishedAt: publishTimeAfter(latestEdition, _now()),
       stories: chosen,
       retractedIds: await stories.retractedIds(),
     );

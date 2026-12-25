@@ -62,12 +62,30 @@ final class Intake {
   /// Sources on different hosts are read at the same time. A source that is
   /// down is noted and never stops the others.
   Future<IntakeReport> run() async {
+    final today = CalendarDate.fromInstant(_now());
     final enabled = _registry.sources.where((source) => source.enabled);
     final byHost = groupBy(enabled, (source) => source.endpoint.host);
-    final visits = [
-      for (final some in await Future.wait(byHost.values.map(_visitInTurn)))
-        ...some,
-    ];
+    final listedByHost = await Future.wait([
+      for (final sources in byHost.values) _listInTurn(sources, today: today),
+    ]);
+    final seenBefore = await _studies.seenPages([
+      for (final hostVisits in listedByHost)
+        for (final visit in hostVisits)
+          for (final item in visit.items) item.record.url,
+    ]);
+    await Future.wait([
+      for (final hostVisits in listedByHost)
+        _openInTurn(hostVisits, seenBefore: seenBefore, today: today),
+    ]);
+    final visits = [for (final hostVisits in listedByHost) ...hostVisits];
+    final failures = await _runs.recordSources([
+      for (final visit in visits)
+        SourceHealthUpdate(
+          sourceId: visit.source.id,
+          items: visit.listed,
+          problem: visit.problem,
+        ),
+    ], now: _now());
 
     final studies = [
       for (final cluster in clusterStudies([
@@ -125,47 +143,66 @@ final class Intake {
       sourceCount: visits.length,
       troubledSources: {
         for (final visit in visits)
-          if (visit.problem != null) visit.source.id: visit.failuresInARow,
+          if (visit.problem != null)
+            visit.source.id: failures[visit.source.id]!,
       },
     );
   }
 
-  Future<List<_Visit>> _visitInTurn(List<SourceConfig> sources) async => [
-    for (final source in sources) await _visit(source),
+  Future<List<_Visit>> _listInTurn(
+    List<SourceConfig> sources, {
+    required CalendarDate today,
+  }) async => [
+    for (final source in sources) await _listSource(source, today: today),
   ];
 
-  Future<_Visit> _visit(SourceConfig source) async {
+  Future<_Visit> _listSource(
+    SourceConfig source, {
+    required CalendarDate today,
+  }) async {
     final visit = _Visit(source);
     try {
-      await _read(visit);
+      final items = await _library.list(source, today: today);
+      visit
+        ..listed = items.length
+        ..items = items;
     } on SourceFormatException catch (error) {
       visit.problem = error.message;
     } on PageFetchException catch (error) {
       visit.problem = error.message;
     }
-    visit.failuresInARow = await _runs.recordSource(
-      source.id,
-      now: _now(),
-      items: visit.listed,
-      problem: visit.problem,
-    );
     return visit;
   }
 
-  Future<void> _read(_Visit visit) async {
-    final today = CalendarDate.fromInstant(_now());
-    final items = await _library.list(visit.source, today: today);
-    visit.listed = items.length;
-    final seen = await _studies.seenPages([
-      for (final item in items) item.record.url,
-    ]);
+  Future<void> _openInTurn(
+    List<_Visit> visits, {
+    required Map<String, SeenStatus> seenBefore,
+    required CalendarDate today,
+  }) async {
+    for (final visit in visits) {
+      if (visit.problem != null || visit.items.isEmpty) continue;
+      try {
+        await _open(visit, seenBefore: seenBefore, today: today);
+      } on SourceFormatException catch (error) {
+        visit.problem = error.message;
+      } on PageFetchException catch (error) {
+        visit.problem = error.message;
+      }
+    }
+  }
+
+  Future<void> _open(
+    _Visit visit, {
+    required Map<String, SeenStatus> seenBefore,
+    required CalendarDate today,
+  }) async {
     SeenStatus? before(ListedItem item) =>
-        seen[urlFingerprint(item.record.url)];
+        seenBefore[urlFingerprint(item.record.url)];
     var failures = 0;
     for (final item in [
-      ...items.where((item) => before(item) == null),
+      ...visit.items.where((item) => before(item) == null),
       // Last, so that a page that is broken for good never hides the others.
-      ...items.where((item) => before(item) == SeenStatus.unreadable),
+      ...visit.items.where((item) => before(item) == SeenStatus.unreadable),
     ]) {
       final old = checkFreshness(item.record, today: today);
       if (old.isNotEmpty) {
@@ -229,8 +266,8 @@ final class _Visit {
   final SourceConfig source;
   final List<SourceRecord> records = [];
   final List<SeenPage> dropped = [];
+  List<ListedItem> items = const [];
   int listed = 0;
-  int failuresInARow = 0;
   String? problem;
 
   void drop(SourceRecord record, SeenStatus status, [String? reason]) =>

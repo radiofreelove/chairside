@@ -163,6 +163,14 @@ final class Study {
   /// On how many days a model gave no usable answer about it.
   final int tries;
 
+  /// Returns a copy with [text] as the source text.
+  Study withText(String text) => Study(
+    clusterKey: clusterKey,
+    source: source.withPage(text: text),
+    fetchedAt: fetchedAt,
+    tries: tries,
+  );
+
   /// Returns a copy with the trial that the integrity [report] found.
   Study withCheck(IntegrityReport report) => Study(
     clusterKey: clusterKey,

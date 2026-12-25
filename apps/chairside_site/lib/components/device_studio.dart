@@ -10,13 +10,10 @@ import 'window_light.dart';
 
 /// A phone on the page that works without a script.
 ///
-/// Every control is a native one: radio buttons turn the page and set the
-/// look, checkboxes choose topics and save stories, and disclosure elements
-/// open the notes and the tools. The style sheet reads their state with
-/// `:has()`.
-///
-/// The page radio buttons are hidden from view but not from a keyboard or a
-/// screen reader. Focus shows on the row that says which story is open.
+/// Every control is a native one: fragment links turn the page with `:target`,
+/// radio buttons set the look, checkboxes choose topics and save stories, and
+/// disclosure elements open the notes and the tools. The style sheet reads
+/// their state with `:target` and `:has()`.
 class DeviceStudio extends StatelessComponent {
   /// Creates the phone from the design [tokens].
   const DeviceStudio(this.tokens, {super.key});
@@ -39,7 +36,6 @@ class DeviceStudio extends StatelessComponent {
       ]),
     ]),
     div(classes: 'device', [
-      _pageChoice(),
       for (final (index, story) in sampleStudies.indexed)
         _StoryPage(tokens: tokens, story: story, number: index + 1),
       _restingPage(),
@@ -47,25 +43,8 @@ class DeviceStudio extends StatelessComponent {
     ]),
   ]);
 
-  static Component _pageChoice() => fieldset(classes: 'visually-hidden', [
-    const legend([.text('Page of the sample edition')]),
-    for (var number = 1; number <= sampleStudies.length; number++)
-      _hiddenInput(
-        InputType.radio,
-        name: 'studio-page',
-        id: 'studio-page-$number',
-        isChecked: number == 1,
-        label: AppCopy.storyPosition(number, sampleStudies.length),
-      ),
-    _hiddenInput(
-      InputType.radio,
-      name: 'studio-page',
-      id: 'studio-page-end',
-      label: AppCopy.railEnd,
-    ),
-  ]);
-
   Component _restingPage() => div(
+    id: 'studio-page-end',
     classes: 'sheet-page page-end',
     attributes: const {
       'role': 'region',
@@ -90,22 +69,27 @@ class DeviceStudio extends StatelessComponent {
       _tool(LineIcon.visitPrep, AppCopy.dockVisitPrep, _visitSheet()),
       _tool(LineIcon.about, AppCopy.dockAbout, _aboutSheet()),
     ]),
-    div(classes: 'turns', [
-      for (final (page, name) in [('1', 'first'), ('2', 'second')])
-        label(htmlFor: 'studio-page-$page', classes: 'turn back-to-$name', [
-          LineIcon.previous.draw(),
-          const span([.text(AppCopy.dockPrevious)]),
-        ]),
-      for (final (page, name) in [('2', 'second'), ('end', 'end')])
-        label(htmlFor: 'studio-page-$page', classes: 'turn on on-to-$name', [
-          const span([.text(AppCopy.dockNext)]),
-          LineIcon.next.draw(),
-        ]),
-      label(htmlFor: 'studio-page-1', classes: 'turn on to-top', [
-        const span([.text(AppCopy.dockTop)]),
-        LineIcon.top.draw(),
-      ]),
-    ]),
+    nav(
+      classes: 'turns',
+      attributes: const {'aria-label': 'Sample edition pages'},
+      [
+        for (final (page, name) in [('1', 'first'), ('2', 'second')])
+          a(href: '#studio-page-$page', classes: 'turn back-to-$name', [
+            LineIcon.previous.draw(),
+            const span([.text(AppCopy.dockPrevious)]),
+          ]),
+        for (final (page, name) in [('2', 'second'), ('end', 'end')])
+          a(href: '#studio-page-$page', classes: 'turn on on-to-$name', [
+            const span([.text(AppCopy.dockNext)]),
+            LineIcon.next.draw(),
+          ]),
+        for (final (page, name) in [('1', 'first'), ('2', 'second')])
+          a(href: '#studio-page-$page', classes: 'turn on to-top-$name', [
+            const span([.text(AppCopy.dockTop)]),
+            LineIcon.top.draw(),
+          ]),
+      ],
+    ),
   ]);
 
   /// A tool and the sheet that it opens.
@@ -219,10 +203,11 @@ class _StoryPage extends StatelessComponent {
       pathway: story.approvalPathway,
     );
     return div(
+      id: 'studio-page-$number',
       classes: 'sheet-page page-$number',
       attributes: {
         'role': 'region',
-        'aria-label': AppCopy.storyPosition(number, sampleStudies.length),
+        'aria-labelledby': headlineId,
         'tabindex': '0',
       },
       [
@@ -327,20 +312,18 @@ Component _unfolds(String text) => summary(classes: 'capsule', [
   LineIcon.unfold.draw(classes: 'unfold'),
 ]);
 
-/// A hidden control with a name for assistive technology.
+/// A visually hidden native control paired with a visible label.
 Component _hiddenInput(
   InputType type, {
   required String name,
   required String id,
   bool isChecked = false,
-  String? label,
 }) => input<bool>(
   type: type,
   name: name,
   id: id,
   checked: isChecked ? true : null,
   classes: 'visually-hidden',
-  attributes: {'aria-label': ?label},
 );
 
 /// A control drawn as a capsule. The words can change once it is chosen.

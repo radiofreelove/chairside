@@ -319,6 +319,71 @@ void main() {
       expect(found.notices, isEmpty);
       expect(found.dismissed, notices);
     });
+
+    test('retractedIds selects only p.story_id', () async {
+      await store.retract(
+        (await store.byId(story.id))!,
+        RetractionStatus.retracted,
+        note: 'The journal retracted the paper.',
+        now: now,
+      );
+      database.statements.clear();
+
+      expect(await store.retractedIds(), [story.id]);
+      final sql = database.statements.single;
+      expect(sql, startsWith('SELECT p.story_id FROM published_stories p'));
+      expect(sql, isNot(contains('p.*')));
+    });
+
+    test(
+      'publishedForSweepSince projects only identifiers and notices',
+      () async {
+        const notices = {IntegritySignal.expressionOfConcern};
+        const dismissed = {IntegritySignal.trialSuspended};
+        var found = (await store.byId(story.id))!;
+        await store.flag(found, {...notices, ...dismissed}, now: now);
+        found = (await store.byId(story.id))!;
+        await store.dismiss(found, dismissed, now: now);
+        database.statements.clear();
+
+        final [sweep] = await store.publishedForSweepSince(day('2027-01-15'));
+        expect(sweep.storyId, story.id);
+        expect(sweep.clusterKey, 'doi:10.5555/example.1');
+        expect(sweep.identifiers, story.primarySource.identifiers);
+        expect(sweep.notices, notices);
+        expect(sweep.dismissed, dismissed);
+
+        final sql = database.statements.single;
+        expect(sql, isNot(contains('p.*')));
+        expect(
+          sql,
+          contains(
+            "json_extract(p.story_json, '\$.primary_source.identifiers')",
+          ),
+        );
+        expect(sql, contains("json_extract(p.audit_json, '\$.notices')"));
+        expect(sql, contains("json_extract(p.audit_json, '\$.dismissed')"));
+      },
+    );
+
+    test('byIds loads requested published stories in one query and skips empty '
+        'lists', () async {
+      final second = await approve(2);
+      await publish(edition([story, second]));
+      database.statements.clear();
+      database.requests = 0;
+
+      expect(await store.byIds(const []), isEmpty);
+      expect(database.requests, 0);
+
+      final loaded = await store.byIds([story.id, second.id, story.id]);
+      expect(database.requests, 1);
+      expect(loaded.keys, unorderedEquals([story.id, second.id]));
+      expect(
+        database.statements.single,
+        contains('p.story_id IN (SELECT value FROM json_each(?))'),
+      );
+    });
   });
 
   test('the purge also deletes the quotes of the auditor', () async {
@@ -337,5 +402,110 @@ void main() {
         ['mode', 'claims', 'quotes'],
       ],
     );
+  });
+
+  group('recordSweep', () {
+    test('persists flags and retractions across chunks in one request', () async {
+      final publishedStories = [for (var i = 1; i <= 24; i++) await approve(i)];
+      await publish(edition(publishedStories));
+      final loaded = await store.publishedSince(day('2027-01-15'));
+      expect(loaded, hasLength(24));
+
+      database.requests = 0;
+      await store.recordSweep(now: now);
+      expect(database.requests, 0);
+
+      final toFlag = loaded.take(21).toList();
+      final toRetract = loaded.skip(21).toList();
+      await store.recordSweep(
+        now: now,
+        flags: [
+          for (final item in toFlag)
+            StoryFlag(
+              story: item,
+              notices: const {
+                IntegritySignal.expressionOfConcern,
+                IntegritySignal.trialSuspended,
+              },
+            ),
+        ],
+        retractions: [
+          StoryRetraction(
+            story: toRetract[0],
+            status: RetractionStatus.retracted,
+            note: 'Retracted note.',
+          ),
+          StoryRetraction(
+            story: toRetract[1],
+            status: RetractionStatus.withdrawn,
+            note: 'Withdrawn note.',
+          ),
+          StoryRetraction(
+            story: toRetract[2],
+            status: RetractionStatus.retracted,
+            note: 'Second retracted note.',
+          ),
+        ],
+      );
+      expect(database.requests, 1);
+
+      for (final item in toFlag) {
+        final after = (await store.byId(item.story.id))!;
+        expect(after.status, RetractionStatus.flagged);
+        expect(after.notices, {
+          IntegritySignal.expressionOfConcern,
+          IntegritySignal.trialSuspended,
+        });
+        expect(after.dismissed, isEmpty);
+      }
+
+      expect(
+        await store.retractedIds(),
+        unorderedEquals([for (final item in toRetract) item.story.id]),
+      );
+      final retractedStudies = database.rows(
+        "SELECT cluster_key FROM studies WHERE integrity_status = 'retracted'",
+      );
+      expect(retractedStudies, hasLength(3));
+    });
+
+    test('rolls back atomically when a batch statement fails', () async {
+      final first = await approve(1);
+      final second = await approve(2);
+      await publish(edition([first, second]));
+      final loaded = await store.publishedSince(day('2027-01-15'));
+
+      database.execute(
+        'CREATE TRIGGER fail_second_retract BEFORE UPDATE ON published_stories '
+        "WHEN NEW.story_id = '${loaded[1].story.id}' "
+        "BEGIN SELECT RAISE(ABORT, 'simulated failure'); END",
+      );
+
+      await expectLater(
+        store.recordSweep(
+          now: now,
+          flags: [
+            StoryFlag(
+              story: loaded[0],
+              notices: const {IntegritySignal.expressionOfConcern},
+            ),
+          ],
+          retractions: [
+            StoryRetraction(
+              story: loaded[1],
+              status: RetractionStatus.retracted,
+              note: 'Retracted.',
+            ),
+          ],
+        ),
+        throwsA(isA<CloudflareException>()),
+      );
+
+      final afterFirst = (await store.byId(loaded[0].story.id))!;
+      final afterSecond = (await store.byId(loaded[1].story.id))!;
+      expect(afterFirst.status, RetractionStatus.clear);
+      expect(afterFirst.notices, isEmpty);
+      expect(afterSecond.status, RetractionStatus.clear);
+    });
   });
 }
