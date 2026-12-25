@@ -114,6 +114,7 @@ main:focus {
   top: var(--space-s);
   left: var(--space-s);
   padding: var(--space-m) var(--space-xl);
+  border: 1.25px solid transparent;
   border-radius: var(--radius-control);
   background: var(--primary-fill);
   color: var(--primary-label);
@@ -281,6 +282,7 @@ main:focus {
   align-items: center;
   min-height: var(--target-dock-primary);
   padding: var(--space-m) var(--space-xxl);
+  border: 1.25px solid transparent;
   border-radius: var(--radius-control);
   background: var(--primary-fill);
   color: var(--primary-label);
@@ -1060,6 +1062,7 @@ tbody th {
   justify-content: center;
   gap: 5px;
   min-height: var(--target-dock);
+  border: 1.25px solid transparent;
   border-radius: var(--radius-control);
   cursor: pointer;
   font: var(--type-dock-label);
@@ -1362,6 +1365,62 @@ tbody th {
 
   .tool-sheet {
     animation: sheet-rises var(--motion-unfold) ease-out;
+  }
+}
+
+/* Forced colors (Windows High Contrast Mode) ------------------------------ */
+
+@media (forced-colors: active) {
+  .tool > summary {
+    border-color: CanvasText;
+  }
+
+  .skip-link,
+  .main-link,
+  .on,
+  .tool[open] > summary,
+  :checked + .capsule {
+    forced-color-adjust: none;
+    border-color: Highlight;
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  :focus-visible,
+  .device :focus-visible,
+  :focus-visible + .capsule,
+  .device:has([name="studio-page"]:focus-visible) :is(.rail, .rest) {
+    outline-color: Highlight;
+  }
+
+  .pane,
+  .step,
+  .bar-outline,
+  .bar-lines,
+  .rail-mark {
+    stroke: CanvasText;
+  }
+
+  .pane.is-lit,
+  .bar-light {
+    fill: Highlight;
+  }
+
+  .step.is-met {
+    fill: CanvasText;
+  }
+
+  .light,
+  .wash,
+  .device::after,
+  .tool-sheet::after {
+    display: none;
+  }
+
+  .dock {
+    background: Canvas;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 }
 

@@ -37,7 +37,7 @@ python3 -m http.server --directory build/site
 
 ## What the tests check
 
-Every page has one main heading, a language, a description, a working outline, and labels on every control. Every link leads somewhere. No page has a script, an inline style, a form, or anything from another server. Colors meet their contrast floors. The text follows the [house style](../CONTRIBUTING.md#writing).
+Every page has one main heading, a language, a description, a working outline, and labels on every control. Every link leads somewhere. No page has a script, an inline style, a form, or anything from another server. Colors meet their contrast floors, and controls, focus outlines, and inline drawings keep system borders and contrast when forced colors (Windows High Contrast Mode) are active. The text follows the [house style](../CONTRIBUTING.md#writing).
 
 ## Headers
 

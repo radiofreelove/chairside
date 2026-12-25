@@ -90,6 +90,99 @@ void main() {
     expect(solid, contains('backdrop-filter: none;'));
   });
 
+  test('gives primary links and dock tools a transparent border', () {
+    for (final selector in const [
+      '.skip-link',
+      '.main-link',
+      '.tool > summary',
+    ]) {
+      final block = RegExp(
+        '${RegExp.escape(selector)}'
+        r'\s*\{([^{}]*)\}',
+      ).firstMatch(code)?[1];
+      expect(
+        block,
+        contains('border: 1.25px solid transparent;'),
+        reason: '$selector should declare a transparent structural border',
+      );
+    }
+  });
+
+  test(
+    'keeps controls, focus rings, and drawings legible in forced colors',
+    () {
+      final forced = RegExp(
+        r'@media \(forced-colors: active\) \{((?:[^{}]*\{[^{}]*\})*[^{}]*)\}',
+      ).firstMatch(code)?[1];
+      expect(
+        forced,
+        isNotNull,
+        reason: 'site.css must include @media (forced-colors: active)',
+      );
+      final block = forced!;
+
+      // Primary and selected controls use Highlight/HighlightText with forced-color-adjust: none.
+      for (final selector in const [
+        '.skip-link',
+        '.main-link',
+        '.on',
+        '.tool[open] > summary',
+        ':checked + .capsule',
+      ]) {
+        expect(block, contains(selector));
+      }
+      expect(block, contains('forced-color-adjust: none;'));
+      expect(block, contains('border-color: Highlight;'));
+      expect(block, contains('background: Highlight;'));
+      expect(block, contains('color: HighlightText;'));
+
+      // Focus outlines map to a system color.
+      for (final selector in const [
+        ':focus-visible',
+        '.device :focus-visible',
+        ':focus-visible + .capsule',
+        '.device:has([name="studio-page"]:focus-visible) :is(.rail, .rest)',
+      ]) {
+        expect(block, contains(selector));
+      }
+      expect(
+        block,
+        matches(RegExp(r'outline-color:\s*(?:Highlight|CanvasText);')),
+      );
+
+      // Inline SVG data graphics map strokes and fills to system colors.
+      for (final selector in const [
+        '.pane',
+        '.step',
+        '.bar-outline',
+        '.bar-lines',
+        '.rail-mark',
+        '.pane.is-lit',
+        '.bar-light',
+        '.step.is-met',
+      ]) {
+        expect(block, contains(selector));
+      }
+      expect(block, contains('stroke: CanvasText;'));
+      expect(block, contains('fill: Highlight;'));
+      expect(block, contains('fill: CanvasText;'));
+
+      // Decorative washes and overlays stay hidden and the dock stays solid.
+      for (final selector in const [
+        '.light',
+        '.wash',
+        '.device::after',
+        '.tool-sheet::after',
+        '.dock',
+      ]) {
+        expect(block, contains(selector));
+      }
+      expect(block, contains('display: none;'));
+      expect(block, contains('background: Canvas;'));
+      expect(block, contains('backdrop-filter: none;'));
+    },
+  );
+
   test('moves only for readers who have not asked for less motion', () {
     final outside = code.replaceAll(
       RegExp(
