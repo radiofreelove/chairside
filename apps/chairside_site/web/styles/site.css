@@ -538,7 +538,7 @@ tbody th {
 
 /* A wide window ----------------------------------------------------------- */
 
-@media (min-width: 60rem) {
+@media screen and (min-width: 60rem) {
   body {
     --edge: max(4.5rem, calc(50vw - 35rem));
     --split: 50%;
@@ -1563,15 +1563,30 @@ tbody th {
   .light,
   .wash,
   .parts,
-  .studio {
+  .studio,
+  .unfold {
     display: none;
   }
 
+  html,
   body,
   .flap,
   .spread .shade,
   .ending,
   .site-footer {
     background: none;
+  }
+
+  .text details {
+    break-inside: avoid;
+  }
+
+  .text summary {
+    break-after: avoid;
+  }
+
+  .text details::details-content {
+    display: block;
+    content-visibility: visible;
   }
 }

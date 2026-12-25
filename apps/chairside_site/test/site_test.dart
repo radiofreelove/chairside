@@ -620,6 +620,23 @@ void main() {
       expect(words, contains('editorial@readchairside.com'));
       expect(page.querySelectorAll('main details').length, greaterThan(4));
     });
+
+    test('renders all FAQ answers open by default', () {
+      for (final MapEntry(key: name, value: site) in sites.entries) {
+        final details = pageOf(
+          site,
+          '/support.html',
+        ).querySelectorAll('main details');
+        expect(details, hasLength(14), reason: name);
+        for (final item in details) {
+          expect(
+            item.attributes.containsKey('open'),
+            isTrue,
+            reason: '$name: ${item.querySelector('summary')?.text}',
+          );
+        }
+      }
+    });
   });
 
   group('accessibility', () {

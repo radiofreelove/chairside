@@ -360,13 +360,19 @@ void main() {
         reason: 'sticky .flap-text must not be gated behind min-height: 54rem',
       );
 
+      expect(
+        code,
+        isNot(matches(RegExp(r'@media\s*\(min-width:\s*60rem\)'))),
+        reason: 'wide-viewport rules must be scoped to screen',
+      );
+
       final wide = RegExp(
-        r'@media \(min-width: 60rem\) \{((?:[^{}]*\{[^{}]*\})*[^{}]*)\}',
+        r'@media screen and \(min-width: 60rem\) \{((?:[^{}]*\{[^{}]*\})*[^{}]*)\}',
       ).firstMatch(code)?[1];
       expect(
         wide,
         isNotNull,
-        reason: 'site.css must include @media (min-width: 60rem)',
+        reason: 'site.css must include @media screen and (min-width: 60rem)',
       );
 
       final flapText = RegExp(r'\.flap-text\s*\{([^{}]*)\}')
@@ -374,7 +380,7 @@ void main() {
       expect(
         flapText,
         isNotNull,
-        reason: '.flap-text must be styled inside @media (min-width: 60rem)',
+        reason: '.flap-text must be styled inside @media screen and (min-width: 60rem)',
       );
 
       expect(flapText, contains('position: sticky;'));
@@ -392,6 +398,61 @@ void main() {
       expect(flapText, contains('align-content: start;'));
       expect(flapText, contains('padding: var(--space-s);'));
       expect(flapText, contains('margin: calc(-1 * var(--space-s));'));
+    },
+  );
+
+  test(
+    'clears root tint, hides disclosure chevrons, and prints FAQ answers',
+    () {
+      final printBlock = RegExp(
+        r'@media print \{((?:[^{}]*\{[^{}]*\})*[^{}]*)\}',
+      ).firstMatch(code)?[1];
+      expect(
+        printBlock,
+        isNotNull,
+        reason: 'site.css must include @media print',
+      );
+
+      expect(
+        printBlock,
+        matches(RegExp(r'\bhtml\b[^{]*\{[^}]*background:\s*none;')),
+        reason: '@media print must reset html background to none',
+      );
+      expect(
+        printBlock,
+        matches(RegExp(r'\.unfold\b[^{]*\{[^}]*display:\s*none;')),
+        reason: '@media print must hide .unfold disclosure chevrons',
+      );
+
+      final detailsRule = RegExp(r'\.text details\s*\{([^{}]*)\}')
+          .firstMatch(printBlock!)?[1];
+      expect(
+        detailsRule,
+        contains('break-inside: avoid;'),
+        reason: '@media print must avoid page breaks inside .text details',
+      );
+
+      final summaryRule = RegExp(r'\.text summary\s*\{([^{}]*)\}')
+          .firstMatch(printBlock)?[1];
+      expect(
+        summaryRule,
+        contains('break-after: avoid;'),
+        reason: '@media print must keep .text summary paired with its answer',
+      );
+
+      final detailsContentRule = RegExp(
+        r'\.text details::details-content\s*\{([^{}]*)\}',
+      ).firstMatch(printBlock)?[1];
+      expect(
+        detailsContentRule,
+        contains('display: block;'),
+        reason: '@media print must expand .text details::details-content',
+      );
+      expect(
+        detailsContentRule,
+        contains('content-visibility: visible;'),
+        reason: '@media print must make .text details::details-content visible',
+      );
     },
   );
 
