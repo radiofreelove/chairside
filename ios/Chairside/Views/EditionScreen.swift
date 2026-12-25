@@ -27,6 +27,9 @@ struct EditionScreen: View {
   /// The arriving page waiting for focus, or nil when no turn is pending.
   @State private var pendingFocus: String?
 
+  /// Plans coalesced VoiceOver announcements across page turns.
+  @State private var noticeAnnouncements = NoticeAnnouncementPlanner()
+
   @AccessibilityFocusState private var focus: String?
   @FocusState private var keyboardFocus: String?
   @Environment(\.theme) private var theme
@@ -38,11 +41,23 @@ struct EditionScreen: View {
     let hasSheet: Bool
   }
 
+  /// Combines active notices with whether the screen is ready to announce them.
+  private struct NoticeAnnouncementTrigger: Equatable, Sendable {
+    let notices: NoticeSnapshot
+    let canAnnounce: Bool
+  }
+
   var body: some View {
     let page = model.page
     let buttons = dockActions
     let dock = DockShape(theme, hasTurns: buttons.main != nil)
     let allowsKeyboardFocus = pendingFocus == page.name || keyboardFocus == page.name
+    let notices = NoticeSnapshot(
+      retractedSaved: model.retractedSavedNotice,
+      edition: model.editionNotice,
+      empty: model.emptyNotice
+    )
+    let canAnnounceNotices = pendingFocus == nil && sheet == nil
     let frame = PageFrame(
       name: page.name, focus: $focus, keyboardFocus: $keyboardFocus,
       allowsKeyboardFocus: allowsKeyboardFocus,
@@ -84,6 +99,29 @@ struct EditionScreen: View {
       keyboardFocus = target
       pendingFocus = nil
     }
+    .onChange(
+      of: NoticeAnnouncementTrigger(notices: notices, canAnnounce: canAnnounceNotices),
+      initial: true
+    ) { _, trigger in
+      if let announcement = noticeAnnouncements.update(
+        trigger.notices, canAnnounce: trigger.canAnnounce
+      ) {
+        postNoticeAnnouncement(announcement)
+      }
+    }
+  }
+
+  /// Wraps a planned notice announcement so VoiceOver queues it behind active
+  /// focus readouts instead of cutting them off.
+  static func queuedAnnouncement(_ text: String) -> NSAttributedString {
+    NSAttributedString(
+      string: text,
+      attributes: [.accessibilitySpeechQueueAnnouncement: true]
+    )
+  }
+
+  private func postNoticeAnnouncement(_ text: String) {
+    UIAccessibility.post(notification: .announcement, argument: Self.queuedAnnouncement(text))
   }
 
   /// Whether the reader is typing on the page itself, and not in a sheet.
@@ -483,9 +521,6 @@ private struct NoticeText: View {
     let ink: Ink = notice == .retractedSaved ? .attention : .primary
     VStack(alignment: .leading, spacing: ChairsideLayoutTokens.Space.m) {
       Words(notice.text, style, ink)
-        .onChange(of: notice, initial: true) { _, notice in
-          UIAccessibility.post(notification: .announcement, argument: notice.text)
-        }
       if notice.canRetry || notice == .checking {
         CapsuleGroup {
           CapsuleButton(label: ChairsideCopy.retry, isEnabled: notice.canRetry) {
