@@ -269,5 +269,59 @@ void main() {
       await expectLater(audit(neurons()), throwsA(isA<CallCapException>()));
       await audit(neurons(), role: models.editorialAuditor);
     });
+
+    test('checks caps and reserves in one database request', () async {
+      final it = neurons();
+      database.requests = 0;
+      await audit(it);
+      expect(database.requests, 1);
+    });
+
+    test('its own memory counts when the neuron ledger forgets', () async {
+      final it = NeuronBudgetGuard(
+        ledger: SpendLedger(database.client()),
+        caps: const NeuronBudgetCaps(
+          softStopNeurons: 300,
+          dailyFreeQuotaNeurons: 10000,
+        ),
+        runId: 'run-1',
+        now: () => now,
+      );
+      await audit(it);
+      database.execute('DELETE FROM neuron_ledger');
+      await expectLater(audit(it), throwsA(isA<NeuronStopException>()));
+      expect(database.rows('SELECT * FROM neuron_ledger'), isEmpty);
+    });
+
+    test('checks remaining calls for several roles in one request', () async {
+      await usedEarlier(0, stage: 'audit_quotes');
+      await usedEarlier(0, stage: 'audit_quotes');
+      await usedEarlier(0, stage: 'audit_editorial');
+      final it = neurons();
+      database.requests = 0;
+      expect(
+        await it.minCallsLeft([models.quoteAuditor, models.editorialAuditor]),
+        6,
+      );
+      expect(database.requests, 1);
+    });
+  });
+
+  test('checks caps and reserves Gemini in one database request', () async {
+    final it = guard();
+    database.requests = 0;
+    await ask(it);
+    expect(database.requests, 1);
+  });
+
+  test('stops over the per-call cap without asking the database', () async {
+    final it = guard();
+    database.requests = 0;
+    await expectLater(
+      ask(it, requestBytes: 50000),
+      stops(SpendDecision.overPerCallCap),
+    );
+    expect(database.requests, 0);
+    expect(database.rows('SELECT * FROM ai_spend_ledger'), isEmpty);
   });
 }

@@ -99,6 +99,109 @@ final class SpendLedger {
 
   static const _calls = 'SELECT stage, count(*) AS total, 0 AS lowest';
 
+  /// Checks every cap and writes down a Gemini call at its [worstCase] in one
+  /// database transaction.
+  ///
+  /// Returns the pre-reservation totals alongside the inserted row `id`, or
+  /// `null` when a cap prevented the reservation.
+  Future<({int? id, int today, int month, Map<String, int> calls})>
+  reserveGeminiIfAllowed({
+    required String runId,
+    required String stage,
+    required String modelId,
+    required String thinkingLevel,
+    required GeminiCharge worstCase,
+    required SpendCaps caps,
+    required int dailyCallCap,
+    required Map<String, int> sharedStageFloors,
+    required int todayFloor,
+    required int monthFloor,
+    required DateTime now,
+    int? stageCap,
+  }) async {
+    const costs = 'cost_micro_usd';
+    const from = 'FROM ai_spend_ledger WHERE';
+    final day = _dayOf(now);
+    final month = _monthOf(now);
+    final floors = sharedStageFloors.isEmpty ? {stage: 0} : sharedStageFloors;
+    final sharedTerms = <String>[];
+    final insertParams = <Object?>[
+      month,
+      day,
+      runId,
+      stage,
+      modelId,
+      thinkingLevel,
+      worstCase.inputTokens,
+      worstCase.outputTokens,
+      worstCase.thoughtTokens,
+      worstCase.billableOutputTokens,
+      worstCase.costMicroUsd,
+      AiCallStatus.apiError.wire,
+      formatUtcTimestamp(now),
+      worstCase.costMicroUsd,
+      caps.perCallMicroUsd,
+      todayFloor,
+      worstCase.costMicroUsd,
+      caps.perDayMicroUsd,
+      day,
+      monthFloor,
+      worstCase.costMicroUsd,
+      caps.perMonthMicroUsd,
+      month,
+    ];
+    for (final MapEntry(key: each, value: floor) in floors.entries) {
+      sharedTerms.add(
+        'MAX((SELECT count(*) $from utc_day = ? AND stage = ?), '
+        'CAST(? AS INTEGER))',
+      );
+      insertParams.addAll([day, each, floor]);
+    }
+    insertParams.add(dailyCallCap);
+
+    final stageCapClause = stageCap == null
+        ? ''
+        : ' AND MAX((SELECT count(*) $from utc_day = ? AND stage = ?), '
+              'CAST(? AS INTEGER)) < CAST(? AS INTEGER)';
+    if (stageCap != null) {
+      insertParams.addAll([day, stage, floors[stage] ?? 0, stageCap]);
+    }
+
+    final [todayRows, monthRows, callRows, inserted] = await _database.batch([
+      Sql('SELECT ${_sum(costs)} $from utc_day = ?', [day]),
+      Sql('SELECT ${_sum(costs)} $from utc_month = ?', [month]),
+      Sql('$_calls $from utc_day = ? GROUP BY stage', [day]),
+      Sql(
+        'INSERT INTO ai_spend_ledger (utc_month, utc_day, run_id, provider, '
+        'stage, model_id, thinking_level, store_flag, input_tokens, '
+        'output_tokens, thought_tokens, billable_output_tokens, '
+        'cost_micro_usd, status, created_at) '
+        "SELECT ?, ?, ?, 'google_gemini', ?, ?, ?, 0, "
+        'CAST(? AS INTEGER), CAST(? AS INTEGER), CAST(? AS INTEGER), '
+        'CAST(? AS INTEGER), CAST(? AS INTEGER), ?, ? '
+        'WHERE CAST(? AS INTEGER) <= CAST(? AS INTEGER) '
+        'AND (SELECT coalesce(min($costs), 0) >= 0 '
+        'AND coalesce(sum($costs), 0) >= 0 '
+        'AND MAX(coalesce(sum($costs), 0), CAST(? AS INTEGER)) + '
+        'CAST(? AS INTEGER) <= CAST(? AS INTEGER) $from utc_day = ?) '
+        'AND (SELECT coalesce(min($costs), 0) >= 0 '
+        'AND coalesce(sum($costs), 0) >= 0 '
+        'AND MAX(coalesce(sum($costs), 0), CAST(? AS INTEGER)) + '
+        'CAST(? AS INTEGER) <= CAST(? AS INTEGER) $from utc_month = ?) '
+        'AND (${sharedTerms.join(' + ')}) < CAST(? AS INTEGER)'
+        '$stageCapClause '
+        'RETURNING id',
+        insertParams,
+      ),
+    ]);
+    return (
+      id: _optionalId(inserted),
+      today: _total(todayRows),
+      month: _total(monthRows),
+      calls: _totals(callRows, 'stage'),
+    );
+  }
+
   /// Writes down a Gemini call at its [worstCase] and returns its number.
   Future<int> reserveGemini({
     required String runId,
@@ -152,6 +255,70 @@ final class SpendLedger {
       id,
     ],
   );
+
+  /// Checks every cap and writes down a Workers AI call at its most [neurons]
+  /// in one database transaction.
+  ///
+  /// Returns the pre-reservation totals alongside the inserted row `id`, or
+  /// `null` when a cap prevented the reservation.
+  Future<({int? id, int today, Map<String, int> calls})>
+  reserveNeuronsIfAllowed({
+    required String runId,
+    required String stage,
+    required String modelId,
+    required int inputTokens,
+    required int outputTokens,
+    required int neurons,
+    required int softStopNeurons,
+    required int dailyCallCap,
+    required int todayFloor,
+    required int stageFloor,
+    required DateTime now,
+  }) async {
+    const used = 'neurons_used';
+    const from = 'FROM neuron_ledger WHERE utc_day = ?';
+    final day = _dayOf(now);
+    final [todayRows, callRows, inserted] = await _database.batch([
+      Sql('SELECT ${_sum(used)} $from', [day]),
+      Sql('$_calls $from GROUP BY stage', [day]),
+      Sql(
+        'INSERT INTO neuron_ledger (utc_day, run_id, stage, model_id, '
+        'input_tokens, output_tokens, neurons_used, created_at) '
+        'SELECT ?, ?, ?, ?, CAST(? AS INTEGER), CAST(? AS INTEGER), '
+        'CAST(? AS INTEGER), ? '
+        'WHERE (SELECT coalesce(min($used), 0) >= 0 '
+        'AND coalesce(sum($used), 0) >= 0 '
+        'AND MAX(coalesce(sum($used), 0), CAST(? AS INTEGER)) + '
+        'CAST(? AS INTEGER) <= CAST(? AS INTEGER) $from) '
+        'AND MAX((SELECT count(*) $from AND stage = ?), '
+        'CAST(? AS INTEGER)) < CAST(? AS INTEGER) '
+        'RETURNING id',
+        [
+          day,
+          runId,
+          stage,
+          modelId,
+          inputTokens,
+          outputTokens,
+          neurons,
+          formatUtcTimestamp(now),
+          todayFloor,
+          neurons,
+          softStopNeurons,
+          day,
+          day,
+          stage,
+          stageFloor,
+          dailyCallCap,
+        ],
+      ),
+    ]);
+    return (
+      id: _optionalId(inserted),
+      today: _total(todayRows),
+      calls: _totals(callRows, 'stage'),
+    );
+  }
 
   /// Writes down a Workers AI call at its most [neurons].
   Future<int> reserveNeurons({
@@ -230,6 +397,12 @@ final class SpendLedger {
   static String _monthOf(DateTime now) => _dayOf(now).substring(0, 7);
 
   static int _id(List<Row> rows) => switch (rows) {
+    [{'id': final int id}] => id,
+    _ => throw unknownDatabaseAnswer,
+  };
+
+  static int? _optionalId(List<Row> rows) => switch (rows) {
+    [] => null,
     [{'id': final int id}] => id,
     _ => throw unknownDatabaseAnswer,
   };
