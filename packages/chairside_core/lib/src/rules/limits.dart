@@ -1,5 +1,6 @@
 import 'findings.dart';
 import 'language.dart';
+import 'parsed_context.dart';
 import 'source_record.dart';
 import 'story_draft.dart';
 import 'text.dart';
@@ -36,6 +37,25 @@ List<Finding> checkLimits(StoryDraft draft, SourceRecord source) => [
   ..._checkRequired(draft),
   ..._checkSourceUrl(draft, source),
   ..._checkLengths(draft),
+  if (draft.keyTakeaways.length < 2 || draft.keyTakeaways.length > 3)
+    Finding(
+      RuleId.takeawayCount,
+      'Write two or three takeaways, not ${draft.keyTakeaways.length}.',
+      field: 'key_takeaways',
+    ),
+  ..._checkReadability(draft, source),
+  ..._checkJargon(draft),
+];
+
+/// Checks limits using pre-parsed call-scoped [context].
+List<Finding> checkLimitsWithContext(
+  StoryDraft draft,
+  SourceRecord source,
+  ParsedDraftContext context,
+) => [
+  ..._checkRequired(draft),
+  ..._checkSourceUrl(draft, source),
+  ..._checkLengths(draft, fieldSentences: context.allFieldSentences),
   if (draft.keyTakeaways.length < 2 || draft.keyTakeaways.length > 3)
     Finding(
       RuleId.takeawayCount,
@@ -112,7 +132,10 @@ Iterable<Finding> _checkSourceUrl(StoryDraft draft, SourceRecord source) => [
     ),
 ];
 
-Iterable<Finding> _checkLengths(StoryDraft draft) sync* {
+Iterable<Finding> _checkLengths(
+  StoryDraft draft, {
+  Map<String, List<String>>? fieldSentences,
+}) sync* {
   final fields = draft.allFields;
   for (final MapEntry(key: field, value: text) in fields.entries) {
     final wordLimit = switch (field) {
@@ -132,15 +155,18 @@ Iterable<Finding> _checkLengths(StoryDraft draft) sync* {
       _ when field.startsWith('key_takeaways') => 1,
       _ => _sentenceLimits[field],
     };
-    final sentences = splitSentences(text).length;
-    if (sentenceLimit != null && sentences > sentenceLimit) {
-      yield Finding(
-        RuleId.sentenceLimit,
-        sentenceLimit == 1
-            ? 'Write one sentence, not $sentences.'
-            : 'Use at most $sentenceLimit sentences. This has $sentences.',
-        field: field,
-      );
+    if (sentenceLimit != null) {
+      final sentences =
+          fieldSentences?[field]?.length ?? splitSentences(text).length;
+      if (sentences > sentenceLimit) {
+        yield Finding(
+          RuleId.sentenceLimit,
+          sentenceLimit == 1
+              ? 'Write one sentence, not $sentences.'
+              : 'Use at most $sentenceLimit sentences. This has $sentences.',
+          field: field,
+        );
+      }
     }
   }
 }
@@ -174,8 +200,8 @@ Iterable<Finding> _checkReadability(StoryDraft draft, SourceRecord source) {
 /// The name must have more than three syllables and appear in [sourceText].
 /// Long everyday words never qualify.
 bool isExemptClinicalTerm(String word, String sourceText) {
-  if (countSyllables(word) <= 3) return false;
   if (!isMedicineName(word) && !_clinicalName.hasMatch(word)) return false;
+  if (countSyllables(word) <= 3) return false;
   return RegExp(
     '(?<![A-Za-z])${RegExp.escape(word)}(?![A-Za-z])',
     caseSensitive: false,

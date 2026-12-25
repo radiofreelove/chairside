@@ -321,9 +321,8 @@ Iterable<Finding> _checkAbsoluteMeasuresWithContext(
       if (!_sentenceUsesRelativeFraming(parsed.text, parsed.quantities)) {
         continue;
       }
-      final endpoints = [
-        for (final mention in endpointMentions(parsed.text)) mention.endpoint,
-      ];
+      final mentions = parsed.mentions ?? endpointMentions(parsed.text);
+      final endpoints = [for (final mention in mentions) mention.endpoint];
       final nonSafety = endpoints.where((it) => it != Endpoint.safety);
       wanted.addAll(nonSafety.isNotEmpty ? nonSafety : endpoints);
     }
@@ -641,25 +640,25 @@ enum _Direction {
 }
 
 final _claimsSimilar = anyCase(
-  r'\b(?:not|no|never) (?:any )?(?:worse|less effective|inferior)(?: than| to)?\b|'
-  r'\bnon-?inferior(?:ity)?\b|'
-  r'\b(?:work\w*|did|do|does|perform\w*|just|about|help\w*) (?:just |about )?'
-  r'as well as\b|\bas (?:effective|good|safe) as\b|\bno better than\b|'
-  r'\bequivalent to\b|\babout the same as\b',
+  r'\b(?:(?:not|no|never) (?:any )?(?:worse|less effective|inferior)(?: than| to)?\b|'
+  r'non-?inferior(?:ity)?\b|'
+  r'(?:work\w*|did|do|does|perform\w*|just|about|help\w*) (?:just |about )?'
+  r'as well as\b|as (?:effective|good|safe) as\b|no better than\b|'
+  r'equivalent to\b|about the same as\b)',
 );
 final _claimsBetter = anyCase(
-  r'\bsuperior to\b|\bbetter than\b|\boutperform\w*\b|\bmore effective\b|'
-  r'\b(?:more|higher|greater|longer) than with (?:the |an? )?'
+  r'\b(?:superior to\b|better than\b|outperform\w*\b|more effective\b|'
+  r'(?:more|higher|greater|longer) than with (?:the |an? )?'
   r'(?:standard|usual|routine|current|older|control|placebo|dummy|chemo)\b|'
-  r'\bcame out ahead\b|'
-  r'\bahead of (?=(?:the |an? )?(?:usual|standard|routine|current|older|'
+  r'came out ahead\b|'
+  r'ahead of (?=(?:the |an? )?(?:usual|standard|routine|current|older|'
   r'other|control|placebo|dummy|chemo)\b)|'
-  r'\b(?:clear |overall )?winner\b|\bwon out\b|\bedged out\b|'
-  r'\b(?:beats?|topped) (?=(?:the |an? )?(?:standard|usual|routine|current|'
-  r'older|chemo|placebo|dummy|control))',
+  r'(?:clear|overall) winner\b|winner\b|won out\b|edged out\b|'
+  r'(?:beats?|topped) (?=(?:the |an? )?(?:standard|usual|routine|current|'
+  r'older|chemo|placebo|dummy|control)))',
 );
 final _claimsWorse = anyCase(
-  r'\b(?:worse|less effective) than\b|\binferior to\b',
+  r'\b(?:(?:worse|less effective) than|inferior to)\b',
 );
 
 final _saysSimilar = anyCase(
@@ -699,13 +698,20 @@ final _singleArm = anyCase(
 );
 final _randomized = anyCase(r'(?<!non)(?<!non-)\brandomi[sz](?:ed|ation)\b');
 
-Set<_Direction> _sourceDirections(SourceRecord source) {
-  final text = [source.title, source.text].join('\n');
-  if (_singleArm.hasMatch(text) && !_randomized.hasMatch(text)) return {};
+Set<_Direction> _sourceDirections(
+  SourceRecord source, {
+  List<String>? bodySentences,
+}) {
+  final sentences =
+      bodySentences ?? clinicalSentences('${source.title}\n${source.text}');
+  if (sentences.any(_singleArm.hasMatch) &&
+      !sentences.any(_randomized.hasMatch)) {
+    return {};
+  }
   final directions = <_Direction>{};
   var isNoninferiority = false;
   var isSuperior = false;
-  for (final sentence in clinicalSentences(text)) {
+  for (final sentence in sentences) {
     if (_saysSimilar.hasMatch(sentence)) directions.add(_Direction.similar);
     isNoninferiority |= _saysNoninferior.hasMatch(sentence);
     if (_saysWorse.hasMatch(sentence)) directions.add(_Direction.worse);
@@ -730,13 +736,18 @@ Iterable<Finding> _checkDirection(StoryDraft draft, SourceRecord source) =>
 Iterable<Finding> _checkDirectionWithContext(
   SourceRecord source,
   ParsedDraftContext context,
-) => _checkDirectionIn(_contextSentences(context), source);
+) => _checkDirectionIn(
+  _contextSentences(context),
+  source,
+  bodySentences: context.sourceBodySentences,
+);
 
 Iterable<Finding> _checkDirectionIn(
   Iterable<({String field, String sentence})> sentences,
-  SourceRecord source,
-) sync* {
-  final directions = _sourceDirections(source);
+  SourceRecord source, {
+  List<String>? bodySentences,
+}) sync* {
+  Set<_Direction>? directions;
   for (final (:field, :sentence) in sentences) {
     final similar = _claimsSimilar.firstMatch(sentence);
     final claim = similar != null
@@ -757,7 +768,11 @@ Iterable<Finding> _checkDirectionIn(
           };
     if (claim == null) continue;
     final (direction, excerpt) = claim;
-    if (directions.contains(direction)) continue;
+    final allowed = directions ??= _sourceDirections(
+      source,
+      bodySentences: bodySentences,
+    );
+    if (allowed.contains(direction)) continue;
     if (_comparesWithExpectation.hasMatch(sentence)) continue;
     yield Finding(
       RuleId.superiorityDirection,

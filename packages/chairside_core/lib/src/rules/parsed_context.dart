@@ -14,18 +14,22 @@ final class ParsedSentence {
     required this.text,
     required this.quantities,
     required this.attributedEndpoints,
+    this.mentions,
   });
 
   /// Parses [sentence], which must already be normalized.
   factory ParsedSentence.of(String sentence) {
     final quantities = parseQuantities(sentence);
+    final mentions = quantities.isEmpty ? null : endpointMentions(sentence);
     return ParsedSentence(
       text: sentence,
       quantities: quantities,
       attributedEndpoints: attributeEndpointsForQuantities(
         sentence,
         quantities,
+        mentions: mentions,
       ),
+      mentions: mentions,
     );
   }
 
@@ -37,6 +41,10 @@ final class ParsedSentence {
 
   /// Every quantity in [text] linked to its outcomes.
   final List<AttributedQuantity> attributedEndpoints;
+
+  /// Precomputed endpoint mentions for [text] when [quantities] is non-empty,
+  /// or null when not yet scanned.
+  final List<EndpointMention>? mentions;
 }
 
 /// Call-scoped parsed data shared across editorial rules for one draft check.
@@ -51,13 +59,28 @@ final class ParsedDraftContext {
     required this.sourceOutcomes,
     required this.allFieldSentences,
     required this.claimSentences,
+    this.sourceBodySentences = const [],
+    this.sourceBodyMentions = const [],
   });
 
   /// Parses [draft] and [source] once for a single validation pass.
   factory ParsedDraftContext.of(StoryDraft draft, SourceRecord source) {
-    final sourceSentences = clinicalSentences(source.groundingText);
+    final bodyText = '${source.title}\n${source.text}';
+    final sourceBodySentences = clinicalSentences(bodyText);
+    final metadataText = source.groundingText.substring(bodyText.length + 1);
+    final sourceMetadataSentences = clinicalSentences(metadataText);
+    final sourceSentences = [
+      ...sourceBodySentences,
+      ...sourceMetadataSentences,
+    ];
     final sourceQuantities = [
       for (final sentence in sourceSentences) parseQuantities(sentence),
+    ];
+    final sourceBodyMentions = [
+      for (var i = 0; i < sourceBodySentences.length; i++)
+        sourceQuantities[i].isEmpty
+            ? null
+            : endpointMentions(sourceBodySentences[i]),
     ];
     final sourceNumbers = sourceNumbersFromParsed(
       sourceSentences,
@@ -66,6 +89,7 @@ final class ParsedDraftContext {
     final sourceOutcomes = sourceOutcomesFromParsed(
       sourceSentences,
       sourceQuantities,
+      sentenceMentions: sourceBodyMentions,
     );
     final allFieldSentences = <String, List<String>>{
       for (final MapEntry(key: field, value: text) in draft.allFields.entries)
@@ -80,6 +104,8 @@ final class ParsedDraftContext {
     };
     return ParsedDraftContext(
       sourceSentences: sourceSentences,
+      sourceBodySentences: sourceBodySentences,
+      sourceBodyMentions: sourceBodyMentions,
       sourceNumbers: sourceNumbers,
       sourceOutcomes: sourceOutcomes,
       allFieldSentences: allFieldSentences,
@@ -89,6 +115,15 @@ final class ParsedDraftContext {
 
   /// Normalized sentences of `source.groundingText`.
   final List<String> sourceSentences;
+
+  /// Normalized sentences of `source.title` and `source.text` only, excluding
+  /// `source.registry` and the publication date line.
+  final List<String> sourceBodySentences;
+
+  /// Precomputed endpoint mentions aligned with [sourceBodySentences], with
+  /// null entries for body sentences that were not scanned during outcome
+  /// attribution.
+  final List<List<EndpointMention>?> sourceBodyMentions;
 
   /// Numbers parsed from [sourceSentences].
   final SourceNumbers sourceNumbers;

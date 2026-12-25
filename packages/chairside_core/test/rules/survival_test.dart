@@ -606,5 +606,67 @@ void main() {
         isTrue,
       );
     });
+
+    test(
+      'clause-boundary mention slicing isolates endpoints across breaks',
+      () {
+        expect(
+          isRefused(
+            lived,
+            'Progression-free survival was significantly longer (P<0.001); '
+            'overall survival data were immature.',
+          ),
+          isTrue,
+        );
+        expect(
+          isRefused(
+            lived,
+            'Progression-free survival did not differ significantly (P=0.40); '
+            'overall survival was significantly longer (P=0.01).',
+          ),
+          isFalse,
+        );
+        expect(
+          isRefused(
+            lived,
+            'Median progression-free survival was 12.1 months (P<0.001) and '
+            'median overall survival was 24.0 months (P=0.35).',
+          ),
+          isTrue,
+        );
+        expect(
+          isRefused(
+            lived,
+            'At 3 years, 84% of patients were alive and cancer-free (P=0.002).',
+          ),
+          isTrue,
+        );
+      },
+    );
+
+    test('provesLongerSurvival ignores registry metadata', () {
+      final withRegistry =
+          record(
+            title: 'Zelvorafine in colon cancer',
+            text: 'Median progression-free survival was 19.2 months (P=0.01).',
+          ).withRegistry(
+            const TrialRegistryRecord(
+              nct: 'NCT01234567',
+              status: 'COMPLETED',
+              phases: ['PHASE3'],
+              allocation: 'RANDOMIZED',
+              enrollment: 400,
+              title: 'Overall survival significantly improved (P=0.001)',
+            ),
+          );
+      expect(provesLongerSurvival(withRegistry), isFalse);
+      expect(
+        checkDraft(
+          quietStory(headline: lived),
+          withRegistry,
+        ).any((f) => f.rule == RuleId.survivalClaimUnsupported),
+        isTrue,
+      );
+    });
   });
 }

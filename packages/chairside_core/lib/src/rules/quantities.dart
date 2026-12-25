@@ -128,12 +128,18 @@ final class Quantity {
 /// Names that contain digits, such as `HER2` or `5-FU`, are not quantities.
 List<Quantity> parseQuantities(String sentence) {
   final found = <Quantity>[];
+  final hasDigit = _hasDigit.hasMatch(sentence);
+  final scanner = hasDigit ? _scanner : _wordScanner;
   var offset = 0;
   while (offset < sentence.length) {
     var restarted = false;
-    for (final match in _scanner.allMatches(sentence, offset)) {
+    for (final match in scanner.allMatches(sentence, offset)) {
       if (match.namedGroup('number') != null) {
-        final (:quantity, :end) = _readNumberOrPair(match, sentence);
+        final (:quantity, :end) = _readNumberOrPair(
+          match,
+          sentence,
+          hasDigit: hasDigit,
+        );
         if (quantity != null) found.add(quantity);
         if (end > match.end) {
           offset = end;
@@ -141,7 +147,7 @@ List<Quantity> parseQuantities(String sentence) {
           break;
         }
       } else {
-        found.addAll(_read(match, sentence));
+        found.addAll(_read(match, sentence, hasDigit: hasDigit));
       }
     }
     if (!restarted) break;
@@ -299,8 +305,11 @@ final _scanner = RegExp(
         r'(?:third|quarter|fifth) (?:of|fewer|less|more|lower|higher|as)\b))'
         r'[ -](?<denominator>thirds?|quarters?|fourths?|fifths?|tenths?)\b)',
     // half of the people, cut in half
-    r'(?<half>\b(?<cut>(?:in|by) )?(?:[Oo]ne[- ])?[Hh]alf\b'
-        r'(?!-| (?:life|an?|hour|day|dose|year)\b)|\b[Hh]alv(?:ed|es|ing)\b)',
+    r'(?<half>\b(?:(?<cut>(?:in|by) )(?:[Oo]ne[- ])?[Hh]alf\b'
+        r'(?!-| (?:life|an?|hour|day|dose|year)\b)|'
+        r'[Oo]ne[- ][Hh]alf\b(?!-| (?:life|an?|hour|day|dose|year)\b)|'
+        r'[Hh]alf\b(?!-| (?:life|an?|hour|day|dose|year)\b)|'
+        r'[Hh]alv(?:ed|es|ing)\b))',
     // twice as many, doubled
     r'(?<multiple>\b(?:[Tt]wice|[Dd]oubled|[Dd]oubling|[Dd]oubles?(?= (?:the|'
         r'that)\b)|[Tt]ripled|[Tt]ripling|[Tt]riples?(?= (?:the|that)\b)|'
@@ -326,6 +335,39 @@ final _scanner = RegExp(
     // 74%, 12-month, 3 more weeks, 604, -8.4 points, and pair heads
     '(?<number>(?<![\\w.])(?<sign>(?:(?<=^)|(?<=[ (\\[:=,<>]))-(?=\\d))?'
         '(?<value>$_numberHead))',
+    // after a year
+    r'(?<single>(?<=\b(?:after|within|for|at|over|by|about|nearly|almost) )'
+        r'an? (?:full )?(?<singleUnit>year|month|week|day|hour)\b)',
+  ].join('|'),
+);
+
+final _hasDigit = RegExp(r'\d');
+
+/// Matches only the branches of [_scanner] that can match without ASCII digits.
+final _wordScanner = RegExp(
+  [
+    // phase III, stage IIIB or IV
+    r'(?<step>(?<![A-Za-z])(?<label>[Pp]hase|PHASE|[Ss]tage|[Gg]rade)s?[ -]'
+        '(?:[<>=\u2264\u2265]+ ?)?(?<steps>$_stepValue(?:$_listJoin$_stepValue)*))',
+    // two thirds, a quarter of
+    r'(?<fraction>\b(?<numerator>[Oo]ne|[Tt]wo|[Tt]hree|[Ff]our|[Aa](?= '
+        r'(?:third|quarter|fifth) (?:of|fewer|less|more|lower|higher|as)\b))'
+        r'[ -](?<denominator>thirds?|quarters?|fourths?|fifths?|tenths?)\b)',
+    // half of the people, cut in half
+    r'(?<half>\b(?:(?<cut>(?:in|by) )(?:[Oo]ne[- ])?[Hh]alf\b'
+        r'(?!-| (?:life|an?|hour|day|dose|year)\b)|'
+        r'[Oo]ne[- ][Hh]alf\b(?!-| (?:life|an?|hour|day|dose|year)\b)|'
+        r'[Hh]alf\b(?!-| (?:life|an?|hour|day|dose|year)\b)|'
+        r'[Hh]alv(?:ed|es|ing)\b))',
+    // twice as many, doubled
+    r'(?<multiple>\b(?:[Tt]wice|[Dd]oubled|[Dd]oubling|[Dd]oubles?(?= (?:the|'
+        r'that)\b)|[Tt]ripled|[Tt]ripling|[Tt]riples?(?= (?:the|that)\b)|'
+        r'[Qq]uadrupled)\b(?<often>(?:-| an? | per | each | every | )'
+        r'(?:day|daily|week|weekly|month|monthly|year|yearly)\b)?)',
+    r'(?<vague>\b(?:[Dd]ozens|[Hh]undreds|[Tt]housands|[Mm]illions|'
+        r'[Bb]illions)\b)',
+    // word numbers
+    '(?<number>(?<![\\w.])(?<value>${_eitherCase(_wordNumberHead)}))',
     // after a year
     r'(?<single>(?<=\b(?:after|within|for|at|over|by|about|nearly|almost) )'
         r'an? (?:full )?(?<singleUnit>year|month|week|day|hour)\b)',
@@ -366,7 +408,11 @@ final _numberSuffix = RegExp(
   r')',
 );
 
-Iterable<Quantity> _read(RegExpMatch match, String sentence) sync* {
+Iterable<Quantity> _read(
+  RegExpMatch match,
+  String sentence, {
+  required bool hasDigit,
+}) sync* {
   String? group(String name) => match.namedGroup(name);
   Quantity make(
     String value,
@@ -384,13 +430,13 @@ Iterable<Quantity> _read(RegExpMatch match, String sentence) sync* {
     isAdjective: isAdjective,
   );
 
-  if (group('interval') != null) {
+  if (hasDigit && group('interval') != null) {
     final low = group('low');
     final high = group('high');
     if (low != null && high != null) {
       yield make('$low to $high', QuantityUnit.interval);
     }
-  } else if (group('probability') != null) {
+  } else if (hasDigit && group('probability') != null) {
     yield make(canonicalDecimal(group('p')!), QuantityUnit.probability);
   } else if (group('step') != null) {
     final label = group('label')!.toLowerCase();
@@ -422,7 +468,7 @@ Iterable<Quantity> _read(RegExpMatch match, String sentence) sync* {
     );
   } else if (group('vague') != null) {
     yield make(match[0]!.toLowerCase(), QuantityUnit.vague);
-  } else if (group('point') != null) {
+  } else if (hasDigit && group('point') != null) {
     final unit = group('pointUnit')!.toLowerCase();
     for (final value in _digits.allMatches(group('points')!)) {
       final isCalendarYear = unit == 'year' && value[0]!.length == 4;
@@ -469,9 +515,10 @@ RegExpMatch? _matchPairTail(String sentence, String raw, int numberEnd) {
 
 ({Quantity? quantity, int end}) _readNumberOrPair(
   RegExpMatch match,
-  String sentence,
-) {
-  final sign = match.namedGroup('sign');
+  String sentence, {
+  required bool hasDigit,
+}) {
+  final sign = hasDigit ? match.namedGroup('sign') : null;
   var raw = match.namedGroup('value')!;
   var numberEnd = match.end;
 
