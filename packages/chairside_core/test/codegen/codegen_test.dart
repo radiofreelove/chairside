@@ -463,4 +463,34 @@ void main() {
       expect('('.allMatches(swift).length, ')'.allMatches(swift).length);
     });
   });
+
+  group('the sample test signer', () {
+    test(
+      'reuses the signer instance and returns independent trusted key maps',
+      () async {
+        final firstSigner = await sampleEditionSigner();
+        final secondSigner = await sampleEditionSigner();
+        expect(identical(firstSigner, secondSigner), isTrue);
+
+        final firstKeys = await sampleTrustedKeys();
+        final secondKeys = await sampleTrustedKeys();
+        expect(secondKeys, firstKeys);
+        expect(identical(firstKeys, secondKeys), isFalse);
+
+        firstKeys['mutated'] = 'value';
+        expect(await sampleTrustedKeys(), isNot(contains('mutated')));
+      },
+    );
+
+    test('returns independent copies of the signed sample edition', () async {
+      final firstEnvelope = await signedSampleEdition();
+      final secondEnvelope = await signedSampleEdition();
+      expect(secondEnvelope, firstEnvelope);
+      expect(identical(firstEnvelope, secondEnvelope), isFalse);
+      expect(firstEnvelope, await signedSample(sampleEdition.toJson()));
+
+      firstEnvelope['mutated'] = true;
+      expect(await signedSampleEdition(), isNot(contains('mutated')));
+    });
+  });
 }

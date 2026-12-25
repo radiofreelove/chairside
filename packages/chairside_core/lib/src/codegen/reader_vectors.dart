@@ -1,3 +1,4 @@
+import '../crypto/encoding.dart';
 import '../enums/wire_enums.dart';
 import '../model/calendar_date.dart';
 import '../model/edition.dart';
@@ -15,7 +16,25 @@ import 'sample_edition.dart';
 
 /// What a reader does, and what the app then shows, stores, and prints.
 Future<Map<String, Object?>> readerVectors() async {
-  final editions = {'sample': sampleEdition.toJson()};
+  final trustedKeysJson = await sampleTrustedKeys();
+  final trustedKeys = {
+    for (final MapEntry(key: id, value: key) in trustedKeysJson.entries)
+      id: decodeStrictBase64(key)!,
+  };
+  final envelopes = {'sample': await signedSampleEdition()};
+
+  // Verify the sample envelope once through ReaderStateMachine so default
+  // scenarios start from the same immutable post-open state.
+  final openedScript = ReaderScript(
+    envelopes: envelopes,
+    trustedKeys: trustedKeys,
+  );
+  await openedScript.edition('sample');
+  final openedState = openedScript.state;
+  final openedSteps = List<Map<String, Object?>>.unmodifiable(
+    openedScript.steps,
+  );
+
   final scenarios = <Map<String, Object?>>[];
 
   Future<void> scenario(
@@ -26,8 +45,22 @@ Future<Map<String, Object?>> readerVectors() async {
     String? today,
     bool withState = true,
   }) async {
-    final script = await ReaderScript.open(editions, start: start ?? const {});
-    if (opensEdition) await script.edition('sample');
+    final ReaderScript script;
+    if (start == null && opensEdition) {
+      script = ReaderScript(
+        envelopes: envelopes,
+        trustedKeys: trustedKeys,
+        state: openedState,
+        initialSteps: openedSteps,
+      );
+    } else {
+      script = ReaderScript(
+        envelopes: envelopes,
+        trustedKeys: trustedKeys,
+        state: ReaderState.fromJson(start ?? const {}),
+      );
+      if (opensEdition) await script.edition('sample');
+    }
     play(script);
     scenarios.add({
       'name': name,
@@ -146,8 +179,8 @@ Future<Map<String, Object?>> readerVectors() async {
   return {
     'about': generatedNotice,
     'now': formatUtcTimestamp(sampleNow),
-    'trusted_keys': await sampleTrustedKeys(),
-    'envelopes': (await ReaderScript.open(editions)).envelopes,
+    'trusted_keys': trustedKeysJson,
+    'envelopes': envelopes,
     'scenarios': scenarios,
     'typed_text': [
       for (final (input, limit) in [

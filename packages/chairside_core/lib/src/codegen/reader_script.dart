@@ -1,8 +1,8 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:collection/collection.dart';
 
-import '../crypto/encoding.dart';
 import '../design/design_tokens.dart';
 import '../enums/wire_enums.dart';
 import '../model/calendar_date.dart';
@@ -18,27 +18,15 @@ import 'sample_edition.dart';
 /// The Swift app replays [steps] and must end up with the same [expected]
 /// values.
 final class ReaderScript {
-  ReaderScript._(this._machine, this.envelopes);
-
-  /// Starts a script that can open the given editions, each signed with the
-  /// test key.
-  static Future<ReaderScript> open(
-    Map<String, Object?> editions, {
-    Map<String, Object?> start = const {},
-  }) async => ReaderScript._(
-    ReaderStateMachine(
-      trustedKeys: {
-        for (final MapEntry(key: id, value: key)
-            in (await sampleTrustedKeys()).entries)
-          id: decodeStrictBase64(key)!,
-      },
-      state: ReaderState.fromJson(start),
-    ),
-    {
-      for (final MapEntry(key: name, value: edition) in editions.entries)
-        name: await signedSample(edition),
-    },
-  );
+  /// Starts a script from pre-signed [envelopes] and decoded [trustedKeys].
+  ReaderScript({
+    required this.envelopes,
+    required Map<String, Uint8List> trustedKeys,
+    ReaderState state = const ReaderState(),
+    Iterable<Map<String, Object?>> initialSteps = const [],
+  }) : _machine = ReaderStateMachine(trustedKeys: trustedKeys, state: state) {
+    steps.addAll(initialSteps);
+  }
 
   final ReaderStateMachine _machine;
 
@@ -47,6 +35,9 @@ final class ReaderScript {
 
   /// The steps so far.
   final steps = <Map<String, Object?>>[];
+
+  /// The current state of the underlying reader state machine.
+  ReaderState get state => _machine.state;
 
   /// Downloads the edition called [name].
   Future<void> edition(String name) async {
