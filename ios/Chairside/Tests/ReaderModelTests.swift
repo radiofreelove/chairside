@@ -591,13 +591,16 @@ final class ReaderModelTests: XCTestCase {
 
     let retracted = try XCTUnwrap(model.state.saved.first { $0.isRetracted }).story
     model.toggleListening(to: retracted)
-    XCTAssertEqual(device.voice.lines?.first, ChairsideCopy.retractedSaved)
-    XCTAssertEqual(device.voice.lines?.dropFirst().first, retracted.headline)
+    XCTAssertEqual(
+      Array(device.voice.lines?.prefix(3) ?? []),
+      [ChairsideCopy.retractedSaved, retracted.spokenBadge, retracted.headline])
     model.toggleListening(to: retracted)
 
     let sound = try XCTUnwrap(model.state.saved.first { !$0.isRetracted }).story
     model.toggleListening(to: sound)
-    XCTAssertEqual(device.voice.lines?.first, sound.headline)
+    XCTAssertEqual(
+      Array(device.voice.lines?.prefix(2) ?? []),
+      [sound.spokenBadge, sound.headline])
   }
 
   func testReadingAloudStopsWhenItsStoryIsWithdrawn() async throws {
