@@ -7,11 +7,13 @@ on:
       - ios/**
       - test_vectors/**
       - .github/workflows/ios-ci-release.yml
+      - .github/actions/generate-xcode-project/**
   pull_request:
     paths:
       - ios/**
       - test_vectors/**
       - .github/workflows/ios-ci-release.yml
+      - .github/actions/generate-xcode-project/**
   workflow_dispatch:
     inputs:
       build:
@@ -54,11 +56,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Generate the Xcode project
-        run: |
-          brew install xcodegen
-          xcodegen --version
-          xcodegen generate --spec ios/project.yml
+      - uses: ./.github/actions/generate-xcode-project
 
       # It gets ready while the app is built.
       - name: Start a new simulator
@@ -140,10 +138,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Generate the Xcode project
-        run: |
-          brew install xcodegen
-          xcodegen generate --spec ios/project.yml
+      - uses: ./.github/actions/generate-xcode-project
 
       # The first start of a simulator takes minutes, so it goes on while the app
       # is built.
@@ -266,10 +261,7 @@ jobs:
             exit 1
           fi
 
-      - name: Generate the Xcode project
-        run: |
-          brew install xcodegen
-          xcodegen generate --spec ios/project.yml
+      - uses: ./.github/actions/generate-xcode-project
 
       - name: Get ready to sign
         env:

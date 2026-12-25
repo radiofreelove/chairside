@@ -1,0 +1,12 @@
+name: Generate Xcode project
+description: Installs XcodeGen, prints its version, and generates the iOS Xcode project.
+
+runs:
+  using: composite
+  steps:
+    - name: Generate the Xcode project
+      shell: bash
+      run: |
+        brew install xcodegen
+        xcodegen --version
+        xcodegen generate --spec ios/project.yml
