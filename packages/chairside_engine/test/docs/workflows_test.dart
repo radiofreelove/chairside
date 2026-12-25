@@ -611,22 +611,16 @@ void main() {
     final flutterIndex = steps.indexWhere(
       (step) => '${step['uses'] ?? ''}'.startsWith('subosito/flutter-action@'),
     );
-    final cacheIndex = steps.indexWhere(
-      (step) => '${step['uses'] ?? ''}'.startsWith('actions/cache@'),
-    );
     final pubGetIndex = steps.indexWhere(
       (step) => '${step['run'] ?? ''}'.contains('flutter pub get'),
     );
-    expect(flutterIndex, greaterThanOrEqualTo(0));
-    expect(cacheIndex, greaterThan(flutterIndex));
-    expect(pubGetIndex, greaterThan(cacheIndex));
-    expect(steps[flutterIndex]['with'], containsPair('cache', isTrue));
-    final cacheWith = steps[cacheIndex]['with'] as YamlMap;
-    expect(cacheWith['path'], '~/.pub-cache');
-    expect(
-      '${cacheWith['key']}',
-      allOf(contains('runner.os'), contains("hashFiles('pubspec.lock')")),
+    final duplicateCacheSteps = steps.where(
+      (step) => '${step['uses'] ?? ''}'.startsWith('actions/cache@'),
     );
+    expect(flutterIndex, greaterThanOrEqualTo(0));
+    expect(pubGetIndex, greaterThan(flutterIndex));
+    expect(steps[flutterIndex]['with'], containsPair('cache', isTrue));
+    expect(duplicateCacheSteps, isEmpty);
   });
 }
 
