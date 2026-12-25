@@ -87,6 +87,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.readchairside.app.uitests
         GENERATE_INFOPLIST_FILE: YES
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) CHAIRSIDE_UI_TESTS
 
 schemes:
   Chairside:
