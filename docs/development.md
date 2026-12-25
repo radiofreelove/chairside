@@ -54,7 +54,7 @@ dart run chairside_engine codegen --check
 dart run chairside_engine check
 ```
 
-If you changed a screen, also run `flutter test` in `apps/chairside_flutter`. If you changed a public comment in Dart, run `tool/api_docs.sh`.
+If you changed a screen, also run `flutter test` in `apps/chairside_flutter`. If you changed a public comment in Dart, run `tool/api_docs.sh`. If you changed a shell script or a workflow, run `git ls-files -z '*.sh' | xargs -0 shellcheck --severity=style` and `actionlint .github/workflows/*.yml`.
 
 ## How tests are written
 
@@ -84,7 +84,7 @@ If you changed a screen, also run `flutter test` in `apps/chairside_flutter`. If
 
 | Workflow | When | What |
 | --- | --- | --- |
-| [`ci.yml`](../.github/workflows/ci.yml) | Every push and pull request | Everything above, on Linux |
+| [`ci.yml`](../.github/workflows/ci.yml) | Every push and pull request | Everything above, plus `shellcheck` on shell scripts and `actionlint` on workflows, on Linux |
 | [`ios-ci-release.yml`](../.github/workflows/ios-ci-release.yml) | Changes to the app or the shared files | Builds and uses the app on simulators |
 | [`daily-edition.yml`](../.github/workflows/daily-edition.yml) | 08:17 UTC every day, or by hand with a mode | [The daily run](autonomous-pipeline.md) |
 | [`spend-watchdog.yml`](../.github/workflows/spend-watchdog.yml) | 22:07 UTC every day | Looks at costs and schedules |
