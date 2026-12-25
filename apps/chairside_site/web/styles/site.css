@@ -14,8 +14,6 @@
 }
 
 html {
-  -webkit-text-size-adjust: none;
-  text-size-adjust: none;
   background: var(--page);
 }
 
@@ -634,10 +632,8 @@ tbody th {
   container: phone / size;
   width: 100%;
   max-width: 24.5rem;
-  height: 47rem;
-  min-height: 32rem;
-  max-height: 88vh;
-  max-height: 88svh;
+  height: min(47rem, 88vh);
+  height: min(47rem, 88svh);
   overflow: hidden;
   overflow: clip;
   border: 1.5px solid var(--control-border);
@@ -1000,15 +996,17 @@ tbody th {
 /* The last page. */
 
 .page-end {
+  flex-direction: column;
   background: var(--canvas);
 }
 
 .rest {
-  position: absolute;
-  inset: auto 0 0;
+  position: relative;
   display: grid;
+  flex: none;
   gap: var(--space-l);
-  padding: 0 var(--space-xxl) var(--dock-room);
+  margin-top: auto;
+  padding: var(--space-xxl) var(--space-xxl) var(--dock-room);
 }
 
 .device .rest h3 {
@@ -1230,9 +1228,12 @@ tbody th {
 /* What the reader has chosen on the phone --------------------------------- */
 
 .device:has(#studio-page-1:checked) .page-1,
-.device:has(#studio-page-2:checked) .page-2,
-.device:has(#studio-page-end:checked) .page-end {
+.device:has(#studio-page-2:checked) .page-2 {
   display: block;
+}
+
+.device:has(#studio-page-end:checked) .page-end {
+  display: flex;
 }
 
 .device:has(#studio-page-1:checked) .on-to-second,

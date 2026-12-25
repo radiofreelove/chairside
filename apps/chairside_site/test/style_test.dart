@@ -105,6 +105,46 @@ void main() {
     }
   });
 
+  test('lets readers resize text and scroll the phone and end card', () {
+    expect(
+      code,
+      isNot(matches(RegExp(r'(?:-webkit-)?text-size-adjust\s*:\s*none\b'))),
+    );
+
+    String ruleBody(RegExp selector) {
+      final matches = [
+        for (final rule in RegExp(r'([^{}]*)\{([^{}]*)\}').allMatches(code))
+          if (selector.hasMatch(rule[1]!.trim())) rule[2]!,
+      ];
+      expect(matches, isNotEmpty, reason: 'missing rule for $selector');
+      return matches.join('\n');
+    }
+
+    final device = ruleBody(RegExp(r'^\.device$'));
+    expect(device, contains('container: phone / size;'));
+    expect(device, matches(RegExp(r'height:\s*min\([^;]*\b88vh\b[^;]*\);')));
+    expect(device, matches(RegExp(r'height:\s*min\([^;]*\b88svh\b[^;]*\);')));
+    for (final minHeight in RegExp(
+      r'min-height\s*:\s*([^;]+);',
+    ).allMatches(device)) {
+      expect(minHeight[1]!.trim(), matches(RegExp(r'^min\(.*\bs?vh\b')));
+    }
+
+    final pageEnd = ruleBody(RegExp(r'^\.page-end$'));
+    expect(pageEnd, contains('flex-direction: column;'));
+
+    final activePageEnd = ruleBody(
+      RegExp(r'\.device:has\(#studio-page-end:checked\)\s+\.page-end$'),
+    );
+    expect(activePageEnd, contains('display: flex;'));
+
+    final rest = ruleBody(RegExp(r'^\.rest$'));
+    expect(rest, isNot(matches(RegExp(r'position\s*:\s*absolute\b'))));
+    expect(rest, isNot(matches(RegExp(r'\b(?:inset|bottom)\s*:'))));
+    expect(rest, contains('position: relative;'));
+    expect(rest, contains('margin-top: auto;'));
+  });
+
   test('uses only tokens that exist', () {
     final tokens = File(
       p.join(
