@@ -508,9 +508,8 @@ final class DailyRun {
         latest != null &&
         (latest.edition.editionDate == today ||
             !await publisher.hasArrived(latest: latest));
-    final alreadyLive = isOpen
-        ? (await stories.revise(latest.edition)).stories
-        : const <Story>[];
+    final revised = isOpen ? await stories.revise(latest.edition) : null;
+    final alreadyLive = revised?.stories ?? const <Story>[];
     final chosen = selectStories(approved: approved, alreadyLive: alreadyLive);
     final added = chosen.skip(alreadyLive.length).toList();
     if (added.isEmpty) return 0;
@@ -519,7 +518,7 @@ final class DailyRun {
       editionDate: today,
       publishedAt: publishTimeAfter(latestEdition, _now()),
       stories: chosen,
-      retractedIds: await stories.retractedIds(),
+      retractedIds: revised?.retractedIds ?? await stories.retractedIds(),
     );
     final problems = checkEdition(
       edition,

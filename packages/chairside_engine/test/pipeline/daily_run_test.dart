@@ -829,6 +829,60 @@ void main() {
     );
   });
 
+  test(
+    'an open edition reuses revised retractions without a second query',
+    () async {
+      room
+        ..listStudy(1)
+        ..listStudy(2);
+      await room.run();
+      await room.stores.stories.retract(
+        (await room.stores.stories.byId(storyId(1)))!,
+        RetractionStatus.retracted,
+        note: 'The journal retracted the paper.',
+        now: room.now,
+      );
+
+      room.listStudy(3);
+      room.database.statements.clear();
+      expect(await room.run(), RunStatus.succeeded);
+
+      final retractedQueries = room.database.statements.where(
+        (sql) => sql.startsWith('SELECT p.story_id FROM published_stories p'),
+      );
+      expect(retractedQueries, hasLength(1));
+
+      final live = (await room.liveEdition())!;
+      expect(live.stories.map((it) => it.id), [storyId(2), storyId(3)]);
+      expect(live.retractedIds, [storyId(1)]);
+    },
+  );
+
+  test('a new day edition still queries retractedIds when not open', () async {
+    room.listStudy(1);
+    await room.run();
+    await room.stores.stories.retract(
+      (await room.stores.stories.byId(storyId(1)))!,
+      RetractionStatus.retracted,
+      note: 'The journal retracted the paper.',
+      now: room.now,
+    );
+
+    addDays(1);
+    room.listStudy(2);
+    room.database.statements.clear();
+    expect(await room.run(), RunStatus.succeeded);
+
+    final retractedQueries = room.database.statements.where(
+      (sql) => sql.startsWith('SELECT p.story_id FROM published_stories p'),
+    );
+    expect(retractedQueries, hasLength(1));
+
+    final live = (await room.liveEdition())!;
+    expect(live.stories.map((it) => it.id), [storyId(2)]);
+    expect(live.retractedIds, [storyId(1)]);
+  });
+
   test('a full edition on the same day stays as it is', () async {
     services.onTriage = (_) => triageJson(isSupportiveCare: false);
     for (var number = 1; number <= 6; number++) {

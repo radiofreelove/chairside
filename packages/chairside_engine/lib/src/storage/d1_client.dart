@@ -73,7 +73,14 @@ const unknownDatabaseAnswer = CloudflareException(
 );
 
 /// Creates every table and index in [schema] that does not exist yet.
-Future<void> applySchema(D1Client database, String schema) => database.batch([
-  for (final statement in schema.replaceAll(RegExp('--.*'), '').split(';'))
-    if (statement.trim() case final text when text.isNotEmpty) Sql(text),
-]);
+Future<void> applySchema(D1Client database, String schema) =>
+    applySchemas(database, [schema]);
+
+/// Creates every table and index across [schemas] in order, in one batch.
+Future<void> applySchemas(D1Client database, Iterable<String> schemas) =>
+    database.batch([
+      for (final schema in schemas)
+        for (final statement
+            in schema.replaceAll(RegExp('--.*'), '').split(';'))
+          if (statement.trim() case final text when text.isNotEmpty) Sql(text),
+    ]);

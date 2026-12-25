@@ -34,13 +34,22 @@ final class Watchdog {
       _stores.runs.record(_runId, JobType.watchdog, now: _now, work: _look);
 
   Future<Map<String, int>> _look() async {
+    final month = '${CalendarDate.fromInstant(_now())}'.substring(0, 7);
+    final spendFuture = _stores.ledger.month(month);
+    final healthFuture = _stores.runs.health();
+    await Future.wait([spendFuture, healthFuture]);
+    final spent = (await spendFuture).microUsd;
+    final health = await healthFuture;
     final alerts = [
-      ...await _spending(),
-      if (await _stores.runs.failuresInARow(JobType.daily) >= 2)
+      if (_caps.isAtWarning(spent))
+        Alert.spendWarning(month: month, spentMicroUsd: spent, caps: _caps),
+      if (_caps.isAtHardStop(spent))
+        Alert.spendHalted(month: month, spentMicroUsd: spent, caps: _caps),
+      if (health.dailyFailuresInARow >= 2)
         Alert.pipelineHealth(PipelineProblem.repeatedFailure),
-      if (await _isOverdue(JobType.daily, _dailyLimit))
+      if (_isOverdue(health.dailyLastSuccess, health.firstStart, _dailyLimit))
         Alert.pipelineHealth(PipelineProblem.staleDaily),
-      if (await _isOverdue(JobType.sweep, _sweepLimit))
+      if (_isOverdue(health.sweepLastSuccess, health.firstStart, _sweepLimit))
         Alert.pipelineHealth(PipelineProblem.staleSweep),
     ];
     for (final alert in alerts) {
@@ -49,23 +58,12 @@ final class Watchdog {
     return {'alerts': alerts.length};
   }
 
-  Future<List<Alert>> _spending() async {
-    final month = '${CalendarDate.fromInstant(_now())}'.substring(0, 7);
-    final spent = (await _stores.ledger.month(month)).microUsd;
-    return [
-      if (_caps.isAtWarning(spent))
-        Alert.spendWarning(month: month, spentMicroUsd: spent, caps: _caps),
-      if (_caps.isAtHardStop(spent))
-        Alert.spendHalted(month: month, spentMicroUsd: spent, caps: _caps),
-    ];
-  }
-
-  /// Whether [job] has not done its work for longer than [limit].
+  /// Whether a job has not done its work for longer than [limit].
   ///
-  /// A job that never did is measured from the very first run of any kind.
-  Future<bool> _isOverdue(JobType job, Duration limit) async {
-    final since =
-        await _stores.runs.lastSuccess(job) ?? await _stores.runs.firstStart();
+  /// A job that never did is measured from [firstStart], the very first run of
+  /// any kind.
+  bool _isOverdue(DateTime? lastSuccess, DateTime? firstStart, Duration limit) {
+    final since = lastSuccess ?? firstStart;
     return since != null && _now().difference(since) > limit;
   }
 }
