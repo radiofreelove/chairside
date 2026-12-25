@@ -130,6 +130,7 @@ jobs:
           name: ios-test-products
           path: ios-test-products.tar
           retention-days: 1
+          overwrite: true
 
       - name: Show every problem
         if: failure()
@@ -242,6 +243,7 @@ jobs:
           name: pictures-${{ strategy.job-index }}
           path: pictures
           retention-days: 14
+          overwrite: true
 
       - name: Show what does not count and where the time went
         if: (success() || failure()) && steps.products.outcome == 'success'

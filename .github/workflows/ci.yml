@@ -75,6 +75,7 @@ jobs:
           path: apps/chairside_flutter/test/failures
           if-no-files-found: ignore
           retention-days: 14
+          overwrite: true
 
   lint:
     name: Shell scripts and workflows
