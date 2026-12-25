@@ -116,8 +116,10 @@ class EditorialStandardsPage extends StatelessComponent {
       'needed. It has to read at grade ${maxReadingGrade.round()} or below.',
     ),
     paragraph(
-      'The study notes say how it works and what is still unknown. The link at '
-      'the end leads to the source itself.',
+      'The study notes say how it works and what is still unknown, and list '
+      'the primary source with its publisher, publication date, and clinical '
+      'identifiers (NCT, PMID, DOI). The link at the end leads to the source '
+      'itself.',
     ),
     paragraph(
       'When the source reports side effects or limits, one of the key points '

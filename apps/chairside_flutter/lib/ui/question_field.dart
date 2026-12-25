@@ -6,6 +6,7 @@ import '../generated/design_tokens.g.dart';
 import '../theme/reader_theme.dart';
 import 'focus_ring.dart';
 import 'pressable.dart';
+import 'reader_sheet.dart';
 
 /// A private text field with its label above it.
 class PrivateField extends StatefulWidget {
@@ -48,6 +49,7 @@ class _PrivateFieldState extends State<PrivateField> {
   late final _focusNode = FocusNode()..addListener(_onFocusChanged);
 
   void _onFocusChanged() {
+    DoneBar.updateEditableFocus(_focusNode, hasFocus: _focusNode.hasFocus);
     setState(() {});
     if (!_focusNode.hasFocus) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -64,6 +66,7 @@ class _PrivateFieldState extends State<PrivateField> {
 
   @override
   void dispose() {
+    DoneBar.updateEditableFocus(_focusNode, hasFocus: false);
     _focusNode
       ..removeListener(_onFocusChanged)
       ..dispose();

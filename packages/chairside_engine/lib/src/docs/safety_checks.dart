@@ -31,27 +31,68 @@ final _storedPrompt = RegExp('[\'"]store[\'"]\\s*:\\s*true');
 
 /// Services that learn who reads. The words are cut so that this list does not
 /// find itself.
-final _followers = RegExp(
-  [
-    for (final (name, end) in const [
-      ('fonts.google', 'apis.com'),
-      ('fonts.g', 'static.com'),
-      ('use.type', 'kit.net'),
-      ('googletag', 'manager.com'),
-      ('google-', 'analytics.com'),
-      ('double', 'click.net'),
-      ('app-', 'measurement.com'),
-      ('firebase', 'io.com'),
-      ('supa', 'base.co'),
-      ('sentry', '.io'),
-      ('mix', 'panel.com'),
-      ('ampli', 'tude.com'),
-      ('post', 'hog.com'),
-      ('connect.face', 'book.net'),
-    ])
-      RegExp.escape('$name$end'),
-  ].join('|'),
-);
+final _followerEnd = RegExp(r'\.(?:com|net|io|co)');
+final _followersByEnd = _buildFollowersByEnd();
+
+Map<String, List<(String, String)>> _buildFollowersByEnd() {
+  final byEnd = <String, List<(String, String)>>{
+    '.com': [],
+    '.net': [],
+    '.io': [],
+    '.co': [],
+  };
+  for (final (name, end) in const [
+    ('fonts.google', 'apis.com'),
+    ('fonts.g', 'static.com'),
+    ('use.type', 'kit.net'),
+    ('googletag', 'manager.com'),
+    ('google-', 'analytics.com'),
+    ('double', 'click.net'),
+    ('app-', 'measurement.com'),
+    ('firebase', 'io.com'),
+    ('supa', 'base.co'),
+    ('sentry', '.io'),
+    ('mix', 'panel.com'),
+    ('ampli', 'tude.com'),
+    ('post', 'hog.com'),
+    ('connect.face', 'book.net'),
+  ]) {
+    final domain = '$name$end';
+    final dot = domain.lastIndexOf('.');
+    byEnd[domain.substring(dot)]!.add((domain.substring(0, dot), domain));
+  }
+  // A `.com` match begins with `.co`, so check `.co` prefixes at `.com` offsets
+  // too to preserve exact parity with the former unanchored alternation.
+  byEnd['.com']!.addAll(byEnd['.co']!);
+  return byEnd;
+}
+
+bool _hasFollower(String text) {
+  for (final match in _followerEnd.allMatches(text)) {
+    final candidates = _followersByEnd[match[0]];
+    if (candidates == null) continue;
+    for (final (prefix, _) in candidates) {
+      final start = match.start - prefix.length;
+      if (start >= 0 && text.startsWith(prefix, start)) return true;
+    }
+  }
+  return false;
+}
+
+Iterable<String> _followersIn(String line) sync* {
+  for (final match in _followerEnd.allMatches(line)) {
+    final candidates = _followersByEnd[match[0]];
+    if (candidates == null) continue;
+    for (final (prefix, domain) in candidates) {
+      final start = match.start - prefix.length;
+      if (start >= 0 && line.startsWith(prefix, start)) {
+        yield domain;
+        break;
+      }
+    }
+  }
+}
+
 final _followingPackage = RegExp(
   '(?:firebase|crashlytics|sentry|supabase|analytics|admob|mobile_ads|'
   'mixpanel|amplitude|appsflyer|adjust_sdk|branch_sdk|onesignal|posthog|'
@@ -115,7 +156,7 @@ Iterable<String> _bannedLines(String path, String text) sync* {
   final keyPattern = isPage ? _keyWithValue : _keyInAddress;
   final hasKey = keyPattern.hasMatch(text);
   final hasStoredPrompt = _storedPrompt.hasMatch(text);
-  final hasFollowers = _followers.hasMatch(text);
+  final hasFollowers = _hasFollower(text);
   final hasScript = isSite && _script.hasMatch(text);
   if (!hasKey && !hasStoredPrompt && !hasFollowers && !hasScript && !isApp) {
     return;
@@ -131,8 +172,8 @@ Iterable<String> _bannedLines(String path, String text) sync* {
           'Send "store": false.';
     }
     if (hasFollowers) {
-      for (final match in _followers.allMatches(line)) {
-        yield '$path:${index + 1}: ${match[0]} follows readers around. '
+      for (final domain in _followersIn(line)) {
+        yield '$path:${index + 1}: $domain follows readers around. '
             'Leave it out.';
       }
     }

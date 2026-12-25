@@ -8,6 +8,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support/fit.dart';
 import 'support/reader.dart';
 
+Future<void> _removeStory(WidgetTester tester, Story story) async {
+  final button = find.bySemanticsLabel(
+    AppCopy.visitRemoveStory(story.headline),
+  );
+  await tester.ensureVisible(button);
+  await tester.pumpAndSettle();
+  await tester.tap(button);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   group('Filter', () {
     testWidgets('shows every topic with counts and narrows the edition', (
@@ -228,31 +238,21 @@ void main() {
         );
         await reader.press(AppCopy.dockVisitPrep);
 
-        Future<void> removeStory(Story story) async {
-          final button = find.bySemanticsLabel(
-            AppCopy.visitRemoveStory(story.headline),
-          );
-          await tester.ensureVisible(button);
-          await tester.pumpAndSettle();
-          await tester.tap(button);
-          await tester.pumpAndSettle();
-        }
-
-        await removeStory(first);
+        await _removeStory(tester, first);
         expect(find.text(AppCopy.visitUndoNotice), findsOneWidget);
         expect(
           FocusManager.instance.primaryFocus?.debugLabel,
           'story:${second.id}',
         );
 
-        await removeStory(third);
+        await _removeStory(tester, third);
         expect(find.text(AppCopy.visitUndoNotice), findsOneWidget);
         expect(
           FocusManager.instance.primaryFocus?.debugLabel,
           'story:${second.id}',
         );
 
-        await removeStory(second);
+        await _removeStory(tester, second);
         expect(find.text(AppCopy.visitUndoNotice), findsOneWidget);
         expect(find.text(AppCopy.visitEmpty), findsOneWidget);
         expect(FocusManager.instance.primaryFocus?.debugLabel, 'visitEmpty');
@@ -433,17 +433,7 @@ void main() {
               .first,
         );
 
-        Future<void> removeStory(Story story) async {
-          final button = find.bySemanticsLabel(
-            AppCopy.visitRemoveStory(story.headline),
-          );
-          await tester.ensureVisible(button);
-          await tester.pumpAndSettle();
-          await tester.tap(button);
-          await tester.pumpAndSettle();
-        }
-
-        await removeStory(first);
+        await _removeStory(tester, first);
         expect(
           FocusManager.instance.primaryFocus?.debugLabel,
           'story:${second.id}',
@@ -460,7 +450,7 @@ void main() {
         expect(ringForText(second.headline).isFocused, isFalse);
         expect(paintForText(second.headline).foregroundPainter, isNull);
 
-        await removeStory(second);
+        await _removeStory(tester, second);
         expect(FocusManager.instance.primaryFocus?.debugLabel, 'visitEmpty');
         expect(ringForText(AppCopy.visitEmpty).isFocused, isTrue);
         expect(paintForText(AppCopy.visitEmpty).foregroundPainter, isNotNull);
