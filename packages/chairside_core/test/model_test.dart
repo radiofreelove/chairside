@@ -32,6 +32,21 @@ void main() {
     expect(story.badgeLine, 'Phase 3 trial\u00A0· Nausea prevention');
   });
 
+  test('a spoken badge reads middle dots as natural pauses', () {
+    final story = Edition.fromJson(specificationEdition()).stories.single;
+    expect(story.spokenBadge, 'Phase 3 trial, Nausea prevention');
+
+    final nbspBadge = Story.fromJson(
+      specificationStory()..['badge'] = 'FDA accelerated approval\u00A0· Lung',
+    );
+    expect(nbspBadge.spokenBadge, 'FDA accelerated approval, Lung');
+
+    final plainBadge = Story.fromJson(
+      specificationStory()..['badge'] = 'Phase 3 trial',
+    );
+    expect(plainBadge.spokenBadge, 'Phase 3 trial');
+  });
+
   test('equal content means equal values', () {
     final a = Edition.fromJson(specificationEdition());
     final b = Edition.fromJson(specificationEdition());
@@ -607,6 +622,29 @@ void main() {
         );
         expect(subSecondLocal, base);
         expect(subSecondLocal.hashCode, base.hashCode);
+
+        // Pre-1970 sub-second timestamps floor toward negative infinity.
+        final preEpochWhole = Edition(
+          editionDate: base.editionDate,
+          publishedAt: DateTime.utc(1969, 12, 31, 23, 59, 59),
+          stories: base.stories,
+          retractedIds: base.retractedIds,
+        );
+        final preEpochSubSecond = Edition(
+          editionDate: base.editionDate,
+          publishedAt: DateTime.utc(1969, 12, 31, 23, 59, 59, 500),
+          stories: base.stories,
+          retractedIds: base.retractedIds,
+        );
+        final epochZero = Edition(
+          editionDate: base.editionDate,
+          publishedAt: DateTime.utc(1970),
+          stories: base.stories,
+          retractedIds: base.retractedIds,
+        );
+        expect(preEpochSubSecond, preEpochWhole);
+        expect(preEpochSubSecond.hashCode, preEpochWhole.hashCode);
+        expect(preEpochSubSecond, isNot(epochZero));
       },
     );
 

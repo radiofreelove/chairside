@@ -21,8 +21,7 @@ const _contract = {
   'privateNoteLabel':
       'Question for my oncologist (up to 280 characters, private)',
   'verificationFooter':
-      'Source-checked by code and cross-family AI audit\u00A0· Not medical '
-      'advice',
+      'Checked against the original source\u00A0· Not medical advice',
   'dockFilter': 'Filter',
   'dockComfort': 'Comfort',
   'dockVisitPrep': 'Visit prep',
@@ -72,15 +71,39 @@ void main() {
 
   test('fills the blanks of a template', () {
     expect(AppCopy.storyPosition(2, 6), 'Story 2 of 6');
+    expect(AppCopy.dockFilterCount(2), 'Filter (2)');
+    expect(AppCopy.filterBannerSaved(1), 'Showing 1 saved story.');
+    expect(AppCopy.filterBannerSaved(3), 'Showing 3 saved stories.');
+    expect(
+      AppCopy.filterBannerTopics(1, 'Breast'),
+      'Showing 1 story for Breast.',
+    );
+    expect(
+      AppCopy.filterBannerTopics(3, 'Breast, Lung'),
+      'Showing 3 stories for Breast, Lung.',
+    );
     expect(
       AppCopy.evidenceStep('Strong evidence', 3, 4),
       'Strong evidence, step 3 of 4',
     );
     expect(AppCopy.questionCount(12), '12 of 280 characters');
+    expect(AppCopy.filterCount('Breast', 2), 'Breast (2)');
+    expect(AppCopy.filterCount('Lung', 0), 'Lung (0)');
+    expect(AppCopy.filterCountAccessible('Lung', 0), 'Lung, 0 stories');
+    expect(AppCopy.filterCountAccessible('Breast', 1), 'Breast, 1 story');
+    expect(AppCopy.filterCountAccessible('Breast', 2), 'Breast, 2 stories');
+    expect(AppCopy.filterDone(0), 'Done (0 stories today)');
+    expect(AppCopy.filterDone(1), 'Show 1 story');
+    expect(AppCopy.filterDone(2), 'Show 2 stories');
+    expect(AppCopy.filterDone(6), 'Show 6 stories');
     expect(AppCopy.published('5 June 2025'), 'Published 5 June 2025');
     expect(
       AppCopy.visitQuestionLabel('Exercise after treatment.'),
       '${AppCopy.privateNoteLabel}: Exercise after treatment.',
+    );
+    expect(
+      AppCopy.visitReadStoryLabel('Exercise after treatment.'),
+      '${AppCopy.visitReadStory}: Exercise after treatment.',
     );
     expect(
       AppCopy.visitRemoveStory('Exercise after treatment.'),
@@ -90,14 +113,15 @@ void main() {
       AppCopy.visitRemoved('Exercise after treatment.'),
       'Removed from visit prep: Exercise after treatment.',
     );
+    expect(AppCopy.visitSaved('15 January 2027'), 'Saved 15 January 2027');
     expect(
       AppCopy.auditStamp(
-        drafter: 'gemini-helium',
+        drafter: 'Google Gemini',
         rules: 58,
         auditors: ['Llama 4 Scout', 'Mistral Small 3.1'],
       ),
-      'Drafted by gemini-helium. Checked by 58 code rules, Llama 4 Scout, and '
-      'Mistral Small 3.1.',
+      'Drafted by Google Gemini. Checked by 58 automated checks, Llama 4 '
+      'Scout, and Mistral Small 3.1.',
     );
   });
 

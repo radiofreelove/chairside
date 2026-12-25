@@ -330,14 +330,19 @@ final class StoryStore {
   /// Stories that were retracted since are gone, and the others come in their
   /// newest version.
   Future<Edition> revise(Edition edition) async {
-    final retracted = await retractedIds();
-    final stored = await _find(
-      '$_stories AND p.story_id IN (SELECT value FROM json_each(?))',
-      [
+    final [retractedRows, storyRows] = await _database.batch([
+      _retractedIdsSql,
+      Sql('$_stories AND p.story_id IN (SELECT value FROM json_each(?))', [
         _live,
         jsonEncode([for (final story in edition.stories) story.id]),
-      ],
-    );
+      ]),
+    ]);
+    final retracted = [
+      for (final row in retractedRows) JsonObject.of(row).text('story_id'),
+    ];
+    final stored = [
+      for (final row in storyRows) _storyFrom(JsonObject.of(row)),
+    ];
     final newest = {for (final it in stored) it.story.id: it.story};
     return Edition(
       editionDate: edition.editionDate,
@@ -384,18 +389,23 @@ final class StoryStore {
     }
   }
 
+  static final _retractedIdsSql = Sql(
+    'SELECT p.story_id $_storiesFrom '
+    'AND s.pipeline_status = ? AND p.retraction_status IN (?, ?) '
+    'ORDER BY p.retracted_at, p.story_id',
+    [
+      _live,
+      StudyStatus.published.wire,
+      RetractionStatus.retracted.wire,
+      RetractionStatus.withdrawn.wire,
+    ],
+  );
+
   /// Every story id that was published and later retracted, oldest first.
   Future<List<String>> retractedIds() async => [
     for (final row in await _database.run(
-      'SELECT p.story_id $_storiesFrom '
-      'AND s.pipeline_status = ? AND p.retraction_status IN (?, ?) '
-      'ORDER BY p.retracted_at, p.story_id',
-      [
-        _live,
-        StudyStatus.published.wire,
-        RetractionStatus.retracted.wire,
-        RetractionStatus.withdrawn.wire,
-      ],
+      _retractedIdsSql.text,
+      _retractedIdsSql.values,
     ))
       JsonObject.of(row).text('story_id'),
   ];

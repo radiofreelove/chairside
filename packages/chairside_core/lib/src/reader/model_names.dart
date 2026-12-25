@@ -5,11 +5,11 @@ import '../model/story.dart';
 ///
 /// A test holds this list to the models in `config/ai_models.json`.
 const modelNames = <String, String>{
-  'gemini-helium': 'Gemini Helium',
+  'gemini-helium': 'Google Gemini',
   '@cf/meta/llama-4-scout-17b-16e-instruct': 'Llama 4 Scout',
   '@cf/meta/llama-3.3-70b-instruct-fp8-fast': 'Llama 3.3',
   '@cf/mistralai/mistral-small-3.1-24b-instruct': 'Mistral Small 3.1',
-  '@cf/openai/gpt-oss-20b': 'gpt-oss-20b',
+  '@cf/openai/gpt-oss-20b': 'OpenAI GPT-OSS 20B',
 };
 
 /// The name of the model with [id], such as `Llama 4 Scout`.

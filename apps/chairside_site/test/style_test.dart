@@ -201,17 +201,48 @@ void main() {
     );
   });
 
-  test('keeps covered story controls out of the tab order while a tool sheet is open', () {
+  test('keeps covered story controls out of the tab order while keeping non-interactive content visible behind a scrim', () {
     final hidden = RegExp(
       r'\.device:has\(\.tool\[open\]\)\s*\.sheet-page\s*\{([^{}]*)\}',
     ).firstMatch(code)?[1];
     expect(hidden, contains('visibility: hidden;'));
+    expect(hidden, contains('pointer-events: none;'));
 
-    final visibleHeader = RegExp(
-      r'\.device:has\(\.tool\[open\]\)\s*\.sheet-page\s*>\s*'
-      r':is\(\.masthead,\s*\.running-head,\s*\.rail\)\s*\{([^{}]*)\}',
+    final visibleChildren = RegExp(
+      r'\.device:has\(\.tool\[open\]\)\s*\.sheet-page\s*>\s*\*\s*\{([^{}]*)\}',
     ).firstMatch(code)?[1];
-    expect(visibleHeader, contains('visibility: visible;'));
+    expect(visibleChildren, contains('visibility: visible;'));
+
+    final hiddenControls = RegExp(
+      r'\.device:has\(\.tool\[open\]\)\s*\.sheet-page\s*'
+      r':is\(a,\s*button,\s*input,\s*summary,\s*\[tabindex\]\)\s*\{([^{}]*)\}',
+    ).firstMatch(code)?[1];
+    expect(hiddenControls, contains('visibility: hidden;'));
+
+    final scrim = RegExp(
+      r'\.device:has\(\.tool\[open\]\)::before\s*\{([^{}]*)\}',
+    ).firstMatch(code)?[1];
+    expect(scrim, isNotNull);
+    expect(scrim, contains('content: "";'));
+    expect(scrim, contains('pointer-events: none;'));
+    expect(scrim, matches(RegExp(r'color-mix\([^;]*var\(--canvas\)')));
+
+    final reducedTransparency = RegExp(
+      r'@media \(prefers-reduced-transparency: reduce\) '
+      r'\{((?:[^{}]*\{[^{}]*\})*[^{}]*)\}',
+    ).allMatches(code).map((match) => match[1]!).join('\n');
+    final reducedScrim = RegExp(
+      r'\.device:has\(\.tool\[open\]\)::before\s*\{([^{}]*)\}',
+    ).firstMatch(reducedTransparency)?[1];
+    expect(
+      reducedScrim,
+      anyOf(contains('display: none;'), contains('background: none;')),
+    );
+
+    final forced = RegExp(
+      r'@media \(forced-colors: active\) \{((?:[^{}]*\{[^{}]*\})*[^{}]*)\}',
+    ).firstMatch(code)?[1];
+    expect(forced, contains('.device:has(.tool[open])::before'));
   });
 
   test('moves only for readers who have not asked for less motion', () {
@@ -360,13 +391,19 @@ void main() {
         reason: 'sticky .flap-text must not be gated behind min-height: 54rem',
       );
 
+      expect(
+        code,
+        isNot(matches(RegExp(r'@media\s*\(min-width:\s*60rem\)'))),
+        reason: 'wide-viewport rules must be scoped to screen',
+      );
+
       final wide = RegExp(
-        r'@media \(min-width: 60rem\) \{((?:[^{}]*\{[^{}]*\})*[^{}]*)\}',
+        r'@media screen and \(min-width: 60rem\) \{((?:[^{}]*\{[^{}]*\})*[^{}]*)\}',
       ).firstMatch(code)?[1];
       expect(
         wide,
         isNotNull,
-        reason: 'site.css must include @media (min-width: 60rem)',
+        reason: 'site.css must include @media screen and (min-width: 60rem)',
       );
 
       final flapText = RegExp(r'\.flap-text\s*\{([^{}]*)\}')
@@ -374,7 +411,7 @@ void main() {
       expect(
         flapText,
         isNotNull,
-        reason: '.flap-text must be styled inside @media (min-width: 60rem)',
+        reason: '.flap-text must be styled inside @media screen and (min-width: 60rem)',
       );
 
       expect(flapText, contains('position: sticky;'));
@@ -394,6 +431,181 @@ void main() {
       expect(flapText, contains('margin: calc(-1 * var(--space-s));'));
     },
   );
+
+  test(
+    'clears root tint, hides disclosure chevrons, and prints FAQ answers',
+    () {
+      final printBlock = RegExp(
+        r'@media print \{((?:[^{}]*\{[^{}]*\})*[^{}]*)\}',
+      ).firstMatch(code)?[1];
+      expect(
+        printBlock,
+        isNotNull,
+        reason: 'site.css must include @media print',
+      );
+
+      expect(
+        printBlock,
+        matches(RegExp(r'\bhtml\b[^{]*\{[^}]*background:\s*none;')),
+        reason: '@media print must reset html background to none',
+      );
+      expect(
+        printBlock,
+        matches(RegExp(r'\.unfold\b[^{]*\{[^}]*display:\s*none;')),
+        reason: '@media print must hide .unfold disclosure chevrons',
+      );
+
+      final detailsRule = RegExp(r'\.text details\s*\{([^{}]*)\}')
+          .firstMatch(printBlock!)?[1];
+      expect(
+        detailsRule,
+        contains('break-inside: avoid;'),
+        reason: '@media print must avoid page breaks inside .text details',
+      );
+
+      final summaryRule = RegExp(r'\.text summary\s*\{([^{}]*)\}')
+          .firstMatch(printBlock)?[1];
+      expect(
+        summaryRule,
+        contains('break-after: avoid;'),
+        reason: '@media print must keep .text summary paired with its answer',
+      );
+
+      final detailsContentRule = RegExp(
+        r'\.text details::details-content\s*\{([^{}]*)\}',
+      ).firstMatch(printBlock)?[1];
+      expect(
+        detailsContentRule,
+        contains('display: block;'),
+        reason: '@media print must expand .text details::details-content',
+      );
+      expect(
+        detailsContentRule,
+        contains('content-visibility: visible;'),
+        reason: '@media print must make .text details::details-content visible',
+      );
+    },
+  );
+
+  test(
+    'constrains desktop grid tracks and gutters so 200% text does not overflow',
+    () {
+      final wide = RegExp(
+        r'@media screen and \(min-width: 60rem\) '
+        r'\{((?:[^{}]*\{[^{}]*\})*[^{}]*)\}',
+      ).firstMatch(code)?[1];
+      expect(
+        wide,
+        isNotNull,
+        reason: 'site.css must include @media screen and (min-width: 60rem)',
+      );
+      final block = wide!;
+
+      String wideRule(RegExp selector) {
+        final matches = [
+          for (final rule in RegExp(r'([^{}]*)\{([^{}]*)\}').allMatches(block))
+            if (selector.hasMatch(rule[1]!.trim())) rule[2]!,
+        ];
+        expect(matches, isNotEmpty, reason: 'missing wide rule for $selector');
+        return matches.join('\n');
+      }
+
+      final body = wideRule(RegExp(r'^body$'));
+      expect(
+        body,
+        contains('--edge: max(min(4.5rem, 7vw), calc(50vw - 35rem));'),
+      );
+
+      final spread = wideRule(RegExp(r'^\.spread$'));
+      expect(
+        spread,
+        contains('grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);'),
+      );
+
+      final spreadLit = wideRule(RegExp(r'^\.spread \.lit$'));
+      expect(spreadLit, contains('padding-right: min(2.5rem, 4vw);'));
+
+      final spreadShade = wideRule(RegExp(r'^\.spread \.shade$'));
+      expect(spreadShade, contains('padding-left: min(4.5rem, 7vw);'));
+
+      final inner = wideRule(RegExp(r'^\.inner$'));
+      expect(
+        inner,
+        contains('grid-template-columns: var(--flap) minmax(0, 1fr);'),
+      );
+
+      final bodyInner = wideRule(RegExp(r'^body:has\(\.inner\)$'));
+      expect(
+        bodyInner,
+        contains('--edge: clamp(min(2.5rem, 4vw), 5vw, 5.5rem);'),
+      );
+      expect(
+        bodyInner,
+        contains('--flap: clamp(min(21rem, 36vw), 36vw, 36rem);'),
+      );
+      expect(bodyInner, contains('var(--fold) var(--flap),'));
+      expect(bodyInner, contains('var(--page) var(--flap)'));
+      expect(
+        bodyInner,
+        isNot(contains('var(--fold) clamp(')),
+        reason: 'body:has(.inner) gradient should reuse var(--flap)',
+      );
+
+      final flap = wideRule(RegExp(r'^\.flap$'));
+      expect(flap, contains('padding-right: min(3rem, 5vw);'));
+
+      final text = wideRule(RegExp(r'^\.text$'));
+      expect(text, contains('padding-left: min(5rem, 8vw);'));
+
+      for (final selector in const ['.spread', '.flap', '.text']) {
+        final combined = [
+          for (final rule in RegExp(r'([^{}]*)\{([^{}]*)\}').allMatches(code))
+            if (rule[1]!.split(',').map((s) => s.trim()).contains(selector))
+              rule[2]!,
+        ].join('\n');
+        expect(
+          combined,
+          matches(RegExp(r'overflow-wrap:\s*(?:anywhere|break-word);')),
+          reason: '$selector must wrap long words inside shrunk grid tracks',
+        );
+      }
+    },
+  );
+
+  test('keeps the desktop hero pinned during sample phone page turns', () {
+    final desktopTall = RegExp(
+      r'@media screen and \(min-width: 60rem\) and \(min-height: 46rem\) '
+      r'\{((?:[^{}]*\{[^{}]*\})*[^{}]*)\}',
+    ).firstMatch(code)?[1];
+    expect(
+      desktopTall,
+      isNotNull,
+      reason:
+          'site.css must include '
+          '@media screen and (min-width: 60rem) and (min-height: 46rem)',
+    );
+
+    final heroSheetPage = RegExp(r'\.hero \.sheet-page\s*\{([^{}]*)\}')
+        .firstMatch(desktopTall!)?[1];
+    expect(
+      heroSheetPage,
+      isNotNull,
+      reason:
+          '.hero .sheet-page must be styled inside '
+          '@media screen and (min-width: 60rem) and (min-height: 46rem)',
+    );
+    expect(heroSheetPage, contains('scroll-margin-top: 100vh;'));
+    expect(heroSheetPage, contains('scroll-margin-top: 100svh;'));
+
+    final baseSheetPage = RegExp(r'(?:^|\n)\.sheet-page\s*\{([^{}]*)\}')
+        .firstMatch(code)?[1];
+    expect(
+      baseSheetPage,
+      isNotNull,
+      reason: 'site.css must keep the base .sheet-page rule',
+    );
+    expect(baseSheetPage, contains('scroll-margin-top: var(--space-xxl);'));
+  });
 
   test(
     'styles only classes that a page uses, and every class it uses',

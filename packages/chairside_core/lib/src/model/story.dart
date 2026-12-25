@@ -10,12 +10,6 @@ const _stringListEquals = ListEquality<String>();
 const _takeawayListEquals = ListEquality<Takeaway>();
 const _glossaryListEquals = ListEquality<GlossaryItem>();
 
-int _utcEpochSecond(DateTime instant) {
-  final us = instant.microsecondsSinceEpoch;
-  return (us - (us % Duration.microsecondsPerSecond)) ~/
-      Duration.microsecondsPerSecond;
-}
-
 /// One bold-lead bullet in the first layer of a story.
 @immutable
 final class Takeaway {
@@ -360,6 +354,10 @@ final class Story {
   /// The [badge] as it stands on a screen, where no line starts with its dot.
   String get badgeLine => badge.replaceAll(' ·', '\u00A0·');
 
+  /// The [badge] as a voice reads it, with commas instead of middle dots.
+  String get spokenBadge =>
+      badge.split('·').map((part) => part.trim()).join(', ');
+
   /// Returns a copy with a correction note and a new update time.
   Story withCorrection({required String note, required DateTime updatedAt}) =>
       Story(
@@ -419,7 +417,7 @@ final class Story {
           other.howItWorks == howItWorks &&
           other.whatsMissing == whatsMissing &&
           other.correctionNote == correctionNote &&
-          _utcEpochSecond(other.updatedAt) == _utcEpochSecond(updatedAt) &&
+          utcEpochSecond(other.updatedAt) == utcEpochSecond(updatedAt) &&
           other.primarySource == primarySource &&
           other.audit == audit &&
           _takeawayListEquals.equals(other.keyTakeaways, keyTakeaways) &&
@@ -443,6 +441,6 @@ final class Story {
     primarySource,
     audit,
     correctionNote,
-    _utcEpochSecond(updatedAt),
+    utcEpochSecond(updatedAt),
   );
 }

@@ -264,4 +264,58 @@ void main() {
       );
     });
   });
+
+  group('sourceOutcomes', () {
+    test('indexes direct quantity keys by outcome', () {
+      final source = record(
+        title: '',
+        text:
+            'Median progression-free survival was 9.6 months. '
+            'An objective response was seen in 48% of patients.',
+      );
+      final outcomes = sourceOutcomes(source);
+      expect(outcomes['9.6|month'], {Endpoint.progressionFree});
+      expect(outcomes['48|%'], {Endpoint.response});
+    });
+
+    test(
+      'indexes inherited quantities under both direct and unitless keys',
+      () {
+        final source = record(
+          title: '',
+          text: 'Median progression-free survival was 9.6 and 5.4 months.',
+        );
+        final outcomes = sourceOutcomes(source);
+        expect(outcomes['9.6|month'], {Endpoint.progressionFree});
+        expect(outcomes['9.6|'], {Endpoint.progressionFree});
+        expect(outcomes['5.4|month'], {Endpoint.progressionFree});
+        expect(outcomes.containsKey('5.4|'), isFalse);
+      },
+    );
+
+    test('merges endpoint sets when a value repeats across outcomes', () {
+      final source = record(
+        title: '',
+        text:
+            'Median progression-free survival was 9.6 and 5.4 months. '
+            'Median overall survival was 9.6 and 7.2 months.',
+      );
+      final outcomes = sourceOutcomes(source);
+      expect(outcomes['9.6|month'], {
+        Endpoint.progressionFree,
+        Endpoint.overallSurvival,
+      });
+      expect(outcomes['9.6|'], {
+        Endpoint.progressionFree,
+        Endpoint.overallSurvival,
+      });
+    });
+
+    test('records no outcomes for empty source text', () {
+      final source = record(title: '', text: '');
+      final outcomes = sourceOutcomes(source);
+      expect(outcomes.values.every((endpoints) => endpoints.isEmpty), isTrue);
+      expect(outcomes.keys, {'10|', '2027|'});
+    });
+  });
 }

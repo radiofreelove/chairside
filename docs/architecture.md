@@ -67,7 +67,7 @@ The app is written in Swift, and the rules for readers are written in Dart. Thre
 
 ## What happens in a day
 
-1. At 08:17 UTC the engine reads the sources, sorts, writes, checks, signs, and publishes. [Autonomous pipeline](autonomous-pipeline.md) has every step.
+1. At 10:17 UTC the engine reads the sources, sorts, writes, checks, signs, and publishes. [Autonomous pipeline](autonomous-pipeline.md) has every step.
 2. An app that is opened asks for the file, unless it already did so in the past three hours.
 3. At 22:07 UTC the watchdog looks at the costs and at whether the daily run worked.
 4. On Mondays at 09:23 UTC the sweep looks for retractions.

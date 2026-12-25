@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -462,5 +463,71 @@ void main() {
       expect('{'.allMatches(swift).length, '}'.allMatches(swift).length);
       expect('('.allMatches(swift).length, ')'.allMatches(swift).length);
     });
+  });
+
+  group('the sample test signer', () {
+    test(
+      'reuses the signer instance and returns independent trusted key maps',
+      () async {
+        final firstSigner = await sampleEditionSigner();
+        final secondSigner = await sampleEditionSigner();
+        expect(identical(firstSigner, secondSigner), isTrue);
+
+        final firstKeys = await sampleTrustedKeys();
+        final secondKeys = await sampleTrustedKeys();
+        expect(secondKeys, firstKeys);
+        expect(identical(firstKeys, secondKeys), isFalse);
+
+        firstKeys['mutated'] = 'value';
+        expect(await sampleTrustedKeys(), isNot(contains('mutated')));
+      },
+    );
+
+    test('returns independent copies of the signed sample edition', () async {
+      final firstEnvelope = await signedSampleEdition();
+      final secondEnvelope = await signedSampleEdition();
+      expect(secondEnvelope, firstEnvelope);
+      expect(identical(firstEnvelope, secondEnvelope), isFalse);
+      expect(firstEnvelope, await signedSample(sampleEdition.toJson()));
+
+      firstEnvelope['mutated'] = true;
+      expect(await signedSampleEdition(), isNot(contains('mutated')));
+    });
+
+    test(
+      'completes in the caller zone after warming in another zone',
+      () async {
+        await sampleEditionSigner();
+        await signedSampleEdition();
+
+        var signerZoneMicrotasks = 0;
+        await runZoned(
+          () => sampleEditionSigner().then((signer) {
+            expect(signer.publicKey, hasLength(32));
+          }),
+          zoneSpecification: ZoneSpecification(
+            scheduleMicrotask: (self, parent, zone, f) {
+              signerZoneMicrotasks++;
+              parent.scheduleMicrotask(zone, f);
+            },
+          ),
+        );
+        expect(signerZoneMicrotasks, greaterThan(0));
+
+        var envelopeZoneMicrotasks = 0;
+        await runZoned(
+          () => signedSampleEdition().then((envelope) {
+            expect(envelope['key_id'], sampleKeyId);
+          }),
+          zoneSpecification: ZoneSpecification(
+            scheduleMicrotask: (self, parent, zone, f) {
+              envelopeZoneMicrotasks++;
+              parent.scheduleMicrotask(zone, f);
+            },
+          ),
+        );
+        expect(envelopeZoneMicrotasks, greaterThan(0));
+      },
+    );
   });
 }

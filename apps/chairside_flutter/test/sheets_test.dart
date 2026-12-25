@@ -9,16 +9,27 @@ import 'support/reader.dart';
 
 void main() {
   group('Filter', () {
-    testWidgets('shows every topic and narrows the edition', (tester) async {
+    testWidgets('shows every topic with counts and narrows the edition', (
+      tester,
+    ) async {
       final reader = await Reader.open(tester);
+      final counts = countFilterStories(sampleEdition.stories);
       await reader.turn(2);
       await reader.press(AppCopy.dockFilter);
       expect(find.text(AppCopy.filterTitle), findsOneWidget);
+      expect(reader.button(AppCopy.filterDone(6)), findsOneWidget);
       for (final topic in CancerTag.values) {
-        expect(reader.button(topic.wire), findsOneWidget);
+        expect(
+          reader.button(
+            AppCopy.filterCount(topic.wire, counts.forTopic(topic)),
+          ),
+          findsOneWidget,
+        );
       }
-      await reader.press(CancerTag.lung.wire);
-      await reader.press(AppCopy.sheetClose);
+      final lungCount = counts.forTopic(CancerTag.lung);
+      await reader.press(AppCopy.filterCount(CancerTag.lung.wire, lungCount));
+      expect(reader.button(AppCopy.filterDone(lungCount)), findsOneWidget);
+      await reader.press(AppCopy.filterDone(lungCount));
 
       final lung = [
         for (final story in sampleEdition.stories)
@@ -32,6 +43,7 @@ void main() {
       tester,
     ) async {
       final reader = await Reader.open(tester);
+      final counts = countFilterStories(sampleEdition.stories);
       await reader.press(AppCopy.dockFilter);
       final choices = tester.widgetList<Capsule>(
         find.descendant(
@@ -40,9 +52,10 @@ void main() {
         ),
       );
       expect(choices.map((choice) => choice.label), [
-        AppCopy.filterAll,
-        AppCopy.filterSaved,
-        for (final topic in CancerTag.values) topic.wire,
+        AppCopy.filterCount(AppCopy.filterAll, counts.all),
+        AppCopy.filterCount(AppCopy.filterSaved, counts.saved),
+        for (final topic in CancerTag.values)
+          AppCopy.filterCount(topic.wire, counts.forTopic(topic)),
       ]);
     });
 
@@ -51,9 +64,11 @@ void main() {
         tester,
         state: const ReaderState(filter: StoryFilter(topics: {CancerTag.lung})),
       );
-      await reader.press(AppCopy.dockFilter);
-      await reader.press(AppCopy.filterAll);
-      await reader.press(AppCopy.sheetClose);
+      await reader.press(AppCopy.dockFilterCount(1));
+      expect(reader.button(AppCopy.filterDone(1)), findsOneWidget);
+      await reader.press(AppCopy.filterCount(AppCopy.filterAll, 6));
+      expect(reader.button(AppCopy.filterDone(6)), findsOneWidget);
+      await reader.press(AppCopy.filterDone(6));
       expect(find.text(AppCopy.storyPosition(1, 6)), findsOneWidget);
     });
 
@@ -61,10 +76,41 @@ void main() {
       final reader = await Reader.open(tester);
       await reader.press(AppCopy.saveOff);
       await reader.press(AppCopy.dockFilter);
-      await reader.press(AppCopy.filterSaved);
-      await reader.press(AppCopy.sheetClose);
+      await reader.press(AppCopy.filterCount(AppCopy.filterSaved, 1));
+      expect(reader.button(AppCopy.filterDone(1)), findsOneWidget);
+      await reader.press(AppCopy.filterDone(1));
       expect(find.text(AppCopy.storyPosition(1, 1)), findsOneWidget);
     });
+
+    testWidgets(
+      'deduplicates supportive care overlap on Done and keeps zero-story topics interactive',
+      (tester) async {
+        final reader = await Reader.open(tester);
+        await reader.press(AppCopy.dockFilter);
+
+        // Breast has 1 story (which is also supportive care); Supportive Care has 3.
+        // Selecting both yields 3 unique stories, not 4.
+        await reader.press(AppCopy.filterCount(CancerTag.breast.wire, 1));
+        expect(reader.button(AppCopy.filterDone(1)), findsOneWidget);
+        await reader.press(
+          AppCopy.filterCount(CancerTag.supportiveCare.wire, 3),
+        );
+        expect(reader.button(AppCopy.filterDone(3)), findsOneWidget);
+
+        // Deselect both and select a zero-story topic.
+        await reader.press(AppCopy.filterCount(CancerTag.breast.wire, 1));
+        await reader.press(
+          AppCopy.filterCount(CancerTag.supportiveCare.wire, 3),
+        );
+        await reader.press(AppCopy.filterCount(CancerTag.sarcoma.wire, 0));
+        expect(reader.controller.state.filter.topics, const {
+          CancerTag.sarcoma,
+        });
+        expect(reader.button(AppCopy.filterDone(0)), findsOneWidget);
+        await reader.press(AppCopy.filterDone(0));
+        expect(find.text(AppCopy.filterEmpty), findsOneWidget);
+      },
+    );
   });
 
   testWidgets('Comfort changes the look, the text, and the thumb side', (
@@ -133,9 +179,18 @@ void main() {
       ]);
 
       await reader.press(AppCopy.visitRemove);
+      expect(find.text(AppCopy.visitRemoveConfirmQuestion), findsOneWidget);
+      expect(reader.controller.state.saved, hasLength(1));
+      await reader.press(AppCopy.visitKeepSaved);
+      expect(find.text(AppCopy.visitRemoveConfirmQuestion), findsNothing);
+      expect(reader.controller.state.saved, hasLength(1));
+
+      await reader.press(AppCopy.visitRemove);
+      await reader.press(AppCopy.visitConfirmRemove);
       expect(reader.controller.state.saved, isEmpty);
       expect(find.text(AppCopy.visitEmpty), findsOneWidget);
-      expect(find.text(AppCopy.visitRemoved(story.headline)), findsOneWidget);
+      expect(find.text(AppCopy.visitUndoNotice), findsOneWidget);
+      expect(reader.button(AppCopy.visitUndo), findsOneWidget);
       expect(FocusManager.instance.primaryFocus?.debugLabel, 'visitEmpty');
     });
 
@@ -168,28 +223,87 @@ void main() {
         }
 
         await removeStory(first);
-        expect(find.text(AppCopy.visitRemoved(first.headline)), findsOneWidget);
+        expect(find.text(AppCopy.visitUndoNotice), findsOneWidget);
         expect(
           FocusManager.instance.primaryFocus?.debugLabel,
           'story:${second.id}',
         );
 
         await removeStory(third);
-        expect(find.text(AppCopy.visitRemoved(third.headline)), findsOneWidget);
+        expect(find.text(AppCopy.visitUndoNotice), findsOneWidget);
         expect(
           FocusManager.instance.primaryFocus?.debugLabel,
           'story:${second.id}',
         );
 
         await removeStory(second);
-        expect(
-          find.text(AppCopy.visitRemoved(second.headline)),
-          findsOneWidget,
-        );
+        expect(find.text(AppCopy.visitUndoNotice), findsOneWidget);
         expect(find.text(AppCopy.visitEmpty), findsOneWidget);
         expect(FocusManager.instance.primaryFocus?.debugLabel, 'visitEmpty');
       },
     );
+
+    testWidgets(
+      'confirms prior-edition removal and restores exact snapshot on Undo',
+      (tester) async {
+        final priorStory = Story.fromJson({
+          ...sampleEdition.stories.first.toJson(),
+          'id': '7d3f6f0e-0000-4000-8000-0000000000bb',
+        });
+        final savedOn = CalendarDate.parse('2027-01-10');
+        final reader = await Reader.open(
+          tester,
+          state: ReaderState(
+            saved: [
+              SavedStory(
+                story: priorStory,
+                savedOn: savedOn,
+                isRetracted: true,
+              ),
+              SavedStory(
+                story: sampleEdition.stories.last,
+                savedOn: sampleEdition.editionDate,
+              ),
+            ],
+          ),
+        );
+        await reader.press(AppCopy.dockVisitPrep);
+
+        final removePrior = find.bySemanticsLabel(
+          AppCopy.visitRemoveStory(priorStory.headline),
+        );
+        await tester.ensureVisible(removePrior);
+        await tester.pumpAndSettle();
+        await tester.tap(removePrior);
+        await tester.pumpAndSettle();
+
+        expect(find.text(AppCopy.visitRemoveConfirmPrior), findsOneWidget);
+        expect(reader.controller.state.saved, hasLength(2));
+
+        await reader.press(AppCopy.visitConfirmRemove);
+        expect(reader.controller.state.saved, hasLength(1));
+        expect(find.text(AppCopy.visitUndoNotice), findsOneWidget);
+
+        await reader.press(AppCopy.visitUndo);
+        expect(reader.controller.state.saved, hasLength(2));
+        expect(reader.controller.state.saved.first.story.id, priorStory.id);
+        expect(reader.controller.state.saved.first.savedOn, savedOn);
+        expect(reader.controller.state.saved.first.isRetracted, isTrue);
+        expect(find.text(AppCopy.visitUndoNotice), findsNothing);
+      },
+    );
+
+    testWidgets('clears the undo bar when Visit prep closes', (tester) async {
+      final reader = await Reader.open(tester);
+      await reader.press(AppCopy.saveOff);
+      await reader.press(AppCopy.dockVisitPrep);
+      await reader.press(AppCopy.visitRemove);
+      expect(find.text(AppCopy.visitUndoNotice), findsOneWidget);
+
+      await reader.press(AppCopy.sheetClose);
+      expect(reader.controller.lastRemoved, isNull);
+      expect(find.text(AppCopy.visitUndoNotice), findsNothing);
+    });
 
     testWidgets('warns about a story that was retracted', (tester) async {
       final reader = await Reader.open(
@@ -206,6 +320,199 @@ void main() {
       );
       await reader.press(AppCopy.dockVisitPrep);
       expect(find.text(AppCopy.retractedSaved), findsOneWidget);
+    });
+
+    testWidgets('omits retracted stories from share and print and says so', (
+      tester,
+    ) async {
+      final retracted = sampleEdition.stories[0];
+      final active = sampleEdition.stories[1];
+      final reader = await Reader.open(
+        tester,
+        state: ReaderState(
+          saved: [
+            SavedStory(
+              story: retracted,
+              savedOn: CalendarDate.parse('2027-01-10'),
+              question: 'Old question?',
+              isRetracted: true,
+            ),
+            SavedStory(
+              story: active,
+              savedOn: CalendarDate.parse('2027-01-15'),
+              question: 'Still active?',
+            ),
+          ],
+        ),
+      );
+      await reader.press(AppCopy.dockVisitPrep);
+      expect(
+        find.descendant(
+          of: find.byType(ReaderSheet),
+          matching: find.text(AppCopy.retractedSaved),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text(AppCopy.visitRetractedExcluded), findsOneWidget);
+      expect(
+        find.bySemanticsLabel(AppCopy.visitRemoveStory(retracted.headline)),
+        findsOneWidget,
+      );
+      expect(
+        find.bySemanticsLabel(AppCopy.visitQuestionLabel(retracted.headline)),
+        findsOneWidget,
+      );
+
+      final noteRect = tester.getRect(
+        find.text(AppCopy.visitRetractedExcluded),
+      );
+      final shareRect = reader.place(AppCopy.visitShare);
+      expect(noteRect.bottom, lessThanOrEqualTo(shareRect.top));
+
+      await reader.press(AppCopy.visitShare);
+      await reader.press(AppCopy.visitPrint);
+      expect(reader.device.shared.single, contains('1. ${active.headline}'));
+      expect(reader.device.shared.single, contains('Still active?'));
+      expect(reader.device.shared.single, isNot(contains(retracted.headline)));
+      expect(reader.device.shared.single, isNot(contains('Old question?')));
+      expect(reader.device.printed.single, contains('1. ${active.headline}'));
+      expect(reader.device.printed.single, isNot(contains(retracted.headline)));
+    });
+
+    testWidgets(
+      'hides share and print when only retracted stories remain without a note',
+      (tester) async {
+        final retracted = sampleEdition.stories.last;
+        final reader = await Reader.open(
+          tester,
+          state: ReaderState(
+            saved: [
+              SavedStory(
+                story: retracted,
+                savedOn: CalendarDate.parse('2027-01-10'),
+                isRetracted: true,
+              ),
+            ],
+          ),
+        );
+        await reader.press(AppCopy.dockVisitPrep);
+        expect(find.text(AppCopy.retractedSaved), findsOneWidget);
+        expect(find.text(AppCopy.visitRetractedExcluded), findsNothing);
+        expect(reader.button(AppCopy.visitShare), findsNothing);
+        expect(reader.button(AppCopy.visitPrint), findsNothing);
+
+        final noteField = find.descendant(
+          of: find.byType(ReaderSheet),
+          matching: find.byType(CupertinoTextField),
+        );
+        await tester.ensureVisible(noteField.last);
+        await tester.enterText(noteField.last, 'Ask about lab timing.');
+        await tester.pumpAndSettle();
+
+        expect(find.text(AppCopy.visitRetractedExcluded), findsOneWidget);
+        expect(reader.button(AppCopy.visitShare), findsOneWidget);
+        expect(reader.button(AppCopy.visitPrint), findsOneWidget);
+
+        await reader.press(AppCopy.visitShare);
+        expect(reader.device.shared.single, contains('Ask about lab timing.'));
+        expect(
+          reader.device.shared.single,
+          isNot(contains(retracted.headline)),
+        );
+      },
+    );
+
+    testWidgets(
+      'shows saved date, clinical citation, correction note, and opens source',
+      (tester) async {
+        final corrected = sampleEdition.stories.first.withCorrection(
+          note: 'Updated follow-up window to 36 months.',
+          updatedAt: DateTime.utc(2027, 1, 16),
+        );
+        final reader = await Reader.open(
+          tester,
+          state: ReaderState(
+            saved: [
+              SavedStory(
+                story: corrected,
+                savedOn: CalendarDate.parse('2027-01-10'),
+              ),
+            ],
+          ),
+        );
+        await reader.press(AppCopy.dockVisitPrep);
+        expect(
+          find.text(
+            '${corrected.badgeLine}\u00A0· '
+            '${AppCopy.visitSaved('10 January 2027')}',
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.text(
+            formatSourceCitation(
+              corrected.primarySource,
+              nonBreakingDots: true,
+            ),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.textContaining('Updated follow-up window to 36 months.'),
+          findsOneWidget,
+        );
+        await reader.press(AppCopy.sourceLink);
+        expect(reader.device.opened, [corrected.primarySource.url]);
+      },
+    );
+
+    testWidgets('Read story dismisses Visit prep and jumps in current deck or switches '
+        'to Saved for earlier editions', (tester) async {
+      final target = sampleEdition.stories[3];
+      final earlier = Story.fromJson(
+        sampleEdition.stories.last.toJson()
+          ..['id'] = '7d3f6f0e-0000-4000-8000-0000000000bb'
+          ..['headline'] = 'Earlier edition saved study headline.',
+      );
+      final reader = await Reader.open(
+        tester,
+        state: ReaderState(
+          saved: [
+            SavedStory(story: target, savedOn: sampleEdition.editionDate),
+            SavedStory(
+              story: earlier,
+              savedOn: CalendarDate.parse('2027-01-10'),
+            ),
+          ],
+        ),
+      );
+
+      // Story is in the current visible deck: keeps All filter and lands on it.
+      await reader.press(AppCopy.dockVisitPrep);
+      final readTarget = find.bySemanticsLabel(
+        AppCopy.visitReadStoryLabel(target.headline),
+      );
+      await tester.ensureVisible(readTarget);
+      await tester.tap(readTarget);
+      await tester.pumpAndSettle();
+      expect(find.byType(ReaderSheet), findsNothing);
+      expect(reader.controller.state.filter.isEverything, isTrue);
+      expect(reader.controller.deck.index, 3);
+      expect(find.text(target.headline), findsOneWidget);
+      expect(FocusManager.instance.primaryFocus?.debugLabel, 'page');
+
+      // Story is from an earlier edition: switches to Saved and lands on it.
+      await reader.press(AppCopy.dockVisitPrep);
+      final readEarlier = find.bySemanticsLabel(
+        AppCopy.visitReadStoryLabel(earlier.headline),
+      );
+      await tester.ensureVisible(readEarlier);
+      await tester.tap(readEarlier);
+      await tester.pumpAndSettle();
+      expect(find.byType(ReaderSheet), findsNothing);
+      expect(reader.controller.state.filter.savedOnly, isTrue);
+      expect(find.text(earlier.headline), findsOneWidget);
+      expect(FocusManager.instance.primaryFocus?.debugLabel, 'page');
     });
 
     testWidgets(
@@ -255,7 +562,7 @@ void main() {
         FocusManager.instance.primaryFocus?.unfocus();
         await tester.pumpAndSettle();
 
-        for (var i = 0; i < 12; i++) {
+        for (var i = 0; i < 16; i++) {
           await tester.sendKeyEvent(LogicalKeyboardKey.tab);
           await tester.pumpAndSettle();
           final focused = FocusManager.instance.primaryFocus;
@@ -400,7 +707,7 @@ void main() {
   ) async {
     final reader = await Reader.open(tester);
     await reader.press(AppCopy.dockFilter);
-    final done = reader.place(AppCopy.sheetClose);
+    final done = reader.place(AppCopy.filterDone(6));
     final fade = tester.getRect(find.byKey(ReaderSheet.fadeKey));
     expect(done.top - fade.bottom, 8);
     // It leaves the outline of the sheet alone.
@@ -420,7 +727,11 @@ void main() {
       const Offset(0, -2000),
     );
     await tester.pumpAndSettle();
-    final last = reader.place(CancerTag.values.last.wire);
+    final counts = countFilterStories(sampleEdition.stories);
+    final lastTag = CancerTag.values.last;
+    final last = reader.place(
+      AppCopy.filterCount(lastTag.wire, counts.forTopic(lastTag)),
+    );
     expect(last.bottom, lessThanOrEqualTo(fade.top));
   });
 

@@ -24,6 +24,9 @@ enum ReaderNotice {
   /// The first edition is on its way.
   loading(AppCopy.loading),
 
+  /// A manual check for today's edition is running.
+  checking(AppCopy.checking),
+
   /// The saved edition shows, because there is no connection.
   offlineCached(AppCopy.offlineCached),
 
@@ -47,7 +50,10 @@ enum ReaderNotice {
   filterEmpty(AppCopy.filterEmpty),
 
   /// The reader asked for saved stories and has none.
-  nothingSaved(AppCopy.visitEmpty);
+  nothingSaved(AppCopy.visitEmpty),
+
+  /// At least one saved story was retracted by a later edition.
+  retractedSaved(AppCopy.retractedSavedNotice);
 
   const ReaderNotice(this.text);
 
@@ -56,18 +62,24 @@ enum ReaderNotice {
 
   /// Whether asking for the edition again can help.
   bool get canRetry =>
-      this == offlineCached || this == offlineEmpty || this == verifyFailed;
+      this == offlineCached ||
+      this == offlineEmpty ||
+      this == verifyFailed ||
+      this == stale;
 }
 
 /// What to say about the edition itself, above its stories.
 ///
 /// Null means that nothing needs to be said. A refresh in the background stays
-/// quiet, so words never appear and vanish while somebody reads.
+/// quiet, so words never appear and vanish while somebody reads. A manual
+/// refresh keeps a calm checking notice on screen until the request finishes.
 ReaderNotice? editionNotice({
   required EditionRequest request,
   required Edition? edition,
   required DateTime now,
+  bool isManualRefresh = false,
 }) => switch (request) {
+  EditionRequest.running when isManualRefresh => ReaderNotice.checking,
   EditionRequest.running when edition == null => ReaderNotice.loading,
   EditionRequest.running => null,
   EditionRequest.offline when edition == null => ReaderNotice.offlineEmpty,
@@ -102,3 +114,9 @@ ReaderNotice? emptyNotice(
       ? ReaderNotice.filterEmpty
       : null;
 }
+
+/// What to say when at least one saved story has been retracted, or null.
+ReaderNotice? retractedSavedNotice(ReaderState state) =>
+    state.saved.any((item) => item.isRetracted)
+    ? ReaderNotice.retractedSaved
+    : null;

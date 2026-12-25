@@ -115,7 +115,7 @@ bool _contains(String text, String quote) {
 }
 
 String _quotable(String raw) {
-  var text = raw.replaceAllMapped(_escape, (match) {
+  final text = raw.replaceAllMapped(_escape, (match) {
     final name = match[1]!;
     if (name.startsWith('#x') || name.startsWith('#X')) {
       return String.fromCharCode(int.parse(name.substring(2), radix: 16));
@@ -132,21 +132,9 @@ String _quotable(String raw) {
       'nbsp': ' ',
     }[name]!;
   });
-  text = visibleText(text);
-  for (final (pattern, replacement) in _sameGlyph) {
-    text = text.replaceAll(pattern, replacement);
-  }
-  return text.trim();
+  return normalizeGlyphs(visibleText(text)).trim();
 }
 
 final _escape = RegExp(
   '&(lt|gt|amp|quot|apos|nbsp|#x[0-9a-fA-F]{1,5}|#[0-9]{1,6});',
 );
-
-final _sameGlyph = [
-  (RegExp(r'\s+'), ' '),
-  (RegExp('(?<=\\d)[\u00b7\u2027\u2219](?=\\d)'), '.'),
-  (RegExp('[\u2010-\u2015\u2212]'), '-'),
-  (RegExp('[\u2018-\u201b\u2032]'), "'"),
-  (RegExp('[\u201c-\u201f\u2033]'), '"'),
-];

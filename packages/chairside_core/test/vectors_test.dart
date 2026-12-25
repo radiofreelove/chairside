@@ -175,6 +175,25 @@ void main() {
       });
     }
 
+    test('asks for removal confirmation on the same stories', () {
+      final cases = _objects(file['removal_confirmation']);
+      expect(cases, isNotEmpty);
+      expect(cases.map((item) => item['expected']).toSet(), {true, false});
+      for (final item in cases) {
+        final start = ReaderState.fromJson(
+          item['start']! as Map<String, Object?>,
+        );
+        final state = item['has_edition']! as bool
+            ? start.copyWith(edition: sampleEdition)
+            : start;
+        expect(
+          state.needsRemovalConfirmation(item['story']! as String),
+          item['expected'],
+          reason: item['name']! as String,
+        );
+      }
+    });
+
     test('cleans typed text', () {
       final cases = _objects(file['typed_text']);
       expect(cases, isNotEmpty);
@@ -278,6 +297,42 @@ void main() {
       }
     });
 
+    test('restores the same saved place in an edition', () {
+      final cases = _objects(file['deck_restore']);
+      expect(cases, hasLength(greaterThan(4)));
+      for (final item in cases) {
+        final stories = _texts(item['stories']);
+        final deck = EditionDeck.restore(
+          stories,
+          openStoryId: item['open_story_id'] as String?,
+        );
+        expect(deck.storyCount, stories.length);
+        expect(deck.index, item['expected'], reason: '$item');
+      }
+    });
+
+    test('jumps to a story in the deck the same way', () {
+      final cases = _objects(file['deck_jumps']);
+      expect(cases, hasLength(greaterThan(3)));
+      for (final item in cases) {
+        final stories = _texts(item['stories']);
+        final deck = EditionDeck(
+          storyCount: stories.length,
+          index: item['page']! as int,
+        ).jumpTo(item['target']! as String, stories);
+        expect(
+          {
+            'story_count': deck.storyCount,
+            'page': deck.index,
+            'is_at_end': deck.isAtEnd,
+            'can_go_back': deck.canGoBack,
+          },
+          item['expected'],
+          reason: '$item',
+        );
+      }
+    });
+
     test('asks for a new edition at the same times', () {
       for (final item in _objects(file['refetch'])) {
         final cachedAt = item['cached_at'] as String?;
@@ -302,6 +357,49 @@ void main() {
           item['expected'],
           reason: '$item',
         );
+      }
+    });
+
+    test('counts filter choices the same way', () {
+      final cases = _objects(file['filter_counts']);
+      expect(cases, isNotEmpty);
+      for (final item in cases) {
+        final stories = item['is_empty_edition']! as bool
+            ? const <Story>[]
+            : sampleEdition.stories;
+        final savedCount = item['saved_count']! as int;
+        final saved = [
+          for (var i = 0; i < savedCount; i++)
+            SavedStory(
+              story: sampleEdition.stories[i],
+              savedOn: sampleEdition.editionDate,
+            ),
+        ];
+        final counts = countFilterStories(stories, saved: saved);
+        expect(
+          {
+            'all': counts.all,
+            'saved': counts.saved,
+            'topics': {
+              for (final tag in CancerTag.values)
+                tag.wire: counts.forTopic(tag),
+            },
+          },
+          item['expected'],
+          reason: item['name']! as String,
+        );
+      }
+    });
+
+    test('formats filter counts and match totals the same way', () {
+      final cases = _objects(file['filter_copy']);
+      expect(cases, isNotEmpty);
+      for (final item in cases) {
+        final label = item['label']! as String;
+        final count = item['count']! as int;
+        expect(AppCopy.filterCount(label, count), item['toggle']);
+        expect(AppCopy.filterCountAccessible(label, count), item['accessible']);
+        expect(AppCopy.filterDone(count), item['done']);
       }
     });
   });
@@ -343,6 +441,7 @@ void main() {
           request: EditionRequest.values.byName(item['request']! as String),
           edition: item['has_edition']! as bool ? sampleEdition : null,
           now: DateTime.parse(item['now']! as String),
+          isManualRefresh: item['is_manual_refresh']! as bool,
         )?.name,
         item['expected'],
         reason: '$item',
@@ -601,6 +700,8 @@ Future<void> _run(
         machine.showSavedOnly();
       case 'save':
         machine.toggleSave(text('story'), on: CalendarDate.parse(text('on')));
+      case 'undo_remove':
+        machine.undoRemove();
       case 'question':
         machine.updateQuestion(text('story'), text('text'));
       case 'nod':
@@ -641,12 +742,20 @@ void _expectState(ReaderStateMachine machine, Map<String, Object?> expected) {
     now: sampleNow,
   );
   expect(notice?.name, expected['notice']);
+  expect(
+    retractedSavedNotice(machine.state)?.name,
+    expected['retracted_saved_notice'],
+  );
   if (expected['nod_count'] case final int count) {
     expect(machine.state.nods, hasLength(count));
     expect(machine.state.nods.first, expected['oldest_nod']);
   }
   if (expected['today'] case final String today) {
     final date = CalendarDate.parse(today);
+    expect(
+      !hasExportableVisitPrep(machine.state),
+      expected['visit_prep_is_empty'],
+    );
     expect(
       formatVisitPrepPlainText(machine.state, today: date),
       expected['plain_text'],

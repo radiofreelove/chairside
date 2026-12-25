@@ -40,7 +40,7 @@ void main() {
   /// Money spent earlier, on the UTC [day].
   Future<void> spent(int microUsd, {String day = '2027-01-15'}) async {
     final ledger = SpendLedger(database.client());
-    await ledger.reserveGemini(
+    final result = await ledger.reserveGeminiIfAllowed(
       runId: 'earlier',
       stage: 'triage',
       modelId: 'gemini-helium',
@@ -52,8 +52,19 @@ void main() {
         billableOutputTokens: 0,
         costMicroUsd: microUsd,
       ),
+      caps: const SpendCaps(
+        perCallMicroUsd: 100000000,
+        perDayMicroUsd: 100000000,
+        perMonthMicroUsd: 100000000,
+        warnMonthMicroUsd: 100000000,
+      ),
+      dailyCallCap: 100,
+      sharedStageFloors: const {'triage': 0},
+      todayFloor: 0,
+      monthFloor: 0,
       now: DateTime.parse('${day}T00:00:00Z'),
     );
+    expect(result.id, isNotNull);
   }
 
   int total() =>
@@ -142,7 +153,14 @@ void main() {
     });
 
     test('when the ledger is broken', () async {
-      await spent(-1);
+      database.execute(
+        'INSERT INTO ai_spend_ledger (utc_month, utc_day, run_id, provider, '
+        'stage, model_id, thinking_level, store_flag, input_tokens, '
+        'output_tokens, thought_tokens, billable_output_tokens, '
+        "cost_micro_usd, status, created_at) VALUES ('2027-01', '2027-01-15', "
+        "'earlier', 'google_gemini', 'triage', 'gemini-helium', 'low', 0, 0, "
+        "0, 0, 0, -1, 'api_error', '2027-01-15T00:00:00Z')",
+      );
       await expectLater(ask(guard()), throwsA(isA<CloudflareException>()));
     });
   });
@@ -167,20 +185,27 @@ void main() {
   group('calls a day', () {
     Future<void> earlier(String stage, int calls) async {
       for (var i = 0; i < calls; i++) {
-        await SpendLedger(database.client()).reserveGemini(
-          runId: 'earlier',
-          stage: stage,
-          modelId: 'gemini-helium',
-          thinkingLevel: 'low',
-          worstCase: const GeminiCharge(
-            inputTokens: 0,
-            outputTokens: 0,
-            thoughtTokens: 0,
-            billableOutputTokens: 0,
-            costMicroUsd: 0,
-          ),
-          now: now,
-        );
+        final result = await SpendLedger(database.client())
+            .reserveGeminiIfAllowed(
+              runId: 'earlier',
+              stage: stage,
+              modelId: 'gemini-helium',
+              thinkingLevel: 'low',
+              worstCase: const GeminiCharge(
+                inputTokens: 0,
+                outputTokens: 0,
+                thoughtTokens: 0,
+                billableOutputTokens: 0,
+                costMicroUsd: 0,
+              ),
+              caps: SpendCaps.standard,
+              dailyCallCap: 100,
+              sharedStageFloors: {stage: 0},
+              todayFloor: 0,
+              monthFloor: 0,
+              now: now,
+            );
+        expect(result.id, isNotNull);
       }
     }
 
@@ -234,16 +259,23 @@ void main() {
                 .single['it']!
             as int;
 
-    Future<void> usedEarlier(int amount, {String stage = 'smoke'}) =>
-        SpendLedger(database.client()).reserveNeurons(
-          runId: 'earlier',
-          stage: stage,
-          modelId: '@cf/model',
-          inputTokens: 0,
-          outputTokens: 0,
-          neurons: amount,
-          now: now,
-        );
+    Future<void> usedEarlier(int amount, {String stage = 'smoke'}) async {
+      final result = await SpendLedger(database.client())
+          .reserveNeuronsIfAllowed(
+            runId: 'earlier',
+            stage: stage,
+            modelId: '@cf/model',
+            inputTokens: 0,
+            outputTokens: 0,
+            neurons: amount,
+            softStopNeurons: NeuronBudgetCaps.standard.softStopNeurons,
+            dailyCallCap: 100,
+            todayFloor: 0,
+            stageFloor: 0,
+            now: now,
+          );
+      expect(result.id, isNotNull);
+    }
 
     test('writes down the most a call can use, then the real use', () async {
       final it = neurons();

@@ -14,21 +14,22 @@ Future<List<ListedItem>> listFdaApprovals(SourceVisit visit) async {
     final cells = row.querySelectorAll('td');
     final link = row.querySelector('td a[href]');
     if (cells.length < 3 || link == null) continue;
-    final title = plainText(link.innerHtml);
+    final title = nodeText(link);
     final url = visit.ownPage(link.attributes['href']!);
-    final date = writtenDate(plainText(cells.last.innerHtml));
+    final date = writtenDate(nodeText(cells.last));
     if (title.isEmpty || url == null || date == null) continue;
     items.add(
       ListedItem(
         record: visit.record(
           title: title,
-          text: plainText(cells[1].innerHtml),
+          text: nodeText(cells[1]),
           url: '$url',
           publishedOn: date,
         ),
         page: url,
       ),
     );
+    if (items.length == visit.source.maxItems) break;
   }
   if (items.isEmpty) visit.fail('lists nothing');
   return items;

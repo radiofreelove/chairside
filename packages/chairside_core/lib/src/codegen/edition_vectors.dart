@@ -22,7 +22,7 @@ Future<Map<String, Object?>> validEditionVectors() async => {
   'about': generatedNotice,
   'now': formatUtcTimestamp(sampleNow),
   'trusted_keys': await sampleTrustedKeys(),
-  'envelope': await signedSample(sampleEdition.toJson()),
+  'envelope': await signedSampleEdition(),
   'edition': sampleEdition.toJson(),
   'display': {
     'date': formatEditionDate(sampleEdition.editionDate),
@@ -81,10 +81,17 @@ Future<Map<String, Object?>> retractedEditionVectors() async {
     retractedIds: [exerciseColonStory.id, exerciseGuidelineStory.id],
   );
   const day = '2027-01-15';
-  final script = await ReaderScript.open({
-    'first': sampleEdition.toJson(),
-    'second': second.toJson(),
-  });
+  final trustedKeys = await sampleTrustedKeys();
+  final script = ReaderScript(
+    trustedKeys: {
+      for (final MapEntry(key: id, value: key) in trustedKeys.entries)
+        id: decodeStrictBase64(key)!,
+    },
+    envelopes: {
+      'first': await signedSampleEdition(),
+      'second': await signedSample(second.toJson()),
+    },
+  );
   await script.edition('first');
   script
     ..save(exerciseColonStory.id, on: day)
@@ -95,7 +102,7 @@ Future<Map<String, Object?>> retractedEditionVectors() async {
   return {
     'about': generatedNotice,
     'now': formatUtcTimestamp(sampleNow),
-    'trusted_keys': await sampleTrustedKeys(),
+    'trusted_keys': trustedKeys,
     'envelopes': script.envelopes,
     'steps': script.steps,
     'expected': script.expected(today: day),

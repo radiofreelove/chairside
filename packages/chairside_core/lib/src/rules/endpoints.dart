@@ -436,6 +436,18 @@ bool _isResult(Quantity quantity, String sentence) => switch (quantity.unit) {
   _ => false,
 };
 
+/// Maps every quantity in [source] to the outcomes named alongside it.
+///
+/// Each quantity is indexed by its [Quantity.key], and inherited quantities
+/// are also indexed under their unitless value key (`'<value>|'`).
+Map<String, Set<Endpoint>> sourceOutcomes(SourceRecord source) {
+  final sentences = clinicalSentences(source.groundingText);
+  final quantities = [
+    for (final sentence in sentences) parseQuantities(sentence),
+  ];
+  return sourceOutcomesFromParsed(sentences, quantities);
+}
+
 /// Builds the source outcome map from pre-split source [sentences] and their
 /// parsed [sentenceQuantities].
 Map<String, Set<Endpoint>> sourceOutcomesFromParsed(

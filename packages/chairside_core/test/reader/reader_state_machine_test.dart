@@ -225,6 +225,42 @@ void main() {
       expect(machine.state.filter.savedOnly, isFalse);
       expect(visible(), [storyId(1)]);
     });
+
+    test('counts every topic including supportive care overlap and saved', () {
+      machine
+        ..toggleSave(storyId(0), on: today)
+        ..toggleSave(storyId(3), on: today);
+      final counts = machine.filterCounts;
+      expect(counts.all, 6);
+      expect(counts.saved, 2);
+      expect(counts.forTopic(CancerTag.breast), 2);
+      expect(counts.forTopic(CancerTag.lung), 1);
+      expect(counts.forTopic(CancerTag.colorectalGi), 1);
+      expect(counts.forTopic(CancerTag.otherMultiCancer), 1);
+      expect(counts.forTopic(CancerTag.supportiveCare), 2);
+      expect(counts.forTopic(CancerTag.sarcoma), 0);
+      expect(counts.topics.keys, unorderedEquals(CancerTag.values));
+      expect(
+        counts,
+        countFilterStories(
+          machine.state.edition!.stories,
+          saved: machine.state.saved,
+        ),
+      );
+      expect(
+        counts.hashCode,
+        countFilterStories(
+          machine.state.edition!.stories,
+          saved: machine.state.saved,
+        ).hashCode,
+      );
+
+      // Selecting Breast (2) and Supportive Care (2) deduplicates storyId(3).
+      machine
+        ..toggleTopic(CancerTag.breast)
+        ..toggleTopic(CancerTag.supportiveCare);
+      expect(visible(), [storyId(0), storyId(3), storyId(4)]);
+    });
   });
 
   group('saving a story', () {
@@ -269,6 +305,87 @@ void main() {
         state: ReaderState.fromJson(machine.state.toJson()),
       )..toggleSave(storyId(1), on: today);
       expect(restored.state.saved, isEmpty);
+    });
+
+    test('asks for removal confirmation when a question exists or the story '
+        'is absent from the edition', () {
+      expect(machine.state.needsRemovalConfirmation(storyId(1)), isFalse);
+
+      machine.toggleSave(storyId(1), on: today);
+      expect(machine.state.needsRemovalConfirmation(storyId(1)), isFalse);
+
+      machine.updateQuestion(storyId(1), 'Does this apply to me?');
+      expect(machine.state.needsRemovalConfirmation(storyId(1)), isTrue);
+
+      machine.updateQuestion(storyId(1), '');
+      expect(machine.state.needsRemovalConfirmation(storyId(1)), isFalse);
+
+      final withoutEdition = ReaderState.fromJson(machine.state.toJson());
+      expect(withoutEdition.needsRemovalConfirmation(storyId(1)), isTrue);
+    });
+
+    test('undo restores a removed story and its question at its original '
+        'position', () {
+      machine
+        ..toggleSave(storyId(0), on: today)
+        ..toggleSave(storyId(1), on: today)
+        ..updateQuestion(storyId(1), 'Ask about dosing?')
+        ..toggleSave(storyId(2), on: today);
+      // Saved list is newest-first: [2, 1, 0].
+      machine.toggleSave(storyId(1), on: today);
+      expect(machine.state.saved.map((item) => item.story.id), [
+        storyId(2),
+        storyId(0),
+      ]);
+      expect(machine.lastRemoved?.index, 1);
+      expect(machine.lastRemoved?.saved.question, 'Ask about dosing?');
+
+      machine.undoRemove();
+      expect(machine.lastRemoved, isNull);
+      expect(machine.state.saved.map((item) => item.story.id), [
+        storyId(2),
+        storyId(1),
+        storyId(0),
+      ]);
+      expect(machine.state.saved[1].question, 'Ask about dosing?');
+      expect(machine.state.saved[1].savedOn, today);
+    });
+
+    test('undo restores a prior-edition story even when absent from the '
+        'edition', () {
+      machine
+        ..toggleSave(storyId(1), on: today)
+        ..updateQuestion(storyId(1), 'Keep this question?');
+      final persisted = ReaderState.fromJson(machine.state.toJson());
+      final later = ReaderStateMachine(trustedKeys: const {}, state: persisted);
+      later.toggleSave(storyId(1), on: today);
+      expect(later.state.saved, isEmpty);
+      expect(later.lastRemoved, isNotNull);
+
+      later.undoRemove();
+      expect(later.state.saved, hasLength(1));
+      expect(later.state.saved.single.story.id, storyId(1));
+      expect(later.state.saved.single.question, 'Keep this question?');
+      expect(later.lastRemoved, isNull);
+
+      later.clearLastRemoved();
+      expect(later.lastRemoved, isNull);
+    });
+
+    test('re-saving the same story or clearing drops the undo record', () {
+      machine
+        ..toggleSave(storyId(1), on: today)
+        ..toggleSave(storyId(1), on: today);
+      expect(machine.lastRemoved, isNotNull);
+      machine.toggleSave(storyId(1), on: today);
+      expect(machine.lastRemoved, isNull);
+
+      machine.toggleSave(storyId(1), on: today);
+      expect(machine.lastRemoved, isNotNull);
+      machine.clearLastRemoved();
+      expect(machine.lastRemoved, isNull);
+      machine.undoRemove();
+      expect(machine.state.saved, isEmpty);
     });
   });
 
@@ -384,7 +501,8 @@ void main() {
         ..updateQuestion(storyId(1), 'Why "this"?')
         ..toggleNod(storyId(2))
         ..updateVisitNote('Note')
-        ..updateComfort(thumbSide: ThumbSide.left);
+        ..updateComfort(thumbSide: ThumbSide.left)
+        ..setOpenStoryId(storyId(2));
       final json = jsonDecode(
         jsonEncode(machine.state.toJson()),
       ) as Map<String, Object?>;
@@ -395,6 +513,13 @@ void main() {
       expect(back.saved.single.question, 'Why "this"?');
       expect(back.filter.topics, {CancerTag.lung});
       expect(back.watermark, machine.state.watermark);
+      expect(back.openStoryId, storyId(2));
+
+      machine.setOpenStoryId(endOfEditionMarker);
+      expect(
+        ReaderState.fromJson(machine.state.toJson()).openStoryId,
+        endOfEditionMarker,
+      );
     });
 
     test('drops only the parts that are damaged', () {
@@ -407,7 +532,8 @@ void main() {
         ..['topics'] = ['Lung', 'No such topic']
         ..['nods'] = [storyId(1), 7, 'not an id']
         ..['watermark'] = {'edition_date': 'yesterday'}
-        ..['comfort'] = {'look': 'neon', 'text_size': 'larger'};
+        ..['comfort'] = {'look': 'neon', 'text_size': 'larger'}
+        ..['open_story_id'] = 'not a story id';
       final state = ReaderState.fromJson(json);
       expect(state.visitNote, 'Still here');
       expect(state.saved.single.story, good);
@@ -416,6 +542,7 @@ void main() {
       expect(state.watermark, isNull);
       expect(state.comfort.look, ReaderLook.match);
       expect(state.comfort.textSize, ComfortSize.larger);
+      expect(state.openStoryId, isNull);
     });
 
     test('starts fresh from anything that is not a state', () {
@@ -476,6 +603,35 @@ void main() {
         expect(follow(2, ['a', 'b', 'c'], ['a', 'b']).isAtEnd, isTrue);
         expect(follow(3, ['a', 'b', 'c'], ['a', 'c']).isAtEnd, isTrue);
       });
+    });
+
+    test('restores a saved story or resting card and writes its marker', () {
+      const stories = ['a', 'b', 'c'];
+      expect(
+        EditionDeck.restore(stories, openStoryId: 'b'),
+        const EditionDeck(storyCount: 3, index: 1),
+      );
+      expect(
+        EditionDeck.restore(stories, openStoryId: endOfEditionMarker),
+        const EditionDeck(storyCount: 3, index: 3),
+      );
+      expect(
+        EditionDeck.restore(stories, openStoryId: 'missing'),
+        const EditionDeck(storyCount: 3),
+      );
+      expect(
+        EditionDeck.restore(const [], openStoryId: endOfEditionMarker),
+        const EditionDeck(storyCount: 0),
+      );
+      expect(
+        const EditionDeck(storyCount: 3, index: 1).markerFor(stories),
+        'b',
+      );
+      expect(
+        const EditionDeck(storyCount: 3, index: 3).markerFor(stories),
+        endOfEditionMarker,
+      );
+      expect(const EditionDeck(storyCount: 0).markerFor(const []), isNull);
     });
   });
 

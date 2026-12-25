@@ -15,21 +15,25 @@ out=$(cd "$out" && pwd)
 flutter=$(readlink -f "$(command -v flutter)")
 export FLUTTER_ROOT="${FLUTTER_ROOT:-$(dirname "$(dirname "$flutter")")}"
 
+set --
 for package in packages/chairside_core packages/chairside_engine \
   apps/chairside_site apps/chairside_flutter; do
   name=$(basename "$package")
   (cd "$package" && dart doc --validate-links --output "$out/$name" .) \
     > "$out/$name.log" 2>&1 &
+  set -- "$@" "$!:$name"
 done
-wait
 
 failed=0
-for log in "$out"/*.log; do
-  if grep -q "Found 0 warnings and 0 errors" "$log"; then
-    echo "$(basename "$log" .log): no warnings"
+for job do
+  pid=${job%%:*}
+  name=${job#*:}
+  log="$out/$name.log"
+  if wait "$pid" && grep -q "Found 0 warnings and 0 errors" "$log"; then
+    echo "$name: no warnings"
   else
     cat "$log"
     failed=1
   fi
 done
-exit $failed
+exit "$failed"

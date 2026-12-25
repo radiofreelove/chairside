@@ -38,7 +38,7 @@ export 'src/pipeline/retraction_sweep.dart';
 export 'src/pipeline/review_packet.dart';
 export 'src/pipeline/stage_breaker.dart';
 export 'src/pipeline/watchdog.dart';
-export 'src/sources/html_text.dart';
+export 'src/sources/html_text.dart' hide nodeText;
 export 'src/sources/journal_name.dart';
 export 'src/sources/source_reader.dart';
 export 'src/sources/source_visit.dart' show ListedItem, SourceFormatException;
