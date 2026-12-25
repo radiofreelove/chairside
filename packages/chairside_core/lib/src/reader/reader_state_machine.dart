@@ -1,12 +1,16 @@
 import 'dart:typed_data';
 
+import 'package:meta/meta.dart';
+
 import '../crypto/edition_verifier.dart';
 import '../design/design_tokens.dart';
 import '../enums/wire_enums.dart';
 import '../model/calendar_date.dart';
 import '../model/edition.dart';
 import '../model/story.dart';
+import '../model/wire_patterns.dart';
 import '../rules/limits.dart';
+import 'edition_deck.dart';
 import 'reader_state.dart';
 
 /// The most quiet nods kept on a device. The oldest go first.
@@ -36,6 +40,69 @@ List<Story> filterStories(
   ];
 }
 
+/// Story counts for each choice in the topic filter sheet.
+final class FilterCounts {
+  /// Creates counts for [all], [saved], and each [CancerTag] in [topics].
+  const FilterCounts({
+    required this.all,
+    required this.saved,
+    required this.topics,
+  });
+
+  /// The number of stories in the current edition.
+  final int all;
+
+  /// The number of saved stories on the device.
+  final int saved;
+
+  /// The number of stories matching each cancer topic, including
+  /// `isSupportiveCare` overlap for [CancerTag.supportiveCare].
+  final Map<CancerTag, int> topics;
+
+  /// The number of stories matching [topic], or zero when absent.
+  int forTopic(CancerTag topic) => topics[topic] ?? 0;
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    if (other is! FilterCounts || all != other.all || saved != other.saved) {
+      return false;
+    }
+    for (final tag in CancerTag.values) {
+      if (forTopic(tag) != other.forTopic(tag)) return false;
+    }
+    return true;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    all,
+    saved,
+    Object.hashAll([for (final tag in CancerTag.values) forTopic(tag)]),
+  );
+}
+
+/// Counts stories for `All Cancer Advances`, `Saved`, and every [CancerTag].
+///
+/// Each topic count uses the exact matching rule of [filterStories], so
+/// [CancerTag.supportiveCare] includes stories tagged as supportive care or
+/// marked with `isSupportiveCare`.
+FilterCounts countFilterStories(
+  List<Story> stories, {
+  List<SavedStory> saved = const [],
+}) => FilterCounts(
+  all: stories.length,
+  saved: saved.length,
+  topics: Map.unmodifiable({
+    for (final tag in CancerTag.values)
+      tag: filterStories(
+        stories,
+        StoryFilter(topics: {tag}),
+        saved: saved,
+      ).length,
+  }),
+);
+
 /// Cleans text that a reader typed and keeps its first [limit] characters.
 ///
 /// Line endings become `\n`, and other control characters except tabs are
@@ -49,6 +116,29 @@ String cleanReaderText(String text, {required int limit}) {
 }
 
 final _controlCharacters = RegExp('[\u0000-\u0008\u000b-\u001f\u007f]');
+
+/// A saved story removed during this session, kept in memory for undo.
+@immutable
+final class RemovedSavedStory {
+  /// Creates a record of [saved] removed from [index].
+  const RemovedSavedStory({required this.saved, required this.index});
+
+  /// The saved story snapshot, including its question and retraction flag.
+  final SavedStory saved;
+
+  /// The position in [ReaderState.saved] before removal.
+  final int index;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RemovedSavedStory &&
+          other.saved == saved &&
+          other.index == index;
+
+  @override
+  int get hashCode => Object.hash(saved, index);
+}
 
 /// The whole behavior of the reader app, without a screen or a network.
 ///
@@ -68,10 +158,21 @@ final class ReaderStateMachine {
   /// What the app remembers now.
   ReaderState state;
 
+  RemovedSavedStory? _lastRemoved;
+
+  /// The most recently removed saved story in this session, or null.
+  RemovedSavedStory? get lastRemoved => _lastRemoved;
+
   /// The stories to show, after the reader's filter.
   List<Story> get visibleStories => filterStories(
     state.edition?.stories ?? const [],
     state.filter,
+    saved: state.saved,
+  );
+
+  /// Story counts for `All Cancer Advances`, `Saved`, and each topic.
+  FilterCounts get filterCounts => countFilterStories(
+    state.edition?.stories ?? const [],
     saved: state.saved,
   );
 
@@ -103,6 +204,12 @@ final class ReaderStateMachine {
       watermark: incoming,
       saved: [for (final item in state.saved) _refresh(item, edition)],
     );
+    if (_lastRemoved case final removed?) {
+      _lastRemoved = RemovedSavedStory(
+        saved: _refresh(removed.saved, edition),
+        index: removed.index,
+      );
+    }
   }
 
   static SavedStory _refresh(SavedStory item, Edition edition) {
@@ -122,32 +229,58 @@ final class ReaderStateMachine {
   void toggleTopic(CancerTag topic) {
     final topics = {...state.filter.topics};
     if (!topics.remove(topic)) topics.add(topic);
-    state = state.copyWith(filter: StoryFilter(topics: topics));
+    state = state.copyWith(
+      filter: StoryFilter(topics: topics),
+      openStoryId: null,
+    );
   }
 
   /// Shows every story in the edition.
   void showEverything() {
-    state = state.copyWith(filter: const StoryFilter());
+    state = state.copyWith(filter: const StoryFilter(), openStoryId: null);
   }
 
   /// Shows the reader's saved stories.
   void showSavedOnly() {
-    state = state.copyWith(filter: const StoryFilter(savedOnly: true));
+    state = state.copyWith(
+      filter: const StoryFilter(savedOnly: true),
+      openStoryId: null,
+    );
+  }
+
+  /// Remembers the open story id or [endOfEditionMarker], or clears it.
+  void setOpenStoryId(String? id) {
+    final valid =
+        id != null && (id == endOfEditionMarker || isLowercaseUuid(id))
+        ? id
+        : null;
+    if (state.openStoryId == valid) return;
+    state = state.copyWith(openStoryId: valid);
   }
 
   /// Saves the story with [storyId], or removes it with its question.
   void toggleSave(String storyId, {required CalendarDate on}) {
-    if (state.isSaved(storyId)) {
+    final existingIndex = state.saved.indexWhere(
+      (item) => item.story.id == storyId,
+    );
+    if (existingIndex >= 0) {
+      _lastRemoved = RemovedSavedStory(
+        saved: state.saved[existingIndex],
+        index: existingIndex,
+      );
       state = state.copyWith(
         saved: [
-          for (final item in state.saved)
-            if (item.story.id != storyId) item,
+          for (var i = 0; i < state.saved.length; i++)
+            if (i != existingIndex) state.saved[i],
         ],
       );
       return;
     }
     for (final story in state.edition?.stories ?? const <Story>[]) {
       if (story.id == storyId) {
+        if (_lastRemoved?.saved.story.id == storyId) {
+          _lastRemoved = null;
+        }
         state = state.copyWith(
           saved: [
             SavedStory(story: story, savedOn: on),
@@ -156,6 +289,25 @@ final class ReaderStateMachine {
         );
       }
     }
+  }
+
+  /// Restores the most recently removed saved story to its previous position.
+  ///
+  /// Does nothing when no removal is held in memory.
+  void undoRemove() {
+    final removed = _lastRemoved;
+    if (removed == null) return;
+    _lastRemoved = null;
+    if (state.isSaved(removed.saved.story.id)) return;
+    final saved = [...state.saved];
+    final target = removed.index.clamp(0, saved.length);
+    saved.insert(target, removed.saved);
+    state = state.copyWith(saved: saved);
+  }
+
+  /// Clears the in-memory undo record for the last removed saved story.
+  void clearLastRemoved() {
+    _lastRemoved = null;
   }
 
   /// Sets the private question on a saved story.

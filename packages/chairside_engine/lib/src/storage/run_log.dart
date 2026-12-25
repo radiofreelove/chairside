@@ -59,6 +59,30 @@ enum RunStatus {
   final String wire;
 }
 
+/// Health metrics of the scheduled pipeline runs, read together.
+@immutable
+final class PipelineHealth {
+  /// Creates a snapshot of pipeline run health.
+  const PipelineHealth({
+    required this.dailyFailuresInARow,
+    required this.dailyLastSuccess,
+    required this.sweepLastSuccess,
+    required this.firstStart,
+  });
+
+  /// How many of the newest daily runs failed, one after another.
+  final int dailyFailuresInARow;
+
+  /// When the daily run last did its work, or null if it never did.
+  final DateTime? dailyLastSuccess;
+
+  /// When the retraction sweep last did its work, or null if it never did.
+  final DateTime? sweepLastSuccess;
+
+  /// When the first run of any kind began, or null when there was none.
+  final DateTime? firstStart;
+}
+
 /// Remembers each run, and how well each source answered.
 final class RunLog {
   /// Creates a log in [_database].
@@ -133,31 +157,60 @@ final class RunLog {
   /// A run that never finished counts as failed. The run [except] is the one
   /// that asks, so it is left out.
   Future<int> failuresInARow(JobType job, {String? except}) async {
-    final rows = await _database.run(
-      'SELECT status FROM pipeline_runs WHERE job_type = ? AND run_id != ? '
-      'ORDER BY started_at DESC LIMIT 20',
-      [job.name, except ?? ''],
-    );
-    final failed = {RunStatus.failed.wire, RunStatus.running.wire};
-    return rows.takeWhile((row) => failed.contains(row['status'])).length;
+    final sql = _failuresInARowSql(job, except: except);
+    return _countFailuresInARow(await _database.run(sql.text, sql.values));
   }
 
   /// When [job] last did its work, or null if it never did.
   Future<DateTime?> lastSuccess(JobType job) async {
-    final rows = await _database.run(
-      'SELECT max(finished_at) AS at FROM pipeline_runs '
-      'WHERE job_type = ? AND status IN (?, ?)',
-      [job.name, RunStatus.succeeded.wire, RunStatus.stoppedBudget.wire],
-    );
-    return _timeIn(rows);
+    final sql = _lastSuccessSql(job);
+    return _timeIn(await _database.run(sql.text, sql.values));
   }
 
   /// When the first run of any kind began, or null when there was none.
-  Future<DateTime?> firstStart() async {
-    final rows = await _database.run(
-      'SELECT min(started_at) AS at FROM pipeline_runs',
+  Future<DateTime?> firstStart() async =>
+      _timeIn(await _database.run(_firstStartSql.text, _firstStartSql.values));
+
+  /// Reads the run health metrics that the watchdog checks in one batch.
+  Future<PipelineHealth> health({String? except}) async {
+    final [
+      dailyFailures,
+      dailySuccess,
+      sweepSuccess,
+      earliest,
+    ] = await _database.batch([
+      _failuresInARowSql(JobType.daily, except: except),
+      _lastSuccessSql(JobType.daily),
+      _lastSuccessSql(JobType.sweep),
+      _firstStartSql,
+    ]);
+    return PipelineHealth(
+      dailyFailuresInARow: _countFailuresInARow(dailyFailures),
+      dailyLastSuccess: _timeIn(dailySuccess),
+      sweepLastSuccess: _timeIn(sweepSuccess),
+      firstStart: _timeIn(earliest),
     );
-    return _timeIn(rows);
+  }
+
+  static Sql _failuresInARowSql(JobType job, {String? except}) => Sql(
+    'SELECT status FROM pipeline_runs WHERE job_type = ? AND run_id != ? '
+    'ORDER BY started_at DESC LIMIT 20',
+    [job.name, except ?? ''],
+  );
+
+  static Sql _lastSuccessSql(JobType job) => Sql(
+    'SELECT max(finished_at) AS at FROM pipeline_runs '
+    'WHERE job_type = ? AND status IN (?, ?)',
+    [job.name, RunStatus.succeeded.wire, RunStatus.stoppedBudget.wire],
+  );
+
+  static const _firstStartSql = Sql(
+    'SELECT min(started_at) AS at FROM pipeline_runs',
+  );
+
+  static int _countFailuresInARow(List<Row> rows) {
+    final failed = {RunStatus.failed.wire, RunStatus.running.wire};
+    return rows.takeWhile((row) => failed.contains(row['status'])).length;
   }
 
   static DateTime? _timeIn(List<Row> rows) => switch (rows) {
@@ -165,22 +218,6 @@ final class RunLog {
     [{'at': final String at}] => parseUtcTimestamp(at),
     _ => throw unknownDatabaseAnswer,
   };
-
-  /// Notes one visit to a source and returns its failures in a row.
-  ///
-  /// The visit went well when [problem] is null.
-  Future<int> recordSource(
-    String sourceId, {
-    required DateTime now,
-    int? items,
-    String? problem,
-  }) async {
-    final sql = _recordSourceSql(
-      SourceHealthUpdate(sourceId: sourceId, items: items, problem: problem),
-      at: formatUtcTimestamp(now),
-    );
-    return _failuresIn(await _database.run(sql.text, sql.values));
-  }
 
   /// Notes visits to multiple sources in one transaction and returns each
   /// source's failures in a row, by source id.

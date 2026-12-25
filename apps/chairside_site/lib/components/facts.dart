@@ -10,3 +10,7 @@ String shortDollars(int microUsd) {
 
 /// The number of code rules that a story has to pass.
 final int ruleCount = RuleId.values.length;
+
+/// The number of code rules in [group].
+int ruleCountFor(RuleGroup group) =>
+    RuleId.values.where((rule) => rule.group == group).length;

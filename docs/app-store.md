@@ -60,7 +60,7 @@ Apple asks for at least one picture of an iPhone of the usual size and one of th
 | 1. Join the Apple Developer Program for $99 a year, register `com.readchairside.app`, and create the app in App Store Connect | Owner |
 | 2. Make [a certificate, a profile, and an API key](#certificate-profile-and-key), and paste them into the environment `ios-release` | Owner |
 | 3. Put both public signing keys into `edition_keys.json` and run `codegen` | Agent |
-| 4. Open [iOS](https://github.com/radiofreelove/chairside/actions/workflows/ios-ci-release.yml), choose **Run workflow** on `main`, and type the build number, `1` for the first. The run tests everything again, builds, signs, looks inside the finished app, and uploads it to TestFlight. Each upload needs a higher number. | Agent, after the owner says yes |
+| 4. Open [iOS](https://github.com/radiofreelove/chairside/actions/workflows/ios-ci-release.yml), choose **Run workflow** on `main`, and type the build number, `1` for the first. The run installs a pinned, SHA-256-verified XcodeGen release via [`ios/install_xcodegen.sh`](../ios/install_xcodegen.sh), tests everything again, builds, signs, looks inside the finished app, records the SHA-256 digest of `Chairside.ipa` in the workflow summary, attaches a signed GitHub build provenance attestation, and uploads the package to TestFlight. Each upload needs a higher number. | Agent, after the owner says yes |
 | 5. Walk through the app on a real iPhone and iPad with the [list](accessibility.md#what-software-cannot-tell) | Owner |
 | 6. Check that a live edition is up, and take the store pictures again from it | Agent |
 | 7. Read every field in App Store Connect and press **Submit for Review** | Owner |

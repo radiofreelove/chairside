@@ -38,6 +38,7 @@ class _EditionScreenState extends State<EditionScreen> {
   Timer? _handoffTimer;
   var _handoffGeneration = 0;
   var _openSheets = 0;
+  var _pendingJumpFocus = false;
   String? _lastPageKey;
   FocusNode? _activePageFocus;
 
@@ -73,14 +74,25 @@ class _EditionScreenState extends State<EditionScreen> {
     }
   }
 
-  void _openSheet(Widget sheet) {
+  void _openSheet(Widget sheet, {VoidCallback? onClose}) {
     _cancelHandoff();
     _openSheets++;
     unawaited(
       ReaderSheet.open(context, (_) => sheet).whenComplete(() {
         _openSheets--;
+        onClose?.call();
+        if (_pendingJumpFocus && _openSheets == 0 && mounted) {
+          _pendingJumpFocus = false;
+          _schedulePageFocus(ReaderTheme.of(context));
+        }
       }),
     );
+  }
+
+  void _jumpToStory(String storyId) {
+    ReaderScope.read(context).jumpToStory(storyId);
+    _pendingJumpFocus = true;
+    Navigator.of(context).pop();
   }
 
   @override
@@ -93,13 +105,28 @@ class _EditionScreenState extends State<EditionScreen> {
   Widget build(BuildContext context) {
     final theme = ReaderTheme.of(context);
     final controller = ReaderScope.of(context, aspect: ReaderAspect.navigation);
+    final filter = ReaderScope.of(
+      context,
+      aspect: ReaderAspect.filter,
+    ).state.filter;
     final ReaderController(:deck, :stories) = controller;
+    final filterLabel = switch (filter) {
+      StoryFilter(savedOnly: true) => AppCopy.filterSaved,
+      StoryFilter(:final topics) when topics.isNotEmpty =>
+        AppCopy.dockFilterCount(topics.length),
+      _ => AppCopy.dockFilter,
+    };
+    void openVisitPrep() => _openSheet(
+      VisitPrepSheet(onJumpToStory: _jumpToStory),
+      onClose: controller.clearLastRemoved,
+    );
     final actions = DockActions(
       tools: [
         DockAction(
-          AppCopy.dockFilter,
+          filterLabel,
           LineIcon.filter,
           () => _openSheet(const FilterSheet()),
+          isActive: !filter.isEverything,
         ),
         DockAction(
           AppCopy.dockComfort,
@@ -109,7 +136,10 @@ class _EditionScreenState extends State<EditionScreen> {
         DockAction(
           AppCopy.dockVisitPrep,
           LineIcon.visitPrep,
-          () => _openSheet(const VisitPrepSheet()),
+          openVisitPrep,
+          semanticsLabel: controller.hasRetractedSaved
+              ? AppCopy.dockVisitPrepRetracted
+              : null,
         ),
         DockAction(
           AppCopy.dockAbout,
@@ -149,12 +179,29 @@ class _EditionScreenState extends State<EditionScreen> {
     final (key, page) = switch (controller.emptyNote) {
       ReaderNotice.noStories => (
         'end',
-        _RestingPage(after: after, headline: ReaderNotice.noStories.text),
+        _RestingPage(
+          after: after,
+          headline: ReaderNotice.noStories.text,
+          onReviewVisitPrep: openVisitPrep,
+          isNoStories: true,
+        ),
       ),
-      _ when stories.isEmpty => ('notice', _NoticePage(after: after)),
+      _ when stories.isEmpty => (
+        'notice',
+        _NoticePage(after: after, onReviewVisitPrep: openVisitPrep),
+      ),
       _ when deck.isAtEnd => (
         'end',
-        _RestingPage(after: after, headline: AppCopy.endCardHeadline),
+        _RestingPage(
+          after: after,
+          headline: switch (filter) {
+            StoryFilter(savedOnly: true) => AppCopy.endCardSavedHeadline,
+            StoryFilter(:final topics) when topics.isNotEmpty =>
+              AppCopy.endCardFilteredHeadline,
+            _ => AppCopy.endCardHeadline,
+          },
+          onReviewVisitPrep: openVisitPrep,
+        ),
       ),
       _ => (
         stories[deck.index].id,
@@ -163,6 +210,7 @@ class _EditionScreenState extends State<EditionScreen> {
           place: EditionPlace.story(deck.index + 1, stories.length),
           after: after,
           onOpenWord: (item) => _openSheet(GlossarySheet(item)),
+          onReviewVisitPrep: openVisitPrep,
         ),
       ),
     };
@@ -507,30 +555,53 @@ class _StoryPage extends StatelessWidget {
     required this.place,
     required this.after,
     required this.onOpenWord,
+    required this.onReviewVisitPrep,
   });
 
   final Story story;
   final EditionPlace place;
   final _AfterPage after;
   final ValueChanged<GlossaryItem> onOpenWord;
+  final VoidCallback onReviewVisitPrep;
 
   @override
   Widget build(BuildContext context) {
     final theme = ReaderTheme.of(context);
     final controller = ReaderScope.of(context, aspect: ReaderAspect.edition);
+    final filter = ReaderScope.of(
+      context,
+      aspect: ReaderAspect.filter,
+    ).state.filter;
     final isFirst = place.current == 1;
-    final note = isFirst ? controller.editionNote : null;
+    final notes = [
+      ?controller.editionNote,
+      if (isFirst) ?controller.retractedSavedNote,
+    ];
+    final showFilterBanner = isFirst && !filter.isEverything;
     return _SheetPage(
       header: isFirst
           ? MastheadLayout.opening(
               theme,
               date: controller.state.edition?.editionDate,
+              savedOnly: filter.savedOnly,
               place: place,
             )
           : MastheadLayout.strip(theme, place: place),
       after: after,
       children: [
-        if (note != null) ShadedPart(child: _Notice(note)),
+        if (notes.isNotEmpty || showFilterBanner)
+          ShadedPart(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: ChairsideTokens.spaceL,
+              children: [
+                for (final note in notes)
+                  _Notice(note, onReviewVisitPrep: onReviewVisitPrep),
+                if (showFilterBanner)
+                  _FilterBanner(filter: filter, count: place.total),
+              ],
+            ),
+          ),
         StorySheet(
           story: story,
           controller: controller,
@@ -541,24 +612,79 @@ class _StoryPage extends StatelessWidget {
   }
 }
 
-/// A calm sentence, and a way to do something about it if there is one.
-class _Notice extends StatelessWidget {
-  const _Notice(this.notice, {this.style = ChairsideType.note});
+/// Names the active filter on the first page and offers a one-tap reset.
+class _FilterBanner extends StatelessWidget {
+  const _FilterBanner({required this.filter, required this.count});
 
-  final ReaderNotice notice;
-  final TextStyle style;
+  final StoryFilter filter;
+  final int count;
+
+  String get _summary {
+    if (filter.savedOnly) return AppCopy.filterBannerSaved(count);
+    final topics = [
+      for (final tag in CancerTag.values)
+        if (filter.topics.contains(tag)) tag.wire,
+    ].join(', ');
+    return AppCopy.filterBannerTopics(count, topics);
+  }
+
+  String get _buttonLabel =>
+      filter.savedOnly ? AppCopy.backToToday : AppCopy.filterClear;
 
   @override
   Widget build(BuildContext context) {
     final controller = ReaderScope.read(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: ChairsideTokens.spaceM,
+      children: [
+        Text(_summary, style: ReaderTheme.of(context).text(ChairsideType.note)),
+        CapsuleGroup(
+          children: [
+            Capsule(label: _buttonLabel, onPressed: controller.showEverything),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// A calm sentence, and a way to do something about it if there is one.
+class _Notice extends StatelessWidget {
+  const _Notice(
+    this.notice, {
+    required this.onReviewVisitPrep,
+    this.style = ChairsideType.note,
+  });
+
+  final ReaderNotice notice;
+  final VoidCallback onReviewVisitPrep;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = ReaderTheme.of(context);
+    final controller = ReaderScope.read(context);
+    final color = notice == ReaderNotice.retractedSaved
+        ? theme.palette.accentAttention
+        : null;
     final action = switch (notice) {
       ReaderNotice(canRetry: true) => (
         AppCopy.retry,
-        () => unawaited(controller.refresh()),
+        () => unawaited(controller.refresh(manual: true)),
       ),
-      ReaderNotice.filterEmpty || ReaderNotice.nothingSaved => (
+      ReaderNotice.checking => (AppCopy.retry, null),
+      ReaderNotice.filterEmpty => (
         AppCopy.filterClear,
         controller.showEverything,
+      ),
+      ReaderNotice.nothingSaved => (
+        AppCopy.backToToday,
+        controller.showEverything,
+      ),
+      ReaderNotice.retractedSaved => (
+        AppCopy.reviewVisitPrep,
+        onReviewVisitPrep,
       ),
       _ => null,
     };
@@ -568,7 +694,7 @@ class _Notice extends StatelessWidget {
       children: [
         Semantics(
           liveRegion: true,
-          child: Text(notice.text, style: ReaderTheme.of(context).text(style)),
+          child: Text(notice.text, style: theme.text(style, color: color)),
         ),
         if (action case (final label, final onPressed))
           CapsuleGroup(
@@ -581,24 +707,38 @@ class _Notice extends StatelessWidget {
 
 /// The first page when there is no story to show.
 class _NoticePage extends StatelessWidget {
-  const _NoticePage({required this.after});
+  const _NoticePage({required this.after, required this.onReviewVisitPrep});
 
   final _AfterPage after;
+  final VoidCallback onReviewVisitPrep;
 
   @override
   Widget build(BuildContext context) {
     final controller = ReaderScope.of(context, aspect: ReaderAspect.edition);
+    final filter = ReaderScope.of(
+      context,
+      aspect: ReaderAspect.filter,
+    ).state.filter;
     return _SheetPage(
       header: MastheadLayout.opening(
         ReaderTheme.of(context),
         date: controller.state.edition?.editionDate,
+        savedOnly: filter.savedOnly,
       ),
       after: after,
       children: [
+        if (controller.retractedSavedNote case final retracted?)
+          ShadedPart(
+            child: _Notice(retracted, onReviewVisitPrep: onReviewVisitPrep),
+          ),
         for (final notice in [?controller.editionNote, ?controller.emptyNote])
           Inside(
             top: ChairsideTokens.spaceXxl,
-            child: _Notice(notice, style: ChairsideType.lead),
+            child: _Notice(
+              notice,
+              style: ChairsideType.lead,
+              onReviewVisitPrep: onReviewVisitPrep,
+            ),
           ),
       ],
     );
@@ -607,19 +747,40 @@ class _NoticePage extends StatelessWidget {
 
 /// The last page. It has nothing left to do.
 class _RestingPage extends StatelessWidget {
-  const _RestingPage({required this.after, required this.headline});
+  const _RestingPage({
+    required this.after,
+    required this.headline,
+    required this.onReviewVisitPrep,
+    this.isNoStories = false,
+  });
 
   final _AfterPage after;
   final String headline;
+  final VoidCallback onReviewVisitPrep;
+  final bool isNoStories;
 
   @override
   Widget build(BuildContext context) {
     final theme = ReaderTheme.of(context);
+    final controller = ReaderScope.of(context, aspect: ReaderAspect.navigation);
+    final filter = ReaderScope.of(
+      context,
+      aspect: ReaderAspect.filter,
+    ).state.filter;
+    final editionNote = ReaderScope.of(
+      context,
+      aspect: ReaderAspect.edition,
+    ).editionNote;
+    final railWords = switch (filter) {
+      _ when isNoStories => AppCopy.railEnd,
+      StoryFilter(savedOnly: true) => AppCopy.railEndSaved,
+      StoryFilter(:final topics) when topics.isNotEmpty =>
+        AppCopy.railEndFiltered,
+      _ => AppCopy.railEnd,
+    };
     final header = MastheadLayout.strip(
       theme,
-      place: EditionPlace.end(
-        ReaderScope.of(context, aspect: ReaderAspect.navigation).stories.length,
-      ),
+      place: EditionPlace.end(controller.stories.length, words: railWords),
       isClear: true,
     );
     return _ScrollingPage(
@@ -635,8 +796,17 @@ class _RestingPage extends StatelessWidget {
         child: _Column(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisAlignment: MainAxisAlignment.end,
+            mainAxisAlignment: editionNote == null
+                ? MainAxisAlignment.end
+                : MainAxisAlignment.start,
             children: [
+              if (editionNote != null)
+                ShadedPart(
+                  child: _Notice(
+                    editionNote,
+                    onReviewVisitPrep: onReviewVisitPrep,
+                  ),
+                ),
               Inside(
                 top: ChairsideTokens.spaceXxxl,
                 child: Semantics(
@@ -652,6 +822,18 @@ class _RestingPage extends StatelessWidget {
                   style: theme.text(ChairsideType.body),
                 ),
               ),
+              if (!isNoStories && !filter.isEverything)
+                Inside(
+                  top: ChairsideTokens.spaceXl,
+                  child: CapsuleGroup(
+                    children: [
+                      Capsule(
+                        label: AppCopy.backToToday,
+                        onPressed: controller.showEverything,
+                      ),
+                    ],
+                  ),
+                ),
               if (after.rows case final rows?)
                 Inside(top: ChairsideTokens.spaceXxl, child: rows),
               SizedBox(height: after.room),

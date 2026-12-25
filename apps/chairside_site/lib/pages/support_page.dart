@@ -131,7 +131,7 @@ class SupportPage extends StatelessComponent {
     String answer, {
     bool isShown = true,
   }) => isShown
-      ? details([
+      ? details(open: true, [
           summary([.text(question), LineIcon.unfold.draw(classes: 'unfold')]),
           paragraph(answer),
         ])

@@ -53,8 +53,8 @@ An edition may have no stories. That happens when the only story of a day has to
 | `approval_pathway` | `regular`, `accelerated`, or `none` |
 | `is_supportive_care` | Whether the main finding is about comfort, symptoms, or daily life |
 | `badge` | The evidence label and a topic, such as `Phase 3 trial · Nausea prevention` |
-| `headline`, `why_it_matters`, `key_takeaways` | The first layer. Each takeaway has a `label` and a `text`. |
-| `how_it_works`, `whats_missing`, `glossary` | The study notes. Each glossary entry has a `term` and a `definition`. |
+| `headline`, `why_it_matters`, `key_takeaways`, `glossary` | The first layer. Each takeaway has a `label` and a `text`, and each glossary entry has a `term` and a `definition`. |
+| `how_it_works`, `whats_missing` | The study notes. |
 | `primary_source` | `title`, `publisher`, `url`, `published_on`, `credit`, and `identifiers` with `doi`, `nct`, and `pmid` |
 | `audit` | `rules_passed`, `composite_score`, `verified_claims`, `drafter_model`, and `auditor_models` |
 | `correction_note` | What was corrected, or `null` |

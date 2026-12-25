@@ -65,8 +65,8 @@ class Pressable extends StatefulWidget {
   /// than [label].
   final String? semanticsLabel;
 
-  /// What it does.
-  final VoidCallback onPressed;
+  /// What it does, or null while inactive.
+  final VoidCallback? onPressed;
 
   /// How it looks.
   final Widget child;
@@ -105,13 +105,17 @@ class _PressableState extends State<Pressable> {
   Widget build(BuildContext context) {
     final theme = ReaderTheme.of(context);
     final Pressable(:kind, :isOn, :order, :onPressed) = widget;
+    final isEnabled = onPressed != null;
     Widget control = FocusableActionDetector(
-      mouseCursor: SystemMouseCursors.click,
+      enabled: isEnabled,
+      mouseCursor: isEnabled
+          ? SystemMouseCursors.click
+          : SystemMouseCursors.basic,
       onShowFocusHighlight: _handleFocusHighlight,
       actions: {
         ActivateIntent: CallbackAction<ActivateIntent>(
           onInvoke: (_) {
-            onPressed();
+            onPressed?.call();
             return null;
           },
         ),
@@ -120,14 +124,14 @@ class _PressableState extends State<Pressable> {
         behavior: HitTestBehavior.opaque,
         excludeFromSemantics: true,
         onTap: onPressed,
-        onTapDown: (_) => _setPressed(true),
-        onTapUp: (_) => _setPressed(false),
-        onTapCancel: () => _setPressed(false),
+        onTapDown: isEnabled ? (_) => _setPressed(true) : null,
+        onTapUp: isEnabled ? (_) => _setPressed(false) : null,
+        onTapCancel: isEnabled ? () => _setPressed(false) : null,
         child: ExcludeSemantics(
           child: FocusRing(
-            isFocused: _hasFocus,
+            isFocused: isEnabled && _hasFocus,
             child: AnimatedOpacity(
-              opacity: _isPressed ? 0.7 : 1,
+              opacity: isEnabled && _isPressed ? 0.7 : 1,
               duration: theme.duration(MotionToken.press),
               child: widget.child,
             ),
@@ -143,6 +147,7 @@ class _PressableState extends State<Pressable> {
     }
     return Semantics(
       container: true,
+      enabled: isEnabled,
       label: widget.semanticsLabel ?? widget.label,
       hint: widget.hint,
       sortKey: order == null ? null : OrdinalSortKey(order.toDouble()),
@@ -170,6 +175,7 @@ class Capsule extends StatelessWidget {
     this.semanticsLabel,
     this.kind = ControlKind.button,
     this.isOn = false,
+    this.isAttention = false,
     this.hasCheckMark = true,
     this.hint,
     this.icon,
@@ -183,14 +189,17 @@ class Capsule extends StatelessWidget {
   /// than [label].
   final String? semanticsLabel;
 
-  /// What it does.
-  final VoidCallback onPressed;
+  /// What it does, or null while inactive.
+  final VoidCallback? onPressed;
 
   /// What it is.
   final ControlKind kind;
 
   /// Whether it is chosen, on, or open.
   final bool isOn;
+
+  /// Whether the capsule marks a careful action, such as confirming removal.
+  final bool isAttention;
 
   /// Whether a chosen capsule shows a check mark.
   final bool hasCheckMark;
@@ -209,6 +218,17 @@ class Capsule extends StatelessWidget {
     final isLit = isOn && !isDisclosure;
     final leading = isLit && hasCheckMark ? LineIcon.chosen : icon;
     final iconSize = LineIcon.size * theme.drawingScale;
+    final isEnabled = onPressed != null;
+    final foreground = !isEnabled
+        ? palette.secondaryText
+        : isAttention
+        ? palette.accentAttention
+        : palette.primaryText;
+    final borderColor = isAttention && isEnabled
+        ? palette.accentAttention
+        : isLit
+        ? palette.primaryText
+        : palette.controlBorder;
     return Pressable(
       label: label,
       semanticsLabel: semanticsLabel,
@@ -219,10 +239,7 @@ class Capsule extends StatelessWidget {
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: isLit ? palette.wash : null,
-          border: Border.all(
-            color: isLit ? palette.primaryText : palette.controlBorder,
-            width: 1.25,
-          ),
+          border: Border.all(color: borderColor, width: 1.25),
           borderRadius: BorderRadius.circular(ChairsideTokens.radiusControl),
         ),
         child: ConstrainedBox(
@@ -241,14 +258,14 @@ class Capsule extends StatelessWidget {
               spacing: ChairsideTokens.spaceS,
               children: [
                 if (leading != null)
-                  LineDrawing(
-                    leading,
-                    color: palette.primaryText,
-                    size: iconSize,
-                  ),
+                  LineDrawing(leading, color: foreground, size: iconSize),
                 Flexible(
                   fit: isDisclosure ? FlexFit.tight : FlexFit.loose,
-                  child: WholeWords(label, style: ChairsideType.control),
+                  child: WholeWords(
+                    label,
+                    style: ChairsideType.control,
+                    color: foreground,
+                  ),
                 ),
                 if (isDisclosure)
                   AnimatedRotation(
@@ -256,7 +273,7 @@ class Capsule extends StatelessWidget {
                     duration: theme.duration(MotionToken.unfold),
                     child: LineDrawing(
                       LineIcon.unfold,
-                      color: palette.primaryText,
+                      color: foreground,
                       size: iconSize,
                     ),
                   ),

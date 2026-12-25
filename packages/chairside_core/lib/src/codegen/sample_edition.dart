@@ -19,12 +19,17 @@ final sampleNow = DateTime.utc(2027, 1, 15, 9);
 /// The id of the key that signs sample editions.
 const sampleKeyId = testEditionKeyId;
 
+Ed25519Signer? _cachedSampleEditionSigner;
+Map<String, Object?>? _cachedSignedSampleEdition;
+
 /// Signs sample editions with the public test key.
 ///
 /// The seed is printed here on purpose. Code generation refuses to list this
 /// key as trusted, so an edition signed with it works only in tests.
-Future<Ed25519Signer> sampleEditionSigner() =>
-    Ed25519Signer.fromSeed(utf8.encode('CHAIRSIDE PUBLIC TEST KEY 200001'));
+Future<Ed25519Signer> sampleEditionSigner() async =>
+    _cachedSampleEditionSigner ??= await Ed25519Signer.fromSeed(
+      utf8.encode('CHAIRSIDE PUBLIC TEST KEY 200001'),
+    );
 
 /// The test key by its id, as the shared vectors carry it.
 Future<Map<String, String>> sampleTrustedKeys() async => {
@@ -38,6 +43,11 @@ Future<Map<String, Object?>> signedSample(Object? edition) async =>
       keyId: sampleKeyId,
       signer: await sampleEditionSigner(),
     )).toJson();
+
+/// [sampleEdition] as a signed file, sealed once with the test key.
+Future<Map<String, Object?>> signedSampleEdition() async => {
+  ..._cachedSignedSampleEdition ??= await signedSample(sampleEdition.toJson()),
+};
 
 /// Six sample stories in reading order.
 final sampleEdition = Edition(

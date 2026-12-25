@@ -16,12 +16,13 @@ enum OpenSheet: Hashable, Identifiable {
 struct SheetView: View {
   let sheet: OpenSheet
   let model: ReaderModel
+  var onJumpToStory: @MainActor (String) -> Void = { _ in }
 
   var body: some View {
     switch sheet {
     case .filter: FilterSheet(model: model)
     case .comfort: ComfortSheet(model: model)
-    case .visitPrep: VisitPrepSheet(model: model)
+    case .visitPrep: VisitPrepSheet(model: model, onJumpToStory: onJumpToStory)
     case .about: AboutSheet()
     case .word(let item):
       ReaderSheet(title: item.term) { Words(item.definition, ChairsideType.body) }
@@ -47,13 +48,31 @@ private struct FilterSheet: View {
   @Bindable var model: ReaderModel
 
   var body: some View {
-    ReaderSheet(title: ChairsideCopy.filterTitle) {
+    let counts = model.filterCounts
+    let matchCount = model.stories.count
+    ReaderSheet(
+      title: ChairsideCopy.filterTitle,
+      closeLabel: ChairsideCopy.filterDone(count: matchCount)
+    ) {
       Words(ChairsideCopy.filterIntro, ChairsideType.note)
       CapsuleGroup {
-        CapsuleToggle(label: ChairsideCopy.filterAll, isOn: $model[shows: .everything])
-        CapsuleToggle(label: ChairsideCopy.filterSaved, isOn: $model[shows: .saved])
+        CapsuleToggle(
+          label: ChairsideCopy.filterCount(label: ChairsideCopy.filterAll, count: counts.all),
+          accessibilityLabel: ChairsideCopy.filterCountAccessible(
+            label: ChairsideCopy.filterAll, count: counts.all),
+          isOn: $model[shows: .everything])
+        CapsuleToggle(
+          label: ChairsideCopy.filterCount(label: ChairsideCopy.filterSaved, count: counts.saved),
+          accessibilityLabel: ChairsideCopy.filterCountAccessible(
+            label: ChairsideCopy.filterSaved, count: counts.saved),
+          isOn: $model[shows: .saved])
         ForEach(CancerTag.allCases, id: \.self) { topic in
-          CapsuleToggle(label: topic.rawValue, isOn: $model[shows: .topic(topic)])
+          let count = counts.count(for: topic)
+          CapsuleToggle(
+            label: ChairsideCopy.filterCount(label: topic.rawValue, count: count),
+            accessibilityLabel: ChairsideCopy.filterCountAccessible(
+              label: topic.rawValue, count: count),
+            isOn: $model[shows: .topic(topic)])
         }
       }
     }
@@ -115,37 +134,122 @@ private enum VisitPrepFocus: Hashable {
   case empty
 }
 
+/// Inline confirmation shown before removing a saved story with a question
+/// or from an earlier edition.
+struct RemovalConfirmation: View {
+  let hasQuestion: Bool
+  let onKeep: @MainActor () -> Void
+  let onConfirm: @MainActor () -> Void
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: ChairsideLayoutTokens.Space.m) {
+      Words(
+        hasQuestion
+          ? ChairsideCopy.visitRemoveConfirmQuestion
+          : ChairsideCopy.visitRemoveConfirmPrior,
+        ChairsideType.bodyStrong,
+        .attention)
+      CapsuleGroup {
+        CapsuleButton(label: ChairsideCopy.visitKeepSaved, action: onKeep)
+        CapsuleButton(
+          label: ChairsideCopy.visitConfirmRemove, isAttention: true, action: onConfirm)
+      }
+    }
+  }
+}
+
+/// Non-expiring inline undo bar shown after a saved story is removed.
+struct UndoRemovalBar: View {
+  private typealias Tokens = ChairsideLayoutTokens
+
+  let onUndo: @MainActor () -> Void
+
+  @Environment(\.theme) private var theme
+
+  var body: some View {
+    Group {
+      if theme.stacksRows {
+        VStack(alignment: .leading, spacing: Tokens.Space.s) {
+          Words(ChairsideCopy.visitUndoNotice, ChairsideType.note)
+          CapsuleButton(label: ChairsideCopy.visitUndo, action: onUndo)
+        }
+      } else {
+        HStack(spacing: Tokens.Space.m) {
+          Words(ChairsideCopy.visitUndoNotice, ChairsideType.note)
+            .frame(maxWidth: .infinity, alignment: .leading)
+          CapsuleButton(label: ChairsideCopy.visitUndo, action: onUndo)
+        }
+      }
+    }
+    .padding(.horizontal, Tokens.Space.l)
+    .padding(.vertical, Tokens.Space.m)
+    .background(
+      Color(token: theme.palette.inset), in: RoundedRectangle(cornerRadius: Tokens.Radius.paper))
+    .environment(\.theme, themeOnBar)
+  }
+
+  private var themeOnBar: ChairsideTheme {
+    var copy = theme
+    copy.cardMargin = Tokens.Space.l
+    return copy
+  }
+}
+
 /// Saved stories, private questions, and a note for the next visit.
 ///
 /// Nothing here is sent anywhere. The reader can hand the page to another app
 /// or to a printer, and the system asks where it should go.
 private struct VisitPrepSheet: View {
   let model: ReaderModel
+  let onJumpToStory: @MainActor (String) -> Void
 
   @AccessibilityFocusState private var focusedTarget: VisitPrepFocus?
+  @State private var confirmingIDs: Set<String> = []
 
   var body: some View {
     let savedStories = model.savedStories
     ReaderSheet(title: ChairsideCopy.visitTitle) {
       Words(ChairsideCopy.visitIntro, ChairsideType.note)
+      if model.lastRemoved != nil {
+        UndoRemovalBar { model.undoRemove() }
+      }
       if savedStories.isEmpty {
         Words(ChairsideCopy.visitEmpty, ChairsideType.body)
           .accessibilityFocused($focusedTarget, equals: .empty)
       }
       ForEach(Array(savedStories.enumerated()), id: \.element.id) { index, saved in
-        SavedStoryCard(saved: saved, model: model, focus: $focusedTarget) {
-          remove(saved, at: index, from: savedStories)
-        }
+        SavedStoryCard(
+          saved: saved,
+          model: model,
+          focus: $focusedTarget,
+          isConfirmingRemoval: confirmingIDs.contains(saved.id),
+          onReadStory: { onJumpToStory(saved.story.id) },
+          onRemove: { requestRemove(saved, at: index, from: savedStories) },
+          onKeepSaved: { confirmingIDs.remove(saved.id) },
+          onConfirmRemove: { remove(saved, at: index, from: savedStories) })
       }
       VisitNoteField(model: model)
       VisitPrepActions(model: model)
     }
+    .onDisappear { model.clearLastRemoved() }
+  }
+
+  @MainActor
+  private func requestRemove(
+    _ saved: SavedStorySummary, at index: Int, from savedStories: [SavedStorySummary]
+  ) {
+    if model.needsRemovalConfirmation(saved.id) {
+      confirmingIDs.insert(saved.id)
+      return
+    }
+    remove(saved, at: index, from: savedStories)
   }
 
   @MainActor
   private func remove(
     _ saved: SavedStorySummary, at index: Int, from savedStories: [SavedStorySummary]
   ) {
+    confirmingIDs.remove(saved.id)
     let remaining = savedStories.filter { $0.id != saved.id }
     let nextTarget: VisitPrepFocus =
       remaining.isEmpty ? .empty : .story(remaining[min(index, remaining.count - 1)].id)
@@ -179,12 +283,17 @@ private struct VisitPrepActions: View {
   var body: some View {
     let prep = model.visitPrep
     if !prep.isEmpty {
-      CapsuleGroup {
-        ShareLink(item: prep.plainText) {
-          CapsuleFace(label: ChairsideCopy.visitShare)
+      VStack(alignment: .leading, spacing: ChairsideLayoutTokens.Space.m) {
+        if model.hasRetractedSaved {
+          Words(ChairsideCopy.visitRetractedExcluded, ChairsideType.note)
         }
-        .buttonStyle(PressStyle())
-        PrintButton(model: model)
+        CapsuleGroup {
+          ShareLink(item: prep.plainText) {
+            CapsuleFace(label: ChairsideCopy.visitShare)
+          }
+          .buttonStyle(PressStyle())
+          PrintButton(model: model)
+        }
       }
     }
   }
@@ -224,34 +333,61 @@ private struct PrintButton: View {
   }
 }
 
-/// A saved story with its private question.
+/// A saved story with its clinical details, private question, and actions.
 private struct SavedStoryCard: View {
   private typealias Tokens = ChairsideLayoutTokens
 
   let saved: SavedStorySummary
   let model: ReaderModel
   let focus: AccessibilityFocusState<VisitPrepFocus?>.Binding
+  let isConfirmingRemoval: Bool
+  let onReadStory: @MainActor () -> Void
   let onRemove: @MainActor () -> Void
+  let onKeepSaved: @MainActor () -> Void
+  let onConfirmRemove: @MainActor () -> Void
 
   @Environment(\.theme) private var theme
 
   var body: some View {
     let story = saved.story
+    let metaLine =
+      "\(story.badgeLine)\u{A0}· \(ChairsideCopy.visitSaved(date: saved.savedOn.longText))"
     VStack(alignment: .leading, spacing: Tokens.Space.m) {
-      SheetHeading(words: story.headline)
-        .accessibilityFocused(focus, equals: .story(story.id))
-      Words(story.badgeLine, ChairsideType.badge, .secondary)
+      VStack(alignment: .leading, spacing: Tokens.Space.xs) {
+        SheetHeading(words: story.headline)
+          .accessibilityFocused(focus, equals: .story(story.id))
+        Words(metaLine, ChairsideType.badge, .secondary)
+        Words(
+          story.primarySource.citationLine(nonBreakingDots: true),
+          ChairsideType.caption, .secondary)
+      }
       if saved.isRetracted {
         Words(ChairsideCopy.retractedSaved, ChairsideType.bodyStrong, .attention)
+      }
+      if let note = story.correctionNote, !note.isEmpty {
+        LabeledParagraph(
+          label: ChairsideCopy.correctionLabel, words: note, labelInk: .attention)
       }
       StoryQuestionField(
         storyID: story.id, model: model,
         accessibilityLabel: ChairsideCopy.visitQuestionLabel(headline: story.headline))
-      CapsuleGroup {
-        CapsuleButton(
-          label: ChairsideCopy.visitRemove,
-          accessibilityLabel: ChairsideCopy.visitRemoveStory(headline: story.headline),
-          action: onRemove)
+      if isConfirmingRemoval {
+        RemovalConfirmation(
+          hasQuestion: !(model.state.savedStory(story.id)?.question.isEmpty ?? true),
+          onKeep: onKeepSaved,
+          onConfirm: onConfirmRemove)
+      } else {
+        CapsuleGroup {
+          CapsuleButton(
+            label: ChairsideCopy.visitReadStory,
+            accessibilityLabel: ChairsideCopy.visitReadStoryLabel(headline: story.headline),
+            action: onReadStory)
+          CapsuleLink(label: ChairsideCopy.sourceLink, address: story.primarySource.url)
+          CapsuleButton(
+            label: ChairsideCopy.visitRemove,
+            accessibilityLabel: ChairsideCopy.visitRemoveStory(headline: story.headline),
+            action: onRemove)
+        }
       }
     }
     .padding(Tokens.Space.l)

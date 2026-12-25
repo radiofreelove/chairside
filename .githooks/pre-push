@@ -1,0 +1,12 @@
+#!/bin/sh
+# Runs analysis, tests, and repository checks before a push.
+#
+# Enable once per clone: git config core.hooksPath .githooks
+set -eu
+
+repo_root=$(git rev-parse --show-toplevel)
+cd "$repo_root"
+
+dart analyze --fatal-infos
+dart test
+dart run chairside_engine check

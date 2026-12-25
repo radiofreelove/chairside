@@ -1,6 +1,6 @@
 # How a story is made
 
-Every day at 08:17 UTC a program looks for new research. A study has to pass seven gates, one after another. Each gate can only say no. A study that gets stuck is dropped, and nobody waves it through.
+Every day at 10:17 UTC a program looks for new research. A study has to pass seven gates, one after another. Each gate can only say no. A study that gets stuck is dropped, and nobody waves it through.
 
 ```mermaid
 flowchart TD

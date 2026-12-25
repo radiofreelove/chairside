@@ -78,6 +78,7 @@ Each record says what was decided, why, and what was turned down. A decision is 
 | [ADR-0016](decisions/0016-adversarial-rule-hardening-and-medical-advice-rule.md) | Add a medical advice rule and harden editorial rule checks |
 | [ADR-0017](decisions/0017-round3-intake-and-evidence-stage-hardening.md) | Harden intake, approval pathways, and trial stage gates after Round 3 |
 | [ADR-0018](decisions/0018-daylight-lit-pane-contrast-and-validator-rule.md) | Recalibrate daylight lit panes and enforce non-text contrast |
+| [ADR-0019](decisions/0019-ios-single-build-and-split-pr-matrix.md) | Build iOS test products once and split pull request simulators from main |
 
 ## Rules for these pages
 

@@ -111,12 +111,13 @@ class EditorialStandardsPage extends StatelessComponent {
   static final _story = PageSection('story', 'What a story contains', [
     paragraph(
       'The first layer is short: one sentence with the finding, a label for '
-      'how settled it is, why it matters, and two or three key points. It has '
-      'to read at grade ${maxReadingGrade.round()} or below.',
+      'how settled it is, why it matters, two or three key points, and plain '
+      'definitions for clinical words under ${AppCopy.glossaryHeading} when '
+      'needed. It has to read at grade ${maxReadingGrade.round()} or below.',
     ),
     paragraph(
-      'The study notes say how it works, what is still unknown, and what the '
-      'clinical words mean. The link at the end leads to the source itself.',
+      'The study notes say how it works and what is still unknown. The link at '
+      'the end leads to the source itself.',
     ),
     paragraph(
       'When the source reports side effects or limits, one of the key points '
@@ -165,33 +166,33 @@ class EditorialStandardsPage extends StatelessComponent {
       captionId: 'rules-table',
       caption: 'The $ruleCount code rules in five groups',
       headings: const ['Group', 'Rules', 'What they look at'],
-      rows: const [
+      rows: [
         (
           'Before drafting',
-          '15',
+          '${ruleCountFor(RuleGroup.beforeDrafting)}',
           'The kind of source, its age, repeats, retractions, and stopped '
               'trials.',
         ),
         (
           'Structure',
-          '9',
+          '${ruleCountFor(RuleGroup.structure)}',
           'Length, reading level, unexplained abbreviations, and an exact '
               'match of the source link.',
         ),
         (
           'Language',
-          '17',
+          '${ruleCountFor(RuleGroup.language)}',
           'No hype, no talk of battles, and no unfinished text.',
         ),
         (
           'Facts',
-          '9',
+          '${ruleCountFor(RuleGroup.grounding)}',
           'Every number and unit, what was measured, who was compared, which '
               'way the result points, and any claim that people lived longer.',
         ),
         (
           'Balance and edition',
-          '7',
+          '${ruleCountFor(RuleGroup.balanceAndEdition)}',
           'At least one harm, limit, or open question, agreement between the '
               'checks, the score, and the mix of stories.',
         ),

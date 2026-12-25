@@ -1,0 +1,13 @@
+name: Generate Xcode project
+description: Installs a pinned, SHA-256-verified XcodeGen release and generates the iOS Xcode project.
+
+runs:
+  using: composite
+  steps:
+    - name: Install XcodeGen
+      shell: bash
+      run: ios/install_xcodegen.sh
+
+    - name: Generate the Xcode project
+      shell: bash
+      run: xcodegen generate --spec ios/project.yml

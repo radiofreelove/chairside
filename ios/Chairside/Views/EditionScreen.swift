@@ -71,7 +71,9 @@ struct EditionScreen: View {
     }
     // A keyboard that belongs to a sheet moves nothing on the page below.
     .ignoresSafeArea(sheet == nil ? .container : .all)
-    .sheet(item: $sheet) { SheetView(sheet: $0, model: model) }
+    .sheet(item: $sheet) {
+      SheetView(sheet: $0, model: model) { jumpToStory($0) }
+    }
     .task(id: FocusHandoff(page: page.name, turn: turnCount, hasSheet: sheet != nil)) {
       if sheet != nil {
         pendingFocus = nil
@@ -116,11 +118,11 @@ struct EditionScreen: View {
       if let index = model.stories.firstIndex(where: { $0.id == id }) {
         StoryPage(
           story: model.stories[index], place: .story(index + 1, of: model.stories.count),
-          model: model, frame: frame
-        ) { sheet = .word($0) }
+          model: model, frame: frame, openWord: { sheet = .word($0) },
+          openVisitPrep: { sheet = .visitPrep })
       }
-    case .notice: NoticePage(model: model, frame: frame)
-    case .end: RestingPage(model: model, frame: frame)
+    case .notice: NoticePage(model: model, frame: frame, openVisitPrep: { sheet = .visitPrep })
+    case .end: RestingPage(model: model, frame: frame, openVisitPrep: { sheet = .visitPrep })
     }
   }
 
@@ -138,13 +140,36 @@ struct EditionScreen: View {
     pendingFocus = model.page.name
   }
 
+  private func jumpToStory(_ storyID: String) {
+    let previousIndex = model.deck.index
+    model.jumpToStory(storyID)
+    direction = model.deck.index < previousIndex ? -1 : 1
+    sheet = nil
+    turnCount += 1
+    pendingFocus = model.page.name
+  }
+
   // MARK: Buttons
 
   private var dockActions: DockActions {
+    let filter = model.filter
+    let filterLabel: String
+    if filter.savedOnly {
+      filterLabel = ChairsideCopy.filterSaved
+    } else if !filter.topics.isEmpty {
+      filterLabel = ChairsideCopy.dockFilterCount(count: filter.topics.count)
+    } else {
+      filterLabel = ChairsideCopy.dockFilter
+    }
     var actions = DockActions(tools: [
-      DockAction(label: ChairsideCopy.dockFilter, symbol: .filter) { sheet = .filter },
+      DockAction(label: filterLabel, symbol: .filter, isActive: !filter.isEverything) {
+        sheet = .filter
+      },
       DockAction(label: ChairsideCopy.dockComfort, symbol: .comfort) { sheet = .comfort },
-      DockAction(label: ChairsideCopy.dockVisitPrep, symbol: .visitPrep) { sheet = .visitPrep },
+      DockAction(
+        label: ChairsideCopy.dockVisitPrep, symbol: .visitPrep,
+        accessibilityLabel: model.hasRetractedSaved ? ChairsideCopy.dockVisitPrepRetracted : nil
+      ) { sheet = .visitPrep },
       DockAction(label: ChairsideCopy.dockAbout, symbol: .about) { sheet = .about },
     ])
     guard !model.stories.isEmpty else { return actions }
@@ -358,20 +383,72 @@ private struct StoryPage: View {
   let model: ReaderModel
   let frame: PageFrame
   let openWord: @MainActor (ChairsideGlossaryItem) -> Void
+  let openVisitPrep: @MainActor () -> Void
 
   @Environment(\.theme) private var theme
 
   var body: some View {
     let isFirst = place.current == 1
+    let filter = model.filter
     let header =
       isFirst
-      ? MastheadLayout.opening(theme, date: model.editionDate, place: place)
+      ? MastheadLayout.opening(
+        theme, date: model.editionDate, savedOnly: filter.savedOnly, place: place)
       : MastheadLayout.strip(theme, place: place)
+    let notices = [
+      model.editionNotice,
+      isFirst ? model.retractedSavedNotice : nil,
+    ].compactMap { $0 }
+    let showFilterBanner = isFirst && !filter.isEverything
     SheetPage(header: header, frame: frame) {
-      if isFirst, let notice = model.editionNotice {
-        ShadedPart { NoticeText(notice: notice, model: model) }
+      if !notices.isEmpty || showFilterBanner {
+        ShadedPart {
+          VStack(alignment: .leading, spacing: ChairsideLayoutTokens.Space.l) {
+            ForEach(notices, id: \.self) { notice in
+              NoticeText(notice: notice, model: model, openVisitPrep: openVisitPrep)
+            }
+            if showFilterBanner {
+              FilterBanner(filter: filter, count: place.total, model: model)
+            }
+          }
+        }
       }
       StoryView(story: story, model: model, openWord: openWord)
+    }
+  }
+}
+
+/// Names the active filter on the first page and offers a one-tap reset.
+private struct FilterBanner: View {
+  let filter: StoryFilter
+  let count: Int
+  let model: ReaderModel
+
+  private var summary: String {
+    if filter.savedOnly {
+      return count == 1
+        ? ChairsideCopy.filterBannerSavedOne
+        : ChairsideCopy.filterBannerSaved(count: count)
+    }
+    let topics = CancerTag.allCases
+      .filter { filter.topics.contains($0) }
+      .map(\.rawValue)
+      .joined(separator: ", ")
+    return count == 1
+      ? ChairsideCopy.filterBannerTopicsOne(topics: topics)
+      : ChairsideCopy.filterBannerTopics(count: count, topics: topics)
+  }
+
+  private var buttonLabel: String {
+    filter.savedOnly ? ChairsideCopy.backToToday : ChairsideCopy.filterClear
+  }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: ChairsideLayoutTokens.Space.m) {
+      Words(summary, ChairsideType.note)
+      CapsuleGroup {
+        CapsuleButton(label: buttonLabel) { model.showEverything() }
+      }
     }
   }
 }
@@ -380,17 +457,25 @@ private struct StoryPage: View {
 private struct NoticePage: View {
   let model: ReaderModel
   let frame: PageFrame
+  let openVisitPrep: @MainActor () -> Void
 
   @Environment(\.theme) private var theme
 
   var body: some View {
     let header = MastheadLayout.opening(
-      theme, date: model.editionDate, place: nil)
+      theme, date: model.editionDate, savedOnly: model.filter.savedOnly, place: nil)
     let notices = [model.editionNotice, model.emptyNotice].compactMap { $0 }
     SheetPage(header: header, frame: frame) {
+      if let retracted = model.retractedSavedNotice {
+        ShadedPart {
+          NoticeText(notice: retracted, model: model, openVisitPrep: openVisitPrep)
+        }
+      }
       ForEach(notices, id: \.self) { notice in
-        NoticeText(notice: notice, style: ChairsideType.lead, model: model)
-          .inside(top: ChairsideLayoutTokens.Space.xxl)
+        NoticeText(
+          notice: notice, style: ChairsideType.lead, model: model, openVisitPrep: openVisitPrep
+        )
+        .inside(top: ChairsideLayoutTokens.Space.xxl)
       }
     }
   }
@@ -401,20 +486,32 @@ private struct NoticeText: View {
   let notice: ReaderNotice
   var style = ChairsideType.note
   let model: ReaderModel
+  var openVisitPrep: @MainActor () -> Void = {}
 
   var body: some View {
+    let ink: Ink = notice == .retractedSaved ? .attention : .primary
     VStack(alignment: .leading, spacing: ChairsideLayoutTokens.Space.m) {
-      Words(notice.text, style)
+      Words(notice.text, style, ink)
         .onChange(of: notice, initial: true) { _, notice in
           UIAccessibility.post(notification: .announcement, argument: notice.text)
         }
-      if notice.canRetry {
+      if notice.canRetry || notice == .checking {
         CapsuleGroup {
-          CapsuleButton(label: ChairsideCopy.retry) { Task { await model.refresh() } }
+          CapsuleButton(label: ChairsideCopy.retry, isEnabled: notice.canRetry) {
+            Task { await model.refresh(manual: true) }
+          }
         }
-      } else if notice == .filterEmpty || notice == .nothingSaved {
+      } else if notice == .filterEmpty {
         CapsuleGroup {
           CapsuleButton(label: ChairsideCopy.filterClear) { model.showEverything() }
+        }
+      } else if notice == .nothingSaved {
+        CapsuleGroup {
+          CapsuleButton(label: ChairsideCopy.backToToday) { model.showEverything() }
+        }
+      } else if notice == .retractedSaved {
+        CapsuleGroup {
+          CapsuleButton(label: ChairsideCopy.reviewVisitPrep, action: openVisitPrep)
         }
       }
     }
@@ -430,31 +527,59 @@ private struct RestingPage: View {
 
   let model: ReaderModel
   let frame: PageFrame
+  let openVisitPrep: @MainActor () -> Void
 
   @Environment(\.theme) private var theme
   @Environment(\.requestReview) private var requestReview
 
+  private var railWords: String {
+    if model.emptyNotice != nil { return ChairsideCopy.railEnd }
+    if model.filter.savedOnly { return ChairsideCopy.railEndSaved }
+    if !model.filter.topics.isEmpty { return ChairsideCopy.railEndFiltered }
+    return ChairsideCopy.railEnd
+  }
+
+  private var headline: String {
+    if let emptyNotice = model.emptyNotice { return emptyNotice.text }
+    if model.filter.savedOnly { return ChairsideCopy.endCardSavedHeadline }
+    if !model.filter.topics.isEmpty { return ChairsideCopy.endCardFilteredHeadline }
+    return ChairsideCopy.endCardHeadline
+  }
+
   var body: some View {
+    let filter = model.filter
+    let isNoStories = model.emptyNotice == .noStories
     let header = MastheadLayout.strip(
-      theme, place: .end(of: model.stories.count), isClear: true)
-    let headline = model.emptyNotice?.text ?? ChairsideCopy.endCardHeadline
+      theme, place: .end(of: model.stories.count, words: railWords), isClear: true)
     ScrollingPage(header: header, frame: frame) {
       WindowLight(panes: ChairsideLayoutTokens.endCardLight)
     } content: {
       VStack(alignment: .leading, spacing: 0) {
+        if let notice = model.editionNotice {
+          ShadedPart {
+            NoticeText(notice: notice, model: model, openVisitPrep: openVisitPrep)
+          }
+        }
         WholeWords(headline, ChairsideType.endHeadline, room: theme.textWidth)
           .accessibilityAddTraits(.isHeader)
           .accessibilityHeading(.h2)
           .inside(top: Space.xxxl)
         Words(ChairsideCopy.endCardReminder, ChairsideType.body)
           .inside(top: Space.l)
+        if !isNoStories && !filter.isEverything {
+          CapsuleGroup {
+            CapsuleButton(label: ChairsideCopy.backToToday) { model.showEverything() }
+          }
+          .inside(top: Space.xl)
+        }
         if let rows = frame.rows {
           DockRows(actions: rows).inside(top: Space.xxl)
         }
       }
       .frame(width: theme.columnWidth, alignment: .leading)
       .frame(
-        minHeight: max(0, theme.height - header.full - frame.bottomRoom), alignment: .bottom)
+        minHeight: max(0, theme.height - header.full - frame.bottomRoom),
+        alignment: model.editionNotice == nil ? .bottom : .top)
     }
     .task {
       guard model.emptyNotice == nil else { return }

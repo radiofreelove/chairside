@@ -4,7 +4,7 @@ import 'package:test/test.dart';
 
 void main() {
   test('a model shows by its name, never by its address', () {
-    expect(modelName('gemini-helium'), 'Gemini Helium');
+    expect(modelName('gemini-helium'), 'Google Gemini');
     expect(
       modelName('@cf/meta/llama-4-scout-17b-16e-instruct'),
       'Llama 4 Scout',
@@ -13,6 +13,7 @@ void main() {
       modelName('@cf/mistralai/mistral-small-3.1-24b-instruct'),
       'Mistral Small 3.1',
     );
+    expect(modelName('@cf/openai/gpt-oss-20b'), 'OpenAI GPT-OSS 20B');
   });
 
   test(
@@ -26,8 +27,8 @@ void main() {
   test('the audit line names who drafted a story and what checked it', () {
     expect(
       auditLine(sampleEdition.stories.first.audit),
-      'Drafted by Gemini Helium. Checked by 58 code rules, Llama 4 Scout, and '
-      'Mistral Small 3.1.',
+      'Drafted by Google Gemini. Checked by 58 automated checks, Llama 4 '
+      'Scout, and Mistral Small 3.1.',
     );
   });
 }

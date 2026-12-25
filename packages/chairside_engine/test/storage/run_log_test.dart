@@ -152,14 +152,53 @@ void main() {
     );
   });
 
+  group('health', () {
+    test('reads all watchdog metrics in one request on an empty log', () async {
+      database.requests = 0;
+      final snapshot = await log.health();
+      expect(database.requests, 1);
+      expect(snapshot.dailyFailuresInARow, 0);
+      expect(snapshot.dailyLastSuccess, isNull);
+      expect(snapshot.sweepLastSuccess, isNull);
+      expect(snapshot.firstStart, isNull);
+    });
+
+    test('reads failures, successes, and firstStart in one request', () async {
+      await run('d1', RunStatus.succeeded, minutes: 0);
+      await run('s1', RunStatus.succeeded, job: JobType.sweep, minutes: 5);
+      await run('d2', RunStatus.failed, minutes: 10);
+      await log.start(
+        'd3',
+        JobType.daily,
+        now: start.add(const Duration(minutes: 15)),
+      );
+      await log.start(
+        'd4',
+        JobType.daily,
+        now: start.add(const Duration(minutes: 20)),
+      );
+
+      database.requests = 0;
+      final snapshot = await log.health(except: 'd4');
+      expect(database.requests, 1);
+      expect(snapshot.dailyFailuresInARow, 2);
+      expect(snapshot.dailyLastSuccess, start);
+      expect(snapshot.sweepLastSuccess, start.add(const Duration(minutes: 5)));
+      expect(snapshot.firstStart, start);
+    });
+  });
+
   test('keeps the health of each source', () async {
-    Future<int> visit({int? items, String? problem, int minutes = 0}) =>
-        log.recordSource(
-          'ema_news',
+    Future<int> visit({int? items, String? problem, int minutes = 0}) async {
+      final counts = await log.recordSources([
+        SourceHealthUpdate(
+          sourceId: 'ema_news',
           items: items,
           problem: problem,
-          now: start.add(Duration(minutes: minutes)),
-        );
+        ),
+      ], now: start.add(Duration(minutes: minutes)));
+      return counts['ema_news']!;
+    }
 
     expect(await visit(items: 12), 0);
     expect(await visit(problem: 'It is down.', minutes: 1), 1);

@@ -146,6 +146,26 @@ final class ChairsideCoreParityTests: XCTestCase {
     }
   }
 
+  func testRemovalConfirmationMatchesDart() throws {
+    let valid = try VectorObject(file: "edition_valid_full")
+    let edition = try JSONDecoder().decode(ChairsideEdition.self, from: valid.json("edition"))
+    let cases = try VectorObject(file: "reader_filter_visit_prep").objects("removal_confirmation")
+    XCTAssertEqual(Set(try cases.map { try $0.flag("expected") }), [true, false])
+    for item in cases {
+      let name = try item.text("name")
+      var state = try JSONDecoder().decode(
+        ReaderState.self,
+        from: JSONSerialization.data(withJSONObject: item.object("start").raw))
+      if try item.flag("has_edition") {
+        state.edition = edition
+      }
+      XCTAssertEqual(
+        state.needsRemovalConfirmation(try item.text("story")),
+        try item.flag("expected"),
+        name)
+    }
+  }
+
   func testTypedTextIsCleanedTheSameWay() throws {
     let cases = try VectorObject(file: "reader_filter_visit_prep").objects("typed_text")
     XCTAssertFalse(cases.isEmpty)
@@ -239,6 +259,32 @@ final class ChairsideCoreParityTests: XCTestCase {
     }
   }
 
+  func testTheRestoredPlaceInAnEditionIsTheSame() throws {
+    let cases = try VectorObject(file: "reader_filter_visit_prep").objects("deck_restore")
+    XCTAssertGreaterThan(cases.count, 4)
+    for item in cases {
+      let stories = try item.texts("stories")
+      let deck = EditionDeck.restore(stories, openStoryID: item.optionalText("open_story_id"))
+      XCTAssertEqual(deck.storyCount, stories.count, "\(item.raw)")
+      XCTAssertEqual(deck.index, try item.integer("expected"), "\(item.raw)")
+    }
+  }
+
+  func testJumpingToAStoryInTheDeckIsTheSame() throws {
+    let cases = try VectorObject(file: "reader_filter_visit_prep").objects("deck_jumps")
+    XCTAssertGreaterThan(cases.count, 3)
+    for item in cases {
+      let stories = try item.texts("stories")
+      let deck = EditionDeck(storyCount: stories.count, index: try item.integer("page"))
+        .jump(to: try item.text("target"), in: stories)
+      let expected = try item.object("expected")
+      XCTAssertEqual(deck.storyCount, try expected.integer("story_count"), "\(item.raw)")
+      XCTAssertEqual(deck.index, try expected.integer("page"), "\(item.raw)")
+      XCTAssertEqual(deck.isAtEnd, try expected.flag("is_at_end"), "\(item.raw)")
+      XCTAssertEqual(deck.canGoBack, try expected.flag("can_go_back"), "\(item.raw)")
+    }
+  }
+
   func testEditionsAreAskedForAndCalledLateAtTheSameTimes() throws {
     let file = try VectorObject(file: "reader_filter_visit_prep")
     for item in try file.objects("refetch") {
@@ -270,7 +316,8 @@ final class ChairsideCoreParityTests: XCTestCase {
         ReaderNotice.about(
           try item.flag("has_edition") ? edition : nil,
           after: try XCTUnwrap(EditionRequest(rawValue: item.text("request"))),
-          now: try item.moment("now"))?.rawValue,
+          now: try item.moment("now"),
+          isManualRefresh: try item.flag("is_manual_refresh"))?.rawValue,
         item.optionalText("expected"),
         "\(item.raw)")
     }
@@ -290,6 +337,43 @@ final class ChairsideCoreParityTests: XCTestCase {
           now: try item.moment("now"))?.rawValue,
         item.optionalText("expected"),
         "\(item.raw)")
+    }
+  }
+
+  func testFilterCountsMatchDart() throws {
+    let valid = try VectorObject(file: "edition_valid_full")
+    let edition = try JSONDecoder().decode(ChairsideEdition.self, from: valid.json("edition"))
+    let cases = try VectorObject(file: "reader_filter_visit_prep").objects("filter_counts")
+    XCTAssertFalse(cases.isEmpty)
+    for item in cases {
+      let name = try item.text("name")
+      let stories = try item.flag("is_empty_edition") ? [] : edition.stories
+      let savedCount = try item.integer("saved_count")
+      let saved = edition.stories.prefix(savedCount).map {
+        SavedStory(story: $0, savedOn: edition.editionDate)
+      }
+      let counts = FilterCounts(stories: stories, saved: saved)
+      let expected = try item.object("expected")
+      XCTAssertEqual(counts.all, try expected.integer("all"), name)
+      XCTAssertEqual(counts.saved, try expected.integer("saved"), name)
+      let expectedTopics = try expected.object("topics")
+      for tag in CancerTag.allCases {
+        XCTAssertEqual(counts.count(for: tag), try expectedTopics.integer(tag.rawValue), name)
+      }
+    }
+  }
+
+  func testFilterCopyMatchesDart() throws {
+    let cases = try VectorObject(file: "reader_filter_visit_prep").objects("filter_copy")
+    XCTAssertFalse(cases.isEmpty)
+    for item in cases {
+      let label = try item.text("label")
+      let count = try item.integer("count")
+      XCTAssertEqual(ChairsideCopy.filterCount(label: label, count: count), try item.text("toggle"))
+      XCTAssertEqual(
+        ChairsideCopy.filterCountAccessible(label: label, count: count),
+        try item.text("accessible"))
+      XCTAssertEqual(ChairsideCopy.filterDone(count: count), try item.text("done"))
     }
   }
 
@@ -478,6 +562,8 @@ extension ChairsideCoreParityTests {
       case "save":
         machine.toggleSave(
           try step.text("story"), on: try XCTUnwrap(ChairsideDate(step.text("on"))))
+      case "undo_remove":
+        machine.undoRemove()
       case "question":
         machine.updateQuestion(try step.text("story"), try step.text("text"))
       case "nod":
@@ -515,6 +601,9 @@ extension ChairsideCoreParityTests {
     XCTAssertEqual(
       ReaderNotice.aboutEmptyPages(of: machine.state, after: .accepted, now: now)?.rawValue,
       expected.optionalText("notice"), name)
+    XCTAssertEqual(
+      ReaderNotice.aboutRetractedSaved(in: machine.state)?.rawValue,
+      expected.optionalText("retracted_saved_notice"), name)
     if let count = expected.raw["nod_count"] as? Int {
       XCTAssertEqual(machine.state.nods.count, count, name)
       XCTAssertEqual(machine.state.nods.first, try expected.text("oldest_nod"), name)
@@ -522,6 +611,7 @@ extension ChairsideCoreParityTests {
     if let text = expected.optionalText("today") {
       let today = try XCTUnwrap(ChairsideDate(text))
       let visit = VisitPrep(state: machine.state, today: today)
+      XCTAssertEqual(visit.isEmpty, try expected.flag("visit_prep_is_empty"), name)
       XCTAssertEqual(visit.plainText, try expected.text("plain_text"), name)
       XCTAssertEqual(visit.printHTML, try expected.text("print_html"), name)
     }

@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:math';
 
+import 'package:chairside_core/chairside_core.dart';
 import 'package:http/http.dart' as http;
 import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
@@ -111,8 +112,7 @@ String randomUuid() {
   final bytes = [for (var i = 0; i < 16; i++) random.nextInt(256)];
   bytes[6] = bytes[6] & 0x0f | 0x40;
   bytes[8] = bytes[8] & 0x3f | 0x80;
-  final hex = [for (final byte in bytes) byte.toRadixString(16).padLeft(2, '0')]
-      .join();
+  final hex = encodeHex(bytes);
   return [
     hex.substring(0, 8),
     hex.substring(8, 12),

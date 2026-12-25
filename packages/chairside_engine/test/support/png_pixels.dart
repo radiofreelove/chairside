@@ -1,6 +1,8 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:chairside_core/chairside_core.dart';
+
 /// The pixels of a PNG picture with eight bits a channel and no interlacing.
 ///
 /// This reads only what the icon tests need. The layout and the five row
@@ -58,9 +60,8 @@ final class PngPixels {
   /// The color of the pixel at [x], [y], such as `#2F2131`.
   String hexAt(int x, int y) {
     final at = x * (hasAlpha ? 4 : 3);
-    return '#${[
-      for (var i = 0; i < 3; i++) _rows[y][at + i].toRadixString(16).padLeft(2, '0'), //
-    ].join().toUpperCase()}';
+    final rgb = Uint8List.sublistView(_rows[y], at, at + 3);
+    return '#${encodeHex(rgb).toUpperCase()}';
   }
 }
 

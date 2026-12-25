@@ -123,9 +123,7 @@ final class RetractionSweep {
         now: _now(),
       );
     }
-    for (final alert in alerts) {
-      await _alerts.raise(alert);
-    }
+    await _alerts.raiseAll(alerts);
     if (await _refresh()) counts['refreshed'] = 1;
     _report(counts);
     return counts;

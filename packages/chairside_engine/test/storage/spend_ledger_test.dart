@@ -24,14 +24,46 @@ void main() {
         costMicroUsd: cost,
       );
 
-  Future<int> reserve({DateTime? at, int cost = 3000}) => ledger.reserveGemini(
-    runId: 'run-1',
-    stage: 'draft',
-    modelId: 'gemini-helium',
-    thinkingLevel: 'medium',
-    worstCase: charge(cost: cost),
-    now: at ?? now,
-  );
+  Future<int> reserve({DateTime? at, int cost = 3000}) async {
+    final result = await ledger.reserveGeminiIfAllowed(
+      runId: 'run-1',
+      stage: 'draft',
+      modelId: 'gemini-helium',
+      thinkingLevel: 'medium',
+      worstCase: charge(cost: cost),
+      caps: SpendCaps.standard,
+      dailyCallCap: 100,
+      sharedStageFloors: const {'draft': 0},
+      todayFloor: 0,
+      monthFloor: 0,
+      now: at ?? now,
+    );
+    expect(result.id, isNotNull);
+    return result.id!;
+  }
+
+  Future<int> seedNeurons({
+    DateTime? at,
+    int inputTokens = 1,
+    int outputTokens = 1,
+    int neurons = 1,
+  }) async {
+    final result = await ledger.reserveNeuronsIfAllowed(
+      runId: 'run-1',
+      stage: 'audit_quotes',
+      modelId: '@cf/model',
+      inputTokens: inputTokens,
+      outputTokens: outputTokens,
+      neurons: neurons,
+      softStopNeurons: NeuronBudgetCaps.standard.softStopNeurons,
+      dailyCallCap: 100,
+      todayFloor: 0,
+      stageFloor: 0,
+      now: at ?? now,
+    );
+    expect(result.id, isNotNull);
+    return result.id!;
+  }
 
   Future<({int today, int month})> spent() async {
     final use = await ledger.geminiUse(now: now);
@@ -112,14 +144,10 @@ void main() {
   });
 
   test('keeps the Neurons of each day the same way', () async {
-    final id = await ledger.reserveNeurons(
-      runId: 'run-1',
-      stage: 'audit_quotes',
-      modelId: '@cf/model',
+    final id = await seedNeurons(
       inputTokens: 5000,
       outputTokens: 1100,
       neurons: 208,
-      now: now,
     );
     expect((await ledger.neuronUse(now: now)).today, 208);
     await ledger.settleNeurons(
@@ -148,15 +176,7 @@ void main() {
     await reserve(at: now.subtract(const Duration(days: 1)));
     await reserve();
     await reserve();
-    await ledger.reserveNeurons(
-      runId: 'run-1',
-      stage: 'audit_quotes',
-      modelId: '@cf/model',
-      inputTokens: 1,
-      outputTokens: 1,
-      neurons: 1,
-      now: now,
-    );
+    await seedNeurons();
     expect((await ledger.geminiUse(now: now)).calls, {'draft': 2});
     expect((await ledger.neuronUse(now: now)).calls, {'audit_quotes': 1});
   });
@@ -172,15 +192,7 @@ void main() {
     await reserve(cost: 1000);
     await reserve(at: DateTime.utc(2027, 2), cost: 7);
     for (final day in [14, 15]) {
-      await ledger.reserveNeurons(
-        runId: 'run-1',
-        stage: 'audit_quotes',
-        modelId: '@cf/model',
-        inputTokens: 1,
-        outputTokens: 1,
-        neurons: day,
-        now: DateTime.utc(2027, 1, day),
-      );
+      await seedNeurons(neurons: day, at: DateTime.utc(2027, 1, day));
     }
     final month = await ledger.month('2027-01');
     expect(month.microUsd, 2200);

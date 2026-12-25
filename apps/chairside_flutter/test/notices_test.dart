@@ -5,8 +5,11 @@ import 'dart:typed_data';
 import 'package:chairside_core/chairside_core.dart';
 import 'package:chairside_core/samples.dart';
 import 'package:chairside_flutter/chairside_flutter.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/contrast.dart';
+import 'support/fit.dart';
 import 'support/reader.dart';
 
 void main() {
@@ -62,19 +65,148 @@ void main() {
     expect(find.text(sampleEdition.stories.first.headline), findsOneWidget);
   });
 
-  testWidgets('a late edition is called late', (tester) async {
-    await Reader.open(tester, now: sampleNow.add(const Duration(days: 2)));
-    expect(find.text(AppCopy.staleOver36h), findsOneWidget);
-  });
-
-  testWidgets('a notice stands on the first page only', (tester) async {
+  testWidgets('a late edition is called late and offers to try again', (
+    tester,
+  ) async {
     final reader = await Reader.open(
       tester,
       now: sampleNow.add(const Duration(days: 2)),
     );
-    await reader.turn();
-    expect(find.text(AppCopy.staleOver36h), findsNothing);
+    expect(find.text(AppCopy.staleOver36h), findsOneWidget);
+    expect(reader.button(AppCopy.retry), findsOneWidget);
   });
+
+  testWidgets('a notice appears on every story page and the resting page', (
+    tester,
+  ) async {
+    final reader = await Reader.open(
+      tester,
+      now: sampleNow.add(const Duration(days: 2)),
+    );
+    expect(find.text(AppCopy.staleOver36h), findsOneWidget);
+    await reader.turn();
+    expect(find.text(AppCopy.storyPosition(2, 6)), findsOneWidget);
+    expect(find.text(AppCopy.staleOver36h), findsOneWidget);
+    expect(reader.button(AppCopy.retry), findsOneWidget);
+    await reader.turn(5);
+    expect(find.text(AppCopy.railEnd), findsOneWidget);
+    expect(find.text(AppCopy.staleOver36h), findsOneWidget);
+    expect(reader.button(AppCopy.retry), findsOneWidget);
+  });
+
+  testWidgets(
+    'a manual retry keeps the banner steady with checking copy and an inactive button',
+    (tester) async {
+      final pending = Completer<Uint8List>();
+      var calls = 0;
+      final reader = await Reader.open(
+        tester,
+        now: sampleNow.add(const Duration(days: 2)),
+        fetch: () {
+          calls++;
+          return calls == 1 ? signed(sampleEdition) : pending.future;
+        },
+      );
+      await reader.turn();
+      final beforeRect = tester.getRect(find.byType(ShadedPart).first);
+      final beforeButton = reader.place(AppCopy.retry);
+
+      await tester.tap(reader.button(AppCopy.retry));
+      await tester.pump();
+
+      expect(find.text(AppCopy.checking), findsOneWidget);
+      final checkingButton = tester.widget<Pressable>(
+        reader.button(AppCopy.retry),
+      );
+      expect(checkingButton.onPressed, isNull);
+      final checkingRect = tester.getRect(find.byType(ShadedPart).first);
+      expect(checkingRect.top, beforeRect.top);
+      expect(checkingRect.width, beforeRect.width);
+      final checkingButtonRect = reader.place(AppCopy.retry);
+      expect(checkingButtonRect.left, beforeButton.left);
+      expect(checkingButtonRect.size, beforeButton.size);
+      expect(
+        checkingButtonRect.height,
+        greaterThanOrEqualTo(ChairsideTokens.target.primaryHeight),
+      );
+
+      // Tapping again while checking sends no extra request.
+      await tester.tap(reader.button(AppCopy.retry));
+      await tester.pump();
+      expect(calls, 2);
+
+      pending.completeError(const NoConnectionException());
+      await tester.pumpAndSettle();
+      expect(find.text(AppCopy.offlineCached), findsOneWidget);
+      expect(
+        tester.widget<Pressable>(reader.button(AppCopy.retry)).onPressed,
+        isNotNull,
+      );
+    },
+  );
+
+  testWidgets('an automatic refresh stays quiet over a cached edition', (
+    tester,
+  ) async {
+    final pending = Completer<Uint8List>();
+    var calls = 0;
+    final reader = await Reader.open(
+      tester,
+      now: sampleNow.add(const Duration(days: 2)),
+      fetch: () {
+        calls++;
+        return calls == 1 ? signed(sampleEdition) : pending.future;
+      },
+    );
+    expect(find.text(AppCopy.staleOver36h), findsOneWidget);
+
+    unawaited(reader.controller.refresh());
+    await tester.pump();
+    expect(reader.controller.editionNote, isNull);
+    expect(find.text(AppCopy.checking), findsNothing);
+
+    pending.completeError(const NoConnectionException());
+    await tester.pumpAndSettle();
+    expect(find.text(AppCopy.offlineCached), findsOneWidget);
+  });
+
+  testWidgets(
+    'reopening on the same edition restores the saved story or resting card',
+    (tester) async {
+      final first = await Reader.open(tester);
+      await first.turn(2);
+      expect(find.text(AppCopy.storyPosition(3, 6)), findsOneWidget);
+      final savedStoryJson = first.controller.state.toJson();
+
+      final restored = await Reader.open(
+        tester,
+        state: ReaderState.fromJson(savedStoryJson),
+      );
+      expect(find.text(AppCopy.storyPosition(3, 6)), findsOneWidget);
+      expect(find.text(sampleEdition.stories[2].headline), findsOneWidget);
+
+      await restored.turn(4);
+      expect(find.text(AppCopy.railEnd), findsOneWidget);
+      final savedEndJson = restored.controller.state.toJson();
+
+      await Reader.open(tester, state: ReaderState.fromJson(savedEndJson));
+      expect(find.text(AppCopy.railEnd), findsOneWidget);
+      expect(find.text(AppCopy.endCardHeadline), findsOneWidget);
+
+      final nextDay = Edition(
+        editionDate: CalendarDate.parse('2027-01-16'),
+        publishedAt: sampleEdition.publishedAt.add(const Duration(days: 1)),
+        stories: [sampleEdition.stories.last],
+        retractedIds: const [],
+      );
+      await Reader.open(
+        tester,
+        state: ReaderState.fromJson(savedEndJson),
+        fetch: () => signed(nextDay),
+      );
+      expect(find.text(AppCopy.storyPosition(1, 1)), findsOneWidget);
+    },
+  );
 
   testWidgets('a new day opens at its first story', (tester) async {
     Edition day(int number, List<Story> stories) => Edition(
@@ -191,8 +323,13 @@ void main() {
       tester,
       state: const ReaderState(filter: StoryFilter(savedOnly: true)),
     );
+    expect(find.text(AppCopy.mastheadSaved), findsOneWidget);
+    expect(
+      find.text(formatEditionDate(sampleEdition.editionDate)),
+      findsNothing,
+    );
     expect(find.text(AppCopy.visitEmpty), findsOneWidget);
-    await reader.press(AppCopy.filterClear);
+    await reader.press(AppCopy.backToToday);
     expect(find.text(AppCopy.storyPosition(1, 6)), findsOneWidget);
   });
 
@@ -203,5 +340,103 @@ void main() {
     expect(find.text(AppCopy.endCardReminder), findsOneWidget);
     expect(find.text(AppCopy.railEnd), findsOneWidget);
     expect(find.byType(WindowLight), findsOneWidget);
+  });
+
+  group('retracted saved story notice', () {
+    testWidgets('warns on the first story page, opens Visit prep, and clears '
+        'when removed', (tester) async {
+      final story = sampleEdition.stories.first;
+      var edition = sampleEdition;
+      final reader = await Reader.open(tester, fetch: () => signed(edition));
+      await reader.press(AppCopy.saveOff);
+
+      edition = Edition(
+        editionDate: sampleEdition.editionDate,
+        publishedAt: sampleEdition.publishedAt.add(const Duration(minutes: 5)),
+        stories: sampleEdition.stories.sublist(1),
+        retractedIds: [story.id],
+      );
+      await tester.runAsync(reader.controller.refresh);
+      await tester.pumpAndSettle();
+
+      expect(find.text(AppCopy.retractedSavedNotice), findsOneWidget);
+      expect(reader.button(AppCopy.reviewVisitPrep), findsOneWidget);
+
+      await reader.turn();
+      expect(find.text(AppCopy.retractedSavedNotice), findsNothing);
+      expect(reader.button(AppCopy.reviewVisitPrep), findsNothing);
+
+      await reader.press(AppCopy.dockPrevious);
+      expect(find.text(AppCopy.retractedSavedNotice), findsOneWidget);
+
+      await reader.press(AppCopy.reviewVisitPrep);
+      expect(find.byType(ReaderSheet), findsOneWidget);
+      expect(find.text(AppCopy.retractedSaved), findsOneWidget);
+
+      await reader.press(AppCopy.visitRemove);
+      expect(find.text(AppCopy.visitRemoveConfirmPrior), findsOneWidget);
+      await reader.press(AppCopy.visitConfirmRemove);
+      await reader.press(AppCopy.sheetClose);
+      expect(find.text(AppCopy.retractedSavedNotice), findsNothing);
+    });
+
+    testWidgets('still appears on a notice page when the filter is empty', (
+      tester,
+    ) async {
+      final reader = await Reader.open(
+        tester,
+        state: ReaderState(
+          filter: const StoryFilter(topics: {CancerTag.sarcoma}),
+          saved: [
+            SavedStory(
+              story: sampleEdition.stories.last,
+              savedOn: CalendarDate.parse('2027-01-10'),
+              isRetracted: true,
+            ),
+          ],
+        ),
+      );
+      expect(find.text(AppCopy.retractedSavedNotice), findsOneWidget);
+      expect(reader.button(AppCopy.reviewVisitPrep), findsOneWidget);
+      expect(find.text(AppCopy.filterEmpty), findsOneWidget);
+    });
+
+    testWidgets(
+      'fits and meets contrast on the smallest screen at largest text',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        await Reader.open(
+          tester,
+          screen: Screen.small,
+          look: Look.daylight,
+          textScale: 3.1,
+          reduceMotion: true,
+          reduceTransparency: true,
+          state: ReaderState(
+            saved: [
+              SavedStory(
+                story: sampleEdition.stories.last,
+                savedOn: CalendarDate.parse('2027-01-10'),
+                isRetracted: true,
+              ),
+            ],
+          ),
+        );
+        await tester.scrollUntilVisible(
+          find.text(AppCopy.retractedSavedNotice),
+          200,
+          scrollable: find.byType(Scrollable).last,
+        );
+        await tester.pumpAndSettle();
+        expect(find.text(AppCopy.retractedSavedNotice), findsOneWidget);
+        expectEverythingFits(tester, Screen.small);
+        await expectContrast(
+          tester,
+          atLeast: 6,
+          floating: [Dock.shapeKey, ReaderSheet.shapeKey],
+        );
+        semantics.dispose();
+      },
+    );
   });
 }

@@ -91,9 +91,13 @@ final class ReaderModel {
   /// Saved stories in display order, without their private questions.
   private(set) var savedStories: [SavedStorySummary] = []
 
+  /// The most recently removed saved story in this session, or nil.
+  private(set) var lastRemoved: RemovedSavedStory?
+
   private var savedIDs: Set<String> = []
   private var retractedSavedIDs: Set<String> = []
   private var request = EditionRequest.running
+  private var isManualRefresh = false
   private var openNotes: Set<String> = []
   private var storyReadAloud: String?
   private var visitPrepRevision: UInt64 = 0
@@ -129,6 +133,12 @@ final class ReaderModel {
   /// The date of the edition on screen, if any.
   var editionDate: ChairsideDate? { edition?.editionDate }
 
+  /// Story counts for `All Cancer Advances`, `Saved`, and each topic.
+  var filterCounts: FilterCounts {
+    _ = (edition, savedStories)
+    return machine.state.filterCounts
+  }
+
   /// The open story, or nil on the resting card.
   var openStory: ChairsideStory? {
     stories.indices.contains(deck.index) ? stories[deck.index] : nil
@@ -136,7 +146,7 @@ final class ReaderModel {
 
   /// What to say about the edition, or nil when all is well.
   var editionNotice: ReaderNotice? {
-    ReaderNotice.about(edition, after: request, now: now())
+    ReaderNotice.about(edition, after: request, now: now(), isManualRefresh: isManualRefresh)
   }
 
   /// Why there is no story to show, or nil when there is one.
@@ -144,6 +154,15 @@ final class ReaderModel {
     _ = (edition, filter, savedIDs, stories, request)
     return ReaderNotice.aboutEmptyPages(of: machine.state, after: request, now: now())
   }
+
+  /// What to say when at least one saved story has been retracted, or nil.
+  var retractedSavedNotice: ReaderNotice? {
+    _ = retractedSavedIDs
+    return ReaderNotice.aboutRetractedSaved(in: machine.state)
+  }
+
+  /// Whether any saved story has been retracted.
+  var hasRetractedSaved: Bool { !retractedSavedIDs.isEmpty }
 
   /// The open page.
   ///
@@ -167,6 +186,11 @@ final class ReaderModel {
 
   /// Whether `storyID` is saved.
   func isSaved(_ storyID: String) -> Bool { savedIDs.contains(storyID) }
+
+  /// Whether removing `storyID` needs confirmation first.
+  func needsRemovalConfirmation(_ storyID: String) -> Bool {
+    machine.state.needsRemovalConfirmation(storyID)
+  }
 
   /// Whether a saved copy of `storyID` was retracted.
   func isRetracted(_ storyID: String) -> Bool { retractedSavedIDs.contains(storyID) }
@@ -208,11 +232,15 @@ final class ReaderModel {
   }
 
   /// Asks for the newest edition, unless that is happening already.
-  func refresh() async {
-    await opening?.value
+  ///
+  /// When `manual` is true, the notice banner stays visible with checking copy
+  /// until the request finishes.
+  func refresh(manual: Bool = false) async {
+    if !isOpen { await open() }
     guard !isAsking else { return }
     isAsking = true
     cameBackWhileAsking = false
+    isManualRefresh = manual
     request = .running
     switch await fetcher.newest(after: state.watermark, now: now()) {
     case .accepted(let edition):
@@ -222,6 +250,7 @@ final class ReaderModel {
     case .offline: request = .offline
     case .refused: request = .refused
     }
+    isManualRefresh = false
     isAsking = false
     // iOS cuts the connection of an app that leaves the screen. When the reader
     // was back before the request knew of it, the return counts from here.
@@ -233,7 +262,7 @@ final class ReaderModel {
   /// Before that nothing is asked, and an older word about a missing connection
   /// ends, because nobody knows whether it still holds.
   func comeBack() async {
-    await opening?.value
+    if !isOpen { await open() }
     let wasAway = hasLeft
     hasLeft = false
     if isAsking {
@@ -263,7 +292,21 @@ final class ReaderModel {
     // The fetcher compared it with the same watermark, so it is never refused.
     try? machine.ingest(edition)
     syncSlices()
-    deck = deck.follow(from: before, to: stories.map(\.id))
+    let after = stories.map(\.id)
+    let isNewDay =
+      previous.watermark != nil
+      && state.watermark?.editionDate != previous.watermark?.editionDate
+    if before.isEmpty {
+      let savedMarker =
+        isNewDay && state.openStoryID == EditionDeck.endOfEditionMarker
+        ? nil : state.openStoryID
+      deck = EditionDeck.restore(after, openStoryID: savedMarker)
+    } else if isNewDay && deck.isAtEnd {
+      deck = EditionDeck(storyCount: after.count)
+    } else {
+      deck = deck.follow(from: before, to: after)
+    }
+    machine.setOpenStoryID(deck.marker(for: after))
     if openStory != story { stopReading() }
     if !state.hasSamePersistedFields(as: previous) {
       store.state = state
@@ -281,10 +324,36 @@ final class ReaderModel {
   /// Opens the first page.
   func turnToTop() { turn(to: deck.toTop()) }
 
+  /// Opens `storyID` in the main deck, switching to Saved only when absent
+  /// from the current visible stories.
+  func jumpToStory(_ storyID: String) {
+    let visibleIDs = stories.map(\.id)
+    if visibleIDs.contains(storyID) {
+      turn(to: deck.jump(to: storyID, in: visibleIDs))
+      return
+    }
+    guard isSaved(storyID) else { return }
+    stopReading()
+    clearLastRemoved()
+    machine.showSavedOnly()
+    syncSlices()
+    let after = stories.map(\.id)
+    deck = deck.jump(to: storyID, in: after)
+    machine.setOpenStoryID(deck.marker(for: after))
+    store.state = state
+  }
+
   private func turn(to page: EditionDeck) {
     stopReading()
-    store.flush()
+    clearLastRemoved()
     deck = page
+    let marker = deck.marker(for: stories.map(\.id))
+    if state.openStoryID != marker {
+      machine.setOpenStoryID(marker)
+      store.state = state
+    } else {
+      store.flush()
+    }
   }
 
   // MARK: The reader's choices
@@ -322,14 +391,27 @@ final class ReaderModel {
 
   private func changeFilter(_ filter: (inout ReaderStateMachine) -> Void) {
     stopReading()
+    machine.clearLastRemoved()
     filter(&machine)
     syncSlices()
-    deck = EditionDeck(storyCount: stories.count)
+    let after = stories.map(\.id)
+    deck = EditionDeck(storyCount: after.count)
+    machine.setOpenStoryID(deck.marker(for: after))
     store.state = state
   }
 
   /// Saves a story, or removes it with its question.
   func toggleSave(_ storyID: String) { change { $0.toggleSave(storyID, on: today) } }
+
+  /// Restores the most recently removed saved story to its previous position.
+  func undoRemove() { change { $0.undoRemove() } }
+
+  /// Clears the in-memory undo record for the last removed saved story.
+  func clearLastRemoved() {
+    guard machine.lastRemoved != nil || lastRemoved != nil else { return }
+    machine.clearLastRemoved()
+    lastRemoved = nil
+  }
 
   /// Sets the private question on a saved story.
   func updateQuestion(_ storyID: String, _ text: String) {
@@ -372,7 +454,9 @@ final class ReaderModel {
     let story = openStory?.id
     change(&machine)
     syncSlices()
-    deck = deck.follow(from: before, to: stories.map(\.id))
+    let after = stories.map(\.id)
+    deck = deck.follow(from: before, to: after)
+    machine.setOpenStoryID(deck.marker(for: after))
     if openStory?.id != story { stopReading() }
     store.state = state
   }
@@ -401,6 +485,9 @@ final class ReaderModel {
       savedIDs = Set(summaries.map(\.id))
       retractedSavedIDs = Set(summaries.filter(\.isRetracted).map(\.id))
       visitPrepRevision &+= 1
+    }
+    if lastRemoved != machine.lastRemoved {
+      lastRemoved = machine.lastRemoved
     }
 
     let activeIDs = Set(current.saved.map(\.id))

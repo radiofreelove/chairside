@@ -311,22 +311,6 @@ final class StudyStore {
     _ => metadata.count('tries'),
   };
 
-  /// Saves the trial that an integrity check found, and its [status].
-  Future<void> recordCheck(Study study, IntegrityStatus status) =>
-      _database.run(
-        'UPDATE studies SET doi = ?, nct = ?, pmid = ?, '
-        'registry_metadata_json = ?, integrity_status = ? '
-        'WHERE cluster_key = ?',
-        [
-          study.source.identifiers.doi,
-          study.source.identifiers.nct,
-          study.source.identifiers.pmid,
-          _metadataOf(study),
-          status.name,
-          study.clusterKey,
-        ],
-      );
-
   /// Saves integrity [checks] and any attached decisions in one transaction.
   Future<void> recordChecks(
     List<StudyCheck> checks, {

@@ -6,12 +6,16 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'support/reader.dart';
 
-const _storyLabels = [
-  AppCopy.listenOff,
-  AppCopy.saveOff,
-  AppCopy.nodOff,
-  AppCopy.layerTwoToggle,
-];
+List<String> _storyLabelsFor(Reader reader) {
+  final story = reader.controller.stories[reader.controller.deck.index];
+  return [
+    for (final item in story.glossary) item.term,
+    AppCopy.listenOff,
+    AppCopy.saveOff,
+    AppCopy.nodOff,
+    AppCopy.layerTwoToggle,
+  ];
+}
 
 const _dockTools = [
   AppCopy.dockFilter,
@@ -107,12 +111,13 @@ void main() {
         );
         // Move to story 2 so Dock includes Previous as well as tools and Next.
         await reader.turn();
+        final storyLabels = _storyLabelsFor(reader);
         const expectedDock = [
           ..._dockTools,
           AppCopy.dockPrevious,
           AppCopy.dockNext,
         ];
-        const expectedAll = [..._storyLabels, ...expectedDock];
+        final expectedAll = [...storyLabels, ...expectedDock];
 
         final dockRect = tester.getRect(find.byKey(Dock.shapeKey));
         final opaqueTop = opaqueFadeTop(tester);
@@ -131,7 +136,7 @@ void main() {
           );
           visited.add(label!);
 
-          if (_storyLabels.contains(label)) {
+          if (storyLabels.contains(label)) {
             final controlRect = reader.place(label);
             expect(
               controlRect.bottom,
@@ -164,12 +169,13 @@ void main() {
           overrideSize: viewport.overrideSize,
         );
         await reader.turn();
+        final storyLabels = _storyLabelsFor(reader);
         const expectedDock = [
           ..._dockTools,
           AppCopy.dockPrevious,
           AppCopy.dockNext,
         ];
-        const expectedAll = [..._storyLabels, ...expectedDock];
+        final expectedAll = [...storyLabels, ...expectedDock];
         final expectedReverse = expectedAll.reversed.toList();
 
         final dockRect = tester.getRect(find.byKey(Dock.shapeKey));
@@ -191,7 +197,7 @@ void main() {
           );
           visited.add(label!);
 
-          if (_storyLabels.contains(label)) {
+          if (storyLabels.contains(label)) {
             final controlRect = reader.place(label);
             expect(
               controlRect.bottom,
@@ -227,8 +233,8 @@ void main() {
       reader.controller.updateComfort(thumbSide: ThumbSide.left);
       await tester.pumpAndSettle();
 
-      const expectedAll = [
-        ..._storyLabels,
+      final expectedAll = [
+        ..._storyLabelsFor(reader),
         ..._dockTools,
         AppCopy.dockPrevious,
         AppCopy.dockNext,
@@ -260,7 +266,7 @@ void main() {
     FocusManager.instance.primaryFocus?.unfocus();
     await tester.pumpAndSettle();
 
-    for (final expected in _storyLabels) {
+    for (final expected in _storyLabelsFor(reader)) {
       await sendTab(tester);
       expect(hasFocusRing(tester, reader, expected), isTrue);
       final controlRect = reader.place(expected);
@@ -307,8 +313,8 @@ void main() {
         textScale: 3.1,
       );
       await reader.turn();
-      const expectedAll = [
-        ..._storyLabels,
+      final expectedAll = [
+        ..._storyLabelsFor(reader),
         AppCopy.dockPrevious,
         ..._dockTools,
         AppCopy.dockNext,

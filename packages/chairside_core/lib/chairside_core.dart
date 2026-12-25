@@ -20,7 +20,7 @@ export 'src/design/pane_drawings.dart';
 export 'src/design/token_validator.dart';
 export 'src/enums/evidence_labels.dart';
 export 'src/enums/wire_enums.dart';
-export 'src/model/calendar_date.dart';
+export 'src/model/calendar_date.dart' hide utcEpochSecond;
 export 'src/model/corrections_log.dart';
 export 'src/model/edition.dart';
 export 'src/model/edition_format_exception.dart';
