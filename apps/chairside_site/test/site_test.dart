@@ -628,6 +628,23 @@ void main() {
       );
       expect(PageVerifier(site).problemsOf('/corrections.html'), isEmpty);
     });
+
+    test('explains how Visit prep flags and excludes retracted stories', () {
+      final words = wordsOf(
+        pageOf(
+          sites['repository public']!,
+          '/corrections.html',
+        ).querySelector('main'),
+      );
+      for (final text in [
+        AppCopy.dockVisitPrep,
+        'flags any retracted saved story',
+        'count until you remove it',
+        'leaves retracted stories out when you share or print',
+      ]) {
+        expect(words, contains(text));
+      }
+    });
   });
 
   group('privacy', () {
@@ -673,6 +690,28 @@ void main() {
             reason: '$name: ${item.querySelector('summary')?.text}',
           );
         }
+      }
+    });
+
+    test('names retry, read-aloud, and deletion safety controls', () {
+      final words = wordsOf(
+        pageOf(
+          sites['repository public']!,
+          '/support.html',
+        ).querySelector('main'),
+      );
+      for (final text in [
+        'Press ${AppCopy.retry} in the app',
+        AppCopy.listenPause,
+        AppCopy.listenResume,
+        AppCopy.listenOn,
+        'pauses on its own',
+        AppCopy.visitRemove,
+        'private question or came from an earlier edition',
+        'confirm',
+        AppCopy.visitUndo,
+      ]) {
+        expect(words, contains(text));
       }
     });
   });
