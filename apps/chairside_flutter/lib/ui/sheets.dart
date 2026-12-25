@@ -9,6 +9,7 @@ import 'chairside_twin.dart';
 import 'pressable.dart';
 import 'question_field.dart';
 import 'reader_sheet.dart';
+import 'story_sheet.dart';
 
 class _Paragraph extends StatelessWidget {
   const _Paragraph(this.text, {this.style = ChairsideType.body, this.color});
@@ -44,20 +45,30 @@ class FilterSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final controller = ReaderScope.of(context, aspect: ReaderAspect.filter);
     final filter = controller.state.filter;
+    final counts = controller.filterCounts;
     return ReaderSheet(
       title: AppCopy.filterTitle,
+      closeLabel: AppCopy.filterDone(controller.stories.length),
       children: [
         const _Paragraph(AppCopy.filterIntro, style: ChairsideType.note),
         CapsuleGroup(
           children: [
             Capsule(
-              label: AppCopy.filterAll,
+              label: AppCopy.filterCount(AppCopy.filterAll, counts.all),
+              semanticsLabel: AppCopy.filterCountAccessible(
+                AppCopy.filterAll,
+                counts.all,
+              ),
               kind: ControlKind.toggle,
               isOn: filter.isEverything,
               onPressed: controller.showEverything,
             ),
             Capsule(
-              label: AppCopy.filterSaved,
+              label: AppCopy.filterCount(AppCopy.filterSaved, counts.saved),
+              semanticsLabel: AppCopy.filterCountAccessible(
+                AppCopy.filterSaved,
+                counts.saved,
+              ),
               kind: ControlKind.toggle,
               isOn: filter.savedOnly,
               onPressed: filter.savedOnly
@@ -66,7 +77,11 @@ class FilterSheet extends StatelessWidget {
             ),
             for (final topic in CancerTag.values)
               Capsule(
-                label: topic.wire,
+                label: AppCopy.filterCount(topic.wire, counts.forTopic(topic)),
+                semanticsLabel: AppCopy.filterCountAccessible(
+                  topic.wire,
+                  counts.forTopic(topic),
+                ),
                 kind: ControlKind.toggle,
                 isOn: filter.topics.contains(topic),
                 onPressed: () => controller.toggleTopic(topic),
@@ -160,10 +175,119 @@ class _Choices<T extends Object> extends StatelessWidget {
   );
 }
 
+/// Inline confirmation shown before removing a saved story with a question
+/// or from an earlier edition.
+class RemovalConfirmation extends StatelessWidget {
+  /// Creates an inline confirmation prompt.
+  const RemovalConfirmation({
+    required this.hasQuestion,
+    required this.onKeep,
+    required this.onConfirm,
+    super.key,
+  });
+
+  /// Whether the saved story has a written private question.
+  final bool hasQuestion;
+
+  /// Keeps the story saved and closes the prompt.
+  final VoidCallback onKeep;
+
+  /// Confirms removing the story.
+  final VoidCallback onConfirm;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = ReaderTheme.of(context).palette;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: ChairsideTokens.spaceM,
+      children: [
+        _Paragraph(
+          hasQuestion
+              ? AppCopy.visitRemoveConfirmQuestion
+              : AppCopy.visitRemoveConfirmPrior,
+          style: ChairsideType.bodyStrong,
+          color: palette.accentAttention,
+        ),
+        CapsuleGroup(
+          children: [
+            Capsule(label: AppCopy.visitKeepSaved, onPressed: onKeep),
+            Capsule(
+              label: AppCopy.visitConfirmRemove,
+              isAttention: true,
+              onPressed: onConfirm,
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// Non-expiring inline undo bar shown after a saved story is removed.
+class UndoRemovalBar extends StatelessWidget {
+  /// Creates an inline undo bar.
+  const UndoRemovalBar({
+    required this.headline,
+    required this.onUndo,
+    super.key,
+  });
+
+  /// Headline of the removed story, used for the live-region announcement.
+  final String headline;
+
+  /// Restores the most recently removed saved story.
+  final VoidCallback onUndo;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = ReaderTheme.of(context);
+    final palette = theme.palette;
+    final label = Semantics(
+      liveRegion: true,
+      label: AppCopy.visitRemoved(headline),
+      excludeSemantics: true,
+      child: const _Paragraph(
+        AppCopy.visitUndoNotice,
+        style: ChairsideType.note,
+      ),
+    );
+    final undoButton = Capsule(label: AppCopy.visitUndo, onPressed: onUndo);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: palette.inset,
+        borderRadius: BorderRadius.circular(ChairsideTokens.radiusPaper),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: ChairsideTokens.spaceL,
+          vertical: ChairsideTokens.spaceM,
+        ),
+        child: theme.stacksRows
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: ChairsideTokens.spaceS,
+                children: [label, undoButton],
+              )
+            : Row(
+                spacing: ChairsideTokens.spaceM,
+                children: [
+                  Expanded(child: label),
+                  undoButton,
+                ],
+              ),
+      ),
+    );
+  }
+}
+
 /// Saved stories, private questions, and a note for the next visit.
 class VisitPrepSheet extends StatefulWidget {
   /// Creates the sheet.
-  const VisitPrepSheet({super.key});
+  const VisitPrepSheet({this.onJumpToStory, super.key});
+
+  /// Dismisses the sheet and opens the saved story with this id in the deck.
+  final ValueChanged<String>? onJumpToStory;
 
   @override
   State<VisitPrepSheet> createState() => _VisitPrepSheetState();
@@ -172,15 +296,27 @@ class VisitPrepSheet extends StatefulWidget {
 class _VisitPrepSheetState extends State<VisitPrepSheet> {
   final _emptyFocusNode = FocusNode(debugLabel: 'visitEmpty');
   final _storyFocusNodes = <String, FocusNode>{};
-  String? _removalNotice;
-  var _removalCount = 0;
+  final _confirmingIds = <String>{};
 
   FocusNode _focusNodeFor(String storyId) => _storyFocusNodes.putIfAbsent(
     storyId,
     () => FocusNode(debugLabel: 'story:$storyId'),
   );
 
-  void _removeStory(
+  void _requestRemove(
+    ReaderController controller,
+    List<SavedStory> savedStories,
+    int index,
+  ) {
+    final storyId = savedStories[index].story.id;
+    if (controller.state.needsRemovalConfirmation(storyId)) {
+      setState(() => _confirmingIds.add(storyId));
+      return;
+    }
+    _confirmRemove(controller, savedStories, index);
+  }
+
+  void _confirmRemove(
     ReaderController controller,
     List<SavedStory> savedStories,
     int index,
@@ -195,10 +331,7 @@ class _VisitPrepSheetState extends State<VisitPrepSheet> {
         : remaining[index < remaining.length ? index : remaining.length - 1]
               .story
               .id;
-    setState(() {
-      _removalCount++;
-      _removalNotice = AppCopy.visitRemoved(story.headline);
-    });
+    setState(() => _confirmingIds.remove(story.id));
     controller.toggleSave(story.id);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -225,15 +358,16 @@ class _VisitPrepSheetState extends State<VisitPrepSheet> {
   Widget build(BuildContext context) {
     final controller = ReaderScope.of(context, aspect: ReaderAspect.savedList);
     final savedStories = controller.state.saved;
+    final lastRemoved = controller.lastRemoved;
     return ReaderSheet(
       title: AppCopy.visitTitle,
       children: [
         const _Paragraph(AppCopy.visitIntro, style: ChairsideType.note),
-        if (_removalNotice case final notice?)
-          Semantics(
-            key: ValueKey(_removalCount),
-            liveRegion: true,
-            child: _Paragraph(notice, style: ChairsideType.note),
+        if (lastRemoved != null)
+          UndoRemovalBar(
+            key: ValueKey('undo:${lastRemoved.saved.story.id}'),
+            headline: lastRemoved.saved.story.headline,
+            onUndo: controller.undoRemove,
           ),
         if (savedStories.isEmpty)
           Focus(
@@ -244,10 +378,24 @@ class _VisitPrepSheetState extends State<VisitPrepSheet> {
           _SavedStory(
             key: ValueKey(saved.story.id),
             story: saved.story,
+            savedOn: saved.savedOn,
             isRetracted: saved.isRetracted,
+            isConfirmingRemoval: _confirmingIds.contains(saved.story.id),
             controller: controller,
             headingFocusNode: _focusNodeFor(saved.story.id),
-            onRemove: () => _removeStory(controller, savedStories, index),
+            onReadStory: () {
+              if (widget.onJumpToStory case final jump?) {
+                jump(saved.story.id);
+              } else {
+                controller.jumpToStory(saved.story.id);
+                Navigator.of(context).maybePop();
+              }
+            },
+            onRemove: () => _requestRemove(controller, savedStories, index),
+            onKeepSaved: () =>
+                setState(() => _confirmingIds.remove(saved.story.id)),
+            onConfirmRemove: () =>
+                _confirmRemove(controller, savedStories, index),
           ),
         const _VisitNoteField(),
         const _VisitPrepActions(),
@@ -280,19 +428,29 @@ class _VisitPrepActions extends StatelessWidget {
       context,
       aspect: ReaderAspect.visitPrepActions,
     );
-    final state = controller.state;
-    if (state.saved.isEmpty && state.visitNote.isEmpty) {
+    if (!controller.hasVisitPrepExport) {
       return const SizedBox.shrink();
     }
-    return CapsuleGroup(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: ChairsideTokens.spaceM,
       children: [
-        Capsule(
-          label: AppCopy.visitShare,
-          onPressed: controller.shareVisitPrep,
-        ),
-        Capsule(
-          label: AppCopy.visitPrint,
-          onPressed: controller.printVisitPrep,
+        if (controller.hasRetractedSaved)
+          const _Paragraph(
+            AppCopy.visitRetractedExcluded,
+            style: ChairsideType.note,
+          ),
+        CapsuleGroup(
+          children: [
+            Capsule(
+              label: AppCopy.visitShare,
+              onPressed: controller.shareVisitPrep,
+            ),
+            Capsule(
+              label: AppCopy.visitPrint,
+              onPressed: controller.printVisitPrep,
+            ),
+          ],
         ),
       ],
     );
@@ -302,22 +460,37 @@ class _VisitPrepActions extends StatelessWidget {
 class _SavedStory extends StatelessWidget {
   const _SavedStory({
     required this.story,
+    required this.savedOn,
     required this.isRetracted,
+    required this.isConfirmingRemoval,
     required this.controller,
     required this.headingFocusNode,
+    required this.onReadStory,
     required this.onRemove,
+    required this.onKeepSaved,
+    required this.onConfirmRemove,
     super.key,
   });
 
   final Story story;
+  final CalendarDate savedOn;
   final bool isRetracted;
+  final bool isConfirmingRemoval;
   final ReaderController controller;
   final FocusNode headingFocusNode;
+  final VoidCallback onReadStory;
   final VoidCallback onRemove;
+  final VoidCallback onKeepSaved;
+  final VoidCallback onConfirmRemove;
 
   @override
   Widget build(BuildContext context) {
     final palette = ReaderTheme.of(context).palette;
+    final hasQuestion =
+        (controller.state.savedStory(story.id)?.question ?? '').isNotEmpty;
+    final metaLine =
+        '${story.badgeLine}\u00A0· '
+        '${AppCopy.visitSaved(formatLongDate(savedOn))}';
     return DecoratedBox(
       decoration: BoxDecoration(
         color: palette.inset,
@@ -329,11 +502,28 @@ class _SavedStory extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: ChairsideTokens.spaceM,
           children: [
-            Focus(focusNode: headingFocusNode, child: _Heading(story.headline)),
-            _Paragraph(
-              story.badgeLine,
-              style: ChairsideType.badge,
-              color: palette.secondaryText,
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: ChairsideTokens.spaceXs,
+              children: [
+                Focus(
+                  focusNode: headingFocusNode,
+                  child: _Heading(story.headline),
+                ),
+                _Paragraph(
+                  metaLine,
+                  style: ChairsideType.badge,
+                  color: palette.secondaryText,
+                ),
+                _Paragraph(
+                  formatSourceCitation(
+                    story.primarySource,
+                    nonBreakingDots: true,
+                  ),
+                  style: ChairsideType.caption,
+                  color: palette.secondaryText,
+                ),
+              ],
             ),
             if (isRetracted)
               _Paragraph(
@@ -341,16 +531,41 @@ class _SavedStory extends StatelessWidget {
                 style: ChairsideType.bodyStrong,
                 color: palette.accentAttention,
               ),
+            if (story.correctionNote case final note? when note.isNotEmpty)
+              BoldLead(
+                AppCopy.correctionLabel,
+                note,
+                leadColor: palette.accentAttention,
+              ),
             _SavedStoryQuestion(storyId: story.id, headline: story.headline),
-            CapsuleGroup(
-              children: [
-                Capsule(
-                  label: AppCopy.visitRemove,
-                  semanticsLabel: AppCopy.visitRemoveStory(story.headline),
-                  onPressed: onRemove,
-                ),
-              ],
-            ),
+            if (isConfirmingRemoval)
+              RemovalConfirmation(
+                hasQuestion: hasQuestion,
+                onKeep: onKeepSaved,
+                onConfirm: onConfirmRemove,
+              )
+            else
+              CapsuleGroup(
+                children: [
+                  Capsule(
+                    label: AppCopy.visitReadStory,
+                    semanticsLabel: AppCopy.visitReadStoryLabel(story.headline),
+                    onPressed: onReadStory,
+                  ),
+                  Capsule(
+                    label: AppCopy.sourceLink,
+                    kind: ControlKind.link,
+                    hint: AppCopy.sourceLinkHint,
+                    onPressed: () =>
+                        controller.device.openLink(story.primarySource.url),
+                  ),
+                  Capsule(
+                    label: AppCopy.visitRemove,
+                    semanticsLabel: AppCopy.visitRemoveStory(story.headline),
+                    onPressed: onRemove,
+                  ),
+                ],
+              ),
           ],
         ),
       ),

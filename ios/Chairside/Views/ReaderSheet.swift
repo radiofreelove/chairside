@@ -11,6 +11,9 @@ struct ReaderSheet<Content: View>: View {
   /// What the sheet is about.
   let title: String
 
+  /// What the close button says. Defaults to `Done`.
+  var closeLabel: String = ChairsideCopy.sheetClose
+
   /// The content, from top to bottom.
   @ViewBuilder let content: Content
 
@@ -51,7 +54,7 @@ struct ReaderSheet<Content: View>: View {
     .scrollBounceBehavior(.basedOnSize)
     .scrollDismissesKeyboard(.interactively)
     .safeAreaInset(edge: .bottom, spacing: 0) {
-      DoneBar(surface: window.palette.card, isTyping: isTyping) {
+      DoneBar(surface: window.palette.card, isTyping: isTyping, label: closeLabel) {
         if isTyping { Keyboard.hide() } else { dismiss() }
       }
     }
@@ -92,6 +95,9 @@ struct DoneBar: View {
   /// Whether the bar stands on the keyboard.
   let isTyping: Bool
 
+  /// What the button says. Defaults to `Done`.
+  var label: String = ChairsideCopy.sheetClose
+
   /// Closes what is open.
   let action: @MainActor () -> Void
 
@@ -102,8 +108,9 @@ struct DoneBar: View {
     let edge = Tokens.Dock.margin + Tokens.Dock.padding
     let isOnHomeStrip = !isTyping && theme.safeBottom > 0
     MainButton(
-      label: ChairsideCopy.sheetClose, width: theme.columnWidth - 2 * edge, action: action
+      label: label, width: theme.columnWidth - 2 * edge, action: action
     )
+    .accessibilityIdentifier("sheetClose")
     .frame(maxWidth: .infinity)
     .padding(.top, Tokens.Space.s)
     .padding(.bottom, isOnHomeStrip ? Tokens.Dock.padding : edge)

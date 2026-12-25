@@ -10,6 +10,7 @@ import '../model/edition_format_exception.dart';
 import '../model/json_object.dart';
 import '../model/story.dart';
 import '../model/wire_patterns.dart';
+import 'edition_deck.dart';
 
 /// The light or dark look that the reader chose.
 enum ReaderLook {
@@ -187,6 +188,7 @@ final class ReaderState {
     this.nods = const [],
     this.visitNote = '',
     this.comfort = const ComfortPreferences(),
+    this.openStoryId,
   });
 
   /// Reads the stored form.
@@ -238,6 +240,7 @@ final class ReaderState {
           ThumbSide.right,
         ),
       ),
+      openStoryId: _openStoryId(json['open_story_id']),
     );
   }
 
@@ -265,12 +268,30 @@ final class ReaderState {
   /// How the reader likes to read.
   final ComfortPreferences comfort;
 
+  /// The id of the open story, [endOfEditionMarker] for the resting card, or
+  /// null for the first story.
+  final String? openStoryId;
+
   /// Whether the story with [id] is saved.
   bool isSaved(String id) => saved.any((item) => item.story.id == id);
 
   /// The saved copy of the story with [id], or null.
   SavedStory? savedStory(String id) =>
       saved.firstWhereOrNull((item) => item.story.id == id);
+
+  /// Whether removing the saved story with [storyId] needs confirmation first.
+  ///
+  /// Returns `true` when the saved copy has a non-empty private question or
+  /// when the story is absent from [edition], because removing it would lose
+  /// the only local copy. Returns `false` when the story is not saved.
+  bool needsRemovalConfirmation(String storyId) {
+    final item = savedStory(storyId);
+    if (item == null) return false;
+    if (item.question.isNotEmpty) return true;
+    final inEdition =
+        edition?.stories.any((story) => story.id == storyId) ?? false;
+    return !inEdition;
+  }
 
   /// Whether the story with [id] has a quiet nod.
   bool hasNod(String id) => nods.contains(id);
@@ -284,6 +305,7 @@ final class ReaderState {
     List<String>? nods,
     String? visitNote,
     ComfortPreferences? comfort,
+    Object? openStoryId = _unset,
   }) => ReaderState(
     edition: edition ?? this.edition,
     watermark: watermark ?? this.watermark,
@@ -292,6 +314,9 @@ final class ReaderState {
     nods: nods ?? this.nods,
     visitNote: visitNote ?? this.visitNote,
     comfort: comfort ?? this.comfort,
+    openStoryId: identical(openStoryId, _unset)
+        ? this.openStoryId
+        : openStoryId as String?,
   );
 
   /// The stored form.
@@ -303,8 +328,16 @@ final class ReaderState {
     'nods': nods,
     'visit_note': visitNote,
     'comfort': comfort.toJson(),
+    'open_story_id': openStoryId,
   };
 }
+
+const _unset = Object();
+
+String? _openStoryId(Object? value) => switch (value) {
+  final String id when id == endOfEditionMarker || isLowercaseUuid(id) => id,
+  _ => null,
+};
 
 T? _tryRead<T extends Object>(T Function() read) {
   try {

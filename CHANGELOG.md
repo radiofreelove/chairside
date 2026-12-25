@@ -10,6 +10,7 @@ Until the first build goes to TestFlight, changes are grouped by day. From 1.0 (
 
 - `.github/workflows/ci.yml` now runs a `lint` job with `shellcheck --severity=style` on all tracked `.sh` scripts and a checksum-verified `actionlint` v1.7.12 binary on `.github/workflows/*.yml`, and `All checks` waits for it (PR #44).
 - Zero-dependency POSIX Git hooks in `.githooks/pre-commit` (format and codegen checks) and `.githooks/pre-push` (analysis, tests, and repository checks), enabled once per clone with `git config core.hooksPath .githooks` and documented in `docs/development.md`, `AGENTS.md`, and `CONTRIBUTING.md` (PR #51).
+- Reader accessibility and workflow improvements across `chairside_core`, Flutter, and SwiftUI: inline story counts and live matching totals in the filter sheet (PR #56); inline manual-refresh checking feedback and persisted reading position across cold starts, resetting to story 1 on a new calendar day while staying at the end on same-day withdrawals (PR #57); main-screen retraction notices with Visit prep links and exclusion of retracted stories from shared and printed Visit prep exports (PR #58); inline confirmation before removing saved stories with a private question or from an earlier edition, paired with a non-expiring inline undo bar (PR #59); and `Read story` jump actions, saved dates, clinical citations, correction notes, summaries, takeaways, and source links in Visit prep (PR #60).
 
 ### Security
 
@@ -17,6 +18,7 @@ Until the first build goes to TestFlight, changes are grouped by day. From 1.0 (
 
 ### Changed
 
+- Plain-language reader copy and model names (PR #52); mode-aware masthead, active filter banner, and dock status indicators (PR #53); and glossary term capsules surfaced in layer one with certainty spoken first when reading aloud (PR #55).
 - The daily run schedule in `.github/workflows/daily-edition.yml` and matching docs and wiki pages moves from `08:17 UTC` to `10:17 UTC` so the initial run starts after these updates land.
 - The iOS workflow (`.github/workflows/ios-ci-release.yml`) now compiles the `Chairside` scheme once in `parity` with `xcodebuild build-for-testing`, packs `ios/DerivedData/Build/Products` into a tar artifact with 1-day retention, and runs `screens` via `xcodebuild test-without-building -xctestrun` without installing XcodeGen or recompiling. Pull requests and `claude/**` pushes now run `screens` on `iPhone SE (3rd generation)` (`320x568`, audited), cutting pull request `macos-26` runner acquisitions from five to two, while pushes to `main` and `workflow_dispatch` runs still verify all four simulators and produce all three App Store screenshot sets before `release`. See [ADR-0019](docs/decisions/0019-ios-single-build-and-split-pr-matrix.md) (PR #46).
 - The shared `.github/actions/set-up-dart/action.yml` action now caches the Flutter SDK (`cache: true` on `subosito/flutter-action`) and `~/.pub-cache` (via pinned `actions/cache` keyed by `runner.os` and `pubspec.lock`) across workflow runs (PR #39).

@@ -86,6 +86,65 @@ final class ReaderModelTests: XCTestCase {
     device.now.addTimeInterval(2 * 86_400)
     let model = await device.launch()
     XCTAssertEqual(model.editionNotice, .stale)
+    XCTAssertTrue(ReaderNotice.stale.canRetry)
+  }
+
+  func testManualRefreshShowsCheckingNoticeWhileAutomaticStaysQuiet() async throws {
+    let device = try TestDevice(for: self)
+    await device.server.serve(try samples.first())
+    device.now.addTimeInterval(2 * 86_400)
+    let model = await device.launch()
+    XCTAssertEqual(model.editionNotice, .stale)
+
+    var noticeDuringManual: ReaderNotice?
+    await device.server.loseTheNextRequest {
+      noticeDuringManual = model.editionNotice
+    }
+    await model.refresh(manual: true)
+    XCTAssertEqual(noticeDuringManual, .checking)
+    XCTAssertEqual(model.editionNotice, .offlineCached)
+
+    var noticeDuringAutomatic: ReaderNotice?
+    await device.server.loseTheNextRequest {
+      noticeDuringAutomatic = model.editionNotice
+    }
+    await model.refresh()
+    XCTAssertNil(noticeDuringAutomatic)
+  }
+
+  func testReadingPositionSurvivesColdStartAndResetsOnANewEdition() async throws {
+    let device = try TestDevice(for: self)
+    await device.server.serve(try samples.first())
+    let first = await device.launch()
+    first.turnOn()
+    first.turnOn()
+    let storyThreeID = first.stories[2].id
+    XCTAssertEqual(first.deck.index, 2)
+    XCTAssertEqual(first.state.openStoryID, storyThreeID)
+
+    // Cold start on the same edition restores Story 3.
+    let restored = await device.coldStart()
+    XCTAssertEqual(restored.deck.index, 2)
+    XCTAssertEqual(restored.openStory?.id, storyThreeID)
+
+    // Moving to the resting card also survives cold start.
+    for _ in 0..<4 { restored.turnOn() }
+    XCTAssertTrue(restored.deck.isAtEnd)
+    XCTAssertEqual(restored.state.openStoryID, EditionDeck.endOfEditionMarker)
+
+    let restoredEnd = await device.coldStart()
+    XCTAssertTrue(restoredEnd.deck.isAtEnd)
+
+    // A same-day update that only withdraws stories keeps the reader at the end.
+    await device.server.serve(try samples.second())
+    await restoredEnd.refresh()
+    XCTAssertTrue(restoredEnd.deck.isAtEnd)
+
+    // A new day's edition resets to Story 1.
+    await device.server.serve(try samples.nextDay())
+    await restoredEnd.refresh()
+    XCTAssertEqual(restoredEnd.deck.index, 0)
+    XCTAssertEqual(restoredEnd.openStory?.id, restoredEnd.stories[0].id)
   }
 
   func testComingBackAsksAgainOnlyAfterThreeHours() async throws {
@@ -301,6 +360,48 @@ final class ReaderModelTests: XCTestCase {
     XCTAssertEqual(model.deck.index, 0)
   }
 
+  func testJumpToStoryKeepsCurrentFilterWhenVisibleAndSwitchesToSavedWhenAbsent() async throws {
+    let device = try TestDevice(for: self)
+    await device.server.serve(try samples.first())
+    let model = await device.launch()
+    let target = model.stories[3]
+    model.toggleSave(target.id)
+    model.toggleListening(to: model.stories[0])
+
+    // Present in the current visible deck: keeps current filter and jumps directly.
+    model.jumpToStory(target.id)
+    XCTAssertTrue(model.filter.isEverything)
+    XCTAssertEqual(model.openStory?.id, target.id)
+    XCTAssertEqual(model.deck.index, 3)
+    XCTAssertNil(device.voice.lines)
+
+    // Hidden by an active topic filter: switches to Saved and lands on that story.
+    let otherTopic = model.stories[1].cancerTag
+    XCTAssertNotEqual(otherTopic, target.cancerTag)
+    model.toggleTopic(otherTopic)
+    XCTAssertFalse(model.stories.contains { $0.id == target.id })
+    model.jumpToStory(target.id)
+    XCTAssertTrue(model.filter.savedOnly)
+    XCTAssertEqual(model.openStory?.id, target.id)
+    XCTAssertEqual(model.deck.index, 0)
+
+    // Saved story from an earlier edition no longer in today's edition: switches to Saved.
+    let earlierID = model.state.edition!.stories[0].id
+    model.showEverything()
+    model.toggleSave(earlierID)
+    await device.server.serve(try samples.second())
+    await model.refresh()
+    XCTAssertFalse(model.stories.contains { $0.id == earlierID })
+    model.jumpToStory(earlierID)
+    XCTAssertTrue(model.filter.savedOnly)
+    XCTAssertEqual(model.openStory?.id, earlierID)
+
+    // Unknown story leaves deck unchanged.
+    let before = model.deck
+    model.jumpToStory("00000000-0000-4000-8000-999999999999")
+    XCTAssertEqual(model.deck, before)
+  }
+
   func testAFilterStartsAtItsFirstStory() async throws {
     let device = try TestDevice(for: self)
     await device.server.serve(try samples.first())
@@ -341,6 +442,27 @@ final class ReaderModelTests: XCTestCase {
 
     model[shows: .everything] = false
     XCTAssertTrue(model[shows: .everything], "There is always something to show")
+  }
+
+  func testFilterCountsReflectEditionSavedAndSupportiveCareOverlap() async throws {
+    let device = try TestDevice(for: self)
+    await device.server.serve(try samples.first())
+    let model = await device.launch()
+    let counts = model.filterCounts
+    XCTAssertEqual(counts.all, 6)
+    XCTAssertEqual(counts.saved, 0)
+    XCTAssertEqual(counts.count(for: .breast), 1)
+    XCTAssertEqual(counts.count(for: .supportiveCare), 3)
+    XCTAssertEqual(counts.count(for: .sarcoma), 0)
+
+    model.toggleSave(model.stories[0].id)
+    XCTAssertEqual(model.filterCounts.saved, 1)
+
+    // Breast (1, supportive care) + Supportive Care (3) deduplicates to 3 visible stories.
+    model.toggleTopic(.breast)
+    model.toggleTopic(.supportiveCare)
+    XCTAssertEqual(model.stories.count, 3)
+    XCTAssertEqual(ChairsideCopy.filterDone(count: model.stories.count), "Show 3 stories")
   }
 
   func testAWiderChoiceOfTopicsStartsAtItsFirstStory() async throws {
@@ -546,6 +668,8 @@ final class ReaderModelTests: XCTestCase {
       _ = model.editionDate
       _ = model.editionNotice
       _ = model.emptyNotice
+      _ = model.retractedSavedNotice
+      _ = model.hasRetractedSaved
       _ = model.isSaved(first.id)
       _ = model.isRetracted(first.id)
       _ = model.hasNod(first.id)
@@ -612,6 +736,69 @@ final class ReaderModelTests: XCTestCase {
 
     let afterTurn = LocalStore(defaults: defaults).state
     XCTAssertEqual(afterTurn.savedStory(story.id)?.question, "Updated before turning page.")
+  }
+
+  func testRetractedSavedStorySurfacesNoticeAndIsExcludedFromVisitPrepExport() async throws {
+    let device = try TestDevice(for: self)
+    await device.server.serve(try samples.first())
+    let model = await device.launch()
+    let first = model.stories[0]
+    let second = model.stories[1]
+    model.toggleSave(first.id)
+    model.updateQuestion(first.id, "Keep this private question.")
+    model.toggleSave(second.id)
+    XCTAssertNil(model.retractedSavedNotice)
+    XCTAssertFalse(model.hasRetractedSaved)
+
+    await device.server.serve(try samples.second())
+    await model.refresh()
+
+    XCTAssertEqual(model.retractedSavedNotice, .retractedSaved)
+    XCTAssertTrue(model.hasRetractedSaved)
+    XCTAssertFalse(model.visitPrep.isEmpty)
+    XCTAssertFalse(model.visitPrep.plainText.contains(first.headline))
+    XCTAssertFalse(model.visitPrep.printHTML.contains(first.headline))
+    XCTAssertTrue(model.visitPrep.plainText.contains("1. \(second.headline)"))
+    XCTAssertTrue(model.visitPrep.printHTML.contains("<h3>1. \(second.headline)</h3>"))
+
+    // Removing the only active story leaves only the retracted one, so export is empty.
+    model.toggleSave(second.id)
+    XCTAssertTrue(model.visitPrep.isEmpty)
+
+    // Removing the retracted story clears the notice.
+    model.toggleSave(first.id)
+    XCTAssertNil(model.retractedSavedNotice)
+    XCTAssertFalse(model.hasRetractedSaved)
+  }
+
+  func testRemovalConfirmationAndUndoPreserveQuestionAndPosition() async throws {
+    let device = try TestDevice(for: self)
+    await device.server.serve(try samples.first())
+    let model = await device.launch()
+    let first = model.stories[0]
+    let second = model.stories[1]
+
+    model.toggleSave(first.id)
+    model.toggleSave(second.id)
+    XCTAssertFalse(model.needsRemovalConfirmation(first.id))
+
+    model.updateQuestion(first.id, "Does our center offer this?")
+    XCTAssertTrue(model.needsRemovalConfirmation(first.id))
+
+    model.toggleSave(first.id)
+    XCTAssertEqual(model.savedStories.map(\.id), [second.id])
+    XCTAssertEqual(model.lastRemoved?.saved.id, first.id)
+    XCTAssertEqual(model.lastRemoved?.index, 1)
+
+    model.undoRemove()
+    XCTAssertNil(model.lastRemoved)
+    XCTAssertEqual(model.savedStories.map(\.id), [second.id, first.id])
+    XCTAssertEqual(model.question(for: first.id), "Does our center offer this?")
+
+    model.toggleSave(second.id)
+    XCTAssertNotNil(model.lastRemoved)
+    model.turnOn()
+    XCTAssertNil(model.lastRemoved)
   }
 }
 
