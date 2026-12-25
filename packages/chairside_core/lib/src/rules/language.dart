@@ -1,3 +1,4 @@
+import '../design/house_style.dart';
 import 'doubt.dart';
 import 'findings.dart';
 import 'limits.dart';
@@ -243,12 +244,12 @@ final _languageRules = <({RuleId id, RegExp pattern, String message})>[
   ),
   (
     id: RuleId.formLongDash,
-    pattern: RegExp('[\u2012-\u2015\u2e3a\u2e3b]'),
+    pattern: longDashPattern,
     message: 'Use a comma, a colon, parentheses, or a new sentence.',
   ),
   (
     id: RuleId.formCurlyQuote,
-    pattern: RegExp('[\u2018-\u201f\u2032-\u2037]'),
+    pattern: curlyQuotePattern,
     message: 'Use straight quotation marks and apostrophes.',
   ),
   (

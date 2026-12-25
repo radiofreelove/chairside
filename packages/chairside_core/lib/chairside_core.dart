@@ -14,7 +14,7 @@ export 'src/design/app_copy.dart';
 export 'src/design/app_links.dart';
 export 'src/design/color.dart';
 export 'src/design/design_tokens.dart';
-export 'src/design/house_style.dart';
+export 'src/design/house_style.dart' hide curlyQuotePattern, longDashPattern;
 export 'src/design/line_icons.dart';
 export 'src/design/pane_drawings.dart';
 export 'src/design/token_validator.dart';
