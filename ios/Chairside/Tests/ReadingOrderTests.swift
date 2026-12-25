@@ -220,6 +220,10 @@ final class ReadingOrderTests: XCTestCase {
     let certainty = ChairsideCertainty.of(story.evidenceStage, story.approvalPathway)
     var words = [story.badgeLine, story.headline, certainty.text, story.whyItMatters]
     for takeaway in story.keyTakeaways { words.append("\(takeaway.label) \(takeaway.text)") }
+    if !story.glossary.isEmpty {
+      words.append(ChairsideCopy.glossaryHeading)
+      for item in story.glossary { words.append(item.term) }
+    }
     words.append(contentsOf: [
       ChairsideCopy.listenOff, ChairsideCopy.saveOff, ChairsideCopy.nodOff,
       ChairsideCopy.layerTwoToggle, ChairsideCopy.verificationFooter,

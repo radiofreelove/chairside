@@ -36,12 +36,26 @@ extension ChairsideStory {
   /// The badge as it stands on a screen, where no line starts with its dot.
   var badgeLine: String { badge.replacingOccurrences(of: " ·", with: "\u{A0}·") }
 
+  /// The badge as a voice reads it, with commas instead of middle dots.
+  var spokenBadge: String {
+    badge
+      .split(separator: "·", omittingEmptySubsequences: false)
+      .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+      .joined(separator: ", ")
+  }
+
   /// What the read-aloud button says, one entry per breath.
   ///
   /// The warning about a retracted story comes first, as it does on the page.
-  /// The study notes are read only when the reader has opened them.
+  /// The study badge, headline, and evidence certainty come next, followed by
+  /// any correction note, the summary, and the takeaways. The study notes are
+  /// read only when the reader has opened them.
   func listenScript(withNotes: Bool, isRetracted: Bool) -> [String] {
-    var script = isRetracted ? [ChairsideCopy.retractedSaved, headline] : [headline]
+    let certainty = ChairsideCertainty.of(evidenceStage, approvalPathway)
+    var script = isRetracted ? [ChairsideCopy.retractedSaved] : []
+    script.append(spokenBadge)
+    script.append(headline)
+    script.append(certainty.text)
     if let correctionNote {
       script.append("\(ChairsideCopy.correctionLabel). \(correctionNote)")
     }

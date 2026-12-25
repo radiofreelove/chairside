@@ -113,6 +113,32 @@ class StorySheet extends StatelessWidget {
             top: index == 0 ? ChairsideTokens.spaceXl : ChairsideTokens.spaceM,
             child: BoldLead(item.label, item.text),
           ),
+        if (story.glossary.isNotEmpty) ...[
+          Inside(
+            top: ChairsideTokens.spaceXxl,
+            child: Semantics(
+              header: true,
+              headingLevel: 3,
+              child: const WholeWords(
+                AppCopy.glossaryHeading,
+                style: ChairsideType.bodyStrong,
+              ),
+            ),
+          ),
+          Inside(
+            top: ChairsideTokens.spaceM,
+            child: CapsuleGroup(
+              children: [
+                for (final item in story.glossary)
+                  Capsule(
+                    label: item.term,
+                    hint: AppCopy.glossaryHint,
+                    onPressed: () => onOpenWord(item),
+                  ),
+              ],
+            ),
+          ),
+        ],
         Inside(
           top: ChairsideTokens.spaceXxl,
           child: _StoryActions(story: story),
@@ -121,11 +147,7 @@ class StorySheet extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.only(top: ChairsideTokens.spaceXxl),
           child: ShadedPart(
-            child: StudyNotes(
-              story: story,
-              controller: controller,
-              onOpenWord: onOpenWord,
-            ),
+            child: StudyNotes(story: story, controller: controller),
           ),
         ),
         Inside(

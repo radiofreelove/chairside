@@ -29,11 +29,11 @@ final class ReaderJourneyTests: XCTestCase {
     let reader = try AppUnderTest()
     let notes = reader.button(ChairsideCopy.layerTwoToggle)
     XCTAssertFalse(reader.text(ChairsideCopy.howItWorks).exists)
-    reader.press(notes)
-    reader.expect(reader.text(ChairsideCopy.howItWorks))
     reader.press("Disease-free survival")
     reader.expect(reader.button(ChairsideCopy.sheetClose))
     reader.closeSheet()
+    reader.press(notes)
+    reader.expect(reader.text(ChairsideCopy.howItWorks))
     reader.press(notes)
     reader.expectGone(reader.text(ChairsideCopy.howItWorks))
   }
@@ -229,7 +229,7 @@ final class StoreScreenshotTests: XCTestCase {
 
     reader.press(ChairsideCopy.saveOff)
     reader.press(ChairsideCopy.layerTwoToggle)
-    reader.reveal(reader.text(ChairsideCopy.glossaryHeading))
+    reader.reveal(reader.text(ChairsideCopy.whatsMissing))
     take("2-study-notes")
 
     reader.press(ChairsideCopy.dockVisitPrep)

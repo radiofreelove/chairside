@@ -89,10 +89,7 @@ void main() {
   _picture('about', steps: (r) => r.press(AppCopy.dockAbout));
   _picture(
     'glossary',
-    steps: (r) async {
-      await r.press(AppCopy.layerTwoToggle);
-      await r.press(sampleEdition.stories.first.glossary.first.term);
-    },
+    steps: (r) => r.press(sampleEdition.stories.first.glossary.first.term),
   );
   _picture(
     'left-hand',

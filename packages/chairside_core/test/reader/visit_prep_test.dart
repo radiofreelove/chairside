@@ -117,17 +117,22 @@ Chairside is educational and is not medical advice. Bring any questions to your 
   });
 
   group('reading aloud', () {
-    test('says the headline, why it matters, then the takeaways', () {
-      expect(listenScript(story, withNotes: false, isRetracted: false), [
-        story.headline,
-        'Why it matters. ${story.whyItMatters}',
-        for (final item in story.keyTakeaways) '${item.label}. ${item.text}',
-      ]);
-    });
+    test(
+      'says the badge, headline, certainty, why it matters, then takeaways',
+      () {
+        expect(listenScript(story, withNotes: false, isRetracted: false), [
+          'Phase 3 trial, Nausea prevention',
+          story.headline,
+          'Strong evidence, step 3 of 4',
+          'Why it matters. ${story.whyItMatters}',
+          for (final item in story.keyTakeaways) '${item.label}. ${item.text}',
+        ]);
+      },
+    );
 
     test('adds the study notes when they are open', () {
       final script = listenScript(story, withNotes: true, isRetracted: false);
-      expect(script.skip(5), [
+      expect(script.skip(7), [
         'How it works. ${story.howItWorks}',
         "What we still don't know. ${story.whatsMissing}",
       ]);
@@ -140,13 +145,13 @@ Chairside is educational and is not medical advice. Bring any questions to your 
       ]);
     });
 
-    test('says a correction right after the headline', () {
+    test('says a correction right after the evidence certainty', () {
       final corrected = story.withCorrection(
         note: 'We fixed the number of adults.',
         updatedAt: DateTime.utc(2027, 1, 16),
       );
       expect(
-        listenScript(corrected, withNotes: false, isRetracted: false)[1],
+        listenScript(corrected, withNotes: false, isRetracted: false)[3],
         'Correction. We fixed the number of adults.',
       );
     });

@@ -39,6 +39,9 @@ void main() {
       'text: Strong evidence, step 3 of 4',
       'text: ${story.whyItMatters}',
       for (final item in story.keyTakeaways) 'text: ${item.label} ${item.text}',
+      'heading 3: ${AppCopy.glossaryHeading}',
+      for (final item in story.glossary)
+        'button: ${item.term} (${AppCopy.glossaryHint})',
       'button: ${AppCopy.listenOff}',
       'button: ${AppCopy.saveOff}',
       'button: ${AppCopy.nodOff}',
@@ -64,9 +67,6 @@ void main() {
       'text: ${story.howItWorks}',
       'heading 3: ${AppCopy.whatsMissing}',
       'text: ${story.whatsMissing}',
-      'heading 3: ${AppCopy.glossaryHeading}',
-      for (final item in story.glossary)
-        'button: ${item.term} (${AppCopy.glossaryHint})',
       'heading 3: ${AppCopy.sourceHeading}',
       'text: ${source.title}',
       'text: The New England Journal of Medicine. Published 1 June 2025.',
@@ -116,7 +116,6 @@ void main() {
   ) async {
     final semantics = tester.ensureSemantics();
     final reader = await _open(tester);
-    await reader.press(AppCopy.layerTwoToggle);
     final word = story.glossary.first;
     await reader.press(word.term);
     expect(reader.heard, [
@@ -368,7 +367,7 @@ void main() {
 
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.pumpAndSettle();
-    expect(hasRing(AppCopy.listenOff), isTrue);
+    expect(hasRing(story.glossary.first.term), isTrue);
   });
 
   testWidgets('opening a sheet right after a turn cancels page focus handoff', (

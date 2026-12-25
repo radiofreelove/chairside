@@ -8,13 +8,13 @@ It is not in the App Store yet. The [roadmap](roadmap.md) shows what is missing.
 
 | Place | What it is for |
 | --- | --- |
-| Story | One page for each story, six at most, then a resting page |
-| Study notes | How the treatment works, what is still unknown, and words to know, folded away until someone wants them |
+| Story | One page for each story, six at most, with plain-language words to know below the takeaways, then a resting page |
+| Study notes | How the treatment works, what is still unknown, and the primary source, folded away until someone wants them |
 | Filter | 13 topics, saved stories, or everything |
 | Comfort | Light or evening colors, three steps of text size on top of the device's own, and the side of the thumb |
 | Visit prep | Saved stories with a private question each, a note for the visit, and one page to share or print |
 | About | How stories are made, links to the method, the corrections, and the privacy policy, and a way to report an error |
-| Listen | Reads a story aloud on the device. A saved story that was retracted starts with its warning. |
+| Listen | Reads a story aloud on the device, starting with the study badge, headline, and evidence certainty before the summary. A saved story that was retracted starts with its warning. |
 | Quiet nod | A private mark that a story mattered. Nobody else sees it. |
 
 [Design system](design-system.md) describes how all of this looks.

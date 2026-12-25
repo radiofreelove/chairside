@@ -27,11 +27,12 @@ struct StoryView: View {
         .inside(top: Space.l)
       }
       StoryFindings(story: story)
+      StoryGlossary(story: story, openWord: openWord)
       StoryActions(story: story, model: model)
         .inside(top: Space.xxl)
       StoryQuestionSection(storyID: story.id, model: model)
       ShadedPart {
-        StudyNotes(story: story, model: model, openWord: openWord)
+        StudyNotes(story: story, model: model)
       }
       .padding(.top, Space.xxl)
       Words(ChairsideCopy.verificationFooter, ChairsideType.caption, .secondary)
@@ -97,6 +98,31 @@ private struct StoryRetractionBanner: View {
     if model.isRetracted(storyID) {
       Words(ChairsideCopy.retractedSaved, ChairsideType.bodyStrong, .attention)
         .inside(top: ChairsideLayoutTokens.Space.l)
+    }
+  }
+}
+
+/// Plain-language term capsules shown in layer one when a story has a glossary.
+private struct StoryGlossary: View {
+  private typealias Space = ChairsideLayoutTokens.Space
+
+  let story: ChairsideStory
+  let openWord: @MainActor (ChairsideGlossaryItem) -> Void
+
+  @Environment(\.theme) private var theme
+
+  var body: some View {
+    if !story.glossary.isEmpty {
+      WholeWords(ChairsideCopy.glossaryHeading, ChairsideType.bodyStrong, room: theme.textWidth)
+        .accessibilityAddTraits(.isHeader)
+        .accessibilityHeading(.h3)
+        .inside(top: Space.xxl)
+      CapsuleGroup {
+        ForEach(story.glossary, id: \.self) { item in
+          CapsuleButton(label: item.term, hint: ChairsideCopy.glossaryHint) { openWord(item) }
+        }
+      }
+      .inside(top: Space.m)
     }
   }
 }
@@ -184,9 +210,6 @@ struct StudyNotes: View {
   /// for a reader who turns back to this page.
   @Bindable var model: ReaderModel
 
-  /// Opens the meaning of a word.
-  let openWord: @MainActor (ChairsideGlossaryItem) -> Void
-
   @Environment(\.theme) private var theme
 
   var body: some View {
@@ -205,15 +228,6 @@ struct StudyNotes: View {
       Words(story.howItWorks, ChairsideType.body)
       heading(ChairsideCopy.whatsMissing)
       Words(story.whatsMissing, ChairsideType.body)
-      if !story.glossary.isEmpty {
-        heading(ChairsideCopy.glossaryHeading)
-        CapsuleGroup {
-          ForEach(story.glossary, id: \.self) { item in
-            CapsuleButton(label: item.term, hint: ChairsideCopy.glossaryHint) { openWord(item) }
-          }
-        }
-        .padding(.top, Space.s)
-      }
       heading(ChairsideCopy.sourceHeading)
       source
     }

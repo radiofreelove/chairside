@@ -254,6 +254,15 @@ class _StoryPage extends StatelessComponent {
                   .text(' ${item.text}'),
                 ]),
             ]),
+            if (story.glossary.isNotEmpty)
+              div(classes: 'glossary', [
+                const h4([.text(AppCopy.glossaryHeading)]),
+                for (final item in story.glossary)
+                  details(classes: 'word', [
+                    _unfolds(item.term),
+                    p([.text(item.definition)]),
+                  ]),
+              ]),
             div(classes: 'actions', [
               ..._choice(
                 InputType.checkbox,
@@ -289,12 +298,6 @@ class _StoryPage extends StatelessComponent {
     p([.text(story.howItWorks)]),
     const h4([.text(AppCopy.whatsMissing)]),
     p([.text(story.whatsMissing)]),
-    const h4([.text(AppCopy.glossaryHeading)]),
-    for (final item in story.glossary)
-      details(classes: 'word', [
-        _unfolds(item.term),
-        p([.text(item.definition)]),
-      ]),
     const h4([.text(AppCopy.sourceHeading)]),
     p([.text('${story.primarySource.title} ${story.primarySource.publisher}')]),
     p([

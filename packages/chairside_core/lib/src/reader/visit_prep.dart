@@ -1,4 +1,5 @@
 import '../design/app_copy.dart';
+import '../enums/evidence_labels.dart';
 import '../model/calendar_date.dart';
 import '../model/story.dart';
 import 'dates.dart';
@@ -117,22 +118,35 @@ String escapeHtml(String text) => text
 
 /// What the read-aloud button says, one entry per breath.
 ///
-/// The study notes are read only [withNotes], when the reader has opened them.
 /// A story that [isRetracted] starts with the warning, so that nobody hears its
-/// findings first.
+/// findings first. The study badge, headline, and evidence certainty come next,
+/// followed by any correction note, the summary, and the takeaways. The study
+/// notes are read only [withNotes], when the reader has opened them.
 List<String> listenScript(
   Story story, {
   required bool withNotes,
   required bool isRetracted,
-}) => [
-  if (isRetracted) AppCopy.retractedSaved,
-  story.headline,
-  if (story.correctionNote case final note?)
-    '${AppCopy.correctionLabel}. $note',
-  '${AppCopy.whyItMatters}. ${story.whyItMatters}',
-  for (final item in story.keyTakeaways) '${item.label}. ${item.text}',
-  if (withNotes) ...[
-    '${AppCopy.howItWorks}. ${story.howItWorks}',
-    '${AppCopy.whatsMissing}. ${story.whatsMissing}',
-  ],
-];
+}) {
+  final certainty = evidenceCertainty(
+    story.evidenceStage,
+    pathway: story.approvalPathway,
+  );
+  return [
+    if (isRetracted) AppCopy.retractedSaved,
+    story.spokenBadge,
+    story.headline,
+    AppCopy.evidenceStep(
+      certainty.label,
+      certainty.steps,
+      EvidenceCertainty.maxSteps,
+    ),
+    if (story.correctionNote case final note?)
+      '${AppCopy.correctionLabel}. $note',
+    '${AppCopy.whyItMatters}. ${story.whyItMatters}',
+    for (final item in story.keyTakeaways) '${item.label}. ${item.text}',
+    if (withNotes) ...[
+      '${AppCopy.howItWorks}. ${story.howItWorks}',
+      '${AppCopy.whatsMissing}. ${story.whatsMissing}',
+    ],
+  ];
+}
