@@ -59,7 +59,8 @@ String formatVisitPrepPlainText(
       final story = saved.story;
       out
         ..writeln('${index + 1}. ${story.headline}')
-        ..writeln(story.badge);
+        ..writeln(story.badge)
+        ..writeln(_evidenceCertaintyLine(story));
       if (story.correctionNote case final note? when note.isNotEmpty) {
         out.writeln('${AppCopy.correctionLabel}: $note');
       }
@@ -67,13 +68,13 @@ String formatVisitPrepPlainText(
       for (final item in story.keyTakeaways) {
         out.writeln('- ${item.label}: ${item.text}');
       }
+      if (saved.question.isNotEmpty) {
+        out.writeln('${AppCopy.visitQuestion}: ${saved.question}');
+      }
       out.writeln(
         '${AppCopy.sourceHeading}: ${formatSourceCitation(story.primarySource)}, '
         '${story.primarySource.url}',
       );
-      if (saved.question.isNotEmpty) {
-        out.writeln('${AppCopy.visitQuestion}: ${saved.question}');
-      }
       out.writeln();
     }
   }
@@ -119,6 +120,7 @@ String formatVisitPrepPrintHtml(
     for (final (index, saved) in activeSaved.indexed) ...[
       '<h3>${index + 1}. ${escapeHtml(saved.story.headline)}</h3>',
       '<p>${escapeHtml(saved.story.badge)}</p>',
+      '<p>${escapeHtml(_evidenceCertaintyLine(saved.story))}</p>',
       if (saved.story.correctionNote case final note? when note.isNotEmpty)
         '<p><strong>${escapeHtml(AppCopy.correctionLabel)}:</strong> '
             '${escapeHtml(note)}</p>',
@@ -159,6 +161,18 @@ String formatVisitPrepPrintHtml(
   ].join('\n');
 }
 
+String _evidenceCertaintyLine(Story story) {
+  final certainty = evidenceCertainty(
+    story.evidenceStage,
+    pathway: story.approvalPathway,
+  );
+  return AppCopy.evidenceStep(
+    certainty.label,
+    certainty.steps,
+    EvidenceCertainty.maxSteps,
+  );
+}
+
 String _lines(String text) => escapeHtml(text).replaceAll('\n', '<br>');
 
 /// Makes [text] safe inside HTML text and quoted attributes.
@@ -180,19 +194,11 @@ List<String> listenScript(
   required bool withNotes,
   required bool isRetracted,
 }) {
-  final certainty = evidenceCertainty(
-    story.evidenceStage,
-    pathway: story.approvalPathway,
-  );
   return [
     if (isRetracted) AppCopy.retractedSaved,
     story.spokenBadge,
     story.headline,
-    AppCopy.evidenceStep(
-      certainty.label,
-      certainty.steps,
-      EvidenceCertainty.maxSteps,
-    ),
+    _evidenceCertaintyLine(story),
     if (story.correctionNote case final note?)
       '${AppCopy.correctionLabel}. $note',
     '${AppCopy.whyItMatters}. ${story.whyItMatters}',

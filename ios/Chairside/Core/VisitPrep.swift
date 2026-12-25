@@ -30,9 +30,11 @@ struct VisitPrep: Sendable {
     for (index, saved) in active.enumerated() {
       let story = saved.story
       let source = story.primarySource
+      let certainty = ChairsideCertainty.of(story.evidenceStage, story.approvalPathway).text
       lines += [
         "\(index + 1). \(story.headline)",
         story.badge,
+        certainty,
       ]
       if let note = story.correctionNote, !note.isEmpty {
         lines.append("\(ChairsideCopy.correctionLabel): \(note)")
@@ -41,10 +43,10 @@ struct VisitPrep: Sendable {
       for item in story.keyTakeaways {
         lines.append("- \(item.label): \(item.text)")
       }
-      lines.append("\(ChairsideCopy.sourceHeading): \(source.citationLine()), \(source.url)")
       if !saved.question.isEmpty {
         lines.append("\(ChairsideCopy.visitQuestion): \(saved.question)")
       }
+      lines.append("\(ChairsideCopy.sourceHeading): \(source.citationLine()), \(source.url)")
       lines.append("")
     }
     if !state.visitNote.isEmpty { lines += [ChairsideCopy.visitNotes, "", state.visitNote, ""] }
@@ -71,8 +73,10 @@ struct VisitPrep: Sendable {
     for (index, saved) in active.enumerated() {
       let story = saved.story
       let source = story.primarySource
+      let certainty = ChairsideCertainty.of(story.evidenceStage, story.approvalPathway).text
       body.append("<h3>\(index + 1). \(Self.escape(story.headline))</h3>")
       body.append("<p>\(Self.escape(story.badge))</p>")
+      body.append("<p>\(Self.escape(certainty))</p>")
       if let note = story.correctionNote, !note.isEmpty {
         let label = Self.escape(ChairsideCopy.correctionLabel)
         body.append("<p><strong>\(label):</strong> \(Self.escape(note))</p>")
