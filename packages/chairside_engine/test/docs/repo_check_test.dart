@@ -688,6 +688,121 @@ if (!isCalm) print('Wow!'); // Leftover: ${'TO'
         ],
       );
     });
+
+    test('multiple violations on one line keep their exact order', () async {
+      final fontHost = joined(['fonts.google', 'apis.com']);
+      final errorHost = joined(['sentry', '.io']);
+      expect(
+        await check({
+          'apps/chairside_site/lib/a.dart': joined([
+            'https://a.example/x?',
+            'key=1 ',
+            "{'sto",
+            "re': true} ",
+            fontHost,
+            ' ',
+            errorHost,
+            ' <scr',
+            'ipt>',
+          ]),
+        }),
+        [
+          'apps/chairside_site/lib/a.dart:1: '
+              'A key belongs in a header, not in an address.',
+          'apps/chairside_site/lib/a.dart:1: '
+              'Gemini must not store what it is asked. Send "store": false.',
+          'apps/chairside_site/lib/a.dart:1: '
+              '$fontHost follows readers around. Leave it out.',
+          'apps/chairside_site/lib/a.dart:1: '
+              '$errorHost follows readers around. Leave it out.',
+          'apps/chairside_site/lib/a.dart:1: The website runs no scripts.',
+        ],
+      );
+    });
+
+    test('violations on later lines report their exact line numbers', () async {
+      final tracker = joined(['post', 'hog.com']);
+      expect(
+        await check({
+          'apps/chairside_site/lib/page.dart': [
+            'final a = 1;',
+            'final b = 2;',
+            joined(['final url = "https://', tracker, '";']),
+            'final c = 3;',
+            joined(['final tag = scr', 'ipt("x");']),
+          ].join('\n'),
+        }),
+        [
+          'apps/chairside_site/lib/page.dart:3: '
+              '$tracker follows readers around. Leave it out.',
+          'apps/chairside_site/lib/page.dart:5: The website runs no scripts.',
+        ],
+      );
+    });
+
+    test(
+      'markdown allows bare key= examples while code refuses them',
+      () async {
+        expect(
+          await check({
+            'docs/guide.md': [
+              joined(['Never put `?', 'key=` or `&', 'key=` in a URL.']),
+              joined(['Also avoid "?', 'key=" in docs.']),
+              joined(['Bad: https://a.example/x&', 'key=secret']),
+            ].join('\n'),
+            'lib/client.dart': [
+              'const ok = true;',
+              joined(["const a = '?", 'key=', "';"]),
+              joined(["const b = '&", 'key=', "';"]),
+            ].join('\n'),
+          }),
+          [
+            'docs/guide.md:3: A key belongs in a header, not in an address.',
+            'lib/client.dart:2: A key belongs in a header, not in an address.',
+            'lib/client.dart:3: A key belongs in a header, not in an address.',
+          ],
+        );
+      },
+    );
+
+    test('Swift app and test targets enforce their own import lists', () async {
+      expect(
+        await check({
+          'ios/Chairside/App.swift': [
+            'import SwiftUI',
+            'import XCTest',
+            'import Chairside',
+          ].join('\n'),
+          'ios/Chairside/Tests/AppTests.swift': [
+            'import XCTest',
+            '@testable import Chairside',
+            'import WebKit',
+          ].join('\n'),
+        }),
+        [
+          'ios/Chairside/App.swift:2: The app does not use XCTest.',
+          'ios/Chairside/App.swift:3: The app does not use Chairside.',
+          'ios/Chairside/Tests/AppTests.swift:3: The app does not use WebKit.',
+        ],
+      );
+    });
+
+    test(
+      'multiline store text across lines does not trigger a false positive',
+      () async {
+        expect(
+          await check({
+            'lib/multiline.dart': [
+              "const a = 'store'",
+              ': true;',
+              'const b = "store":',
+              '  true;',
+            ].join('\n'),
+          }),
+          isEmpty,
+        );
+      },
+    );
   });
 
   group('workflow_sha_pinning_and_permissions', () {
