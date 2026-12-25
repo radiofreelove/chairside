@@ -1,0 +1,6 @@
+# GitHub Actions supports `concurrency.queue: max` to keep queued runs from
+# being cancelled, which actionlint v1.7.12 does not yet include in its schema.
+paths:
+  .github/workflows/*.yml:
+    ignore:
+      - 'unexpected key "queue" for "concurrency" section'

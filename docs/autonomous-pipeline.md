@@ -6,7 +6,7 @@ The pipeline is built and tested against recorded answers and local stand-ins. I
 
 ## The daily run
 
-[`daily-edition.yml`](../.github/workflows/daily-edition.yml) starts at 08:17 UTC and stops after 12 minutes at the latest.
+[`daily-edition.yml`](../.github/workflows/daily-edition.yml) starts at 10:17 UTC and stops after 12 minutes at the latest.
 
 | Gate | What happens | What it refuses |
 | --- | --- | --- |
@@ -97,7 +97,7 @@ The owner can retract or correct a story with [`editorial-override.yml`](../.git
 
 Every edition carries the ids of all retracted stories, so an app also learns about a story that was saved long ago.
 
-The website follows in the same run. The daily run, the sweep, and the override each compare [`corrections.json`](../config/corrections.json) with the database, even when they failed on the way. If something is missing, [`publish-corrections.yml`](../.github/workflows/publish-corrections.yml) updates the corrections page and offers a branch to merge.
+The website follows in the same run. The daily run, the sweep, and the override each compare [`corrections.json`](../config/corrections.json) with the database through the shared [`upload-corrections`](../.github/actions/upload-corrections/action.yml) action, even when they failed on the way. If something is missing, [`publish-corrections.yml`](../.github/workflows/publish-corrections.yml) updates the corrections page and offers a branch to merge.
 
 These three workflows never run at the same time. They wait in line, and none pushes another one out ([GitHub on concurrency](https://docs.github.com/en/actions/concepts/workflows-and-actions/concurrency), checked 2026-12-23).
 
