@@ -607,6 +607,81 @@ void main() {
     expect(baseSheetPage, contains('scroll-margin-top: var(--space-xxl);'));
   });
 
+  test('contains footer grids and guards two-column phone masthead by width', () {
+    String rulesFor(String selector) {
+      final matches = [
+        for (final rule in RegExp(r'([^{}]*)\{([^{}]*)\}').allMatches(code))
+          if (rule[1]!.split(',').map((s) => s.trim()).contains(selector))
+            rule[2]!,
+      ];
+      expect(matches, isNotEmpty, reason: 'missing rule for $selector');
+      return matches.join('\n');
+    }
+
+    for (final selector in const ['.site-footer > *', '.publisher > *']) {
+      expect(
+        rulesFor(selector),
+        contains('min-width: 0;'),
+        reason: '$selector must allow grid tracks to shrink',
+      );
+    }
+
+    for (final selector in const ['.publisher p', '.publisher a']) {
+      expect(
+        rulesFor(selector),
+        contains('overflow-wrap: anywhere;'),
+        reason: '$selector must wrap long contact addresses at 200% zoom',
+      );
+    }
+
+    for (final selector in const ['.masthead', '.masthead > p']) {
+      final body = rulesFor(selector);
+      expect(
+        body,
+        contains('min-width: 0;'),
+        reason: '$selector must allow grid items to shrink inside .device',
+      );
+      expect(
+        body,
+        matches(RegExp(r'overflow-wrap:\s*(?:break-word|anywhere);')),
+        reason: '$selector must wrap enlarged text inside .device',
+      );
+    }
+
+    final shortOnly = RegExp(
+      r'@container phone \(height < 36rem\) \{((?:[^{}]*\{[^{}]*\})*[^{}]*)\}',
+    ).firstMatch(code)?[1];
+    expect(shortOnly, isNotNull);
+    expect(
+      shortOnly,
+      isNot(contains('grid-template-columns: 1fr auto;')),
+      reason:
+          'short-only phone query must not force two masthead columns '
+          'without a container width guard',
+    );
+
+    final shortAndWide = RegExp(
+      r'@container phone \(height < 36rem\) and \(width >= 20rem\) '
+      r'\{((?:[^{}]*\{[^{}]*\})*[^{}]*)\}',
+    ).firstMatch(code)?[1];
+    expect(
+      shortAndWide,
+      isNotNull,
+      reason:
+          'site.css must guard two-column .masthead behind '
+          '@container phone (height < 36rem) and (width >= 20rem)',
+    );
+
+    final guardedMasthead = RegExp(r'\.masthead\s*\{([^{}]*)\}')
+        .firstMatch(shortAndWide!)?[1];
+    expect(guardedMasthead, contains('grid-template-columns: 1fr auto;'));
+
+    final guardedFullWidth = RegExp(
+      r'\.masthead-line,\s*\.masthead-notice\s*\{([^{}]*)\}',
+    ).firstMatch(shortAndWide)?[1];
+    expect(guardedFullWidth, contains('grid-column: 1 / -1;'));
+  });
+
   test(
     'styles only classes that a page uses, and every class it uses',
     () async {
