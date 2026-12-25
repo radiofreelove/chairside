@@ -188,7 +188,8 @@ final _assigning = _anyCase(
   r'\brandomly\b(?! (?:select|sampl|chose|pick))[^.;]{0,40}'
   r'\b(?:assign|allocat|divid|split|giv|put|plac|distribut|receiv|got)|'
   r'\b(?:assigned|allocated|divided|split|put|placed)\b'
-  r'(?:(?!\b(?:not|rather|instead)\b)[^.;]){0,60}\b(?:randomly|at random)\b'
+  r'(?:(?!\b(?:not|rather|instead)\b)[^.;]){0,60}'
+  r'\b(?:randomly|at random|by chance)\b'
   r'(?! (?:select|sampl|chose|pick))|'
   r'\b(?:were|was|been|be|are|we|and|underwent|patients|participants|people|'
   r'adults|women|men|children) (?:then |also |equally |adaptively )?'
@@ -228,10 +229,17 @@ const _design =
     r'investigator-(?:initiated|led)|academic|pragmatic|adaptive|seamless|'
     r'pivotal|confirmatory|large|first|clinical|non-?randomi[sz]ed|ongoing)';
 const _designs = '(?:$_design(?:,| and|, and)? )*';
+const _reportNoun = r'(?:analysis|results|readout|report|findings|outcomes)';
+const _reportModifier =
+    r'(?:(?:present|current|primary|final|prespecified|planned|updated|'
+    r'first|second|third|interim|efficacy) ){0,2}';
 final _this = _anyCase(
   '\\b(?:this|our|the (?:present|current)) $_designs\$|'
-  '\\bwe (?:did|ran|conducted|performed|carried out|undertook|report) '
-  '(?:(?:the )?(?:\\w+ )?results (?:of|from) )?(?:an? |the )?$_designs\$',
+  '\\b(?:this|our|the) $_reportModifier$_reportNoun (?:of|from) '
+  '(?:an? |the |this |our )?$_designs\$|'
+  '\\bwe (?:did|ran|conducted|performed|carried out|undertook|report|present) '
+  '(?:(?:the )?(?:\\w+ )?(?:results|analysis|findings|outcomes) '
+  '(?:of|from) )?(?:an? |the )?$_designs\$',
 );
 final _named = _anyCase(
   '(?:^|: )(?:an? )?$_designs\$|\\b(?:was|is) an? (?:[\\w-]+,? )?$_designs\$',
@@ -249,4 +257,91 @@ final _anotherTrial = _anyCase(
   r'initiated|begun|essential|further|support(?:s|ed|ing)?|led to|leads? to|leading to|justif(?:y|ies|ied)|'
   r'call(?:s|ed)? for|rationale|until|earlier|previous|prior|another|'
   r'other trials|emulat(?:e|ed|es|ing|ion)|hypothetical|mimic(?:s|ked)?)\b',
+);
+
+/// Whether [source] reports only a subgroup, post-hoc, exploratory, unplanned,
+/// or early-cutoff (below 50 percent of planned events) analysis rather than
+/// a primary or prespecified Phase 3 readout.
+bool isRestrictedOrExploratoryAnalysis(SourceRecord source) {
+  final title = normalizeClinicalText(source.title);
+  final text = normalizeClinicalText(source.text);
+  if (_restrictedTitle.hasMatch(title)) return true;
+  if (_restrictedText.hasMatch(text)) return true;
+  final hasFinal =
+      _finalTitle.hasMatch(title) || _finalAnalysisSentence.hasMatch(text);
+  for (final sentence in splitSentences('$title\n$text')) {
+    if (hasFinal && _earlierInterimContext.hasMatch(sentence)) continue;
+    for (final match in _eventFraction.allMatches(sentence)) {
+      final percent = double.tryParse(match[1] ?? match[2] ?? match[3] ?? '');
+      if (percent != null && percent < 50) return true;
+    }
+  }
+  return false;
+}
+
+/// Whether [source] reports an interim analysis that has not been superseded
+/// by a final analysis in the same record.
+bool isInterimAnalysis(SourceRecord source) {
+  final title = normalizeClinicalText(source.title);
+  if (_finalTitle.hasMatch(title)) return false;
+  if (_interimTitle.hasMatch(title)) return true;
+  final sentences = [
+    for (final sentence in splitSentences(normalizeClinicalText(source.text)))
+      sentence,
+  ];
+  if (sentences.any(_finalAnalysisSentence.hasMatch)) return false;
+  return sentences.any(
+    (sentence) =>
+        _interimAnalysisSentence.hasMatch(sentence) &&
+        !_earlierInterimContext.hasMatch(sentence),
+  );
+}
+
+final _restrictedTitle = _anyCase(
+  r'\b(?:subgroup|subset|post[- ]hoc|exploratory|secondary|landmark) '
+  r'(?:[\w-]+ ){0,2}?(?:analys[ie]s|results|findings|outcomes|report|cohort)\b|'
+  r'\b(?:unplanned|ad[- ]hoc|futility) (?:interim )?(?:analys[ie]s|look)\b',
+);
+final _restrictedText = _anyCase(
+  r'\b(?:this|the present|the current|our) (?:[\w-]+ ){0,2}?'
+  r'(?:analys[ie]s|report|study) (?:was|is) (?:a )?'
+  r'(?:post[- ]hoc|exploratory|subgroup|subset|unplanned|ad[- ]hoc|'
+  r'secondary|retrospective|landmark)\b|'
+  r'\b(?:in|at) (?:this|our|the) (?:post[- ]hoc|exploratory|subgroup|subset|'
+  r'unplanned|ad[- ]hoc|secondary|futility) (?:[\w-]+ ){0,2}?'
+  r'(?:analys[ie]s|interim|look|report|cohort)\b|'
+  r'\b(?:here,? )?we (?:report|analyze|analyse|present|evaluate|examine|'
+  r'focus on) (?:only|solely|exclusively) (?:the |on )?(?:\d[\d,]* )?'
+  r'(?:patients|people|adults|women|men|participants|subgroup|subset)\b|'
+  r'\b(?:was|is) (?:limited|restricted|confined) to '
+  r'(?:patients|people|adults|women|men|participants) who '
+  r'(?:remained|stayed|survived|completed|responded|were alive)\b|'
+  r'\b(?:subgroup|subset) (?:analys[ie]s|report) of\b',
+);
+final _eventFraction = _anyCase(
+  r'(\d+(?:\.\d+)?)% of (?:(?:the )?(?:planned|target|expected|required|'
+  r'prespecified|total) )?(?:events|deaths|os events|pfs events|'
+  r'information(?: fraction)?|maturity)\b|'
+  r'\bat (\d+(?:\.\d+)?)% (?:data )?(?:maturity|information fraction)\b|'
+  r'\binformation fraction (?:of|was) (\d+(?:\.\d+)?)%\b',
+);
+final _interimTitle = _anyCase(
+  r'\binterim (?:analys[ie]s|results|readout|report|check|look)\b',
+);
+final _finalTitle = _anyCase(
+  r'\bfinal (?:[\w-]+ ){0,2}?(?:analys[ie]s|results|readout|report)\b',
+);
+final _interimAnalysisSentence = _anyCase(
+  r'\b(?:at|in|from|this|our|the) '
+  r'(?:(?:prespecified|planned|first|second|third|updated|'
+  r'protocol-specified|pre-specified) ){0,2}'
+  r'interim (?:analys[ie]s|results|readout|report|check|look)\b',
+);
+final _finalAnalysisSentence = _anyCase(
+  r'\b(?:at|in|from) (?:the|this|our) final (?:[\w-]+ ){0,2}?'
+  r'(?:analys[ie]s|results|readout|report)\b|'
+  r'\bthis (?:is|reports) the final\b',
+);
+final _earlierInterimContext = _anyCase(
+  r'\b(?:earlier|prior|previous) interim\b|\bat the interim analysis,',
 );

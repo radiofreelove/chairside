@@ -58,10 +58,21 @@ bool isGuideline(SourceRecord source) =>
         !_notAGuidelineTitle.hasMatch(source.title));
 
 /// Whether [source] sums up several trials by a set method.
-bool isSystematicReview(SourceRecord source) =>
-    source.sourceId == 'pubmed_cochrane' ||
-    _hasType(source, _reviewTypes) ||
-    _reviewTitle.hasMatch(source.title);
+bool isSystematicReview(SourceRecord source) {
+  if (source.sourceId == 'pubmed_cochrane' || _hasType(source, _reviewTypes)) {
+    return true;
+  }
+  final title = source.title.replaceAllMapped(
+    _primaryTrialWithReview,
+    (match) => match[1]!,
+  );
+  return _reviewTitle.hasMatch(title);
+}
+
+/// Whether a review [source] states explicitly that it found no eligible
+/// trials or studies.
+bool isEmptyReview(SourceRecord source) =>
+    _emptyReview.hasMatch('${source.title}\n${source.text}');
 
 bool _hasType(SourceRecord source, Set<String> types) =>
     source.publicationTypes.any((type) => types.contains(type.toLowerCase()));
@@ -87,7 +98,26 @@ final _notAGuidelineTitle = RegExp(
   r'phase (?:[1-4]|I{1,3}|IV))\b',
   caseSensitive: false,
 );
+final _primaryTrialWithReview = RegExp(
+  r'^(.+\b(?:randomi[sz]ed|phase (?:[1-4]|I{1,3}|IV)|controlled|clinical) '
+  r'(?:[\w-]+ ){0,2}?(?:trial|study)\b)(?:,|;)?\s+'
+  r'(?:with|and|plus|including|accompanied by|followed by)\s+'
+  r'(?:an?\s+)?(?:systematic(?: literature)? review|meta[- ]analys[ie]s)\b.*$',
+  caseSensitive: false,
+);
 final _reviewTitle = RegExp(
-  r'\bsystematic review\b|\bmeta-analysis\b',
+  r'\bsystematic (?:(?:literature|evidence|clinical|rapid) )?reviews?\b|'
+  r'\bmeta[- ]analys[ie]s\b|'
+  r'\bpooled analys[ie]s of (?:[\w-]+ ){0,3}?'
+  r'(?:randomi[sz]ed |clinical |phase [1-4/]+ )?(?:trials|studies)\b|'
+  r'\bumbrella reviews?\b',
+  caseSensitive: false,
+);
+final _emptyReview = RegExp(
+  r'\b(?:found|identified|included|located|retrieved) (?:no|0|zero) '
+  r'(?:[\w-]+ ){0,3}?(?:trials?|studies)\b|'
+  r'\b(?:no|0|zero) (?:[\w-]+ ){0,3}?(?:trials?|studies) '
+  r'(?:were (?:found|identified|included|located)|'
+  r'met (?:the )?(?:inclusion|eligibility) criteria)\b',
   caseSensitive: false,
 );

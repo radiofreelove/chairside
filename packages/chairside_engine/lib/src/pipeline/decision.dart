@@ -89,9 +89,11 @@ EditorialDecision settleDecision(TriageAnswer answer, SourceRecord source) {
     EvidenceStage.phase3Trial =>
       isRandomizedStudy(source) &&
           isLaterTrial(source) &&
-          !isSystematicReview(source),
+          !isSystematicReview(source) &&
+          !isRestrictedOrExploratoryAnalysis(source),
     EvidenceStage.clinicalGuideline => isGuideline(source),
-    EvidenceStage.systematicReview => isSystematicReview(source),
+    EvidenceStage.systematicReview =>
+      isSystematicReview(source) && !isEmptyReview(source),
     EvidenceStage.phase2Trial => true,
   };
   if (!isConfirmed) {

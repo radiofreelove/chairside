@@ -129,4 +129,34 @@ void main() {
       'FDA approval · Colon',
     );
   });
+
+  test('labels prespecified interim analyses distinctly', () {
+    expect(
+      _badge(
+        _source(
+          'At this prespecified interim analysis of the randomized phase 3 '
+          'KESTREL trial, 402 adults were assigned by chance.',
+        ),
+      ),
+      'Phase 3 interim analysis · Colon',
+    );
+    expect(
+      _badge(
+        _source(
+          'In this prespecified interim analysis of a randomized phase 2/3 '
+          'trial, 300 adults took part.',
+        ),
+      ),
+      'Phase 2/3 interim analysis · Colon',
+    );
+    expect(
+      _badge(
+        _source(
+          'At the interim analysis, survival data were immature. At the final '
+          'analysis of this randomized phase 3 trial, 402 adults were studied.',
+        ),
+      ),
+      'Phase 3 trial · Colon',
+    );
+  });
 }

@@ -4,6 +4,16 @@ What has changed, newest first. Dates are in UTC. The form follows [Keep a Chang
 
 Until the first build goes to TestFlight, changes are grouped by day. From 1.0 (1) on, each version with its build number gets its own part. **Retracted** lists stories that were withdrawn. The full list of corrections is at [readchairside.com/corrections](https://readchairside.com/corrections).
 
+## 2026-12-25
+
+### Changed
+
+- Prespecified Phase 3 interim analyses that pass settlement now carry the badge `Phase 3 interim analysis` (or `Phase 2/3 interim analysis` for combined phase 2/3). EMA, MHRA, and Health Canada regulatory decisions now carry `<Agency> approval`, `<Agency> conditional approval`, or `<Agency> decision` depending on the pathway. See [ADR-0017](docs/decisions/0017-round3-intake-and-evidence-stage-hardening.md).
+
+### Fixed
+
+- A Round-3 adversarial audit on the real Dart VM (3.14.5) at `ca896bc` closed gaps across all five previously uncovered surfaces while keeping 58 code rules. `approval_pathway.dart` now recognizes Japanese conditional early approval, Australian provisional approval, EU marketing authorisation under exceptional circumstances, and Canadian `NOC/c`, requires a conversion verb for replacement clauses, and binds past years directly to each early approval mention instead of borrowing unrelated readout years. `trial_design.dart` and `decision.dart` now recognize randomized phase 3 design inside subordinate report clauses and "by chance" allocation, while blocking subgroup-only, post-hoc, exploratory, unplanned, and early-cutoff (below 50 percent of planned events) analyses from `phase3_trial`. `freshness.dart` and `decision.dart` now recognize pooled analyses of trials, systematic literature reviews, and unhyphenated meta analysis titles, stop trailing background review clauses from mislabelling primary randomized trials, and refuse empty reviews that found no eligible trials. `prefilter.dart` now catches investor subdomains and paths, unparenthesized stock tickers, unhyphenated forward looking statements, corporate boilerplate, present-tense corporate announcements, company releases under `nci_*`, present-tense protocols, recruiting registry statuses, in-body "trial in progress" text, power-calculation-only design papers, and "this trial will evaluate" protocols paired with earlier trial results.
+
 ## 2026-12-24
 
 ### Security

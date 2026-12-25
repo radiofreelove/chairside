@@ -76,6 +76,7 @@ Each record says what was decided, why, and what was turned down. A decision is 
 | [ADR-0014](decisions/0014-gemini-helium-thinking-and-output-limits.md) | Give Gemini Helium room to finish within the per-call cap |
 | [ADR-0015](decisions/0015-targeted-ios-accessibility-audit-matrix.md) | Run Apple's accessibility audit at the form-factor and text-size boundaries |
 | [ADR-0016](decisions/0016-adversarial-rule-hardening-and-medical-advice-rule.md) | Add a medical advice rule and harden editorial rule checks |
+| [ADR-0017](decisions/0017-round3-intake-and-evidence-stage-hardening.md) | Harden intake, approval pathways, and trial stage gates after Round 3 |
 
 ## Rules for these pages
 

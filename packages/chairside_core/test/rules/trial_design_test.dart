@@ -283,4 +283,131 @@ void main() {
       expect(isLaterTrial(leadIn), isFalse);
     });
   });
+
+  group('round-3 subordinate clauses, interim, and restricted analyses', () {
+    test('reads randomized phase 3 design from subordinate clauses', () {
+      for (final text in [
+        'At this interim analysis of the randomized phase 3 KESTREL trial, '
+            '402 adults had been assigned by chance to zorvatinib or placebo.',
+        'In the final analysis of the randomized phase 3 KESTREL trial, '
+            '402 adults had been assigned by chance to zorvatinib or placebo.',
+      ]) {
+        final source = record(text: text);
+        expect(isRandomizedStudy(source), isTrue, reason: text);
+        expect(trialPhases(source), {3}, reason: text);
+      }
+
+      final other = record(
+        text: 'We used the records of the phase 3 BETA trial.',
+      );
+      expect(isRandomizedStudy(other), isFalse);
+      expect(trialPhases(other), isEmpty);
+    });
+
+    test('distinguishes restricted or early-cutoff analyses', () {
+      for (final source in [
+        record(
+          title:
+              'Subgroup analysis of older adults in the phase 3 KESTREL trial',
+          text:
+              'The KESTREL trial was a randomized phase 3 trial of 712 adults.',
+        ),
+        record(
+          text:
+              'The KESTREL trial was a randomized phase 3 trial of 712 adults. '
+              'Here we report only the 118 patients aged 75 years and older.',
+        ),
+        record(
+          text:
+              'In this randomized phase 3 trial, 610 adults received '
+              'zorvatinib or placebo. This analysis was post hoc and was '
+              'limited to patients who remained on treatment for at least 6 '
+              'months.',
+        ),
+        record(
+          text:
+              'The KESTREL trial is a randomized phase 3 trial. At this '
+              'updated analysis at 40 percent of planned events, 402 adults '
+              'had been assigned by chance.',
+        ),
+        record(
+          text:
+              'In this unplanned interim analysis of the randomized phase 3 '
+              'KESTREL trial, 402 adults had been assigned by chance.',
+        ),
+      ]) {
+        expect(
+          isRestrictedOrExploratoryAnalysis(source),
+          isTrue,
+          reason: '${source.title} | ${source.text}',
+        );
+      }
+
+      for (final source in [
+        record(
+          text:
+              'At this prespecified interim analysis of the randomized phase 3 '
+              'KESTREL trial, 402 adults had been assigned by chance.',
+        ),
+        record(
+          text:
+              'At this interim analysis at 65% of planned events, 402 adults '
+              'had been assigned by chance.',
+        ),
+        record(
+          text:
+              'In this randomized phase 3 trial, 610 adults took zorvatinib. '
+              'Results were consistent across prespecified subgroups.',
+        ),
+      ]) {
+        expect(
+          isRestrictedOrExploratoryAnalysis(source),
+          isFalse,
+          reason: source.text,
+        );
+      }
+    });
+
+    test('identifies interim analyses unless a final analysis is reported', () {
+      expect(
+        isInterimAnalysis(
+          record(
+            text:
+                'At this prespecified interim analysis of the randomized '
+                'phase 3 KESTREL trial, 402 adults had been assigned by chance.',
+          ),
+        ),
+        isTrue,
+      );
+      expect(
+        isInterimAnalysis(
+          record(
+            title: 'Zorvatinib in lung cancer: interim results',
+            text: 'In this randomized phase 3 trial, 402 adults took part.',
+          ),
+        ),
+        isTrue,
+      );
+      expect(
+        isInterimAnalysis(
+          record(
+            text:
+                'At the interim analysis, survival data were immature. At the '
+                'final analysis of this randomized phase 3 trial, survival '
+                'improved.',
+          ),
+        ),
+        isFalse,
+      );
+      expect(
+        isInterimAnalysis(
+          record(
+            title: 'Zorvatinib in lung cancer: final analysis',
+            text: 'In this randomized phase 3 trial, 402 adults took part.',
+          ),
+        ),
+        isFalse,
+      );
+    });
+  });
 }

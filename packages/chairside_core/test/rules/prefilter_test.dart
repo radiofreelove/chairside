@@ -271,4 +271,107 @@ void main() {
       isNot(contains(RuleId.prefilterPaywallTeaser)),
     );
   });
+
+  group('round-3 press wire and protocol cases', () {
+    test('syndicated press releases are blocked across common cues', () {
+      blocks(RuleId.prefilterPressRelease, [
+        record(url: 'https://ir.halvotaxelbio.com/news/phase-3'),
+        record(
+          url: 'https://www.halvotaxelbio.com/investor-relations/release-1',
+        ),
+        record(
+          text:
+              '$plainTrialText\nAbout Halvotaxel Therapeutics, Inc. '
+              'Halvotaxel develops cancer medicines.',
+        ),
+        record(text: '$plainTrialText Investor Contact: Jane Example.'),
+        record(
+          title:
+              'Halvotaxel Therapeutics announces positive top-line phase 3 '
+              'results',
+        ),
+        record(
+          text:
+              'Halvotaxel Bio announces today that patients improved in the '
+              'trial. $plainTrialText',
+        ),
+        record(
+          text:
+              'Halvotaxel Bio, NASDAQ: HTX and TSX: HTX, reported results. '
+              '$plainTrialText',
+        ),
+        record(
+          text: '$plainTrialText This release has forward looking statements.',
+        ),
+        record(
+          sourceId: 'nci_news_releases',
+          text: 'Halvotaxel Bio announced today results. $plainTrialText',
+        ),
+      ]);
+      passes([
+        record(
+          sourceId: 'nci_news_releases',
+          text:
+              'The National Cancer Institute today announced a new clinical '
+              'study. $plainTrialText',
+        ),
+      ]);
+    });
+
+    test('present-tense, shielded, recruiting, and power-only protocols stop', () {
+      blocks(RuleId.prefilterProtocolWithoutResults, [
+        record(
+          text:
+              'Patients are randomly assigned 1:1 to zorvatinib or placebo. '
+              'Enrollment of 300 patients is planned across 25 hospitals. The '
+              'primary endpoint is progression-free survival measured every '
+              'eight weeks until the cancer grows or spreads.',
+        ),
+        record(
+          text:
+              'This phase 3 trial will evaluate zorvatinib in adults with lung '
+              'cancer. In an earlier phase 2 trial, progression-free survival '
+              'was longer with zorvatinib (hazard ratio, 0.62).',
+        ),
+        record(
+          text:
+              'Recruitment status: Recruiting. Estimated enrollment: 300 '
+              'adults with advanced lung cancer across 20 hospitals in the '
+              'United States and Canada. Participants take zorvatinib once '
+              'daily by mouth or matching placebo until progression, with '
+              'scans every 12 weeks.',
+          registry: const TrialRegistryRecord(
+            nct: 'NCT05551234',
+            status: 'RECRUITING',
+            phases: ['PHASE3'],
+            allocation: 'RANDOMIZED',
+          ),
+        ),
+        record(
+          title: 'Zorvatinib after surgery for colon cancer',
+          text:
+              'Trial in progress. Adults with colon cancer after surgery are '
+              'randomized to zorvatinib or placebo across 40 hospitals. '
+              'The primary measure is disease-free survival at three years, '
+              'with follow-up visits every six months.',
+        ),
+        record(
+          text:
+              'A sample size of 300 adults gives 90 percent power to detect a '
+              'hazard ratio of 0.70 at a two-sided alpha of 0.05. Patients are '
+              'allocated 1:1 to zorvatinib or standard therapy across 30 '
+              'centers.',
+        ),
+      ]);
+      passes([
+        record(
+          text:
+              'A sample size of 300 adults gave 90 percent power to detect a '
+              'hazard ratio of 0.70. Median follow-up was 24 months, and '
+              'progression-free survival was significantly longer with '
+              'zorvatinib (hazard ratio, 0.58). $plainTrialText',
+        ),
+      ]);
+    });
+  });
 }

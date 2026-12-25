@@ -127,6 +127,68 @@ void main() {
         'Health Canada decision',
       );
       expect(label(EvidenceStage.regulatoryDecision), 'Regulator decision');
+      expect(
+        label(
+          EvidenceStage.regulatoryDecision,
+          place: Jurisdiction.eu,
+          pathway: ApprovalPathway.accelerated,
+        ),
+        'EMA conditional approval',
+      );
+      expect(
+        label(
+          EvidenceStage.regulatoryDecision,
+          place: Jurisdiction.uk,
+          pathway: ApprovalPathway.accelerated,
+        ),
+        'MHRA conditional approval',
+      );
+      expect(
+        label(
+          EvidenceStage.regulatoryDecision,
+          place: Jurisdiction.canada,
+          pathway: ApprovalPathway.accelerated,
+        ),
+        'Health Canada conditional approval',
+      );
+      expect(
+        label(
+          EvidenceStage.regulatoryDecision,
+          pathway: ApprovalPathway.accelerated,
+        ),
+        'Conditional approval',
+      );
+      expect(
+        label(
+          EvidenceStage.regulatoryDecision,
+          place: Jurisdiction.eu,
+          pathway: ApprovalPathway.regular,
+        ),
+        'EMA approval',
+      );
+      expect(
+        label(
+          EvidenceStage.regulatoryDecision,
+          place: Jurisdiction.uk,
+          pathway: ApprovalPathway.regular,
+        ),
+        'MHRA approval',
+      );
+      expect(
+        label(
+          EvidenceStage.regulatoryDecision,
+          place: Jurisdiction.canada,
+          pathway: ApprovalPathway.regular,
+        ),
+        'Health Canada approval',
+      );
+      expect(
+        label(
+          EvidenceStage.regulatoryDecision,
+          pathway: ApprovalPathway.regular,
+        ),
+        'Regulator approval',
+      );
     });
 
     test('name the study type for research', () {
