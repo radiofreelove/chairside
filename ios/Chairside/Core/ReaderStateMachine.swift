@@ -134,12 +134,16 @@ struct ReaderStateMachine: Sendable {
 
   /// Sets the private question on a saved story.
   ///
-  /// Keeps the first 280 characters. Does nothing when the story is not saved.
-  mutating func updateQuestion(_ storyID: String, _ text: String) {
+  /// Keeps the first 280 characters. Returns the cleaned question when it
+  /// changed, or `nil` when the story is not saved or its question is already
+  /// identical.
+  @discardableResult
+  mutating func updateQuestion(_ storyID: String, _ text: String) -> String? {
+    guard let index = state.saved.firstIndex(where: { $0.id == storyID }) else { return nil }
     let question = ReaderText.clean(text, limit: ChairsideLimits.maxQuestionLength)
-    for index in state.saved.indices where state.saved[index].id == storyID {
-      state.saved[index].question = question
-    }
+    guard state.saved[index].question != question else { return nil }
+    state.saved[index].question = question
+    return question
   }
 
   /// Leaves a quiet nod on a story, or takes it back.
