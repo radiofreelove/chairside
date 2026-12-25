@@ -135,7 +135,64 @@ void main() {
       await reader.press(AppCopy.visitRemove);
       expect(reader.controller.state.saved, isEmpty);
       expect(find.text(AppCopy.visitEmpty), findsOneWidget);
+      expect(find.text(AppCopy.visitRemoved(story.headline)), findsOneWidget);
+      expect(FocusManager.instance.primaryFocus?.debugLabel, 'visitEmpty');
     });
+
+    testWidgets(
+      'announces removals and moves focus to the next, previous, or empty item',
+      (tester) async {
+        final first = sampleEdition.stories[0];
+        final second = sampleEdition.stories[1];
+        final third = sampleEdition.stories[2];
+        final reader = await Reader.open(
+          tester,
+          state: ReaderState(
+            saved: [
+              SavedStory(story: first, savedOn: sampleEdition.editionDate),
+              SavedStory(story: second, savedOn: sampleEdition.editionDate),
+              SavedStory(story: third, savedOn: sampleEdition.editionDate),
+            ],
+          ),
+        );
+        await reader.press(AppCopy.dockVisitPrep);
+
+        Future<void> removeStory(Story story) async {
+          final button = find.bySemanticsLabel(
+            AppCopy.visitRemoveStory(story.headline),
+          );
+          await tester.ensureVisible(button);
+          await tester.pumpAndSettle();
+          await tester.tap(button);
+          await tester.pumpAndSettle();
+        }
+
+        // Removing the first card moves focus to the next remaining card.
+        await removeStory(first);
+        expect(find.text(AppCopy.visitRemoved(first.headline)), findsOneWidget);
+        expect(
+          FocusManager.instance.primaryFocus?.debugLabel,
+          'story:${second.id}',
+        );
+
+        // Removing the last card in a multi-story list moves focus to the previous card.
+        await removeStory(third);
+        expect(find.text(AppCopy.visitRemoved(third.headline)), findsOneWidget);
+        expect(
+          FocusManager.instance.primaryFocus?.debugLabel,
+          'story:${second.id}',
+        );
+
+        // Removing the final remaining card moves focus to the empty-state notice.
+        await removeStory(second);
+        expect(
+          find.text(AppCopy.visitRemoved(second.headline)),
+          findsOneWidget,
+        );
+        expect(find.text(AppCopy.visitEmpty), findsOneWidget);
+        expect(FocusManager.instance.primaryFocus?.debugLabel, 'visitEmpty');
+      },
+    );
 
     testWidgets('warns about a story that was retracted', (tester) async {
       final reader = await Reader.open(

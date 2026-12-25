@@ -169,6 +169,44 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets('visit prep names each saved story field and remove button', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final first = sampleEdition.stories[0];
+    final second = sampleEdition.stories[1];
+    final reader = await _open(
+      tester,
+      state: ReaderState(
+        saved: [
+          SavedStory(story: first, savedOn: sampleEdition.editionDate),
+          SavedStory(story: second, savedOn: sampleEdition.editionDate),
+        ],
+      ),
+    );
+    await reader.press(AppCopy.dockVisitPrep);
+    expect(
+      reader.heard,
+      containsAllInOrder([
+        'heading 2: ${first.headline}',
+        'field: ${AppCopy.visitQuestionLabel(first.headline)}',
+        'button: ${AppCopy.visitRemoveStory(first.headline)}',
+        'heading 2: ${second.headline}',
+        'field: ${AppCopy.visitQuestionLabel(second.headline)}',
+        'button: ${AppCopy.visitRemoveStory(second.headline)}',
+      ]),
+    );
+    await tester.tap(
+      find.bySemanticsLabel(AppCopy.visitRemoveStory(first.headline)),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      reader.heard,
+      contains('news: ${AppCopy.visitRemoved(first.headline)}'),
+    );
+    semantics.dispose();
+  });
+
   testWidgets(
     'everything works from a keyboard, with a ring around the focus',
     (tester) async {

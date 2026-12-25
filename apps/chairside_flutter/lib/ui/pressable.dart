@@ -33,6 +33,7 @@ class Pressable extends StatefulWidget {
     required this.label,
     required this.onPressed,
     required this.child,
+    this.semanticsLabel,
     this.kind = ControlKind.button,
     this.isOn = false,
     this.hint,
@@ -42,6 +43,10 @@ class Pressable extends StatefulWidget {
 
   /// What it says. The same words are always visible too.
   final String label;
+
+  /// What assistive technology calls the control when it needs more context
+  /// than [label].
+  final String? semanticsLabel;
 
   /// What it does.
   final VoidCallback onPressed;
@@ -77,7 +82,7 @@ class _PressableState extends State<Pressable> {
     final Pressable(:kind, :isOn, :order, :onPressed) = widget;
     return Semantics(
       container: true,
-      label: widget.label,
+      label: widget.semanticsLabel ?? widget.label,
       hint: widget.hint,
       sortKey: order == null ? null : OrdinalSortKey(order.toDouble()),
       button: switch (kind) {
@@ -154,6 +159,7 @@ class Capsule extends StatelessWidget {
   const Capsule({
     required this.label,
     required this.onPressed,
+    this.semanticsLabel,
     this.kind = ControlKind.button,
     this.isOn = false,
     this.hasCheckMark = true,
@@ -164,6 +170,10 @@ class Capsule extends StatelessWidget {
 
   /// What it says.
   final String label;
+
+  /// What assistive technology calls the capsule when it needs more context
+  /// than [label].
+  final String? semanticsLabel;
 
   /// What it does.
   final VoidCallback onPressed;
@@ -193,6 +203,7 @@ class Capsule extends StatelessWidget {
     final iconSize = LineIcon.size * theme.drawingScale;
     return Pressable(
       label: label,
+      semanticsLabel: semanticsLabel,
       hint: hint,
       kind: kind,
       isOn: isOn,

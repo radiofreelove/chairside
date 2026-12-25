@@ -123,6 +123,9 @@ struct CapsuleButton: View {
   var isLit = false
   var hasCheckMark = true
 
+  /// What assistive technology calls the button when it needs more context than `label`.
+  var accessibilityLabel: String?
+
   /// What happens when it is pressed, if the words leave that open.
   var hint = ""
   let action: @MainActor () -> Void
@@ -132,6 +135,7 @@ struct CapsuleButton: View {
       CapsuleFace(label: label, symbol: symbol, isLit: isLit, hasCheckMark: hasCheckMark)
     }
     .buttonStyle(PressStyle())
+    .accessibilityLabel(accessibilityLabel ?? label)
     .accessibilityHint(hint)
   }
 }

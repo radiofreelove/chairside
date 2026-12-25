@@ -11,6 +11,9 @@ struct PrivateField: View {
   /// What the field is for.
   let label: String
 
+  /// What assistive technology calls the field when it needs more context than `label`.
+  let accessibilityLabel: String?
+
   /// The saved text.
   let text: String
 
@@ -28,10 +31,12 @@ struct PrivateField: View {
 
   /// Creates a field that holds `text` and at most `limit` characters.
   init(
-    label: String, text: String, limit: Int, showsCount: Bool = false,
+    label: String, accessibilityLabel: String? = nil, text: String, limit: Int,
+    showsCount: Bool = false,
     onChange: @escaping @MainActor (String) -> Void
   ) {
     self.label = label
+    self.accessibilityLabel = accessibilityLabel
     self.text = text
     self.limit = limit
     self.showsCount = showsCount
@@ -59,7 +64,7 @@ struct PrivateField: View {
           shape.strokeBorder(
             Color(token: theme.palette.controlBorder), lineWidth: Outline.width)
         }
-        .accessibilityLabel(label)
+        .accessibilityLabel(accessibilityLabel ?? label)
       if showsCount {
         Words(
           ChairsideCopy.questionCount(count: ReaderText.length(of: text), limit: limit),

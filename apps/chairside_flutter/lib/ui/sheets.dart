@@ -161,9 +161,65 @@ class _Choices<T extends Object> extends StatelessWidget {
 }
 
 /// Saved stories, private questions, and a note for the next visit.
-class VisitPrepSheet extends StatelessWidget {
+class VisitPrepSheet extends StatefulWidget {
   /// Creates the sheet.
   const VisitPrepSheet({super.key});
+
+  @override
+  State<VisitPrepSheet> createState() => _VisitPrepSheetState();
+}
+
+class _VisitPrepSheetState extends State<VisitPrepSheet> {
+  final _emptyFocusNode = FocusNode(debugLabel: 'visitEmpty');
+  final _storyFocusNodes = <String, FocusNode>{};
+  String? _removalNotice;
+  var _removalCount = 0;
+
+  FocusNode _focusNodeFor(String storyId) => _storyFocusNodes.putIfAbsent(
+    storyId,
+    () => FocusNode(debugLabel: 'story:$storyId'),
+  );
+
+  void _removeStory(
+    ReaderController controller,
+    List<SavedStory> savedStories,
+    int index,
+  ) {
+    final story = savedStories[index].story;
+    final remaining = [
+      for (final item in savedStories)
+        if (item.story.id != story.id) item,
+    ];
+    final nextStoryId = remaining.isEmpty
+        ? null
+        : remaining[index < remaining.length ? index : remaining.length - 1]
+              .story
+              .id;
+    setState(() {
+      _removalCount++;
+      _removalNotice = AppCopy.visitRemoved(story.headline);
+    });
+    controller.toggleSave(story.id);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final target = nextStoryId == null
+          ? _emptyFocusNode
+          : _storyFocusNodes[nextStoryId];
+      if (target != null && target.canRequestFocus) {
+        target.requestFocus();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _emptyFocusNode.dispose();
+    for (final node in _storyFocusNodes.values) {
+      node.dispose();
+    }
+    _storyFocusNodes.clear();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -173,12 +229,24 @@ class VisitPrepSheet extends StatelessWidget {
       title: AppCopy.visitTitle,
       children: [
         const _Paragraph(AppCopy.visitIntro, style: ChairsideType.note),
-        if (state.saved.isEmpty) const _Paragraph(AppCopy.visitEmpty),
-        for (final saved in state.saved)
+        if (_removalNotice case final notice?)
+          Semantics(
+            key: ValueKey(_removalCount),
+            liveRegion: true,
+            child: _Paragraph(notice, style: ChairsideType.note),
+          ),
+        if (state.saved.isEmpty)
+          Focus(
+            focusNode: _emptyFocusNode,
+            child: const _Paragraph(AppCopy.visitEmpty),
+          ),
+        for (final (index, saved) in state.saved.indexed)
           _SavedStory(
             key: ValueKey(saved.story.id),
             saved: saved,
             controller: controller,
+            headingFocusNode: _focusNodeFor(saved.story.id),
+            onRemove: () => _removeStory(controller, state.saved, index),
           ),
         PrivateField(
           label: AppCopy.visitNoteLabel,
@@ -205,10 +273,18 @@ class VisitPrepSheet extends StatelessWidget {
 }
 
 class _SavedStory extends StatelessWidget {
-  const _SavedStory({required this.saved, required this.controller, super.key});
+  const _SavedStory({
+    required this.saved,
+    required this.controller,
+    required this.headingFocusNode,
+    required this.onRemove,
+    super.key,
+  });
 
   final SavedStory saved;
   final ReaderController controller;
+  final FocusNode headingFocusNode;
+  final VoidCallback onRemove;
 
   @override
   Widget build(BuildContext context) {
@@ -225,7 +301,7 @@ class _SavedStory extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: ChairsideTokens.spaceM,
           children: [
-            _Heading(story.headline),
+            Focus(focusNode: headingFocusNode, child: _Heading(story.headline)),
             _Paragraph(
               story.badgeLine,
               style: ChairsideType.badge,
@@ -239,6 +315,7 @@ class _SavedStory extends StatelessWidget {
               ),
             PrivateField(
               label: AppCopy.privateNoteLabel,
+              semanticsLabel: AppCopy.visitQuestionLabel(story.headline),
               text: saved.question,
               limit: maxQuestionLength,
               showsCount: true,
@@ -248,7 +325,8 @@ class _SavedStory extends StatelessWidget {
               children: [
                 Capsule(
                   label: AppCopy.visitRemove,
-                  onPressed: () => controller.toggleSave(story.id),
+                  semanticsLabel: AppCopy.visitRemoveStory(story.headline),
+                  onPressed: onRemove,
                 ),
               ],
             ),

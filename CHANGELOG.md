@@ -8,6 +8,7 @@ Until the first build goes to TestFlight, changes are grouped by day. From 1.0 (
 
 ### Changed
 
+- Saved story question fields and `Remove` buttons in visit prep now expose story-scoped accessibility labels that begin with the visible label, announce removed headlines to assistive technology, and move focus to the next remaining story heading or the empty-state notice on both iOS and the Flutter design twin.
 - Prespecified Phase 3 interim analyses that pass settlement now carry the badge `Phase 3 interim analysis` (or `Phase 2/3 interim analysis` for combined phase 2/3). EMA, MHRA, and Health Canada regulatory decisions now carry `<Agency> approval`, `<Agency> conditional approval`, or `<Agency> decision` depending on the pathway. See [ADR-0017](docs/decisions/0017-round3-intake-and-evidence-stage-hardening.md).
 
 ### Fixed

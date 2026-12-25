@@ -109,6 +109,12 @@ private struct Choices<Value: Hashable>: View {
   }
 }
 
+/// Where assistive technology moves after a saved story is removed.
+private enum VisitPrepFocus: Hashable {
+  case story(String)
+  case empty
+}
+
 /// Saved stories, private questions, and a note for the next visit.
 ///
 /// Nothing here is sent anywhere. The reader can hand the page to another app
@@ -116,12 +122,21 @@ private struct Choices<Value: Hashable>: View {
 private struct VisitPrepSheet: View {
   let model: ReaderModel
 
+  @AccessibilityFocusState private var focusedTarget: VisitPrepFocus?
+
   var body: some View {
     let state = model.state
     ReaderSheet(title: ChairsideCopy.visitTitle) {
       Words(ChairsideCopy.visitIntro, ChairsideType.note)
-      if state.saved.isEmpty { Words(ChairsideCopy.visitEmpty, ChairsideType.body) }
-      ForEach(state.saved) { SavedStoryCard(saved: $0, model: model) }
+      if state.saved.isEmpty {
+        Words(ChairsideCopy.visitEmpty, ChairsideType.body)
+          .accessibilityFocused($focusedTarget, equals: .empty)
+      }
+      ForEach(Array(state.saved.enumerated()), id: \.element.id) { index, saved in
+        SavedStoryCard(saved: saved, model: model, focus: $focusedTarget) {
+          remove(saved, at: index, from: state.saved)
+        }
+      }
       PrivateField(
         label: ChairsideCopy.visitNoteLabel, text: state.visitNote,
         limit: ChairsideLimits.maxVisitNoteLength
@@ -135,6 +150,21 @@ private struct VisitPrepSheet: View {
           PrintButton(model: model)
         }
       }
+    }
+  }
+
+  @MainActor
+  private func remove(_ saved: SavedStory, at index: Int, from savedStories: [SavedStory]) {
+    let remaining = savedStories.filter { $0.id != saved.id }
+    let nextTarget: VisitPrepFocus =
+      remaining.isEmpty ? .empty : .story(remaining[min(index, remaining.count - 1)].id)
+    model.toggleSave(saved.story.id)
+    UIAccessibility.post(
+      notification: .announcement,
+      argument: ChairsideCopy.visitRemoved(headline: saved.story.headline))
+    Task { @MainActor in
+      await Task.yield()
+      focusedTarget = nextTarget
     }
   }
 }
@@ -179,6 +209,8 @@ private struct SavedStoryCard: View {
 
   let saved: SavedStory
   let model: ReaderModel
+  let focus: AccessibilityFocusState<VisitPrepFocus?>.Binding
+  let onRemove: @MainActor () -> Void
 
   @Environment(\.theme) private var theme
 
@@ -186,16 +218,22 @@ private struct SavedStoryCard: View {
     let story = saved.story
     VStack(alignment: .leading, spacing: Tokens.Space.m) {
       SheetHeading(words: story.headline)
+        .accessibilityFocused(focus, equals: .story(story.id))
       Words(story.badgeLine, ChairsideType.badge, .secondary)
       if saved.isRetracted {
         Words(ChairsideCopy.retractedSaved, ChairsideType.bodyStrong, .attention)
       }
       PrivateField(
-        label: ChairsideCopy.privateNoteLabel, text: saved.question,
+        label: ChairsideCopy.privateNoteLabel,
+        accessibilityLabel: ChairsideCopy.visitQuestionLabel(headline: story.headline),
+        text: saved.question,
         limit: ChairsideLimits.maxQuestionLength, showsCount: true
       ) { model.updateQuestion(story.id, $0) }
       CapsuleGroup {
-        CapsuleButton(label: ChairsideCopy.visitRemove) { model.toggleSave(story.id) }
+        CapsuleButton(
+          label: ChairsideCopy.visitRemove,
+          accessibilityLabel: ChairsideCopy.visitRemoveStory(headline: story.headline),
+          action: onRemove)
       }
     }
     .padding(Tokens.Space.l)

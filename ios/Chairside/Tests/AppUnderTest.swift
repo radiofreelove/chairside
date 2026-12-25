@@ -28,6 +28,9 @@ final class AppUnderTest {
   /// The app itself.
   let app = XCUIApplication()
 
+  /// The headlines of the sample edition's stories, in order.
+  let headlines: [String]
+
   /// Starts the app by day on a device with this `textSize`. With `remembers` it
   /// still knows what the last start saved.
   init(
@@ -36,6 +39,13 @@ final class AppUnderTest {
   ) throws {
     let file = try Self.sampleFile()
     let envelope = try XCTUnwrap((file["envelopes"] as? [String: Any])?["first"])
+    let envelopeObject = try XCTUnwrap(envelope as? [String: Any])
+    let payload = try XCTUnwrap(envelopeObject["payload"] as? String)
+    let payloadData = try XCTUnwrap(Data(base64Encoded: payload))
+    let decoded = try XCTUnwrap(
+      JSONSerialization.jsonObject(with: payloadData) as? [String: Any])
+    let stories = try XCTUnwrap(decoded["stories"] as? [[String: Any]])
+    headlines = try stories.map { try XCTUnwrap($0["headline"] as? String) }
     let edition = try JSONSerialization.data(withJSONObject: envelope)
     let key = try XCTUnwrap((file["trusted_keys"] as? [String: String])?.first)
 

@@ -1412,6 +1412,21 @@ enum ChairsideCopy {
   static let visitShare = "Share"
   static let visitPrint = "Print"
   static let visitRemove = "Remove"
+
+  static func visitQuestionLabel(headline: String) -> String {
+    "Question for my oncologist (up to 280 characters, private): \(headline)"
+  }
+
+
+  static func visitRemoveStory(headline: String) -> String {
+    "Remove \(headline)"
+  }
+
+
+  static func visitRemoved(headline: String) -> String {
+    "Removed from visit prep: \(headline)"
+  }
+
   static let visitStories = "Saved stories"
   static let visitQuestion = "My question"
   static let visitNotes = "Notes for this visit"

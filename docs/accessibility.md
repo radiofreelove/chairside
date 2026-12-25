@@ -13,9 +13,9 @@ The page for readers is [readchairside.com/accessibility](https://readchairside.
 | Color blindness | Color never carries a meaning alone. Words stand beside every shape. |
 | Shaking hands, one hand, a cannula in the other | No swipes, long presses, or two-finger gestures. Dock buttons are at least 56 by 56 points, main buttons 52 high, and there are always 8 points between two buttons. The main button can sit under either thumb. |
 | Fatigue, trouble concentrating | One story on a page, one sentence first, a reading grade of 9 at most, and an end |
-| VoiceOver | Headings, labels, values, and a reading order that follows the page. Progress and evidence are spoken in words. |
+| VoiceOver | Headings, labels, values, and a reading order that follows the page. Progress and evidence are spoken in words. Saved story fields and remove buttons in visit prep include the story headline, and removing a story announces the change and moves focus to the next card or the empty-state message. |
 | Listening instead of reading | A story can be read aloud with the voices on the device. That voice stays silent while VoiceOver runs. |
-| Voice Control and Switch Control | Every control has a visible name, and that is the name it answers to |
+| Voice Control and Switch Control | Every control has a visible name, and its accessible name starts with those visible words so it answers to either form |
 | Motion sickness | With **Reduce Motion**, nothing moves at all |
 | Trouble with layered surfaces | With **Reduce Transparency**, the dock is solid |
 

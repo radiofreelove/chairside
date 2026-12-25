@@ -13,12 +13,17 @@ class PrivateField extends StatefulWidget {
     required this.text,
     required this.limit,
     required this.onChanged,
+    this.semanticsLabel,
     this.showsCount = false,
     super.key,
   });
 
   /// What the field is for.
   final String label;
+
+  /// What assistive technology calls the field when it needs more context than
+  /// [label].
+  final String? semanticsLabel;
 
   /// The text so far.
   final String text;
@@ -68,7 +73,7 @@ class _PrivateFieldState extends State<PrivateField> {
           child: Text(widget.label, style: theme.text(ChairsideType.note)),
         ),
         Semantics(
-          label: widget.label,
+          label: widget.semanticsLabel ?? widget.label,
           child: CupertinoTextField(
             controller: _controller,
             onChanged: widget.onChanged,
