@@ -53,9 +53,7 @@ bool _namesOnlyPastOnes(String sentence, int year) {
   });
 }
 
-RegExp _anyCase(String pattern) => RegExp(pattern, caseSensitive: false);
-
-final _early = _anyCase(
+final _early = anyCase(
   r'\baccelerated approval\b'
   r'|\bconditional (?:(?:early|marketing|time-limited) )?'
   r'(?:authori[sz]ation|approval)\b'
@@ -68,7 +66,7 @@ final _early = _anyCase(
   r'|\bnotice of compliance with conditions\b'
   r'|\bNOC/c\b',
 );
-final _full = _anyCase(
+final _full = anyCase(
   r'\b(?:regular|traditional|full) (?:marketing )?'
   r'(?:approval|authori[sz]ation|registration)\b'
   r'|\bstandard (?:marketing )?(?:authori[sz]ation|approval)\b',
@@ -76,7 +74,7 @@ final _full = _anyCase(
 
 /// The words right before an early approval, as in `originally received` or
 /// `converts the`.
-final _saysBefore = _anyCase(
+final _saysBefore = anyCase(
   r'\b(?:(?:previously|originally|initially|formerly|earlier|had)'
   r'(?: (?:already|been|received|granted|given|gained|won|obtained)){0,3}'
   r'|(?<!\b(?:the|an?|its) )first (?:received|granted|given|gained|won|'
@@ -86,25 +84,25 @@ final _saysBefore = _anyCase(
 );
 
 /// The words after an early approval, as in `was converted to`.
-final _saysReplaced = _anyCase(
+final _saysReplaced = anyCase(
   r'^[^.;]{0,80}? \b(?:convert(?:s|ed|ing)?|chang(?:e|ed|es|ing)|'
   r'switch(?:ed|es|ing)?|transition(?:ed|s|ing)?|upgrad(?:e|ed|es|ing)|'
   r'mov(?:e|ed|es|ing))\b[^.;]{0,40}? (?:in)?to (?:an? )?'
   r'(?:regular|traditional|full|standard)\b',
 );
-final _startsInThePast = _anyCase(r'^(?:previously|earlier|originally)\b');
-final _alsoOrTodayGranted = _anyCase(
+final _startsInThePast = anyCase(r'^(?:previously|earlier|originally)\b');
+final _alsoOrTodayGranted = anyCase(
   r'\b(?:also|today) (?:granted|grants|approved|approves|gave)\b',
 );
 
 const _months =
     r'(?:january|february|march|april|may|june|july|august|september|'
     r'october|november|december)';
-final _leadingPastDate = _anyCase(
+final _leadingPastDate = anyCase(
   '^(?:in|on) (?:$_months(?: \\d{1,2},?)? )?(20\\d\\d)\\b,',
 );
-final _yearBeforeApproval = _anyCase(r'\b(20\d\d) $');
-final _yearAfterApproval = _anyCase(
+final _yearBeforeApproval = anyCase(r'\b(20\d\d) $');
+final _yearAfterApproval = anyCase(
   r'^(?:(?![,;.]|\b(?:trials?|stud(?:y|ies)|cohorts?|readouts?|analys[ie]s|'
   r'data|began|started|opened|initiated|launched|enrolled|recruited)\b).){0,70}?'
   '\\bin (?:$_months )?(20\\d\\d)\\b',

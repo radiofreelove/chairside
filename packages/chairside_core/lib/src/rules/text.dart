@@ -1,5 +1,8 @@
 import 'dart:math' as math;
 
+/// Returns a case-insensitive regular expression for [pattern].
+RegExp anyCase(String pattern) => RegExp(pattern, caseSensitive: false);
+
 /// Abbreviations whose period does not end a sentence.
 const nonTerminalAbbreviations = {
   'vs',

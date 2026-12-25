@@ -6,6 +6,7 @@ import 'parsed_context.dart';
 import 'quantities.dart';
 import 'source_record.dart';
 import 'story_draft.dart';
+import 'text.dart';
 
 /// What a cancer trial measured.
 enum Endpoint {
@@ -102,7 +103,7 @@ const _event =
 final _patterns = <(Endpoint, RegExp)>[
   (
     Endpoint.progressionFree,
-    _anyCase(
+    anyCase(
       '\\b(?:hazard ratio for )?(?:disease )?progression\\b$_orDeath\\b|'
       r'\bhazard ratio for (?:disease )?progression\b|'
       '\\bwithout $_few(?:growing|growth|getting worse|progress\\w*|spreading|'
@@ -126,7 +127,7 @@ final _patterns = <(Endpoint, RegExp)>[
   ),
   (
     Endpoint.eventFree,
-    _anyCase(
+    anyCase(
       '\\b(?:hazard ratio for )?(?:disease )?$_event\\b$_orDeath\\b|'
       r'\balive (?:and|but) (?:still )?(?:cancer|disease)[- ]free\b|'
       r'\b(?:alive (?:(?:and|but) )?)?(?:still )?free (?:of|from) '
@@ -188,7 +189,7 @@ final _patterns = <(Endpoint, RegExp)>[
   ),
   (
     Endpoint.safety,
-    _anyCase(
+    anyCase(
       r'\badverse (?:events?|effects?|reactions?)\b|\bside effects?\b|'
       r'\btoxicit(?:y|ies)\b|\btoxic effects?\b|\bgrade [3-5]\b|'
       r'\bstopped (?:\w+ ){0,3}?because of\b|'
@@ -559,5 +560,3 @@ String _describe(Set<Endpoint> endpoints) => endpoints.isEmpty
 
 /// [phrase] with the typography of a normalized sentence.
 String normalizedPhrase(String phrase) => clinicalSentences(phrase).join(' ');
-
-RegExp _anyCase(String pattern) => RegExp(pattern, caseSensitive: false);

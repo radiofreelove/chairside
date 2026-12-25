@@ -103,7 +103,7 @@ const _noticeTypes = {
   'expression of concern',
   'corrected and republished article',
 };
-final _noticeTitle = _anyCase(
+final _noticeTitle = anyCase(
   r'^\W*(?:erratum|corrigendum|errata|addendum)\b|'
   r'^\W*(?:author |publisher )?corrections?(?: to\b|:)|'
   r'^\W*(?:retraction|retracted|withdrawn|withdrawal)(?: note| notice)?:|'
@@ -122,7 +122,7 @@ const _opinionTypes = {
   'introductory journal article',
 };
 
-final _wireText = _anyCase(
+final _wireText = anyCase(
   r'\bpr ?newswire\b|\bbusiness ?wire\b|\bglobe ?newswire\b|\baccesswire\b|'
   r'\b(?:nasdaq|nyse(?: american)?|amex|tsxv?|otcqb|otcqx|euronext|hkex)'
   r'(?: [a-z]+)?\s*:\s*[a-z]{1,5}(?:\.[a-z])?\b|'
@@ -139,13 +139,13 @@ final _wireText = _anyCase(
   r'[,.]? (?:today )?announces?\b',
 );
 final _uppercaseTicker = RegExp(r'\b(?:LSE|ASX|SIX)\s*:\s*[A-Z]{2,5}\b');
-final _todayAnnounced = _anyCase(
+final _todayAnnounced = anyCase(
   r'\btoday announces?(?:d)?\b|\bannounces?(?:d)? today\b|'
   r'\bannounces? (?:(?:positive|topline|top-line|new|interim|updated) ){1,4}'
   r'(?:phase [1-4/]+ |clinical )?'
   r'(?:results|data|findings|readout|submission|filing)\b',
 );
-final _govAgencyBefore = _anyCase(
+final _govAgencyBefore = anyCase(
   r'\b(?:national cancer institute|nci|national institutes of health|nih|'
   r'centers for disease control|cdc|fda|ema|mhra|health canada|'
   r'world health organization|who)\s*$',
@@ -184,7 +184,7 @@ String? _pressRelease(SourceRecord source) {
   return null;
 }
 
-final _roundupTitle = _anyCase(
+final _roundupTitle = anyCase(
   r'\bround-?up\b|\bthis (?:week|month) in\b|\b(?:year|month|week) in review\b|'
   r'\bhighlights (?:from|of)\b|\bmeeting highlights\b|'
   r'\bin case you missed it\b|\btop (?:\w+ ){0,3}(?:stories|news|advances)\b|'
@@ -192,7 +192,7 @@ final _roundupTitle = _anyCase(
   r'\bnews and updates\b|\bresearch in brief\b',
 );
 
-final _administrativeTitle = _anyCase(
+final _administrativeTitle = anyCase(
   r'\b(?:names?|appoints?|welcomes|selects|hires) (?:\S+ ){0,5}'
   r'(?:director|chief|president|commissioner|chair|dean|head|leader)\b|'
   r'\bappointed\b|\bsteps down\b|\bretires\b|'
@@ -206,7 +206,7 @@ final _administrativeTitle = _anyCase(
   r'\bpublic comments?\b|\bfederal register\b|\bworkforce\b|\baward winners?\b',
 );
 
-final _promotion = _anyCase(
+final _promotion = anyCase(
   r'\bopens? (?:an? |its )?(?:new |state-of-the-art )+(?:\w+ ){0,3}'
   r'(?:cent(?:er|re)|clinic|hospital|wing|unit)\b|'
   r'\b(?:schedule|book|request) (?:an|your) appointment\b|'
@@ -218,7 +218,7 @@ final _promotion = _anyCase(
   r'world-class|expert) (?:team|surgeons|doctors)\b',
 );
 
-final _scare = _anyCase(
+final _scare = anyCase(
   r'\bcauses? (?:\w+ ){0,2}cancers?\b|\bcancer-causing\b|\bcarcinogen(?:s|ic)?\b|'
   r'\b(?:linked to|associated with|tied to|raises?|increases?|boosts?)'
   r' (?:an? |the )?(?:(?:higher|increased|greater|elevated|raised) )?'
@@ -239,38 +239,38 @@ String _subjectOf(SourceRecord source) =>
     ? source.text
     : wordsIn(source.text).take(_openingWords).join(' ');
 
-final _protocolTitle = _anyCase(
+final _protocolTitle = anyCase(
   r'\bprotocol\b|\brationale and design\b|\b(?:study|trial) design\b|'
   r'\btrials? in progress\b',
 );
-final _futureStudy = _anyCase(
+final _futureStudy = anyCase(
   r'\bwill (?:be )?(?:randomi[sz]ed?|enroll?(?:ed)?|recruit(?:ed)?|'
   r'assess(?:ed)?|include|receive|compare|evaluate)\b',
 );
 
 /// People are still to join, or this study explicitly aims to test something
 /// in the future, so earlier results in the same text do not shield it.
-final _futurePeople = _anyCase(
+final _futurePeople = anyCase(
   r'\bwill (?:enroll?|recruit|be (?:enroll?ed|recruited|randomi[sz]ed))\b|'
   r'\b(?:trial|study) (?:that |which )?will be (?:performed|conducted|'
   r'carried out|done)\b|'
   r'\b(?:this|our|the present|the current) (?:[\w-]+ ){0,3}?(?:trial|study) '
   r'will (?:evaluate|assess|compare|test|investigate|determine|examine)\b',
 );
-final _hasResults = _anyCase(
+final _hasResults = anyCase(
   r'\bresults?\b|\bwere randomi[sz]ed\b|\bwas (?:significantly )?(?:higher|'
   r'lower|longer|shorter|improved)\b|\bhazard ratio\b|\bfindings\b|'
   r'\bmedian follow-up\b',
 );
-final _otherTrialInProtocol = _anyCase(
+final _otherTrialInProtocol = anyCase(
   r'\b(?:earlier|previous|prior|preceding|other|separate|background) '
   r'(?:[\w-]+ ){0,3}?(?:trials?|stud(?:y|ies))\b|\bpreviously reported\b',
 );
-final _powerCalculation = _anyCase(
+final _powerCalculation = anyCase(
   r'\b\d+(?:\.\d+)?% power\b|\bpower to detect\b|'
   r'\bsample size (?:of|calculation)\b',
 );
-final _presentProtocol = _anyCase(
+final _presentProtocol = anyCase(
   r'\benrollment (?:of \d[\d,]* )?(?:patients|adults|participants|people) '
   r'is (?:planned|estimated|expected|targeted|ongoing)\b|'
   r'\b(?:patients|adults|participants|people) are (?:being )?'
@@ -286,7 +286,7 @@ const _recruitingStatuses = {
   'ENROLLING_BY_INVITATION',
 };
 
-final _isProtocol = _anyCase(
+final _isProtocol = anyCase(
   r'\bthis is a protocol for\b|\btrials?[- ]in[- ]progress\b|'
   r'\bno results (?:are |have been )?(?:yet )?(?:available|reported|posted)\b',
 );
@@ -323,16 +323,16 @@ String? _protocol(SourceRecord source) {
   return _hasOwnResults(normalized) ? null : candidate;
 }
 
-final _laboratory = _anyCase(
+final _laboratory = anyCase(
   r'\bmice\b|\bmouse\b|\bmurine\b|\brats?\b|\bzebrafish\b|\bxenografts?\b|'
   r'\bin vitro\b|\bcell lines?\b|\borganoids?\b|\bprimates?\b|\bcanine\b',
 );
-final _people = _anyCase(
+final _people = anyCase(
   r'\bpatients?\b|\bparticipants?\b|\badults?\b|\bwomen\b|\bmen\b|\bpeople\b|'
   r'\bchildren\b|\bvolunteers?\b|\bsurvivors?\b|\bcaregivers?\b|'
   r'\bclinical trials?\b|\bphase (?:[1-4]|I{1,3}|IV)\b',
 );
-final _patientDerived = _anyCase(r'\bpatient-derived\b');
+final _patientDerived = anyCase(r'\bpatient-derived\b');
 
 String? _laboratoryOnly(SourceRecord source) {
   final text = '${source.title}\n${source.text}'.replaceAll(
@@ -342,7 +342,7 @@ String? _laboratoryOnly(SourceRecord source) {
   return _people.hasMatch(text) ? null : _find(_laboratory, text);
 }
 
-final _subscription = _anyCase(
+final _subscription = anyCase(
   r'\bsubscribe (?:now )?to (?:continue|read|access|view|unlock)\b|'
   r'\bsubscribers? only\b|\bavailable to subscribers\b|'
   r'\b(?:log|sign) in to (?:continue|read|access|view)\b|'
@@ -365,5 +365,3 @@ String? _type(SourceRecord source, Set<String> blocked) {
 }
 
 String? _find(RegExp pattern, String text) => pattern.firstMatch(text)?[0];
-
-RegExp _anyCase(String pattern) => RegExp(pattern, caseSensitive: false);

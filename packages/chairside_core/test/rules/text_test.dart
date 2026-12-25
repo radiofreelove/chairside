@@ -2,6 +2,16 @@ import 'package:chairside_core/chairside_core.dart';
 import 'package:test/test.dart';
 
 void main() {
+  group('anyCase', () {
+    test('creates a case-insensitive regular expression', () {
+      final pattern = anyCase(r'\bphase 3\b');
+      expect(pattern.isCaseSensitive, isFalse);
+      expect(pattern.hasMatch('A Phase 3 trial'), isTrue);
+      expect(pattern.hasMatch('PHASE 3 results'), isTrue);
+      expect(pattern.hasMatch('phase 2 trial'), isFalse);
+    });
+  });
+
   group('countWords', () {
     test('counts tokens that hold a letter or a digit', () {
       expect(countWords(''), 0);
