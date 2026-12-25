@@ -715,6 +715,11 @@ tbody th {
   display: none;
   overflow: hidden auto;
   background: var(--card);
+  scroll-padding-top: calc(
+    var(--space-xl) + var(--space-l) + 1.5rem * var(--text-scale) +
+      var(--space-s)
+  );
+  scroll-padding-bottom: calc(var(--dock-room) + var(--space-l));
 }
 
 .sheet-page:focus-visible {
@@ -913,6 +918,10 @@ tbody th {
 
 .actions {
   margin-block: var(--space-xxl);
+}
+
+:is(.actions, .choices) > .visually-hidden {
+  height: var(--target-primary-height);
 }
 
 .capsule {
@@ -1136,10 +1145,12 @@ tbody th {
 }
 
 .sheet-body {
+  position: relative;
   display: grid;
   gap: var(--space-l);
   padding: var(--space-xxl) var(--gutter) var(--space-xl);
   overflow-y: auto;
+  scroll-padding-bottom: calc(var(--space-xl) + var(--space-l));
 }
 
 .sheet-body:focus-visible {
@@ -1324,6 +1335,17 @@ tbody th {
 .dock:has(.tool[open]) .turns,
 .dock:has(.tool[open]) .tool:not([open]) {
   display: none;
+}
+
+/* Keep covered story controls and page radios out of the tab order while a
+   tool sheet is open, without losing the story's scroll position. */
+.device:has(.tool[open]) > fieldset,
+.device:has(.tool[open]) .sheet-page {
+  visibility: hidden;
+}
+
+.device:has(.tool[open]) .sheet-page > :is(.masthead, .running-head, .rail) {
+  visibility: visible;
 }
 
 /* Without :has() the first story still reads well, and nothing pretends to

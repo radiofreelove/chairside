@@ -90,6 +90,42 @@ void main() {
     expect(solid, contains('backdrop-filter: none;'));
   });
 
+  test('keeps focused controls clear of the dock and rail when scrolling', () {
+    final sheetPage = RegExp(r'\.sheet-page\s*\{([^{}]*)\}')
+        .firstMatch(code)?[1];
+    expect(sheetPage, isNotNull);
+    expect(sheetPage, matches(RegExp(r'scroll-padding-top:\s*calc\(')));
+    expect(
+      sheetPage,
+      matches(
+        RegExp(r'scroll-padding-bottom:\s*calc\([^;]*var\(--dock-room\)'),
+      ),
+    );
+
+    final sheetBody = RegExp(r'\.sheet-body\s*\{([^{}]*)\}')
+        .firstMatch(code)?[1];
+    expect(sheetBody, isNotNull);
+    expect(sheetBody, contains('position: relative;'));
+    expect(
+      sheetBody,
+      matches(RegExp(r'scroll-padding-bottom:\s*calc\([^;]*var\(--space-xl\)')),
+    );
+  });
+
+  test('keeps covered story controls out of the tab order while a tool sheet is open', () {
+    final hidden = RegExp(
+      r'\.device:has\(\.tool\[open\]\)\s*>\s*fieldset,\s*'
+      r'\.device:has\(\.tool\[open\]\)\s*\.sheet-page\s*\{([^{}]*)\}',
+    ).firstMatch(code)?[1];
+    expect(hidden, contains('visibility: hidden;'));
+
+    final visibleHeader = RegExp(
+      r'\.device:has\(\.tool\[open\]\)\s*\.sheet-page\s*>\s*'
+      r':is\(\.masthead,\s*\.running-head,\s*\.rail\)\s*\{([^{}]*)\}',
+    ).firstMatch(code)?[1];
+    expect(visibleHeader, contains('visibility: visible;'));
+  });
+
   test('moves only for readers who have not asked for less motion', () {
     final outside = code.replaceAll(
       RegExp(
