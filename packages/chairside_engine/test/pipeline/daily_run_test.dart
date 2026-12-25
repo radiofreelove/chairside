@@ -298,7 +298,7 @@ void main() {
     });
 
     test(
-      'bounds concurrent Gate 2 checks to four and preserves study order',
+      'batches Gate 2 checks with select projection and preserves study order',
       () async {
         for (var number = 1; number <= 8; number++) {
           final day = (15 - number).toString().padLeft(2, '0');
@@ -306,21 +306,15 @@ void main() {
         }
         room.notices['10.5555/example.3'] = ['retraction'];
         room.notices['10.5555/example.7'] = ['withdrawal'];
-
-        var active = 0;
-        var peak = 0;
-        room.onRegistry = (url) async {
-          active++;
-          if (active > peak) peak = active;
-          final studyNumber = int.parse(url.path.split('.').last);
-          await Future<void>.delayed(
-            Duration(milliseconds: (9 - studyNumber) * 4),
-          );
-          active--;
-        };
+        room.registryRequests.clear();
 
         expect(await room.run(), RunStatus.succeeded);
-        expect(peak, 4);
+        expect(room.registryRequests, hasLength(1));
+        final batchUrl = room.registryRequests.single;
+        expect(batchUrl.host, 'api.crossref.org');
+        expect(batchUrl.path, '/works');
+        expect(batchUrl.queryParameters['select'], 'DOI,title,updated-by');
+        expect(batchUrl.queryParameters['rows'], '8');
         expect(room.standing()['study-3'], 'quarantined');
         expect(room.standing()['study-7'], 'quarantined');
         expect(
@@ -330,6 +324,37 @@ void main() {
           ],
           ['Study 1', 'Study 2', 'Study 4', 'Study 5', 'Study 6', 'Study 8'],
         );
+      },
+    );
+
+    test(
+      'deduplicates shared NCTs across candidate studies in Gate 2',
+      () async {
+        room
+          ..listStudy(1, nct: 'NCT01234567')
+          ..listFdaNotice(2, nct: 'NCT01234567');
+        room.registryRequests.clear();
+
+        expect(await room.run(), RunStatus.succeeded);
+        final trialUrls = room.registryRequests
+            .where((u) => u.host == 'clinicaltrials.gov')
+            .toList();
+        expect(trialUrls, hasLength(1));
+        expect(trialUrls.single.queryParameters['filter.ids'], 'NCT01234567');
+        expect(trialUrls.single.queryParameters['pageSize'], '1');
+      },
+    );
+
+    test(
+      'leaves candidate studies pending when a Crossref batch fails',
+      () async {
+        room
+          ..listStudy(1)
+          ..listStudy(2)
+          ..crossrefDown = true;
+        expect(await room.run(), RunStatus.succeeded);
+        expect(services.aiCalls, isEmpty);
+        expect(room.standing(), {'study-1': 'pending', 'study-2': 'pending'});
       },
     );
   });
@@ -744,51 +769,44 @@ void main() {
       expect(await room.stores.stories.waiting(), isEmpty);
     });
 
-    test('re-checks overnight waiting stories with bounded concurrency and '
-        'preserves order', () async {
-      // Accumulate 6 overnight waiting stories (8 approved per day, 6 fit in
-      // each edition) so _publishNew checks more than 4 at once.
-      var nextStudy = 1;
-      for (var day = 0; day < 3; day++) {
-        for (var i = 0; i < 8; i++) {
-          room.listStudy(nextStudy++);
+    test(
+      're-checks overnight waiting stories in a batch and preserves order',
+      () async {
+        // Accumulate 6 overnight waiting stories (8 approved per day, 6 fit in
+        // each edition) so _publishNew checks them in one batch.
+        var nextStudy = 1;
+        for (var day = 0; day < 3; day++) {
+          for (var i = 0; i < 8; i++) {
+            room.listStudy(nextStudy++);
+          }
+          await room.run();
+          addDays(1);
         }
-        await room.run();
-        addDays(1);
-      }
-      final waiting = await room.stores.stories.waiting();
-      expect(waiting, hasLength(6));
+        final waiting = await room.stores.stories.waiting();
+        expect(waiting, hasLength(6));
 
-      final droppedDois = {
-        waiting[1].story.primarySource.identifiers.doi!,
-        waiting[4].story.primarySource.identifiers.doi!,
-      };
-      for (final doi in droppedDois) {
-        room.notices[doi] = ['retraction'];
-      }
+        final droppedDois = {
+          waiting[1].story.primarySource.identifiers.doi!,
+          waiting[4].story.primarySource.identifiers.doi!,
+        };
+        for (final doi in droppedDois) {
+          room.notices[doi] = ['retraction'];
+        }
+        room.registryRequests.clear();
 
-      var active = 0;
-      var peak = 0;
-      room.onRegistry = (url) async {
-        active++;
-        if (active > peak) peak = active;
-        final studyNumber = int.parse(url.path.split('.').last);
-        await Future<void>.delayed(
-          Duration(milliseconds: (30 - studyNumber) * 2),
-        );
-        active--;
-      };
-
-      expect(await room.run(), RunStatus.succeeded);
-      expect(peak, 4);
-      final expectedOrder = [
-        for (final it in waiting)
-          if (!droppedDois.contains(it.story.primarySource.identifiers.doi))
-            it.story.id,
-      ];
-      final live = (await room.liveEdition())!;
-      expect(live.stories.map((it) => it.id), expectedOrder);
-    });
+        expect(await room.run(), RunStatus.succeeded);
+        expect(room.registryRequests, hasLength(1));
+        expect(room.registryRequests.single.path, '/works');
+        expect(room.registryRequests.single.queryParameters['rows'], '6');
+        final expectedOrder = [
+          for (final it in waiting)
+            if (!droppedDois.contains(it.story.primarySource.identifiers.doi))
+              it.story.id,
+        ];
+        final live = (await room.liveEdition())!;
+        expect(live.stories.map((it) => it.id), expectedOrder);
+      },
+    );
   });
 
   test('a second run on the same day adds to the edition', () async {
@@ -1128,6 +1146,261 @@ void main() {
           {'it': 'unavailable'},
         ],
       );
+    });
+  });
+
+  group('Gate 7 publish reuse, age-first readiness, and batched turn-downs', () {
+    int reviseQueries(NewsRoom local) => local.database.statements
+        .where(
+          (sql) => sql.startsWith('SELECT p.story_id FROM published_stories p'),
+        )
+        .length;
+
+    int liveGets(NewsRoom local) => local.services.requests
+        .where((it) => it.url.host == 'readchairside.com')
+        .length;
+
+    int turnDownUpdates(NewsRoom local) => local.database.statements
+        .where(
+          (sql) =>
+              sql.startsWith('UPDATE studies SET pipeline_status = ') &&
+              sql.contains('integrity_status = '),
+        )
+        .length;
+
+    test(
+      'same-day no-new-story run calls revise and hasArrived once',
+      () async {
+        room.listStudy(1);
+        await room.run();
+        room.sources.listings.clear();
+        room.database.statements.clear();
+        services.requests.clear();
+
+        expect(await room.run(), RunStatus.succeeded);
+        expect(reviseQueries(room), 1);
+        expect(liveGets(room), 1);
+      },
+    );
+
+    test(
+      'arrived prior-day no-new-story run calls revise and hasArrived once',
+      () async {
+        room.listStudy(1);
+        await room.run();
+        room.sources.listings.clear();
+        addDays(1);
+        room.database.statements.clear();
+        services.requests.clear();
+
+        expect(await room.run(), RunStatus.succeeded);
+        expect(reviseQueries(room), 1);
+        expect(liveGets(room), 1);
+      },
+    );
+
+    test(
+      'unarrived prior-day no-new-story run calls revise and hasArrived once',
+      () async {
+        room.listStudy(1);
+        services.refusesUploads = true;
+        await expectLater(room.run(), throwsA(isA<DeployException>()));
+        room.sources.listings.clear();
+
+        services.refusesUploads = false;
+        addDays(1);
+        room.database.statements.clear();
+        services.requests.clear();
+
+        expect(await room.run(), RunStatus.succeeded);
+        expect(reviseQueries(room), 1);
+        expect(
+          liveGets(room),
+          4,
+          reason:
+              'one hasArrived check (3 failed looks) before upload plus 1 '
+              'post-upload readback GET',
+        );
+        expect('${room.log}', contains('brought up to date'));
+      },
+    );
+
+    test('checks story age before querying registries and keeps unexpired '
+        'unavailable stories waiting', () async {
+      // Day 1: approve 8 studies with mixed ages; 6 publish, 2 wait overnight.
+      // Study 7 is old (2026-12-20 -> expired after +15 days), study 8 is fresh.
+      for (var number = 1; number <= 6; number++) {
+        room.listStudy(number, publishedOn: '2027-01-14');
+      }
+      room
+        ..listStudy(7, publishedOn: '2026-12-25')
+        ..listStudy(8, publishedOn: '2027-01-14');
+      await room.run();
+      room.sources.listings.clear();
+
+      final waiting = await room.stores.stories.waiting();
+      expect(waiting, hasLength(2));
+      final expiredStory = waiting.singleWhere(
+        (it) =>
+            it.story.primarySource.publishedOn ==
+            CalendarDate.parse('2026-12-25'),
+      );
+      final freshStory = waiting.singleWhere(
+        (it) =>
+            it.story.primarySource.publishedOn ==
+            CalendarDate.parse('2027-01-14'),
+      );
+      final expiredDoi = expiredStory.story.primarySource.identifiers.doi!;
+      final freshDoi = freshStory.story.primarySource.identifiers.doi!;
+
+      // Advance so 2026-12-25 exceeds maxAgeDays (expired), while 2027-01-14 is
+      // still fresh. Mark freshStory unreachable to verify it stays waiting.
+      addDays(15);
+      room.unreachable.add(freshDoi);
+      final queriedDois = <String>[];
+      room.onRegistry = (url) async {
+        final filter = url.queryParameters['filter'];
+        if (filter != null && filter.isNotEmpty) {
+          for (final part in filter.split(',')) {
+            if (part.startsWith('doi:')) queriedDois.add(part.substring(4));
+          }
+        } else {
+          queriedDois.add(url.pathSegments.skip(1).join('/'));
+        }
+      };
+
+      expect(await room.run(), RunStatus.succeeded);
+      expect(queriedDois, [
+        freshDoi,
+      ], reason: 'expired waiting story must never query Crossref');
+      expect(queriedDois, isNot(contains(expiredDoi)));
+
+      final stillWaiting = await room.stores.stories.waiting();
+      expect(stillWaiting, hasLength(1));
+      expect(stillWaiting.single.clusterKey, freshStory.clusterKey);
+
+      final expiredRow = room.database.rows(
+        'SELECT pipeline_status, integrity_status FROM studies '
+        'WHERE cluster_key = ?',
+        [expiredStory.clusterKey],
+      ).single;
+      expect(expiredRow, {
+        'pipeline_status': 'rejected',
+        'integrity_status': 'clear',
+      });
+    });
+
+    Future<({int d1Requests, int registryCalls, int turnDownSqlCount})>
+    runExpiredWaitingTurnDowns(int expiredCount) async {
+      final local = NewsRoom();
+      addTearDown(local.close);
+      // Fill 6 slots per day so 2 waiting stories accumulate per day.
+      final daysNeeded = (expiredCount + 1) ~/ 2;
+      var nextStudy = 1;
+      for (var day = 0; day < daysNeeded; day++) {
+        for (var i = 0; i < 8; i++) {
+          local.listStudy(nextStudy++, publishedOn: '2027-01-10');
+        }
+        await local.run();
+        local.sources.listings.clear();
+        local.now = local.now.add(const Duration(days: 1));
+      }
+      final waiting = await local.stores.stories.waiting();
+      expect(waiting.length, greaterThanOrEqualTo(expiredCount));
+      // Keep exactly expiredCount waiting stories by turning down any extra.
+      if (waiting.length > expiredCount) {
+        await local.stores.stories.turnDownMany([
+          for (final extra in waiting.skip(expiredCount))
+            StoryTurnDown(story: extra, integrity: IntegrityStatus.clear),
+        ], now: local.now);
+      }
+
+      local.now = local.now.add(const Duration(days: 30));
+      var registryCalls = 0;
+      local.onRegistry = (_) async => registryCalls++;
+      local.database.requests = 0;
+      local.database.statements.clear();
+
+      expect(await local.run(), RunStatus.succeeded);
+      expect(await local.stores.stories.waiting(), isEmpty);
+      return (
+        d1Requests: local.database.requests,
+        registryCalls: registryCalls,
+        turnDownSqlCount: turnDownUpdates(local),
+      );
+    }
+
+    test(
+      'turning down multiple waiting stories uses constant D1 HTTP requests',
+      () async {
+        final one = await runExpiredWaitingTurnDowns(1);
+        final four = await runExpiredWaitingTurnDowns(4);
+        expect(one.registryCalls, 0);
+        expect(four.registryCalls, 0);
+        expect(one.turnDownSqlCount, 1);
+        expect(four.turnDownSqlCount, 1);
+        expect(four.d1Requests, one.d1Requests);
+      },
+    );
+
+    test('benchmark: confirms reduction in revise calls, hasArrived polls, '
+        'registry calls, and D1 turn-down writes', () async {
+      // Part 1: Unarrived prior-day edition with 4 expired waiting stories.
+      // Before optimization:
+      //   - revise calls: 2 (once in _publishNew, once in refresh)
+      //   - hasArrived pre-upload polls: 6 (3 looks in _publishNew + 3 in refresh)
+      //   - registry calls for 4 expired waiting stories: 4
+      //   - D1 HTTP write requests for 4 waiting turn-downs: 4
+      var nextStudy = 1;
+      for (var day = 0; day < 2; day++) {
+        for (var i = 0; i < 8; i++) {
+          room.listStudy(nextStudy++, publishedOn: '2027-01-10');
+        }
+        if (day == 1) {
+          services.refusesUploads = true;
+          await expectLater(room.run(), throwsA(isA<DeployException>()));
+        } else {
+          await room.run();
+        }
+        room.sources.listings.clear();
+        addDays(1);
+      }
+      // 4 waiting stories (2 from day 1, 2 from day 2) + unarrived day-2 edition.
+      final waitingBefore = await room.stores.stories.waiting();
+      expect(waitingBefore, hasLength(4));
+
+      services.refusesUploads = false;
+      addDays(30);
+      var registryCalls = 0;
+      room.onRegistry = (_) async => registryCalls++;
+      room.database.statements.clear();
+      services.requests.clear();
+
+      expect(await room.run(), RunStatus.succeeded);
+      expect(await room.stores.stories.waiting(), isEmpty);
+
+      const beforeReviseCalls = 2;
+      const beforeHasArrivedPolls = 6;
+      const beforeExpiredRegistryCalls = 4;
+      const beforeTurnDownWrites = 4;
+
+      final afterReviseCalls = reviseQueries(room);
+      // Subtract 1 post-upload readback GET from total live GETs.
+      final afterHasArrivedPolls = liveGets(room) - 1;
+      final afterExpiredRegistryCalls = registryCalls;
+      final afterTurnDownWrites = turnDownUpdates(room);
+
+      expect(afterReviseCalls, 1);
+      expect(afterReviseCalls, lessThan(beforeReviseCalls));
+
+      expect(afterHasArrivedPolls, 3);
+      expect(afterHasArrivedPolls, lessThan(beforeHasArrivedPolls));
+
+      expect(afterExpiredRegistryCalls, 0);
+      expect(afterExpiredRegistryCalls, lessThan(beforeExpiredRegistryCalls));
+
+      expect(afterTurnDownWrites, 1);
+      expect(afterTurnDownWrites, lessThan(beforeTurnDownWrites));
     });
   });
 }
