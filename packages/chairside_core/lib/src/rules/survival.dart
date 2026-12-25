@@ -2,6 +2,7 @@ import 'doubt.dart';
 import 'endpoints.dart';
 import 'findings.dart';
 import 'numbers.dart';
+import 'parsed_context.dart';
 import 'quantities.dart';
 import 'source_record.dart';
 import 'story_draft.dart';
@@ -30,6 +31,33 @@ Iterable<Finding> checkSurvivalClaims(
   }
 }
 
+/// Checks survival claims using pre-parsed call-scoped [context].
+Iterable<Finding> checkSurvivalClaimsWithContext(
+  SourceRecord source,
+  ParsedDraftContext context,
+) sync* {
+  bool? isProven;
+  for (final MapEntry(key: field, value: sentences)
+      in context.claimSentences.entries) {
+    for (final parsed in sentences) {
+      final claim = _survivalClaimIn(
+        parsed.text,
+        attributedEndpoints: parsed.attributedEndpoints,
+      );
+      if (claim == null) continue;
+      if (isProven ??= provesLongerSurvival(source)) return;
+      yield Finding(
+        RuleId.survivalClaimUnsupported,
+        'Say that people lived longer only when the source reports a mature, '
+        'statistically significant gain in overall survival. Otherwise say '
+        'that it is not yet known.',
+        field: field,
+        excerpt: claim,
+      );
+    }
+  }
+}
+
 RegExp _anyCase(String pattern) => RegExp(pattern, caseSensitive: false);
 
 // ---------------------------------------------------------------------------
@@ -40,14 +68,22 @@ RegExp _anyCase(String pattern) => RegExp(pattern, caseSensitive: false);
 ///
 /// A sentence that calls it unknown, or says that it did not happen, claims
 /// nothing.
-String? survivalClaimIn(String sentence) {
+String? survivalClaimIn(String sentence) => _survivalClaimIn(sentence);
+
+String? _survivalClaimIn(
+  String sentence, {
+  List<AttributedQuantity>? attributedEndpoints,
+}) {
   for (final pattern in _claims) {
     for (final match in pattern.allMatches(sentence)) {
       final isDenied = _deniedAfter.hasMatch(sentence.substring(match.end));
       if (!isDenied && !isDoubted(sentence, match.start)) return match[0];
     }
   }
-  return _implicitSurvivalClaim(sentence);
+  return _implicitSurvivalClaim(
+    sentence,
+    attributedEndpoints: attributedEndpoints,
+  );
 }
 
 /// As in `living longer has not been proven`.
@@ -240,11 +276,15 @@ final _controlGroup = _anyCase(
 
 /// Detects bare landmark survival comparisons (`82% alive vs 71%`) or fewer
 /// raw deaths on the study drug than on control without a caveat.
-String? _implicitSurvivalClaim(String sentence) {
+String? _implicitSurvivalClaim(
+  String sentence, {
+  List<AttributedQuantity>? attributedEndpoints,
+}) {
   if (_survivalCaveat.hasMatch(sentence)) return null;
   if (_aliveWord.hasMatch(sentence) && !_deathWord.hasMatch(sentence)) {
+    final attributed = attributedEndpoints ?? attributeEndpoints(sentence);
     final alivePercents = [
-      for (final (:quantity, :endpoints) in attributeEndpoints(sentence))
+      for (final (:quantity, :endpoints) in attributed)
         if (quantity.unit == QuantityUnit.percent &&
             endpoints.length == 1 &&
             endpoints.contains(Endpoint.overallSurvival) &&

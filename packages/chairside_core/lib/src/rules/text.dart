@@ -136,6 +136,7 @@ final _splitVowels = [
   RegExp(r'(?<=[aeiouy].*[^aeiouy])ea$'),
 ];
 final _contraction = RegExp(r"[dst]n't$");
+final _outerApostrophes = RegExp(r"^'+|'+$");
 
 /// An estimate of how many syllables [word] has when spoken.
 ///
@@ -146,7 +147,7 @@ int countSyllables(String word) {
     final letters = part
         .replaceAll('\u2019', "'")
         .replaceAll(_notLetters, '')
-        .replaceAll(RegExp(r"^'+|'+$"), '');
+        .replaceAll(_outerApostrophes, '');
     if (letters.isNotEmpty) total += _syllablesInPart(letters);
   }
   return math.max(1, total);

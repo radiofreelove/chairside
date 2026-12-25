@@ -43,6 +43,8 @@ final _tracking = RegExp(
   caseSensitive: false,
 );
 
+final _doiPrefix = RegExp(r'^(?:https?://(?:dx\.)?doi\.org/|doi:\s*)');
+
 /// The SHA-256 of the canonical form of [url], in lowercase hex.
 String urlFingerprint(String url) =>
     sha256.convert(utf8.encode(canonicalUrl(url))).toString();
@@ -62,10 +64,8 @@ Set<String> _paperKeys(SourceIdentifiers identifiers) => {
 };
 
 /// A DOI in lowercase, without a link prefix.
-String normalizeDoi(String doi) => doi.trim().toLowerCase().replaceFirst(
-  RegExp(r'^(?:https?://(?:dx\.)?doi\.org/|doi:\s*)'),
-  '',
-);
+String normalizeDoi(String doi) =>
+    doi.trim().toLowerCase().replaceFirst(_doiPrefix, '');
 
 /// The key that a study is stored under: its paper, or else its page.
 ///
@@ -131,61 +131,139 @@ final class StudyCluster {
 /// cluster, `us_fda` leads, then journals, then agencies and societies, then
 /// registries.
 List<StudyCluster> clusterStudies(Iterable<SourceRecord> records) {
-  final groups = <_Group>[];
-  for (final source in records) {
-    final joined = _groupsOf(source, groups);
-    groups
-      ..removeWhere(joined.contains)
-      ..add(_Group([for (final group in joined) ...group.members, source]));
+  final groups = <_Group>{};
+  final byPage = <String, _Group>{};
+  final byPaper = <String, _Group>{};
+  final byTrial = <String, Set<_Group>>{};
+  final paperlessByTrial = <String, Set<_Group>>{};
+  final arrival = <SourceRecord, int>{};
+  var nextUpdate = 0;
+
+  void removeFromMultiMap(
+    Map<String, Set<_Group>> index,
+    String key,
+    _Group group,
+  ) {
+    final bucket = index[key];
+    if (bucket == null) return;
+    bucket.remove(group);
+    if (bucket.isEmpty) index.remove(key);
   }
 
-  final arrival = {
-    for (final (index, source) in records.indexed) source: index,
-  };
+  void removeGroup(_Group group) {
+    groups.remove(group);
+    for (final page in group.pages) {
+      byPage.remove(page);
+    }
+    for (final paper in group.papers) {
+      byPaper.remove(paper);
+    }
+    for (final trial in group.trials) {
+      removeFromMultiMap(byTrial, trial, group);
+      if (group.papers.isEmpty) {
+        removeFromMultiMap(paperlessByTrial, trial, group);
+      }
+    }
+  }
+
+  void addGroup(_Group group) {
+    groups.add(group);
+    for (final page in group.pages) {
+      byPage[page] = group;
+    }
+    for (final paper in group.papers) {
+      byPaper[paper] = group;
+    }
+    for (final trial in group.trials) {
+      (byTrial[trial] ??= <_Group>{}).add(group);
+      if (group.papers.isEmpty) {
+        (paperlessByTrial[trial] ??= <_Group>{}).add(group);
+      }
+    }
+  }
+
+  for (final (index, source) in records.indexed) {
+    arrival[source] = index;
+    final page = 'url:${urlFingerprint(source.url)}';
+    final papers = _paperKeys(source.identifiers);
+    final trial = switch (source.identifiers.nct) {
+      final nct? => trialKey(nct),
+      null => null,
+    };
+
+    final samePaper = <_Group>{
+      ?byPage[page],
+      for (final paper in papers) ?byPaper[paper],
+    };
+    final hasPapers =
+        papers.isNotEmpty || samePaper.any((group) => group.papers.isNotEmpty);
+    final allTrials = <String>{
+      ?trial,
+      for (final group in samePaper) ...group.trials,
+    };
+
+    final joined = {...samePaper};
+    if (allTrials.isNotEmpty) {
+      if (!hasPapers) {
+        _Group? earliest;
+        for (final key in allTrials) {
+          final candidates = byTrial[key];
+          if (candidates == null) continue;
+          for (final group in candidates) {
+            if (samePaper.contains(group)) continue;
+            if (earliest == null || group.updatedAt < earliest.updatedAt) {
+              earliest = group;
+            }
+          }
+        }
+        if (earliest != null) joined.add(earliest);
+      } else {
+        for (final key in allTrials) {
+          final candidates = paperlessByTrial[key];
+          if (candidates != null) joined.addAll(candidates);
+        }
+      }
+    }
+
+    for (final group in joined) {
+      removeGroup(group);
+    }
+    addGroup(
+      _Group(
+        members: [for (final group in joined) ...group.members, source],
+        pages: {for (final group in joined) ...group.pages, page},
+        papers: {for (final group in joined) ...group.papers, ...papers},
+        trials: {for (final group in joined) ...group.trials, ?trial},
+        updatedAt: nextUpdate++,
+      ),
+    );
+  }
+
   int first(List<SourceRecord> members) =>
       members.map((source) => arrival[source]!).reduce(math.min);
-  groups.sort((a, b) => first(a.members).compareTo(first(b.members)));
-  return [for (final group in groups) _cluster(group.members, arrival)];
+  final firstArrival = {
+    for (final group in groups) group: first(group.members),
+  };
+  final ordered = groups.toList()
+    ..sort((a, b) => firstArrival[a]!.compareTo(firstArrival[b]!));
+  return [for (final group in ordered) _cluster(group.members, arrival)];
 }
 
 /// Records that are known to describe the same study.
 final class _Group {
-  _Group(this.members)
-    : pages = {
-        for (final source in members) 'url:${urlFingerprint(source.url)}',
-      },
-      papers = {
-        for (final source in members) ..._paperKeys(source.identifiers),
-      },
-      trials = {
-        for (final source in members)
-          if (source.identifiers.nct case final nct?) trialKey(nct),
-      };
+  const _Group({
+    required this.members,
+    required this.pages,
+    required this.papers,
+    required this.trials,
+    required this.updatedAt,
+  });
 
   final List<SourceRecord> members;
   final Set<String> pages;
   final Set<String> papers;
   final Set<String> trials;
-
-  bool isSamePaper(_Group other) =>
-      pages.any(other.pages.contains) || papers.any(other.papers.contains);
-
-  bool isSameTrial(_Group other) => trials.any(other.trials.contains);
-}
-
-/// The [groups] that [source] belongs to.
-Set<_Group> _groupsOf(SourceRecord source, List<_Group> groups) {
-  final own = _Group([source]);
-  final samePaper = groups.where(own.isSamePaper).toSet();
-  final all = _Group([for (final group in samePaper) ...group.members, source]);
-  final sameTrial = groups.whereNot(samePaper.contains).where(all.isSameTrial);
-  return {
-    ...samePaper,
-    if (all.papers.isEmpty)
-      ...sameTrial.take(1)
-    else
-      ...sameTrial.where((group) => group.papers.isEmpty),
-  };
+  final int updatedAt;
 }
 
 StudyCluster _cluster(

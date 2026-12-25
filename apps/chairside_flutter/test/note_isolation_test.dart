@@ -1,6 +1,5 @@
 import 'package:chairside_core/chairside_core.dart';
 import 'package:chairside_flutter/chairside_flutter.dart';
-import 'package:chairside_flutter/ui/question_field.dart';
 import 'package:chairside_flutter/ui/study_notes.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_test/flutter_test.dart';

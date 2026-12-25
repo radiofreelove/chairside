@@ -5,6 +5,7 @@ import 'package:collection/collection.dart';
 import 'package:meta/meta.dart';
 
 import '../logging/public_exception.dart';
+import '../storage/d1_client.dart';
 import '../storage/spend_ledger.dart';
 import 'ai_models.dart';
 
@@ -107,6 +108,8 @@ final class SpendBudgetGuard {
         return math.max(0, role.dailyCallCap - _madeWith(stage, use.calls));
       });
 
+  int _floorOf(String stage) => _calls[stage]?.floor ?? 0;
+
   int _made(String stage, Map<String, int> calls) =>
       (_calls[stage] ??= _Tally()).read(calls[stage] ?? 0);
 
@@ -125,15 +128,6 @@ final class SpendBudgetGuard {
     required int requestBytes,
     int? stageCap,
   }) => _turns.take(() async {
-    final now = _now();
-    final use = await _ledger.geminiUse(now: now);
-    final today = _today.read(use.today);
-    final month = _month.read(use.month);
-    if (_madeWith(stage, use.calls) >= role.dailyCallCap ||
-        (stageCap != null && _made(stage, use.calls) >= stageCap)) {
-      throw CallCapException(stage);
-    }
-
     final inputTokens = estimateMaxInputTokens(requestBytes);
     final worstCase = geminiCostFor(
       usage: null,
@@ -141,6 +135,35 @@ final class SpendBudgetGuard {
       maxOutputTokens: role.maxOutputTokens,
       pricing: role.pricing,
     );
+    if (worstCase.costMicroUsd > caps.perCallMicroUsd) {
+      throw const BudgetStopException(SpendDecision.overPerCallCap);
+    }
+
+    final now = _now();
+    final result = await _ledger.reserveGeminiIfAllowed(
+      runId: runId,
+      stage: stage,
+      modelId: role.modelId,
+      thinkingLevel: role.thinkingLevel,
+      worstCase: worstCase,
+      caps: caps,
+      dailyCallCap: role.dailyCallCap,
+      sharedStageFloors: {
+        for (final each in stagesOf(stage)) each: _floorOf(each),
+      },
+      stageCap: stageCap,
+      todayFloor: _today.floor,
+      monthFloor: _month.floor,
+      now: now,
+    );
+
+    final today = _today.read(result.today);
+    final month = _month.read(result.month);
+    if (_madeWith(stage, result.calls) >= role.dailyCallCap ||
+        (stageCap != null && _made(stage, result.calls) >= stageCap)) {
+      throw CallCapException(stage);
+    }
+
     final decision = caps.decide(
       spentTodayMicroUsd: today,
       spentThisMonthMicroUsd: month,
@@ -148,14 +171,9 @@ final class SpendBudgetGuard {
     );
     if (decision != SpendDecision.allowed) throw BudgetStopException(decision);
 
-    final id = await _ledger.reserveGemini(
-      runId: runId,
-      stage: stage,
-      modelId: role.modelId,
-      thinkingLevel: role.thinkingLevel,
-      worstCase: worstCase,
-      now: now,
-    );
+    final id = result.id;
+    if (id == null) throw unknownDatabaseAnswer;
+
     _today.add(worstCase.costMicroUsd);
     _month.add(worstCase.costMicroUsd);
     _calls[stage]!.add(1);
@@ -256,10 +274,29 @@ final class NeuronBudgetGuard {
   int get usedByRunNeurons => _today.own;
 
   /// How many more calls the auditor in [role] can make today.
-  Future<int> callsLeft(AuditorRole role) => _turns.take(() async {
-    final use = await _ledger.neuronUse(now: _now());
-    return math.max(0, role.dailyCallCap - _made(role.stage, use.calls));
-  });
+  Future<int> callsLeft(AuditorRole role) => minCallsLeft([role]);
+
+  /// The fewest calls remaining today across all [roles].
+  Future<int> minCallsLeft(Iterable<AuditorRole> roles) =>
+      _turns.take(() async {
+        final roleList = roles.toList(growable: false);
+        if (roleList.isEmpty) return 0;
+        final use = await _ledger.neuronUse(now: _now());
+        var fewest = math.max(
+          0,
+          roleList.first.dailyCallCap - _made(roleList.first.stage, use.calls),
+        );
+        for (final role in roleList.skip(1)) {
+          final left = math.max(
+            0,
+            role.dailyCallCap - _made(role.stage, use.calls),
+          );
+          if (left < fewest) fewest = left;
+        }
+        return fewest;
+      });
+
+  int _floorOf(String stage) => _calls[stage]?.floor ?? 0;
 
   int _made(String stage, Map<String, int> calls) =>
       (_calls[stage] ??= _Tally()).read(calls[stage] ?? 0);
@@ -271,28 +308,35 @@ final class NeuronBudgetGuard {
     required int requestBytes,
   }) => _turns.take(() async {
     final now = _now();
-    final use = await _ledger.neuronUse(now: now);
     final stage = role.stage;
-    if (_made(stage, use.calls) >= role.dailyCallCap) {
-      throw CallCapException(stage);
-    }
     final inputTokens = estimateMaxInputTokens(requestBytes);
     final neurons = model.pricing.neuronsFor(
       inputTokens: inputTokens,
       outputTokens: role.maxOutputTokens,
     );
-    if (!caps.allows(usedToday: _today.read(use.today), worstCase: neurons)) {
-      throw NeuronStopException(caps.softStopNeurons);
-    }
-    final id = await _ledger.reserveNeurons(
+    final result = await _ledger.reserveNeuronsIfAllowed(
       runId: runId,
       stage: stage,
       modelId: model.modelId,
       inputTokens: inputTokens,
       outputTokens: role.maxOutputTokens,
       neurons: neurons,
+      softStopNeurons: caps.softStopNeurons,
+      dailyCallCap: role.dailyCallCap,
+      todayFloor: _today.floor,
+      stageFloor: _floorOf(stage),
       now: now,
     );
+    final today = _today.read(result.today);
+    if (_made(stage, result.calls) >= role.dailyCallCap) {
+      throw CallCapException(stage);
+    }
+    if (!caps.allows(usedToday: today, worstCase: neurons)) {
+      throw NeuronStopException(caps.softStopNeurons);
+    }
+    final id = result.id;
+    if (id == null) throw unknownDatabaseAnswer;
+
     _today.add(neurons);
     _calls[stage]!.add(1);
     return ReservedNeurons._(id, model.pricing, neurons);
@@ -342,6 +386,9 @@ final class _Tally {
 
   /// The best known total.
   int latest = 0;
+
+  /// The lowest total that [read] can return, from what this run already knows.
+  int get floor => _atStart == null ? 0 : math.max(0, _atStart! + own);
 
   int read(int fromLedger) =>
       latest = math.max(fromLedger, (_atStart ??= fromLedger) + own);

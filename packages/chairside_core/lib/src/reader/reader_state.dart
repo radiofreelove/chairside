@@ -11,8 +11,6 @@ import '../model/json_object.dart';
 import '../model/story.dart';
 import '../model/wire_patterns.dart';
 
-const _deepEquals = DeepCollectionEquality();
-
 /// The light or dark look that the reader chose.
 enum ReaderLook {
   /// Follow the device.
@@ -166,10 +164,15 @@ final class SavedStory {
 
   @override
   bool operator ==(Object other) =>
-      other is SavedStory && _deepEquals.equals(other.toJson(), toJson());
+      identical(this, other) ||
+      other is SavedStory &&
+          other.savedOn == savedOn &&
+          other.question == question &&
+          other.isRetracted == isRetracted &&
+          other.story == story;
 
   @override
-  int get hashCode => _deepEquals.hash(toJson());
+  int get hashCode => Object.hash(story, savedOn, question, isRetracted);
 }
 
 /// Everything the reader app remembers. It never leaves the device.

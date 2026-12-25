@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:chairside_core/chairside_core.dart';
 
 import '../ai/ai_models.dart';
@@ -76,10 +74,8 @@ final class EditorialDesk {
       budget.callsLeft(role: _models.triage, stage: 'triage');
 
   /// How many more cards both auditors can read today.
-  Future<int> auditsLeft() async => math.min(
-    await neurons.callsLeft(_models.quoteAuditor),
-    await neurons.callsLeft(_models.editorialAuditor),
-  );
+  Future<int> auditsLeft() =>
+      neurons.minCallsLeft([_models.quoteAuditor, _models.editorialAuditor]);
 
   /// Gate 3: decides what kind of news [study] is.
   Future<EditorialDecision> triage(Study study) async {

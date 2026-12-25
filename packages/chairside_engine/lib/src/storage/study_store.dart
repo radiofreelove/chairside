@@ -92,24 +92,44 @@ final class StudyStore {
     required DateTime now,
   }) async {
     if (keys.isEmpty) return const {};
+    final dois = [
+      for (final key in keys)
+        if (key.startsWith('doi:')) key.substring(4).toLowerCase(),
+    ];
+    final pmids = [
+      for (final key in keys)
+        if (key.startsWith('pmid:')) key.substring(5),
+    ];
+    final ncts = [
+      for (final key in keys)
+        if (key.startsWith('nct:')) key.substring(4),
+    ];
+    final cutoff = formatUtcTimestamp(
+      now.subtract(const Duration(days: repeatedTrialDays)),
+    );
     return _texts(
       await _database.run(
-        'WITH wanted AS (SELECT value FROM json_each(?)) '
         'SELECT cluster_key AS it FROM studies '
-        'WHERE cluster_key IN wanted '
-        "UNION SELECT 'doi:' || lower(doi) FROM studies "
-        "WHERE 'doi:' || lower(doi) IN wanted "
-        "UNION SELECT 'pmid:' || pmid FROM studies "
-        "WHERE 'pmid:' || pmid IN wanted "
-        "UNION SELECT 'nct:' || nct FROM studies "
-        "WHERE 'nct:' || nct IN wanted AND pipeline_status IN (?, ?) "
-        'AND datetime(decision_at) > datetime(?, ?)',
+        'WHERE cluster_key IN (SELECT value FROM json_each(?)) '
+        "UNION ALL SELECT 'doi:' || lower(doi) FROM studies "
+        'WHERE doi IS NOT NULL '
+        'AND lower(doi) IN (SELECT value FROM json_each(?)) '
+        "UNION ALL SELECT 'pmid:' || pmid FROM studies "
+        'WHERE pmid IS NOT NULL '
+        'AND pmid IN (SELECT value FROM json_each(?)) '
+        "UNION ALL SELECT 'nct:' || nct FROM studies "
+        'WHERE nct IS NOT NULL '
+        'AND nct IN (SELECT value FROM json_each(?)) '
+        'AND pipeline_status IN (?, ?) '
+        'AND decision_at > ?',
         [
           jsonEncode([...keys]),
+          jsonEncode(dois),
+          jsonEncode(pmids),
+          jsonEncode(ncts),
           StudyStatus.approved.wire,
           StudyStatus.published.wire,
-          formatUtcTimestamp(now),
-          '-$repeatedTrialDays days',
+          cutoff,
         ],
       ),
     );
@@ -433,21 +453,23 @@ final class StudyStore {
   /// time is turned down. Returns how many texts were deleted.
   Future<int> purgeExpiredSourceText({required DateTime now}) async {
     final at = formatUtcTimestamp(now);
+    final cutoff = formatUtcTimestamp(
+      now.subtract(const Duration(days: sourceTextDays)),
+    );
     const isDue =
         "source_text IS NOT NULL AND license_tier != 'public_domain' AND "
-        'datetime(coalesce(decision_at, source_fetched_at)) '
-        "<= datetime(?, '-$sourceTextDays days')";
+        'coalesce(decision_at, source_fetched_at) <= ?';
     final results = await _database.batch([
       Sql(
         'UPDATE studies SET pipeline_status = ?, decision_at = ?, '
         'source_text = NULL, source_text_purged_at = ? '
         'WHERE pipeline_status = ? AND $isDue RETURNING cluster_key',
-        [StudyStatus.rejected.wire, at, at, StudyStatus.pending.wire, at],
+        [StudyStatus.rejected.wire, at, at, StudyStatus.pending.wire, cutoff],
       ),
       Sql(
         'UPDATE studies SET source_text = NULL, source_text_purged_at = ? '
         'WHERE $isDue RETURNING cluster_key',
-        [at, at],
+        [at, cutoff],
       ),
       const Sql(
         'UPDATE published_stories '

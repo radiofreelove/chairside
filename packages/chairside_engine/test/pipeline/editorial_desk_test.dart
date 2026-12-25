@@ -314,6 +314,12 @@ void main() {
     expect(await desk.auditsLeft(), 5);
   });
 
+  test('auditsLeft checks both auditors in one database request', () async {
+    services.database.requests = 0;
+    expect(await desk.auditsLeft(), 8);
+    expect(services.database.requests, 1);
+  });
+
   test('the lowest score of three reviews decides', () async {
     services.onDraft = (_) => {
       ...draftJson(),

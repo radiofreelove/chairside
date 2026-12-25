@@ -257,4 +257,394 @@ void main() {
       }
     });
   });
+
+  group('value equality and hashCode', () {
+    test('PrimarySource checks identity and every field', () {
+      final base = Story.fromJson(specificationStory()).primarySource;
+      final copy = PrimarySource(
+        title: base.title,
+        publisher: base.publisher,
+        url: base.url,
+        publishedOn: base.publishedOn,
+        credit: base.credit,
+        identifiers: base.identifiers,
+      );
+      expect(base == base, isTrue);
+      expect(base, copy);
+      expect(base.hashCode, copy.hashCode);
+
+      expect(
+        PrimarySource(
+          title: 'Different title',
+          publisher: base.publisher,
+          url: base.url,
+          publishedOn: base.publishedOn,
+          credit: base.credit,
+          identifiers: base.identifiers,
+        ),
+        isNot(base),
+      );
+      expect(
+        PrimarySource(
+          title: base.title,
+          publisher: 'Different publisher',
+          url: base.url,
+          publishedOn: base.publishedOn,
+          credit: base.credit,
+          identifiers: base.identifiers,
+        ),
+        isNot(base),
+      );
+      expect(
+        PrimarySource(
+          title: base.title,
+          publisher: base.publisher,
+          url: 'https://doi.org/10.1056/other',
+          publishedOn: base.publishedOn,
+          credit: base.credit,
+          identifiers: base.identifiers,
+        ),
+        isNot(base),
+      );
+      expect(
+        PrimarySource(
+          title: base.title,
+          publisher: base.publisher,
+          url: base.url,
+          publishedOn: CalendarDate.parse('2027-01-11'),
+          credit: base.credit,
+          identifiers: base.identifiers,
+        ),
+        isNot(base),
+      );
+      expect(
+        PrimarySource(
+          title: base.title,
+          publisher: base.publisher,
+          url: base.url,
+          publishedOn: base.publishedOn,
+          credit: null,
+          identifiers: base.identifiers,
+        ),
+        isNot(base),
+      );
+      expect(
+        PrimarySource(
+          title: base.title,
+          publisher: base.publisher,
+          url: base.url,
+          publishedOn: base.publishedOn,
+          credit: base.credit,
+          identifiers: const SourceIdentifiers(),
+        ),
+        isNot(base),
+      );
+    });
+
+    test('AuditStamp checks identity, fields, and auditorModels order', () {
+      final base = Story.fromJson(specificationStory()).audit;
+      final copy = AuditStamp(
+        rulesPassed: base.rulesPassed,
+        compositeScore: base.compositeScore,
+        verifiedClaims: base.verifiedClaims,
+        drafterModel: base.drafterModel,
+        auditorModels: [...base.auditorModels],
+      );
+      expect(base == base, isTrue);
+      expect(base, copy);
+      expect(base.hashCode, copy.hashCode);
+
+      expect(
+        AuditStamp(
+          rulesPassed: base.rulesPassed - 1,
+          compositeScore: base.compositeScore,
+          verifiedClaims: base.verifiedClaims,
+          drafterModel: base.drafterModel,
+          auditorModels: base.auditorModels,
+        ),
+        isNot(base),
+      );
+      expect(
+        AuditStamp(
+          rulesPassed: base.rulesPassed,
+          compositeScore: base.compositeScore - 1,
+          verifiedClaims: base.verifiedClaims,
+          drafterModel: base.drafterModel,
+          auditorModels: base.auditorModels,
+        ),
+        isNot(base),
+      );
+      expect(
+        AuditStamp(
+          rulesPassed: base.rulesPassed,
+          compositeScore: base.compositeScore,
+          verifiedClaims: base.verifiedClaims - 1,
+          drafterModel: base.drafterModel,
+          auditorModels: base.auditorModels,
+        ),
+        isNot(base),
+      );
+      expect(
+        AuditStamp(
+          rulesPassed: base.rulesPassed,
+          compositeScore: base.compositeScore,
+          verifiedClaims: base.verifiedClaims,
+          drafterModel: 'other-model',
+          auditorModels: base.auditorModels,
+        ),
+        isNot(base),
+      );
+      expect(
+        AuditStamp(
+          rulesPassed: base.rulesPassed,
+          compositeScore: base.compositeScore,
+          verifiedClaims: base.verifiedClaims,
+          drafterModel: base.drafterModel,
+          auditorModels: base.auditorModels.reversed.toList(),
+        ),
+        isNot(base),
+      );
+    });
+
+    test('Story checks identity, fields, list order, and UTC second time', () {
+      final base = Story.fromJson(specificationStory());
+      final copy = Story.fromJson(specificationStory());
+      expect(base == base, isTrue);
+      expect(base, copy);
+      expect(base.hashCode, copy.hashCode);
+
+      Story copyWith({
+        String? id,
+        CancerTag? cancerTag,
+        EvidenceStage? evidenceStage,
+        Jurisdiction? jurisdiction,
+        ApprovalPathway? approvalPathway,
+        bool? isSupportiveCare,
+        String? badge,
+        String? headline,
+        String? whyItMatters,
+        List<Takeaway>? keyTakeaways,
+        String? howItWorks,
+        String? whatsMissing,
+        List<GlossaryItem>? glossary,
+        PrimarySource? primarySource,
+        AuditStamp? audit,
+        String? correctionNote,
+        DateTime? updatedAt,
+      }) => Story(
+        id: id ?? base.id,
+        cancerTag: cancerTag ?? base.cancerTag,
+        evidenceStage: evidenceStage ?? base.evidenceStage,
+        jurisdiction: jurisdiction ?? base.jurisdiction,
+        approvalPathway: approvalPathway ?? base.approvalPathway,
+        isSupportiveCare: isSupportiveCare ?? base.isSupportiveCare,
+        badge: badge ?? base.badge,
+        headline: headline ?? base.headline,
+        whyItMatters: whyItMatters ?? base.whyItMatters,
+        keyTakeaways: keyTakeaways ?? base.keyTakeaways,
+        howItWorks: howItWorks ?? base.howItWorks,
+        whatsMissing: whatsMissing ?? base.whatsMissing,
+        glossary: glossary ?? base.glossary,
+        primarySource: primarySource ?? base.primarySource,
+        audit: audit ?? base.audit,
+        correctionNote: correctionNote ?? base.correctionNote,
+        updatedAt: updatedAt ?? base.updatedAt,
+      );
+
+      expect(copyWith(id: storyId(1)), isNot(base));
+      expect(copyWith(cancerTag: CancerTag.lung), isNot(base));
+      expect(copyWith(evidenceStage: EvidenceStage.phase2Trial), isNot(base));
+      expect(copyWith(jurisdiction: Jurisdiction.us), isNot(base));
+      expect(
+        copyWith(approvalPathway: ApprovalPathway.accelerated),
+        isNot(base),
+      );
+      expect(copyWith(isSupportiveCare: false), isNot(base));
+      expect(copyWith(badge: 'Phase 2 trial · Other'), isNot(base));
+      expect(copyWith(headline: 'Different headline.'), isNot(base));
+      expect(copyWith(whyItMatters: 'Different reason.'), isNot(base));
+      expect(
+        copyWith(keyTakeaways: base.keyTakeaways.reversed.toList()),
+        isNot(base),
+      );
+      expect(copyWith(howItWorks: 'Different mechanism.'), isNot(base));
+      expect(copyWith(whatsMissing: 'Different caveat.'), isNot(base));
+      expect(
+        copyWith(
+          glossary: [
+            ...base.glossary,
+            const GlossaryItem(
+              term: 'Placebo',
+              definition: 'An inactive pill.',
+            ),
+          ],
+        ),
+        isNot(base),
+      );
+      final twoGlossary = copyWith(
+        glossary: const [
+          GlossaryItem(term: 'A', definition: 'First'),
+          GlossaryItem(term: 'B', definition: 'Second'),
+        ],
+      );
+      final swappedGlossary = copyWith(
+        glossary: const [
+          GlossaryItem(term: 'B', definition: 'Second'),
+          GlossaryItem(term: 'A', definition: 'First'),
+        ],
+      );
+      expect(swappedGlossary, isNot(twoGlossary));
+      expect(
+        copyWith(
+          primarySource: PrimarySource(
+            title: 'Other',
+            publisher: base.primarySource.publisher,
+            url: base.primarySource.url,
+            publishedOn: base.primarySource.publishedOn,
+            credit: base.primarySource.credit,
+            identifiers: base.primarySource.identifiers,
+          ),
+        ),
+        isNot(base),
+      );
+      expect(
+        copyWith(
+          audit: AuditStamp(
+            rulesPassed: base.audit.rulesPassed,
+            compositeScore: base.audit.compositeScore - 1,
+            verifiedClaims: base.audit.verifiedClaims,
+            drafterModel: base.audit.drafterModel,
+            auditorModels: base.audit.auditorModels,
+          ),
+        ),
+        isNot(base),
+      );
+      expect(copyWith(correctionNote: 'Corrected dosage.'), isNot(base));
+
+      // Same UTC second with sub-second offset and local DateTime flag.
+      final subSecondUtc = copyWith(
+        updatedAt: base.updatedAt.add(
+          const Duration(milliseconds: 987, microseconds: 654),
+        ),
+      );
+      final localSameSecond = copyWith(
+        updatedAt: base.updatedAt
+            .add(const Duration(milliseconds: 420))
+            .toLocal(),
+      );
+      expect(subSecondUtc, base);
+      expect(subSecondUtc.hashCode, base.hashCode);
+      expect(localSameSecond, base);
+      expect(localSameSecond.hashCode, base.hashCode);
+
+      // Next UTC second is not equal.
+      expect(
+        copyWith(updatedAt: base.updatedAt.add(const Duration(seconds: 1))),
+        isNot(base),
+      );
+    });
+
+    test(
+      'Edition checks identity, fields, list order, and UTC second time',
+      () {
+        final base = Edition.fromJson(
+          editionWithStories(2)..['retracted_ids'] = [storyId(8), storyId(9)],
+        );
+        final copy = Edition(
+          editionDate: base.editionDate,
+          publishedAt: base.publishedAt,
+          stories: [...base.stories],
+          retractedIds: [...base.retractedIds],
+        );
+        expect(base == base, isTrue);
+        expect(base, copy);
+        expect(base.hashCode, copy.hashCode);
+
+        expect(
+          Edition(
+            editionDate: CalendarDate.parse('2027-01-16'),
+            publishedAt: base.publishedAt,
+            stories: base.stories,
+            retractedIds: base.retractedIds,
+          ),
+          isNot(base),
+        );
+        expect(
+          Edition(
+            editionDate: base.editionDate,
+            publishedAt: base.publishedAt.add(const Duration(seconds: 1)),
+            stories: base.stories,
+            retractedIds: base.retractedIds,
+          ),
+          isNot(base),
+        );
+        expect(
+          Edition(
+            editionDate: base.editionDate,
+            publishedAt: base.publishedAt,
+            stories: base.stories.reversed.toList(),
+            retractedIds: base.retractedIds,
+          ),
+          isNot(base),
+        );
+        expect(
+          Edition(
+            editionDate: base.editionDate,
+            publishedAt: base.publishedAt,
+            stories: base.stories,
+            retractedIds: base.retractedIds.reversed.toList(),
+          ),
+          isNot(base),
+        );
+
+        final subSecondLocal = Edition(
+          editionDate: base.editionDate,
+          publishedAt: base.publishedAt
+              .add(const Duration(milliseconds: 750, microseconds: 321))
+              .toLocal(),
+          stories: base.stories,
+          retractedIds: base.retractedIds,
+        );
+        expect(subSecondLocal, base);
+        expect(subSecondLocal.hashCode, base.hashCode);
+      },
+    );
+
+    test('SavedStory checks identity and every field', () {
+      final story = Story.fromJson(specificationStory());
+      final base = SavedStory(
+        story: story,
+        savedOn: CalendarDate.parse('2027-01-15'),
+        question: 'Ask about sleepiness?',
+        isRetracted: false,
+      );
+      final copy = SavedStory(
+        story: Story.fromJson(specificationStory()),
+        savedOn: CalendarDate.parse('2027-01-15'),
+        question: 'Ask about sleepiness?',
+        isRetracted: false,
+      );
+      expect(base == base, isTrue);
+      expect(base, copy);
+      expect(base.hashCode, copy.hashCode);
+
+      expect(
+        base.copyWith(
+          story: Story.fromJson(specificationStory()..['id'] = storyId(1)),
+        ),
+        isNot(base),
+      );
+      expect(
+        SavedStory(
+          story: story,
+          savedOn: CalendarDate.parse('2027-01-16'),
+          question: base.question,
+          isRetracted: base.isRetracted,
+        ),
+        isNot(base),
+      );
+      expect(base.copyWith(question: ''), isNot(base));
+      expect(base.copyWith(isRetracted: true), isNot(base));
+    });
+  });
 }
