@@ -136,27 +136,29 @@ void main() {
     });
   });
 
-  group('estimateMaxGeminiCostMicroUsd', () {
+  group('worst-case cost with estimateMaxInputTokens and geminiCostFor', () {
     test('assumes one token for every two bytes and a full output', () {
       expect(estimateMaxInputTokens(0), 0);
       expect(estimateMaxInputTokens(1), 1);
       expect(estimateMaxInputTokens(2), 1);
       expect(estimateMaxInputTokens(3), 2);
       expect(
-        estimateMaxGeminiCostMicroUsd(
-          requestUtf8Bytes: 8000,
+        geminiCostFor(
+          usage: null,
+          estimatedMaxInputTokens: estimateMaxInputTokens(8000),
           maxOutputTokens: 2400,
-        ),
+        ).costMicroUsd,
         24000,
       );
     });
 
     test('is never below the real cost of the same call', () {
       for (final bytes in [1, 999, 12000, 40000]) {
-        final estimate = estimateMaxGeminiCostMicroUsd(
-          requestUtf8Bytes: bytes,
+        final estimate = geminiCostFor(
+          usage: null,
+          estimatedMaxInputTokens: estimateMaxInputTokens(bytes),
           maxOutputTokens: 400,
-        );
+        ).costMicroUsd;
         final real = calculateGeminiCostMicroUsd(
           inputTokens: bytes ~/ 4,
           billableOutputTokens: 400,
