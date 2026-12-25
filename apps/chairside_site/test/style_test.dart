@@ -396,6 +396,90 @@ void main() {
   );
 
   test(
+    'constrains desktop grid tracks and gutters so 200% text does not overflow',
+    () {
+      final wide = RegExp(
+        r'@media \(min-width: 60rem\) \{((?:[^{}]*\{[^{}]*\})*[^{}]*)\}',
+      ).firstMatch(code)?[1];
+      expect(
+        wide,
+        isNotNull,
+        reason: 'site.css must include @media (min-width: 60rem)',
+      );
+      final block = wide!;
+
+      String wideRule(RegExp selector) {
+        final matches = [
+          for (final rule in RegExp(r'([^{}]*)\{([^{}]*)\}').allMatches(block))
+            if (selector.hasMatch(rule[1]!.trim())) rule[2]!,
+        ];
+        expect(matches, isNotEmpty, reason: 'missing wide rule for $selector');
+        return matches.join('\n');
+      }
+
+      final body = wideRule(RegExp(r'^body$'));
+      expect(
+        body,
+        contains('--edge: max(min(4.5rem, 7vw), calc(50vw - 35rem));'),
+      );
+
+      final spread = wideRule(RegExp(r'^\.spread$'));
+      expect(
+        spread,
+        contains('grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);'),
+      );
+
+      final spreadLit = wideRule(RegExp(r'^\.spread \.lit$'));
+      expect(spreadLit, contains('padding-right: min(2.5rem, 4vw);'));
+
+      final spreadShade = wideRule(RegExp(r'^\.spread \.shade$'));
+      expect(spreadShade, contains('padding-left: min(4.5rem, 7vw);'));
+
+      final inner = wideRule(RegExp(r'^\.inner$'));
+      expect(
+        inner,
+        contains('grid-template-columns: var(--flap) minmax(0, 1fr);'),
+      );
+
+      final bodyInner = wideRule(RegExp(r'^body:has\(\.inner\)$'));
+      expect(
+        bodyInner,
+        contains('--edge: clamp(min(2.5rem, 4vw), 5vw, 5.5rem);'),
+      );
+      expect(
+        bodyInner,
+        contains('--flap: clamp(min(21rem, 36vw), 36vw, 36rem);'),
+      );
+      expect(bodyInner, contains('var(--fold) var(--flap),'));
+      expect(bodyInner, contains('var(--page) var(--flap)'));
+      expect(
+        bodyInner,
+        isNot(contains('var(--fold) clamp(')),
+        reason: 'body:has(.inner) gradient should reuse var(--flap)',
+      );
+
+      final flap = wideRule(RegExp(r'^\.flap$'));
+      expect(flap, contains('padding-right: min(3rem, 5vw);'));
+
+      final text = wideRule(RegExp(r'^\.text$'));
+      expect(text, contains('padding-left: min(5rem, 8vw);'));
+
+      for (final selector in const ['.spread', '.flap', '.text']) {
+        final combined = [
+          for (final rule in RegExp(r'([^{}]*)\{([^{}]*)\}').allMatches(code))
+            if (rule[1]!.split(',').map((s) => s.trim()).contains(selector))
+              rule[2]!,
+        ].join('\n');
+        expect(
+          combined,
+          matches(RegExp(r'overflow-wrap:\s*(?:anywhere|break-word);')),
+          reason: '$selector must wrap long words inside shrunk grid tracks',
+        );
+      }
+    },
+  );
+
+  test(
     'styles only classes that a page uses, and every class it uses',
     () async {
       final used = <String>{};
