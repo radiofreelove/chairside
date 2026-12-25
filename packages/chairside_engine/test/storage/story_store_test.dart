@@ -192,10 +192,12 @@ void main() {
         note: 'The journal retracted the paper.',
         now: later,
       );
+      database.requests = 0;
       expect(
         await store.revise(live),
         edition([corrected], at: '2027-01-15T08:30:00Z', retracted: [story.id]),
       );
+      expect(database.requests, 1);
     });
 
     test('every public change is on record for the website', () async {

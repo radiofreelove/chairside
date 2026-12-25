@@ -108,14 +108,14 @@ final class PipelineSetup {
   ///
   /// Every statement in `migrations/` can be repeated, so this runs at the
   /// start of each command that writes.
-  Future<void> prepareDatabase() async {
+  Future<void> prepareDatabase() {
     final files = [
       for (final file in _context.folder('migrations').listSync())
         if (file is File && file.path.endsWith('.sql')) file,
     ]..sort((a, b) => a.path.compareTo(b.path));
-    for (final file in files) {
-      await applySchema(_database, file.readAsStringSync());
-    }
+    return applySchemas(_database, [
+      for (final file in files) file.readAsStringSync(),
+    ]);
   }
 
   /// Opens issues, or only writes to the log when there is no token.

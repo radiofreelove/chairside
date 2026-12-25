@@ -56,6 +56,28 @@ void main() {
     expect(database.requests, 0);
   });
 
+  test('applies multiple schemas in order in one request', () async {
+    await applySchemas(database.client(), const [
+      '-- first file\n'
+          'CREATE TABLE first_t (id INTEGER PRIMARY KEY);\n'
+          'INSERT INTO first_t (id) VALUES (1);',
+      '-- second file\n'
+          'CREATE INDEX idx_first_t ON first_t (id);\n'
+          'INSERT INTO first_t (id) VALUES (2);',
+    ]);
+    expect(database.requests, 1);
+    expect(database.statements, [
+      'CREATE TABLE first_t (id INTEGER PRIMARY KEY)',
+      'INSERT INTO first_t (id) VALUES (1)',
+      'CREATE INDEX idx_first_t ON first_t (id)',
+      'INSERT INTO first_t (id) VALUES (2)',
+    ]);
+    expect(database.rows('SELECT id FROM first_t ORDER BY id'), [
+      {'id': 1},
+      {'id': 2},
+    ]);
+  });
+
   test('says what failed without the values', () async {
     await expectLater(
       database.client().run('SELEKT ?', ['a private abstract']),

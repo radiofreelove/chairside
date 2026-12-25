@@ -112,29 +112,39 @@ Iterable<String> _bannedLines(String path, String text) sync* {
   final isApp = path.startsWith('ios/Chairside/') && path.endsWith('.swift');
   final isSite =
       path.startsWith('apps/chairside_site/') && !path.contains('/test/');
+  final keyPattern = isPage ? _keyWithValue : _keyInAddress;
+  final hasKey = keyPattern.hasMatch(text);
+  final hasStoredPrompt = _storedPrompt.hasMatch(text);
+  final hasFollowers = _followers.hasMatch(text);
+  final hasScript = isSite && _script.hasMatch(text);
+  if (!hasKey && !hasStoredPrompt && !hasFollowers && !hasScript && !isApp) {
+    return;
+  }
+  final isTest = isApp && path.contains('/Tests/');
   for (final (index, line) in text.split('\n').indexed) {
-    final place = '$path:${index + 1}';
     // A page may say what must not be done.
-    if ((isPage ? _keyWithValue : _keyInAddress).hasMatch(line)) {
-      yield '$place: A key belongs in a header, not in an address.';
+    if (hasKey && keyPattern.hasMatch(line)) {
+      yield '$path:${index + 1}: A key belongs in a header, not in an address.';
     }
-    if (_storedPrompt.hasMatch(line)) {
-      yield '$place: Gemini must not store what it is asked. '
+    if (hasStoredPrompt && _storedPrompt.hasMatch(line)) {
+      yield '$path:${index + 1}: Gemini must not store what it is asked. '
           'Send "store": false.';
     }
-    for (final match in _followers.allMatches(line)) {
-      yield '$place: ${match[0]} follows readers around. Leave it out.';
+    if (hasFollowers) {
+      for (final match in _followers.allMatches(line)) {
+        yield '$path:${index + 1}: ${match[0]} follows readers around. '
+            'Leave it out.';
+      }
     }
-    if (isSite && _script.hasMatch(line)) {
-      yield '$place: The website runs no scripts.';
+    if (hasScript && _script.hasMatch(line)) {
+      yield '$path:${index + 1}: The website runs no scripts.';
     }
     if (isApp) {
       final name = _import.firstMatch(line)?[1];
-      final isTest = path.contains('/Tests/');
       if (name != null &&
           !_frameworks.contains(name) &&
           !(isTest && (name == 'XCTest' || name == 'Chairside'))) {
-        yield '$place: The app does not use $name.';
+        yield '$path:${index + 1}: The app does not use $name.';
       }
     }
   }
@@ -205,6 +215,8 @@ final _version = RegExp(r'^#\s*v?\d');
 final _expression = RegExp(
   r'\$\{\{\s*(github\.event\.[\w.\-]+|github\.head_ref)',
 );
+final _secretReference = RegExp(r'secrets\.(\w+)');
+final _runLine = RegExp(r'^\s*(?:-\s+)?run:\s*(.*)$');
 
 Iterable<String> _unpinned(String path, String text) sync* {
   for (final (index, line) in text.split('\n').indexed) {
@@ -264,9 +276,9 @@ Iterable<String> _workflowProblems(String path, String text) sync* {
       final secrets = {
         for (final MapEntry(key: part, value: content) in job.entries)
           if (!(callsOurs && part == 'secrets'))
-            for (final match in RegExp(
-              r'secrets\.(\w+)',
-            ).allMatches(jsonEncode(content)))
+            for (final match in _secretReference.allMatches(
+              jsonEncode(content),
+            ))
               match[1]!,
       }..remove('GITHUB_TOKEN');
       for (final secret in secrets) {
@@ -283,7 +295,7 @@ Iterable<String> _untrustedInScripts(String path, String text) sync* {
   int? scriptIndent;
   for (final (index, line) in text.split('\n').indexed) {
     final indent = line.length - line.trimLeft().length;
-    final run = RegExp(r'^\s*(?:-\s+)?run:\s*(.*)$').firstMatch(line);
+    final run = _runLine.firstMatch(line);
     if (run != null) {
       scriptIndent = indent;
     } else if (scriptIndent == null ||

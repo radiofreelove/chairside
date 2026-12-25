@@ -360,6 +360,28 @@ void main() {
       expect(steps, hasLength(7));
     });
 
+    test('places Words to know in the main story, not inside Study notes', () {
+      final terms = page.querySelectorAll('#an-ending dl.terms dt');
+      final meanings = page.querySelectorAll('#an-ending dl.terms dd');
+      expect(terms.map(wordsOf), [
+        'The finding',
+        'Why it matters',
+        AppCopy.glossaryHeading,
+        'Study notes',
+        'The source',
+      ]);
+      final byTerm = {
+        for (var i = 0; i < terms.length; i++)
+          wordsOf(terms[i]): wordsOf(meanings[i]),
+      };
+      expect(byTerm[AppCopy.glossaryHeading], contains('clinical words'));
+      expect(byTerm[AppCopy.glossaryHeading], contains('main story'));
+      expect(byTerm[AppCopy.glossaryHeading], contains('when needed'));
+      expect(byTerm['Study notes'], contains('How it works'));
+      expect(byTerm['Study notes'], contains('still unknown'));
+      expect(byTerm['Study notes'], isNot(contains('clinical words')));
+    });
+
     test('shows pre-launch hero actions before the App Store link is set', () {
       for (final name in ['before launch', 'repository public']) {
         final home = pageOf(sites[name]!, '/index.html');
@@ -463,6 +485,22 @@ void main() {
       ]) {
         expect(words, contains(text));
       }
+    });
+
+    test('places Words to know in the first layer, not inside study notes', () {
+      final paragraphs = page
+          .querySelectorAll('#story p')
+          .map(wordsOf)
+          .toList();
+      expect(paragraphs.length, greaterThanOrEqualTo(2));
+      expect(paragraphs[0], contains(AppCopy.glossaryHeading));
+      expect(paragraphs[0], contains('clinical words'));
+      expect(paragraphs[0], contains('when needed'));
+      expect(paragraphs[1], contains('study notes'));
+      expect(paragraphs[1], contains('how it works'));
+      expect(paragraphs[1], contains('still unknown'));
+      expect(paragraphs[1], isNot(contains('clinical words')));
+      expect(paragraphs[1], isNot(contains(AppCopy.glossaryHeading)));
     });
 
     test('lists every rule group with counts that sum to the catalog', () {
@@ -619,6 +657,23 @@ void main() {
       expect(words, contains('911'));
       expect(words, contains('editorial@readchairside.com'));
       expect(page.querySelectorAll('main details').length, greaterThan(4));
+    });
+
+    test('renders all FAQ answers open by default', () {
+      for (final MapEntry(key: name, value: site) in sites.entries) {
+        final details = pageOf(
+          site,
+          '/support.html',
+        ).querySelectorAll('main details');
+        expect(details, hasLength(14), reason: name);
+        for (final item in details) {
+          expect(
+            item.attributes.containsKey('open'),
+            isTrue,
+            reason: '$name: ${item.querySelector('summary')?.text}',
+          );
+        }
+      }
     });
   });
 

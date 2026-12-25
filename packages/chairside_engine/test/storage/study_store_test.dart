@@ -270,16 +270,18 @@ void main() {
     final [pending] = await store.pending();
     expect(column('integrity_status'), 'unavailable');
     const trial = TrialRegistryRecord(nct: 'NCT01234567', status: 'COMPLETED');
-    await store.recordCheck(
-      pending.withCheck(
-        const IntegrityReport(
-          signals: {},
-          identifiers: SourceIdentifiers(nct: 'NCT01234567'),
-          registry: trial,
+    await store.recordChecks([
+      StudyCheck(
+        study: pending.withCheck(
+          const IntegrityReport(
+            signals: {},
+            identifiers: SourceIdentifiers(nct: 'NCT01234567'),
+            registry: trial,
+          ),
         ),
+        status: IntegrityStatus.clear,
       ),
-      IntegrityStatus.clear,
-    );
+    ], now: now);
     final [checked] = await store.pending();
     expect(checked.clusterKey, pending.clusterKey);
     expect(checked.source.registry, trial);
@@ -299,7 +301,9 @@ void main() {
     expect(second.tries, 1);
 
     // An integrity check in between must not start the count again.
-    await store.recordCheck(second, IntegrityStatus.clear);
+    await store.recordChecks([
+      StudyCheck(study: second, status: IntegrityStatus.clear),
+    ], now: now);
     expect((await store.pending()).single.tries, 1);
   });
 

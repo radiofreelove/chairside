@@ -9,12 +9,6 @@ import 'wire_patterns.dart';
 const _storyListEquals = ListEquality<Story>();
 const _stringListEquals = ListEquality<String>();
 
-int _utcEpochSecond(DateTime instant) {
-  final us = instant.microsecondsSinceEpoch;
-  return (us - (us % Duration.microsecondsPerSecond)) ~/
-      Duration.microsecondsPerSecond;
-}
-
 /// One day's edition: a short list of stories and the ids that were retracted.
 @immutable
 final class Edition {
@@ -98,14 +92,14 @@ final class Edition {
       identical(this, other) ||
       other is Edition &&
           other.editionDate == editionDate &&
-          _utcEpochSecond(other.publishedAt) == _utcEpochSecond(publishedAt) &&
+          utcEpochSecond(other.publishedAt) == utcEpochSecond(publishedAt) &&
           _storyListEquals.equals(other.stories, stories) &&
           _stringListEquals.equals(other.retractedIds, retractedIds);
 
   @override
   int get hashCode => Object.hash(
     editionDate,
-    _utcEpochSecond(publishedAt),
+    utcEpochSecond(publishedAt),
     Object.hashAll(stories),
     Object.hashAll(retractedIds),
   );
