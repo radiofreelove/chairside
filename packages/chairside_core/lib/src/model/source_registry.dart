@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:collection/collection.dart';
 import 'package:meta/meta.dart';
 
@@ -188,13 +186,7 @@ final class SourceRegistry {
   /// Throws an [EditionFormatException] when anything is missing. A source
   /// without its reuse terms stops the whole pipeline.
   factory SourceRegistry.parse(String text) {
-    final Object? value;
-    try {
-      value = jsonDecode(text);
-    } on FormatException {
-      throw const EditionFormatException('', 'not JSON');
-    }
-    final json = JsonObject.of(value)
+    final json = JsonObject.parse(text)
       ..constantText('format', 'chairside.sources')
       ..constantInteger('version', 1);
     final RegExp oncologyTerms;

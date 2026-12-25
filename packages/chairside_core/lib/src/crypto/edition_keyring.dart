@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:collection/collection.dart';
@@ -34,13 +33,7 @@ final class EditionKeyring {
   /// Throws an [EditionFormatException] for a broken, repeated, or missing key,
   /// and for the public test key under any name.
   factory EditionKeyring.parse(String source) {
-    final Object? decoded;
-    try {
-      decoded = jsonDecode(source);
-    } on FormatException catch (error) {
-      throw EditionFormatException('', 'not JSON: ${error.message}');
-    }
-    final json = JsonObject.of(decoded)
+    final json = JsonObject.parse(source)
       ..constantText('format', 'chairside.edition-keys')
       ..constantInteger('version', 1);
     final activeKeyId = json.text('active_key_id');

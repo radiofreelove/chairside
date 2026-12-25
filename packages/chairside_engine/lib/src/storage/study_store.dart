@@ -270,8 +270,8 @@ final class StudyStore {
   Study? _studyFrom(JsonObject row, {String? text}) {
     final config = _sources[row.text('primary_source_id')];
     if (config == null) return null;
-    final metadata = JsonObject.of(
-      jsonDecode(row.text('registry_metadata_json')),
+    final metadata = JsonObject.parse(
+      row.text('registry_metadata_json'),
       path: 'registry_metadata_json',
     );
     return Study(

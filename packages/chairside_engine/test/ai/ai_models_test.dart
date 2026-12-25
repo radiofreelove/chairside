@@ -151,5 +151,15 @@ void main() {
         );
       });
     }
+
+    test('the file is not valid JSON', () {
+      for (final text in ['', '{not json', '[]']) {
+        expect(
+          () => AiModels.parse(text),
+          throwsA(isA<EditionFormatException>()),
+          reason: text,
+        );
+      }
+    });
   });
 }

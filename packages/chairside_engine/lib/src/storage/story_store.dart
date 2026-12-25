@@ -234,10 +234,7 @@ final class StoryStore {
   ];
 
   static StoredStory _storyFrom(JsonObject row) {
-    final audit = JsonObject.of(
-      jsonDecode(row.text('audit_json')),
-      path: 'audit_json',
-    );
+    final audit = JsonObject.parse(row.text('audit_json'), path: 'audit_json');
     Set<IntegritySignal> signals(String key) => {
       if (audit.raw.containsKey(key))
         for (final name in audit.texts(key))
@@ -270,8 +267,8 @@ final class StoryStore {
       storyId: row.text('story_id'),
       clusterKey: row.text('cluster_key'),
       identifiers: SourceIdentifiers.fromJson(
-        JsonObject.of(
-          jsonDecode(row.text('identifiers_json')),
+        JsonObject.parse(
+          row.text('identifiers_json'),
           path: 'identifiers_json',
         ),
       ),

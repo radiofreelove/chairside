@@ -132,10 +132,8 @@ final class GeminiHelium {
       throw AiAnswerException('Gemini stopped early ($word).');
     }
     try {
-      return read(JsonObject.of(jsonDecode(_textOf(json))));
+      return read(JsonObject.parse(_textOf(json)));
     } on EditionFormatException {
-      throw _unknownShape;
-    } on FormatException {
       throw _unknownShape;
     }
   }
