@@ -212,6 +212,32 @@ final _invisible = RegExp(
   unicode: true,
 );
 
+/// Unifies whitespace, decimal dots, dashes, and quotation marks in [text].
+///
+/// Replaces runs of whitespace with a single ASCII space, middle-dot decimal
+/// separators between digits with `.`, Unicode dashes and minus signs with `-`,
+/// and curly or prime quotation marks with `'` or `"`.
+String normalizeGlyphs(String text) {
+  var result = text;
+  for (final (pattern, replacement) in _glyphs) {
+    result = result.replaceAll(pattern, replacement);
+  }
+  return result;
+}
+
+final _glyphs = [
+  (RegExp(r'\s+'), ' '),
+  (RegExp('(?<=\\d)[\u00b7\u2027\u2219](?=\\d)'), '.'),
+  (RegExp('[\u2010-\u2015\u2212]'), '-'),
+  (RegExp('[\u2018-\u201b\u2032]'), "'"),
+  (RegExp('[\u201c-\u201f\u2033]'), '"'),
+];
+
+// Digit groups written with thin or non-breaking spaces.
+final _digitGroupSpace = RegExp(
+  '(?<=\\d)[\u2009\u202f\u00a0](?=\\d{3}(?!\\d))',
+);
+
 /// Rewrites typography so that the same fact always has the same spelling.
 ///
 /// Journals print decimals as `0.49`, `0·49`, or `.49`, group digits with
@@ -219,7 +245,7 @@ final _invisible = RegExp(
 /// write `74 percent` where a journal prints `74%`. After this step all of
 /// them compare as plain text.
 String normalizeClinicalText(String raw) {
-  var text = visibleText(raw);
+  var text = normalizeGlyphs(visibleText(raw).replaceAll(_digitGroupSpace, ''));
   for (final (pattern, replacement) in _typography) {
     text = text.replaceAllMapped(pattern, replacement);
   }
@@ -227,13 +253,6 @@ String normalizeClinicalText(String raw) {
 }
 
 final _typography = <(RegExp, String Function(Match))>[
-  // Digit groups written with thin or non-breaking spaces.
-  (RegExp('(?<=\\d)[\u2009\u202f\u00a0](?=\\d{3}(?!\\d))'), (_) => ''),
-  (RegExp(r'\s+'), (_) => ' '),
-  (RegExp('(?<=\\d)[\u00b7\u2027\u2219](?=\\d)'), (_) => '.'),
-  (RegExp('[\u2010-\u2015\u2212]'), (_) => '-'),
-  (RegExp('[\u2018-\u201b\u2032]'), (_) => "'"),
-  (RegExp('[\u201c-\u201f\u2033]'), (_) => '"'),
   // The signs for the Roman numerals one to four.
   (RegExp('\u2160'), (_) => 'I'),
   (RegExp('\u2161'), (_) => 'II'),
