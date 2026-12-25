@@ -61,6 +61,33 @@ final class ThemeTests: XCTestCase {
     }
   }
 
+  func testResolvedFontLineHeightMatchesStyleLineHeight() {
+    let styles = [
+      ChairsideType.masthead, ChairsideType.headline, ChairsideType.endHeadline,
+      ChairsideType.sheetTitle, ChairsideType.lead, ChairsideType.body,
+      ChairsideType.bodyStrong, ChairsideType.control, ChairsideType.note,
+      ChairsideType.caption, ChairsideType.dockLabel, ChairsideType.dockPrimary,
+      ChairsideType.badge, ChairsideType.date, ChairsideType.figure,
+    ]
+    var boldPhone = phone
+    boldPhone.isBold = true
+    let large = scaled(phone, by: 3.1)
+    var boldLarge = large
+    boldLarge.isBold = true
+
+    for theme in [phone, boldPhone, large, boldLarge] {
+      for style in styles {
+        let letters = theme.font(style)
+        XCTAssertEqual(
+          theme.lineHeight(for: letters, in: style), theme.lineHeight(style), accuracy: 1e-9)
+        let custom = theme.font(style, points: 22.5)
+        XCTAssertEqual(
+          theme.lineHeight(for: custom, in: style), theme.lineHeight(style, points: 22.5),
+          accuracy: 1e-9)
+      }
+    }
+  }
+
   func testTextFollowsTheReadersSize() {
     XCTAssertEqual(phone.points(ChairsideType.body), 17)
     XCTAssertEqual(scaled(phone, by: 3.1).points(ChairsideType.body), 52.7, accuracy: 1e-9)
@@ -236,6 +263,44 @@ final class ThemeTests: XCTestCase {
     XCTAssertFalse(EditionPlace.story(1, of: 8).hasPanes, "A long list of saved stories")
     XCTAssertEqual(EditionPlace.story(2, of: 6).words, "Story 2 of 6")
     XCTAssertEqual(EditionPlace.end(of: 6).words, ChairsideCopy.railEnd)
+  }
+
+  func testScrollOffsetQuantizesInHalfPointStepsAndKeepsEndpoints() {
+    let scroll = PageScroll()
+    let limit = 100.3
+
+    scroll.move(to: -12, limit: limit)
+    XCTAssertEqual(scroll.offset, 0)
+
+    scroll.move(to: 0.24, limit: limit)
+    XCTAssertEqual(scroll.offset, 0)
+
+    scroll.move(to: 0.26, limit: limit)
+    XCTAssertEqual(scroll.offset, 0.5)
+
+    scroll.move(to: 12.3, limit: limit)
+    XCTAssertEqual(scroll.offset, 12.5)
+
+    scroll.move(to: 12.74, limit: limit)
+    XCTAssertEqual(scroll.offset, 12.5)
+
+    scroll.move(to: 12.76, limit: limit)
+    XCTAssertEqual(scroll.offset, 13.0)
+
+    scroll.move(to: 100.2, limit: limit)
+    XCTAssertEqual(scroll.offset, 100.0)
+
+    scroll.move(to: 100.26, limit: limit)
+    XCTAssertEqual(scroll.offset, limit)
+
+    scroll.move(to: 150, limit: limit)
+    XCTAssertEqual(scroll.offset, limit)
+
+    scroll.move(to: 0, limit: limit)
+    XCTAssertEqual(scroll.offset, 0)
+
+    scroll.move(to: 5, limit: 0)
+    XCTAssertEqual(scroll.offset, 0)
   }
 
   // MARK: The dock

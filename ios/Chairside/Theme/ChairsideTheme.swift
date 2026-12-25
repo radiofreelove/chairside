@@ -120,21 +120,26 @@ extension ChairsideTheme {
     return UIFont(descriptor: descriptor, size: points ?? self.points(style))
   }
 
+  /// The height of one line of `style` for an already resolved font.
+  func lineHeight(for letters: UIFont, in style: ChairsideTypeStyle) -> Double {
+    max(letters.lineHeight, letters.pointSize * style.lineHeight)
+  }
+
   /// The height of one line of `style`.
   func lineHeight(_ style: ChairsideTypeStyle, points: Double? = nil) -> Double {
-    let letters = font(style, points: points)
-    return max(letters.lineHeight, letters.pointSize * style.lineHeight)
+    lineHeight(for: font(style, points: points), in: style)
   }
 
   /// The width of `text` on one line.
   func width(of text: String, in style: ChairsideTypeStyle, points: Double? = nil) -> Double {
-    (text as NSString).size(withAttributes: attributes(style, points: points)).width
+    width(of: text, attributes: attributes(style, points: points))
   }
 
   /// Whether the numbers of `comparison` stand above their bars.
   func stacks(_ comparison: NumberComparison) -> Bool {
+    let base = attributes(ChairsideType.figure, points: nil)
     let widths = [comparison.first, comparison.second].map {
-      width(of: $0.value, in: ChairsideType.figure)
+      width(of: $0.value, attributes: base)
     }
     return Layout.TextScale.stacksComparison(
       scale: scale, width: width, value: widths.max() ?? 0, room: textWidth,
@@ -145,12 +150,13 @@ extension ChairsideTheme {
   func height(
     of text: String, in style: ChairsideTypeStyle, points: Double? = nil, room: Double
   ) -> Double {
+    let letters = font(style, points: points)
     let bounds = (text as NSString).boundingRect(
       with: CGSize(width: room, height: .greatestFiniteMagnitude),
-      options: .usesLineFragmentOrigin, attributes: attributes(style, points: points),
+      options: .usesLineFragmentOrigin, attributes: attributes(for: letters, in: style),
       context: nil)
-    let lines = (bounds.height / font(style, points: points).lineHeight).rounded()
-    return max(1, lines) * lineHeight(style, points: points)
+    let lines = (bounds.height / letters.lineHeight).rounded()
+    return max(1, lines) * lineHeight(for: letters, in: style)
   }
 
   /// The largest size that keeps the words of `text` whole in a column that is
@@ -160,17 +166,22 @@ extension ChairsideTheme {
   func pointsForWholeWords(
     _ text: String, in style: ChairsideTypeStyle, room: Double, onOneLine: Bool = false
   ) -> Double {
+    let basePoints = points(style)
     guard scale > Layout.TextScale.fitFloor, room > 0, room.isFinite else {
-      return points(style)
+      return basePoints
     }
+    let baseAttributes = attributes(for: font(style, points: basePoints), in: style)
     func fitted(_ width: Double) -> Double {
       Layout.TextScale.fittedSize(style.size, scale: scale, word: width, room: room)
     }
     if onOneLine {
-      let line = fitted(width(of: text, in: style))
-      if width(of: text, in: style, points: line) <= room { return line }
+      let fullWidth = width(of: text, attributes: baseAttributes)
+      let line = fitted(fullWidth)
+      let lineWidth =
+        line == basePoints ? fullWidth : width(of: text, in: style, points: line)
+      if lineWidth <= room { return line }
     }
-    let widths = Self.wholeParts(of: text).map { width(of: $0, in: style) }
+    let widths = Self.wholeParts(of: text).map { width(of: $0, attributes: baseAttributes) }
     return fitted(widths.max() ?? 0)
   }
 
@@ -189,11 +200,20 @@ extension ChairsideTheme {
     return parts
   }
 
+  private func width(of text: String, attributes: [NSAttributedString.Key: Any]) -> Double {
+    (text as NSString).size(withAttributes: attributes).width
+  }
+
+  private func attributes(
+    for letters: UIFont, in style: ChairsideTypeStyle
+  ) -> [NSAttributedString.Key: Any] {
+    [.font: letters, .kern: letters.pointSize * style.tracking]
+  }
+
   private func attributes(
     _ style: ChairsideTypeStyle, points: Double?
   ) -> [NSAttributedString.Key: Any] {
-    let letters = font(style, points: points)
-    return [.font: letters, .kern: letters.pointSize * style.tracking]
+    attributes(for: font(style, points: points), in: style)
   }
 }
 

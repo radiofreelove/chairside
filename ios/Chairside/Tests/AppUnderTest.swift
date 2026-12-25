@@ -274,10 +274,12 @@ final class AppUnderTest {
   }
 
   /// Turns to the next page and expects the reader's new place.
-  func turn(to story: Int, file: StaticString = #filePath, line: UInt = #line) {
+  func turn(
+    to story: Int, of total: Int = 6, file: StaticString = #filePath, line: UInt = #line
+  ) {
     press(ChairsideCopy.dockNext, file: file, line: line)
     expect(
-      text(ChairsideCopy.storyPosition(current: story, total: 6)), file: file, line: line)
+      text(ChairsideCopy.storyPosition(current: story, total: total)), file: file, line: line)
   }
 
   /// Opens the sheet behind the button that says `label`, calls `use`, and closes

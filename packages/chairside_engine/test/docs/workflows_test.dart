@@ -582,6 +582,32 @@ void main() {
     expect(last['if'], 'always()');
   });
 
+  test(
+    'the lint job checks git hooks with shellcheck and runs bare actionlint',
+    () {
+      final jobs = workflows['ci.yml']!['jobs'] as YamlMap;
+      final lint = jobs['lint'] as YamlMap;
+      final steps = (lint['steps'] as YamlList).cast<YamlMap>().toList();
+      final shellcheckStep = steps.singleWhere(
+        (step) => '${step['run'] ?? ''}'.contains('shellcheck'),
+      );
+      expect(
+        '${shellcheckStep['run']}',
+        contains("git ls-files -z '*.sh' '.githooks/*' | xargs -0 shellcheck"),
+      );
+
+      final actionlintStep = steps.singleWhere(
+        (step) => '${step['run'] ?? ''}'.contains('actionlint'),
+      );
+      final lastLine = '${actionlintStep['run']}'
+          .trim()
+          .split('\n')
+          .last
+          .trim();
+      expect(lastLine, r'"$dir/actionlint"');
+    },
+  );
+
   test('a merge does not replace the website before the owner says so', () {
     final job = jobsOf(workflows['site-deploy.yml']!).single;
     expect(
@@ -611,22 +637,16 @@ void main() {
     final flutterIndex = steps.indexWhere(
       (step) => '${step['uses'] ?? ''}'.startsWith('subosito/flutter-action@'),
     );
-    final cacheIndex = steps.indexWhere(
-      (step) => '${step['uses'] ?? ''}'.startsWith('actions/cache@'),
-    );
     final pubGetIndex = steps.indexWhere(
       (step) => '${step['run'] ?? ''}'.contains('flutter pub get'),
     );
-    expect(flutterIndex, greaterThanOrEqualTo(0));
-    expect(cacheIndex, greaterThan(flutterIndex));
-    expect(pubGetIndex, greaterThan(cacheIndex));
-    expect(steps[flutterIndex]['with'], containsPair('cache', isTrue));
-    final cacheWith = steps[cacheIndex]['with'] as YamlMap;
-    expect(cacheWith['path'], '~/.pub-cache');
-    expect(
-      '${cacheWith['key']}',
-      allOf(contains('runner.os'), contains("hashFiles('pubspec.lock')")),
+    final duplicateCacheSteps = steps.where(
+      (step) => '${step['uses'] ?? ''}'.startsWith('actions/cache@'),
     );
+    expect(flutterIndex, greaterThanOrEqualTo(0));
+    expect(pubGetIndex, greaterThan(flutterIndex));
+    expect(steps[flutterIndex]['with'], containsPair('cache', isTrue));
+    expect(duplicateCacheSteps, isEmpty);
   });
 }
 

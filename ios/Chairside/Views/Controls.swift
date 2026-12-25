@@ -209,7 +209,7 @@ struct MainButton: View {
         WholeWords(
           label, ChairsideType.dockPrimary, .onMainButton,
           room: width - 2 * Space.l - (symbol == nil ? 0 : Symbol.size + Space.s),
-          onOneLine: true
+          onOneLine: height != nil
         )
         .multilineTextAlignment(.center)
         if let symbol { SymbolView(symbol: symbol, ink: .onMainButton) }

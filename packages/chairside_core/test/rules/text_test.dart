@@ -2,6 +2,16 @@ import 'package:chairside_core/chairside_core.dart';
 import 'package:test/test.dart';
 
 void main() {
+  group('anyCase', () {
+    test('creates a case-insensitive regular expression', () {
+      final pattern = anyCase(r'\bphase 3\b');
+      expect(pattern.isCaseSensitive, isFalse);
+      expect(pattern.hasMatch('A Phase 3 trial'), isTrue);
+      expect(pattern.hasMatch('PHASE 3 results'), isTrue);
+      expect(pattern.hasMatch('phase 2 trial'), isFalse);
+    });
+  });
+
   group('countWords', () {
     test('counts tokens that hold a letter or a digit', () {
       expect(countWords(''), 0);
@@ -65,6 +75,76 @@ void main() {
         '(It helped.)',
         'Done.',
       ]);
+    });
+
+    test('handles boundary cases around periods, initials, and whitespace', () {
+      splits('See Fig. (2) and No. #4 in the report. Next.', [
+        'See Fig. (2) and No. #4 in the report.',
+        'Next.',
+      ]);
+      splits('See Fig. shows the curve. Next.', [
+        'See Fig.',
+        'shows the curve.',
+        'Next.',
+      ]);
+      splits('The U.S. The study was large.', [
+        'The U.S.',
+        'The study was large.',
+      ]);
+      splits('Dr. J. Smith led the trial. I. The first arm grew.', [
+        'Dr. J. Smith led the trial.',
+        'I.',
+        'The first arm grew.',
+      ]);
+      splits('Option a. Another option.', ['Option a.', 'Another option.']);
+      splits('The dose was 42. Next came follow-up.', [
+        'The dose was 42.',
+        'Next came follow-up.',
+      ]);
+      splits('Visit Dr.   ', ['Visit Dr.']);
+      splits('Wait... Next sentence.', ['Wait...', 'Next sentence.']);
+      splits('. First sentence.', ['First sentence.']);
+    });
+
+    test('scales linearly on long single-line clinical text', () {
+      const sentence =
+          'In a phase 3 trial, Dr. Lee et al. compared 12.4 mg vs. placebo in '
+          'the U.S. cohort (see Fig. 2 and No. 4).';
+      final small = List.filled(50, sentence).join(' ');
+      final large = List.filled(400, sentence).join(' ');
+
+      // Warm up the JIT before timing.
+      for (var i = 0; i < 3; i++) {
+        expect(splitSentences(small), hasLength(50));
+      }
+      expect(splitSentences(large), hasLength(400));
+
+      // Process the same total character count as 8 small inputs vs 1 large
+      // input. Linear scaling keeps their ratio near 1x; quadratic slicing
+      // makes the 8x-longer single line roughly 7x-8x slower.
+      const rounds = 3;
+      final smallBatchWatch = Stopwatch()..start();
+      for (var r = 0; r < rounds; r++) {
+        for (var i = 0; i < 8; i++) {
+          splitSentences(small);
+        }
+      }
+      smallBatchWatch.stop();
+
+      final largeWatch = Stopwatch()..start();
+      for (var r = 0; r < rounds; r++) {
+        splitSentences(large);
+      }
+      largeWatch.stop();
+
+      expect(
+        largeWatch.elapsedMicroseconds,
+        lessThan(smallBatchWatch.elapsedMicroseconds * 3),
+        reason:
+            'Expected linear scaling for splitSentences, got '
+            '${largeWatch.elapsedMicroseconds}us for 8x line vs '
+            '${smallBatchWatch.elapsedMicroseconds}us for 8x1x lines.',
+      );
     });
   });
 

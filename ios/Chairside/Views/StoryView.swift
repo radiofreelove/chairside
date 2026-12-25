@@ -16,6 +16,9 @@ struct StoryView: View {
   /// Opens the meaning of a word.
   let openWord: @MainActor (ChairsideGlossaryItem) -> Void
 
+  /// Whether the inline undo bar may appear on this page.
+  var showsInlineUndo = true
+
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       StoryHeader(story: story)
@@ -30,7 +33,7 @@ struct StoryView: View {
       StoryGlossary(story: story, openWord: openWord)
       StoryActions(story: story, model: model)
         .inside(top: Space.xxl)
-      StoryUndoSection(model: model)
+      InlineUndoSection(model: model, isVisible: showsInlineUndo)
       StoryQuestionSection(storyID: story.id, model: model)
       ShadedPart {
         StudyNotes(story: story, model: model)
@@ -138,6 +141,7 @@ private struct StoryActions: View {
 
   var body: some View {
     let isReading = model.isReadingAloud(story.id)
+    let isPaused = model.isPausedReading(story.id)
     let isSaved = model.isSaved(story.id)
     let hasNod = model.hasNod(story.id)
     let showConfirm = isConfirmingRemoval && isSaved
@@ -145,10 +149,25 @@ private struct StoryActions: View {
       CapsuleGroup {
         // VoiceOver reads the page itself. A second voice would talk over it.
         if !hearsVoiceOver {
-          CapsuleButton(
-            label: isReading ? ChairsideCopy.listenOn : ChairsideCopy.listenOff,
-            isLit: isReading, hasCheckMark: false
-          ) { model.toggleListening(to: story) }
+          if isReading {
+            CapsuleButton(
+              label: ChairsideCopy.listenPause, isLit: true, hasCheckMark: false
+            ) { model.pauseListening() }
+            CapsuleButton(
+              label: ChairsideCopy.listenOn, isLit: false, hasCheckMark: false
+            ) { model.stopReading() }
+          } else if isPaused {
+            CapsuleButton(
+              label: ChairsideCopy.listenResume, isLit: true, hasCheckMark: false
+            ) { model.resumeListening() }
+            CapsuleButton(
+              label: ChairsideCopy.listenOn, isLit: false, hasCheckMark: false
+            ) { model.stopReading() }
+          } else {
+            CapsuleButton(
+              label: ChairsideCopy.listenOff, isLit: false, hasCheckMark: false
+            ) { model.toggleListening(to: story) }
+          }
         }
         CapsuleButton(
           label: isSaved ? ChairsideCopy.saveOn : ChairsideCopy.saveOff, isLit: isSaved
@@ -178,18 +197,6 @@ private struct StoryActions: View {
     }
     .onChange(of: story.id) { isConfirmingRemoval = false }
     .onChange(of: isSaved) { if !isSaved { isConfirmingRemoval = false } }
-  }
-}
-
-/// Shows the non-expiring inline undo bar below the story action bar after removal.
-private struct StoryUndoSection: View {
-  let model: ReaderModel
-
-  var body: some View {
-    if model.lastRemoved != nil {
-      UndoRemovalBar { model.undoRemove() }
-        .inside(top: ChairsideLayoutTokens.Space.m)
-    }
   }
 }
 
@@ -271,9 +278,8 @@ struct StudyNotes: View {
   @ViewBuilder
   private var source: some View {
     let source = story.primarySource
-    let published = ChairsideCopy.published(date: source.publishedOn.longText)
     Words(source.title, ChairsideType.body)
-    Words("\(source.publisher). \(published).", ChairsideType.caption, .secondary)
+    Words(source.citationLine(nonBreakingDots: true), ChairsideType.caption, .secondary)
       .padding(.top, Space.xs)
     if let credit = source.credit {
       Words(credit, ChairsideType.caption, .secondary)

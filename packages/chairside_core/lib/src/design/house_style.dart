@@ -1,6 +1,13 @@
+/// Matches Unicode long dashes that Chairside house style forbids.
+final longDashPattern = RegExp('[\u2012-\u2015\u2e3a\u2e3b]');
+
+/// Matches curly quotation marks, apostrophes, and primes that Chairside house
+/// style forbids.
+final curlyQuotePattern = RegExp('[\u2018-\u201f\u2032-\u2037]');
+
 final _problems = <(String, RegExp)>[
-  ('long dash', RegExp('[\u2012-\u2015\u2e3a\u2e3b]')),
-  ('curly quote', RegExp('[\u2018-\u201f\u2032-\u2037]')),
+  ('long dash', longDashPattern),
+  ('curly quote', curlyQuotePattern),
   // An operator, a Markdown image, and an HTML declaration are not shouting.
   ('exclamation mark', RegExp(r'(?<!<)!(?![=\[])|[\u00a1\uff01\u203c\u2049]')),
   (

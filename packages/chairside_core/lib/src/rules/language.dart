@@ -1,7 +1,9 @@
+import '../design/house_style.dart';
 import 'doubt.dart';
 import 'findings.dart';
 import 'limits.dart';
 import 'quantities.dart';
+import 'text.dart';
 
 /// Checks [text] for direct medical advice, banned hype, and punctuation
 /// outside house style.
@@ -57,7 +59,7 @@ String? _medicalAdviceMatch(String sentence) {
   return null;
 }
 
-final _subjectDosePhrase = _anyCase(
+final _subjectDosePhrase = anyCase(
   r'^(?:lower|cut|double) (?:[\w-]+ ){0,2}?'
   r'(?:doses?|dosages?|amounts?|treatments?|therap(?:y|ies))'
   r'(?: (?:of|in|for|with)(?: [\w-]+){1,4}?)? '
@@ -72,7 +74,7 @@ const _dosingVerbs =
     r'discontinue)';
 
 final _medicalAdvicePatterns = [
-  _anyCase(
+  anyCase(
     '^(?:(?:if|when|once|whenever) [^,;]{1,90}, )?'
     r"(?:please )?(?:then )?(?:do not |don't |never )?"
     '$_dosingVerbs '
@@ -84,16 +86,16 @@ final _medicalAdvicePatterns = [
     r'taking (?:it|the|this|your)\b|'
     r'it (?:with|without|on|until|every|once|twice|daily)\b)',
   ),
-  _anyCase(
+  anyCase(
     r'(?:^|, (?:then )?)(?:take|start|resume|restart|use) '
     r'\d+(?:\.\d+)? ?(?:mg|mcg|g|ml|pills?|tablets?|capsules?|doses?)\b',
   ),
-  _anyCase(
+  anyCase(
     '\\b$_dosingVerbs your (?:[\\w-]+ ){0,2}?(?:pills?|tablets?|capsules?|'
     r'doses?|dosages?|medicines?|medications?|drugs?|treatments?|'
     r'therap(?:y|ies))\b',
   ),
-  _anyCase(
+  anyCase(
     r'\byou (?:should|must|need to|ought to|have to)\b|'
     r'\b(?:anyone|people|patients|adults|women|men|readers|those) '
     r'(?:who [^,;]{1,60}? )?(?:should|must|need to|ought to|have to) '
@@ -112,7 +114,7 @@ final _dosingVerbWord = RegExp(
   caseSensitive: false,
 );
 
-final _neverReturns = _anyCase(
+final _neverReturns = anyCase(
   r'\b(?:the )?(?:cancers?|disease|tumou?rs?|leuka?emia|lymphoma|myeloma|'
   r'melanoma) (?:(?:will (?:not|never)|won\x27t|cannot|can\x27t) '
   r'(?:come back|return|recur|relapse)|'
@@ -162,17 +164,17 @@ const _beatingAnIllness =
 final _languageRules = <({RuleId id, RegExp pattern, String message})>[
   (
     id: RuleId.hypeCure,
-    pattern: _anyCase(r'\b(?:cures?|cured|curing|curatives?|(?:in)?curable)\b'),
+    pattern: anyCase(r'\b(?:cures?|cured|curing|curatives?|(?:in)?curable)\b'),
     message: 'Never write cure in any form. Name the measured outcome.',
   ),
   (
     id: RuleId.hypeMiracle,
-    pattern: _anyCase(r'\bmirac(?:le|ulous)\w*'),
+    pattern: anyCase(r'\bmirac(?:le|ulous)\w*'),
     message: 'Describe the result without calling it a miracle.',
   ),
   (
     id: RuleId.hypeBreakthrough,
-    pattern: _anyCase(
+    pattern: anyCase(
       '$_breakthrough(?! $_symptoms\\b)(?! therapy designation)',
     ),
     message:
@@ -181,27 +183,27 @@ final _languageRules = <({RuleId id, RegExp pattern, String message})>[
   ),
   (
     id: RuleId.hypeGameChanger,
-    pattern: _anyCase(r'\bgame[- ]?chang\w*'),
+    pattern: anyCase(r'\bgame[- ]?chang\w*'),
     message: 'Say what changed instead of using this slogan.',
   ),
   (
     id: RuleId.hypeMagicBullet,
-    pattern: _anyCase(r'\bmagic[- ]bullets?\b'),
+    pattern: anyCase(r'\bmagic[- ]bullets?\b'),
     message: 'Remove this slogan.',
   ),
   (
     id: RuleId.hypeSilverBullet,
-    pattern: _anyCase(r'\bsilver[- ]bullets?\b'),
+    pattern: anyCase(r'\bsilver[- ]bullets?\b'),
     message: 'Remove this slogan.',
   ),
   (
     id: RuleId.hypeWarOnCancer,
-    pattern: _anyCase(r'\bwar (?:on|against|with)\b'),
+    pattern: anyCase(r'\bwar (?:on|against|with)\b'),
     message: 'Do not use war language.',
   ),
   (
     id: RuleId.hypeFighting,
-    pattern: _anyCase(
+    pattern: anyCase(
       '\\b(?:fight(?:s|ers?)?|fought|'
       '(?<!infection-)fighting|fighting(?! $_immuneCells\\b))\\b',
     ),
@@ -211,19 +213,19 @@ final _languageRules = <({RuleId id, RegExp pattern, String message})>[
   ),
   (
     id: RuleId.hypeBattling,
-    pattern: _anyCase('\\bbattl(?:es?|ed|ing)\\b|$_beatingAnIllness'),
+    pattern: anyCase('\\bbattl(?:es?|ed|ing)\\b|$_beatingAnIllness'),
     message:
         'Nobody battles or beats an illness. Say living with, treated for, or '
         'what the treatment did.',
   ),
   (
     id: RuleId.hypeWarrior,
-    pattern: _anyCase(r'\bwarriors?\b'),
+    pattern: anyCase(r'\bwarriors?\b'),
     message: 'Say person or patient.',
   ),
   (
     id: RuleId.hypeLoseTheBattle,
-    pattern: _anyCase(
+    pattern: anyCase(
       r'\b(?:los(?:es?|ing)|lost) (?:the|an?|his|her|their|our|my|your) '
       r'(?:\w+ ){0,2}(?:battle|fight)\b',
     ),
@@ -231,7 +233,7 @@ final _languageRules = <({RuleId id, RegExp pattern, String message})>[
   ),
   (
     id: RuleId.hypeRevolutionary,
-    pattern: _anyCase(
+    pattern: anyCase(
       r'\brevolution(?:s|ary|aries|i[sz]\w*)?\b(?! medicines\b)',
     ),
     message: 'Say what is new instead.',
@@ -243,12 +245,12 @@ final _languageRules = <({RuleId id, RegExp pattern, String message})>[
   ),
   (
     id: RuleId.formLongDash,
-    pattern: RegExp('[\u2012-\u2015\u2e3a\u2e3b]'),
+    pattern: longDashPattern,
     message: 'Use a comma, a colon, parentheses, or a new sentence.',
   ),
   (
     id: RuleId.formCurlyQuote,
-    pattern: RegExp('[\u2018-\u201f\u2032-\u2037]'),
+    pattern: curlyQuotePattern,
     message: 'Use straight quotation marks and apostrophes.',
   ),
   (
@@ -261,22 +263,20 @@ final _languageRules = <({RuleId id, RegExp pattern, String message})>[
 ];
 
 final _omnibusPatterns = [
-  _anyCase(
+  anyCase(
     r'^(?:\d+|two|three|four|five|six|seven|eight|nine|ten|several|many|'
     r'multiple|a few|a handful of) (?:[\w-]+ ){0,3}(?:treatments|drugs|studies|'
     r'trials|advances|therapies|medicines|findings|updates|approvals|stories|'
     r'tests|discoveries|developments|ways|things|options)\b'
     r'(?! (?:together|combined|in combination|given|taken|used))',
   ),
-  _anyCase(
+  anyCase(
     r'\b(?:round-?up|this week|weekly|monthly|news in brief|at a glance|'
     r'top \d+|digest|highlights)\b',
   ),
   RegExp(';'),
-  _anyCase(
+  anyCase(
     r'\b(?:and|plus) (?:other|more) (?:news|studies|stories|updates|findings|'
     r'research)\b',
   ),
 ];
-
-RegExp _anyCase(String pattern) => RegExp(pattern, caseSensitive: false);

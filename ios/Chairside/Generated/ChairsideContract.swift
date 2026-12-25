@@ -1344,6 +1344,8 @@ enum ChairsideCopy {
   static let nodOff = "Leave a quiet nod"
   static let nodOn = "Noted quietly"
   static let listenOff = "Listen"
+  static let listenPause = "Pause listening"
+  static let listenResume = "Resume listening"
   static let listenOn = "Stop listening"
   static let layerTwoToggle = "Go deeper: study notes"
   static let layerTwoOpen = "Open"
@@ -1381,6 +1383,11 @@ enum ChairsideCopy {
 
   static let dockComfort = "Comfort"
   static let dockVisitPrep = "Visit prep"
+
+  static func dockVisitPrepCount(count: Int) -> String {
+    "Visit (\(count))"
+  }
+
   static let dockVisitPrepRetracted = "Visit prep, retracted story to review"
   static let dockAbout = "About"
   static let dockPrevious = "Previous"
@@ -1438,6 +1445,7 @@ enum ChairsideCopy {
   }
 
   static let filterDoneZero = "Done (0 stories today)"
+  static let filterDoneSavedZero = "Done (0 saved stories)"
   static let filterDoneOne = "Show 1 story"
 
   static func filterDoneMany(count: Int) -> String {

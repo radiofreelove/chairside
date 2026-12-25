@@ -4,3 +4,6 @@ paths:
   .github/workflows/*.yml:
     ignore:
       - 'unexpected key "queue" for "concurrency" section'
+  .github/workflows/*.yaml:
+    ignore:
+      - 'unexpected key "queue" for "concurrency" section'

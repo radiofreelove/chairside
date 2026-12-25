@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import '../generated/design_tokens.g.dart';
 import '../theme/reader_theme.dart';
 import 'focus_ring.dart';
+import 'pressable.dart';
 
 /// A private text field with its label above it.
 class PrivateField extends StatefulWidget {
@@ -46,7 +47,13 @@ class _PrivateFieldState extends State<PrivateField> {
   late final _controller = TextEditingController(text: widget.text);
   late final _focusNode = FocusNode()..addListener(_onFocusChanged);
 
-  void _onFocusChanged() => setState(() {});
+  void _onFocusChanged() {
+    setState(() {});
+    if (!_focusNode.hasFocus) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _focusNode.hasFocus) FocusReveal.revealIfPresent(context);
+    });
+  }
 
   @override
   void didUpdateWidget(PrivateField oldWidget) {

@@ -9,12 +9,12 @@ It is not in the App Store yet. The [roadmap](roadmap.md) shows what is missing.
 | Place | What it is for |
 | --- | --- |
 | Story | One page for each story, six at most, with plain-language words to know below the takeaways, then a resting page |
-| Study notes | How the treatment works, what is still unknown, and the primary source, folded away until someone wants them |
+| Study notes | How the treatment works, what is still unknown, and the primary source with its publisher, publication date, and clinical identifiers (`NCT`, `PMID`, `DOI`), folded away until someone wants them |
 | Filter | 13 topics, saved stories, or everything, with on-device story counts on every option and a live total before closing. When a topic or saved filter is active, the dock button names it (`Saved` or `Filter (N)`), the first page opens with a shaded summary banner and reset button, saved mode replaces today's date in the masthead with `Saved stories`, and the resting page names the end of the filtered or saved list with a button back to today's edition. |
 | Comfort | Light or evening colors, three steps of text size on top of the device's own, and the side of the thumb |
-| Visit prep | Saved stories with saved date, clinical identifiers, any correction notice, a private question each, direct story and source links, inline confirmation before removing a story with a question or from an earlier edition, an in-session undo bar after removal, a note for the visit, and one page to share or print |
+| Visit prep | Saved stories with saved date, clinical identifiers, any correction notice, a private question each, direct story and source links, inline confirmation before removing a story with a question or from an earlier edition, an in-session undo bar after removal (including inline on the empty Saved notice and Saved resting pages, returning directly to the restored story), a note for the visit, and one page to share or print |
 | About | How stories are made, links to the method, the corrections, and the privacy policy, and a way to report an error |
-| Listen | Reads a story aloud on the device, starting with the study badge, headline, and evidence certainty before the summary. A saved story that was retracted starts with its warning. |
+| Listen | Reads a story aloud on the device, starting with the study badge, headline, and evidence certainty before the summary. Readers can pause and resume at the current word, or stop completely; leaving the app pauses active speech without auto-playing on return. A saved story that was retracted starts with its warning. |
 | Quiet nod | A private mark that a story mattered. Nobody else sees it. |
 
 [Design system](design-system.md) describes how all of this looks.
@@ -41,7 +41,7 @@ There are no feature flags, no remote settings, and no hidden modes.
 | A day without stories | "There are no stories today. The next edition comes tomorrow." |
 | A saved edition without stories that is late, or that nothing newer could replace | The line about the edition, and "The latest edition has no stories." |
 
-An active edition notice stays visible on every story page and on the resting page. Automatic checks on launch or after three hours stay quiet over a saved edition. Only an explicit press on Try again shows the checking line.
+An active edition notice stays visible on every story page and on the resting page without repeating its VoiceOver announcement on page turns. Automatic checks on launch or after three hours stay quiet over a saved edition. Only an explicit press on Try again shows the checking line. When a saved story is retracted, its notice and Review Visit prep action stay visible on every story page and on the resting page, and the Visit prep dock button shows the count of retracted stories (`Visit (N)`) in the attention style until they are removed.
 
 The app never falls back to sample stories. A release build does not contain any.
 

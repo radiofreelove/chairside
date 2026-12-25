@@ -510,4 +510,77 @@ void main() {
       expect(afterSecond.status, RetractionStatus.clear);
     });
   });
+
+  group('query plans', () {
+    test('waiting drives from idx_studies_status and probes idx_published_stories_cluster_mode', () async {
+      await store.waiting();
+      final call = database.calls.last;
+      final plan = database.queryPlan(call.sql, call.values);
+      expect(plan, anyElement(contains('idx_studies_status')));
+      expect(plan, anyElement(contains('idx_published_stories_cluster_mode')));
+      expect(plan, everyElement(isNot(contains('SCAN studies'))));
+      expect(plan, everyElement(isNot(contains('SCAN published_stories'))));
+    });
+
+    test('publishedSince uses idx_published_stories_mode_date_asc without a temp sort', () async {
+      await store.publishedSince(day('2027-01-15'));
+      final call = database.calls.last;
+      final plan = database.queryPlan(call.sql, call.values);
+      expect(plan, anyElement(contains('idx_published_stories_mode_date_asc')));
+      expect(plan, everyElement(isNot(contains('SCAN published_stories'))));
+      expect(plan, everyElement(isNot(contains('SCAN studies'))));
+      expect(
+        plan,
+        everyElement(isNot(contains('USE TEMP B-TREE FOR ORDER BY'))),
+      );
+    });
+
+    test('publishedForSweepSince uses idx_published_stories_mode_date_asc without a temp sort', () async {
+      await store.publishedForSweepSince(day('2027-01-15'));
+      final call = database.calls.last;
+      final plan = database.queryPlan(call.sql, call.values);
+      expect(plan, anyElement(contains('idx_published_stories_mode_date_asc')));
+      expect(plan, everyElement(isNot(contains('SCAN published_stories'))));
+      expect(plan, everyElement(isNot(contains('SCAN studies'))));
+      expect(
+        plan,
+        everyElement(isNot(contains('USE TEMP B-TREE FOR ORDER BY'))),
+      );
+    });
+
+    test(
+      'corrections uses idx_published_stories_corrections without a temp sort',
+      () async {
+        await store.corrections();
+        final call = database.calls.last;
+        final plan = database.queryPlan(call.sql, call.values);
+        expect(plan, anyElement(contains('idx_published_stories_corrections')));
+        expect(plan, everyElement(isNot(contains('SCAN published_stories'))));
+        expect(plan, everyElement(isNot(contains('SCAN studies'))));
+        expect(
+          plan,
+          everyElement(isNot(contains('USE TEMP B-TREE FOR ORDER BY'))),
+        );
+      },
+    );
+
+    test(
+      'rehearsed uses idx_published_stories_mode_date_desc without a temp sort',
+      () async {
+        await store.rehearsed();
+        final call = database.calls.last;
+        final plan = database.queryPlan(call.sql, call.values);
+        expect(
+          plan,
+          anyElement(contains('idx_published_stories_mode_date_desc')),
+        );
+        expect(plan, everyElement(isNot(contains('SCAN published_stories'))));
+        expect(plan, everyElement(isNot(contains('SCAN studies'))));
+        expect(
+          plan,
+          everyElement(isNot(contains('USE TEMP B-TREE FOR ORDER BY'))),
+        );
+      },
+    );
+  });
 }

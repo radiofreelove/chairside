@@ -50,5 +50,11 @@ final class DeskDevice implements ReaderDevice {
       debugPrint('Say: ${lines.join('\n')}');
 
   @override
+  void pauseSpeaking() => debugPrint('Pause speaking.');
+
+  @override
+  void resumeSpeaking() => debugPrint('Resume speaking.');
+
+  @override
   void stopSpeaking() => debugPrint('Stop speaking.');
 }

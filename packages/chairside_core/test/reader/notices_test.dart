@@ -157,35 +157,48 @@ void main() {
   });
 
   group('retracted saved stories', () {
-    test('returns null when no saved story is retracted', () {
+    test('returns null and zero when no saved story is retracted', () {
+      expect(retractedSavedCount(const ReaderState()), 0);
       expect(retractedSavedNotice(const ReaderState()), isNull);
-      expect(
-        retractedSavedNotice(
-          ReaderState(
-            saved: [
-              SavedStory(
-                story: edition.stories.first,
-                savedOn: edition.editionDate,
-              ),
-            ],
+      final activeOnly = ReaderState(
+        saved: [
+          SavedStory(
+            story: edition.stories.first,
+            savedOn: edition.editionDate,
           ),
-        ),
-        isNull,
+        ],
       );
+      expect(retractedSavedCount(activeOnly), 0);
+      expect(retractedSavedNotice(activeOnly), isNull);
     });
 
-    test('returns retractedSaved when any saved story is retracted', () {
-      final notice = retractedSavedNotice(
-        ReaderState(
-          saved: [
-            SavedStory(
-              story: edition.stories.first,
-              savedOn: edition.editionDate,
-              isRetracted: true,
-            ),
-          ],
-        ),
+    test('returns retractedSaved and counts retracted saved stories', () {
+      final first = edition.stories.first;
+      final second = Story.fromJson({
+        ...first.toJson(),
+        'id': '7d3f6f0e-0000-4000-8000-0000000000aa',
+      });
+      final third = Story.fromJson({
+        ...first.toJson(),
+        'id': '7d3f6f0e-0000-4000-8000-0000000000bb',
+      });
+      final state = ReaderState(
+        saved: [
+          SavedStory(
+            story: first,
+            savedOn: edition.editionDate,
+            isRetracted: true,
+          ),
+          SavedStory(story: second, savedOn: edition.editionDate),
+          SavedStory(
+            story: third,
+            savedOn: edition.editionDate,
+            isRetracted: true,
+          ),
+        ],
       );
+      final notice = retractedSavedNotice(state);
+      expect(retractedSavedCount(state), 2);
       expect(notice, ReaderNotice.retractedSaved);
       expect(notice!.text, AppCopy.retractedSavedNotice);
       expect(notice.canRetry, isFalse);

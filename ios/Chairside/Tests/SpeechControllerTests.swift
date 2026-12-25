@@ -7,9 +7,23 @@ import XCTest
 /// A synthesizer that stays quiet and writes down what it was given.
 private final class QuietSynthesizer: AVSpeechSynthesizer, @unchecked Sendable {
   private(set) var queue: [AVSpeechUtterance] = []
+  private(set) var pauseBoundaries: [AVSpeechBoundary] = []
+  private(set) var resumes = 0
   private(set) var stops = 0
+  var canPause = true
+  var canResume = true
 
   override func speak(_ utterance: AVSpeechUtterance) { queue.append(utterance) }
+
+  override func pauseSpeaking(at boundary: AVSpeechBoundary) -> Bool {
+    pauseBoundaries.append(boundary)
+    return canPause
+  }
+
+  override func continueSpeaking() -> Bool {
+    resumes += 1
+    return canResume
+  }
 
   override func stopSpeaking(at boundary: AVSpeechBoundary) -> Bool {
     stops += 1
@@ -122,5 +136,79 @@ final class SpeechControllerTests: XCTestCase {
     }
     await settle()
     XCTAssertEqual(timesDone, 1)
+  }
+
+  func testPauseAndResumeToggleTheIdleTimerAtWordBoundaries() {
+    let controller = makeController()
+    controller.read(["One", "Two"]) { self.timesDone += 1 }
+    XCTAssertTrue(UIApplication.shared.isIdleTimerDisabled)
+
+    controller.pause()
+    XCTAssertEqual(synthesizer.pauseBoundaries, [.word])
+    XCTAssertFalse(UIApplication.shared.isIdleTimerDisabled)
+
+    // Pausing again while paused does nothing.
+    controller.pause()
+    XCTAssertEqual(synthesizer.pauseBoundaries, [.word])
+
+    controller.resume()
+    XCTAssertEqual(synthesizer.resumes, 1)
+    XCTAssertTrue(UIApplication.shared.isIdleTimerDisabled)
+
+    // Resuming again while already speaking does nothing.
+    controller.resume()
+    XCTAssertEqual(synthesizer.resumes, 1)
+
+    controller.stop()
+    XCTAssertFalse(UIApplication.shared.isIdleTimerDisabled)
+    XCTAssertEqual(timesDone, 0)
+  }
+
+  func testSystemCancellationWhilePausedEndsCleanly() async {
+    let controller = makeController()
+    controller.read(["One", "Two"]) { self.timesDone += 1 }
+    controller.pause()
+    XCTAssertFalse(UIApplication.shared.isIdleTimerDisabled)
+
+    for utterance in synthesizer.queue {
+      controller.speechSynthesizer(synthesizer, didCancel: utterance)
+    }
+    await settle()
+
+    XCTAssertEqual(timesDone, 1)
+    XCTAssertFalse(UIApplication.shared.isIdleTimerDisabled)
+    // Subsequent resume after cancellation is a no-op.
+    controller.resume()
+    XCTAssertEqual(synthesizer.resumes, 0)
+  }
+
+  func testFailedResumeFallsBackToIdleCleanly() {
+    let controller = makeController()
+    controller.read(["One"]) { self.timesDone += 1 }
+    controller.pause()
+    synthesizer.canResume = false
+
+    controller.resume()
+
+    XCTAssertEqual(synthesizer.resumes, 1)
+    XCTAssertEqual(synthesizer.stops, 1)
+    XCTAssertEqual(timesDone, 1)
+    XCTAssertFalse(UIApplication.shared.isIdleTimerDisabled)
+  }
+
+  func testVoiceOverTurningOnWhilePausedStopsSpeech() async {
+    let controller = makeController()
+    controller.read(["One"]) { self.timesDone += 1 }
+    controller.pause()
+    XCTAssertFalse(UIApplication.shared.isIdleTimerDisabled)
+
+    isVoiceOverRunning = true
+    NotificationCenter.default.post(
+      name: UIAccessibility.voiceOverStatusDidChangeNotification, object: nil)
+    await settle()
+
+    XCTAssertEqual(synthesizer.stops, 1)
+    XCTAssertEqual(timesDone, 1)
+    XCTAssertFalse(UIApplication.shared.isIdleTimerDisabled)
   }
 }

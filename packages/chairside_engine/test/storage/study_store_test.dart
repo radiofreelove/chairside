@@ -738,6 +738,19 @@ void main() {
           duePlan,
           everyElement(isNot(contains('USE TEMP B-TREE FOR ORDER BY'))),
         );
+        final quoteScrub = database.calls.singleWhere(
+          (call) => call.sql.startsWith('UPDATE published_stories'),
+        );
+        final scrubPlan = database.queryPlan(quoteScrub.sql, quoteScrub.values);
+        expect(
+          scrubPlan,
+          anyElement(contains('idx_published_stories_unscrubbed_quotes')),
+        );
+        expect(scrubPlan, everyElement(isNot(contains('SCAN studies'))));
+        expect(
+          scrubPlan,
+          everyElement(isNot(equals('SCAN published_stories'))),
+        );
       },
     );
   });

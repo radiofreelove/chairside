@@ -11,6 +11,9 @@ struct DockAction {
   /// Whether this button reflects an active mode.
   var isActive = false
 
+  /// Whether this button marks an item that needs attention.
+  var isAttention = false
+
   /// What assistive technology calls the button when it needs more context than `label`.
   var accessibilityLabel: String? = nil
 
@@ -181,19 +184,22 @@ struct Dock: View {
     let buttonShape = RoundedRectangle(cornerRadius: Tokens.Radius.control)
     return HStack(spacing: Tokens.Target.gap) {
       ForEach(Array(actions.tools.enumerated()), id: \.offset) { index, action in
+        let isHighlighted = action.isActive || action.isAttention
+        let ink: Ink = action.isAttention ? .attention : .primary
+        let borderToken =
+          action.isAttention ? theme.palette.accentAttention : theme.palette.controlBorder
         Button(action: action.perform) {
           VStack(spacing: DockShape.symbolGap) {
-            SymbolView(symbol: action.symbol)
-            Words(action.label, ChairsideType.dockLabel)
+            SymbolView(symbol: action.symbol, ink: ink)
+            Words(action.label, ChairsideType.dockLabel, ink)
               .lineLimit(1)
               .fixedSize()
           }
           .frame(maxWidth: .infinity, maxHeight: .infinity)
-          .background(action.isActive ? Color(token: theme.palette.wash) : .clear, in: buttonShape)
+          .background(isHighlighted ? Color(token: theme.palette.wash) : .clear, in: buttonShape)
           .overlay {
-            if action.isActive {
-              buttonShape.strokeBorder(
-                Color(token: theme.palette.controlBorder), lineWidth: Outline.width)
+            if isHighlighted {
+              buttonShape.strokeBorder(Color(token: borderToken), lineWidth: Outline.width)
             }
           }
         }
@@ -307,7 +313,8 @@ struct DockRows: View {
 
   private func row(_ action: DockAction) -> some View {
     CapsuleButton(
-      label: action.label, symbol: action.symbol, isLit: action.isActive, hasCheckMark: false,
+      label: action.label, symbol: action.symbol, isLit: action.isActive || action.isAttention,
+      isAttention: action.isAttention, hasCheckMark: false,
       accessibilityLabel: action.accessibilityLabel, action: action.perform)
   }
 }

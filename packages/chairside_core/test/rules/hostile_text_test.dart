@@ -45,4 +45,19 @@ void main() {
     survivalClaimIn('not not not longer survival ' * 360);
     expect(watch.elapsed, lessThan(const Duration(milliseconds: 500)));
   });
+
+  test('parseQuantities scans 20,000 characters of clinical prose quickly', () {
+    const sample =
+        'In this randomized phase 3 trial of 604 adults with HER2-positive '
+        'disease, 48 of 95 patients responded and median survival was 19.2 '
+        'months versus 12.4 months after a year of 5-FU therapy. ';
+    final sentence = normalizeClinicalText(sample * (20000 ~/ sample.length));
+    // Warm up JIT before measuring.
+    parseQuantities(sentence);
+    final watch = Stopwatch()..start();
+    final quantities = parseQuantities(sentence);
+    watch.stop();
+    expect(quantities, isNotEmpty);
+    expect(watch.elapsed, lessThan(const Duration(milliseconds: 250)));
+  });
 }

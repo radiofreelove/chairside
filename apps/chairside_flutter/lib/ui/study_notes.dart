@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:chairside_core/chairside_core.dart';
 import 'package:flutter/widgets.dart';
 
@@ -66,10 +68,7 @@ class StudyNotes extends StatelessWidget {
       const _Heading(AppCopy.sourceHeading),
       body(source.title),
       const SizedBox(height: ChairsideTokens.spaceXs),
-      small(
-        '${source.publisher}. '
-        '${AppCopy.published(formatLongDate(source.publishedOn))}.',
-      ),
+      _CitationLine(formatSourceCitation(source, nonBreakingDots: true)),
       if (source.credit case final credit?) small(credit),
       const SizedBox(height: ChairsideTokens.spaceM),
       CapsuleGroup(
@@ -85,6 +84,50 @@ class StudyNotes extends StatelessWidget {
       const SizedBox(height: ChairsideTokens.spaceXl),
       small(auditLine(story.audit)),
     ];
+  }
+}
+
+class _CitationLine extends StatelessWidget {
+  const _CitationLine(this.text);
+
+  final String text;
+
+  static final _dotToken = RegExp(r'\S+\u00A0·');
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = ReaderTheme.of(context);
+    final full = theme.text(
+      ChairsideType.caption,
+      color: theme.palette.secondaryText,
+    );
+    if (theme.scale <= ChairsideTokens.textScale.fitFloor) {
+      return Text(text, style: full);
+    }
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (!constraints.maxWidth.isFinite) return Text(text, style: full);
+        final widest = [
+          for (final match in _dotToken.allMatches(text))
+            measureText(match[0]!, full).width,
+        ].fold<double>(0, math.max);
+        if (widest <= constraints.maxWidth) return Text(text, style: full);
+        final size = ChairsideTokens.textScale.fittedSize(
+          ChairsideType.caption.fontSize!,
+          scale: theme.scale,
+          word: widest,
+          room: constraints.maxWidth,
+        );
+        return Text(
+          text,
+          style: theme.text(
+            ChairsideType.caption,
+            color: theme.palette.secondaryText,
+            size: size,
+          ),
+        );
+      },
+    );
   }
 }
 

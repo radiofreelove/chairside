@@ -193,7 +193,7 @@ final class ReaderJourneyTests: XCTestCase {
 
     reader.press(ChairsideCopy.dockFilterCount(count: 1))
     reader.press(reader.toggle(savedLabel))
-    reader.expect(reader.button(ChairsideCopy.filterDoneZero))
+    reader.expect(reader.button(ChairsideCopy.filterDoneSavedZero))
     reader.closeSheet()
     reader.expect(reader.text(ChairsideCopy.mastheadSaved))
     reader.expect(reader.text(ChairsideCopy.visitEmpty))
@@ -232,6 +232,47 @@ final class ReaderJourneyTests: XCTestCase {
     let reader = try AppUnderTest(answer: .nonsense)
     reader.expect(reader.text(ChairsideCopy.verifyFailed))
     XCTAssertFalse(reader.button(ChairsideCopy.dockNext).exists)
+  }
+
+  /// Removing the last or only saved story in Saved mode keeps the inline undo
+  /// bar on the resting and notice pages and returns directly to the restored story.
+  func testInlineUndoOnSavedRestingAndNoticePages() throws {
+    let reader = try AppUnderTest()
+    let firstHeadline = reader.headlines[0]
+    let secondHeadline = reader.headlines[1]
+
+    reader.press(ChairsideCopy.saveOff)
+    reader.turn(to: 2)
+    reader.press(ChairsideCopy.saveOff)
+
+    reader.press(ChairsideCopy.dockFilter)
+    let savedLabel = ChairsideCopy.filterCountAccessibleMany(
+      label: ChairsideCopy.filterSaved, count: 2)
+    reader.press(reader.toggle(savedLabel))
+    reader.closeSheet()
+
+    // Saved stories are ordered most-recently-saved first: secondHeadline at 1, firstHeadline at 2.
+    reader.turn(to: 2, of: 2)
+    reader.expect(reader.text(firstHeadline))
+    reader.press(ChairsideCopy.saveOn)
+    reader.expect(reader.text(ChairsideCopy.endCardSavedHeadline))
+    reader.expect(reader.text(ChairsideCopy.visitUndoNotice))
+
+    reader.press(ChairsideCopy.visitUndo)
+    reader.expect(reader.text(firstHeadline))
+    reader.expect(reader.text(ChairsideCopy.storyPosition(current: 2, total: 2)))
+
+    // Remove the last story again, step back to the remaining one, and remove it too.
+    reader.press(ChairsideCopy.saveOn)
+    reader.press(ChairsideCopy.dockPrevious)
+    reader.expect(reader.text(secondHeadline))
+    reader.press(ChairsideCopy.saveOn)
+    reader.expect(reader.text(ChairsideCopy.visitEmpty))
+    reader.expect(reader.text(ChairsideCopy.visitUndoNotice))
+
+    reader.press(ChairsideCopy.visitUndo)
+    reader.expect(reader.text(secondHeadline))
+    reader.expect(reader.text(ChairsideCopy.storyPosition(current: 1, total: 1)))
   }
 }
 

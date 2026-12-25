@@ -60,7 +60,7 @@ struct Words: View {
     let letters = theme.font(style, points: points)
     // SwiftUI adds space between lines only, so the rest of a line's height
     // goes above the first and below the last.
-    let extra = theme.lineHeight(style, points: points) - letters.lineHeight
+    let extra = theme.lineHeight(for: letters, in: style) - letters.lineHeight
     text
       .font(Font(letters))
       .tracking(letters.pointSize * style.tracking)

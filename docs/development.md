@@ -57,7 +57,7 @@ dart run chairside_engine codegen --check
 dart run chairside_engine check
 ```
 
-If you changed a screen, also run `flutter test` in `apps/chairside_flutter`. If you changed a public comment in Dart, run `tool/api_docs.sh`. If you changed a shell script or a workflow, run `git ls-files -z '*.sh' | xargs -0 shellcheck --severity=style` and `actionlint .github/workflows/*.yml`.
+If you changed a screen, also run `flutter test` in `apps/chairside_flutter`. If you changed a public comment in Dart, run `tool/api_docs.sh`. If you changed a shell script, a Git hook, or a workflow, run `git ls-files -z '*.sh' '.githooks/*' | xargs -0 shellcheck --severity=style` and `actionlint`.
 
 ## How tests are written
 
@@ -80,14 +80,14 @@ If you changed a screen, also run `flutter test` in `apps/chairside_flutter`. If
 | `design_token_and_swift_codegen_parity` | a generated file is not up to date |
 | `config_and_doc_parity` | a document names an old rule, source, model, color, word, or limit, or a cap is above what the code allows |
 | `zero_banned_vendors_and_secrets` | a tracker, a script on the website, a key, or a Gemini call with storage appears |
-| `workflow_sha_pinning_and_permissions` | an action is not pinned to a commit, or a workflow has more rights than it needs |
+| `workflow_sha_pinning_and_permissions` | an action is not pinned to a commit, a workflow has more rights than it needs, or a workflow or composite action script interpolates untrusted values or `inputs.*` directly instead of through `env` |
 | `fonts_and_notices_integrity` | a font or a package is not in the [notices](../THIRD_PARTY_NOTICES.md), or a file does not match its hash |
 
 ## Workflows
 
 | Workflow | When | What |
 | --- | --- | --- |
-| [`ci.yml`](../.github/workflows/ci.yml) | Every push and pull request | Everything above, plus `shellcheck` on shell scripts and `actionlint` on workflows, on Linux |
+| [`ci.yml`](../.github/workflows/ci.yml) | Every push and pull request | Everything above, plus `shellcheck` on shell scripts and `.githooks/*` hooks and `actionlint` on all `.yml` and `.yaml` workflows, on Linux |
 | [`ios-ci-release.yml`](../.github/workflows/ios-ci-release.yml) | Changes to the app or the shared files | Builds and uses the app on simulators |
 | [`daily-edition.yml`](../.github/workflows/daily-edition.yml) | 10:17 UTC every day, or by hand with a mode | [The daily run](autonomous-pipeline.md) |
 | [`spend-watchdog.yml`](../.github/workflows/spend-watchdog.yml) | 22:07 UTC every day | Looks at costs and schedules |
@@ -99,7 +99,7 @@ If you changed a screen, also run `flutter test` in `apps/chairside_flutter`. If
 
 Workflows with secrets work only from `main`. The branch rules should ask for one check, **All checks**, which stands for every job of `ci.yml`. The iOS workflow runs only for some changes, so a rule that always asks for it would block all others.
 
-The shared [`set-up-dart`](../.github/actions/set-up-dart/action.yml) action caches the Flutter SDK and `~/.pub-cache` across runs, keyed by the runner operating system and `pubspec.lock`.
+The shared [`set-up-dart`](../.github/actions/set-up-dart/action.yml) action caches both the Flutter SDK and `~/.pub-cache` across runs through `subosito/flutter-action` built-in caching, keyed by the runner operating system, Flutter SDK version, and `pubspec.lock`.
 
 The iOS workflow first builds the app and all test targets once in `parity` on one of GitHub's Macs, runs the parity tests and release inspection, and hands the packed test products to `screens`. On pull requests and feature branches, `screens` runs on `iPhone SE (3rd generation)` (`320x568`) with the full accessibility audit, taking two Macs total. On `main` and manual `workflow_dispatch` runs, all four devices take turns on two Macs without recompiling and produce all three App Store screenshot sets before `release` can send a build to TestFlight. When no Mac is free for a quarter of an hour, GitHub cancels the job that waits, with the note "The job was not acquired by Runner" (seen on 2026-12-24). The code is not at fault then. Wait until the run has ended, and choose **Re-run failed jobs**. After a real failure, the step "Show every problem" lists all of them.
 

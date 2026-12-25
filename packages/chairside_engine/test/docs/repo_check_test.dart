@@ -977,6 +977,49 @@ jobs:
         ],
       );
     });
+
+    test('composite action scripts pass untrusted values and inputs through env', () async {
+      expect(
+        await problems('workflow_sha_pinning_and_permissions', {
+          '.github/actions/demo/action.yml': '''
+name: Demo
+description: Tests script safety in composite actions.
+inputs:
+  ref:
+    description: A ref name.
+runs:
+  using: composite
+  steps:
+    - name: Safe via env
+      shell: bash
+      env:
+        REF: \${{ inputs.ref }}
+      run: |
+        echo "\$REF"
+    - run: |
+        echo "\$REF"
+      shell: bash
+      env:
+        REF: \${{ inputs.ref }}
+    - name: Unsafe inline
+      shell: bash
+      run: |
+        echo "\${{ github.event.pull_request.title }}"
+        echo "\${{ github.head_ref }}"
+        echo "\${{ inputs.ref }}"
+''',
+        }),
+        [
+          '.github/actions/demo/action.yml:23: Pass '
+              'github.event.pull_request.title through env. In a script it '
+              'could run as code.',
+          '.github/actions/demo/action.yml:24: Pass github.head_ref through '
+              'env. In a script it could run as code.',
+          '.github/actions/demo/action.yml:25: Pass inputs.ref through env. In '
+              'a script it could run as code.',
+        ],
+      );
+    });
   });
 
   group('fonts_and_notices_integrity', () {

@@ -52,7 +52,7 @@ private struct FilterSheet: View {
     let matchCount = model.stories.count
     ReaderSheet(
       title: ChairsideCopy.filterTitle,
-      closeLabel: ChairsideCopy.filterDone(count: matchCount)
+      closeLabel: ChairsideCopy.filterDone(count: matchCount, savedOnly: model.filter.savedOnly)
     ) {
       Words(ChairsideCopy.filterIntro, ChairsideType.note)
       CapsuleGroup {
@@ -128,8 +128,9 @@ private struct Choices<Value: Hashable>: View {
   }
 }
 
-/// Where assistive technology moves after a saved story is removed.
-private enum VisitPrepFocus: Hashable {
+/// Where assistive technology and keyboard focus move after a saved story is
+/// removed.
+private enum VisitPrepFocus: Hashable, Sendable {
   case story(String)
   case empty
 }
@@ -195,6 +196,23 @@ struct UndoRemovalBar: View {
   }
 }
 
+/// Inline undo bar shared by story, notice, and resting pages.
+///
+/// Hidden while a modal sheet covers the screen so background pages never show
+/// a duplicate active undo control behind Visit prep.
+struct InlineUndoSection: View {
+  let model: ReaderModel
+  var isVisible = true
+  var top = ChairsideLayoutTokens.Space.m
+
+  var body: some View {
+    if isVisible, model.lastRemoved != nil {
+      UndoRemovalBar { model.undoRemove() }
+        .inside(top: top)
+    }
+  }
+}
+
 /// Saved stories, private questions, and a note for the next visit.
 ///
 /// Nothing here is sent anywhere. The reader can hand the page to another app
@@ -204,6 +222,9 @@ private struct VisitPrepSheet: View {
   let onJumpToStory: @MainActor (String) -> Void
 
   @AccessibilityFocusState private var focusedTarget: VisitPrepFocus?
+  @FocusState private var keyboardFocus: VisitPrepFocus?
+  @State private var pendingKeyboardFocus: VisitPrepFocus?
+  @State private var removalCount = 0
   @State private var confirmingIDs: Set<String> = []
 
   var body: some View {
@@ -215,6 +236,8 @@ private struct VisitPrepSheet: View {
       }
       if savedStories.isEmpty {
         Words(ChairsideCopy.visitEmpty, ChairsideType.body)
+          .focusable(allowsKeyboardFocus(for: .empty))
+          .focused($keyboardFocus, equals: .empty)
           .accessibilityFocused($focusedTarget, equals: .empty)
       }
       ForEach(Array(savedStories.enumerated()), id: \.element.id) { index, saved in
@@ -222,6 +245,8 @@ private struct VisitPrepSheet: View {
           saved: saved,
           model: model,
           focus: $focusedTarget,
+          keyboardFocus: $keyboardFocus,
+          allowsKeyboardFocus: allowsKeyboardFocus(for: .story(saved.id)),
           isConfirmingRemoval: confirmingIDs.contains(saved.id),
           onReadStory: { onJumpToStory(saved.story.id) },
           onRemove: { requestRemove(saved, at: index, from: savedStories) },
@@ -232,6 +257,10 @@ private struct VisitPrepSheet: View {
       VisitPrepActions(model: model)
     }
     .onDisappear { model.clearLastRemoved() }
+  }
+
+  private func allowsKeyboardFocus(for target: VisitPrepFocus) -> Bool {
+    pendingKeyboardFocus == target || keyboardFocus == target
   }
 
   @MainActor
@@ -253,13 +282,19 @@ private struct VisitPrepSheet: View {
     let remaining = savedStories.filter { $0.id != saved.id }
     let nextTarget: VisitPrepFocus =
       remaining.isEmpty ? .empty : .story(remaining[min(index, remaining.count - 1)].id)
+    removalCount += 1
+    let handoff = removalCount
+    pendingKeyboardFocus = nextTarget
     model.toggleSave(saved.story.id)
     UIAccessibility.post(
       notification: .announcement,
       argument: ChairsideCopy.visitRemoved(headline: saved.story.headline))
     Task { @MainActor in
       await Task.yield()
+      guard removalCount == handoff else { return }
       focusedTarget = nextTarget
+      keyboardFocus = nextTarget
+      pendingKeyboardFocus = nil
     }
   }
 }
@@ -340,6 +375,8 @@ private struct SavedStoryCard: View {
   let saved: SavedStorySummary
   let model: ReaderModel
   let focus: AccessibilityFocusState<VisitPrepFocus?>.Binding
+  let keyboardFocus: FocusState<VisitPrepFocus?>.Binding
+  let allowsKeyboardFocus: Bool
   let isConfirmingRemoval: Bool
   let onReadStory: @MainActor () -> Void
   let onRemove: @MainActor () -> Void
@@ -355,6 +392,8 @@ private struct SavedStoryCard: View {
     VStack(alignment: .leading, spacing: Tokens.Space.m) {
       VStack(alignment: .leading, spacing: Tokens.Space.xs) {
         SheetHeading(words: story.headline)
+          .focusable(allowsKeyboardFocus)
+          .focused(keyboardFocus, equals: .story(story.id))
           .accessibilityFocused(focus, equals: .story(story.id))
         Words(metaLine, ChairsideType.badge, .secondary)
         Words(

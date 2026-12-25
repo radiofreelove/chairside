@@ -19,6 +19,7 @@ final class DockAction {
     this.icon,
     this.onPressed, {
     this.isActive = false,
+    this.isAttention = false,
     this.semanticsLabel,
   });
 
@@ -37,6 +38,9 @@ final class DockAction {
 
   /// Whether this button reflects an active mode.
   final bool isActive;
+
+  /// Whether this button marks an item that needs attention.
+  final bool isAttention;
 }
 
 /// The buttons of one page.
@@ -267,25 +271,33 @@ class _Tool extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = ReaderTheme.of(context);
+    final foreground = action.isAttention
+        ? theme.palette.accentAttention
+        : theme.palette.primaryText;
     Widget content = Column(
       mainAxisAlignment: MainAxisAlignment.center,
       spacing: DockShape._iconGap,
       children: [
-        LineDrawing(action.icon, color: theme.palette.primaryText),
+        LineDrawing(action.icon, color: foreground),
         Text(
           action.label,
           maxLines: 1,
           softWrap: false,
           overflow: TextOverflow.visible,
-          style: theme.text(ChairsideType.dockLabel),
+          style: theme.text(ChairsideType.dockLabel, color: foreground),
         ),
       ],
     );
-    if (action.isActive) {
+    if (action.isActive || action.isAttention) {
       content = DecoratedBox(
         decoration: BoxDecoration(
           color: theme.palette.wash,
-          border: Border.all(color: theme.palette.controlBorder, width: 1.25),
+          border: Border.all(
+            color: action.isAttention
+                ? theme.palette.accentAttention
+                : theme.palette.controlBorder,
+            width: 1.25,
+          ),
           borderRadius: BorderRadius.circular(ChairsideTokens.radiusControl),
         ),
         child: content,
@@ -360,7 +372,8 @@ class DockRows extends StatelessWidget {
           label: action.label,
           semanticsLabel: action.semanticsLabel,
           icon: action.icon,
-          isOn: action.isActive,
+          isOn: action.isActive || action.isAttention,
+          isAttention: action.isAttention,
           hasCheckMark: false,
           onPressed: action.onPressed,
         ),

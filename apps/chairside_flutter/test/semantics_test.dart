@@ -69,7 +69,7 @@ void main() {
       'text: ${story.whatsMissing}',
       'heading 3: ${AppCopy.sourceHeading}',
       'text: ${source.title}',
-      'text: The New England Journal of Medicine. Published 1 June 2025.',
+      'text: ${formatSourceCitation(source, nonBreakingDots: true)}',
       'link: ${AppCopy.sourceLink} (${AppCopy.sourceLinkHint})',
       'text: ${auditLine(story.audit)}',
     ]);
@@ -454,11 +454,11 @@ void main() {
   testWidgets(
     'the dock keeps its exact geometry when a saved story is retracted',
     (tester) async {
-      await Reader.open(tester);
+      final normal = await Reader.open(tester);
       final normalDock = tester.getRect(find.byKey(Dock.shapeKey));
-      final normalVisit = tester.getRect(find.text(AppCopy.dockVisitPrep));
+      final normalVisit = normal.place(AppCopy.dockVisitPrep);
 
-      await Reader.open(
+      final retracted = await Reader.open(
         tester,
         state: ReaderState(
           saved: [
@@ -471,7 +471,7 @@ void main() {
         ),
       );
       final retractedDock = tester.getRect(find.byKey(Dock.shapeKey));
-      final retractedVisit = tester.getRect(find.text(AppCopy.dockVisitPrep));
+      final retractedVisit = retracted.place(AppCopy.dockVisitPrepCount(1));
       expect(retractedDock, normalDock);
       expect(retractedVisit, normalVisit);
     },

@@ -546,12 +546,12 @@ final class ReaderModelTests: XCTestCase {
     let model = await device.launch()
     let story = model.stories[0]
     let changes: [(String, @MainActor () async -> Void)] = [
-      ("the reader stops it", { model.toggleListening(to: story) }),
+      ("the reader stops it", { model.stopReading() }),
+      ("the reader toggles it off", { model.toggleListening(to: story) }),
       ("a page turns", { model.turnOn() }),
       ("the edition starts again", { model.turnToTop() }),
       ("the filter changes", { model.showSavedOnly() }),
       ("the filter opens", { model.showEverything() }),
-      ("the app leaves the screen", { model.leave() }),
     ]
     for (reason, change) in changes {
       model.toggleListening(to: story)
@@ -632,6 +632,89 @@ final class ReaderModelTests: XCTestCase {
     model.showSavedOnly()
     model.toggleListening(to: story)
     model.toggleSave(story.id)
+    XCTAssertNil(device.voice.lines)
+  }
+
+  func testReadingAloudCanPauseResumeAndStop() async throws {
+    let device = try TestDevice(for: self)
+    await device.server.serve(try samples.first())
+    let model = await device.launch()
+    let story = model.stories[0]
+
+    XCTAssertEqual(model.readingState, .idle)
+    model.toggleListening(to: story)
+    XCTAssertEqual(model.readingState, .speaking(story.id))
+    XCTAssertTrue(model.isReadingAloud(story.id))
+    XCTAssertFalse(model.isPausedReading(story.id))
+
+    model.pauseListening()
+    XCTAssertEqual(model.readingState, .paused(story.id))
+    XCTAssertFalse(model.isReadingAloud(story.id))
+    XCTAssertTrue(model.isPausedReading(story.id))
+    XCTAssertEqual(device.voice.pauses, 1)
+    XCTAssertNotNil(device.voice.lines)
+
+    model.resumeListening()
+    XCTAssertEqual(model.readingState, .speaking(story.id))
+    XCTAssertTrue(model.isReadingAloud(story.id))
+    XCTAssertFalse(model.isPausedReading(story.id))
+    XCTAssertEqual(device.voice.resumes, 1)
+
+    model.stopReading()
+    XCTAssertEqual(model.readingState, .idle)
+    XCTAssertNil(device.voice.lines)
+  }
+
+  func testLeavingPausesActiveSpeechWithoutAutoResumingOnReturn() async throws {
+    let device = try TestDevice(for: self)
+    await device.server.serve(try samples.first())
+    let model = await device.launch()
+    let story = model.stories[0]
+
+    model.toggleListening(to: story)
+    model.leave()
+    XCTAssertEqual(model.readingState, .paused(story.id))
+    XCTAssertTrue(device.voice.isPaused)
+    XCTAssertNotNil(device.voice.lines)
+    XCTAssertEqual(device.voice.pauses, 1)
+    XCTAssertEqual(device.voice.stops, 0)
+
+    await model.comeBack()
+    XCTAssertEqual(model.readingState, .paused(story.id), "Returning must not auto-play")
+    XCTAssertEqual(device.voice.resumes, 0)
+
+    model.resumeListening()
+    XCTAssertEqual(model.readingState, .speaking(story.id))
+    XCTAssertEqual(device.voice.resumes, 1)
+  }
+
+  func testPausedReadingStopsOnNavigationFilterWithdrawalOrSystemCancel() async throws {
+    let device = try TestDevice(for: self)
+    await device.server.serve(try samples.first())
+    let model = await device.launch()
+    let story = model.stories[0]
+
+    // Page turn while paused stops speech.
+    model.toggleListening(to: story)
+    model.pauseListening()
+    model.turnOn()
+    XCTAssertEqual(model.readingState, .idle)
+    XCTAssertNil(device.voice.lines)
+
+    // Filter change while paused stops speech.
+    model.turnToTop()
+    model.toggleListening(to: story)
+    model.pauseListening()
+    model.showSavedOnly()
+    XCTAssertEqual(model.readingState, .idle)
+    XCTAssertNil(device.voice.lines)
+
+    // System cancellation while paused returns cleanly to idle.
+    model.showEverything()
+    model.toggleListening(to: story)
+    model.pauseListening()
+    device.voice.finish()
+    XCTAssertEqual(model.readingState, .idle)
     XCTAssertNil(device.voice.lines)
   }
 
@@ -752,12 +835,14 @@ final class ReaderModelTests: XCTestCase {
     model.toggleSave(second.id)
     XCTAssertNil(model.retractedSavedNotice)
     XCTAssertFalse(model.hasRetractedSaved)
+    XCTAssertEqual(model.retractedSavedCount, 0)
 
     await device.server.serve(try samples.second())
     await model.refresh()
 
     XCTAssertEqual(model.retractedSavedNotice, .retractedSaved)
     XCTAssertTrue(model.hasRetractedSaved)
+    XCTAssertEqual(model.retractedSavedCount, 1)
     XCTAssertFalse(model.visitPrep.isEmpty)
     XCTAssertFalse(model.visitPrep.plainText.contains(first.headline))
     XCTAssertFalse(model.visitPrep.printHTML.contains(first.headline))
@@ -772,6 +857,7 @@ final class ReaderModelTests: XCTestCase {
     model.toggleSave(first.id)
     XCTAssertNil(model.retractedSavedNotice)
     XCTAssertFalse(model.hasRetractedSaved)
+    XCTAssertEqual(model.retractedSavedCount, 0)
   }
 
   func testRemovalConfirmationAndUndoPreserveQuestionAndPosition() async throws {
@@ -802,6 +888,331 @@ final class ReaderModelTests: XCTestCase {
     XCTAssertNotNil(model.lastRemoved)
     model.turnOn()
     XCTAssertNil(model.lastRemoved)
+  }
+
+  // MARK: Indexed ingest and deck follow
+
+  func testSavedStoryIndexedRefreshRetractionPrecedenceAndTimestamps() throws {
+    let template = try templateStoryObject()
+    let savedOn = try XCTUnwrap(ChairsideDate("2026-12-23"))
+    let storyID = syntheticUUID(1)
+    let baseStory = try makeStory(
+      from: template, id: storyID, headline: "Original headline.",
+      updatedAt: "2026-12-23T12:00:00Z")
+    let newerStory = try makeStory(
+      from: template, id: storyID, headline: "Corrected headline.",
+      updatedAt: "2026-12-24T12:00:00Z", correctionNote: "Clarified trial arm.")
+    let olderStory = try makeStory(
+      from: template, id: storyID, headline: "Older headline.",
+      updatedAt: "2026-12-22T12:00:00Z")
+
+    let saved = SavedStory(story: baseStory, savedOn: savedOn)
+
+    // Retraction takes precedence even when a newer story with the same id is present.
+    let retracted = saved.refreshed(
+      retractedIDs: [storyID], storiesByID: [storyID: newerStory])
+    XCTAssertTrue(retracted.isRetracted)
+    XCTAssertEqual(retracted.story.headline, "Original headline.")
+
+    // A newer updatedAt replaces the saved story when not retracted.
+    let updated = saved.refreshed(retractedIDs: [], storiesByID: [storyID: newerStory])
+    XCTAssertFalse(updated.isRetracted)
+    XCTAssertEqual(updated.story.headline, "Corrected headline.")
+    XCTAssertEqual(updated.story.correctionNote, "Clarified trial arm.")
+
+    // Equal or older updatedAt leaves the saved story untouched.
+    let sameTime = saved.refreshed(retractedIDs: [], storiesByID: [storyID: baseStory])
+    XCTAssertEqual(sameTime, saved)
+    let older = saved.refreshed(retractedIDs: [], storiesByID: [storyID: olderStory])
+    XCTAssertEqual(older, saved)
+  }
+
+  func testIngestRefreshesSavedStoriesPreservingOrderAndHandlesEmptySaved() throws {
+    let template = try templateStoryObject()
+    let savedOn = try XCTUnwrap(ChairsideDate("2026-12-23"))
+    let id1 = syntheticUUID(1)
+    let id2 = syntheticUUID(2)
+    let id3 = syntheticUUID(3)
+    let id4 = syntheticUUID(4)
+
+    let initialSaved = [
+      SavedStory(
+        story: try makeStory(
+          from: template, id: id1, headline: "Story 1.", updatedAt: "2026-12-23T10:00:00Z"),
+        savedOn: savedOn),
+      SavedStory(
+        story: try makeStory(
+          from: template, id: id2, headline: "Story 2.", updatedAt: "2026-12-23T10:00:00Z"),
+        savedOn: savedOn),
+      SavedStory(
+        story: try makeStory(
+          from: template, id: id3, headline: "Story 3.", updatedAt: "2026-12-23T10:00:00Z"),
+        savedOn: savedOn),
+      SavedStory(
+        story: try makeStory(
+          from: template, id: id4, headline: "Story 4.", updatedAt: "2026-12-23T10:00:00Z"),
+        savedOn: savedOn),
+    ]
+
+    let edition = try makeEdition(
+      stories: [
+        storyObject(
+          from: template, id: id2, headline: "Story 2 corrected.",
+          updatedAt: "2026-12-24T10:00:00Z", correctionNote: "Corrected wording."),
+        storyObject(
+          from: template, id: id3, headline: "Story 3 older.",
+          updatedAt: "2026-12-22T10:00:00Z"),
+      ],
+      retractedIDs: [id1])
+
+    var state = ReaderState()
+    state.saved = initialSaved
+    var machine = ReaderStateMachine(trustedKeys: [:], state: state)
+    try machine.ingest(edition)
+
+    XCTAssertEqual(machine.state.saved.map(\.id), [id1, id2, id3, id4])
+    XCTAssertTrue(machine.state.saved[0].isRetracted)
+    XCTAssertFalse(machine.state.saved[1].isRetracted)
+    XCTAssertEqual(machine.state.saved[1].story.headline, "Story 2 corrected.")
+    XCTAssertEqual(machine.state.saved[1].story.correctionNote, "Corrected wording.")
+    XCTAssertEqual(machine.state.saved[2].story.headline, "Story 3.")
+    XCTAssertEqual(machine.state.saved[3], initialSaved[3])
+    XCTAssertEqual(machine.state.saved, initialSaved.map { $0.refreshed(by: edition) })
+
+    // Removing a saved story and then ingesting refreshes lastRemoved whether saved is empty or not.
+    var undoOnlyState = ReaderState()
+    undoOnlyState.saved = [initialSaved[0]]
+    var undoOnlyMachine = ReaderStateMachine(trustedKeys: [:], state: undoOnlyState)
+    undoOnlyMachine.toggleSave(id1, on: savedOn)
+    XCTAssertTrue(undoOnlyMachine.state.saved.isEmpty)
+    try undoOnlyMachine.ingest(edition)
+    XCTAssertEqual(undoOnlyMachine.lastRemoved?.saved.isRetracted, true)
+
+    var undoWithSavedState = ReaderState()
+    undoWithSavedState.saved = [initialSaved[0], initialSaved[1]]
+    var undoWithSavedMachine = ReaderStateMachine(trustedKeys: [:], state: undoWithSavedState)
+    undoWithSavedMachine.toggleSave(id2, on: savedOn)
+    try undoWithSavedMachine.ingest(edition)
+    XCTAssertEqual(undoWithSavedMachine.lastRemoved?.saved.story.headline, "Story 2 corrected.")
+
+    // Empty saved list skips refresh cleanly while updating edition and watermark.
+    var emptyMachine = ReaderStateMachine(trustedKeys: [:])
+    try emptyMachine.ingest(edition)
+    XCTAssertEqual(emptyMachine.state.edition, edition)
+    XCTAssertEqual(emptyMachine.state.watermark, EditionWatermark(of: edition))
+    XCTAssertTrue(emptyMachine.state.saved.isEmpty)
+  }
+
+  func testDeckFollowFallbackBehaviorInSavedOnlyMode() {
+    let saved = ["a", "b", "c"]
+
+    // Removing the open story keeps the page index in place when after is a subset of before.
+    XCTAssertEqual(
+      EditionDeck(storyCount: 3, index: 1).follow(from: saved, to: ["a", "c"]),
+      EditionDeck(storyCount: 2, index: 1))
+
+    // Removing the last story while it is open clamps to the resting card.
+    XCTAssertEqual(
+      EditionDeck(storyCount: 3, index: 2).follow(from: saved, to: ["a", "b"]),
+      EditionDeck(storyCount: 2, index: 2))
+
+    // Resting card stays at the resting card when stories are only removed.
+    XCTAssertEqual(
+      EditionDeck(storyCount: 3, index: 3).follow(from: saved, to: ["a"]),
+      EditionDeck(storyCount: 1, index: 1))
+
+    // Resting card resets to the first story when a new story appears.
+    XCTAssertEqual(
+      EditionDeck(storyCount: 3, index: 3).follow(from: saved, to: ["a", "b", "c", "d"]),
+      EditionDeck(storyCount: 4, index: 0))
+
+    // Open story removed and a new story added resets to the first story.
+    XCTAssertEqual(
+      EditionDeck(storyCount: 3, index: 1).follow(from: saved, to: ["a", "d"]),
+      EditionDeck(storyCount: 2, index: 0))
+
+    // Empty before and after edge cases.
+    XCTAssertEqual(
+      EditionDeck(storyCount: 0, index: 0).follow(from: [], to: []),
+      EditionDeck(storyCount: 0, index: 0))
+    XCTAssertEqual(
+      EditionDeck(storyCount: 0, index: 0).follow(from: [], to: ["a"]),
+      EditionDeck(storyCount: 1, index: 0))
+    XCTAssertEqual(
+      EditionDeck(storyCount: 2, index: 1).follow(from: ["a", "b"], to: []),
+      EditionDeck(storyCount: 0, index: 0))
+  }
+
+  func testIngestAndDeckFollowScaleLinearlyWithLargeSavedAndRetractionLists() throws {
+    let template = try templateStoryObject()
+    let savedOn = try XCTUnwrap(ChairsideDate("2026-12-23"))
+    let savedCount = 600
+    let retractionCount = 6_000
+
+    let savedObjects = (0..<savedCount).map { index in
+      storyObject(
+        from: template, id: syntheticUUID(index + 1),
+        headline: "Saved story \(index).", updatedAt: "2026-12-23T10:00:00Z")
+    }
+    let savedStoriesData = try JSONSerialization.data(withJSONObject: savedObjects)
+    let initialSaved = try JSONDecoder()
+      .decode([ChairsideStory].self, from: savedStoriesData)
+      .map { SavedStory(story: $0, savedOn: savedOn) }
+
+    // Retract 5,900 unrelated stories plus the last 100 saved stories.
+    var retractedIDs = (10_000..<(10_000 + retractionCount - 100)).map(syntheticUUID)
+    retractedIDs.append(contentsOf: ((savedCount - 99)...savedCount).map(syntheticUUID))
+
+    // Include 6 live stories, updating the first 3 saved stories.
+    let liveObjects = (0..<6).map { index in
+      let id = index < 3 ? syntheticUUID(index + 1) : syntheticUUID(50_000 + index)
+      return storyObject(
+        from: template, id: id, headline: "Updated story \(index).",
+        updatedAt: "2026-12-24T10:00:00Z")
+    }
+    let edition = try makeEdition(stories: liveObjects, retractedIDs: retractedIDs)
+
+    var state = ReaderState()
+    state.saved = initialSaved
+    var machine = ReaderStateMachine(trustedKeys: [:], state: state)
+
+    let clock = ContinuousClock()
+    let indexedIngestDuration = try clock.measure {
+      try machine.ingest(edition)
+    }
+    var legacySaved: [SavedStory] = []
+    let legacyIngestDuration = clock.measure {
+      legacySaved = initialSaved.map { $0.refreshed(by: edition) }
+    }
+
+    XCTAssertEqual(machine.state.saved, legacySaved)
+    XCTAssertLessThan(
+      indexedIngestDuration, legacyIngestDuration,
+      "Indexed ingest (\(indexedIngestDuration)) should beat linear scan (\(legacyIngestDuration))")
+
+    let before = (0..<2_000).map(syntheticUUID)
+    let after = Array(before.dropFirst())
+    let deck = EditionDeck(storyCount: before.count, index: 0)
+
+    var followed = deck
+    let indexedFollowDuration = clock.measure {
+      followed = deck.follow(from: before, to: after)
+    }
+    var legacySubset = false
+    let legacyFollowDuration = clock.measure {
+      legacySubset = after.allSatisfy(before.contains)
+    }
+
+    XCTAssertEqual(followed, EditionDeck(storyCount: after.count, index: 0))
+    XCTAssertTrue(legacySubset)
+    XCTAssertLessThan(
+      indexedFollowDuration, legacyFollowDuration,
+      "Indexed deck follow (\(indexedFollowDuration)) should beat quadratic scan (\(legacyFollowDuration))")
+  }
+
+  private func syntheticUUID(_ number: Int) -> String {
+    "00000000-0000-4000-8000-" + String(format: "%012d", number)
+  }
+
+  private func templateStoryObject() throws -> [String: Any] {
+    let story = try XCTUnwrap(samples.edition().stories.first)
+    let data = try JSONEncoder().encode(story)
+    return try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+  }
+
+  private func storyObject(
+    from template: [String: Any],
+    id: String,
+    headline: String? = nil,
+    updatedAt: String? = nil,
+    correctionNote: String? = nil
+  ) -> [String: Any] {
+    var object = template
+    object["id"] = id
+    if let headline { object["headline"] = headline }
+    if let updatedAt { object["updated_at"] = updatedAt }
+    if let correctionNote { object["correction_note"] = correctionNote }
+    return object
+  }
+
+  private func makeStory(
+    from template: [String: Any],
+    id: String,
+    headline: String? = nil,
+    updatedAt: String? = nil,
+    correctionNote: String? = nil
+  ) throws -> ChairsideStory {
+    let object = storyObject(
+      from: template, id: id, headline: headline, updatedAt: updatedAt,
+      correctionNote: correctionNote)
+    let data = try JSONSerialization.data(withJSONObject: object)
+    return try JSONDecoder().decode(ChairsideStory.self, from: data)
+  }
+
+  func testUndoRemoveInSavedModeRestoresOnlyStoryFromNoticePageAndLastStoryFromRestingPage()
+    async throws
+  {
+    let device = try TestDevice(for: self)
+    await device.server.serve(try samples.first())
+    let model = await device.launch()
+    let first = model.stories[0]
+    let second = model.stories[1]
+
+    // Removing the only saved story in Saved mode transitions to NoticePage and keeps lastRemoved.
+    model.toggleSave(first.id)
+    model.updateQuestion(first.id, "Could this apply to my stage?")
+    model.showSavedOnly()
+    XCTAssertEqual(model.page, .story(first.id))
+
+    model.toggleSave(first.id)
+    XCTAssertEqual(model.page, .notice)
+    XCTAssertEqual(model.emptyNotice, .nothingSaved)
+    XCTAssertEqual(model.lastRemoved?.saved.id, first.id)
+
+    model.undoRemove()
+    XCTAssertNil(model.lastRemoved)
+    XCTAssertEqual(model.page, .story(first.id))
+    XCTAssertEqual(model.deck.index, 0)
+    XCTAssertEqual(model.question(for: first.id), "Could this apply to my stage?")
+
+    // Removing the last saved story in a two-story Saved list transitions to RestingPage,
+    // and undoRemove returns directly to that second story rather than index 0.
+    // Saving `second` prepends it before `first`, so `first` is now at index 1.
+    model.showEverything()
+    model.toggleSave(second.id)
+    model.showSavedOnly()
+    model.turnOn()
+    XCTAssertEqual(model.page, .story(first.id))
+    XCTAssertEqual(model.deck.index, 1)
+
+    model.toggleSave(first.id)
+    XCTAssertEqual(model.page, .end)
+    XCTAssertTrue(model.deck.isAtEnd)
+    XCTAssertEqual(model.lastRemoved?.saved.id, first.id)
+
+    model.undoRemove()
+    XCTAssertNil(model.lastRemoved)
+    XCTAssertEqual(model.page, .story(first.id))
+    XCTAssertEqual(model.deck.index, 1)
+    XCTAssertEqual(model.question(for: first.id), "Could this apply to my stage?")
+  }
+
+  private func makeEdition(
+    editionDate: String = "2026-12-24",
+    publishedAt: String = "2026-12-24T12:00:00Z",
+    stories: [[String: Any]],
+    retractedIDs: [String] = []
+  ) throws -> ChairsideEdition {
+    let object: [String: Any] = [
+      "format": "chairside.edition",
+      "version": 1,
+      "edition_date": editionDate,
+      "published_at": publishedAt,
+      "stories": stories,
+      "retracted_ids": retractedIDs,
+    ]
+    let data = try JSONSerialization.data(withJSONObject: object)
+    return try JSONDecoder().decode(ChairsideEdition.self, from: data)
   }
 }
 

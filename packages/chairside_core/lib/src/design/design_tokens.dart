@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:meta/meta.dart';
@@ -680,13 +679,7 @@ final class DesignTokens {
   /// misspelled, or malformed value. It does not judge the values: that is
   /// `validateDesignTokens`.
   factory DesignTokens.parse(String source) {
-    final Object? decoded;
-    try {
-      decoded = jsonDecode(source);
-    } on FormatException catch (error) {
-      throw EditionFormatException('', 'not JSON: ${error.message}');
-    }
-    final json = JsonObject.of(decoded)
+    final json = JsonObject.parse(source)
       ..constantText('format', 'chairside.design-tokens')
       ..constantInteger('version', 1);
     final fonts = _readFonts(json.object('fonts'));

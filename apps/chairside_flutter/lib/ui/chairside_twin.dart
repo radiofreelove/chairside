@@ -139,8 +139,10 @@ final class _ReaderSnapshot {
       visitNote = controller.state.visitNote,
       hasVisitPrep = controller.hasVisitPrepExport,
       hasRetractedSaved = controller.hasRetractedSaved,
+      retractedSavedCount = controller.retractedSavedCount,
       openNotes = Set<String>.of(controller.openNoteIds),
-      speakingId = controller.speakingStoryId;
+      speakingId = controller.speakingStoryId,
+      isSpeechPaused = controller.isSpeechPaused;
 
   final ComfortPreferences comfort;
   final EditionDeck deck;
@@ -160,8 +162,10 @@ final class _ReaderSnapshot {
   final String visitNote;
   final bool hasVisitPrep;
   final bool hasRetractedSaved;
+  final int retractedSavedCount;
   final Set<String> openNotes;
   final String? speakingId;
+  final bool isSpeechPaused;
 
   bool changedFor(ReaderAspect aspect, _ReaderSnapshot old) => switch (aspect) {
     _SimpleAspect(name: 'comfort') => comfort != old.comfort,
@@ -169,6 +173,7 @@ final class _ReaderSnapshot {
       deck != old.deck ||
           emptyNote != old.emptyNote ||
           hasRetractedSaved != old.hasRetractedSaved ||
+          retractedSavedCount != old.retractedSavedCount ||
           !listEquals(stories, old.stories),
     _SimpleAspect(name: 'edition') =>
       editionDate != old.editionDate ||
@@ -191,7 +196,8 @@ final class _ReaderSnapshot {
           retractedIds.contains(storyId) !=
               old.retractedIds.contains(storyId) ||
           nods.contains(storyId) != old.nods.contains(storyId) ||
-          (speakingId == storyId) != (old.speakingId == storyId),
+          (speakingId == storyId) != (old.speakingId == storyId) ||
+          (speakingId == storyId && isSpeechPaused != old.isSpeechPaused),
     _StoryQuestionAspect(:final storyId) =>
       savedIds.contains(storyId) != old.savedIds.contains(storyId) ||
           questions[storyId] != old.questions[storyId],

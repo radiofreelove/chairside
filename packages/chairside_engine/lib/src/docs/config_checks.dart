@@ -77,7 +77,7 @@ String _section(String page, String title) {
 List<String> _listing(RepositoryFiles files) => files.settings(
   _listingPath,
   (text) => [
-    for (final problem in _listingProblems(JsonObject.of(jsonDecode(text))))
+    for (final problem in _listingProblems(JsonObject.parse(text)))
       '$_listingPath: $problem',
   ],
 );
@@ -148,7 +148,7 @@ Iterable<String> _selling(String text) sync* {
 List<String> _models(RepositoryFiles files) {
   final (caps, neurons) = files.settings(_modelsPath, (text) {
     AiModels.parse(text);
-    final json = JsonObject.of(jsonDecode(text));
+    final json = JsonObject.parse(text);
     return (
       json.object('gemini_spend_caps_micro_usd'),
       json.object('cloudflare_neuron_budget'),

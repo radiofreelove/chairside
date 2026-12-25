@@ -54,11 +54,11 @@ String _cleanTitle(String raw) =>
     commentaryTitlePattern.hasMatch(raw) ? '' : raw.replaceAll(_quotedSpan, '');
 
 final _quotedSpan = RegExp('["\u201c][^"\u201d]+["\u201d]');
-final _explicitlySingleArm = _anyCase(
+final _explicitlySingleArm = anyCase(
   r'\bsingle-(?:arm|group)\b|\bno (?:control|comparison) group\b|'
   r'\bwithout a (?:control|comparison) group\b',
 );
-final _leadInPhaseCue = _anyCase(
+final _leadInPhaseCue = anyCase(
   r'\b(?:lead-in|run-in|dose-escalation|expansion|part 1|stage 1|cohort)\b',
 );
 
@@ -166,18 +166,16 @@ final class _Mention {
       !_plural.hasMatch(after) && !sentence.isAboutAnotherTrial;
 }
 
-RegExp _anyCase(String pattern) => RegExp(pattern, caseSensitive: false);
-
-final _randomizedType = _anyCase(r'^randomi[sz]ed controlled trial$');
+final _randomizedType = anyCase(r'^randomi[sz]ed controlled trial$');
 
 const _step = '(IV|I{1,3}|[1-4])[abc]?';
-final _phase = _anyCase(
+final _phase = anyCase(
   '\\bphases? ?$_step(?: ?(?:/|-|and|to) ?(?:phase ?)?$_step)?\\b',
 );
-final _randomized = _anyCase(r'(?<!\bmendelian )\brandomi[sz](?:ed|ation)\b');
+final _randomized = anyCase(r'(?<!\bmendelian )\brandomi[sz](?:ed|ation)\b');
 
 /// Chance decides who gets what, as in `were randomly assigned to`.
-final _assigning = _anyCase(
+final _assigning = anyCase(
   r'\brandomly\b(?! (?:select|sampl|chose|pick))[^.;]{0,40}'
   r'\b(?:assign|allocat|divid|split|giv|put|plac|distribut|receiv|got)|'
   r'\b(?:assigned|allocated|divided|split|put|placed)\b'
@@ -192,7 +190,7 @@ final _assigning = _anyCase(
 
 /// Something other than people is assigned, or people are assigned to the two
 /// halves of a computer study.
-final _split = _anyCase(
+final _split = anyCase(
   r'\bvalidation\b|'
   r'\b(?:training|test|testing|derivation|discovery|held-?out) '
   r'(?:sets?|cohorts?|samples?|data(?:sets?)?|subsets?)\b|'
@@ -201,11 +199,11 @@ final _split = _anyCase(
   r'animals?) (?:\([^)]*\) )?(?:were|was) (?:then )?'
   r'(?:randomly|assigned|allocated|divided|split)\b',
 );
-final _denied = _anyCase(
+final _denied = anyCase(
   r'(?:\b(?:not|no|never|neither|without|lack(?:s|ed|ing)?(?: of)?)'
   r'(?: (?:an?|the|any|been|yet|fully|truly|large))*[ -]|\bnon-)$',
 );
-final _elsewhere = _anyCase(
+final _elsewhere = anyCase(
   r'\b(?:will|should|could|would|must|may|to)(?: be)? $|'
   r'\b(?:earlier|previous|prior|another|other|similar)\b(?: [\w-]+,?){0,4} '
   r'(?:trials?|stud(?:y|ies))\b',
@@ -226,7 +224,7 @@ const _reportNoun = r'(?:analysis|results|readout|report|findings|outcomes)';
 const _reportModifier =
     r'(?:(?:present|current|primary|final|prespecified|planned|updated|'
     r'first|second|third|interim|efficacy) ){0,2}';
-final _this = _anyCase(
+final _this = anyCase(
   '\\b(?:this|our|the (?:present|current)) $_designs\$|'
   '\\b(?:this|our|the) $_reportModifier$_reportNoun (?:of|from) '
   '(?:an? |the |this |our )?$_designs\$|'
@@ -234,16 +232,16 @@ final _this = _anyCase(
   '(?:(?:the )?(?:\\w+ )?(?:results|analysis|findings|outcomes) '
   '(?:of|from) )?(?:an? |the )?$_designs\$',
 );
-final _named = _anyCase(
+final _named = anyCase(
   '(?:^|: )(?:an? )?$_designs\$|\\b(?:was|is) an? (?:[\\w-]+,? )?$_designs\$',
 );
-final _plural = _anyCase(
+final _plural = anyCase(
   '^(?:,| and|, and)? ?$_designs(?:(?!trial|study)[\\w-]+ ){0,2}?'
   '(?:trials|studies|comparisons|evidence|data)\\b',
 );
 
 /// The sentence is about a trial that came before, or that is still to come.
-final _anotherTrial = _anyCase(
+final _anotherTrial = anyCase(
   r'\b(?:need(?:ed|s)?|require[ds]?|warrant(?:s|ed)?|await(?:s|ed)?|planned|'
   r'plans|under ?way|ongoing|on-going|in progress|recruiting|enrolling|'
   r'upcoming|future|next|will|would|should|could|confirm(?:ed)? in|'
@@ -290,12 +288,12 @@ bool isInterimAnalysis(SourceRecord source) {
   );
 }
 
-final _restrictedTitle = _anyCase(
+final _restrictedTitle = anyCase(
   r'\b(?:subgroup|subset|post[- ]hoc|exploratory|secondary|landmark) '
   r'(?:[\w-]+ ){0,2}?(?:analys[ie]s|results|findings|outcomes|report|cohort)\b|'
   r'\b(?:unplanned|ad[- ]hoc|futility) (?:interim )?(?:analys[ie]s|look)\b',
 );
-final _restrictedText = _anyCase(
+final _restrictedText = anyCase(
   r'\b(?:this|the present|the current|our) (?:[\w-]+ ){0,2}?'
   r'(?:analys[ie]s|report|study) (?:was|is) (?:a )?'
   r'(?:post[- ]hoc|exploratory|subgroup|subset|unplanned|ad[- ]hoc|'
@@ -311,30 +309,30 @@ final _restrictedText = _anyCase(
   r'(?:remained|stayed|survived|completed|responded|were alive)\b|'
   r'\b(?:subgroup|subset) (?:analys[ie]s|report) of\b',
 );
-final _eventFraction = _anyCase(
+final _eventFraction = anyCase(
   r'(\d+(?:\.\d+)?)% of (?:(?:the )?(?:planned|target|expected|required|'
   r'prespecified|total) )?(?:events|deaths|os events|pfs events|'
   r'information(?: fraction)?|maturity)\b|'
   r'\bat (\d+(?:\.\d+)?)% (?:data )?(?:maturity|information fraction)\b|'
   r'\binformation fraction (?:of|was) (\d+(?:\.\d+)?)%\b',
 );
-final _interimTitle = _anyCase(
+final _interimTitle = anyCase(
   r'\binterim (?:analys[ie]s|results|readout|report|check|look)\b',
 );
-final _finalTitle = _anyCase(
+final _finalTitle = anyCase(
   r'\bfinal (?:[\w-]+ ){0,2}?(?:analys[ie]s|results|readout|report)\b',
 );
-final _interimAnalysisSentence = _anyCase(
+final _interimAnalysisSentence = anyCase(
   r'\b(?:at|in|from|this|our|the) '
   r'(?:(?:prespecified|planned|first|second|third|updated|'
   r'protocol-specified|pre-specified) ){0,2}'
   r'interim (?:analys[ie]s|results|readout|report|check|look)\b',
 );
-final _finalAnalysisSentence = _anyCase(
+final _finalAnalysisSentence = anyCase(
   r'\b(?:at|in|from) (?:the|this|our) final (?:[\w-]+ ){0,2}?'
   r'(?:analys[ie]s|results|readout|report)\b|'
   r'\bthis (?:is|reports) the final\b',
 );
-final _earlierInterimContext = _anyCase(
+final _earlierInterimContext = anyCase(
   r'\b(?:earlier|prior|previous) interim\b|\bat the interim analysis,',
 );

@@ -6,6 +6,7 @@ import 'parsed_context.dart';
 import 'quantities.dart';
 import 'source_record.dart';
 import 'story_draft.dart';
+import 'text.dart';
 
 /// Checks that the story says people lived longer only when the source proves
 /// it.
@@ -58,8 +59,6 @@ Iterable<Finding> checkSurvivalClaimsWithContext(
   }
 }
 
-RegExp _anyCase(String pattern) => RegExp(pattern, caseSensitive: false);
-
 // ---------------------------------------------------------------------------
 // What the story says
 
@@ -87,7 +86,7 @@ String? _survivalClaimIn(
 }
 
 /// As in `living longer has not been proven`.
-final _deniedAfter = _anyCase(
+final _deniedAfter = anyCase(
   r'^ (?:is|are|was|were|has|have|had|remains?) (?:still )?'
   r'(?:not|never|un\w+|yet to)\b',
 );
@@ -162,62 +161,62 @@ const _notInSomeWay = r'(?! (?:with|in|near|alone|at home)\b)';
 /// for amounts and names, because a model words the same claim in many ways.
 final _claims = [
   // People lived 2.5 months longer.
-  _anyCase(
+  anyCase(
     "\\b(?:$_live|$_survive|alive)(?:, [\\w' -]{1,40},)? "
     '(?:(?:(?!with(?:out)?\\b)\\w+ ){0,3}?|(?:$_amount )+)'
     r'(?:longer|longest)\b(?! without\b)',
   ),
-  _anyCase('\\b(?:$_live|$_survive) (?:$_amount )*?(?:twice|times) as long\\b'),
-  _anyCase(r'\boutliv(?:e|es|ed|ing)\b'),
+  anyCase('\\b(?:$_live|$_survive) (?:$_amount )*?(?:twice|times) as long\\b'),
+  anyCase(r'\boutliv(?:e|es|ed|ing)\b'),
   // The time until death was longer. It lengthened the time people lived.
-  _anyCase(
+  anyCase(
     r'\btime (?:to|until|before) (?:\w+ )?death\b '
     '${_gap(8, _research)}(?:$_more|later)\\b',
   ),
-  _anyCase(
+  anyCase(
     '\\b(?:$_more) (?:\\w+ ){0,3}?(?:time|long) (?:\\w+ ){0,3}?'
     '(?:$_live\\b$_notInSomeWay|(?:$_survive|alive)\\b)$_notFreeOfCancer',
   ),
-  _anyCase(
+  anyCase(
     '\\b(?:longer|extend\\w*|prolong\\w*|lengthen\\w*) (?:[\\w-]+ ){0,3}?'
     r'(?:life|lives)\b',
   ),
   // Survival was longer.
-  _anyCase(
+  anyCase(
     '$_survival '
     '${_gap(8, 'takes?|taking|needs?|needed|requires?|waits?|$_research')}'
     '(?:$_more|$_rose)\\b',
   ),
   // It improved survival. A survival with its own verb is judged above.
-  _anyCase(
+  anyCase(
     '\\b(?:$_more) ${_gap(6, 'to|quality|$_research')}$_survival'
     r'(?! (?:\w+ )?(?:is|was|were|are|did|has|had|remains?|stayed)\b)',
   ),
-  _anyCase(
+  anyCase(
     r'\b(?:gains?|increases?|improvements?|rise|jump|benefits?) (?:in|for) '
     '(?:\\w+ ){0,2}?$_survival'
     r"(?![^.;]*\b(?:not|no|never|\w+n't)\b)",
   ),
   // The risk of death fell.
-  _anyCase(
+  anyCase(
     '$_death(?: and \\w+)? ${_gap(8, 'and|more|$_more|$_rose')}'
     '(?:$_less|$_fell)\\b',
   ),
   // It lowered the risk of death. Fewer people died.
-  _anyCase(
+  anyCase(
     '\\b(?:$_less) '
     '${_gap(7, 'and|more|$_more|$_rose|doses?|led|leads?|caus\\w*|effects?|'
     'includ\\w*|known')}'
     '(?:$_death|\\bdied?\\b(?!,? or\\b))',
   ),
-  _anyCase(r'\bdied? (?:\w+ )?(?:less often|later)\b'),
-  _anyCase(r'\bsav(?:e|es|ed|ing) (?:\w+ ){0,3}?lives\b'),
+  anyCase(r'\bdied? (?:\w+ )?(?:less often|later)\b'),
+  anyCase(r'\bsav(?:e|es|ed|ing) (?:\w+ ){0,3}?lives\b'),
   // More people were alive.
-  _anyCase(
+  anyCase(
     r'\bmore likely to (?:still )?(?:be (?:still )?(?:alive|living)|'
     'survived?|live)\\b$_notInSomeWay$_notFreeOfCancer',
   ),
-  _anyCase(
+  anyCase(
     '\\b(?:more|$_more) '
     '${_gap(9, 'and|time|need\\w*|learn|know|see|how|$_research')}'
     '(?:alive|(?<!\\b(?:who|that) )survived?|still living\\b$_notInSomeWay|'
@@ -225,23 +224,23 @@ final _claims = [
     r'for (?=[\w ]{0,12}(?:\d|years|decades)))|'
     'reach(?:ed)? (?:the )?(?:[\\w-]+ ){0,2}?years?)(?!\\w)$_notFreeOfCancer',
   ),
-  _anyCase(
+  anyCase(
     r'\b(?:share|number|percentage|proportion|chances?|odds) of '
     '[^.;]{0,60}?\\b(?:alive|surviving|living)\\b '
     '${_gap(8, 'and|$_research')}(?:$_more|$_rose)\\b',
   ),
-  _anyCase(
+  anyCase(
     '\\b(?:kept|keeps?|keeping) (?:\\w+ ){1,4}?alive\\b$_notFreeOfCancer',
   ),
   // It gave people more time.
-  _anyCase(
+  anyCase(
     r'\b(?:weeks|months|years) (?:to|of) (?:\w+ ){0,2}?(?:life|lives)\b|'
     r'\b(?:weeks|months|years|time) to live\b(?! with\b)|'
     r'\badd(?:s|ed|ing)? (?:[\w.-]+ ){1,6}?to (?:\w+ ){0,3}?'
     r'(?:survival|life|lives|lifespans?)\b|'
     r'\bb(?:ought|uys?|uying) (?:\w+ ){0,4}?time\b',
   ),
-  _anyCase(
+  anyCase(
     r'\b(?:gave|gives?|giving|gain(?:s|ed|ing)?) '
     r"(?:(?!for\b)[\w'-]+,? ){0,4}?"
     r'(?:(?:extra|additional|more) (?:[\w.]+ ){0,4}?|'
@@ -251,7 +250,7 @@ final _claims = [
   ),
 ];
 
-final _survivalCaveat = _anyCase(
+final _survivalCaveat = anyCase(
   r'\b(?:not (?:yet )?(?:known|clear|proven|shown|powered|tested)|too early|'
   r'unknown|unclear|uncertain|immature|did not (?:differ|show|improve)'
   r'(?! in (?:[\w-]+ ){0,3}?(?:side effects?|adverse|toxicit\w*|harms?|'
@@ -260,16 +259,16 @@ final _survivalCaveat = _anyCase(
   r'(?! in (?:[\w-]+ ){0,3}?(?:side effects?|adverse|toxicit\w*|harms?|'
   r'symptoms?|nausea|pain|fatigue|quality of life|responses?)\b))\b',
 );
-final _aliveWord = _anyCase(
+final _aliveWord = anyCase(
   r'\b(?:alive|surviving|still living|overall survival)\b',
 );
-final _deathWord = _anyCase(
+final _deathWord = anyCase(
   r'(?<!\bor (?:of |from )?)\b(?:died|deaths?|mortality)\b(?!,? or\b)',
 );
-final _deathPieceSplit = _anyCase(
+final _deathPieceSplit = anyCase(
   r'[;,]|\band\b|\bversus\b|\bvs\.?\b|\bcompared (?:with|to)\b',
 );
-final _controlGroup = _anyCase(
+final _controlGroup = anyCase(
   r'\b(?:on|with|in|for|given|taking|receiving) (?:the )?'
   r'(?:placebo|dummy|sham|control|standard|usual)\b',
 );
@@ -335,7 +334,7 @@ String? _implicitSurvivalClaim(
   return null;
 }
 
-final _nonDeathEvent = _anyCase(
+final _nonDeathEvent = anyCase(
   r'\b(?:side effects?|adverse|toxicit\w*|harms?|symptoms?|nausea|pain|'
   r'fatigue|rash|diarrhea|quality of life|responses?|stopped|discontinued|'
   r'withdrew)\b',
@@ -395,7 +394,7 @@ bool _collectDeathCount(
 // ---------------------------------------------------------------------------
 // What the source proves
 
-final _weak = _anyCase(
+final _weak = anyCase(
   r'\bimmatur\w*|\bnot (?:yet )?mature\b|\bpreliminary\b|\btrend\w*|'
   r'\bexplorator\w*|\bsubgroups?\b|\bsubsets?\b|\bpost[- ]hoc\b|'
   r'\bnon-?inferior\w*|'
@@ -408,58 +407,58 @@ final _weak = _anyCase(
   r'\binferior\b|\bbut not\b|\bsimilar (?:overall )?survival\b|'
   r'\bsurvival (?:was|were) (?:similar|comparable)\b',
 );
-final _explicitNoGain = _anyCase(
+final _explicitNoGain = anyCase(
   r'\bdid not (?:differ|improve|prolong|extend)\b|'
   r'\bno (?:significant )?(?:difference|improvement|benefit|gain)\b|'
   r'\bnot (?:statistically )?significant\b|'
   r'\bnon-?significant\b',
 );
-final _immature = _anyCase(r'\bimmatur\w*|\bnot (?:yet )?mature\b');
-final _historicalLook = _anyCase(
+final _immature = anyCase(r'\bimmatur\w*|\bnot (?:yet )?mature\b');
+final _historicalLook = anyCase(
   r'\bat the (?:first|earlier|prior|previous|interim|initial) '
   r'(?:planned )?(?:look|analysis|cutoff)\b',
 );
-final _finalAnalysis = _anyCase(
+final _finalAnalysis = anyCase(
   r'\bat the final (?:overall survival )?analysis\b',
 );
-final _notTested = _anyCase(r'\bnot (?:formally |statistically )?tested\b');
-final _subgroupIntro = _anyCase(
+final _notTested = anyCase(r'\bnot (?:formally |statistically )?tested\b');
+final _subgroupIntro = anyCase(
   r'\b(?:subgroups?|subsets?|explorator\w*|post[- ]hoc)\b',
 );
-final _overallPopulation = _anyCase(
+final _overallPopulation = anyCase(
   r'\b(?:full|overall|entire|total|all|intention-to-treat|ITT|primary) '
   r'(?:trial |study )?(?:population|cohort|analysis|patients|group)\b',
 );
-final _restrictedGroup = _anyCase(
+final _restrictedGroup = anyCase(
   r'\b(?:among|in|for) (?:the )?(?:\d+ )?'
   r'(?:patients|people|adults|women|men|participants) '
   r'(?:whose|with|carrying|harbou?ring|expressing|positive for)\b',
 );
-final _backGroupRef = _anyCase(
+final _backGroupRef = anyCase(
   r'\b(?:in|among|for) (?:that|this|these|those) '
   r'(?:groups?|patients?|adults|women|men|participants?|population|cohort)\b',
 );
-final _introducesNext = _anyCase(r'(?:as follows|below)\.?$|:$');
-final _gain = _anyCase(
+final _introducesNext = anyCase(r'(?:as follows|below)\.?$|:$');
+final _gain = anyCase(
   r'\bimprov\w*|\blonger\b|\bprolong\w*|\bextend\w*|\bincreas\w*|\bbetter\b|'
   r'\bsuperior\w*|\bbenefit\b|\breduc\w*|\blower\w*|\bhigher\b|\bfewer\b',
 );
-final _deathOutcome = _anyCase(
+final _deathOutcome = anyCase(
   r'\b(?:hazard ratio|relative risk|risk|rate) (?:for|of) '
   r'(?:death|dying|mortality)\b|\b(?:deaths?|mortality|died)\b',
 );
-final _survivalOutcome = _anyCase(
+final _survivalOutcome = anyCase(
   r'\b(?:overall )?survival\b|\balive\b|\blived\b',
 );
-final _worseForSurvival = _anyCase(
+final _worseForSurvival = anyCase(
   r'\b(?:significantly )?(?:lower\w*|reduc\w*|decreas\w*|shorter|worse|'
   r'poorer|fell|dropped)\b',
 );
-final _worseForDeath = _anyCase(
+final _worseForDeath = anyCase(
   r'\b(?:significantly )?(?:higher|greater|increas\w*|more|rose)\b',
 );
-final _significant = _anyCase(r'(?<!non)(?<!non-)\bsignifican(?:t|tly|ce)\b');
-final _significantInterval = _anyCase(
+final _significant = anyCase(r'(?<!non)(?<!non-)\bsignifican(?:t|tly|ce)\b');
+final _significantInterval = anyCase(
   r'\b9[5-9](?:\.\d+)?% ?(?:confidence intervals?|credible intervals?|CIs?|CrIs?)'
   r'[\s,:;=(\[]*(?:(?:of|from|was|is) )?(\d+\.\d+) ?(?:to|-|,|and|;) ?'
   r'(\d+\.\d+)',
@@ -652,7 +651,7 @@ int _parenDelta(String text, int from, int to) {
 final _valueAfterEndpoint = RegExp(r'[\d)]');
 final _clauseBreak = RegExp(r';|, (?:but|though|whereas|while|although)\b');
 final _coordinateAnd = RegExp(r',? and\b', caseSensitive: false);
-final _finiteVerb = _anyCase(
+final _finiteVerb = anyCase(
   r'\b(?:was|were|is|are|improved|increased|decreased|fell|rose|remained|'
   r'did|had|showed|favou?red|reached|prolonged|extended|lowered|reduced)\b',
 );

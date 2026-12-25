@@ -154,6 +154,7 @@ class ReaderSheet extends StatelessWidget {
                     ),
                     child: MainButton(
                       label: closeLabel,
+                      onOneLine: false,
                       onPressed: Navigator.of(context).pop,
                     ),
                   ),
