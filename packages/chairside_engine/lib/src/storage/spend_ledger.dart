@@ -205,8 +205,9 @@ final class SpendLedger {
       Sql(
         'SELECT utc_day, sum(neurons_used) AS total, '
         'min(neurons_used) AS lowest FROM neuron_ledger '
-        'WHERE substr(utc_day, 1, 7) = ? GROUP BY utc_day ORDER BY utc_day',
-        [utcMonth],
+        'WHERE utc_day >= ? AND utc_day <= ? '
+        'GROUP BY utc_day ORDER BY utc_day',
+        ['$utcMonth-01', '$utcMonth-31'],
       ),
     ]);
     int sum(String column) => gemini.fold(

@@ -194,4 +194,16 @@ void main() {
     expect(month.neurons, 29);
     expect(month.neuronsByDay, {'2027-01-14': 14, '2027-01-15': 15});
   });
+
+  test('month scans neuron_ledger through idx_neuron_day', () async {
+    await ledger.month('2027-01');
+    final call = database.calls.lastWhere(
+      (call) => call.sql.contains('FROM neuron_ledger'),
+    );
+    final plan = database.queryPlan(call.sql, call.values);
+    expect(plan, anyElement(contains('idx_neuron_day')));
+    expect(plan, everyElement(isNot(contains('SCAN neuron_ledger'))));
+    expect(plan, everyElement(isNot(contains('USE TEMP B-TREE FOR ORDER BY'))));
+    expect(plan, everyElement(isNot(contains('USE TEMP B-TREE FOR GROUP BY'))));
+  });
 }
