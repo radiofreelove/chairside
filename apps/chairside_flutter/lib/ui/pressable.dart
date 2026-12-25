@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:chairside_core/chairside_core.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
@@ -37,6 +39,64 @@ class FocusReveal extends InheritedWidget {
   /// Calls the enclosing [reveal] callback for [target], if one is in scope.
   static void revealIfPresent(BuildContext target) =>
       target.getInheritedWidgetOfExactType<FocusReveal>()?.reveal(target);
+
+  /// Scrolls [controller] so [target] sits clear of [topClearance] and
+  /// [bottomClearance] inside its enclosing [Scrollable].
+  ///
+  /// Jumps instead of animating when [theme] requests reduced motion or the
+  /// motion duration is zero.
+  static void scrollIntoView({
+    required BuildContext target,
+    required ScrollController controller,
+    required ReaderThemeData theme,
+    double topClearance = 0,
+    double bottomClearance = 0,
+  }) {
+    if (!controller.hasClients) return;
+    final targetBox = target.findRenderObject();
+    final viewportBox = Scrollable.maybeOf(target)?.context.findRenderObject();
+    if (targetBox is! RenderBox ||
+        viewportBox is! RenderBox ||
+        !targetBox.attached ||
+        !viewportBox.attached) {
+      return;
+    }
+    final visibleBottom = viewportBox.size.height - bottomClearance;
+    final targetTop = targetBox
+        .localToGlobal(Offset.zero, ancestor: viewportBox)
+        .dy;
+    final targetBottom = targetTop + targetBox.size.height;
+
+    final double delta;
+    if (targetBottom > visibleBottom) {
+      delta = targetBottom - visibleBottom;
+    } else if (targetTop < topClearance &&
+        targetBox.size.height <= visibleBottom - topClearance) {
+      delta = targetTop - topClearance;
+    } else {
+      return;
+    }
+
+    final position = controller.position;
+    final nextOffset = (position.pixels + delta).clamp(
+      position.minScrollExtent,
+      position.maxScrollExtent,
+    );
+    if ((nextOffset - position.pixels).abs() < 0.5) return;
+
+    final duration = theme.duration(MotionToken.press);
+    if (theme.reduceMotion || duration == Duration.zero) {
+      position.jumpTo(nextOffset);
+    } else {
+      unawaited(
+        position.animateTo(
+          nextOffset,
+          duration: duration,
+          curve: Curves.easeOut,
+        ),
+      );
+    }
+  }
 
   @override
   bool updateShouldNotify(FocusReveal oldWidget) => reveal != oldWidget.reveal;

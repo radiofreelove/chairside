@@ -120,8 +120,9 @@ class HomePage extends StatelessComponent {
           ),
           (
             'Study notes',
-            'How it works and what is still unknown. They stay folded until '
-                'you open them.',
+            'How it works, what is still unknown, and the primary source with '
+                'its publisher, publication date, and clinical identifiers '
+                '(NCT, PMID, DOI). They stay folded until you open them.',
           ),
           ('The source', 'A link to the paper, notice, or decision itself.'),
         ]) ...[

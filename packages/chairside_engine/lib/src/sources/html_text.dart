@@ -9,18 +9,6 @@ import 'package:html/parser.dart' as html;
   return (text: nodeText(article), links: _linksOf(article));
 }
 
-/// The words of the article on a web page, without menus and page furniture.
-String articleText(String page) {
-  final article = _articleOn(page);
-  return article == null ? '' : nodeText(article);
-}
-
-/// Every address that the article on a web page links to.
-List<String> articleLinks(String page) {
-  final article = _articleOn(page);
-  return article == null ? const <String>[] : _linksOf(article);
-}
-
 List<String> _linksOf(Element article) => [
   for (final link in article.querySelectorAll('a[href]'))
     link.attributes['href']!,
