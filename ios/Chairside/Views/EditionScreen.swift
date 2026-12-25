@@ -202,12 +202,21 @@ private struct DockFade: View {
 /// nothing else is drawn again while the page moves.
 @MainActor
 @Observable
-private final class PageScroll {
+final class PageScroll {
   private(set) var offset = 0.0
 
   /// Takes note of a new `offset`. Beyond `limit` nothing changes any more.
   func move(to offset: Double, limit: Double) {
-    let next = min(max(0, offset), limit)
+    let ceiling = max(0, limit)
+    let clamped = min(max(0, offset), ceiling)
+    let next: Double
+    if clamped <= 0 {
+      next = 0
+    } else if clamped >= ceiling {
+      next = ceiling
+    } else {
+      next = min((clamped * 2).rounded() / 2, ceiling)
+    }
     if next != self.offset { self.offset = next }
   }
 }

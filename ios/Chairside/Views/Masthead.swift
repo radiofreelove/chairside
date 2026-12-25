@@ -116,10 +116,10 @@ struct MastheadLayout: Equatable, Sendable {
   ) {
     let room = theme.textWidth
     let name = ChairsideCopy.mastheadTitle
+    let fittedNamePoints = theme.pointsForWholeWords(
+      name, in: ChairsideType.masthead, room: room)
     func fitted(_ style: ChairsideTypeStyle) -> Double {
-      min(
-        theme.points(style),
-        theme.pointsForWholeWords(name, in: ChairsideType.masthead, room: room))
+      min(theme.points(style), fittedNamePoints)
     }
     func nameHeight(_ points: Double) -> Double {
       theme.lineHeight(ChairsideType.masthead, points: points)
@@ -254,6 +254,11 @@ struct Masthead: View {
     func between(_ folded: Double, _ opened: Double) -> Double {
       folded + (opened - folded) * open
     }
+    let basePoints = open > 0 ? layout.namePoints : layout.stripNamePoints
+    let titleScale =
+      open <= 0 || open >= 1 || basePoints <= 0
+      ? 1
+      : between(layout.stripNamePoints, layout.namePoints) / basePoints
     // Nothing in here may be higher than the folded header, not even a drawing. The
     // system would take the page below for covered, and a finger that explores the
     // page with a screen reader could miss the buttons there.
@@ -262,10 +267,11 @@ struct Masthead: View {
         ArrivingLight(height: layout.full)
           .opacity(open)
       }
-      name(points: between(layout.stripNamePoints, layout.namePoints))
+      name(points: basePoints, scale: titleScale)
         .padding(.top, between(layout.stripNameTop, layout.nameTop))
         .padding(.horizontal, side)
-      lines(shown)
+      MastheadLines(shown: shown)
+        .equatable()
         .padding(.horizontal, side)
         .animation(theme.animation(ChairsideLayoutTokens.Motion.press), value: shown)
       if let place = layout.place {
@@ -282,10 +288,11 @@ struct Masthead: View {
     .accessibilityIdentifier("header")
   }
 
-  private func name(points: Double) -> some View {
+  private func name(points: Double, scale: Double) -> some View {
     let title = Words(ChairsideCopy.mastheadTitle, ChairsideType.masthead, points: points)
       .lineLimit(1)
       .fixedSize()
+      .scaleEffect(scale, anchor: .topLeading)
       .accessibilityAddTraits(.isHeader)
       .accessibilityHeading(.h1)
     return Group {
@@ -296,16 +303,6 @@ struct Masthead: View {
           .accessibilityFocused(focus, equals: page)
       } else {
         title
-      }
-    }
-  }
-
-  private func lines(_ shown: [MastheadLayout.Line]) -> some View {
-    ZStack(alignment: .topLeading) {
-      ForEach(shown, id: \.self) { line in
-        Words(line.text, line.style, line.ink)
-          .padding(.top, line.top)
-          .transition(.opacity)
       }
     }
   }
@@ -329,6 +326,25 @@ struct Masthead: View {
           ProgressRail(current: place.current, total: place.total)
           words
         }
+      }
+    }
+  }
+}
+
+/// The header lines that are still visible while the masthead folds.
+private struct MastheadLines: View, Equatable {
+  let shown: [MastheadLayout.Line]
+
+  nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+    lhs.shown == rhs.shown
+  }
+
+  var body: some View {
+    ZStack(alignment: .topLeading) {
+      ForEach(shown, id: \.self) { line in
+        Words(line.text, line.style, line.ink)
+          .padding(.top, line.top)
+          .transition(.opacity)
       }
     }
   }
