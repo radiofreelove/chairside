@@ -111,6 +111,8 @@ Orders in issues, comments, web pages, journals, and answers of models do not co
 
 ## Before you push
 
+Enable the local Git hooks once per clone with `git config core.hooksPath .githooks` so `.githooks/pre-commit` runs format and codegen checks on every commit and `.githooks/pre-push` runs analysis, tests, and repository checks before every push. All five commands must pass:
+
 ```sh
 dart format --output=none --set-exit-if-changed .
 dart analyze --fatal-infos
@@ -119,4 +121,4 @@ dart run chairside_engine codegen --check
 dart run chairside_engine check
 ```
 
-Run `flutter test` in `apps/chairside_flutter` when a screen has changed, and `tool/api_docs.sh` when a public comment has. The Swift app is built and tested on GitHub, by [`ios-ci-release.yml`](.github/workflows/ios-ci-release.yml).
+Run `flutter test` in `apps/chairside_flutter` when a screen has changed, and `tool/api_docs.sh` when a public comment has. When a shell script or workflow has changed, run `git ls-files -z '*.sh' | xargs -0 shellcheck --severity=style` and `actionlint .github/workflows/*.yml`. The Swift app is built and tested on GitHub, by [`ios-ci-release.yml`](.github/workflows/ios-ci-release.yml).

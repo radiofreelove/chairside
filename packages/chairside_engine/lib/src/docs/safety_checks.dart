@@ -172,7 +172,8 @@ Map<String, String> _packages(String lock) {
 /// The jobs that may write, and what. Everything else only reads.
 ///
 /// Issues carry alerts. Pushing is for the copy of the wiki, and for the branch
-/// that offers a change to the public list of corrections.
+/// that offers a change to the public list of corrections. Build provenance
+/// uses `id-token` and `attestations` on the TestFlight release job.
 const _mayWrite = {
   'wiki-sync.yml': {'contents'},
   'daily-edition.yml': {'issues', 'contents'},
@@ -180,6 +181,7 @@ const _mayWrite = {
   'spend-watchdog.yml': {'issues'},
   'editorial-override.yml': {'contents'},
   'publish-corrections.yml': {'contents'},
+  'ios-ci-release.yml': {'id-token', 'attestations'},
 };
 
 /// Every action that is not pinned, and every job that may do more than it

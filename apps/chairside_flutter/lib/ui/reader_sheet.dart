@@ -12,7 +12,12 @@ import 'pressable.dart';
 /// dock was, so the same thumb closes it.
 class ReaderSheet extends StatelessWidget {
   /// Creates a sheet with a [title] over its [children].
-  const ReaderSheet({required this.title, required this.children, super.key});
+  const ReaderSheet({
+    required this.title,
+    required this.children,
+    this.closeLabel = AppCopy.sheetClose,
+    super.key,
+  });
 
   /// Finds the outside of the sheet.
   static const shapeKey = Key('sheet');
@@ -28,6 +33,9 @@ class ReaderSheet extends StatelessWidget {
 
   /// The content, from top to bottom.
   final List<Widget> children;
+
+  /// What the close button says. Defaults to [AppCopy.sheetClose].
+  final String closeLabel;
 
   /// Opens the sheet that [builder] makes.
   static Future<void> open(BuildContext context, WidgetBuilder builder) {
@@ -145,7 +153,7 @@ class ReaderSheet extends StatelessWidget {
                       theme.bottomMargin + dock.padding,
                     ),
                     child: MainButton(
-                      label: AppCopy.sheetClose,
+                      label: closeLabel,
                       onPressed: Navigator.of(context).pop,
                     ),
                   ),

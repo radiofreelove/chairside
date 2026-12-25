@@ -177,8 +177,11 @@ Every fixed string that a reader sees or hears. The source is [`app_copy.dart`](
 | `mastheadTitle` | Chairside |
 | `mastheadPresenceLine` | Quiet company in the chair |
 | `mastheadDisclaimer` | Automated cancer research news · Educational only, not medical advice |
+| `mastheadSaved` | Saved stories |
 | `storyPosition` | Story {current} of {total} |
 | `railEnd` | End of today's edition |
+| `railEndSaved` | End of saved stories |
+| `railEndFiltered` | End of filtered stories |
 | `whyItMatters` | Why it matters |
 | `evidenceStep` | {label}, step {step} of {steps} |
 | `saveOff` | Save for my oncologist |
@@ -199,24 +202,29 @@ Every fixed string that a reader sees or hears. The source is [`app_copy.dart`](
 | `sourceLinkHint` | Opens in your browser |
 | `published` | Published {date} |
 | `correctionLabel` | Correction |
-| `auditStamp` | Drafted by {drafter}. Checked by {rules} code rules, {auditors}. |
+| `auditStamp` | Drafted by {drafter}. Checked by {rules} automated checks, {auditors}. |
 | `privateNoteLabel` | Question for my oncologist (up to 280 characters, private) |
 | `questionCount` | {count} of {limit} characters |
-| `verificationFooter` | Source-checked by code and cross-family AI audit · Not medical advice |
+| `verificationFooter` | Checked against the original source · Not medical advice |
 | `dockFilter` | Filter |
+| `dockFilterCount` | Filter ({count}) |
 | `dockComfort` | Comfort |
 | `dockVisitPrep` | Visit prep |
+| `dockVisitPrepRetracted` | Visit prep, retracted story to review |
 | `dockAbout` | About |
 | `dockPrevious` | Previous |
 | `dockNext` | Next story |
 | `dockTop` | Back to top |
 | `endCardHeadline` | You're all caught up for today. Rest easy. |
+| `endCardSavedHeadline` | You've reached the end of your saved stories. |
+| `endCardFilteredHeadline` | You've reached the end of your filtered stories. |
 | `endCardReminder` | Bring any questions to your care team. |
 | `loading` | Getting today's edition |
 | `offlineCached` | You're offline. This is the latest edition you have. |
 | `offlineEmpty` | You're offline, and no edition has been saved on this device yet. |
 | `verifyFailed` | Today's edition couldn't be checked. Please try again later. |
 | `staleOver36h` | Today's edition isn't ready yet. Here is the latest one. |
+| `checking` | Checking for today's edition. |
 | `retry` | Try again |
 | `noStories` | There are no stories today. The next edition comes tomorrow. |
 | `latestIsEmpty` | The latest edition has no stories. |
@@ -225,7 +233,18 @@ Every fixed string that a reader sees or hears. The source is [`app_copy.dart`](
 | `filterAll` | All Cancer Advances |
 | `filterSaved` | Saved |
 | `filterClear` | Show every topic |
+| `backToToday` | Back to today's edition |
+| `filterBannerSavedOne` | Showing 1 saved story. |
+| `filterBannerSaved` | Showing {count} saved stories. |
+| `filterBannerTopicsOne` | Showing 1 story for {topics}. |
+| `filterBannerTopics` | Showing {count} stories for {topics}. |
 | `filterEmpty` | No story today matches your topics. |
+| `filterCount` | {label} ({count}) |
+| `filterCountAccessibleOne` | {label}, 1 story |
+| `filterCountAccessibleMany` | {label}, {count} stories |
+| `filterDoneZero` | Done (0 stories today) |
+| `filterDoneOne` | Show 1 story |
+| `filterDoneMany` | Show {count} stories |
 | `comfortTitle` | Comfort |
 | `comfortLook` | Look |
 | `lookMatch` | Match this device |
@@ -245,17 +264,29 @@ Every fixed string that a reader sees or hears. The source is [`app_copy.dart`](
 | `visitShare` | Share |
 | `visitPrint` | Print |
 | `visitRemove` | Remove |
+| `visitRemoveConfirmQuestion` | Remove this story and its question? |
+| `visitRemoveConfirmPrior` | Remove this saved story? |
+| `visitKeepSaved` | Keep saved |
+| `visitConfirmRemove` | Remove story |
+| `visitUndoNotice` | Removed from Visit prep |
+| `visitUndo` | Undo |
+| `visitReadStory` | Read story |
 | `visitQuestionLabel` | Question for my oncologist (up to 280 characters, private): {headline} |
+| `visitReadStoryLabel` | Read story: {headline} |
 | `visitRemoveStory` | Remove {headline} |
 | `visitRemoved` | Removed from visit prep: {headline} |
+| `visitSaved` | Saved {date} |
 | `visitStories` | Saved stories |
 | `visitQuestion` | My question |
 | `visitNotes` | Notes for this visit |
 | `visitMade` | Made with Chairside on {date} |
 | `retractedSaved` | This story was retracted after its source changed. Do not rely on it; remove it when ready. |
+| `retractedSavedNotice` | A story you saved for Visit prep was retracted. It will not be included when you share or print. |
+| `reviewVisitPrep` | Review Visit prep |
+| `visitRetractedExcluded` | Retracted stories are left out when you share or print. |
 | `aboutTitle` | About Chairside |
 | `aboutWhat` | Chairside is a short daily edition of cancer research news for people in treatment and the people beside them. It holds six stories at most, and then it ends. |
-| `aboutMethod` | Gemini Helium drafts each story from public source text. Open-source code checks every number, unit, endpoint, and comparison against that source. Two independent AI auditors that Google did not make check the claims and the balance. A story is published only when every check passes. |
+| `aboutMethod` | Google Gemini drafts each story from public source text. Automated checks verify every number, unit, study outcome, and comparison against that source. Two independent AI models from other companies check the claims and the balance. A story is published only when every check passes. |
 | `aboutPeople` | No person reads each story before it is published. A human editor handles corrections, retractions, and errors that readers report. |
 | `aboutPrivacy` | What you save, write, and choose stays on this device. The app makes one request, for the daily edition, and it sends nothing about you. |
 | `aboutReminder` | Chairside is educational and is not medical advice. Bring any questions to your care team. |

@@ -39,6 +39,9 @@ void main() {
       'text: Strong evidence, step 3 of 4',
       'text: ${story.whyItMatters}',
       for (final item in story.keyTakeaways) 'text: ${item.label} ${item.text}',
+      'heading 3: ${AppCopy.glossaryHeading}',
+      for (final item in story.glossary)
+        'button: ${item.term} (${AppCopy.glossaryHint})',
       'button: ${AppCopy.listenOff}',
       'button: ${AppCopy.saveOff}',
       'button: ${AppCopy.nodOff}',
@@ -64,9 +67,6 @@ void main() {
       'text: ${story.howItWorks}',
       'heading 3: ${AppCopy.whatsMissing}',
       'text: ${story.whatsMissing}',
-      'heading 3: ${AppCopy.glossaryHeading}',
-      for (final item in story.glossary)
-        'button: ${item.term} (${AppCopy.glossaryHint})',
       'heading 3: ${AppCopy.sourceHeading}',
       'text: ${source.title}',
       'text: The New England Journal of Medicine. Published 1 June 2025.',
@@ -116,7 +116,6 @@ void main() {
   ) async {
     final semantics = tester.ensureSemantics();
     final reader = await _open(tester);
-    await reader.press(AppCopy.layerTwoToggle);
     final word = story.glossary.first;
     await reader.press(word.term);
     expect(reader.heard, [
@@ -149,10 +148,21 @@ void main() {
     await reader.press(AppCopy.sheetClose);
 
     await reader.press(AppCopy.dockFilter);
-    expect(reader.heard, contains('on: ${AppCopy.filterAll}'));
-    await reader.press(CancerTag.lung.wire);
-    expect(reader.heard, contains('off: ${AppCopy.filterAll}'));
-    expect(reader.heard, contains('on: ${CancerTag.lung.wire}'));
+    expect(
+      reader.heard,
+      contains('on: ${AppCopy.filterCountAccessible(AppCopy.filterAll, 6)}'),
+    );
+    expect(reader.heard, contains('button: ${AppCopy.filterDone(6)}'));
+    await reader.press(AppCopy.filterCount(CancerTag.lung.wire, 1));
+    expect(
+      reader.heard,
+      contains('off: ${AppCopy.filterCountAccessible(AppCopy.filterAll, 6)}'),
+    );
+    expect(
+      reader.heard,
+      contains('on: ${AppCopy.filterCountAccessible(CancerTag.lung.wire, 1)}'),
+    );
+    expect(reader.heard, contains('button: ${AppCopy.filterDone(1)}'));
     semantics.dispose();
   });
 
@@ -191,9 +201,13 @@ void main() {
       containsAllInOrder([
         'heading 2: ${first.headline}',
         'field: ${AppCopy.visitQuestionLabel(first.headline)}',
+        'button: ${AppCopy.visitReadStoryLabel(first.headline)}',
+        'link: ${AppCopy.sourceLink} (${AppCopy.sourceLinkHint})',
         'button: ${AppCopy.visitRemoveStory(first.headline)}',
         'heading 2: ${second.headline}',
         'field: ${AppCopy.visitQuestionLabel(second.headline)}',
+        'button: ${AppCopy.visitReadStoryLabel(second.headline)}',
+        'link: ${AppCopy.sourceLink} (${AppCopy.sourceLinkHint})',
         'button: ${AppCopy.visitRemoveStory(second.headline)}',
       ]),
     );
@@ -368,7 +382,7 @@ void main() {
 
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.pumpAndSettle();
-    expect(hasRing(AppCopy.listenOff), isTrue);
+    expect(hasRing(story.glossary.first.term), isTrue);
   });
 
   testWidgets('opening a sheet right after a turn cancels page focus handoff', (
@@ -406,4 +420,60 @@ void main() {
       isNotNull,
     );
   });
+
+  testWidgets(
+    'a retracted saved story adds a live notice and updates the visit prep '
+    'dock label without moving the dock',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      final reader = await _open(
+        tester,
+        state: ReaderState(
+          saved: [
+            SavedStory(
+              story: sampleEdition.stories.last,
+              savedOn: CalendarDate.parse('2027-01-10'),
+              isRetracted: true,
+            ),
+          ],
+        ),
+      );
+      expect(
+        reader.heard,
+        containsAllInOrder([
+          'news: ${AppCopy.retractedSavedNotice}',
+          'button: ${AppCopy.reviewVisitPrep}',
+          'button: ${AppCopy.dockVisitPrepRetracted}',
+        ]),
+      );
+      expect(reader.heard, isNot(contains('button: ${AppCopy.dockVisitPrep}')));
+      semantics.dispose();
+    },
+  );
+
+  testWidgets(
+    'the dock keeps its exact geometry when a saved story is retracted',
+    (tester) async {
+      await Reader.open(tester);
+      final normalDock = tester.getRect(find.byKey(Dock.shapeKey));
+      final normalVisit = tester.getRect(find.text(AppCopy.dockVisitPrep));
+
+      await Reader.open(
+        tester,
+        state: ReaderState(
+          saved: [
+            SavedStory(
+              story: sampleEdition.stories.last,
+              savedOn: CalendarDate.parse('2027-01-10'),
+              isRetracted: true,
+            ),
+          ],
+        ),
+      );
+      final retractedDock = tester.getRect(find.byKey(Dock.shapeKey));
+      final retractedVisit = tester.getRect(find.text(AppCopy.dockVisitPrep));
+      expect(retractedDock, normalDock);
+      expect(retractedVisit, normalVisit);
+    },
+  );
 }

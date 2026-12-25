@@ -360,6 +360,10 @@ final class Story {
   /// The [badge] as it stands on a screen, where no line starts with its dot.
   String get badgeLine => badge.replaceAll(' ·', '\u00A0·');
 
+  /// The [badge] as a voice reads it, with commas instead of middle dots.
+  String get spokenBadge =>
+      badge.split('·').map((part) => part.trim()).join(', ');
+
   /// Returns a copy with a correction note and a new update time.
   Story withCorrection({required String note, required DateTime updatedAt}) =>
       Story(

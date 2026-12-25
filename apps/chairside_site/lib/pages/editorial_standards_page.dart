@@ -165,33 +165,33 @@ class EditorialStandardsPage extends StatelessComponent {
       captionId: 'rules-table',
       caption: 'The $ruleCount code rules in five groups',
       headings: const ['Group', 'Rules', 'What they look at'],
-      rows: const [
+      rows: [
         (
           'Before drafting',
-          '15',
+          '${ruleCountFor(RuleGroup.beforeDrafting)}',
           'The kind of source, its age, repeats, retractions, and stopped '
               'trials.',
         ),
         (
           'Structure',
-          '9',
+          '${ruleCountFor(RuleGroup.structure)}',
           'Length, reading level, unexplained abbreviations, and an exact '
               'match of the source link.',
         ),
         (
           'Language',
-          '17',
+          '${ruleCountFor(RuleGroup.language)}',
           'No hype, no talk of battles, and no unfinished text.',
         ),
         (
           'Facts',
-          '9',
+          '${ruleCountFor(RuleGroup.grounding)}',
           'Every number and unit, what was measured, who was compared, which '
               'way the result points, and any claim that people lived longer.',
         ),
         (
           'Balance and edition',
-          '7',
+          '${ruleCountFor(RuleGroup.balanceAndEdition)}',
           'At least one harm, limit, or open question, agreement between the '
               'checks, the score, and the mix of stories.',
         ),

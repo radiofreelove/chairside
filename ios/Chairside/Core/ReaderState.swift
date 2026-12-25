@@ -57,6 +57,58 @@ struct StoryFilter: Hashable, Sendable {
   }
 }
 
+/// Story counts for each choice in the topic filter sheet.
+struct FilterCounts: Hashable, Sendable {
+  /// The number of stories in the current edition.
+  let all: Int
+
+  /// The number of saved stories on the device.
+  let saved: Int
+
+  /// The number of stories matching each cancer topic, including
+  /// `isSupportiveCare` overlap for `.supportiveCare`.
+  let topics: [CancerTag: Int]
+
+  /// Counts stories for `All Cancer Advances`, `Saved`, and every `CancerTag`.
+  ///
+  /// Each topic count uses the exact matching rule of `StoryFilter.stories`, so
+  /// `.supportiveCare` includes stories tagged as supportive care or marked with
+  /// `isSupportiveCare`.
+  init(stories: [ChairsideStory], saved: [SavedStory]) {
+    all = stories.count
+    self.saved = saved.count
+    var counts: [CancerTag: Int] = [:]
+    for tag in CancerTag.allCases {
+      counts[tag] = StoryFilter(topics: [tag]).stories(from: stories, saved: saved).count
+    }
+    topics = counts
+  }
+
+  /// The number of stories matching `topic`, or zero when absent.
+  func count(for topic: CancerTag) -> Int {
+    topics[topic] ?? 0
+  }
+}
+
+extension ChairsideCopy {
+  /// The accessible label of a filter toggle with its story count, such as
+  /// `Breast, 2 stories` or `Lung, 0 stories`.
+  static func filterCountAccessible(label: String, count: Int) -> String {
+    count == 1
+      ? filterCountAccessibleOne(label: label)
+      : filterCountAccessibleMany(label: label, count: count)
+  }
+
+  /// The close button label on the filter sheet for `count` matching stories.
+  static func filterDone(count: Int) -> String {
+    switch count {
+    case 0: filterDoneZero
+    case 1: filterDoneOne
+    default: filterDoneMany(count: count)
+    }
+  }
+}
+
 /// A story that the reader saved, copied in full so it stays readable after its
 /// edition is gone.
 ///
@@ -161,13 +213,34 @@ struct ReaderState: Hashable, Sendable {
   /// How the reader likes to read.
   var comfort = ComfortPreferences()
 
+  /// The id of the open story, `EditionDeck.endOfEditionMarker` for the resting
+  /// card, or nil for the first story.
+  var openStoryID: String?
+
   /// The stories to show, after the reader's filter.
   var visibleStories: [ChairsideStory] {
     filter.stories(from: edition?.stories ?? [], saved: saved)
   }
 
+  /// Story counts for `All Cancer Advances`, `Saved`, and each topic.
+  var filterCounts: FilterCounts {
+    FilterCounts(stories: edition?.stories ?? [], saved: saved)
+  }
+
   /// The saved copy of the story with `id`, or nil.
   func savedStory(_ id: String) -> SavedStory? { saved.first { $0.id == id } }
+
+  /// Whether removing the saved story with `storyID` needs confirmation first.
+  ///
+  /// Returns `true` when the saved copy has a non-empty private question or
+  /// when the story is absent from `edition`, because removing it would lose
+  /// the only local copy. Returns `false` when the story is not saved.
+  func needsRemovalConfirmation(_ storyID: String) -> Bool {
+    guard let item = savedStory(storyID) else { return false }
+    if !item.question.isEmpty { return true }
+    let inEdition = edition?.stories.contains { $0.id == storyID } ?? false
+    return !inEdition
+  }
 
   /// Whether everything that is written to settings matches `other`.
   func hasSamePersistedFields(as other: ReaderState) -> Bool {
@@ -177,6 +250,7 @@ struct ReaderState: Hashable, Sendable {
       && nods == other.nods
       && visitNote == other.visitNote
       && comfort == other.comfort
+      && openStoryID == other.openStoryID
   }
 }
 
@@ -189,6 +263,7 @@ extension ReaderState: Codable {
     case nods
     case visitNote = "visit_note"
     case comfort
+    case openStoryID = "open_story_id"
   }
 
   /// Reads the stored form.
@@ -209,6 +284,12 @@ extension ReaderState: Codable {
       .filter { ChairsidePattern.matches($0, ChairsidePattern.uuid) }
     visitNote = (try? fields.decode(String.self, forKey: .visitNote)) ?? ""
     comfort = (try? fields.decode(ComfortPreferences.self, forKey: .comfort)) ?? comfort
+    if let candidate = try? fields.decode(String.self, forKey: .openStoryID),
+      candidate == EditionDeck.endOfEditionMarker
+        || ChairsidePattern.matches(candidate, ChairsidePattern.uuid)
+    {
+      openStoryID = candidate
+    }
   }
 
   func encode(to encoder: any Encoder) throws {
@@ -220,6 +301,7 @@ extension ReaderState: Codable {
     try fields.encode(nods, forKey: .nods)
     try fields.encode(visitNote, forKey: .visitNote)
     try fields.encode(comfort, forKey: .comfort)
+    try fields.encode(openStoryID, forKey: .openStoryID)
   }
 }
 

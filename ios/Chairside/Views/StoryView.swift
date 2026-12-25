@@ -27,11 +27,13 @@ struct StoryView: View {
         .inside(top: Space.l)
       }
       StoryFindings(story: story)
+      StoryGlossary(story: story, openWord: openWord)
       StoryActions(story: story, model: model)
         .inside(top: Space.xxl)
+      StoryUndoSection(model: model)
       StoryQuestionSection(storyID: story.id, model: model)
       ShadedPart {
-        StudyNotes(story: story, model: model, openWord: openWord)
+        StudyNotes(story: story, model: model)
       }
       .padding(.top, Space.xxl)
       Words(ChairsideCopy.verificationFooter, ChairsideType.caption, .secondary)
@@ -101,33 +103,92 @@ private struct StoryRetractionBanner: View {
   }
 }
 
+/// Plain-language term capsules shown in layer one when a story has a glossary.
+private struct StoryGlossary: View {
+  private typealias Space = ChairsideLayoutTokens.Space
+
+  let story: ChairsideStory
+  let openWord: @MainActor (ChairsideGlossaryItem) -> Void
+
+  @Environment(\.theme) private var theme
+
+  var body: some View {
+    if !story.glossary.isEmpty {
+      WholeWords(ChairsideCopy.glossaryHeading, ChairsideType.bodyStrong, room: theme.textWidth)
+        .accessibilityAddTraits(.isHeader)
+        .accessibilityHeading(.h3)
+        .inside(top: Space.xxl)
+      CapsuleGroup {
+        ForEach(story.glossary, id: \.self) { item in
+          CapsuleButton(label: item.term, hint: ChairsideCopy.glossaryHint) { openWord(item) }
+        }
+      }
+      .inside(top: Space.m)
+    }
+  }
+}
+
 /// Interactive listen, save, and nod buttons for a single story.
 private struct StoryActions: View {
   let story: ChairsideStory
   let model: ReaderModel
 
   @Environment(\.accessibilityVoiceOverEnabled) private var hearsVoiceOver
+  @State private var isConfirmingRemoval = false
 
   var body: some View {
     let isReading = model.isReadingAloud(story.id)
     let isSaved = model.isSaved(story.id)
     let hasNod = model.hasNod(story.id)
-    CapsuleGroup {
-      // VoiceOver reads the page itself. A second voice would talk over it.
-      if !hearsVoiceOver {
+    let showConfirm = isConfirmingRemoval && isSaved
+    VStack(alignment: .leading, spacing: ChairsideLayoutTokens.Space.m) {
+      CapsuleGroup {
+        // VoiceOver reads the page itself. A second voice would talk over it.
+        if !hearsVoiceOver {
+          CapsuleButton(
+            label: isReading ? ChairsideCopy.listenOn : ChairsideCopy.listenOff,
+            isLit: isReading, hasCheckMark: false
+          ) { model.toggleListening(to: story) }
+        }
         CapsuleButton(
-          label: isReading ? ChairsideCopy.listenOn : ChairsideCopy.listenOff,
-          isLit: isReading, hasCheckMark: false
-        ) { model.toggleListening(to: story) }
+          label: isSaved ? ChairsideCopy.saveOn : ChairsideCopy.saveOff, isLit: isSaved
+        ) {
+          if model.needsRemovalConfirmation(story.id) {
+            isConfirmingRemoval = true
+          } else {
+            isConfirmingRemoval = false
+            model.toggleSave(story.id)
+          }
+        }
+        .sensoryFeedback(.impact(weight: .light), trigger: isSaved)
+        CapsuleButton(
+          label: hasNod ? ChairsideCopy.nodOn : ChairsideCopy.nodOff, isLit: hasNod
+        ) { model.toggleNod(story.id) }
+        .sensoryFeedback(.impact(weight: .light), trigger: hasNod)
       }
-      CapsuleButton(
-        label: isSaved ? ChairsideCopy.saveOn : ChairsideCopy.saveOff, isLit: isSaved
-      ) { model.toggleSave(story.id) }
-      .sensoryFeedback(.impact(weight: .light), trigger: isSaved)
-      CapsuleButton(
-        label: hasNod ? ChairsideCopy.nodOn : ChairsideCopy.nodOff, isLit: hasNod
-      ) { model.toggleNod(story.id) }
-      .sensoryFeedback(.impact(weight: .light), trigger: hasNod)
+      if showConfirm {
+        RemovalConfirmation(
+          hasQuestion: !(model.state.savedStory(story.id)?.question.isEmpty ?? true),
+          onKeep: { isConfirmingRemoval = false },
+          onConfirm: {
+            isConfirmingRemoval = false
+            model.toggleSave(story.id)
+          })
+      }
+    }
+    .onChange(of: story.id) { isConfirmingRemoval = false }
+    .onChange(of: isSaved) { if !isSaved { isConfirmingRemoval = false } }
+  }
+}
+
+/// Shows the non-expiring inline undo bar below the story action bar after removal.
+private struct StoryUndoSection: View {
+  let model: ReaderModel
+
+  var body: some View {
+    if model.lastRemoved != nil {
+      UndoRemovalBar { model.undoRemove() }
+        .inside(top: ChairsideLayoutTokens.Space.m)
     }
   }
 }
@@ -184,9 +245,6 @@ struct StudyNotes: View {
   /// for a reader who turns back to this page.
   @Bindable var model: ReaderModel
 
-  /// Opens the meaning of a word.
-  let openWord: @MainActor (ChairsideGlossaryItem) -> Void
-
   @Environment(\.theme) private var theme
 
   var body: some View {
@@ -205,15 +263,6 @@ struct StudyNotes: View {
       Words(story.howItWorks, ChairsideType.body)
       heading(ChairsideCopy.whatsMissing)
       Words(story.whatsMissing, ChairsideType.body)
-      if !story.glossary.isEmpty {
-        heading(ChairsideCopy.glossaryHeading)
-        CapsuleGroup {
-          ForEach(story.glossary, id: \.self) { item in
-            CapsuleButton(label: item.term, hint: ChairsideCopy.glossaryHint) { openWord(item) }
-          }
-        }
-        .padding(.top, Space.s)
-      }
       heading(ChairsideCopy.sourceHeading)
       source
     }

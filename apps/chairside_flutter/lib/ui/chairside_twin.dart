@@ -28,6 +28,9 @@ sealed class ReaderAspect {
   /// Ordered list of saved stories and their retraction status, excluding notes.
   static const ReaderAspect savedList = _SimpleAspect._('savedList');
 
+  /// The most recently removed saved story available for in-session undo.
+  static const ReaderAspect lastRemoved = _SimpleAspect._('lastRemoved');
+
   /// Free-text note for the next visit.
   static const ReaderAspect visitNote = _SimpleAspect._('visitNote');
 
@@ -100,7 +103,7 @@ final class _StoryNotesAspect extends ReaderAspect {
   int get hashCode => Object.hash(_StoryNotesAspect, storyId);
 }
 
-typedef _SavedEntry = ({Story story, bool isRetracted});
+typedef _SavedEntry = ({Story story, CalendarDate savedOn, bool isRetracted});
 
 @immutable
 final class _ReaderSnapshot {
@@ -111,11 +114,18 @@ final class _ReaderSnapshot {
       editionDate = controller.state.edition?.editionDate,
       editionNote = controller.editionNote,
       emptyNote = controller.emptyNote,
+      retractedSavedNote = controller.retractedSavedNote,
       filter = controller.state.filter,
+      filterCounts = controller.filterCounts,
       savedEntries = [
         for (final saved in controller.state.saved)
-          (story: saved.story, isRetracted: saved.isRetracted),
+          (
+            story: saved.story,
+            savedOn: saved.savedOn,
+            isRetracted: saved.isRetracted,
+          ),
       ],
+      lastRemoved = controller.lastRemoved,
       savedIds = {for (final saved in controller.state.saved) saved.story.id},
       retractedIds = {
         for (final saved in controller.state.saved)
@@ -127,9 +137,8 @@ final class _ReaderSnapshot {
       },
       nods = Set<String>.of(controller.state.nods),
       visitNote = controller.state.visitNote,
-      hasVisitPrep =
-          controller.state.saved.isNotEmpty ||
-          controller.state.visitNote.isNotEmpty,
+      hasVisitPrep = controller.hasVisitPrepExport,
+      hasRetractedSaved = controller.hasRetractedSaved,
       openNotes = Set<String>.of(controller.openNoteIds),
       speakingId = controller.speakingStoryId;
 
@@ -139,14 +148,18 @@ final class _ReaderSnapshot {
   final CalendarDate? editionDate;
   final ReaderNotice? editionNote;
   final ReaderNotice? emptyNote;
+  final ReaderNotice? retractedSavedNote;
   final StoryFilter filter;
+  final FilterCounts filterCounts;
   final List<_SavedEntry> savedEntries;
+  final RemovedSavedStory? lastRemoved;
   final Set<String> savedIds;
   final Set<String> retractedIds;
   final Map<String, String> questions;
   final Set<String> nods;
   final String visitNote;
   final bool hasVisitPrep;
+  final bool hasRetractedSaved;
   final Set<String> openNotes;
   final String? speakingId;
 
@@ -155,18 +168,23 @@ final class _ReaderSnapshot {
     _SimpleAspect(name: 'navigation') =>
       deck != old.deck ||
           emptyNote != old.emptyNote ||
+          hasRetractedSaved != old.hasRetractedSaved ||
           !listEquals(stories, old.stories),
     _SimpleAspect(name: 'edition') =>
       editionDate != old.editionDate ||
           editionNote != old.editionNote ||
-          emptyNote != old.emptyNote,
-    _SimpleAspect(name: 'filter') => filter != old.filter,
-    _SimpleAspect(name: 'savedList') => !listEquals(
-      savedEntries,
-      old.savedEntries,
-    ),
+          emptyNote != old.emptyNote ||
+          retractedSavedNote != old.retractedSavedNote,
+    _SimpleAspect(name: 'filter') =>
+      filter != old.filter || filterCounts != old.filterCounts,
+    _SimpleAspect(name: 'savedList') =>
+      !listEquals(savedEntries, old.savedEntries) ||
+          lastRemoved != old.lastRemoved,
+    _SimpleAspect(name: 'lastRemoved') => lastRemoved != old.lastRemoved,
     _SimpleAspect(name: 'visitNote') => visitNote != old.visitNote,
-    _SimpleAspect(name: 'visitPrepActions') => hasVisitPrep != old.hasVisitPrep,
+    _SimpleAspect(name: 'visitPrepActions') =>
+      hasVisitPrep != old.hasVisitPrep ||
+          hasRetractedSaved != old.hasRetractedSaved,
     _SimpleAspect() => true,
     _StoryControlsAspect(:final storyId) =>
       savedIds.contains(storyId) != old.savedIds.contains(storyId) ||
