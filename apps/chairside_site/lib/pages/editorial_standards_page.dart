@@ -162,6 +162,7 @@ class EditorialStandardsPage extends StatelessComponent {
       '$ruleCount rules run without AI, and a story has to pass every one.',
     ),
     _table(
+      captionId: 'rules-table',
       caption: 'The $ruleCount code rules in five groups',
       headings: const ['Group', 'Rules', 'What they look at'],
       rows: const [
@@ -207,6 +208,7 @@ class EditorialStandardsPage extends StatelessComponent {
         'second checking model each give their own, and the lowest one counts.',
       ),
       _table(
+        captionId: 'scores-table',
         caption: 'The least a story needs in each score',
         headings: const ['Score', 'Least', 'What it asks'],
         rows: const [
@@ -328,24 +330,39 @@ class EditorialStandardsPage extends StatelessComponent {
   );
 
   static Component _table({
+    required String captionId,
     required String caption,
     required List<String> headings,
     required List<(String, String, String)> rows,
-  }) => table([
-    Component.element(tag: 'caption', children: [.text(caption)]),
-    thead([
-      tr([
-        for (final heading in headings)
-          th(attributes: const {'scope': 'col'}, [.text(heading)]),
-      ]),
-    ]),
-    tbody([
-      for (final (name, amount, meaning) in rows)
-        tr([
-          th(attributes: const {'scope': 'row'}, [.text(name)]),
-          td(classes: 'amount', [.text(amount)]),
-          td([.text(meaning)]),
+  }) => div(
+    classes: 'table-scroll',
+    attributes: {
+      'role': 'region',
+      'tabindex': '0',
+      'aria-labelledby': captionId,
+    },
+    [
+      table([
+        Component.element(
+          tag: 'caption',
+          id: captionId,
+          children: [.text(caption)],
+        ),
+        thead([
+          tr([
+            for (final heading in headings)
+              th(attributes: const {'scope': 'col'}, [.text(heading)]),
+          ]),
         ]),
-    ]),
-  ]);
+        tbody([
+          for (final (name, amount, meaning) in rows)
+            tr([
+              th(attributes: const {'scope': 'row'}, [.text(name)]),
+              td(classes: 'amount', [.text(amount)]),
+              td([.text(meaning)]),
+            ]),
+        ]),
+      ]),
+    ],
+  );
 }
