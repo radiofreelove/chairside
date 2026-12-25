@@ -119,6 +119,20 @@ struct SavedStory: Codable, Hashable, Identifiable, Sendable {
     }
     return copy
   }
+
+  /// The copy after an edition arrived, using pre-indexed retractions and stories.
+  func refreshed(
+    retractedIDs: Set<String>,
+    storiesByID: [String: ChairsideStory]
+  ) -> SavedStory {
+    var copy = self
+    if retractedIDs.contains(id) {
+      copy.isRetracted = true
+    } else if let newer = storiesByID[id], newer.updatedAt > story.updatedAt {
+      copy.story = newer
+    }
+    return copy
+  }
 }
 
 /// Everything the reader app remembers. None of it leaves the device.

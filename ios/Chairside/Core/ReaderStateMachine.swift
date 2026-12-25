@@ -37,7 +37,14 @@ struct ReaderStateMachine: Sendable {
     guard WatermarkGuard.accepts(incoming, after: state.watermark) else { throw .rolledBack }
     state.edition = edition
     state.watermark = incoming
-    state.saved = state.saved.map { $0.refreshed(by: edition) }
+    guard !state.saved.isEmpty else { return }
+    let retractedIDs = Set(edition.retractedIDs)
+    let storiesByID = Dictionary(
+      edition.stories.map { ($0.id, $0) },
+      uniquingKeysWith: { first, _ in first })
+    state.saved = state.saved.map {
+      $0.refreshed(retractedIDs: retractedIDs, storiesByID: storiesByID)
+    }
   }
 
   /// Adds or removes `topic` from the filter.

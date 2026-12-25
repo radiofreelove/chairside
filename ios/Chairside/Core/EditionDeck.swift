@@ -49,7 +49,8 @@ struct EditionDeck: Hashable, Sendable {
     if index < before.count, let place = after.firstIndex(of: before[index]) {
       return EditionDeck(storyCount: after.count, index: place)
     }
-    return after.allSatisfy(before.contains)
+    let beforeIDs = Set(before)
+    return after.allSatisfy(beforeIDs.contains)
       ? withStoryCount(after.count) : EditionDeck(storyCount: after.count)
   }
 }
