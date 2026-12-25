@@ -1,5 +1,7 @@
 import 'package:chairside_core/chairside_core.dart';
 import 'package:chairside_engine/chairside_engine.dart';
+import 'package:chairside_engine/src/sources/fda_approvals.dart';
+import 'package:chairside_engine/src/sources/source_visit.dart';
 import 'package:test/test.dart';
 
 import '../support/fake_pages.dart';
@@ -108,6 +110,30 @@ void main() {
       final items = await SourceReader(pages).list(source, today: _today);
       expect(items, hasLength(source.maxItems));
       expect(items.last.record.title, 'Approval 14');
+    });
+
+    test('listFdaApprovals stops at maxItems while skipping invalid rows before the limit', () async {
+      final rows = <String>[
+        '<tr><td>No link</td><td>x</td><td>01/12/2027</td></tr>',
+        _row('/bad-date', 'Bad date', 'x', 'Soon'),
+        for (var i = 0; i < 5; i++)
+          _row(
+            '/drugs/$i',
+            'Approval $i',
+            'Dose 75 mg/m<sup>2</sup>.',
+            '01/12/2027',
+          ),
+        _row('https://www.prnewswire.com/other', 'Off-site', 'x', '01/12/2027'),
+        _row('/empty-title', '', 'No title', '01/12/2027'),
+        for (var i = 5; i < 40; i++)
+          _row('/drugs/$i', 'Approval $i', 'Summary $i.', '01/12/2027'),
+      ];
+      final pages = FakePages((_) => fakePage(_approvals(rows)));
+      final items = await listFdaApprovals(SourceVisit(source, pages));
+      expect(items, hasLength(source.maxItems));
+      expect(items.first.record.title, 'Approval 0');
+      expect(items.first.record.text, 'Dose 75 mg/m2.');
+      expect(items.last.record.title, 'Approval ${source.maxItems - 1}');
     });
 
     test('is an error when the page has no table', () async {
