@@ -307,6 +307,42 @@ void main() {
     expect(wrapperRule, contains('overflow-x: auto;'));
   });
 
+  test('keeps the first story readable inside short phone frames', () {
+    final compact = RegExp(
+      r'@container phone \(height < 36rem\) \{((?:[^{}]*\{[^{}]*\})*[^{}]*)\}',
+    ).firstMatch(code)?[1];
+    expect(
+      compact,
+      isNotNull,
+      reason: 'site.css must include @container phone (height < 36rem)',
+    );
+    final block = compact!;
+
+    final rail = RegExp(r'\.rail\s*\{([^{}]*)\}').firstMatch(block)?[1];
+    expect(rail, contains('position: static;'));
+    expect(rail, contains('var(--space-m)'));
+    expect(rail, contains('var(--space-s)'));
+
+    final masthead = RegExp(r'\.masthead\s*\{([^{}]*)\}').firstMatch(block)?[1];
+    expect(masthead, contains('var(--space-m)'));
+
+    final story = RegExp(r'\.story\s*\{([^{}]*)\}').firstMatch(block)?[1];
+    expect(story, contains('var(--gutter-compact)'));
+
+    final largestMasthead = RegExp(
+      r'\.studio:has\(#studio-text-largest:checked\)\s+\.masthead-name\s*'
+      r'\{([^{}]*)\}',
+    ).firstMatch(block)?[1];
+    expect(largestMasthead, isNotNull);
+    expect(largestMasthead, contains('font-size:'));
+
+    final fade = RegExp(r'\.device::after\s*\{([^{}]*)\}')
+        .firstMatch(block)?[1];
+    expect(fade, isNotNull);
+    expect(fade, contains('height:'));
+    expect(fade, isNot(contains('7rem')));
+  });
+
   test(
     'styles only classes that a page uses, and every class it uses',
     () async {

@@ -1222,8 +1222,61 @@ tbody th {
 }
 
 @container phone (height < 36rem) {
+  .sheet-page {
+    --gutter: var(--gutter-compact);
+  }
+
+  .device::after {
+    height: var(--space-xxxl);
+  }
+
   .masthead {
-    padding-top: var(--space-xl);
+    grid-template-columns: 1fr auto;
+    align-items: baseline;
+    column-gap: var(--space-s);
+    padding: var(--space-m) var(--gutter) var(--space-s);
+  }
+
+  .masthead-name {
+    font-size: 1.75rem;
+  }
+
+  .masthead-line,
+  .masthead-notice {
+    grid-column: 1 / -1;
+  }
+
+  .running-head {
+    padding-top: var(--space-m);
+  }
+
+  .rail {
+    position: static;
+    padding-block: var(--space-m) var(--space-s);
+  }
+
+  .story {
+    padding-top: var(--gutter-compact);
+  }
+
+  .studio:has(#studio-text-larger:checked) .masthead-name,
+  .studio:has(#studio-text-largest:checked) .masthead-name {
+    font-size: 1.75rem;
+  }
+
+  .studio:has(#studio-text-larger:checked) .masthead-date,
+  .studio:has(#studio-text-largest:checked) .masthead-date {
+    font-size: 0.9063rem;
+  }
+
+  .studio:has(#studio-text-larger:checked) .masthead-line,
+  .studio:has(#studio-text-largest:checked) .masthead-line {
+    font-size: 0.9375rem;
+  }
+
+  .studio:has(#studio-text-larger:checked) .masthead-notice,
+  .studio:has(#studio-text-largest:checked) .masthead-notice {
+    font-size: 0.8438rem;
   }
 }
 
