@@ -6,17 +6,9 @@ import 'package:chairside_core/chairside_core.dart';
 import 'package:chairside_site/chairside_site.dart';
 import 'package:html/dom.dart';
 import 'package:html/parser.dart';
-import 'package:path/path.dart' as p;
 
 /// The top folder of the repository.
-Directory repositoryRoot() {
-  var folder = Directory.current.absolute;
-  while (!File(p.join(folder.path, 'config', 'design_tokens.json'))
-      .existsSync()) {
-    folder = folder.parent;
-  }
-  return folder;
-}
+Directory repositoryRoot() => findRepositoryRoot();
 
 /// When the test builds are made.
 final buildTime = DateTime.utc(2027, 1, 15, 10, 30);

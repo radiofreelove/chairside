@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:chairside_site/chairside_site.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
@@ -45,5 +46,22 @@ void main() {
     expect(result.stderr, contains('holds other files'));
     expect(result.exitCode, 1);
     expect(keep.existsSync(), isTrue);
+  });
+
+  group('findRepositoryRoot', () {
+    test('finds the repository root from a nested folder', () {
+      final nested = Directory(
+        p.join(repositoryRoot().path, 'apps', 'chairside_site', 'lib'),
+      );
+      expect(findRepositoryRoot(nested).path, repositoryRoot().path);
+    });
+
+    test('defaults to the current working directory', () {
+      expect(findRepositoryRoot().path, repositoryRoot().path);
+    });
+
+    test('throws a StateError outside the repository', () {
+      expect(() => findRepositoryRoot(folder), throwsA(isA<StateError>()));
+    });
   });
 }
