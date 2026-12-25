@@ -121,6 +121,14 @@ String formatUtcTimestamp(DateTime instant) {
       'T${two(utc.hour)}:${two(utc.minute)}:${two(utc.second)}Z';
 }
 
+/// The whole-second UTC Unix timestamp for [instant], floored toward negative
+/// infinity.
+int utcEpochSecond(DateTime instant) {
+  final us = instant.microsecondsSinceEpoch;
+  return (us - (us % Duration.microsecondsPerSecond)) ~/
+      Duration.microsecondsPerSecond;
+}
+
 const _hyphen = 0x2d;
 const _colon = 0x3a;
 
