@@ -200,6 +200,17 @@ final _outerPunctuation = RegExp(
   '^[^A-Za-z0-9\u00c0-\u024f]+|[^A-Za-z0-9\u00c0-\u024f]+\$',
 );
 
+/// Invisible Unicode filler marks and variation selectors outside category `C`.
+///
+/// These code points (combining grapheme joiner, Hangul fillers, Mongolian
+/// free variation selectors, and Unicode variation selectors) render invisibly
+/// without being classified as `\p{C}` control or format characters.
+final invisibleFillerMarks = RegExp(
+  r'[\u034f\u115f\u1160\u180b-\u180e\u3164\ufe00-\ufe0f\uffa0]|'
+  r'[\u{e0100}-\u{e01ef}]',
+  unicode: true,
+);
+
 /// Returns [text] without characters that nobody can see.
 ///
 /// Control codes, zero-width characters, direction marks, and Unicode variation
@@ -207,8 +218,8 @@ final _outerPunctuation = RegExp(
 String visibleText(String text) => text.replaceAll(_invisible, '');
 
 final _invisible = RegExp(
-  r'[^\P{C}\n\t]|[\u034f\u115f\u1160\u180b-\u180e\u3164\ufe00-\ufe0f\uffa0]|'
-  r'[\u{e0100}-\u{e01ef}]',
+  r'[^\P{C}\n\t]|'
+  '${invisibleFillerMarks.pattern}',
   unicode: true,
 );
 

@@ -191,4 +191,26 @@ void main() {
       );
     });
   });
+
+  group('invisibleFillerMarks', () {
+    test('matches filler marks and supplementary variation selectors', () {
+      expect(invisibleFillerMarks.isUnicode, isTrue);
+      for (final mark in [
+        '\u034f',
+        '\u115f',
+        '\u1160',
+        '\u180b',
+        '\u180e',
+        '\u3164',
+        '\ufe00',
+        '\ufe0f',
+        '\uffa0',
+        '\u{e0100}',
+        '\u{e01ef}',
+      ]) {
+        expect(invisibleFillerMarks.hasMatch(mark), isTrue);
+      }
+      expect(invisibleFillerMarks.hasMatch('plain text\n\t'), isFalse);
+    });
+  });
 }
