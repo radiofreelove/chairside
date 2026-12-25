@@ -125,6 +125,21 @@ void main() {
     expect(used.difference(defined), isEmpty);
   });
 
+  test('keeps native table display and scrolls in a wrapper', () {
+    final tableRules = [
+      for (final rule in RegExp(r'([^{}]*)\{([^{}]*)\}').allMatches(code))
+        if (rule[1]!.trim() == 'table') rule[2]!,
+    ];
+    expect(tableRules, isNotEmpty);
+    for (final body in tableRules) {
+      expect(body, isNot(contains('display: block')));
+      expect(body, isNot(contains('overflow-x:')));
+    }
+    final wrapperRule = RegExp(r'\.table-scroll\s*\{([^{}]*)\}')
+        .firstMatch(code)?[1];
+    expect(wrapperRule, contains('overflow-x: auto;'));
+  });
+
   test(
     'styles only classes that a page uses, and every class it uses',
     () async {
