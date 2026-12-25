@@ -252,9 +252,9 @@ void main() {
       expect(used(), call.neurons);
       await it.settle(call, inputTokens: 2000, outputTokens: 300);
       expect(used(), ((2000 * 24545 + 300 * 77273) / 1e6).ceil());
-      expect(it.usedTodayNeurons, used());
+      expect(it.usedByRunNeurons, used());
       await it.settleRefused(await audit(it));
-      expect(used(), it.usedTodayNeurons);
+      expect(used(), it.usedByRunNeurons);
     });
 
     test('stops at 8,000 Neurons a day', () async {

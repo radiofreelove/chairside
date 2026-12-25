@@ -267,14 +267,8 @@ final class NeuronBudgetGuard {
   final _today = _Tally();
   final _calls = <String, _Tally>{};
 
-  /// What the day has used, as far as this run knows.
-  int get usedTodayNeurons => _today.latest;
-
   /// What this run has used.
   int get usedByRunNeurons => _today.own;
-
-  /// How many more calls the auditor in [role] can make today.
-  Future<int> callsLeft(AuditorRole role) => minCallsLeft([role]);
 
   /// The fewest calls remaining today across all [roles].
   Future<int> minCallsLeft(Iterable<AuditorRole> roles) =>
