@@ -336,4 +336,383 @@ void main() {
       },
     );
   });
+
+  group('Scoped mutations and incremental snapshots', () {
+    Future<ReaderController> createController({
+      ReaderState? state,
+      FetchEdition? fetch,
+    }) async {
+      final trustedKeys = {
+        for (final MapEntry(:key, :value)
+            in (await sampleTrustedKeys()).entries)
+          key: decodeStrictBase64(value)!,
+      };
+      final controller = ReaderController(
+        trustedKeys: trustedKeys,
+        device: RecordingDevice(),
+        fetch: fetch ?? () => signed(sampleEdition),
+        state: state ?? ReaderState(edition: sampleEdition),
+        now: () => sampleNow,
+      );
+      addTearDown(controller.dispose);
+      return controller;
+    }
+
+    test(
+      'updateQuestion skips deck updates and suppresses unchanged cleaned text',
+      () async {
+        final story = sampleEdition.stories.first;
+        final controller = await createController(
+          state: ReaderState(
+            edition: sampleEdition,
+            saved: [
+              SavedStory(story: story, savedOn: sampleEdition.editionDate),
+            ],
+          ),
+        );
+        var notifications = 0;
+        controller.addListener(() => notifications++);
+
+        final initialDeck = controller.deck;
+        final initialDeckRev = controller.deckRevision;
+        final initialStoriesRev = controller.storiesRevision;
+        final initialSavedRev = controller.savedRevision;
+        final initialQuestionsRev = controller.questionsRevision;
+
+        // Unsaved story does not notify or bump any revision.
+        controller.updateQuestion(sampleEdition.stories[1].id, 'Ignored');
+        expect(notifications, 0);
+        expect(controller.questionsRevision, initialQuestionsRev);
+
+        // Changing text notifies once and bumps only questionsRevision.
+        controller.updateQuestion(story.id, 'Ask about side effects');
+        expect(notifications, 1);
+        expect(controller.questionsRevision, initialQuestionsRev + 1);
+        expect(controller.deck, initialDeck);
+        expect(controller.deckRevision, initialDeckRev);
+        expect(controller.storiesRevision, initialStoriesRev);
+        expect(controller.savedRevision, initialSavedRev);
+
+        // Identical text and stripped control characters do not notify.
+        controller.updateQuestion(story.id, 'Ask about side effects');
+        controller.updateQuestion(story.id, 'Ask about side effects\x00');
+        expect(notifications, 1);
+        expect(controller.questionsRevision, initialQuestionsRev + 1);
+
+        // Exceeding maxQuestionLength after reaching the limit does not notify.
+        final atLimit = 'a' * maxQuestionLength;
+        controller.updateQuestion(story.id, atLimit);
+        expect(notifications, 2);
+        controller.updateQuestion(story.id, '${atLimit}extra');
+        expect(notifications, 2);
+        expect(controller.state.saved.single.question, atLimit);
+      },
+    );
+
+    test('updateVisitNote skips deck updates and suppresses unchanged cleaned text', () async {
+      final controller = await createController();
+      var notifications = 0;
+      controller.addListener(() => notifications++);
+
+      final initialDeck = controller.deck;
+      final initialDeckRev = controller.deckRevision;
+      final initialStoriesRev = controller.storiesRevision;
+      final initialSavedRev = controller.savedRevision;
+      final initialVisitNoteRev = controller.visitNoteRevision;
+
+      expect(controller.hasVisitPrepExport, isFalse);
+
+      controller.updateVisitNote('Bring medication list');
+      expect(notifications, 1);
+      expect(controller.visitNoteRevision, initialVisitNoteRev + 1);
+      expect(controller.deck, initialDeck);
+      expect(controller.deckRevision, initialDeckRev);
+      expect(controller.storiesRevision, initialStoriesRev);
+      expect(controller.savedRevision, initialSavedRev);
+      expect(controller.hasVisitPrepExport, isTrue);
+
+      // Identical text and stripped control characters do not notify.
+      controller.updateVisitNote('Bring medication list');
+      controller.updateVisitNote('Bring medication list\x00');
+      expect(notifications, 1);
+      expect(controller.visitNoteRevision, initialVisitNoteRev + 1);
+
+      // Exceeding maxVisitNoteLength after reaching limit does not notify.
+      final atLimit = 'b' * maxVisitNoteLength;
+      controller.updateVisitNote(atLimit);
+      expect(notifications, 2);
+      controller.updateVisitNote('${atLimit}extra');
+      expect(notifications, 2);
+
+      // Clearing back to empty notifies and flips hasVisitPrepExport.
+      controller.updateVisitNote('');
+      expect(notifications, 3);
+      expect(controller.hasVisitPrepExport, isFalse);
+    });
+
+    test(
+      'toggleNod and updateComfort skip deck updates and scope revisions',
+      () async {
+        final story = sampleEdition.stories.first;
+        final controller = await createController();
+        var notifications = 0;
+        controller.addListener(() => notifications++);
+
+        final initialDeckRev = controller.deckRevision;
+        final initialStoriesRev = controller.storiesRevision;
+        final initialSavedRev = controller.savedRevision;
+        final initialNodsRev = controller.nodsRevision;
+        final initialComfortRev = controller.comfortRevision;
+
+        controller.toggleNod(story.id);
+        expect(notifications, 1);
+        expect(controller.nodsRevision, initialNodsRev + 1);
+        expect(controller.deckRevision, initialDeckRev);
+        expect(controller.storiesRevision, initialStoriesRev);
+        expect(controller.savedRevision, initialSavedRev);
+
+        controller.updateComfort(look: ReaderLook.evening);
+        expect(notifications, 2);
+        expect(controller.comfortRevision, initialComfortRev + 1);
+        expect(controller.deckRevision, initialDeckRev);
+        expect(controller.storiesRevision, initialStoriesRev);
+        expect(controller.savedRevision, initialSavedRev);
+
+        // Repeating the same comfort value does not notify.
+        controller.updateComfort(look: ReaderLook.evening);
+        expect(notifications, 2);
+        expect(controller.comfortRevision, initialComfortRev + 1);
+      },
+    );
+
+    testWidgets(
+      'updateVisitNote empty transitions rebuild visitPrepActions without '
+      'rebuilding unrelated aspects',
+      (tester) async {
+        final controller = await createController();
+        final builds = <String, int>{
+          'visitNote': 0,
+          'visitPrepActions': 0,
+          'navigation': 0,
+          'filter': 0,
+          'savedList': 0,
+          'comfort': 0,
+        };
+        var observedHasVisitPrep = false;
+
+        Widget probe(
+          String key,
+          ReaderAspect aspect,
+          void Function(ReaderController) read,
+        ) => Builder(
+          builder: (context) {
+            final c = ReaderScope.of(context, aspect: aspect);
+            builds[key] = builds[key]! + 1;
+            read(c);
+            return const SizedBox.shrink();
+          },
+        );
+
+        await tester.pumpWidget(
+          ReaderScope(
+            controller: controller,
+            child: Column(
+              children: [
+                probe('visitNote', ReaderAspect.visitNote, (_) {}),
+                probe(
+                  'visitPrepActions',
+                  ReaderAspect.visitPrepActions,
+                  (c) => observedHasVisitPrep = c.hasVisitPrepExport,
+                ),
+                probe('navigation', ReaderAspect.navigation, (_) {}),
+                probe('filter', ReaderAspect.filter, (_) {}),
+                probe('savedList', ReaderAspect.savedList, (_) {}),
+                probe('comfort', ReaderAspect.comfort, (_) {}),
+              ],
+            ),
+          ),
+        );
+
+        expect(observedHasVisitPrep, isFalse);
+        builds.updateAll((_, _) => 0);
+
+        // Empty -> non-empty rebuilds both visitNote and visitPrepActions.
+        controller.updateVisitNote('Ask about labs');
+        await tester.pump();
+        expect(observedHasVisitPrep, isTrue);
+        expect(builds['visitNote'], 1);
+        expect(builds['visitPrepActions'], 1);
+        expect(builds['navigation'], 0);
+        expect(builds['filter'], 0);
+        expect(builds['savedList'], 0);
+        expect(builds['comfort'], 0);
+
+        // Non-empty -> non-empty rebuilds only visitNote.
+        controller.updateVisitNote('Ask about labs next week');
+        await tester.pump();
+        expect(observedHasVisitPrep, isTrue);
+        expect(builds['visitNote'], 2);
+        expect(builds['visitPrepActions'], 1);
+        expect(builds['navigation'], 0);
+        expect(builds['filter'], 0);
+        expect(builds['savedList'], 0);
+        expect(builds['comfort'], 0);
+
+        // Non-empty -> empty rebuilds both visitNote and visitPrepActions.
+        controller.updateVisitNote('');
+        await tester.pump();
+        expect(observedHasVisitPrep, isFalse);
+        expect(builds['visitNote'], 3);
+        expect(builds['visitPrepActions'], 2);
+        expect(builds['navigation'], 0);
+        expect(builds['filter'], 0);
+        expect(builds['savedList'], 0);
+        expect(builds['comfort'], 0);
+      },
+    );
+
+    testWidgets(
+      'toggleSave, undoRemove, and refresh recompute saved collections and '
+      'filterCounts together',
+      (tester) async {
+        final story = sampleEdition.stories.first;
+        final retractedEdition = Edition(
+          editionDate: sampleEdition.editionDate,
+          publishedAt: sampleEdition.publishedAt.add(const Duration(hours: 1)),
+          stories: sampleEdition.stories.sublist(1),
+          retractedIds: [story.id],
+        );
+        final controller = await createController(
+          fetch: () => signed(retractedEdition),
+        );
+
+        final builds = <String, int>{
+          'filter': 0,
+          'savedList': 0,
+          'visitPrepActions': 0,
+          'controls': 0,
+          'question': 0,
+          'edition': 0,
+        };
+        var savedCount = -1;
+        var hasVisitPrep = false;
+        var hasRetracted = false;
+        var isSaved = false;
+        var isRetracted = false;
+        var questionText = '';
+
+        Widget probe(
+          String key,
+          ReaderAspect aspect,
+          void Function(ReaderController) read,
+        ) => Builder(
+          builder: (context) {
+            final c = ReaderScope.of(context, aspect: aspect);
+            builds[key] = builds[key]! + 1;
+            read(c);
+            return const SizedBox.shrink();
+          },
+        );
+
+        await tester.pumpWidget(
+          ReaderScope(
+            controller: controller,
+            child: Column(
+              children: [
+                probe(
+                  'filter',
+                  ReaderAspect.filter,
+                  (c) => savedCount = c.filterCounts.saved,
+                ),
+                probe('savedList', ReaderAspect.savedList, (_) {}),
+                probe('visitPrepActions', ReaderAspect.visitPrepActions, (c) {
+                  hasVisitPrep = c.hasVisitPrepExport;
+                  hasRetracted = c.hasRetractedSaved;
+                }),
+                probe('controls', ReaderAspect.storyControls(story.id), (c) {
+                  isSaved = c.state.isSaved(story.id);
+                  isRetracted =
+                      c.state.savedStory(story.id)?.isRetracted ?? false;
+                }),
+                probe(
+                  'question',
+                  ReaderAspect.storyQuestion(story.id),
+                  (c) => questionText =
+                      c.state.savedStory(story.id)?.question ?? '',
+                ),
+                probe('edition', ReaderAspect.edition, (_) {}),
+              ],
+            ),
+          ),
+        );
+
+        expect(savedCount, 0);
+        builds.updateAll((_, _) => 0);
+
+        // Save story -> filterCounts and all saved-dependent aspects update.
+        controller.toggleSave(story.id);
+        await tester.pump();
+        expect(savedCount, 1);
+        expect(hasVisitPrep, isTrue);
+        expect(isSaved, isTrue);
+        expect(builds['filter'], 1);
+        expect(builds['savedList'], 1);
+        expect(builds['visitPrepActions'], 1);
+        expect(builds['controls'], 1);
+        expect(builds['question'], 1);
+
+        // Edit question -> only storyQuestion rebuilds.
+        builds.updateAll((_, _) => 0);
+        controller.updateQuestion(story.id, 'Ask at Tuesday visit');
+        await tester.pump();
+        expect(questionText, 'Ask at Tuesday visit');
+        expect(builds['question'], 1);
+        expect(builds['filter'], 0);
+        expect(builds['savedList'], 0);
+        expect(builds['visitPrepActions'], 0);
+        expect(builds['controls'], 0);
+
+        // Remove saved story -> counts and saved aspects update.
+        builds.updateAll((_, _) => 0);
+        controller.toggleSave(story.id);
+        await tester.pump();
+        expect(savedCount, 0);
+        expect(hasVisitPrep, isFalse);
+        expect(isSaved, isFalse);
+        expect(questionText, '');
+        expect(builds['filter'], 1);
+        expect(builds['savedList'], 1);
+        expect(builds['visitPrepActions'], 1);
+        expect(builds['controls'], 1);
+        expect(builds['question'], 1);
+
+        // Undo remove -> restores saved story, question, and filterCounts.
+        builds.updateAll((_, _) => 0);
+        controller.undoRemove();
+        await tester.pump();
+        expect(savedCount, 1);
+        expect(hasVisitPrep, isTrue);
+        expect(isSaved, isTrue);
+        expect(questionText, 'Ask at Tuesday visit');
+        expect(builds['filter'], 1);
+        expect(builds['savedList'], 1);
+        expect(builds['visitPrepActions'], 1);
+        expect(builds['controls'], 1);
+        expect(builds['question'], 1);
+
+        // Refresh with retraction -> updates retracted state, counts, and notices.
+        builds.updateAll((_, _) => 0);
+        await tester.runAsync(controller.refresh);
+        await tester.pump();
+        expect(hasRetracted, isTrue);
+        expect(hasVisitPrep, isFalse);
+        expect(isRetracted, isTrue);
+        expect(builds['filter'], 1);
+        expect(builds['savedList'], 1);
+        expect(builds['visitPrepActions'], 1);
+        expect(builds['controls'], 1);
+        expect(builds['edition'], greaterThan(0));
+      },
+    );
+  });
 }
