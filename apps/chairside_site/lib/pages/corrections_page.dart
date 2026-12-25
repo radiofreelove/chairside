@@ -47,7 +47,9 @@ class CorrectionsPage extends StatelessComponent {
           ),
           paragraph(
             'Saved copies get the same note the next time the app downloads '
-            'an edition.',
+            'an edition. ${AppCopy.dockVisitPrep} flags any retracted saved '
+            'story, shows a count until you remove it, and leaves retracted '
+            'stories out when you share or print your visit list.',
           ),
         ]),
       ],
