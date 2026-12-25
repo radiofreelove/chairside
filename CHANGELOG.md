@@ -6,6 +6,10 @@ Until the first build goes to TestFlight, changes are grouped by day. From 1.0 (
 
 ## 2026-12-25
 
+### Security
+
+- All macOS jobs in `.github/workflows/ios-ci-release.yml` now install a pinned, SHA-256-verified `yonaskolb/XcodeGen` release archive via `ios/install_xcodegen.sh` instead of unpinned `brew install xcodegen`. The `release` job now records the SHA-256 digest of `release/export/Chairside.ipa` in the workflow summary and generates a signed build provenance attestation with a commit-pinned `actions/attest-build-provenance` step using job-scoped `id-token: write` and `attestations: write` permissions.
+
 ### Changed
 
 - Core rule evaluation, D1 queries, spend reservations, and mobile clients now avoid redundant work and extra round trips: `migrations/0002_performance_indexes.sql` adds eight indexes and `spend_ledger.dart` and `study_store.dart` use sargable predicates (PR #19); `dedupe.dart` indexes study clusters by key (PR #20); `selectStories` uses an `O(1)` tie-rank map with direct field equality on edition and reader models (PR #21); `SpendBudgetGuard`, `NeuronBudgetGuard`, and `EditorialDesk.auditsLeft` check caps and reserve worst-case spend atomically in single D1 requests (PR #22); `chairside_core` shares a call-scoped `ParsedDraftContext` and hoists loop regexes across rule checks (PR #24); iOS verifies cached editions off the main actor with zero-re-encode `StrictBase64`, chunked `URLSessionDataDelegate` downloads, and unchanged-settings write skipping (PR #25); and Flutter and iOS isolate per-field note state with `InheritedModel<ReaderAspect>`, value equality on theme and layout objects, isolated `@Observable` `NoteDraft` slices, coalesced `LocalStore` writes with synchronous flush on leave and page turns, and cached `NSRegularExpression` instances (PR #30).

@@ -268,6 +268,91 @@ void main() {
     }
   });
 
+  test('every macOS job installs xcodegen with the pinned script', () {
+    final workflow = workflows['ios-ci-release.yml']!;
+    final events = workflow['on'] as YamlMap;
+    expect((events['push'] as YamlMap)['paths'], contains('ios/**'));
+    expect((events['pull_request'] as YamlMap)['paths'], contains('ios/**'));
+    final jobs = workflow['jobs'] as YamlMap;
+    for (final name in ['parity', 'screens', 'release']) {
+      final job = jobs[name] as YamlMap;
+      final scripts = [
+        for (final step in (job['steps'] as YamlList).cast<YamlMap>())
+          '${step['run'] ?? ''}',
+      ];
+      expect(
+        scripts,
+        anyElement(contains('ios/install_xcodegen.sh')),
+        reason: name,
+      );
+      expect(
+        scripts.join('\n'),
+        isNot(contains('brew install xcodegen')),
+        reason: name,
+      );
+    }
+  });
+
+  test('only the release job has build provenance write permissions', () {
+    final workflow = workflows['ios-ci-release.yml']!;
+    expect(workflow['permissions'], {'contents': 'read'});
+    final jobs = workflow['jobs'] as YamlMap;
+    for (final MapEntry(key: name, value: job) in jobs.entries) {
+      final rights = (job as YamlMap)['permissions'];
+      if (name == 'release') {
+        expect(rights, {
+          'contents': 'read',
+          'id-token': 'write',
+          'attestations': 'write',
+        });
+      } else {
+        expect(rights, isNull, reason: '$name');
+      }
+    }
+  });
+
+  test('the release job records the IPA digest and attests provenance', () {
+    final jobs = workflows['ios-ci-release.yml']!['jobs'] as YamlMap;
+    final steps = ((jobs['release'] as YamlMap)['steps'] as YamlList)
+        .cast<YamlMap>()
+        .toList();
+    final inspect = steps.indexWhere(
+      (step) => step['name'] == 'Look inside the app',
+    );
+    final digest = steps.indexWhere(
+      (step) => '${step['run']}'.contains('GITHUB_STEP_SUMMARY'),
+    );
+    final attest = steps.indexWhere(
+      (step) =>
+          '${step['uses']}'.startsWith('actions/attest-build-provenance@'),
+    );
+    final upload = steps.indexWhere(
+      (step) => step['name'] == 'Send it to TestFlight',
+    );
+
+    expect(inspect, greaterThanOrEqualTo(0));
+    expect(digest, greaterThan(inspect));
+    expect(attest, greaterThan(digest));
+    expect(upload, greaterThan(attest));
+
+    expect(steps[digest]['env'], containsPair('BUILD', r'${{ inputs.build }}'));
+    expect(
+      '${steps[digest]['run']}',
+      allOf(
+        contains('shasum -a 256'),
+        contains('release/export/Chairside.ipa'),
+      ),
+    );
+    expect(
+      steps[attest]['uses'],
+      matches(RegExp(r'^actions/attest-build-provenance@[0-9a-f]{40}$')),
+    );
+    expect(
+      steps[attest]['with'],
+      containsPair('subject-path', 'release/export/Chairside.ipa'),
+    );
+  });
+
   test('the last check waits for every other one', () {
     final jobs = workflows['ci.yml']!['jobs'] as YamlMap;
     final last = jobs['passed'] as YamlMap;
