@@ -332,6 +332,7 @@ final class ReaderController extends ChangeNotifier {
   void toggleNotes(String storyId) {
     if (!_openNotes.remove(storyId)) _openNotes.add(storyId);
     _openNotesRevision++;
+    if (_speakingId == storyId) _stopSpeaking();
     notifyListeners();
   }
 

@@ -786,4 +786,55 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(ReaderSheet), findsNothing);
   });
+
+  testWidgets(
+    'opening any modal sheet pauses active speech and leaves it paused on close',
+    (tester) async {
+      final reader = await Reader.open(tester);
+      final story = sampleEdition.stories.first;
+      final sheets = <(String, String)>[
+        (story.glossary.first.term, AppCopy.sheetClose),
+        (AppCopy.dockVisitPrep, AppCopy.sheetClose),
+        (AppCopy.dockFilter, AppCopy.filterDone(6)),
+        (AppCopy.dockComfort, AppCopy.sheetClose),
+        (AppCopy.dockAbout, AppCopy.sheetClose),
+      ];
+
+      await reader.press(AppCopy.listenOff);
+      expect(reader.controller.isSpeaking(story.id), isTrue);
+
+      for (final (index, (openLabel, closeLabel)) in sheets.indexed) {
+        await reader.press(openLabel);
+        expect(find.byType(ReaderSheet), findsOneWidget, reason: openLabel);
+        expect(reader.controller.isPaused(story.id), isTrue, reason: openLabel);
+        expect(reader.device.isPaused, isTrue, reason: openLabel);
+        expect(reader.device.pauses, index + 1, reason: openLabel);
+        expect(reader.device.resumes, index, reason: openLabel);
+
+        await reader.press(closeLabel);
+        expect(find.byType(ReaderSheet), findsNothing, reason: openLabel);
+        expect(reader.controller.isPaused(story.id), isTrue, reason: openLabel);
+        expect(reader.device.isPaused, isTrue, reason: openLabel);
+        expect(reader.device.resumes, index, reason: openLabel);
+        expect(
+          reader.button(AppCopy.listenResume),
+          findsOneWidget,
+          reason: openLabel,
+        );
+        expect(
+          reader.button(AppCopy.listenOn),
+          findsOneWidget,
+          reason: openLabel,
+        );
+
+        await reader.press(AppCopy.listenResume);
+        expect(
+          reader.controller.isSpeaking(story.id),
+          isTrue,
+          reason: openLabel,
+        );
+        expect(reader.device.resumes, index + 1, reason: openLabel);
+      }
+    },
+  );
 }

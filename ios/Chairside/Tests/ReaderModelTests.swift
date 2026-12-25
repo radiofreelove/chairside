@@ -718,6 +718,75 @@ final class ReaderModelTests: XCTestCase {
     XCTAssertNil(device.voice.lines)
   }
 
+  func testPresentingAnySheetPausesActiveSpeechWithoutResumingOnDismiss() async throws {
+    let device = try TestDevice(for: self)
+    await device.server.serve(try samples.first())
+    let model = await device.launch()
+    let story = model.stories[0]
+    let term = try XCTUnwrap(story.glossary.first)
+    let sheets: [OpenSheet] = [.word(term), .visitPrep, .filter, .comfort, .about]
+
+    model.toggleListening(to: story)
+    XCTAssertEqual(model.readingState, .speaking(story.id))
+
+    for (index, sheet) in sheets.enumerated() {
+      EditionScreen.handleSheetPresentation(sheet, model: model)
+      XCTAssertEqual(model.readingState, .paused(story.id))
+      XCTAssertTrue(device.voice.isPaused)
+      XCTAssertEqual(device.voice.pauses, index + 1)
+      XCTAssertEqual(device.voice.resumes, index)
+
+      EditionScreen.handleSheetPresentation(nil, model: model)
+      XCTAssertEqual(model.readingState, .paused(story.id), "Closing a sheet must not auto-play")
+      XCTAssertEqual(device.voice.resumes, index)
+
+      model.resumeListening()
+      XCTAssertEqual(model.readingState, .speaking(story.id))
+      XCTAssertEqual(device.voice.resumes, index + 1)
+    }
+  }
+
+  func testTogglingStudyNotesStopsSpeakingOrPausedStoryWithoutInterruptingOthers() async throws {
+    let device = try TestDevice(for: self)
+    await device.server.serve(try samples.first())
+    let model = await device.launch()
+    let story = model.stories[0]
+    let otherStory = model.stories[1]
+
+    // Opening study notes while speaking stops speech so the next Listen includes notes.
+    model.toggleListening(to: story)
+    XCTAssertEqual(
+      device.voice.lines, story.listenScript(withNotes: false, isRetracted: false))
+    model[hasOpenNotes: story.id] = true
+    XCTAssertEqual(model.readingState, .idle)
+    XCTAssertNil(device.voice.lines)
+    XCTAssertEqual(device.voice.stops, 1)
+
+    // Starting Listen again uses the open study notes.
+    model.toggleListening(to: story)
+    XCTAssertEqual(
+      device.voice.lines, story.listenScript(withNotes: true, isRetracted: false))
+
+    // Idempotent writes and toggling another story's notes do not interrupt playback.
+    model[hasOpenNotes: story.id] = true
+    model[hasOpenNotes: otherStory.id] = true
+    XCTAssertEqual(model.readingState, .speaking(story.id))
+    XCTAssertEqual(device.voice.stops, 1)
+
+    // Closing study notes while paused stops speech and resets to idle.
+    model.pauseListening()
+    XCTAssertEqual(model.readingState, .paused(story.id))
+    model[hasOpenNotes: story.id] = false
+    XCTAssertEqual(model.readingState, .idle)
+    XCTAssertNil(device.voice.lines)
+    XCTAssertEqual(device.voice.stops, 2)
+
+    // Starting Listen again omits study notes.
+    model.toggleListening(to: story)
+    XCTAssertEqual(
+      device.voice.lines, story.listenScript(withNotes: false, isRetracted: false))
+  }
+
   // MARK: Asking for a review
 
   func testRestIsCountedOnceADay() async throws {

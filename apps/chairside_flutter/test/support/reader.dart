@@ -151,6 +151,7 @@ final class Reader {
     bool reduceMotion = true,
     bool reduceTransparency = false,
     bool boldText = false,
+    bool accessibleNavigation = false,
     ReaderState state = const ReaderState(),
     FetchEdition? fetch,
     DateTime? now,
@@ -169,6 +170,7 @@ final class Reader {
         highContrast: look.highContrast,
         reduceMotion: reduceMotion,
         boldText: boldText,
+        accessibleNavigation: accessibleNavigation,
       );
     addTearDown(view.reset);
     addTearDown(platform.clearAllTestValues);

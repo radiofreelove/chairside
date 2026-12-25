@@ -39,8 +39,25 @@ class _EditionScreenState extends State<EditionScreen> {
   var _handoffGeneration = 0;
   var _openSheets = 0;
   var _pendingJumpFocus = false;
+  var _accessibleNavigation = false;
   String? _lastPageKey;
   FocusNode? _activePageFocus;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final accessibleNavigation = MediaQuery.accessibleNavigationOf(context);
+    if (accessibleNavigation && !_accessibleNavigation) {
+      if (ReaderScope.read(context).speakingStoryId != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _accessibleNavigation) {
+            ReaderScope.read(context).stopListening();
+          }
+        });
+      }
+    }
+    _accessibleNavigation = accessibleNavigation;
+  }
 
   void _cancelHandoff() {
     _handoffGeneration++;
@@ -76,6 +93,7 @@ class _EditionScreenState extends State<EditionScreen> {
 
   void _openSheet(Widget sheet, {VoidCallback? onClose}) {
     _cancelHandoff();
+    ReaderScope.read(context).pauseListening();
     _openSheets++;
     unawaited(
       ReaderSheet.open(context, (_) => sheet).whenComplete(() {
