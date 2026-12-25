@@ -1324,12 +1324,15 @@ enum ChairsideCopy {
   static let mastheadTitle = "Chairside"
   static let mastheadPresenceLine = "Quiet company in the chair"
   static let mastheadDisclaimer = "Automated cancer research news\u{A0}· Educational only, not medical advice"
+  static let mastheadSaved = "Saved stories"
 
   static func storyPosition(current: Int, total: Int) -> String {
     "Story \(current) of \(total)"
   }
 
   static let railEnd = "End of today's edition"
+  static let railEndSaved = "End of saved stories"
+  static let railEndFiltered = "End of filtered stories"
   static let whyItMatters = "Why it matters"
 
   static func evidenceStep(label: String, step: Int, steps: Int) -> String {
@@ -1360,7 +1363,7 @@ enum ChairsideCopy {
   static let correctionLabel = "Correction"
 
   static func auditStamp(drafter: String, rules: Int, auditors: String) -> String {
-    "Drafted by \(drafter). Checked by \(rules) code rules, \(auditors)."
+    "Drafted by \(drafter). Checked by \(rules) automated checks, \(auditors)."
   }
 
   static let privateNoteLabel = "Question for my oncologist (up to 280 characters, private)"
@@ -1369,15 +1372,23 @@ enum ChairsideCopy {
     "\(count) of \(limit) characters"
   }
 
-  static let verificationFooter = "Source-checked by code and cross-family AI audit\u{A0}· Not medical advice"
+  static let verificationFooter = "Checked against the original source\u{A0}· Not medical advice"
   static let dockFilter = "Filter"
+
+  static func dockFilterCount(count: Int) -> String {
+    "Filter (\(count))"
+  }
+
   static let dockComfort = "Comfort"
   static let dockVisitPrep = "Visit prep"
+  static let dockVisitPrepRetracted = "Visit prep, retracted story to review"
   static let dockAbout = "About"
   static let dockPrevious = "Previous"
   static let dockNext = "Next story"
   static let dockTop = "Back to top"
   static let endCardHeadline = "You're all caught up for today. Rest easy."
+  static let endCardSavedHeadline = "You've reached the end of your saved stories."
+  static let endCardFilteredHeadline = "You've reached the end of your filtered stories."
   static let endCardReminder = "Bring any questions to your care team."
   static let loading = "Getting today's edition"
   static let offlineCached = "You're offline. This is the latest edition you have."
@@ -1385,6 +1396,7 @@ enum ChairsideCopy {
   static let verifyFailed = "Today's edition couldn't be checked. Please try again later."
   static let staleOver36h = "Today's edition isn't ready yet. Here is the latest one."
   static let retry = "Try again"
+  static let checking = "Checking for today's edition."
   static let noStories = "There are no stories today. The next edition comes tomorrow."
   static let latestIsEmpty = "The latest edition has no stories."
   static let filterTitle = "Choose topics"
@@ -1392,7 +1404,46 @@ enum ChairsideCopy {
   static let filterAll = "All Cancer Advances"
   static let filterSaved = "Saved"
   static let filterClear = "Show every topic"
+  static let backToToday = "Back to today's edition"
+  static let filterBannerSavedOne = "Showing 1 saved story."
+
+  static func filterBannerSaved(count: Int) -> String {
+    "Showing \(count) saved stories."
+  }
+
+
+  static func filterBannerTopicsOne(topics: String) -> String {
+    "Showing 1 story for \(topics)."
+  }
+
+
+  static func filterBannerTopics(count: Int, topics: String) -> String {
+    "Showing \(count) stories for \(topics)."
+  }
+
   static let filterEmpty = "No story today matches your topics."
+
+  static func filterCount(label: String, count: Int) -> String {
+    "\(label) (\(count))"
+  }
+
+
+  static func filterCountAccessibleOne(label: String) -> String {
+    "\(label), 1 story"
+  }
+
+
+  static func filterCountAccessibleMany(label: String, count: Int) -> String {
+    "\(label), \(count) stories"
+  }
+
+  static let filterDoneZero = "Done (0 stories today)"
+  static let filterDoneOne = "Show 1 story"
+
+  static func filterDoneMany(count: Int) -> String {
+    "Show \(count) stories"
+  }
+
   static let comfortTitle = "Comfort"
   static let comfortLook = "Look"
   static let lookMatch = "Match this device"
@@ -1412,9 +1463,21 @@ enum ChairsideCopy {
   static let visitShare = "Share"
   static let visitPrint = "Print"
   static let visitRemove = "Remove"
+  static let visitRemoveConfirmQuestion = "Remove this story and its question?"
+  static let visitRemoveConfirmPrior = "Remove this saved story?"
+  static let visitKeepSaved = "Keep saved"
+  static let visitConfirmRemove = "Remove story"
+  static let visitUndoNotice = "Removed from Visit prep"
+  static let visitUndo = "Undo"
+  static let visitReadStory = "Read story"
 
   static func visitQuestionLabel(headline: String) -> String {
     "Question for my oncologist (up to 280 characters, private): \(headline)"
+  }
+
+
+  static func visitReadStoryLabel(headline: String) -> String {
+    "Read story: \(headline)"
   }
 
 
@@ -1427,6 +1490,11 @@ enum ChairsideCopy {
     "Removed from visit prep: \(headline)"
   }
 
+
+  static func visitSaved(date: String) -> String {
+    "Saved \(date)"
+  }
+
   static let visitStories = "Saved stories"
   static let visitQuestion = "My question"
   static let visitNotes = "Notes for this visit"
@@ -1436,9 +1504,12 @@ enum ChairsideCopy {
   }
 
   static let retractedSaved = "This story was retracted after its source changed. Do not rely on it; remove it when ready."
+  static let retractedSavedNotice = "A story you saved for Visit prep was retracted. It will not be included when you share or print."
+  static let reviewVisitPrep = "Review Visit prep"
+  static let visitRetractedExcluded = "Retracted stories are left out when you share or print."
   static let aboutTitle = "About Chairside"
   static let aboutWhat = "Chairside is a short daily edition of cancer research news for people in treatment and the people beside them. It holds six stories at most, and then it ends."
-  static let aboutMethod = "Gemini Helium drafts each story from public source text. Open-source code checks every number, unit, endpoint, and comparison against that source. Two independent AI auditors that Google did not make check the claims and the balance. A story is published only when every check passes."
+  static let aboutMethod = "Google Gemini drafts each story from public source text. Automated checks verify every number, unit, study outcome, and comparison against that source. Two independent AI models from other companies check the claims and the balance. A story is published only when every check passes."
   static let aboutPeople = "No person reads each story before it is published. A human editor handles corrections, retractions, and errors that readers report."
   static let aboutPrivacy = "What you save, write, and choose stays on this device. The app makes one request, for the daily edition, and it sends nothing about you."
   static let aboutReminder = "Chairside is educational and is not medical advice. Bring any questions to your care team."
@@ -1469,12 +1540,12 @@ enum ChairsideLinks {
 
 /// What readers call each model, by its identifier.
 let chairsideModelNames: [String: String] = [
-  "gemini-helium": "Gemini Helium",
+  "gemini-helium": "Google Gemini",
   "@cf/meta/llama-4-scout-17b-16e-instruct": "Llama 4 Scout",
   "@cf/meta/llama-3.3-70b-instruct-fp8-fast": "Llama 3.3",
   "@cf/mistralai/mistral-small-3.1-24b-instruct": "Mistral Small 3.1",
-  "@cf/openai/gpt-oss-20b": "gpt-oss-20b",
+  "@cf/openai/gpt-oss-20b": "OpenAI GPT-OSS 20B",
 ]
 
 /// The style of the printed visit prep page.
-let chairsideVisitPrepPrintStyle = "body{margin:0;color:#1C121D;font:16pt/1.5 Georgia,serif}h1{margin:0;font-size:26pt;line-height:1.2}h2{margin:24pt 0 8pt;font-size:20pt}h3{margin:18pt 0 4pt;font-size:17pt;line-height:1.3}p{margin:0 0 8pt}.question{padding-left:12pt;border-left:3pt solid #58495A}"
+let chairsideVisitPrepPrintStyle = "body{margin:0;color:#1C121D;font:16pt/1.5 Georgia,serif}h1{margin:0;font-size:26pt;line-height:1.2}h2{margin:24pt 0 8pt;font-size:20pt}h3{margin:18pt 0 4pt;font-size:17pt;line-height:1.3}p{margin:0 0 8pt}ul{margin:0 0 8pt;padding-left:20pt}li{margin:0 0 4pt}.question{padding-left:12pt;border-left:3pt solid #58495A}"

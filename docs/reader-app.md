@@ -8,13 +8,13 @@ It is not in the App Store yet. The [roadmap](roadmap.md) shows what is missing.
 
 | Place | What it is for |
 | --- | --- |
-| Story | One page for each story, six at most, then a resting page |
-| Study notes | How the treatment works, what is still unknown, and words to know, folded away until someone wants them |
-| Filter | 13 topics, saved stories, or everything |
+| Story | One page for each story, six at most, with plain-language words to know below the takeaways, then a resting page |
+| Study notes | How the treatment works, what is still unknown, and the primary source, folded away until someone wants them |
+| Filter | 13 topics, saved stories, or everything, with on-device story counts on every option and a live total before closing. When a topic or saved filter is active, the dock button names it (`Saved` or `Filter (N)`), the first page opens with a shaded summary banner and reset button, saved mode replaces today's date in the masthead with `Saved stories`, and the resting page names the end of the filtered or saved list with a button back to today's edition. |
 | Comfort | Light or evening colors, three steps of text size on top of the device's own, and the side of the thumb |
-| Visit prep | Saved stories with a private question each, a note for the visit, and one page to share or print |
+| Visit prep | Saved stories with saved date, clinical identifiers, any correction notice, a private question each, direct story and source links, inline confirmation before removing a story with a question or from an earlier edition, an in-session undo bar after removal, a note for the visit, and one page to share or print |
 | About | How stories are made, links to the method, the corrections, and the privacy policy, and a way to report an error |
-| Listen | Reads a story aloud on the device. A saved story that was retracted starts with its warning. |
+| Listen | Reads a story aloud on the device, starting with the study badge, headline, and evidence certainty before the summary. A saved story that was retracted starts with its warning. |
 | Quiet nod | A private mark that a story mattered. Nobody else sees it. |
 
 [Design system](design-system.md) describes how all of this looks.
@@ -34,11 +34,14 @@ There are no feature flags, no remote settings, and no hidden modes.
 | Situation | What the app shows |
 | --- | --- |
 | First start without a connection | "You're offline, and no edition has been saved on this device yet." and a button to try again |
-| No connection later | The saved edition, with a line that says so |
-| The file fails a check | The last good edition and "Today's edition couldn't be checked. Please try again later." |
-| The newest edition is older than 36 hours | That edition, with a line that says so |
+| No connection later | The saved edition, with a line that says so and a button to try again |
+| The file fails a check | The last good edition and "Today's edition couldn't be checked. Please try again later." with a button to try again |
+| The newest edition is older than 36 hours | That edition, with a line that says so and a button to try again |
+| Checking after a reader presses Try again | "Checking for today's edition." in the same shaded band, with the Try again button inactive until the request finishes |
 | A day without stories | "There are no stories today. The next edition comes tomorrow." |
 | A saved edition without stories that is late, or that nothing newer could replace | The line about the edition, and "The latest edition has no stories." |
+
+An active edition notice stays visible on every story page and on the resting page. Automatic checks on launch or after three hours stay quiet over a saved edition. Only an explicit press on Try again shows the checking line.
 
 The app never falls back to sample stories. A release build does not contain any.
 
@@ -46,7 +49,7 @@ The app never falls back to sample stories. A release build does not contain any
 
 | What | Where | Limit |
 | --- | --- | --- |
-| Topics, comfort choices, nods, notes | The app's settings | 280 characters for a question, 4,000 for the note, the newest 500 nods |
+| Topics, comfort choices, nods, notes, open story | The app's settings | 280 characters for a question, 4,000 for the note, the newest 500 nods, and the open story id (or resting card) for the current edition |
 | Saved stories | The app's settings, as full copies | They stay readable after their edition is gone. If a story is retracted, its copy says so. |
 | The last edition | The cache folder, left out of backups | One file. It is checked again at every start. On a full device the older file makes way for the new one. |
 | When it is fair to ask for a review | The app's settings | Once in 365 days at most, after five different days that ended on the resting page |

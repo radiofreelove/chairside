@@ -69,11 +69,17 @@ struct CapsuleFace: View {
   /// Whether it is chosen or on.
   var isLit = false
 
+  /// Whether the capsule marks a careful action, such as confirming removal.
+  var isAttention = false
+
   /// Whether a lit capsule shows a check mark.
   var hasCheckMark = true
 
   /// For a part of the page that folds: whether it is open. Nil for others.
   var isUnfolded: Bool?
+
+  /// Whether the capsule accepts presses.
+  var isEnabled = true
 
   @Environment(\.theme) private var theme
 
@@ -81,12 +87,17 @@ struct CapsuleFace: View {
     let leading = isLit && hasCheckMark ? Symbol.chosen : symbol
     let fillsRow = isUnfolded != nil || theme.stacksRows
     let shape = RoundedRectangle(cornerRadius: ChairsideLayoutTokens.Radius.control)
+    let ink: Ink = !isEnabled ? .secondary : (isAttention ? .attention : .primary)
+    let borderToken =
+      isAttention && isEnabled
+      ? theme.palette.accentAttention
+      : (isLit ? theme.palette.primaryText : theme.palette.controlBorder)
     HStack(spacing: Space.s) {
-      if let leading { SymbolView(symbol: leading, scale: theme.drawingScale) }
-      WholeWords(label, ChairsideType.control, room: room(besideSymbol: leading != nil))
+      if let leading { SymbolView(symbol: leading, ink: ink, scale: theme.drawingScale) }
+      WholeWords(label, ChairsideType.control, ink, room: room(besideSymbol: leading != nil))
         .frame(maxWidth: isUnfolded == nil ? nil : .infinity, alignment: .leading)
       if let isUnfolded {
-        SymbolView(symbol: .unfold, scale: theme.drawingScale)
+        SymbolView(symbol: .unfold, ink: ink, scale: theme.drawingScale)
           .rotationEffect(.degrees(isUnfolded ? 180 : 0))
       }
     }
@@ -97,9 +108,7 @@ struct CapsuleFace: View {
       minHeight: ChairsideLayoutTokens.Target.primaryHeight, alignment: .leading)
     .background(isLit ? Color(token: theme.palette.wash) : .clear, in: shape)
     .overlay {
-      shape.strokeBorder(
-        Color(token: isLit ? theme.palette.primaryText : theme.palette.controlBorder),
-        lineWidth: Outline.width)
+      shape.strokeBorder(Color(token: borderToken), lineWidth: Outline.width)
     }
   }
 
@@ -121,10 +130,14 @@ struct CapsuleButton: View {
   let label: String
   var symbol: Symbol?
   var isLit = false
+  var isAttention = false
   var hasCheckMark = true
 
   /// What assistive technology calls the button when it needs more context than `label`.
   var accessibilityLabel: String?
+
+  /// Whether the button accepts presses.
+  var isEnabled = true
 
   /// What happens when it is pressed, if the words leave that open.
   var hint = ""
@@ -132,9 +145,12 @@ struct CapsuleButton: View {
 
   var body: some View {
     Button(action: action) {
-      CapsuleFace(label: label, symbol: symbol, isLit: isLit, hasCheckMark: hasCheckMark)
+      CapsuleFace(
+        label: label, symbol: symbol, isLit: isLit, isAttention: isAttention,
+        hasCheckMark: hasCheckMark, isEnabled: isEnabled)
     }
     .buttonStyle(PressStyle())
+    .disabled(!isEnabled)
     .accessibilityLabel(accessibilityLabel ?? label)
     .accessibilityHint(hint)
   }
@@ -143,13 +159,16 @@ struct CapsuleButton: View {
 /// A capsule that is on or off by itself. Assistive technology meets a switch.
 struct CapsuleToggle: View {
   let label: String
+  var accessibilityLabel: String?
   @Binding var isOn: Bool
 
   var body: some View {
-    CapsuleButton(label: label, isLit: isOn) { isOn.toggle() }
-      .accessibilityRepresentation {
-        Toggle(isOn: $isOn) { Text(verbatim: label) }
-      }
+    CapsuleButton(label: label, isLit: isOn, accessibilityLabel: accessibilityLabel) {
+      isOn.toggle()
+    }
+    .accessibilityRepresentation {
+      Toggle(isOn: $isOn) { Text(verbatim: accessibilityLabel ?? label) }
+    }
   }
 }
 

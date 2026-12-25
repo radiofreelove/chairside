@@ -119,6 +119,11 @@ struct SampleEditions {
     try VectorObject(file: "reader_filter_visit_prep").object("empty_edition").json("envelope")
   }
 
+  /// The signed file of the next calendar day's edition, with one story.
+  func nextDay() throws -> Data {
+    try VectorObject(file: "reader_filter_visit_prep").object("next_day_edition").json("envelope")
+  }
+
   /// The first file with one letter of its payload changed.
   func changed() throws -> Data {
     var envelope = try file().object("envelopes").object("first").raw

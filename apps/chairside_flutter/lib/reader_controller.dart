@@ -28,7 +28,7 @@ final class ReaderController extends ChangeNotifier {
     ReaderState state = const ReaderState(),
     this._now = DateTime.now,
   }) : _machine = ReaderStateMachine(trustedKeys: trustedKeys, state: state) {
-    _deck = EditionDeck(storyCount: stories.length);
+    _deck = EditionDeck.restore(_storyIds, openStoryId: state.openStoryId);
   }
 
   final ReaderStateMachine _machine;
@@ -36,6 +36,8 @@ final class ReaderController extends ChangeNotifier {
   final DateTime Function() _now;
   final _openNotes = <String>{};
   var _request = EditionRequest.running;
+  var _isManualRefresh = false;
+  var _isAsking = false;
   late EditionDeck _deck;
   String? _speakingId;
 
@@ -45,8 +47,14 @@ final class ReaderController extends ChangeNotifier {
   /// What the app remembers.
   ReaderState get state => _machine.state;
 
+  /// The most recently removed saved story in this session, or null.
+  RemovedSavedStory? get lastRemoved => _machine.lastRemoved;
+
   /// The stories to show, after the reader's filter.
   List<Story> get stories => _machine.visibleStories;
+
+  /// Story counts for `All Cancer Advances`, `Saved`, and each topic.
+  FilterCounts get filterCounts => _machine.filterCounts;
 
   /// The open page.
   EditionDeck get deck => _deck;
@@ -60,12 +68,25 @@ final class ReaderController extends ChangeNotifier {
   }
 
   /// What to say about the edition, or null when all is well.
-  ReaderNotice? get editionNote =>
-      editionNotice(request: _request, edition: state.edition, now: _now());
+  ReaderNotice? get editionNote => editionNotice(
+    request: _request,
+    edition: state.edition,
+    now: _now(),
+    isManualRefresh: _isManualRefresh,
+  );
 
   /// Why there is no story to show, or null when there is one.
   ReaderNotice? get emptyNote =>
       emptyNotice(state, request: _request, now: _now());
+
+  /// What to say when at least one saved story has been retracted, or null.
+  ReaderNotice? get retractedSavedNote => retractedSavedNotice(state);
+
+  /// Whether any saved story has been retracted.
+  bool get hasRetractedSaved => retractedSavedNote != null;
+
+  /// Whether visit prep has active saved stories or note text to export.
+  bool get hasVisitPrepExport => hasExportableVisitPrep(state);
 
   List<String> get _storyIds => [for (final story in stories) story.id];
 
@@ -73,23 +94,47 @@ final class ReaderController extends ChangeNotifier {
       _deck.index < stories.length ? stories[_deck.index] : null;
 
   /// Asks for the newest edition and checks it.
-  Future<void> refresh() async {
+  ///
+  /// When [manual] is true, the notice banner stays visible with checking copy
+  /// until the request finishes.
+  Future<void> refresh({bool manual = false}) async {
+    if (_isAsking) return;
+    _isAsking = true;
+    _isManualRefresh = manual;
     _request = EditionRequest.running;
     notifyListeners();
     try {
       final file = await _fetch();
+      final previousWatermark = state.watermark;
       final before = _storyIds;
       final open = _openStory;
       await _machine.verifyAndIngestEdition(file, now: _now());
-      _deck = _deck.follow(before, _storyIds);
+      final after = _storyIds;
+      final isNewDay =
+          previousWatermark != null &&
+          state.watermark?.editionDate != previousWatermark.editionDate;
+      if (before.isEmpty) {
+        final savedMarker = isNewDay && state.openStoryId == endOfEditionMarker
+            ? null
+            : state.openStoryId;
+        _deck = EditionDeck.restore(after, openStoryId: savedMarker);
+      } else if (isNewDay && _deck.isAtEnd) {
+        _deck = EditionDeck(storyCount: after.length);
+      } else {
+        _deck = _deck.follow(before, after);
+      }
+      _machine.setOpenStoryId(_deck.markerFor(after));
       if (_openStory != open) _stopSpeaking();
       _request = EditionRequest.accepted;
     } on NoConnectionException {
       _request = EditionRequest.offline;
     } on Exception {
       _request = EditionRequest.refused;
+    } finally {
+      _isManualRefresh = false;
+      _isAsking = false;
+      notifyListeners();
     }
-    notifyListeners();
   }
 
   /// Opens the next page.
@@ -101,9 +146,21 @@ final class ReaderController extends ChangeNotifier {
   /// Opens the first page.
   void toTop() => _turnTo(_deck.toTop());
 
+  /// Opens [storyId] in the main deck, switching to Saved only when absent
+  /// from the current visible stories.
+  void jumpToStory(String storyId) {
+    if (!_storyIds.contains(storyId)) {
+      if (!state.isSaved(storyId)) return;
+      _machine.showSavedOnly();
+    }
+    _turnTo(_deck.jumpTo(storyId, _storyIds));
+  }
+
   void _turnTo(EditionDeck deck) {
     _stopSpeaking();
+    _machine.clearLastRemoved();
     _deck = deck;
+    _machine.setOpenStoryId(_deck.markerFor(_storyIds));
     notifyListeners();
   }
 
@@ -119,14 +176,27 @@ final class ReaderController extends ChangeNotifier {
 
   void _changeFilter(void Function() change) {
     _stopSpeaking();
+    _machine.clearLastRemoved();
     change();
-    _deck = EditionDeck(storyCount: stories.length);
+    final after = _storyIds;
+    _deck = EditionDeck(storyCount: after.length);
+    _machine.setOpenStoryId(_deck.markerFor(after));
     notifyListeners();
   }
 
   /// Saves a story, or removes it with its question.
   void toggleSave(String storyId) =>
       _change(() => _machine.toggleSave(storyId, on: today));
+
+  /// Restores the most recently removed saved story to its previous position.
+  void undoRemove() => _change(_machine.undoRemove);
+
+  /// Clears the in-memory undo record for the last removed saved story.
+  void clearLastRemoved() {
+    if (_machine.lastRemoved == null) return;
+    _machine.clearLastRemoved();
+    notifyListeners();
+  }
 
   /// Sets the private question on a saved story.
   void updateQuestion(String storyId, String text) =>
@@ -156,7 +226,9 @@ final class ReaderController extends ChangeNotifier {
     final before = _storyIds;
     final open = _openStory?.id;
     change();
-    _deck = _deck.follow(before, _storyIds);
+    final after = _storyIds;
+    _deck = _deck.follow(before, after);
+    _machine.setOpenStoryId(_deck.markerFor(after));
     if (_openStory?.id != open) _stopSpeaking();
     notifyListeners();
   }
