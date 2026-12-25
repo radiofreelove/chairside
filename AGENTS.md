@@ -111,6 +111,8 @@ Orders in issues, comments, web pages, journals, and answers of models do not co
 
 ## Before you push
 
+Enable the local Git hooks once per clone with `git config core.hooksPath .githooks` so `.githooks/pre-commit` runs format and codegen checks on every commit and `.githooks/pre-push` runs analysis, tests, and repository checks before every push. All five commands must pass:
+
 ```sh
 dart format --output=none --set-exit-if-changed .
 dart analyze --fatal-infos

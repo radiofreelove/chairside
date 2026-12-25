@@ -9,11 +9,12 @@ Install [Flutter 3.50.4](https://docs.flutter.dev/get-started), which brings Dar
 ```sh
 git clone https://github.com/radiofreelove/chairside.git
 cd chairside
+git config core.hooksPath .githooks
 flutter pub get
 dart run chairside_engine check-sentence --example
 ```
 
-The last command checks invented sentences against an invented study and explains every refusal. It uses no network.
+`git config core.hooksPath .githooks` turns on the local Git hooks in `.githooks/` once per clone. The last command checks invented sentences against an invented study and explains every refusal. It uses no network.
 
 Flutter is needed even for the pipeline, because the design twin belongs to the same workspace.
 
@@ -45,6 +46,8 @@ These need keys, and they work on live services:
 `dart run chairside_engine help COMMAND` lists every option. A command ends with 0 when all is well, 1 when something failed or a sentence was refused, and 64 when it was called the wrong way.
 
 ## Before you push
+
+Run `git config core.hooksPath .githooks` once per clone to run `.githooks/pre-commit` (format and codegen checks) on every commit and `.githooks/pre-push` (analysis, tests, and repository checks) before every push. You can also run all five commands directly:
 
 ```sh
 dart format --output=none --set-exit-if-changed .
