@@ -275,23 +275,8 @@ bool sourceNumbersContains(
 ///
 /// A percentage worked out from a hazard ratio is left to
 /// `hrComplementFraming`, which judges how it is worded.
-List<Finding> checkNumbers(StoryDraft draft, SourceRecord source) {
-  final numbers = SourceNumbers.of(source);
-  return [
-    for (final MapEntry(key: field, value: text) in draft.claimFields.entries)
-      for (final sentence in clinicalSentences(text))
-        for (final quantity in parseQuantities(sentence))
-          if (!numbers.contains(quantity, sentence) &&
-              !numbers.isRatioComplement(quantity))
-            Finding(
-              RuleId.numberNotInSource,
-              'The source does not give this number with this unit. Copy the '
-              'number exactly, or leave it out.',
-              field: field,
-              excerpt: quantity.text,
-            ),
-  ];
-}
+List<Finding> checkNumbers(StoryDraft draft, SourceRecord source) =>
+    checkNumbersWithContext(ParsedDraftContext.of(draft, source));
 
 /// Checks numbers using pre-parsed call-scoped [context].
 List<Finding> checkNumbersWithContext(ParsedDraftContext context) {

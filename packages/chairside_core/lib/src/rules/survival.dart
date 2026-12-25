@@ -10,27 +10,11 @@ import 'text.dart';
 
 /// Checks that the story says people lived longer only when the source proves
 /// it.
-Iterable<Finding> checkSurvivalClaims(
-  StoryDraft draft,
-  SourceRecord source,
-) sync* {
-  bool? isProven;
-  for (final MapEntry(key: field, value: text) in draft.claimFields.entries) {
-    for (final sentence in clinicalSentences(text)) {
-      final claim = survivalClaimIn(sentence);
-      if (claim == null) continue;
-      if (isProven ??= provesLongerSurvival(source)) return;
-      yield Finding(
-        RuleId.survivalClaimUnsupported,
-        'Say that people lived longer only when the source reports a mature, '
-        'statistically significant gain in overall survival. Otherwise say '
-        'that it is not yet known.',
-        field: field,
-        excerpt: claim,
-      );
-    }
-  }
-}
+Iterable<Finding> checkSurvivalClaims(StoryDraft draft, SourceRecord source) =>
+    checkSurvivalClaimsWithContext(
+      source,
+      ParsedDraftContext.of(draft, source),
+    );
 
 /// Checks survival claims using pre-parsed call-scoped [context].
 Iterable<Finding> checkSurvivalClaimsWithContext(
