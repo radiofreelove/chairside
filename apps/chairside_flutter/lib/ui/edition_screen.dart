@@ -655,6 +655,7 @@ class _NoticePage extends StatelessWidget {
           ShadedPart(
             child: _Notice(retracted, onReviewVisitPrep: onReviewVisitPrep),
           ),
+        const InlineUndoBar(top: ChairsideTokens.spaceXl),
         for (final notice in [?controller.editionNote, ?controller.emptyNote])
           Inside(
             top: ChairsideTokens.spaceXxl,
@@ -730,6 +731,7 @@ class _RestingPage extends StatelessWidget {
                     onReviewVisitPrep: onReviewVisitPrep,
                   ),
                 ),
+              const InlineUndoBar(top: ChairsideTokens.spaceXl),
               Inside(
                 top: ChairsideTokens.spaceXxxl,
                 child: Semantics(

@@ -439,4 +439,197 @@ void main() {
       },
     );
   });
+
+  group('inline undo on notice and resting pages', () {
+    testWidgets(
+      'removing the only saved story in Saved mode shows inline undo on the '
+      'notice page and restores the story and its question on Undo',
+      (tester) async {
+        final only = sampleEdition.stories.first;
+        const question = 'Does this apply to stage II?';
+        final reader = await Reader.open(
+          tester,
+          state: ReaderState(
+            filter: const StoryFilter(savedOnly: true),
+            saved: [
+              SavedStory(
+                story: only,
+                savedOn: sampleEdition.editionDate,
+                question: question,
+              ),
+            ],
+          ),
+        );
+        expect(find.text(only.headline), findsOneWidget);
+
+        await reader.press(AppCopy.saveOn);
+        expect(find.text(AppCopy.visitRemoveConfirmQuestion), findsOneWidget);
+        await reader.press(AppCopy.visitConfirmRemove);
+
+        expect(find.text(AppCopy.visitEmpty), findsOneWidget);
+        expect(find.text(AppCopy.visitUndoNotice), findsOneWidget);
+        expect(reader.button(AppCopy.visitUndo), findsOneWidget);
+
+        await reader.press(AppCopy.visitUndo);
+        expect(find.text(AppCopy.visitUndoNotice), findsNothing);
+        expect(find.text(only.headline), findsOneWidget);
+        expect(find.text(AppCopy.storyPosition(1, 1)), findsOneWidget);
+        expect(reader.controller.state.saved.single.question, question);
+      },
+    );
+
+    testWidgets(
+      'removing the last saved story in a two-story Saved list shows inline '
+      'undo on the resting page and restores directly to that last story',
+      (tester) async {
+        final first = sampleEdition.stories[0];
+        final second = sampleEdition.stories[1];
+        const question = 'How long do side effects last?';
+        final reader = await Reader.open(
+          tester,
+          state: ReaderState(
+            filter: const StoryFilter(savedOnly: true),
+            saved: [
+              SavedStory(story: first, savedOn: sampleEdition.editionDate),
+              SavedStory(
+                story: second,
+                savedOn: sampleEdition.editionDate,
+                question: question,
+              ),
+            ],
+          ),
+        );
+        await reader.turn();
+        expect(find.text(second.headline), findsOneWidget);
+        expect(find.text(AppCopy.storyPosition(2, 2)), findsOneWidget);
+
+        await reader.press(AppCopy.saveOn);
+        await reader.press(AppCopy.visitConfirmRemove);
+
+        expect(find.text(AppCopy.endCardSavedHeadline), findsOneWidget);
+        expect(find.text(AppCopy.visitUndoNotice), findsOneWidget);
+        expect(reader.button(AppCopy.visitUndo), findsOneWidget);
+
+        await reader.press(AppCopy.visitUndo);
+        expect(find.text(AppCopy.visitUndoNotice), findsNothing);
+        expect(find.text(second.headline), findsOneWidget);
+        expect(find.text(AppCopy.storyPosition(2, 2)), findsOneWidget);
+        expect(reader.controller.state.saved[1].question, question);
+      },
+    );
+
+    testWidgets(
+      'opening Visit prep over a notice or resting page does not duplicate '
+      'UndoRemovalBar and closing Visit prep clears lastRemoved',
+      (tester) async {
+        final first = sampleEdition.stories[0];
+        final second = sampleEdition.stories[1];
+        final reader = await Reader.open(
+          tester,
+          state: ReaderState(
+            filter: const StoryFilter(savedOnly: true),
+            saved: [
+              SavedStory(story: first, savedOn: sampleEdition.editionDate),
+              SavedStory(story: second, savedOn: sampleEdition.editionDate),
+            ],
+          ),
+        );
+        await reader.turn();
+        await reader.press(AppCopy.saveOn);
+        expect(find.text(AppCopy.endCardSavedHeadline), findsOneWidget);
+        expect(find.text(AppCopy.visitUndoNotice), findsOneWidget);
+
+        await reader.press(AppCopy.dockVisitPrep);
+        expect(find.text(AppCopy.visitUndoNotice), findsOneWidget);
+
+        await reader.press(AppCopy.sheetClose);
+        expect(reader.controller.lastRemoved, isNull);
+        expect(find.text(AppCopy.visitUndoNotice), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'navigating away from notice or resting page clears lastRemoved',
+      (tester) async {
+        final first = sampleEdition.stories[0];
+        final second = sampleEdition.stories[1];
+        final reader = await Reader.open(
+          tester,
+          state: ReaderState(
+            filter: const StoryFilter(savedOnly: true),
+            saved: [
+              SavedStory(story: first, savedOn: sampleEdition.editionDate),
+              SavedStory(story: second, savedOn: sampleEdition.editionDate),
+            ],
+          ),
+        );
+        await reader.turn();
+        await reader.press(AppCopy.saveOn);
+        expect(find.text(AppCopy.visitUndoNotice), findsOneWidget);
+
+        await reader.press(AppCopy.dockPrevious);
+        expect(reader.controller.lastRemoved, isNull);
+        expect(find.text(AppCopy.visitUndoNotice), findsNothing);
+
+        await reader.press(AppCopy.saveOn);
+        expect(find.text(AppCopy.visitEmpty), findsOneWidget);
+        expect(find.text(AppCopy.visitUndoNotice), findsOneWidget);
+
+        await reader.press(AppCopy.backToToday);
+        expect(reader.controller.lastRemoved, isNull);
+        expect(find.text(AppCopy.visitUndoNotice), findsNothing);
+      },
+    );
+
+    for (final screen in const [Screen.small, Screen.tablet]) {
+      for (final scale in const [1.0, 3.1]) {
+        testWidgets(
+          'inline undo on notice and resting pages fits on ${screen.name} at $scale',
+          (tester) async {
+            final first = sampleEdition.stories[0];
+            final second = sampleEdition.stories[1];
+            final reader = await Reader.open(
+              tester,
+              screen: screen,
+              textScale: scale,
+              state: ReaderState(
+                filter: const StoryFilter(savedOnly: true),
+                saved: [
+                  SavedStory(story: first, savedOn: sampleEdition.editionDate),
+                  SavedStory(story: second, savedOn: sampleEdition.editionDate),
+                ],
+              ),
+            );
+            reader.controller.next();
+            await tester.pumpAndSettle();
+            reader.controller.toggleSave(second.id);
+            await tester.pumpAndSettle();
+            expect(find.text(AppCopy.visitUndoNotice), findsOneWidget);
+            expectEverythingFits(tester, screen);
+
+            reader.controller.previous();
+            await tester.pumpAndSettle();
+            reader.controller.toggleSave(first.id);
+            await tester.pumpAndSettle();
+            await tester.scrollUntilVisible(
+              find.text(AppCopy.visitUndoNotice),
+              200,
+              scrollable: find.byType(Scrollable).last,
+            );
+            await tester.pumpAndSettle();
+            expect(find.text(AppCopy.visitUndoNotice), findsOneWidget);
+            expectEverythingFits(tester, screen);
+            await tester.scrollUntilVisible(
+              find.text(AppCopy.visitEmpty),
+              200,
+              scrollable: find.byType(Scrollable).last,
+            );
+            await tester.pumpAndSettle();
+            expect(find.text(AppCopy.visitEmpty), findsOneWidget);
+            expectEverythingFits(tester, screen);
+          },
+        );
+      }
+    }
+  });
 }

@@ -16,6 +16,9 @@ struct StoryView: View {
   /// Opens the meaning of a word.
   let openWord: @MainActor (ChairsideGlossaryItem) -> Void
 
+  /// Whether the inline undo bar may appear on this page.
+  var showsInlineUndo = true
+
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       StoryHeader(story: story)
@@ -30,7 +33,7 @@ struct StoryView: View {
       StoryGlossary(story: story, openWord: openWord)
       StoryActions(story: story, model: model)
         .inside(top: Space.xxl)
-      StoryUndoSection(model: model)
+      InlineUndoSection(model: model, isVisible: showsInlineUndo)
       StoryQuestionSection(storyID: story.id, model: model)
       ShadedPart {
         StudyNotes(story: story, model: model)
@@ -178,18 +181,6 @@ private struct StoryActions: View {
     }
     .onChange(of: story.id) { isConfirmingRemoval = false }
     .onChange(of: isSaved) { if !isSaved { isConfirmingRemoval = false } }
-  }
-}
-
-/// Shows the non-expiring inline undo bar below the story action bar after removal.
-private struct StoryUndoSection: View {
-  let model: ReaderModel
-
-  var body: some View {
-    if model.lastRemoved != nil {
-      UndoRemovalBar { model.undoRemove() }
-        .inside(top: ChairsideLayoutTokens.Space.m)
-    }
   }
 }
 

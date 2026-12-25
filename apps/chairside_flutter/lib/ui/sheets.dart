@@ -281,6 +281,39 @@ class UndoRemovalBar extends StatelessWidget {
   }
 }
 
+/// Inline undo bar shared by story, notice, and resting pages.
+///
+/// Observes only [ReaderAspect.lastRemoved] so unrelated page subtrees do not
+/// rebuild when the undo state changes, and hides while a modal sheet covers
+/// the route.
+class InlineUndoBar extends StatelessWidget {
+  /// Creates an inline undo bar inset with [top] spacing.
+  const InlineUndoBar({this.top = ChairsideTokens.spaceM, super.key});
+
+  /// Vertical spacing above the bar inside the page column.
+  final double top;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) {
+      return const SizedBox.shrink();
+    }
+    final controller = ReaderScope.of(
+      context,
+      aspect: ReaderAspect.lastRemoved,
+    );
+    final lastRemoved = controller.lastRemoved;
+    if (lastRemoved == null) return const SizedBox.shrink();
+    return Inside(
+      top: top,
+      child: UndoRemovalBar(
+        headline: lastRemoved.saved.story.headline,
+        onUndo: controller.undoRemove,
+      ),
+    );
+  }
+}
+
 /// Saved stories, private questions, and a note for the next visit.
 class VisitPrepSheet extends StatefulWidget {
   /// Creates the sheet.

@@ -803,6 +803,54 @@ final class ReaderModelTests: XCTestCase {
     model.turnOn()
     XCTAssertNil(model.lastRemoved)
   }
+
+  func testUndoRemoveInSavedModeRestoresOnlyStoryFromNoticePageAndLastStoryFromRestingPage()
+    async throws
+  {
+    let device = try TestDevice(for: self)
+    await device.server.serve(try samples.first())
+    let model = await device.launch()
+    let first = model.stories[0]
+    let second = model.stories[1]
+
+    // Removing the only saved story in Saved mode transitions to NoticePage and keeps lastRemoved.
+    model.toggleSave(first.id)
+    model.updateQuestion(first.id, "Could this apply to my stage?")
+    model.showSavedOnly()
+    XCTAssertEqual(model.page, .story(first.id))
+
+    model.toggleSave(first.id)
+    XCTAssertEqual(model.page, .notice)
+    XCTAssertEqual(model.emptyNotice, .nothingSaved)
+    XCTAssertEqual(model.lastRemoved?.saved.id, first.id)
+
+    model.undoRemove()
+    XCTAssertNil(model.lastRemoved)
+    XCTAssertEqual(model.page, .story(first.id))
+    XCTAssertEqual(model.deck.index, 0)
+    XCTAssertEqual(model.question(for: first.id), "Could this apply to my stage?")
+
+    // Removing the last saved story in a two-story Saved list transitions to RestingPage,
+    // and undoRemove returns directly to that second story rather than index 0.
+    // Saving `second` prepends it before `first`, so `first` is now at index 1.
+    model.showEverything()
+    model.toggleSave(second.id)
+    model.showSavedOnly()
+    model.turnOn()
+    XCTAssertEqual(model.page, .story(first.id))
+    XCTAssertEqual(model.deck.index, 1)
+
+    model.toggleSave(first.id)
+    XCTAssertEqual(model.page, .end)
+    XCTAssertTrue(model.deck.isAtEnd)
+    XCTAssertEqual(model.lastRemoved?.saved.id, first.id)
+
+    model.undoRemove()
+    XCTAssertNil(model.lastRemoved)
+    XCTAssertEqual(model.page, .story(first.id))
+    XCTAssertEqual(model.deck.index, 1)
+    XCTAssertEqual(model.question(for: first.id), "Could this apply to my stage?")
+  }
 }
 
 /// A `UserDefaults` subclass that counts writes per key.

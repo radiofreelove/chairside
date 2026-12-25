@@ -404,7 +404,10 @@ final class ReaderModel {
   func toggleSave(_ storyID: String) { change { $0.toggleSave(storyID, on: today) } }
 
   /// Restores the most recently removed saved story to its previous position.
-  func undoRemove() { change { $0.undoRemove() } }
+  func undoRemove() {
+    let restoredID = machine.lastRemoved?.saved.story.id
+    change(preferring: restoredID) { $0.undoRemove() }
+  }
 
   /// Clears the in-memory undo record for the last removed saved story.
   func clearLastRemoved() {
@@ -449,13 +452,20 @@ final class ReaderModel {
     change { $0.updateComfort(look: look, textSize: textSize, thumbSide: thumbSide) }
   }
 
-  private func change(_ change: (inout ReaderStateMachine) -> Void) {
+  private func change(
+    preferring preferredID: String? = nil,
+    _ change: (inout ReaderStateMachine) -> Void
+  ) {
     let before = stories.map(\.id)
     let story = openStory?.id
     change(&machine)
     syncSlices()
     let after = stories.map(\.id)
-    deck = deck.follow(from: before, to: after)
+    if let preferredID, after.contains(preferredID) {
+      deck = deck.jump(to: preferredID, in: after)
+    } else {
+      deck = deck.follow(from: before, to: after)
+    }
     machine.setOpenStoryID(deck.marker(for: after))
     if openStory?.id != story { stopReading() }
     store.state = state

@@ -144,7 +144,7 @@ class StorySheet extends StatelessWidget {
           top: ChairsideTokens.spaceXxl,
           child: _StoryActions(story: story),
         ),
-        const _StoryUndoBar(),
+        const InlineUndoBar(),
         _StoryQuestion(storyId: story.id),
         Padding(
           padding: const EdgeInsets.only(top: ChairsideTokens.spaceXxl),
@@ -273,30 +273,6 @@ class _StoryActionsState extends State<_StoryActions> {
             onConfirm: () => _onConfirmRemove(controller),
           ),
       ],
-    );
-  }
-}
-
-class _StoryUndoBar extends StatelessWidget {
-  const _StoryUndoBar();
-
-  @override
-  Widget build(BuildContext context) {
-    if (!(ModalRoute.of(context)?.isCurrent ?? true)) {
-      return const SizedBox.shrink();
-    }
-    final controller = ReaderScope.of(
-      context,
-      aspect: ReaderAspect.lastRemoved,
-    );
-    final lastRemoved = controller.lastRemoved;
-    if (lastRemoved == null) return const SizedBox.shrink();
-    return Inside(
-      top: ChairsideTokens.spaceM,
-      child: UndoRemovalBar(
-        headline: lastRemoved.saved.story.headline,
-        onUndo: controller.undoRemove,
-      ),
     );
   }
 }

@@ -195,6 +195,23 @@ struct UndoRemovalBar: View {
   }
 }
 
+/// Inline undo bar shared by story, notice, and resting pages.
+///
+/// Hidden while a modal sheet covers the screen so background pages never show
+/// a duplicate active undo control behind Visit prep.
+struct InlineUndoSection: View {
+  let model: ReaderModel
+  var isVisible = true
+  var top = ChairsideLayoutTokens.Space.m
+
+  var body: some View {
+    if isVisible, model.lastRemoved != nil {
+      UndoRemovalBar { model.undoRemove() }
+        .inside(top: top)
+    }
+  }
+}
+
 /// Saved stories, private questions, and a note for the next visit.
 ///
 /// Nothing here is sent anywhere. The reader can hand the page to another app

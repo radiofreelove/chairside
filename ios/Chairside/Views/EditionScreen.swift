@@ -47,7 +47,8 @@ struct EditionScreen: View {
       name: page.name, focus: $focus, keyboardFocus: $keyboardFocus,
       allowsKeyboardFocus: allowsKeyboardFocus,
       bottomRoom: bottomRoom(above: dock),
-      isTyping: isTypingOnPage, rows: dock.layout == .stacked ? buttons : nil)
+      isTyping: isTypingOnPage, hasSheet: sheet != nil,
+      rows: dock.layout == .stacked ? buttons : nil)
     ZStack(alignment: .bottom) {
       Color(token: theme.palette.canvas)
       ZStack {
@@ -196,6 +197,9 @@ private struct PageFrame {
 
   /// Whether the reader is typing on the page.
   let isTyping: Bool
+
+  /// Whether a modal sheet currently covers the page.
+  let hasSheet: Bool
 
   /// The buttons that left the dock, if any.
   let rows: DockActions?
@@ -404,7 +408,8 @@ private struct StoryPage: View {
           }
         }
       }
-      StoryView(story: story, model: model, openWord: openWord)
+      StoryView(
+        story: story, model: model, openWord: openWord, showsInlineUndo: !frame.hasSheet)
     }
   }
 }
@@ -462,6 +467,8 @@ private struct NoticePage: View {
           NoticeText(notice: retracted, model: model, openVisitPrep: openVisitPrep)
         }
       }
+      InlineUndoSection(
+        model: model, isVisible: !frame.hasSheet, top: ChairsideLayoutTokens.Space.xl)
       ForEach(notices, id: \.self) { notice in
         NoticeText(
           notice: notice, style: ChairsideType.lead, model: model, openVisitPrep: openVisitPrep
@@ -551,6 +558,7 @@ private struct RestingPage: View {
             NoticeText(notice: notice, model: model, openVisitPrep: openVisitPrep)
           }
         }
+        InlineUndoSection(model: model, isVisible: !frame.hasSheet, top: Space.xl)
         WholeWords(headline, ChairsideType.endHeadline, room: theme.textWidth)
           .accessibilityAddTraits(.isHeader)
           .accessibilityHeading(.h2)
@@ -573,9 +581,9 @@ private struct RestingPage: View {
         alignment: model.editionNotice == nil ? .bottom : .top)
     }
     .task {
-      guard model.emptyNotice == nil else { return }
+      guard model.emptyNotice == nil, model.lastRemoved == nil else { return }
       try? await Task.sleep(for: .seconds(2))
-      if !Task.isCancelled, model.rest() { requestReview() }
+      if !Task.isCancelled, model.lastRemoved == nil, model.rest() { requestReview() }
     }
   }
 }

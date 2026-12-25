@@ -189,7 +189,10 @@ final class ReaderController extends ChangeNotifier {
       _change(() => _machine.toggleSave(storyId, on: today));
 
   /// Restores the most recently removed saved story to its previous position.
-  void undoRemove() => _change(_machine.undoRemove);
+  void undoRemove() {
+    final restoredId = _machine.lastRemoved?.saved.story.id;
+    _change(_machine.undoRemove, preferredStoryId: restoredId);
+  }
 
   /// Clears the in-memory undo record for the last removed saved story.
   void clearLastRemoved() {
@@ -222,12 +225,14 @@ final class ReaderController extends ChangeNotifier {
     ),
   );
 
-  void _change(void Function() change) {
+  void _change(void Function() change, {String? preferredStoryId}) {
     final before = _storyIds;
     final open = _openStory?.id;
     change();
     final after = _storyIds;
-    _deck = _deck.follow(before, after);
+    _deck = preferredStoryId != null && after.contains(preferredStoryId)
+        ? _deck.jumpTo(preferredStoryId, after)
+        : _deck.follow(before, after);
     _machine.setOpenStoryId(_deck.markerFor(after));
     if (_openStory?.id != open) _stopSpeaking();
     notifyListeners();

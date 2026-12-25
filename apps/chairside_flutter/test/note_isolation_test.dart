@@ -1,4 +1,5 @@
 import 'package:chairside_core/chairside_core.dart';
+import 'package:chairside_core/samples.dart';
 import 'package:chairside_flutter/chairside_flutter.dart';
 import 'package:chairside_flutter/ui/study_notes.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
@@ -304,6 +305,64 @@ void main() {
           find.text(AppCopy.questionCount('Ask about dosing schedule?'.length)),
           findsOneWidget,
         );
+      },
+    );
+
+    testWidgets(
+      'clearing lastRemoved on notice and resting pages does not rebuild '
+      'ReaderTheme, EditionScreen, Masthead, or WholeWords',
+      (tester) async {
+        final reader = await Reader.open(
+          tester,
+          state: ReaderState(
+            filter: const StoryFilter(savedOnly: true),
+            saved: [
+              SavedStory(
+                story: sampleEdition.stories[0],
+                savedOn: sampleEdition.editionDate,
+              ),
+              SavedStory(
+                story: sampleEdition.stories[1],
+                savedOn: sampleEdition.editionDate,
+              ),
+            ],
+          ),
+        );
+        reader.controller.next();
+        await tester.pumpAndSettle();
+        reader.controller.toggleSave(sampleEdition.stories[1].id);
+        await tester.pumpAndSettle();
+        expect(find.text(AppCopy.visitUndoNotice), findsOneWidget);
+
+        var readerThemeBuilds = 0;
+        var editionScreenBuilds = 0;
+        var mastheadBuilds = 0;
+        var wholeWordsBuilds = 0;
+
+        addTearDown(() => debugOnRebuildDirtyWidget = null);
+        debugOnRebuildDirtyWidget = (element, builtOnce) {
+          switch (element.widget) {
+            case ReaderTheme():
+              readerThemeBuilds++;
+            case EditionScreen():
+              editionScreenBuilds++;
+            case Masthead() || MastheadSliver():
+              mastheadBuilds++;
+            case WholeWords():
+              wholeWordsBuilds++;
+            default:
+              break;
+          }
+        };
+
+        reader.controller.clearLastRemoved();
+        await tester.pump();
+
+        expect(readerThemeBuilds, 0);
+        expect(editionScreenBuilds, 0);
+        expect(mastheadBuilds, 0);
+        expect(wholeWordsBuilds, 0);
+        expect(find.text(AppCopy.visitUndoNotice), findsNothing);
       },
     );
   });
