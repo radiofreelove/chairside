@@ -46,4 +46,6 @@ jq -r '
     echo "END"
   done
 echo "::endgroup::"
-ls "$folder" | wc -l | xargs echo "Pictures:"
+shopt -s nullglob
+pictures=("$folder"/*)
+echo "Pictures: ${#pictures[@]}"
