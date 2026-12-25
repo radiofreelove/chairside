@@ -174,19 +174,6 @@ final class StoryStore {
     [_rehearsal],
   );
 
-  /// Published stories from [day] on that have not been retracted.
-  Future<List<StoredStory>> publishedSince(CalendarDate day) => _find(
-    '$_stories AND s.pipeline_status = ? AND p.edition_date >= ? '
-    'AND p.retraction_status IN (?, ?) ORDER BY p.edition_date, p.story_id',
-    [
-      _live,
-      StudyStatus.published.wire,
-      '$day',
-      RetractionStatus.clear.wire,
-      RetractionStatus.flagged.wire,
-    ],
-  );
-
   /// Published stories from [day] on that have not been retracted, with only
   /// the fields a retraction sweep checks.
   Future<List<SweepStory>> publishedForSweepSince(CalendarDate day) async {
