@@ -15,10 +15,6 @@ final class PageVerifier {
 
   final Map<String, Uint8List> site;
 
-  /// The pages in the build.
-  Iterable<String> get pages =>
-      site.keys.where((path) => path.endsWith('.html'));
-
   /// What is wrong with the page at [path].
   List<String> problemsOf(String path) {
     final text = utf8.decode(site[path]!);
@@ -31,7 +27,7 @@ final class PageVerifier {
       ..._references(page),
       ..._controls(page),
       ..._images(page),
-      ..._links(path, page),
+      ..._links(page),
       ..._wording(page),
     ];
   }
@@ -216,7 +212,7 @@ final class PageVerifier {
         'A drawing is neither hidden nor named.',
   ];
 
-  List<String> _links(String path, Document page) {
+  List<String> _links(Document page) {
     final problems = <String>[];
     void check(String? address, String where) {
       if (address == null || address.isEmpty) {

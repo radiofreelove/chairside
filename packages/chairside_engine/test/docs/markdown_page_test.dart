@@ -11,6 +11,7 @@ void main() {
 ## Twice
 ## Twice
 ### [A link](a.md) and **strong** words
+### ![A chair](chair.png) in a heading
 #### snake_case and 3.1x
 
     ## Indented, so not a heading
@@ -26,6 +27,7 @@ void main() {
       'twice',
       'twice-1',
       'a-link-and-strong-words',
+      'a-chair-in-a-heading',
       'snake_case-and-31x',
     });
   });
@@ -47,13 +49,13 @@ either --> but [`code`](tool.md) and [spaces](<two words.md>).
 | [In a table](cell.md) | <https://example.com> |
 ''');
     expect(
-      [for (final link in page.links) (link.target, link.line, link.isImage)],
+      [for (final link in page.links) (link.target, link.line)],
       [
-        ('plan.md#phase-one', 1, false),
-        ('../chair.png', 1, true),
-        ('tool.md', 3, false),
-        ('two words.md', 3, false),
-        ('cell.md', 13, false),
+        ('plan.md#phase-one', 1),
+        ('../chair.png', 1),
+        ('tool.md', 3),
+        ('two words.md', 3),
+        ('cell.md', 13),
       ],
     );
   });

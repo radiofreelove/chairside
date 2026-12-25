@@ -19,7 +19,6 @@ html {
 
 body {
   --edge: max(var(--gutter-compact), 5vw);
-  --inside: var(--edge);
   display: flex;
   flex-direction: column;
   min-height: 100vh;
@@ -291,6 +290,20 @@ main:focus {
 .main-link:hover {
   text-decoration-color: currentcolor;
   text-decoration-thickness: 2px;
+}
+
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-m) var(--space-xl);
+}
+
+.secondary-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target-compact);
+  font: var(--web-control);
 }
 
 .terms {
@@ -565,6 +578,23 @@ tbody th {
     overflow: visible;
   }
 
+  .hero .shade {
+    padding-block: var(--space-l) var(--space-xl);
+  }
+
+  .hero .studio {
+    gap: var(--space-m);
+  }
+
+  .hero .studio-words {
+    gap: var(--space-xs);
+  }
+
+  .hero .device {
+    height: clamp(32rem, calc(100vh - 14rem), 47rem);
+    height: clamp(32rem, calc(100svh - 14rem), 47rem);
+  }
+
   /* The claim stays beside its evidence while the evidence scrolls. */
   .claim {
     position: sticky;
@@ -594,19 +624,26 @@ tbody th {
     background: none;
   }
 
+  /* Keep the sidebar sticky across all desktop heights and scroll long lists
+     internally, with padding so focus rings stay unclipped. */
+  .flap-text {
+    position: sticky;
+    top: var(--space-xxl);
+    align-content: start;
+    max-height: calc(100vh - var(--space-xxl) * 2);
+    max-height: calc(100svh - var(--space-xxl) * 2);
+    margin: calc(-1 * var(--space-s));
+    padding: var(--space-s);
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+  }
+
   .parts ul {
     display: block;
   }
 
   .text {
     padding-left: 5rem;
-  }
-}
-
-@media (min-width: 60rem) and (min-height: 54rem) {
-  .flap-text {
-    position: sticky;
-    top: var(--space-xxl);
   }
 }
 
@@ -630,6 +667,7 @@ tbody th {
   margin: 0;
   font: var(--web-subsection);
   letter-spacing: var(--web-subsection-tracking);
+  scroll-margin-top: var(--space-xxl);
 }
 
 .device {
@@ -1222,8 +1260,61 @@ tbody th {
 }
 
 @container phone (height < 36rem) {
+  .sheet-page {
+    --gutter: var(--gutter-compact);
+  }
+
+  .device::after {
+    height: var(--space-xxxl);
+  }
+
   .masthead {
-    padding-top: var(--space-xl);
+    grid-template-columns: 1fr auto;
+    align-items: baseline;
+    column-gap: var(--space-s);
+    padding: var(--space-m) var(--gutter) var(--space-s);
+  }
+
+  .masthead-name {
+    font-size: 1.75rem;
+  }
+
+  .masthead-line,
+  .masthead-notice {
+    grid-column: 1 / -1;
+  }
+
+  .running-head {
+    padding-top: var(--space-m);
+  }
+
+  .rail {
+    position: static;
+    padding-block: var(--space-m) var(--space-s);
+  }
+
+  .story {
+    padding-top: var(--gutter-compact);
+  }
+
+  .studio:has(#studio-text-larger:checked) .masthead-name,
+  .studio:has(#studio-text-largest:checked) .masthead-name {
+    font-size: 1.75rem;
+  }
+
+  .studio:has(#studio-text-larger:checked) .masthead-date,
+  .studio:has(#studio-text-largest:checked) .masthead-date {
+    font-size: 0.9063rem;
+  }
+
+  .studio:has(#studio-text-larger:checked) .masthead-line,
+  .studio:has(#studio-text-largest:checked) .masthead-line {
+    font-size: 0.9375rem;
+  }
+
+  .studio:has(#studio-text-larger:checked) .masthead-notice,
+  .studio:has(#studio-text-largest:checked) .masthead-notice {
+    font-size: 0.8438rem;
   }
 }
 
@@ -1374,6 +1465,10 @@ tbody th {
 /* Motion: the light arrives, and a sheet rises from the dock. -------------- */
 
 @media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+
   @keyframes light-arrives {
     from {
       opacity: 0;
