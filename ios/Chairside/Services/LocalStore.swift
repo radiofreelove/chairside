@@ -41,14 +41,19 @@ final class LocalStore {
   }
 
   /// Schedules a coalesced write of `state`, encoding JSON off the main actor.
-  func scheduleStateWrite(_ state: ReaderState) {
+  ///
+  /// Pass `.zero` for `delay` to start encoding off the main actor immediately
+  /// without waiting for the debounce window.
+  func scheduleStateWrite(_ state: ReaderState, delay: Duration? = nil) {
     pendingState = state
     writeGeneration &+= 1
     let generation = writeGeneration
     pendingWrite?.cancel()
-    let delay = writeDelay
+    let effectiveDelay = delay ?? writeDelay
     pendingWrite = Task { [weak self] in
-      try? await Task.sleep(for: delay)
+      if effectiveDelay > .zero {
+        try? await Task.sleep(for: effectiveDelay)
+      }
       guard !Task.isCancelled else { return }
       let encoded = await Self.encodeState(state)
       guard !Task.isCancelled, let self, self.writeGeneration == generation else { return }
@@ -60,6 +65,12 @@ final class LocalStore {
     }
   }
 
+  /// Schedules an immediate off-main-actor write of any pending state change.
+  func flushAsync() {
+    guard let state = pendingState else { return }
+    scheduleStateWrite(state, delay: .zero)
+  }
+
   /// Writes any pending state change to `UserDefaults` synchronously.
   func flush() {
     pendingWrite?.cancel()
@@ -68,6 +79,13 @@ final class LocalStore {
     guard let state = pendingState else { return }
     pendingState = nil
     keep(state, for: Key.state)
+  }
+
+  /// Waits for any in-flight asynchronous state write to finish.
+  func waitForPendingWrite() async {
+    while let task = pendingWrite {
+      await task.value
+    }
   }
 
   /// When the last edition arrived.

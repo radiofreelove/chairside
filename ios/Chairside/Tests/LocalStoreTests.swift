@@ -83,6 +83,57 @@ final class LocalStoreTests: XCTestCase {
     let persisted = LocalStore(defaults: defaults).state
     XCTAssertEqual(persisted.visitNote, "Ask about fatigue.")
   }
+
+  func testZeroDelayWritePersistsOffMainActorInGenerationOrder() async throws {
+    let defaults = try temporaryDefaults()
+    let store = LocalStore(defaults: defaults, writeDelay: .seconds(10))
+    var state = ReaderState()
+    for step in 1...20 {
+      state.visitNote = "Note \(step)"
+      store.scheduleStateWrite(state, delay: .zero)
+    }
+    XCTAssertNil(
+      defaults.data(forKey: "chairside.state.v1"),
+      "Zero-delay writes must still encode off the main actor")
+    XCTAssertEqual(store.state.visitNote, "Note 20")
+
+    await store.waitForPendingWrite()
+    let persisted = LocalStore(defaults: defaults).state
+    XCTAssertEqual(persisted.visitNote, "Note 20")
+  }
+
+  func testFlushAsyncPersistsPendingStateOffMainActorAndRespectsSynchronousFlush() async throws {
+    let defaults = try temporaryDefaults()
+    let store = LocalStore(defaults: defaults, writeDelay: .seconds(10))
+
+    store.flushAsync()
+    XCTAssertNil(defaults.data(forKey: "chairside.state.v1"))
+
+    var state = ReaderState()
+    state.visitNote = "Pending note"
+    store.scheduleStateWrite(state)
+    XCTAssertNil(defaults.data(forKey: "chairside.state.v1"))
+
+    store.flushAsync()
+    XCTAssertNil(
+      defaults.data(forKey: "chairside.state.v1"),
+      "flushAsync must not block the main actor")
+    await store.waitForPendingWrite()
+    XCTAssertEqual(LocalStore(defaults: defaults).state.visitNote, "Pending note")
+
+    // A synchronous flush supersedes an in-flight async flush without stale overwrites.
+    state.visitNote = "Older async"
+    store.scheduleStateWrite(state)
+    store.flushAsync()
+    state.visitNote = "Newer sync"
+    store.scheduleStateWrite(state)
+    store.flush()
+    XCTAssertEqual(LocalStore(defaults: defaults).state.visitNote, "Newer sync")
+
+    await store.waitForPendingWrite()
+    try await Task.sleep(for: .milliseconds(50))
+    XCTAssertEqual(LocalStore(defaults: defaults).state.visitNote, "Newer sync")
+  }
 }
 
 /// When it is fair to ask for a review.

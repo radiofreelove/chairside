@@ -291,7 +291,7 @@ final class ReaderModel {
     let previous = state
     // The fetcher compared it with the same watermark, so it is never refused.
     try? machine.ingest(edition)
-    syncSlices()
+    syncSlices(includeSaved: state.saved != previous.saved)
     let after = stories.map(\.id)
     let isNewDay =
       previous.watermark != nil
@@ -309,7 +309,7 @@ final class ReaderModel {
     machine.setOpenStoryID(deck.marker(for: after))
     if openStory != story { stopReading() }
     if !state.hasSamePersistedFields(as: previous) {
-      store.state = state
+      store.scheduleStateWrite(state, delay: .zero)
     }
   }
 
@@ -336,11 +336,11 @@ final class ReaderModel {
     stopReading()
     clearLastRemoved()
     machine.showSavedOnly()
-    syncSlices()
+    syncFilterSlices()
     let after = stories.map(\.id)
     deck = deck.jump(to: storyID, in: after)
     machine.setOpenStoryID(deck.marker(for: after))
-    store.state = state
+    store.scheduleStateWrite(state, delay: .zero)
   }
 
   private func turn(to page: EditionDeck) {
@@ -350,9 +350,9 @@ final class ReaderModel {
     let marker = deck.marker(for: stories.map(\.id))
     if state.openStoryID != marker {
       machine.setOpenStoryID(marker)
-      store.state = state
+      store.scheduleStateWrite(state, delay: .zero)
     } else {
-      store.flush()
+      store.flushAsync()
     }
   }
 
@@ -393,11 +393,11 @@ final class ReaderModel {
     stopReading()
     machine.clearLastRemoved()
     filter(&machine)
-    syncSlices()
+    syncFilterSlices()
     let after = stories.map(\.id)
     deck = EditionDeck(storyCount: after.count)
     machine.setOpenStoryID(deck.marker(for: after))
-    store.state = state
+    store.scheduleStateWrite(state, delay: .zero)
   }
 
   /// Saves a story, or removes it with its question.
@@ -427,7 +427,11 @@ final class ReaderModel {
   func hasNod(_ storyID: String) -> Bool { nods.contains(storyID) }
 
   /// Leaves a quiet nod, or takes it back.
-  func toggleNod(_ storyID: String) { change { $0.toggleNod(storyID) } }
+  func toggleNod(_ storyID: String) {
+    machine.toggleNod(storyID)
+    if nods != machine.state.nods { nods = machine.state.nods }
+    store.scheduleStateWrite(state, delay: .zero)
+  }
 
   /// Sets the note for the next visit.
   func updateVisitNote(_ text: String) {
@@ -446,19 +450,27 @@ final class ReaderModel {
     textSize: ChairsideComfortSize? = nil,
     thumbSide: ChairsideThumbSide? = nil
   ) {
-    change { $0.updateComfort(look: look, textSize: textSize, thumbSide: thumbSide) }
+    machine.updateComfort(look: look, textSize: textSize, thumbSide: thumbSide)
+    guard comfort != machine.state.comfort else { return }
+    comfort = machine.state.comfort
+    store.scheduleStateWrite(state, delay: .zero)
   }
 
   private func change(_ change: (inout ReaderStateMachine) -> Void) {
     let before = stories.map(\.id)
     let story = openStory?.id
     change(&machine)
-    syncSlices()
+    let visible = machine.visibleStories
+    if stories != visible { stories = visible }
+    syncSavedSlices()
+    if lastRemoved != machine.lastRemoved {
+      lastRemoved = machine.lastRemoved
+    }
     let after = stories.map(\.id)
     deck = deck.follow(from: before, to: after)
     machine.setOpenStoryID(deck.marker(for: after))
     if openStory?.id != story { stopReading() }
-    store.state = state
+    store.scheduleStateWrite(state, delay: .zero)
   }
 
   private func questionDraft(for storyID: String) -> NoteDraft {
@@ -468,7 +480,7 @@ final class ReaderModel {
     return draft
   }
 
-  private func syncSlices() {
+  private func syncSlices(includeSaved: Bool = true) {
     let current = machine.state
     if edition != current.edition { edition = current.edition }
     let visible = machine.visibleStories
@@ -476,8 +488,29 @@ final class ReaderModel {
     if filter != current.filter { filter = current.filter }
     if comfort != current.comfort { comfort = current.comfort }
     if nods != current.nods { nods = current.nods }
+    if includeSaved { syncSavedSlices() }
+    if lastRemoved != machine.lastRemoved {
+      lastRemoved = machine.lastRemoved
+    }
+    if visitNoteDraft.text != current.visitNote {
+      visitNoteDraft.text = current.visitNote
+      visitPrepRevision &+= 1
+    }
+  }
 
-    let summaries = current.saved.map {
+  private func syncFilterSlices() {
+    let current = machine.state
+    if filter != current.filter { filter = current.filter }
+    let visible = machine.visibleStories
+    if stories != visible { stories = visible }
+    if lastRemoved != machine.lastRemoved {
+      lastRemoved = machine.lastRemoved
+    }
+  }
+
+  private func syncSavedSlices() {
+    let saved = machine.state.saved
+    let summaries = saved.map {
       SavedStorySummary(story: $0.story, savedOn: $0.savedOn, isRetracted: $0.isRetracted)
     }
     if savedStories != summaries {
@@ -486,28 +519,20 @@ final class ReaderModel {
       retractedSavedIDs = Set(summaries.filter(\.isRetracted).map(\.id))
       visitPrepRevision &+= 1
     }
-    if lastRemoved != machine.lastRemoved {
-      lastRemoved = machine.lastRemoved
-    }
 
-    let activeIDs = Set(current.saved.map(\.id))
-    for saved in current.saved {
-      if let draft = questionNotes[saved.id] {
-        if draft.text != saved.question {
-          draft.text = saved.question
+    for item in saved {
+      if let draft = questionNotes[item.id] {
+        if draft.text != item.question {
+          draft.text = item.question
           visitPrepRevision &+= 1
         }
       } else {
-        questionNotes[saved.id] = NoteDraft(text: saved.question)
+        questionNotes[item.id] = NoteDraft(text: item.question)
       }
     }
-    for id in questionNotes.keys where !activeIDs.contains(id) {
+    for id in questionNotes.keys where !savedIDs.contains(id) {
       questionNotes[id]?.text = ""
       questionNotes.removeValue(forKey: id)
-    }
-    if visitNoteDraft.text != current.visitNote {
-      visitNoteDraft.text = current.visitNote
-      visitPrepRevision &+= 1
     }
   }
 

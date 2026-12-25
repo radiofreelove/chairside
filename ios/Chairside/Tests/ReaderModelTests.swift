@@ -283,24 +283,32 @@ final class ReaderModelTests: XCTestCase {
       download: { try await server.answer() })
 
     await server.serve(try samples.first())
+    let firstStore = LocalStore(defaults: defaults)
     let first = ReaderModel(
-      fetcher: fetcher, store: LocalStore(defaults: defaults), voice: voice, now: { now })
+      fetcher: fetcher, store: firstStore, voice: voice, now: { now })
     await first.open()
     await first.refresh()
+    await firstStore.waitForPendingWrite()
     XCTAssertEqual(first.stories.count, 6)
     XCTAssertEqual(defaults.writes(forKey: "chairside.state.v1"), 1)
 
     defaults.resetCounts()
+    let nextStore = LocalStore(defaults: defaults)
     let next = ReaderModel(
-      fetcher: fetcher, store: LocalStore(defaults: defaults), voice: voice, now: { now })
+      fetcher: fetcher, store: nextStore, voice: voice, now: { now })
     await next.open()
+    await nextStore.waitForPendingWrite()
     XCTAssertEqual(next.stories.count, 6)
     XCTAssertEqual(
       defaults.writes(forKey: "chairside.state.v1"), 0,
       "Unchanged cold start must not rewrite UserDefaults")
 
-    // Reader edits still write through immediately.
+    // Reader edits persist off the main actor without synchronous defaults writes.
     next.toggleNod(next.stories[0].id)
+    XCTAssertEqual(
+      defaults.writes(forKey: "chairside.state.v1"), 0,
+      "Interactive edits must not write synchronously on the main actor")
+    await nextStore.waitForPendingWrite()
     XCTAssertEqual(defaults.writes(forKey: "chairside.state.v1"), 1)
   }
 
@@ -714,11 +722,12 @@ final class ReaderModelTests: XCTestCase {
     let server = FakeServer()
     await server.serve(try samples.first())
     let now = try samples.now()
+    let store = LocalStore(defaults: defaults, writeDelay: .seconds(10))
     let model = ReaderModel(
       fetcher: EditionFetcher(
         trustedKeys: try samples.trustedKeys(), cache: cache,
         download: { [server] in try await server.answer() }),
-      store: LocalStore(defaults: defaults, writeDelay: .seconds(10)),
+      store: store,
       voice: RecordingVoice(),
       now: { now })
     await model.open()
@@ -736,9 +745,145 @@ final class ReaderModelTests: XCTestCase {
 
     model.updateQuestion(story.id, "Updated before turning page.")
     model.turnOn()
+    XCTAssertEqual(
+      LocalStore(defaults: defaults).state.savedStory(story.id)?.question,
+      "Ask at Tuesday's visit?",
+      "Turning pages must not block the main actor with synchronous writes")
+    await store.waitForPendingWrite()
 
     let afterTurn = LocalStore(defaults: defaults).state
     XCTAssertEqual(afterTurn.savedStory(story.id)?.question, "Updated before turning page.")
+
+    // Turning back at the first story keeps openStoryID unchanged and flushes asynchronously.
+    model.turnToTop()
+    await store.waitForPendingWrite()
+    model.updateQuestion(story.id, "Updated before no-op turn.")
+    model.turnBack()
+    XCTAssertEqual(
+      LocalStore(defaults: defaults).state.savedStory(story.id)?.question,
+      "Updated before turning page.",
+      "flushAsync must not write synchronously on the main actor")
+    await store.waitForPendingWrite()
+
+    let afterFlushAsync = LocalStore(defaults: defaults).state
+    XCTAssertEqual(afterFlushAsync.savedStory(story.id)?.question, "Updated before no-op turn.")
+  }
+
+  func testToggleNodUpdateComfortAndFilterSkipSavedStorySummaries() async throws {
+    let device = try TestDevice(for: self)
+    await device.server.serve(try samples.first())
+    let model = await device.launch()
+    let first = model.stories[0]
+    let second = model.stories[1]
+    model.toggleSave(first.id)
+    model.updateQuestion(first.id, "Does this apply to stage II?")
+    model.toggleSave(second.id)
+
+    let savedSliceChanges = LockedCounter()
+    let nodChanges = LockedCounter()
+    let comfortChanges = LockedCounter()
+
+    withObservationTracking {
+      _ = model.savedStories
+      _ = model.isSaved(first.id)
+      _ = model.isRetracted(first.id)
+      _ = model.question(for: first.id)
+      _ = model.visitPrep
+    } onChange: {
+      savedSliceChanges.increment()
+    }
+
+    withObservationTracking {
+      _ = model.hasNod(first.id)
+    } onChange: {
+      nodChanges.increment()
+    }
+
+    withObservationTracking {
+      _ = model.comfort
+    } onChange: {
+      comfortChanges.increment()
+    }
+
+    model.toggleNod(first.id)
+    model.updateComfort(look: .evening, textSize: .larger, thumbSide: .left)
+    model.toggleTopic(second.cancerTag)
+    model.showEverything()
+
+    XCTAssertEqual(
+      savedSliceChanges.value, 0,
+      "Nod, comfort, and filter mutations must not invalidate saved-story slices")
+    XCTAssertGreaterThan(nodChanges.value, 0)
+    XCTAssertGreaterThan(comfortChanges.value, 0)
+    XCTAssertTrue(model.hasNod(first.id))
+    XCTAssertEqual(model.comfort.look, .evening)
+    XCTAssertEqual(model.comfort.textSize, .larger)
+    XCTAssertEqual(model.comfort.thumbSide, .left)
+  }
+
+  func testInteractiveMutationsWithManySavedStoriesStayOffMainActorAndSkipSavedSync() async throws {
+    let name = "chairside.test.\(UUID().uuidString)"
+    addTeardownBlock { UserDefaults.standard.removePersistentDomain(forName: name) }
+    let defaults = try XCTUnwrap(CountingDefaults(suiteName: name))
+    let cache = try temporaryCache()
+    let server = FakeServer()
+    let now = try samples.now()
+    let fetcher = EditionFetcher(
+      trustedKeys: try samples.trustedKeys(), cache: cache,
+      download: { try await server.answer() })
+
+    let template = try XCTUnwrap(samples.edition().stories.first)
+    let templateData = try JSONEncoder().encode(template)
+    let raw = try XCTUnwrap(try JSONSerialization.jsonObject(with: templateData) as? [String: Any])
+    let day = try XCTUnwrap(ChairsideDate("2027-01-15"))
+    var seeded = ReaderState()
+    seeded.saved.reserveCapacity(500)
+    for _ in 0..<500 {
+      var copy = raw
+      copy["id"] = UUID().uuidString.lowercased()
+      let data = try JSONSerialization.data(withJSONObject: copy)
+      let story = try JSONDecoder().decode(ChairsideStory.self, from: data)
+      seeded.saved.append(SavedStory(story: story, savedOn: day))
+    }
+
+    let seedStore = LocalStore(defaults: defaults)
+    seedStore.state = seeded
+
+    await server.serve(try samples.first())
+    let store = LocalStore(defaults: defaults)
+    let model = ReaderModel(fetcher: fetcher, store: store, voice: RecordingVoice(), now: { now })
+    await model.open()
+    await model.refresh()
+    await store.waitForPendingWrite()
+    XCTAssertEqual(model.savedStories.count, 500)
+
+    defaults.resetCounts()
+    let savedChanges = LockedCounter()
+    withObservationTracking {
+      _ = model.savedStories
+    } onChange: {
+      savedChanges.increment()
+    }
+
+    let storyID = model.stories[0].id
+    for step in 0..<25 {
+      model.toggleNod(storyID)
+      model.updateComfort(look: step.isMultiple(of: 2) ? .evening : .daylight)
+      model.turnOn()
+      model.turnBack()
+    }
+
+    XCTAssertEqual(
+      defaults.writes(forKey: "chairside.state.v1"), 0,
+      "Taps and page turns must not encode 500 saved stories synchronously on @MainActor")
+    XCTAssertEqual(
+      savedChanges.value, 0,
+      "Taps and page turns must not invalidate savedStories")
+
+    await store.waitForPendingWrite()
+    let persisted = LocalStore(defaults: defaults).state
+    XCTAssertEqual(persisted.saved.count, 500)
+    XCTAssertEqual(persisted.comfort.look, .evening)
   }
 
   func testRetractedSavedStorySurfacesNoticeAndIsExcludedFromVisitPrepExport() async throws {
