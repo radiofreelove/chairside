@@ -78,38 +78,9 @@ extension AccessibilityAuditTests {
         ? AuditedScreen.excuse(forWordsGrowingFrom: before, to: after)
         : AuditedScreen.excuse(
           forWordsCutOff: label, from: before, to: after,
-          onAControl: screen.page.isControl(doubt.frame), copy: Self.controlCopy)
+          onAControl: screen.page.isControl(doubt.frame), copy: .chairside)
       settle(doubt.problem, with: excuse, about: doubt.frame, on: screen)
     }
-  }
-
-  private static var controlCopy: AuditedScreen.ControlCopy {
-    AuditedScreen.ControlCopy(
-      rules: [
-        .init(
-          spoken: ChairsideCopy.dockVisitPrepRetracted,
-          drawn: ChairsideCopy.dockVisitPrep,
-          isPrefix: false),
-        .init(
-          spoken: ChairsideCopy.visitConfirmRemove,
-          drawn: ChairsideCopy.visitConfirmRemove,
-          isPrefix: false),
-        .init(
-          spoken: ChairsideCopy.visitReadStoryLabel(headline: ""),
-          drawn: ChairsideCopy.visitReadStory,
-          isPrefix: true),
-        .init(
-          spoken: ChairsideCopy.visitSourceLinkLabel(headline: ""),
-          drawn: ChairsideCopy.sourceLink,
-          isPrefix: true),
-        .init(
-          spoken: ChairsideCopy.visitRemoveStory(headline: ""),
-          drawn: ChairsideCopy.visitRemove,
-          isPrefix: true),
-      ],
-      oneStorySuffix: ChairsideCopy.filterCountAccessibleOne(label: ""),
-      drawnFilterCount: { ChairsideCopy.filterCount(label: $0, count: $1) },
-      spokenFilterMany: { ChairsideCopy.filterCountAccessibleMany(label: $0, count: $1) })
   }
 
   /// How much room some `words` have on `screen`.

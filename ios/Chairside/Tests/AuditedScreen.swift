@@ -1,5 +1,9 @@
 import UIKit
 
+#if !CHAIRSIDE_UI_TESTS
+  @testable import Chairside
+#endif
+
 /// A picture of one screen, and where everything is on it.
 ///
 /// It decides whether a complaint about some words is true.
@@ -75,6 +79,34 @@ struct AuditedScreen {
 
     /// Formats the spoken filter chip label for a topic and count other than 1.
     let spokenFilterMany: @Sendable (String, Int) -> String
+
+    /// The spoken-to-drawn label rules for Chairside's controls.
+    static let chairside = ControlCopy(
+      rules: [
+        .init(
+          spoken: ChairsideCopy.dockVisitPrepRetracted,
+          drawn: ChairsideCopy.dockVisitPrep,
+          isPrefix: false),
+        .init(
+          spoken: ChairsideCopy.visitConfirmRemove,
+          drawn: ChairsideCopy.visitConfirmRemove,
+          isPrefix: false),
+        .init(
+          spoken: ChairsideCopy.visitReadStoryLabel(headline: ""),
+          drawn: ChairsideCopy.visitReadStory,
+          isPrefix: true),
+        .init(
+          spoken: ChairsideCopy.visitSourceLinkLabel(headline: ""),
+          drawn: ChairsideCopy.sourceLink,
+          isPrefix: true),
+        .init(
+          spoken: ChairsideCopy.visitRemoveStory(headline: ""),
+          drawn: ChairsideCopy.visitRemove,
+          isPrefix: true),
+      ],
+      oneStorySuffix: ChairsideCopy.filterCountAccessibleOne(label: ""),
+      drawnFilterCount: { ChairsideCopy.filterCount(label: $0, count: $1) },
+      spokenFilterMany: { ChairsideCopy.filterCountAccessibleMany(label: $0, count: $1) })
   }
 
   /// Maps a spoken control label back to the visible text drawn inside it.
