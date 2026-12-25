@@ -40,8 +40,69 @@ final class StoredStory {
   final Set<IntegritySignal> dismissed;
 }
 
+/// The identifiers and notices of a published story, for a retraction sweep.
+@immutable
+final class SweepStory {
+  /// Creates a sweep record.
+  const SweepStory({
+    required this.storyId,
+    required this.clusterKey,
+    required this.identifiers,
+    required this.notices,
+    required this.dismissed,
+  });
+
+  /// The id of the published story.
+  final String storyId;
+
+  /// The study that it was written from.
+  final String clusterKey;
+
+  /// Public identifiers for the study.
+  final SourceIdentifiers identifiers;
+
+  /// Notices that wait for a person.
+  final Set<IntegritySignal> notices;
+
+  /// Notices that a person has read and dismissed.
+  final Set<IntegritySignal> dismissed;
+}
+
 /// An edition together with the signed envelope around it.
 typedef SignedEdition = ({SignedEditionEnvelope envelope, Edition edition});
+
+/// A flag to save on a published [story].
+@immutable
+final class StoryFlag {
+  /// Creates a flag update.
+  const StoryFlag({required this.story, required this.notices});
+
+  /// The published story to flag.
+  final StoredStory story;
+
+  /// The notices that wait for a person.
+  final Set<IntegritySignal> notices;
+}
+
+/// A retraction or withdrawal to save on a published [story].
+@immutable
+final class StoryRetraction {
+  /// Creates a retraction update.
+  const StoryRetraction({
+    required this.story,
+    required this.status,
+    required this.note,
+  });
+
+  /// The published story to take down.
+  final StoredStory story;
+
+  /// Whether the study was retracted or withdrawn.
+  final RetractionStatus status;
+
+  /// The public note explaining why the story was taken down.
+  final String note;
+}
 
 /// Remembers approved stories and signed editions.
 final class StoryStore {
@@ -90,10 +151,12 @@ final class StoryStore {
   static const _live = 'live';
   static const _rehearsal = 'shadow';
 
-  static const _stories =
-      'SELECT p.* FROM published_stories p '
+  static const _storiesFrom =
+      'FROM published_stories p '
       'JOIN studies s ON s.cluster_key = p.cluster_key '
       "WHERE json_extract(p.audit_json, '\$.mode') = ?";
+
+  static const _stories = 'SELECT p.* $_storiesFrom';
 
   /// Stories that passed every gate and are not in an edition, oldest first.
   Future<List<StoredStory>> waiting() => _find(
@@ -121,11 +184,49 @@ final class StoryStore {
     ],
   );
 
+  /// Published stories from [day] on that have not been retracted, with only
+  /// the fields a retraction sweep checks.
+  Future<List<SweepStory>> publishedForSweepSince(CalendarDate day) async {
+    final rows = await _database.run(
+      'SELECT p.story_id, p.cluster_key, '
+      "json_extract(p.story_json, '\$.primary_source.identifiers') "
+      'AS identifiers_json, '
+      "json_extract(p.audit_json, '\$.notices') AS notices_json, "
+      "json_extract(p.audit_json, '\$.dismissed') AS dismissed_json "
+      '$_storiesFrom AND s.pipeline_status = ? AND p.edition_date >= ? '
+      'AND p.retraction_status IN (?, ?) ORDER BY p.edition_date, p.story_id',
+      [
+        _live,
+        StudyStatus.published.wire,
+        '$day',
+        RetractionStatus.clear.wire,
+        RetractionStatus.flagged.wire,
+      ],
+    );
+    return [for (final row in rows) _sweepStoryFrom(JsonObject.of(row))];
+  }
+
   /// The published story [id], or null when there is none.
   Future<StoredStory?> byId(String id) async => (await _find(
     '$_stories AND s.pipeline_status = ? AND p.story_id = ?',
     [_live, StudyStatus.published.wire, id],
   )).firstOrNull;
+
+  /// The published stories in [ids], keyed by story id.
+  Future<Map<String, StoredStory>> byIds(Iterable<String> ids) async {
+    final unique = {...ids};
+    if (unique.isEmpty) return const {};
+    final found = await _find(
+      '$_stories AND s.pipeline_status = ? '
+      'AND p.story_id IN (SELECT value FROM json_each(?))',
+      [
+        _live,
+        StudyStatus.published.wire,
+        jsonEncode([...unique]),
+      ],
+    );
+    return {for (final story in found) story.story.id: story};
+  }
 
   Future<List<StoredStory>> _find(String sql, List<Object?> values) async => [
     for (final row in await _database.run(sql, values))
@@ -152,6 +253,30 @@ final class StoryStore {
       status: row.choice('retraction_status', RetractionStatus.tryParse),
       notices: signals('notices'),
       dismissed: signals('dismissed'),
+    );
+  }
+
+  static SweepStory _sweepStoryFrom(JsonObject row) {
+    Set<IntegritySignal> signals(String column) {
+      final raw = row.optionalText(column);
+      if (raw == null) return const {};
+      final list = JsonObject.of({
+        'values': jsonDecode(raw),
+      }, path: column).texts('values');
+      return {for (final name in list) IntegritySignal.values.byName(name)};
+    }
+
+    return SweepStory(
+      storyId: row.text('story_id'),
+      clusterKey: row.text('cluster_key'),
+      identifiers: SourceIdentifiers.fromJson(
+        JsonObject.of(
+          jsonDecode(row.text('identifiers_json')),
+          path: 'identifiers_json',
+        ),
+      ),
+      notices: signals('notices_json'),
+      dismissed: signals('dismissed_json'),
     );
   }
 
@@ -262,7 +387,8 @@ final class StoryStore {
   /// Every story id that was published and later retracted, oldest first.
   Future<List<String>> retractedIds() async => [
     for (final row in await _database.run(
-      '$_stories AND s.pipeline_status = ? AND p.retraction_status IN (?, ?) '
+      'SELECT p.story_id $_storiesFrom '
+      'AND s.pipeline_status = ? AND p.retraction_status IN (?, ?) '
       'ORDER BY p.retracted_at, p.story_id',
       [
         _live,
@@ -383,6 +509,68 @@ final class StoryStore {
       now: now,
     );
   }
+
+  /// Saves [flags] and [retractions] in one transaction.
+  Future<void> recordSweep({
+    required DateTime now,
+    List<StoryFlag> flags = const [],
+    List<StoryRetraction> retractions = const [],
+  }) async {
+    if (flags.isEmpty && retractions.isEmpty) return;
+    final at = formatUtcTimestamp(now);
+    await _database.batch([
+      for (final some in flags.slices(_storiesPerStatement))
+        Sql(
+          'UPDATE published_stories SET retraction_status = ?, updated_at = ?, '
+          "audit_json = json_set(audit_json, '\$.notices', "
+          "json(json_extract(v.value, '\$[1]')), '\$.dismissed', "
+          "json(json_extract(v.value, '\$[2]'))) "
+          'FROM json_each(?) AS v '
+          "WHERE published_stories.story_id = json_extract(v.value, '\$[0]')",
+          [
+            RetractionStatus.flagged.wire,
+            at,
+            jsonEncode([
+              for (final it in some)
+                [
+                  it.story.story.id,
+                  [for (final signal in it.notices) signal.name],
+                  [for (final signal in it.story.dismissed) signal.name],
+                ],
+            ]),
+          ],
+        ),
+      for (final some in retractions.slices(_storiesPerStatement)) ...[
+        Sql(
+          'UPDATE published_stories SET '
+          "retraction_status = json_extract(v.value, '\$[1]'), "
+          'retracted_at = ?, '
+          "correction_note = json_extract(v.value, '\$[2]'), "
+          'updated_at = ? '
+          'FROM json_each(?) AS v '
+          "WHERE published_stories.story_id = json_extract(v.value, '\$[0]')",
+          [
+            at,
+            at,
+            jsonEncode([
+              for (final it in some)
+                [it.story.story.id, it.status.wire, it.note],
+            ]),
+          ],
+        ),
+        Sql(
+          'UPDATE studies SET integrity_status = ? '
+          'WHERE cluster_key IN (SELECT value FROM json_each(?))',
+          [
+            IntegrityStatus.retracted.name,
+            jsonEncode([for (final it in some) it.story.clusterKey]),
+          ],
+        ),
+      ],
+    ]);
+  }
+
+  static const _storiesPerStatement = 20;
 
   Future<void> _setNotices(
     StoredStory story,

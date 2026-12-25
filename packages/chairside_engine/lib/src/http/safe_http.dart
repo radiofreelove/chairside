@@ -92,6 +92,9 @@ abstract interface class PageFetcher {
   /// Any status is returned. Throws a [PageFetchException] when there is no
   /// usable answer.
   Future<FetchedPage> fetch(Uri url, {Duration spacing = defaultSpacing});
+
+  /// Closes any open connections held by this fetcher.
+  void close();
 }
 
 /// Reads public pages without ever reaching a private network.
@@ -118,12 +121,15 @@ final class SafeHttpClient implements PageFetcher {
   static const _maxRedirects = 5;
   static const _maxRetries = 2;
   static const _maxRequestedWait = Duration(seconds: 30);
+  static const _idleTimeout = Duration(seconds: 15);
 
   final AddressLookup _lookup;
   final SecureConnector _connect;
   final Wait _wait;
   final Duration Function() _elapsed;
   final Map<String, Duration> _nextTurn = {};
+  final Map<String, InternetAddress> _hostAddress = {};
+  HttpClient? _client;
 
   /// How long one request may take, with its whole answer.
   final Duration timeout;
@@ -134,6 +140,27 @@ final class SafeHttpClient implements PageFetcher {
   static Duration Function() _runningClock() {
     final clock = Stopwatch()..start();
     return () => clock.elapsed;
+  }
+
+  HttpClient get _pool => _client ??= _newClient(_connectAny);
+
+  HttpClient _newClient(
+    Future<ConnectionTask<Socket>> Function(
+      Uri url,
+      String? proxyHost,
+      int? proxyPort,
+    )
+    connectionFactory,
+  ) => HttpClient()
+    ..userAgent = pipelineUserAgent
+    ..findProxy = ((_) => 'DIRECT')
+    ..idleTimeout = _idleTimeout
+    ..connectionFactory = connectionFactory;
+
+  @override
+  void close() {
+    _client?.close(force: true);
+    _client = null;
   }
 
   @override
@@ -171,20 +198,81 @@ final class SafeHttpClient implements PageFetcher {
   }
 
   Future<FetchedPage> _fetchFromAnyAddress(Uri url, Duration spacing) async {
-    final addresses = await _checkedAddresses(url);
-    final (page, address) = await _firstAnswer(url, addresses, spacing);
+    final problem = _problemWith(url);
+    if (problem != null) {
+      throw PageFetchException('A link was refused because $problem.');
+    }
+    await _takeTurn(url.host, spacing);
+    final page = await _send(_pool, url);
     final isRefusedOverIPv6 =
-        address.type == InternetAddressType.IPv6 &&
+        _hostAddress[url.host]?.type == InternetAddressType.IPv6 &&
         (page.statusCode == 401 || page.statusCode == 403);
     if (!isRefusedOverIPv6 || !_isFda(url.host)) return page;
     // The FDA's bot filter turns away some IPv6 networks that it accepts over
     // IPv4.
+    return _fetchOverIPv4(url, spacing, fallback: page);
+  }
+
+  Future<FetchedPage> _fetchOverIPv4(
+    Uri url,
+    Duration spacing, {
+    required FetchedPage fallback,
+  }) async {
+    await _takeTurn(url.host, spacing);
+    final addresses = await _checkedAddresses(url);
     final older = [
       for (final other in addresses)
         if (other.type == InternetAddressType.IPv4) other,
     ];
-    if (older.isEmpty) return page;
-    return (await _firstAnswer(url, older, spacing)).$1;
+    if (older.isEmpty) return fallback;
+    final client = _newClient((_, _, _) => _connectFirst(older, url.host));
+    try {
+      return await _send(client, url);
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  Future<ConnectionTask<Socket>> _connectAny(Uri url, String? _, int? _) async {
+    final addresses = await _checkedAddresses(url);
+    return _connectFirst(
+      addresses,
+      url.host,
+      onConnected: (address) => _hostAddress[url.host] = address,
+    );
+  }
+
+  Future<ConnectionTask<Socket>> _connectFirst(
+    List<InternetAddress> addresses,
+    String host, {
+    void Function(InternetAddress address)? onConnected,
+  }) async {
+    SocketException? lastError;
+    for (final address in addresses) {
+      try {
+        final task = await _connect(address, host);
+        return await task.socket
+            .timeout(
+              timeout,
+              onTimeout: () {
+                task.cancel();
+                throw TimeoutException(
+                  '$host did not answer in time.',
+                  timeout,
+                );
+              },
+            )
+            .then((socket) {
+              onConnected?.call(address);
+              return ConnectionTask.fromSocket(Future.value(socket), () {});
+            });
+      } on SocketException catch (error) {
+        // The next address may still work.
+        lastError = error;
+        continue;
+      }
+    }
+    throw lastError ?? SocketException('The connection to $host failed.');
   }
 
   /// The addresses of the host in [url], once all of them are known to be
@@ -213,33 +301,16 @@ final class SafeHttpClient implements PageFetcher {
     return addresses;
   }
 
-  Future<(FetchedPage, InternetAddress)> _firstAnswer(
-    Uri url,
-    List<InternetAddress> addresses,
-    Duration spacing,
-  ) async {
-    for (final address in addresses) {
-      await _takeTurn(url.host, spacing);
-      final client = HttpClient()
-        ..userAgent = pipelineUserAgent
-        ..findProxy = ((_) => 'DIRECT')
-        ..connectionFactory = ((_, _, _) => _connect(address, url.host));
-      try {
-        return (await _read(client, url).timeout(timeout), address);
-      } on TimeoutException {
-        throw PageFetchException('${url.host} did not answer in time.');
-      } on SocketException {
-        // The next address may still work.
-        continue;
-      } on IOException {
-        break;
-      } on FormatException {
-        throw PageFetchException('${url.host} sent a damaged page.');
-      } finally {
-        client.close(force: true);
-      }
+  Future<FetchedPage> _send(HttpClient client, Uri url) async {
+    try {
+      return await _read(client, url).timeout(timeout);
+    } on TimeoutException {
+      throw PageFetchException('${url.host} did not answer in time.');
+    } on IOException {
+      throw PageFetchException('The connection to ${url.host} failed.');
+    } on FormatException {
+      throw PageFetchException('${url.host} sent a damaged page.');
     }
-    throw PageFetchException('The connection to ${url.host} failed.');
   }
 
   Future<FetchedPage> _read(HttpClient client, Uri url) async {

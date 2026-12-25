@@ -324,6 +324,66 @@ void main() {
     expect(await store.pending(), isEmpty);
   });
 
+  group('deferred source text loading', () {
+    test('pendingMetadata omits source_text from the SELECT list', () async {
+      final source = studyRecord(
+        identifiers: const SourceIdentifiers(
+          doi: '10.5555/Example.1',
+          nct: 'NCT01234567',
+          pmid: '40000001',
+        ),
+        publicationTypes: const ['Randomized Controlled Trial'],
+      );
+      await save([study(source)]);
+      database.statements.clear();
+
+      final [loaded] = await store.pendingMetadata();
+      expect(loaded.clusterKey, 'doi:10.5555/example.1');
+      expect(loaded.source.title, source.title);
+      expect(loaded.source.text, isEmpty);
+      expect(loaded.source.identifiers, source.identifiers);
+      expect(loaded.source.publicationTypes, source.publicationTypes);
+
+      final selectClause = database.statements.single.split('FROM').first;
+      expect(selectClause, isNot(contains('*')));
+      expect(selectClause, isNot(contains('source_text')));
+    });
+
+    test(
+      'sourceTexts loads only requested studies and skips empty lists',
+      () async {
+        final first = study(
+          studyRecord(
+            url: 'https://doi.org/10.5555/first',
+            identifiers: const SourceIdentifiers(doi: '10.5555/first'),
+            text: 'First abstract text.',
+          ),
+        );
+        final second = study(
+          studyRecord(
+            url: 'https://doi.org/10.5555/second',
+            identifiers: const SourceIdentifiers(doi: '10.5555/second'),
+            text: 'Second abstract text.',
+          ),
+        );
+        await save([first, second]);
+        database.statements.clear();
+        final requestsBefore = database.requests;
+
+        expect(await store.sourceTexts(const []), isEmpty);
+        expect(database.requests, requestsBefore);
+
+        final texts = await store.sourceTexts([second.clusterKey]);
+        expect(texts, {second.clusterKey: 'Second abstract text.'});
+        expect(database.statements.single, contains('json_each(?)'));
+        expect(
+          database.statements.single,
+          startsWith('SELECT cluster_key, source_text FROM studies'),
+        );
+      },
+    );
+  });
+
   test('sorts integrity signals into the words of the database', () {
     for (final (signals, status) in [
       (<IntegritySignal>{}, IntegrityStatus.clear),
@@ -404,6 +464,201 @@ void main() {
         ),
       ]);
       expect(await store.purgeExpiredSourceText(now: now), 1);
+    });
+  });
+
+  group('batched decisions and integrity checks', () {
+    test('decideMany updates more than one chunk in one request', () async {
+      final records = [
+        for (var i = 0; i < 25; i++)
+          studyRecord(
+            url: 'https://doi.org/10.5555/decide.$i',
+            identifiers: SourceIdentifiers(doi: '10.5555/decide.$i'),
+          ),
+      ];
+      await save(
+        [for (final record in records) study(record)],
+        seen: [
+          for (final record in records)
+            SeenPage(
+              sourceId: record.sourceId,
+              url: record.url,
+              status: SeenStatus.accepted,
+            ),
+        ],
+      );
+      final pending = await store.pending();
+      database.requests = 0;
+
+      await store.decideMany([
+        for (final (index, item) in pending.indexed)
+          StudyDecision(
+            study: item,
+            status: index.isEven ? StudyStatus.rejected : StudyStatus.notNews,
+            integrity: index == 0 ? IntegrityStatus.retracted : null,
+            reason: index.isEven ? 'freshnessStale' : null,
+          ),
+      ], now: now);
+
+      expect(database.requests, 1);
+      expect(await store.pending(), isEmpty);
+      final rows = database.rows(
+        'SELECT cluster_key, pipeline_status, integrity_status, decision_at '
+        'FROM studies ORDER BY cluster_key',
+      );
+      expect(rows, hasLength(25));
+      final first = rows.firstWhere(
+        (row) => row['cluster_key'] == pending.first.clusterKey,
+      );
+      expect(first['pipeline_status'], 'rejected');
+      expect(first['integrity_status'], 'retracted');
+      expect(first['decision_at'], '2027-01-15T08:20:00Z');
+      final second = rows.firstWhere(
+        (row) => row['cluster_key'] == pending[1].clusterKey,
+      );
+      expect(second['pipeline_status'], 'not_news');
+      expect(second['integrity_status'], 'unavailable');
+
+      final dropReasons = {
+        for (final row in database.rows(
+          'SELECT url_hash, drop_reason FROM seen_urls',
+        ))
+          row['url_hash']! as String: row['drop_reason'],
+      };
+      expect(
+        dropReasons[urlFingerprint(pending.first.source.url)],
+        'rejected: freshnessStale',
+      );
+      expect(dropReasons[urlFingerprint(pending[1].source.url)], 'not_news');
+    });
+
+    test(
+      'recordChecks saves checks and quarantine decisions in one request',
+      () async {
+        final records = [
+          for (var i = 0; i < 25; i++)
+            studyRecord(
+              url: 'https://doi.org/10.5555/check.$i',
+              identifiers: SourceIdentifiers(doi: '10.5555/check.$i'),
+            ),
+        ];
+        await save(
+          [for (final record in records) study(record)],
+          seen: [
+            for (final record in records)
+              SeenPage(
+                sourceId: record.sourceId,
+                url: record.url,
+                status: SeenStatus.accepted,
+              ),
+          ],
+        );
+        final pending = await store.pending();
+        database.requests = 0;
+
+        await store.recordChecks([
+          for (final (index, item) in pending.indexed)
+            if (index < 5)
+              StudyCheck(
+                study: item,
+                status: IntegrityStatus.retracted,
+                decision: StudyDecision(
+                  study: item,
+                  status: StudyStatus.quarantined,
+                  reason: 'integrityRetractedOrTerminated',
+                ),
+              )
+            else
+              StudyCheck(
+                study: item.withCheck(
+                  IntegrityReport(
+                    signals: const {},
+                    identifiers: SourceIdentifiers(
+                      doi: item.source.identifiers.doi,
+                      nct: 'NCT000000${index.toString().padLeft(2, '0')}',
+                    ),
+                    registry: null,
+                  ),
+                ),
+                status: IntegrityStatus.clear,
+              ),
+        ], now: now);
+
+        expect(database.requests, 1);
+        final remaining = await store.pending();
+        expect(remaining, hasLength(20));
+        expect(
+          remaining.every((item) => item.source.identifiers.nct != null),
+          isTrue,
+        );
+        final quarantined = database.rows(
+          'SELECT cluster_key, integrity_status FROM studies '
+          "WHERE pipeline_status = 'quarantined'",
+        );
+        expect(quarantined, hasLength(5));
+        expect(
+          quarantined.every((row) => row['integrity_status'] == 'retracted'),
+          isTrue,
+        );
+      },
+    );
+
+    test('empty batches issue no database requests', () async {
+      database.requests = 0;
+      await store.decideMany(const [], now: now);
+      await store.recordChecks(const [], now: now);
+      expect(database.requests, 0);
+    });
+
+    test('a failing decideMany batch rolls back atomically', () async {
+      final first = studyRecord(
+        url: 'https://doi.org/10.5555/rb.1',
+        identifiers: const SourceIdentifiers(doi: '10.5555/rb.1'),
+      );
+      final second = studyRecord(
+        url: 'https://doi.org/10.5555/rb.2',
+        identifiers: const SourceIdentifiers(doi: '10.5555/rb.2'),
+      );
+      await save(
+        [study(first), study(second)],
+        seen: [
+          SeenPage(
+            sourceId: first.sourceId,
+            url: first.url,
+            status: SeenStatus.accepted,
+          ),
+          SeenPage(
+            sourceId: second.sourceId,
+            url: second.url,
+            status: SeenStatus.accepted,
+          ),
+        ],
+      );
+      final pending = await store.pending();
+      database.execute(
+        'CREATE TRIGGER fail_second_seen BEFORE UPDATE ON seen_urls '
+        "WHEN NEW.url_hash = '${urlFingerprint(second.url)}' "
+        "BEGIN SELECT RAISE(ABORT, 'simulated failure'); END",
+      );
+
+      await expectLater(
+        store.decideMany([
+          for (final item in pending)
+            StudyDecision(
+              study: item,
+              status: StudyStatus.rejected,
+              reason: 'freshnessStale',
+            ),
+        ], now: now),
+        throwsA(isA<CloudflareException>()),
+      );
+      expect(await store.pending(), hasLength(2));
+      expect(
+        database.rows('SELECT DISTINCT drop_reason AS it FROM seen_urls'),
+        [
+          {'it': null},
+        ],
+      );
     });
   });
 

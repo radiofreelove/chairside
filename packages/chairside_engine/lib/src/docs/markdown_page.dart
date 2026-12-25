@@ -44,6 +44,9 @@ final class MarkdownPage {
   static final _address = RegExp(
     r'<(?:https?|mailto):[^>]*>|https?://[^\s)>]+',
   );
+  static final _nonNewline = RegExp('[^\n]');
+  static final _anchorStrip = RegExp(r'[^\p{L}\p{N}\s_-]', unicode: true);
+  static final _whitespace = RegExp(r'\s');
 
   /// The page as it is written.
   final String text;
@@ -91,10 +94,25 @@ final class MarkdownPage {
   }
 
   /// Spaces in place of everything but the ends of lines.
-  static String _blank(String text) => text.replaceAll(RegExp('[^\n]'), ' ');
+  static String _blank(String text) => text.replaceAll(_nonNewline, ' ');
 
-  int _lineAt(int place) =>
-      '\n'.allMatches(text.substring(0, place)).length + 1;
+  late final List<int> _newlines = [
+    for (var i = text.indexOf('\n'); i >= 0; i = text.indexOf('\n', i + 1)) i,
+  ];
+
+  int _lineAt(int place) {
+    var low = 0;
+    var high = _newlines.length;
+    while (low < high) {
+      final mid = (low + high) >> 1;
+      if (_newlines[mid] < place) {
+        low = mid + 1;
+      } else {
+        high = mid;
+      }
+    }
+    return low + 1;
+  }
 
   /// The links and pictures, in order.
   late final List<MarkdownLink> links = [
@@ -137,8 +155,8 @@ final class MarkdownPage {
             );
           })
           .toLowerCase()
-          .replaceAll(RegExp(r'[^\p{L}\p{N}\s_-]', unicode: true), '')
-          .replaceAll(RegExp(r'\s'), '-');
+          .replaceAll(_anchorStrip, '')
+          .replaceAll(_whitespace, '-');
       final count = seen[name] ?? 0;
       seen[name] = count + 1;
       names.add(count == 0 ? name : '$name-$count');
@@ -149,15 +167,22 @@ final class MarkdownPage {
   /// The words of the page. Code, comments, and addresses are spaces, so every
   /// line keeps its number.
   late final String prose = () {
-    var words = _open;
-    for (final link in links) {
-      words = words.replaceRange(
-        link._start,
-        link._end,
-        ' ' * (link._end - link._start),
-      );
+    final String masked;
+    if (links.isEmpty) {
+      masked = _open;
+    } else {
+      final words = StringBuffer();
+      var place = 0;
+      for (final link in links) {
+        words
+          ..write(_open.substring(place, link._start))
+          ..write(' ' * (link._end - link._start));
+        place = link._end;
+      }
+      words.write(_open.substring(place));
+      masked = words.toString();
     }
-    return words.replaceAllMapped(_address, (match) => _blank(match[0]!));
+    return masked.replaceAllMapped(_address, (match) => _blank(match[0]!));
   }();
 
   /// The page with a new address on each link.

@@ -1,9 +1,28 @@
 import 'dart:convert';
 
 import 'package:chairside_core/chairside_core.dart';
+import 'package:meta/meta.dart';
 
 import '../http/cloudflare_api.dart';
 import 'd1_client.dart';
+
+/// One visit to a source to record in the health table.
+@immutable
+final class SourceHealthUpdate {
+  /// Creates a source health update.
+  ///
+  /// The visit went well when [problem] is null.
+  const SourceHealthUpdate({required this.sourceId, this.items, this.problem});
+
+  /// The source that was visited.
+  final String sourceId;
+
+  /// How many items the source listed, if any.
+  final int? items;
+
+  /// What went wrong, or null when the visit went well.
+  final String? problem;
+}
 
 /// The kinds of runs.
 enum JobType {
@@ -156,9 +175,33 @@ final class RunLog {
     int? items,
     String? problem,
   }) async {
+    final sql = _recordSourceSql(
+      SourceHealthUpdate(sourceId: sourceId, items: items, problem: problem),
+      at: formatUtcTimestamp(now),
+    );
+    return _failuresIn(await _database.run(sql.text, sql.values));
+  }
+
+  /// Notes visits to multiple sources in one transaction and returns each
+  /// source's failures in a row, by source id.
+  Future<Map<String, int>> recordSources(
+    List<SourceHealthUpdate> updates, {
+    required DateTime now,
+  }) async {
+    if (updates.isEmpty) return const {};
     final at = formatUtcTimestamp(now);
-    final isFine = problem == null;
-    final rows = await _database.run(
+    final results = await _database.batch([
+      for (final update in updates) _recordSourceSql(update, at: at),
+    ]);
+    return {
+      for (final (index, rows) in results.indexed)
+        updates[index].sourceId: _failuresIn(rows),
+    };
+  }
+
+  static Sql _recordSourceSql(SourceHealthUpdate update, {required String at}) {
+    final isFine = update.problem == null;
+    return Sql(
       'INSERT INTO source_health (source_id, last_attempted_at, '
       'last_succeeded_at, consecutive_failures, last_item_count, last_error) '
       'VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (source_id) DO UPDATE SET '
@@ -171,17 +214,18 @@ final class RunLog {
       'excluded.last_item_count, last_item_count), '
       'last_error = excluded.last_error RETURNING consecutive_failures',
       [
-        sourceId,
+        update.sourceId,
         at,
         if (isFine) at else null,
         if (isFine) 0 else 1,
-        items ?? 0,
-        problem,
+        update.items ?? 0,
+        update.problem,
       ],
     );
-    return switch (rows) {
-      [{'consecutive_failures': final int failures}] => failures,
-      _ => throw unknownDatabaseAnswer,
-    };
   }
+
+  static int _failuresIn(List<Row> rows) => switch (rows) {
+    [{'consecutive_failures': final int failures}] => failures,
+    _ => throw unknownDatabaseAnswer,
+  };
 }

@@ -7,6 +7,7 @@ import '../storage/pipeline_stores.dart';
 import '../storage/run_log.dart';
 import '../storage/story_store.dart';
 import 'edition_publisher.dart';
+import 'worker_queue.dart';
 
 /// Checks the stories of the past year for retractions.
 ///
@@ -49,64 +50,95 @@ final class RetractionSweep {
 
   Future<Map<String, int>> _sweep() async {
     final since = CalendarDate.fromInstant(_now()).addDays(-days);
-    final stories = await _stores.stories.publishedSince(since);
-    final answers = await Future.wait([
-      for (final it in stories)
-        _integrity.signalsFor(it.story.primarySource.identifiers),
-    ]);
+    final stories = await _stores.stories.publishedForSweepSince(since);
+    final answers = await runBounded(
+      stories,
+      (it) => _integrity.signalsFor(it.identifiers),
+      limit: studiesAtOnce,
+    );
     final counts = {'checked': stories.length};
+    final actionable =
+        <
+          ({
+            SweepStory story,
+            Set<IntegritySignal> open,
+            RetractionStatus status,
+          })
+        >[];
     for (final (index, it) in stories.indexed) {
-      final result = await _handle(it, answers[index]);
-      if (answers[index].contains(IntegritySignal.unreachable)) {
+      final signals = answers[index];
+      if (signals.contains(IntegritySignal.unreachable)) {
         counts['unchecked'] = (counts['unchecked'] ?? 0) + 1;
       }
-      if (result != null) counts[result] = (counts[result] ?? 0) + 1;
+      final open = signals.difference(it.dismissed);
+      final status = retractionStatusFor(open);
+      if (status != RetractionStatus.clear) {
+        actionable.add((story: it, open: open, status: status));
+      }
+    }
+    final flags = <StoryFlag>[];
+    final retractions = <StoryRetraction>[];
+    final alerts = <Alert>[];
+    if (actionable.isNotEmpty) {
+      final fullById = await _stores.stories.byIds([
+        for (final entry in actionable) entry.story.storyId,
+      ]);
+      for (final (:story, :open, :status) in actionable) {
+        final full = fullById[story.storyId];
+        if (full == null) continue;
+        switch (status) {
+          case RetractionStatus.clear:
+            break;
+          case RetractionStatus.flagged:
+            final waiting = {
+              ...full.notices,
+              ...open.difference(const {IntegritySignal.unreachable}),
+            };
+            if (waiting.length > full.notices.length) {
+              flags.add(StoryFlag(story: full, notices: waiting));
+            }
+            alerts.add(
+              Alert.needsHumanReview(story: full.story, notices: waiting),
+            );
+            counts['flagged'] = (counts['flagged'] ?? 0) + 1;
+          case RetractionStatus.retracted || RetractionStatus.withdrawn:
+            retractions.add(
+              StoryRetraction(
+                story: full,
+                status: status,
+                note: noteFor(status),
+              ),
+            );
+            alerts.add(
+              Alert.retractionExecuted(story: full.story, status: status),
+            );
+            counts['retracted'] = (counts['retracted'] ?? 0) + 1;
+        }
+      }
+    }
+    if (flags.isNotEmpty || retractions.isNotEmpty) {
+      await _stores.stories.recordSweep(
+        flags: flags,
+        retractions: retractions,
+        now: _now(),
+      );
+    }
+    for (final alert in alerts) {
+      await _alerts.raise(alert);
     }
     if (await _refresh()) counts['refreshed'] = 1;
     _report(counts);
     return counts;
   }
 
-  /// Acts on what the registries said about a story and names what happened.
-  Future<String?> _handle(StoredStory it, Set<IntegritySignal> signals) async {
-    final open = signals.difference(it.dismissed);
-    final status = retractionStatusFor(open);
-    switch (status) {
-      case RetractionStatus.clear:
-        return null;
-      case RetractionStatus.flagged:
-        final waiting = {
-          ...it.notices,
-          ...open.difference(const {IntegritySignal.unreachable}),
-        };
-        if (waiting.length > it.notices.length) {
-          await _stores.stories.flag(it, waiting, now: _now());
-        }
-        await _alerts.raise(
-          Alert.needsHumanReview(story: it.story, notices: waiting),
-        );
-        return 'flagged';
-      case RetractionStatus.retracted || RetractionStatus.withdrawn:
-        await _stores.stories.retract(
-          it,
-          status,
-          note: noteFor(status),
-          now: _now(),
-        );
-        await _alerts.raise(
-          Alert.retractionExecuted(story: it.story, status: status),
-        );
-        return 'retracted';
-    }
-  }
-
   /// Brings the live edition up to date. This also delivers a retraction from
   /// an earlier run that could not publish.
   Future<bool> _refresh() async {
-    if (await _stores.stories.latestEdition() == null) return false;
+    final latest = await _stores.stories.latest();
+    if (latest == null) return false;
     final publisher = await _newPublisher();
     try {
-      return await publisher.refresh();
+      return await publisher.refresh(latest: latest);
     } on ReadBackException {
       await _alerts.raise(Alert.pipelineHealth(PipelineProblem.readBackFailed));
       rethrow;

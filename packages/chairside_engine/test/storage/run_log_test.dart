@@ -183,6 +183,55 @@ void main() {
     });
   });
 
+  test('records health for multiple sources in one request', () async {
+    database.requests = 0;
+    expect(await log.recordSources(const [], now: start), isEmpty);
+    expect(database.requests, 0);
+
+    final first = await log.recordSources([
+      const SourceHealthUpdate(sourceId: 'ema_news', items: 10),
+      const SourceHealthUpdate(sourceId: 'fda_news', problem: 'Down.'),
+      const SourceHealthUpdate(sourceId: 'nci_news', items: 4),
+    ], now: start);
+    expect(database.requests, 1);
+    expect(first, {'ema_news': 0, 'fda_news': 1, 'nci_news': 0});
+
+    final second = await log.recordSources([
+      const SourceHealthUpdate(sourceId: 'ema_news', problem: 'Timed out.'),
+      const SourceHealthUpdate(sourceId: 'fda_news', problem: 'Still down.'),
+      const SourceHealthUpdate(sourceId: 'nci_news', items: 6),
+    ], now: start.add(const Duration(minutes: 5)));
+    expect(database.requests, 2);
+    expect(second, {'ema_news': 1, 'fda_news': 2, 'nci_news': 0});
+
+    expect(
+      database.rows(
+        'SELECT source_id, consecutive_failures, last_item_count, last_error '
+        'FROM source_health ORDER BY source_id',
+      ),
+      [
+        {
+          'source_id': 'ema_news',
+          'consecutive_failures': 1,
+          'last_item_count': 10,
+          'last_error': 'Timed out.',
+        },
+        {
+          'source_id': 'fda_news',
+          'consecutive_failures': 2,
+          'last_item_count': 0,
+          'last_error': 'Still down.',
+        },
+        {
+          'source_id': 'nci_news',
+          'consecutive_failures': 0,
+          'last_item_count': 6,
+          'last_error': null,
+        },
+      ],
+    );
+  });
+
   group('query plans', () {
     test('failuresInARow uses idx_pipeline_runs_job_started', () async {
       await log.failuresInARow(JobType.daily, except: 'run-now');
