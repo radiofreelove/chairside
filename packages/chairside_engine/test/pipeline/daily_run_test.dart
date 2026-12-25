@@ -298,7 +298,7 @@ void main() {
     });
 
     test(
-      'bounds concurrent Gate 2 checks to four and preserves study order',
+      'batches Gate 2 checks with select projection and preserves study order',
       () async {
         for (var number = 1; number <= 8; number++) {
           final day = (15 - number).toString().padLeft(2, '0');
@@ -306,21 +306,15 @@ void main() {
         }
         room.notices['10.5555/example.3'] = ['retraction'];
         room.notices['10.5555/example.7'] = ['withdrawal'];
-
-        var active = 0;
-        var peak = 0;
-        room.onRegistry = (url) async {
-          active++;
-          if (active > peak) peak = active;
-          final studyNumber = int.parse(url.path.split('.').last);
-          await Future<void>.delayed(
-            Duration(milliseconds: (9 - studyNumber) * 4),
-          );
-          active--;
-        };
+        room.registryRequests.clear();
 
         expect(await room.run(), RunStatus.succeeded);
-        expect(peak, 4);
+        expect(room.registryRequests, hasLength(1));
+        final batchUrl = room.registryRequests.single;
+        expect(batchUrl.host, 'api.crossref.org');
+        expect(batchUrl.path, '/works');
+        expect(batchUrl.queryParameters['select'], 'DOI,title,updated-by');
+        expect(batchUrl.queryParameters['rows'], '8');
         expect(room.standing()['study-3'], 'quarantined');
         expect(room.standing()['study-7'], 'quarantined');
         expect(
@@ -330,6 +324,37 @@ void main() {
           ],
           ['Study 1', 'Study 2', 'Study 4', 'Study 5', 'Study 6', 'Study 8'],
         );
+      },
+    );
+
+    test(
+      'deduplicates shared NCTs across candidate studies in Gate 2',
+      () async {
+        room
+          ..listStudy(1, nct: 'NCT01234567')
+          ..listFdaNotice(2, nct: 'NCT01234567');
+        room.registryRequests.clear();
+
+        expect(await room.run(), RunStatus.succeeded);
+        final trialUrls = room.registryRequests
+            .where((u) => u.host == 'clinicaltrials.gov')
+            .toList();
+        expect(trialUrls, hasLength(1));
+        expect(trialUrls.single.queryParameters['filter.ids'], 'NCT01234567');
+        expect(trialUrls.single.queryParameters['pageSize'], '1');
+      },
+    );
+
+    test(
+      'leaves candidate studies pending when a Crossref batch fails',
+      () async {
+        room
+          ..listStudy(1)
+          ..listStudy(2)
+          ..crossrefDown = true;
+        expect(await room.run(), RunStatus.succeeded);
+        expect(services.aiCalls, isEmpty);
+        expect(room.standing(), {'study-1': 'pending', 'study-2': 'pending'});
       },
     );
   });
@@ -744,51 +769,44 @@ void main() {
       expect(await room.stores.stories.waiting(), isEmpty);
     });
 
-    test('re-checks overnight waiting stories with bounded concurrency and '
-        'preserves order', () async {
-      // Accumulate 6 overnight waiting stories (8 approved per day, 6 fit in
-      // each edition) so _publishNew checks more than 4 at once.
-      var nextStudy = 1;
-      for (var day = 0; day < 3; day++) {
-        for (var i = 0; i < 8; i++) {
-          room.listStudy(nextStudy++);
+    test(
+      're-checks overnight waiting stories in a batch and preserves order',
+      () async {
+        // Accumulate 6 overnight waiting stories (8 approved per day, 6 fit in
+        // each edition) so _publishNew checks them in one batch.
+        var nextStudy = 1;
+        for (var day = 0; day < 3; day++) {
+          for (var i = 0; i < 8; i++) {
+            room.listStudy(nextStudy++);
+          }
+          await room.run();
+          addDays(1);
         }
-        await room.run();
-        addDays(1);
-      }
-      final waiting = await room.stores.stories.waiting();
-      expect(waiting, hasLength(6));
+        final waiting = await room.stores.stories.waiting();
+        expect(waiting, hasLength(6));
 
-      final droppedDois = {
-        waiting[1].story.primarySource.identifiers.doi!,
-        waiting[4].story.primarySource.identifiers.doi!,
-      };
-      for (final doi in droppedDois) {
-        room.notices[doi] = ['retraction'];
-      }
+        final droppedDois = {
+          waiting[1].story.primarySource.identifiers.doi!,
+          waiting[4].story.primarySource.identifiers.doi!,
+        };
+        for (final doi in droppedDois) {
+          room.notices[doi] = ['retraction'];
+        }
+        room.registryRequests.clear();
 
-      var active = 0;
-      var peak = 0;
-      room.onRegistry = (url) async {
-        active++;
-        if (active > peak) peak = active;
-        final studyNumber = int.parse(url.path.split('.').last);
-        await Future<void>.delayed(
-          Duration(milliseconds: (30 - studyNumber) * 2),
-        );
-        active--;
-      };
-
-      expect(await room.run(), RunStatus.succeeded);
-      expect(peak, 4);
-      final expectedOrder = [
-        for (final it in waiting)
-          if (!droppedDois.contains(it.story.primarySource.identifiers.doi))
-            it.story.id,
-      ];
-      final live = (await room.liveEdition())!;
-      expect(live.stories.map((it) => it.id), expectedOrder);
-    });
+        expect(await room.run(), RunStatus.succeeded);
+        expect(room.registryRequests, hasLength(1));
+        expect(room.registryRequests.single.path, '/works');
+        expect(room.registryRequests.single.queryParameters['rows'], '6');
+        final expectedOrder = [
+          for (final it in waiting)
+            if (!droppedDois.contains(it.story.primarySource.identifiers.doi))
+              it.story.id,
+        ];
+        final live = (await room.liveEdition())!;
+        expect(live.stories.map((it) => it.id), expectedOrder);
+      },
+    );
   });
 
   test('a second run on the same day adds to the edition', () async {

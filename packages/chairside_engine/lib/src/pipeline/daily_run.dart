@@ -182,11 +182,9 @@ final class DailyRun {
   /// Gate 2. A study that nobody could check stays where it is.
   Future<List<Study>> _checkIntegrity(List<Study> studies) async {
     if (studies.isEmpty) return const [];
-    final reports = await runBounded(
-      studies,
-      (study) => _integrity.check(study.source),
-      limit: _studiesAtOnce,
-    );
+    final reports = await _integrity.checkAll([
+      for (final study in studies) study.source,
+    ]);
     final clear = <Study>[];
     final checks = <StudyCheck>[];
     final quarantined = <({Study study, TurnedDown answer})>[];
@@ -493,15 +491,23 @@ final class DailyRun {
     final stories = _stores.stories;
     final today = CalendarDate.fromInstant(_now());
     final waiting = await stories.waiting();
-    final areReady = await runBounded(
-      waiting,
-      (it) => _isReady(it, today),
-      limit: _studiesAtOnce,
-    );
-    final approved = [
-      for (final (index, it) in waiting.indexed)
-        if (areReady[index]) it.story,
+    final overnight = [
+      for (final it in waiting)
+        if (it.approvedOn != today) it,
     ];
+    final overnightSignals = await _integrity.signalsForAll([
+      for (final it in overnight) it.story.primarySource.identifiers,
+    ]);
+    final signalsByStoryId = {
+      for (final (index, it) in overnight.indexed)
+        it.story.id: overnightSignals[index],
+    };
+    final approved = <Story>[];
+    for (final it in waiting) {
+      if (await _isReady(it, today, signalsByStoryId[it.story.id])) {
+        approved.add(it.story);
+      }
+    }
     final latestEdition = latest?.edition;
     // The stories of an edition that never reached readers come with this one.
     final isOpen =
@@ -537,11 +543,15 @@ final class DailyRun {
   ///
   /// A story that waited overnight is checked again. A bad notice or old age
   /// ends its wait. When nobody answers, it waits another day.
-  Future<bool> _isReady(StoredStory it, CalendarDate today) async {
+  Future<bool> _isReady(
+    StoredStory it,
+    CalendarDate today,
+    Set<IntegritySignal>? signals,
+  ) async {
     if (it.approvedOn == today) return true;
     final Story(:primarySource, :evidenceStage) = it.story;
     final status = IntegrityStatus.of(
-      await _integrity.signalsFor(primarySource.identifiers),
+      signals ?? await _integrity.signalsFor(primarySource.identifiers),
     );
     if (status == IntegrityStatus.unavailable) return false;
     final isOld = checkAge(
