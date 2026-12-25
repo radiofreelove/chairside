@@ -421,6 +421,7 @@ final class DailyRun {
   Future<void> _recordTurnedDown(
     List<({Study study, TurnedDown answer})> turnedDown,
   ) async {
+    final alerts = <Alert>[];
     for (final (:study, :answer) in turnedDown) {
       _count('turned_down');
       for (final reason in answer.reason.split(', ')) {
@@ -428,11 +429,12 @@ final class DailyRun {
       }
       if (study.source.authority == SourceAuthority.usFda &&
           answer.status != StudyStatus.notNews) {
-        await _alerts.raise(
+        alerts.add(
           Alert.tier1Quarantine(url: study.source.url, rules: answer.rules),
         );
       }
     }
+    await _alerts.raiseAll(alerts);
   }
 
   /// Tells the owner about every stage that had to stop.
@@ -441,21 +443,18 @@ final class DailyRun {
       for (final StageBreaker(:problem) in desk.brokenStages) problem,
       if (!_hasNeurons) PipelineProblem.neuronSoftStop,
     };
-    for (final problem in problems) {
-      await _alerts.raise(Alert.pipelineHealth(problem));
-    }
     final SpendBudgetGuard(:caps, spentThisMonthMicroUsd: spent) = desk.budget;
     final month = '${CalendarDate.fromInstant(_now())}'.substring(0, 7);
-    if (caps.isAtWarning(spent)) {
-      await _alerts.raise(
+    final alerts = [
+      for (final problem in problems) Alert.pipelineHealth(problem),
+      if (caps.isAtWarning(spent))
         Alert.spendWarning(month: month, spentMicroUsd: spent, caps: caps),
-      );
-    }
+    ];
     switch (_budgetStop) {
       case null:
         break;
       case SpendDecision.overMonthlyCap:
-        await _alerts.raise(
+        alerts.add(
           Alert.spendHalted(month: month, spentMicroUsd: spent, caps: caps),
         );
       case final stop:
@@ -464,6 +463,7 @@ final class DailyRun {
           '(${stop.wire}).',
         );
     }
+    await _alerts.raiseAll(alerts);
   }
 
   /// Gate 7: puts the day's edition together and publishes it.

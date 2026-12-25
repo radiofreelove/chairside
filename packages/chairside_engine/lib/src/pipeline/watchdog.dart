@@ -43,9 +43,7 @@ final class Watchdog {
       if (await _isOverdue(JobType.sweep, _sweepLimit))
         Alert.pipelineHealth(PipelineProblem.staleSweep),
     ];
-    for (final alert in alerts) {
-      await _alerts.raise(alert);
-    }
+    await _alerts.raiseAll(alerts);
     return {'alerts': alerts.length};
   }
 
