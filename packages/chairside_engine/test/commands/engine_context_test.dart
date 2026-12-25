@@ -5,6 +5,7 @@ import 'package:chairside_engine/chairside_engine.dart';
 import 'package:chairside_engine/src/cli/pipeline_setup.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 import '../support/fake_d1.dart';
@@ -131,6 +132,21 @@ void main() {
       expect(createTableIndex, greaterThanOrEqualTo(0));
       expect(perfIndex, greaterThan(createTableIndex));
       expect(extraIndex, greaterThan(perfIndex));
+    });
+  });
+
+  group('findRepositoryRoot', () {
+    test('finds the repository root from a nested folder', () {
+      final nested = Directory(
+        p.join(repositoryRoot(), 'packages', 'chairside_engine', 'lib'),
+      );
+      expect(findRepositoryRoot(nested).path, repositoryRoot());
+    });
+
+    test('returns the starting folder when outside a repository', () {
+      final outside = Directory.systemTemp.createTempSync('chairside-outside-');
+      addTearDown(() => outside.deleteSync(recursive: true));
+      expect(findRepositoryRoot(outside).path, outside.absolute.path);
     });
   });
 }

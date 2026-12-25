@@ -485,19 +485,6 @@ void main() {
       'Visit prep dock button shows attention styling and count across '
       'one-row, two-row, and stacked layouts and clears when removed',
       (tester) async {
-        BoxDecoration? buttonDecoration(String label) {
-          final button = find.byWidgetPredicate(
-            (widget) => widget is Pressable && widget.label == label,
-          );
-          final boxes = find.descendant(
-            of: button,
-            matching: find.byType(DecoratedBox),
-          );
-          if (boxes.evaluate().isEmpty) return null;
-          return tester.widget<DecoratedBox>(boxes.first).decoration
-              as BoxDecoration?;
-        }
-
         final twoRetracted = ReaderState(
           saved: [
             SavedStory(
@@ -527,7 +514,7 @@ void main() {
           if (scale == 3.1) await reader.scroll(20000);
           final twoLabel = AppCopy.dockVisitPrepCount(2);
           expect(reader.button(twoLabel), findsOneWidget);
-          final box = buttonDecoration(twoLabel);
+          final box = reader.buttonDecoration(twoLabel);
           expect(box, isNotNull);
           expect(box!.color, ChairsidePalette.daylight.wash);
           expect(
@@ -566,7 +553,7 @@ void main() {
         await reader.press(AppCopy.sheetClose);
 
         expect(reader.button(AppCopy.dockVisitPrep), findsOneWidget);
-        expect(buttonDecoration(AppCopy.dockVisitPrep), isNull);
+        expect(reader.buttonDecoration(AppCopy.dockVisitPrep), isNull);
         expect(find.text(AppCopy.retractedSavedNotice), findsNothing);
       },
     );

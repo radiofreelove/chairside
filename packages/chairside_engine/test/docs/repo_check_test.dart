@@ -411,6 +411,27 @@ if (!isCalm) print('Wow!'); // Leftover: ${'TO'
         );
       },
     );
+
+    test(
+      'ignores URLs without preceding whitespace while checking comments',
+      () async {
+        expect(
+          await check({
+            'lib/urls.dart':
+                "const a = 'https://example.com/path!done';\n"
+                "const b = 'http://example.com/a\u2014b';\n"
+                "const c = 'https://example.com'; /"
+                '/ Shout!\n'
+                'final d = 1;\n',
+            'ios/Urls.swift':
+                'let a = "https://example.com/path!done"\n'
+                'let b = "https://example.com" /'
+                '/ Dash \u2014 here\n',
+          }),
+          ['ios/Urls.swift:2: long dash', 'lib/urls.dart:3: exclamation mark'],
+        );
+      },
+    );
   });
 
   group('design_token_and_swift_codegen_parity', () {
@@ -803,6 +824,82 @@ if (!isCalm) print('Wow!'); // Leftover: ${'TO'
         );
       },
     );
+
+    test('every banned follower domain is detected', () async {
+      final domains = [
+        joined(['fonts.google', 'apis.com']),
+        joined(['fonts.g', 'static.com']),
+        joined(['use.type', 'kit.net']),
+        joined(['googletag', 'manager.com']),
+        joined(['google-', 'analytics.com']),
+        joined(['double', 'click.net']),
+        joined(['app-', 'measurement.com']),
+        joined(['firebase', 'io.com']),
+        joined(['supa', 'base.co']),
+        joined(['sentry', '.io']),
+        joined(['mix', 'panel.com']),
+        joined(['ampli', 'tude.com']),
+        joined(['post', 'hog.com']),
+        joined(['connect.face', 'book.net']),
+      ];
+      expect(await check({'lib/trackers.txt': domains.join('\n')}), [
+        for (final (index, domain) in domains.indexed)
+          'lib/trackers.txt:${index + 1}: $domain follows readers around. '
+              'Leave it out.',
+      ]);
+    });
+
+    test(
+      'multiple banned domains on one line report in left-to-right order',
+      () async {
+        final first = joined(['connect.face', 'book.net']);
+        final second = joined(['sentry', '.io']);
+        final third = joined(['supa', 'base.co']);
+        final fourth = joined(['mix', 'panel.com']);
+        expect(
+          await check({
+            'lib/row.txt': '$first and $second$third then $fourth\n',
+          }),
+          [
+            'lib/row.txt:1: $first follows readers around. Leave it out.',
+            'lib/row.txt:1: $second follows readers around. Leave it out.',
+            'lib/row.txt:1: $third follows readers around. Leave it out.',
+            'lib/row.txt:1: $fourth follows readers around. Leave it out.',
+          ],
+        );
+      },
+    );
+
+    test(
+      'follower matching is case-sensitive and guards short TLD prefixes',
+      () async {
+        final coWithCom = joined(['supa', 'base.com']);
+        final coDomain = joined(['supa', 'base.co']);
+        expect(
+          await check({
+            'lib/clean.txt': [
+              '.com',
+              '.net',
+              '.io',
+              '.co',
+              'a.com x.net y.io z.co',
+              joined(['SENTRY', '.IO']),
+              joined(['Sentry', '.io']),
+              joined(['sentry', '.IO']),
+              joined(['Fonts.google', 'apis.com']),
+              joined(['USE.TYPE', 'KIT.NET']),
+            ].join('\n'),
+            'lib/co_com.txt': 'https://$coWithCom/v1\n',
+          }),
+          ['lib/co_com.txt:1: $coDomain follows readers around. Leave it out.'],
+        );
+      },
+    );
+
+    test('safety_checks.dart passes its own check cleanly', () async {
+      const path = 'packages/chairside_engine/lib/src/docs/safety_checks.dart';
+      expect(await check({path: ours(path)}), isEmpty);
+    });
   });
 
   group('workflow_sha_pinning_and_permissions', () {

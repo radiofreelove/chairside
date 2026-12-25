@@ -379,6 +379,9 @@ void main() {
       expect(byTerm[AppCopy.glossaryHeading], contains('when needed'));
       expect(byTerm['Study notes'], contains('How it works'));
       expect(byTerm['Study notes'], contains('still unknown'));
+      expect(byTerm['Study notes'], contains('publisher'));
+      expect(byTerm['Study notes'], contains('publication date'));
+      expect(byTerm['Study notes'], contains('NCT, PMID, DOI'));
       expect(byTerm['Study notes'], isNot(contains('clinical words')));
     });
 
@@ -499,6 +502,9 @@ void main() {
       expect(paragraphs[1], contains('study notes'));
       expect(paragraphs[1], contains('how it works'));
       expect(paragraphs[1], contains('still unknown'));
+      expect(paragraphs[1], contains('publisher'));
+      expect(paragraphs[1], contains('publication date'));
+      expect(paragraphs[1], contains('NCT, PMID, DOI'));
       expect(paragraphs[1], isNot(contains('clinical words')));
       expect(paragraphs[1], isNot(contains(AppCopy.glossaryHeading)));
     });
@@ -628,6 +634,23 @@ void main() {
       );
       expect(PageVerifier(site).problemsOf('/corrections.html'), isEmpty);
     });
+
+    test('explains how Visit prep flags and excludes retracted stories', () {
+      final words = wordsOf(
+        pageOf(
+          sites['repository public']!,
+          '/corrections.html',
+        ).querySelector('main'),
+      );
+      for (final text in [
+        AppCopy.dockVisitPrep,
+        'flags any retracted saved story',
+        'count until you remove it',
+        'leaves retracted stories out when you share or print',
+      ]) {
+        expect(words, contains(text));
+      }
+    });
   });
 
   group('privacy', () {
@@ -673,6 +696,28 @@ void main() {
             reason: '$name: ${item.querySelector('summary')?.text}',
           );
         }
+      }
+    });
+
+    test('names retry, read-aloud, and deletion safety controls', () {
+      final words = wordsOf(
+        pageOf(
+          sites['repository public']!,
+          '/support.html',
+        ).querySelector('main'),
+      );
+      for (final text in [
+        'Press ${AppCopy.retry} in the app',
+        AppCopy.listenPause,
+        AppCopy.listenResume,
+        AppCopy.listenOn,
+        'pauses on its own',
+        AppCopy.visitRemove,
+        'private question or came from an earlier edition',
+        'confirm',
+        AppCopy.visitUndo,
+      ]) {
+        expect(words, contains(text));
       }
     });
   });

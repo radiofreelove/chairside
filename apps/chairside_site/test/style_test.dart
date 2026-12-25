@@ -201,49 +201,63 @@ void main() {
     );
   });
 
-  test('keeps covered story controls out of the tab order while keeping non-interactive content visible behind a scrim', () {
+  test('yields the background story cleanly while a tool sheet is open', () {
     final hidden = RegExp(
       r'\.device:has\(\.tool\[open\]\)\s*\.sheet-page\s*\{([^{}]*)\}',
     ).firstMatch(code)?[1];
     expect(hidden, contains('visibility: hidden;'));
     expect(hidden, contains('pointer-events: none;'));
 
-    final visibleChildren = RegExp(
-      r'\.device:has\(\.tool\[open\]\)\s*\.sheet-page\s*>\s*\*\s*\{([^{}]*)\}',
-    ).firstMatch(code)?[1];
-    expect(visibleChildren, contains('visibility: visible;'));
-
-    final hiddenControls = RegExp(
-      r'\.device:has\(\.tool\[open\]\)\s*\.sheet-page\s*'
-      r':is\(a,\s*button,\s*input,\s*summary,\s*\[tabindex\]\)\s*\{([^{}]*)\}',
-    ).firstMatch(code)?[1];
-    expect(hiddenControls, contains('visibility: hidden;'));
-
-    final scrim = RegExp(
-      r'\.device:has\(\.tool\[open\]\)::before\s*\{([^{}]*)\}',
-    ).firstMatch(code)?[1];
-    expect(scrim, isNotNull);
-    expect(scrim, contains('content: "";'));
-    expect(scrim, contains('pointer-events: none;'));
-    expect(scrim, matches(RegExp(r'color-mix\([^;]*var\(--canvas\)')));
-
-    final reducedTransparency = RegExp(
-      r'@media \(prefers-reduced-transparency: reduce\) '
-      r'\{((?:[^{}]*\{[^{}]*\})*[^{}]*)\}',
-    ).allMatches(code).map((match) => match[1]!).join('\n');
-    final reducedScrim = RegExp(
-      r'\.device:has\(\.tool\[open\]\)::before\s*\{([^{}]*)\}',
-    ).firstMatch(reducedTransparency)?[1];
     expect(
-      reducedScrim,
-      anyOf(contains('display: none;'), contains('background: none;')),
+      code,
+      isNot(
+        matches(
+          RegExp(r'\.device:has\(\.tool\[open\]\)\s*\.sheet-page\s*>\s*\*'),
+        ),
+      ),
     );
-
-    final forced = RegExp(
-      r'@media \(forced-colors: active\) \{((?:[^{}]*\{[^{}]*\})*[^{}]*)\}',
-    ).firstMatch(code)?[1];
-    expect(forced, contains('.device:has(.tool[open])::before'));
+    expect(
+      code,
+      isNot(
+        matches(
+          RegExp(r'\.device:has\(\.tool\[open\]\)\s*\.sheet-page\s*:is\('),
+        ),
+      ),
+    );
+    expect(
+      code,
+      isNot(matches(RegExp(r'\.device:has\(\.tool\[open\]\)::before'))),
+    );
   });
+
+  test(
+    'styles active Filter and Visit prep dock cues and filtered end card',
+    () {
+      final activeDock = RegExp(
+        r'\.device:has\(#studio-topic-1:checked,\s*#studio-topic-2:checked\)\s*'
+        r'\.tool-filter:not\(\[open\]\)\s*>\s*summary,\s*'
+        r'\.device:has\(\[name="studio-save"\]:checked\)\s*'
+        r'\.tool-visit:not\(\[open\]\)\s*>\s*summary\s*\{([^{}]*)\}',
+      ).firstMatch(code)?[1];
+      expect(activeDock, isNotNull);
+      expect(activeDock, contains('border-color: var(--control-border);'));
+      expect(activeDock, contains('background: var(--wash);'));
+
+      expect(code, contains('.filter-one'));
+      expect(code, contains('.filter-two'));
+      expect(code, contains('.visit-one'));
+      expect(code, contains('.visit-two'));
+      expect(code, contains('.rest-all'));
+      expect(code, contains('.rest-filtered'));
+
+      final forced = RegExp(
+        r'@media \(forced-colors: active\) \{((?:[^{}]*\{[^{}]*\})*[^{}]*)\}',
+      ).firstMatch(code)?[1];
+      expect(forced, isNotNull);
+      expect(forced, contains('.tool-filter:not([open])'));
+      expect(forced, contains('.tool-visit:not([open])'));
+    },
+  );
 
   test('moves only for readers who have not asked for less motion', () {
     final outside = code.replaceAll(
@@ -277,8 +291,16 @@ void main() {
 
     final device = ruleBody(RegExp(r'^\.device$'));
     expect(device, contains('container: phone / size;'));
-    expect(device, matches(RegExp(r'height:\s*min\([^;]*\b88vh\b[^;]*\);')));
-    expect(device, matches(RegExp(r'height:\s*min\([^;]*\b88svh\b[^;]*\);')));
+    expect(
+      device,
+      matches(RegExp(r'height:\s*clamp\(28rem,\s*88vh,\s*47rem\);')),
+    );
+    expect(
+      device,
+      matches(RegExp(r'height:\s*clamp\(28rem,\s*88svh,\s*47rem\);')),
+    );
+    expect(device, isNot(matches(RegExp(r'overflow-wrap:\s*normal\b'))));
+    expect(device, matches(RegExp(r'overflow-wrap:\s*anywhere;')));
     for (final minHeight in RegExp(
       r'min-height\s*:\s*([^;]+);',
     ).allMatches(device)) {
@@ -380,6 +402,52 @@ void main() {
     expect(fade, isNotNull);
     expect(fade, contains('height:'));
     expect(fade, isNot(contains('7rem')));
+  });
+
+  test('keeps tool sheets usable and wraps masthead and figures in narrow or short frames', () {
+    final shortSheet = RegExp(
+      r'@container phone \(height < 32rem\) \{((?:[^{}]*\{[^{}]*\})*[^{}]*)\}',
+    ).firstMatch(code)?[1];
+    expect(
+      shortSheet,
+      isNotNull,
+      reason: 'site.css must include @container phone (height < 32rem)',
+    );
+    final toolSheet = RegExp(r'\.tool-sheet\s*\{([^{}]*)\}')
+        .firstMatch(shortSheet!)?[1];
+    expect(toolSheet, contains('max-height: calc(100cqh - 2.5rem);'));
+
+    final sheetBody = RegExp(r'\.sheet-body\s*\{([^{}]*)\}')
+        .firstMatch(shortSheet)?[1];
+    expect(sheetBody, contains('padding-block: var(--space-l);'));
+
+    final mastheadChildren = RegExp(r'\.masthead\s*>\s*\*\s*\{([^{}]*)\}')
+        .firstMatch(code)?[1];
+    expect(mastheadChildren, contains('min-width: 0;'));
+
+    final figureChildren = RegExp(r'\.figure\s*>\s*\*\s*\{([^{}]*)\}')
+        .firstMatch(code)?[1];
+    expect(figureChildren, contains('min-width: 0;'));
+
+    final narrow = RegExp(
+      r'@container phone \(width < 20rem\) \{((?:[^{}]*\{[^{}]*\})*[^{}]*)\}',
+    ).firstMatch(code)?[1];
+    expect(
+      narrow,
+      isNotNull,
+      reason: 'site.css must include @container phone (width < 20rem)',
+    );
+    final narrowMasthead = RegExp(r'\.masthead\s*\{([^{}]*)\}')
+        .firstMatch(narrow!)?[1];
+    expect(narrowMasthead, contains('grid-template-columns: minmax(0, 1fr);'));
+
+    final narrowFigures = RegExp(r'\.figures\s*\{([^{}]*)\}')
+        .firstMatch(narrow)?[1];
+    expect(narrowFigures, contains('grid-template-columns: minmax(0, 1fr);'));
+
+    final narrowCaption = RegExp(r'\.figure-caption\s*\{([^{}]*)\}')
+        .firstMatch(narrow)?[1];
+    expect(narrowCaption, contains('grid-column: 1;'));
   });
 
   test(
@@ -605,6 +673,81 @@ void main() {
       reason: 'site.css must keep the base .sheet-page rule',
     );
     expect(baseSheetPage, contains('scroll-margin-top: var(--space-xxl);'));
+  });
+
+  test('contains footer grids and guards two-column phone masthead by width', () {
+    String rulesFor(String selector) {
+      final matches = [
+        for (final rule in RegExp(r'([^{}]*)\{([^{}]*)\}').allMatches(code))
+          if (rule[1]!.split(',').map((s) => s.trim()).contains(selector))
+            rule[2]!,
+      ];
+      expect(matches, isNotEmpty, reason: 'missing rule for $selector');
+      return matches.join('\n');
+    }
+
+    for (final selector in const ['.site-footer > *', '.publisher > *']) {
+      expect(
+        rulesFor(selector),
+        contains('min-width: 0;'),
+        reason: '$selector must allow grid tracks to shrink',
+      );
+    }
+
+    for (final selector in const ['.publisher p', '.publisher a']) {
+      expect(
+        rulesFor(selector),
+        contains('overflow-wrap: anywhere;'),
+        reason: '$selector must wrap long contact addresses at 200% zoom',
+      );
+    }
+
+    for (final selector in const ['.masthead', '.masthead > p']) {
+      final body = rulesFor(selector);
+      expect(
+        body,
+        contains('min-width: 0;'),
+        reason: '$selector must allow grid items to shrink inside .device',
+      );
+      expect(
+        body,
+        matches(RegExp(r'overflow-wrap:\s*(?:break-word|anywhere);')),
+        reason: '$selector must wrap enlarged text inside .device',
+      );
+    }
+
+    final shortOnly = RegExp(
+      r'@container phone \(height < 36rem\) \{((?:[^{}]*\{[^{}]*\})*[^{}]*)\}',
+    ).firstMatch(code)?[1];
+    expect(shortOnly, isNotNull);
+    expect(
+      shortOnly,
+      isNot(contains('grid-template-columns: 1fr auto;')),
+      reason:
+          'short-only phone query must not force two masthead columns '
+          'without a container width guard',
+    );
+
+    final shortAndWide = RegExp(
+      r'@container phone \(height < 36rem\) and \(width >= 20rem\) '
+      r'\{((?:[^{}]*\{[^{}]*\})*[^{}]*)\}',
+    ).firstMatch(code)?[1];
+    expect(
+      shortAndWide,
+      isNotNull,
+      reason:
+          'site.css must guard two-column .masthead behind '
+          '@container phone (height < 36rem) and (width >= 20rem)',
+    );
+
+    final guardedMasthead = RegExp(r'\.masthead\s*\{([^{}]*)\}')
+        .firstMatch(shortAndWide!)?[1];
+    expect(guardedMasthead, contains('grid-template-columns: 1fr auto;'));
+
+    final guardedFullWidth = RegExp(
+      r'\.masthead-line,\s*\.masthead-notice\s*\{([^{}]*)\}',
+    ).firstMatch(shortAndWide)?[1];
+    expect(guardedFullWidth, contains('grid-column: 1 / -1;'));
   });
 
   test(

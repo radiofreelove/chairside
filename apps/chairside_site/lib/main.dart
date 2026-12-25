@@ -14,7 +14,7 @@ Future<void> main(List<String> arguments) async {
     exitCode = 64;
     return;
   }
-  final root = _repositoryRoot();
+  final root = findRepositoryRoot();
   final output = Directory(
     arguments.isEmpty ? p.join(root.path, 'build', 'site') : arguments.single,
   );
@@ -38,16 +38,4 @@ Future<void> main(List<String> arguments) async {
       ..writeAsBytesSync(bytes);
   }
   stdout.writeln('Wrote ${files.length} files to ${output.path}.');
-}
-
-Directory _repositoryRoot() {
-  for (var folder = Directory.current.absolute; ; folder = folder.parent) {
-    if (File(p.join(folder.path, 'config', 'design_tokens.json'))
-        .existsSync()) {
-      return folder;
-    }
-    if (folder.path == folder.parent.path) {
-      throw StateError('This is not inside the Chairside repository.');
-    }
-  }
 }
