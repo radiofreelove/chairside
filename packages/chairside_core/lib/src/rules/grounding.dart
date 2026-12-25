@@ -13,13 +13,12 @@ import 'trial_design.dart';
 
 /// Checks how the story words its results against the source: hazard ratio
 /// arithmetic, absolute numbers, comparators, direction, and survival claims.
-List<Finding> checkGrounding(StoryDraft draft, SourceRecord source) => [
-  ..._checkRatioFraming(draft, source),
-  ..._checkAbsoluteMeasures(draft, source),
-  ..._checkComparators(draft, source),
-  ..._checkDirection(draft, source),
-  ...checkSurvivalClaims(draft, source),
-];
+List<Finding> checkGrounding(StoryDraft draft, SourceRecord source) =>
+    checkGroundingWithContext(
+      draft,
+      source,
+      ParsedDraftContext.of(draft, source),
+    );
 
 /// Checks grounding rules using pre-parsed call-scoped [context].
 List<Finding> checkGroundingWithContext(
@@ -33,14 +32,6 @@ List<Finding> checkGroundingWithContext(
   ..._checkDirectionWithContext(source, context),
   ...checkSurvivalClaimsWithContext(source, context),
 ];
-
-Iterable<({String field, String sentence})> _sentences(StoryDraft draft) sync* {
-  for (final MapEntry(key: field, value: text) in draft.claimFields.entries) {
-    for (final sentence in clinicalSentences(text)) {
-      yield (field: field, sentence: sentence);
-    }
-  }
-}
 
 Iterable<({String field, String sentence})> _contextSentences(
   ParsedDraftContext context,
@@ -83,21 +74,6 @@ final _lowered = anyCase(
 final _raised = anyCase(
   r'\b(?:rais(?:ed|es|ing)|higher|increas\w*|greater|more|rose)\b',
 );
-
-Iterable<Finding> _checkRatioFraming(
-  StoryDraft draft,
-  SourceRecord source,
-) sync* {
-  final numbers = SourceNumbers.of(source);
-  for (final (:field, :sentence) in _sentences(draft)) {
-    yield* _ratioFramingFindings(
-      field,
-      sentence,
-      parseQuantities(sentence),
-      numbers,
-    );
-  }
-}
 
 Iterable<Finding> _checkRatioFramingWithContext(
   ParsedDraftContext context,
@@ -217,36 +193,12 @@ bool givesAbsoluteMeasure(
   SourceNumbers numbers, {
   Set<Endpoint> wanted = const {},
   Map<String, Set<Endpoint>> sourceOutcomes = const {},
-}) {
-  for (final sentence in clinicalSentences(text)) {
-    for (final (:quantity, :endpoints) in attributeEndpoints(sentence)) {
-      final isAbsolute = switch (quantity.unit) {
-        QuantityUnit.percentagePoint || QuantityUnit.pair => true,
-        QuantityUnit.percent =>
-          !_isRelative(quantity, sentence) &&
-              numbers.contains(quantity, sentence),
-        final unit when QuantityUnit.time.contains(unit) =>
-          endpoints.any((endpoint) => endpoint.isTimeToEvent) &&
-              !isTimeOrTreatmentMarker(quantity, sentence),
-        _ => false,
-      };
-      if (!isAbsolute) continue;
-      if (endpoints.length == 1 &&
-          endpoints.contains(Endpoint.safety) &&
-          !wanted.contains(Endpoint.safety)) {
-        continue;
-      }
-      if (wanted.isNotEmpty) {
-        final resolved = endpoints.isNotEmpty
-            ? endpoints
-            : (sourceOutcomes[quantity.key] ?? const <Endpoint>{});
-        if (!resolved.any(wanted.contains)) continue;
-      }
-      return true;
-    }
-  }
-  return false;
-}
+}) => _givesAbsoluteMeasureInParsed(
+  [for (final sentence in clinicalSentences(text)) ParsedSentence.of(sentence)],
+  numbers,
+  wanted: wanted,
+  sourceOutcomes: sourceOutcomes,
+);
 
 bool _givesAbsoluteMeasureInParsed(
   List<ParsedSentence> sentences,
@@ -333,60 +285,6 @@ Iterable<Finding> _checkAbsoluteMeasuresWithContext(
     if (scope.any(
       (otherField) => _givesAbsoluteMeasureInParsed(
         context.claimSentences[otherField]!,
-        numbers,
-        wanted: wanted,
-        sourceOutcomes: resolvedOutcomes,
-      ),
-    )) {
-      continue;
-    }
-    yield Finding(
-      RuleId.absoluteMeasureMissing,
-      field == 'why_it_matters'
-          ? 'Give the plain group numbers in this same field, or remove the '
-                'relative number.'
-          : 'Give the plain group numbers near this relative number, or remove '
-                'it.',
-      field: field,
-    );
-  }
-}
-
-Iterable<Finding> _checkAbsoluteMeasures(
-  StoryDraft draft,
-  SourceRecord source,
-) sync* {
-  final numbers = SourceNumbers.of(source);
-  Map<String, Set<Endpoint>>? outcomes;
-  final takeaways = [for (final item in draft.keyTakeaways) item.text];
-  final layerOne = [draft.headline, draft.whyItMatters, ...takeaways];
-  final everything = [...layerOne, draft.howItWorks, draft.whatsMissing];
-
-  final scopes = {
-    'headline': (draft.headline, layerOne),
-    'why_it_matters': (draft.whyItMatters, [draft.whyItMatters]),
-    for (final (index, text) in takeaways.indexed)
-      'key_takeaways[$index].text': (text, layerOne),
-    'how_it_works': (draft.howItWorks, everything),
-    'whats_missing': (draft.whatsMissing, everything),
-  };
-  for (final MapEntry(key: field, value: (text, scope)) in scopes.entries) {
-    if (!usesRelativeFraming(text)) continue;
-    final wanted = <Endpoint>{};
-    for (final sentence in clinicalSentences(text)) {
-      if (!usesRelativeFraming(sentence)) continue;
-      final endpoints = [
-        for (final mention in endpointMentions(sentence)) mention.endpoint,
-      ];
-      final nonSafety = endpoints.where((it) => it != Endpoint.safety);
-      wanted.addAll(nonSafety.isNotEmpty ? nonSafety : endpoints);
-    }
-    final resolvedOutcomes = wanted.isEmpty
-        ? const <String, Set<Endpoint>>{}
-        : (outcomes ??= sourceOutcomes(source));
-    if (scope.any(
-      (other) => givesAbsoluteMeasure(
-        other,
         numbers,
         wanted: wanted,
         sourceOutcomes: resolvedOutcomes,
@@ -508,9 +406,6 @@ final _standardCareRef = anyCase(
   r'\b(?:standard (?:treatment|care|therapy)|usual (?:treatment|care|therapy)|'
   r'control (?:group|arm))\b',
 );
-
-Iterable<Finding> _checkComparators(StoryDraft draft, SourceRecord source) =>
-    _checkComparatorsIn(_sentences(draft), source);
 
 Iterable<Finding> _checkComparatorsWithContext(
   SourceRecord source,
@@ -723,9 +618,6 @@ Set<_Direction> _sourceDirections(SourceRecord source) {
   if (isSuperior) directions.add(_Direction.better);
   return directions;
 }
-
-Iterable<Finding> _checkDirection(StoryDraft draft, SourceRecord source) =>
-    _checkDirectionIn(_sentences(draft), source);
 
 Iterable<Finding> _checkDirectionWithContext(
   SourceRecord source,

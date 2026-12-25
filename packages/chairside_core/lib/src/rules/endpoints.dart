@@ -485,33 +485,8 @@ Set<Endpoint>? _outcomesOf(
 
 /// Checks that every result in the story keeps the outcome it has in the
 /// source.
-List<Finding> checkEndpoints(StoryDraft draft, SourceRecord source) {
-  final sourceSentences = clinicalSentences(source.groundingText);
-  final sourceQuantities = [
-    for (final sentence in sourceSentences) parseQuantities(sentence),
-  ];
-  final numbers = sourceNumbersFromParsed(sourceSentences, sourceQuantities);
-  final outcomes = sourceOutcomesFromParsed(sourceSentences, sourceQuantities);
-
-  return [
-    for (final MapEntry(key: field, value: text) in draft.claimFields.entries)
-      for (final sentence in clinicalSentences(text))
-        for (final (:quantity, :endpoints) in attributeEndpoints(sentence))
-          if (_isResult(quantity, sentence))
-            if (_outcomesOf(quantity, outcomes, numbers)
-                case final sourceOutcomes?)
-              for (final claimed in endpoints)
-                if (_conflicts(claimed, sourceOutcomes, endpoints))
-                  Finding(
-                    RuleId.endpointMismatch,
-                    'The source does not report this number as '
-                    '${claimed.description}. It belongs to '
-                    '${_describe(sourceOutcomes)}.',
-                    field: field,
-                    excerpt: quantity.text,
-                  ),
-  ];
-}
+List<Finding> checkEndpoints(StoryDraft draft, SourceRecord source) =>
+    checkEndpointsWithContext(ParsedDraftContext.of(draft, source));
 
 /// Checks endpoints using pre-parsed call-scoped [context].
 List<Finding> checkEndpointsWithContext(ParsedDraftContext context) {
