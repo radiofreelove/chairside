@@ -121,4 +121,4 @@ dart run chairside_engine codegen --check
 dart run chairside_engine check
 ```
 
-Run `flutter test` in `apps/chairside_flutter` when a screen has changed, and `tool/api_docs.sh` when a public comment has. When a shell script or workflow has changed, run `git ls-files -z '*.sh' | xargs -0 shellcheck --severity=style` and `actionlint .github/workflows/*.yml`. The Swift app is built and tested on GitHub, by [`ios-ci-release.yml`](.github/workflows/ios-ci-release.yml).
+Run `flutter test` in `apps/chairside_flutter` when a screen has changed, and `tool/api_docs.sh` when a public comment has. When a shell script, Git hook, or workflow has changed, run `git ls-files -z '*.sh' '.githooks/*' | xargs -0 shellcheck --severity=style` and `actionlint`. The Swift app is built and tested on GitHub, by [`ios-ci-release.yml`](.github/workflows/ios-ci-release.yml).

@@ -103,8 +103,15 @@ final class CorrectionsLog {
   ///
   /// Throws an [EditionFormatException] for a broken field and for entries
   /// that are not newest first.
-  factory CorrectionsLog.fromJson(Object? value) {
-    final json = JsonObject.of(value)
+  factory CorrectionsLog.fromJson(Object? value) =>
+      CorrectionsLog._fromJson(JsonObject.of(value));
+
+  /// Reads the log from the text of its file.
+  factory CorrectionsLog.parse(String text) =>
+      CorrectionsLog._fromJson(JsonObject.parse(text));
+
+  factory CorrectionsLog._fromJson(JsonObject json) {
+    json
       ..constantText('format', _formatName)
       ..constantInteger('version', _formatVersion);
     final entries = [
@@ -115,15 +122,6 @@ final class CorrectionsLog {
       json.fail('entries', 'not in order, newest first');
     }
     return CorrectionsLog._(List.unmodifiable(entries));
-  }
-
-  /// Reads the log from the text of its file.
-  factory CorrectionsLog.parse(String text) {
-    try {
-      return CorrectionsLog.fromJson(jsonDecode(text));
-    } on FormatException {
-      throw const EditionFormatException('', 'not JSON');
-    }
   }
 
   static const _formatName = 'chairside.corrections';

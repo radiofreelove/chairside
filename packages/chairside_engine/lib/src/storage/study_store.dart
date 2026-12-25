@@ -270,8 +270,8 @@ final class StudyStore {
   Study? _studyFrom(JsonObject row, {String? text}) {
     final config = _sources[row.text('primary_source_id')];
     if (config == null) return null;
-    final metadata = JsonObject.of(
-      jsonDecode(row.text('registry_metadata_json')),
+    final metadata = JsonObject.parse(
+      row.text('registry_metadata_json'),
       path: 'registry_metadata_json',
     );
     return Study(
@@ -459,8 +459,9 @@ final class StudyStore {
         'UPDATE published_stories '
         "SET audit_json = json_remove(audit_json, '\$.quotes') "
         "WHERE json_type(audit_json, '\$.quotes') IS NOT NULL "
-        'AND cluster_key IN (SELECT cluster_key FROM studies '
-        'WHERE source_text_purged_at IS NOT NULL)',
+        'AND EXISTS (SELECT 1 FROM studies s '
+        'WHERE s.cluster_key = published_stories.cluster_key '
+        'AND s.source_text_purged_at IS NOT NULL)',
       ),
     ]);
     return results[0].length + results[1].length;

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'calendar_date.dart';
 import 'edition_format_exception.dart';
 
@@ -16,6 +18,20 @@ final class JsonObject {
       throw EditionFormatException(path, 'expected an object');
     }
     return JsonObject._(value, path);
+  }
+
+  /// Decodes [source] as a JSON object at [path].
+  ///
+  /// Throws an [EditionFormatException] when [source] is not valid JSON or does
+  /// not decode to a JSON object.
+  factory JsonObject.parse(String source, {String path = ''}) {
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(source);
+    } on FormatException catch (error) {
+      throw EditionFormatException(path, 'not JSON: ${error.message}');
+    }
+    return JsonObject.of(decoded, path: path);
   }
 
   final Map<String, Object?> _map;

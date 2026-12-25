@@ -8,6 +8,7 @@ import 'quantities.dart';
 import 'source_record.dart';
 import 'story_draft.dart';
 import 'survival.dart';
+import 'text.dart';
 import 'trial_design.dart';
 
 /// Checks how the story words its results against the source: hazard ratio
@@ -52,36 +53,34 @@ Iterable<({String field, String sentence})> _contextSentences(
   }
 }
 
-RegExp _anyCase(String pattern) => RegExp(pattern, caseSensitive: false);
-
 // ---------------------------------------------------------------------------
 // Hazard ratio arithmetic
 
-final _riskWord = _anyCase(
+final _riskWord = anyCase(
   r'\b(?:hazard ratio|relative risk|risks?|hazards?|odds)\b',
 );
-final _shareOfPeople = _anyCase(
+final _shareOfPeople = anyCase(
   r'^ (?:of )?(?:the |all |those )?(?:[\w-]+ ){0,3}?'
   r'(?:people|patients|adults|women|men|participants|children|survivors|'
   r'them|those)\b',
 );
-final _forShareBefore = _anyCase(
+final _forShareBefore = anyCase(
   r'\b(?:for|in|among) (?:about |nearly |almost |roughly )?$',
 );
-final _levelBefore = _anyCase(
+final _levelBefore = anyCase(
   r'\b(?:risks?|chances?|odds|likelihood|rates?)\b[^.;]{0,60}'
   r'\b(?:fell|dropped|went|down|reduced|lowered|cut) (?:to|down to) '
   r'(?:about |nearly |almost |roughly )?$',
 );
-final _levelAfter = _anyCase(
+final _levelAfter = anyCase(
   r'^ of (?:what|that (?:rate|risk)|the (?:placebo|control|usual|standard) '
   r'(?:rate|risk))\b',
 );
-final _lowered = _anyCase(
+final _lowered = anyCase(
   r'\b(?:lower(?:ed|s|ing)?|reduc\w*|cut(?:s|ting)?|decreas\w*|drop\w*|less|'
   r'fewer|smaller|fell)\b',
 );
-final _raised = _anyCase(
+final _raised = anyCase(
   r'\b(?:rais(?:ed|es|ing)|higher|increas\w*|greater|more|rose)\b',
 );
 
@@ -176,11 +175,11 @@ final _relativeWords = RegExp(
   r'\b(?:[Dd]oubled|[Tt]ripled)\b|'
   r'\d(?: times (?:as|more|less|higher|lower|the)|-fold)\b',
 );
-final _relativeAfter = _anyCase(
+final _relativeAfter = anyCase(
   r'^ (?:lower|higher|fewer|less|more|greater|better|longer|shorter|'
   r'reductions?|increases?|decreases?|improvements?|drops?|relative)\b',
 );
-final _riskBefore = _anyCase(
+final _riskBefore = anyCase(
   r'\b(?:risks?|chances?|odds|likelihood|rates?|deaths?)\b[^.;]*'
   r'\b(?:by|to|(?:dropped|fell|rose|decreased|increased|declined|cut|lowered|'
   r'reduced|raised)(?: by| to)?) '
@@ -410,18 +409,18 @@ Iterable<Finding> _checkAbsoluteMeasures(
 // ---------------------------------------------------------------------------
 // Comparators
 
-final _comparison = _anyCase(
+final _comparison = anyCase(
   r'\b(?:versus|vs\.?|compared (?:with|to)|instead of|rather than|ahead of|'
   r'(?:compared|tested|measured|weighed|pitted|matched|judged|winner|won|'
   r'held up|stood up) against|'
   r'(?:won|winner|advantage|edge) over|'
   r'than(?: with| for| on| in)?)\b ([^.;:()]*)',
 );
-final _phraseEnd = _anyCase(
+final _phraseEnd = anyCase(
   r',|\b(?:and|but|while|when|after|before|because|was|were|is|are|did|does|'
   r'had|has|during|at)\b',
 );
-final _notAComparator = _anyCase(
+final _notAComparator = anyCase(
   r'^(?:expected|before|'
   r'usual\b(?! (?:care|pill|pills|tablet|tablets|treatment|therapy|drug|'
   r'medicine|chemo))|'
@@ -491,21 +490,21 @@ const _synonyms = [
   {'counseling', 'counselling'},
 ];
 
-final _claimsRandomized = _anyCase(
+final _claimsRandomized = anyCase(
   r'\b(?:(?:assigned|split|divided|allocated|chosen|picked|put|placed) '
   r'(?:by chance|at random|randomly)|'
   r'chance decided|decided by chance|'
   r'randomi[sz]ed (?:trial|study)|random assignment)\b',
 );
-final _claimsPlaceboOrGroups = _anyCase(
+final _claimsPlaceboOrGroups = anyCase(
   r'\b(?:placebo|dummy pill|two groups|both groups|comparison group|'
   r'control group)\b',
 );
-final _outcomeControl = _anyCase(
+final _outcomeControl = anyCase(
   r'\b(?:disease|tumou?r|local|symptom|pain|glycemic|birth|infection|quality|'
   r'locoregional)[ -]control\b',
 );
-final _standardCareRef = _anyCase(
+final _standardCareRef = anyCase(
   r'\b(?:standard (?:treatment|care|therapy)|usual (?:treatment|care|therapy)|'
   r'control (?:group|arm))\b',
 );
@@ -583,7 +582,7 @@ Iterable<Finding> _checkComparatorsIn(
   }
 }
 
-final _timeBeforeAhead = _anyCase(
+final _timeBeforeAhead = anyCase(
   r'\b(?:minutes?|hours?|days?|weeks?|months?|years?) $',
 );
 
@@ -641,14 +640,14 @@ enum _Direction {
   final String words;
 }
 
-final _claimsSimilar = _anyCase(
+final _claimsSimilar = anyCase(
   r'\b(?:not|no|never) (?:any )?(?:worse|less effective|inferior)(?: than| to)?\b|'
   r'\bnon-?inferior(?:ity)?\b|'
   r'\b(?:work\w*|did|do|does|perform\w*|just|about|help\w*) (?:just |about )?'
   r'as well as\b|\bas (?:effective|good|safe) as\b|\bno better than\b|'
   r'\bequivalent to\b|\babout the same as\b',
 );
-final _claimsBetter = _anyCase(
+final _claimsBetter = anyCase(
   r'\bsuperior to\b|\bbetter than\b|\boutperform\w*\b|\bmore effective\b|'
   r'\b(?:more|higher|greater|longer) than with (?:the |an? )?'
   r'(?:standard|usual|routine|current|older|control|placebo|dummy|chemo)\b|'
@@ -659,48 +658,46 @@ final _claimsBetter = _anyCase(
   r'\b(?:beats?|topped) (?=(?:the |an? )?(?:standard|usual|routine|current|'
   r'older|chemo|placebo|dummy|control))',
 );
-final _claimsWorse = _anyCase(
+final _claimsWorse = anyCase(
   r'\b(?:worse|less effective) than\b|\binferior to\b',
 );
 
-final _saysSimilar = _anyCase(
+final _saysSimilar = anyCase(
   r'\bnon-?inferior(?:ity)?\b|\bnot inferior\b|\bsimilar\b|\bcomparable\b|'
   r'\bequivalent\b|\bno (?:\w+ ){0,3}?differences?\b|\bdid not differ\b|'
   r'\bnot (?:statistically )?significant(?:ly)?\b|\bnot superior\b|'
   r'\bno (?:\w+ )?benefit\b|\bdid not (?:\w+ )?improve\b',
 );
-final _saysNoninferior = _anyCase(
-  r'\bnon-?inferior(?:ity)?\b|\bnot inferior\b',
-);
-final _saysSuperior = _anyCase(
+final _saysNoninferior = anyCase(r'\bnon-?inferior(?:ity)?\b|\bnot inferior\b');
+final _saysSuperior = anyCase(
   r'(?<!\bnot )(?<!\bnor )\bsuperior(?:ity)?\b(?! was not)',
 );
-final _saysImproved = _anyCase(
+final _saysImproved = anyCase(
   r'\bimprov\w*|\bbetter\b|\blonger\b|\bprolong\w*|\bhigher\b|\bgreater\b|'
   r'\breduc\w*|\blower\w*|\bfewer\b|\bmore effective\b|\boutperform\w*',
 );
 
 /// Words that show a result was compared with another group.
-final _compares = _anyCase(
+final _compares = anyCase(
   r'\b(?:than|versus|vs|compared|control|placebo)\b|'
   r'(?<!non)(?<!non-)\bsignificantly\b',
 );
-final _saysWorse = _anyCase(
+final _saysWorse = anyCase(
   r'(?<!non)(?<!non-)(?<!not )\binferior\b|\bworse(?:ned)?\b|\bpoorer\b|'
   r'\bless effective\b|\bshorter\b|\bsignificantly lower\b',
 );
-final _negatedImprovement = _anyCase(
+final _negatedImprovement = anyCase(
   r'\b(?:not|no|without|neither|failed to)\b(?: \w+){0,4}? (?:improv\w*|'
   r'better|longer|prolong\w*|higher|greater|reduc\w*|lower\w*|fewer|superior|'
   r'significant\w*|differ\w*|benefit)\b',
 );
 
 /// A trial that gave everyone the same treatment.
-final _singleArm = _anyCase(
+final _singleArm = anyCase(
   r'\bsingle-(?:arm|group)\b|\bnon-?randomi[sz]ed\b|'
   r'\b(?:no|without a) (?:control|comparison) group\b',
 );
-final _randomized = _anyCase(r'(?<!non)(?<!non-)\brandomi[sz](?:ed|ation)\b');
+final _randomized = anyCase(r'(?<!non)(?<!non-)\brandomi[sz](?:ed|ation)\b');
 
 Set<_Direction> _sourceDirections(SourceRecord source) {
   final text = [source.title, source.text].join('\n');
@@ -772,7 +769,7 @@ Iterable<Finding> _checkDirectionIn(
   }
 }
 
-final _comparesWithExpectation = _anyCase(
+final _comparesWithExpectation = anyCase(
   r'\b(?:better|worse) than (?:expected|before|usual|ever)\b',
 );
 

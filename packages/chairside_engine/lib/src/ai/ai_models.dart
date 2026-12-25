@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:chairside_core/chairside_core.dart';
 import 'package:meta/meta.dart';
 
@@ -173,7 +171,7 @@ final class AiModels {
   /// Throws an [EditionFormatException] for a setting that would break the
   /// privacy or spending contract. The file can lower a cap, never raise it.
   factory AiModels.parse(String text) {
-    final json = JsonObject.of(jsonDecode(text));
+    final json = JsonObject.parse(text);
     final roles = json.object('roles');
     final caps = json.object('gemini_spend_caps_micro_usd');
     final neurons = json.object('cloudflare_neuron_budget');

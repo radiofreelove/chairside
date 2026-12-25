@@ -160,7 +160,10 @@ final class StoryStore {
 
   /// Stories that passed every gate and are not in an edition, oldest first.
   Future<List<StoredStory>> waiting() => _find(
-    '$_stories AND s.pipeline_status = ? AND p.retraction_status = ? '
+    'SELECT p.* FROM studies s '
+    'CROSS JOIN published_stories p ON p.cluster_key = s.cluster_key '
+    "WHERE json_extract(p.audit_json, '\$.mode') = ? "
+    'AND s.pipeline_status = ? AND p.retraction_status = ? '
     'ORDER BY p.edition_date, p.story_id',
     [_live, StudyStatus.approved.wire, RetractionStatus.clear.wire],
   );
@@ -234,10 +237,7 @@ final class StoryStore {
   ];
 
   static StoredStory _storyFrom(JsonObject row) {
-    final audit = JsonObject.of(
-      jsonDecode(row.text('audit_json')),
-      path: 'audit_json',
-    );
+    final audit = JsonObject.parse(row.text('audit_json'), path: 'audit_json');
     Set<IntegritySignal> signals(String key) => {
       if (audit.raw.containsKey(key))
         for (final name in audit.texts(key))
@@ -270,8 +270,8 @@ final class StoryStore {
       storyId: row.text('story_id'),
       clusterKey: row.text('cluster_key'),
       identifiers: SourceIdentifiers.fromJson(
-        JsonObject.of(
-          jsonDecode(row.text('identifiers_json')),
+        JsonObject.parse(
+          row.text('identifiers_json'),
           path: 'identifiers_json',
         ),
       ),

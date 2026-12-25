@@ -352,4 +352,94 @@ void main() {
       ungrounded('The risk was 10 percent higher.', source);
     });
   });
+
+  group('parseQuantities scanner split parity', () {
+    List<String> keys(String text) => [
+      for (final q in parseQuantities(normalizeClinicalText(text))) q.key,
+    ];
+
+    test('parses compound word numbers', () {
+      expect(
+        keys(
+          'It enrolled three hundred eighty people and a hundred and twenty '
+          'thousand adults.',
+        ),
+        ['380|', '120000|'],
+      );
+      expect(
+        keys('Two thousand, four hundred and fifty-six patients took part.'),
+        ['2456|'],
+      );
+      expect(keys('Twenty-four percent responded.'), ['24|%']);
+    });
+
+    test('parses all four pair forms including word numbers', () {
+      expect(keys('48 out of 95 women responded.'), ['48/95|of']);
+      expect(keys('48 of 95 women responded.'), ['48/95|of']);
+      expect(keys('48 of the 95 women responded.'), ['48/95|of']);
+      expect(keys('Three out of every ten adults responded.'), ['3/10|of']);
+      expect(keys('728 per 1000 would develop sores.'), ['728/1000|of']);
+      expect(keys('Twenty per every one hundred had side effects.'), [
+        '20/100|of',
+      ]);
+      expect(keys('1 in 4 people responded.'), ['1/4|of']);
+      expect(keys('One in every twenty-five responded.'), ['1/25|of']);
+      expect(keys('Nine in 100 responded.'), ['9/100|of']);
+      expect(keys('Objective response was 48/95 women.'), ['48/95|of']);
+    });
+
+    test(
+      'does not form pairs for negative, slash-, or hyphen-preceded numbers',
+      () {
+        expect(keys('-48 of 95 points changed.'), ['-48|', '95|point']);
+        expect(keys('The score was (-8.4 of 10).'), ['-8.4|', '10|']);
+        expect(keys('Ratio a/48 of 95 was noted.'), ['48|', '95|']);
+        expect(keys('Range 12-48 of 95 was noted.'), ['12|', '48|', '95|']);
+      },
+    );
+
+    test('enforces pair exclusions and in/slash bounds', () {
+      expect(keys('The rate was 3.2 per 100 person-years.'), ['3.2|', '100|']);
+      expect(keys('They came 3 per 2 weeks.'), ['3|', '2|week']);
+      expect(keys('It happened 1 in 4 weeks.'), ['1|', '4|week']);
+      expect(keys('About 10 in 20 people agreed.'), ['10|', '20|']);
+      expect(keys('About 1 in 1000 people agreed.'), ['1|', '1000|']);
+      expect(keys('Score was 4.5/10 and 48/95/100.'), [
+        '4.5|',
+        '10|',
+        '48|',
+        '95|',
+        '100|',
+      ]);
+    });
+
+    test('keeps drug names ignored and preserves single vs a hundred', () {
+      expect(keys('It tested HER2, 5-FU, 177Lu, and CDK4/6.'), isEmpty);
+      expect(keys('Responses lasted after a year.'), ['1|year']);
+      expect(keys('Follow-up was after a hundred years.'), ['100|year']);
+    });
+
+    test('preserves unit, pair, and age inheritance', () {
+      final durations = parseQuantities(
+        normalizeClinicalText('Survival was 9.6 and 5.4 months.'),
+      );
+      expect(durations.map((q) => q.key), ['9.6|month', '5.4|month']);
+      expect(durations.first.isInherited, isTrue);
+      expect(durations.last.isInherited, isFalse);
+
+      expect(
+        keys(
+          'Where 728 per 1000 would develop sores, cooling would reduce this '
+          'to 444.',
+        ),
+        ['728/1000|of', '444/1000|of'],
+      );
+
+      final ages = parseQuantities(
+        normalizeClinicalText('Patients were aged 18 to 75 years.'),
+      );
+      expect(ages.map((q) => q.key), ['18|year', '75|year']);
+      expect(ages.every((q) => q.isAge), isTrue);
+    });
+  });
 }
