@@ -164,6 +164,31 @@ final class ReaderThemeData {
     }
     return this.text(style, color: color, size: fitted(widestWord(text, full)));
   }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ReaderThemeData &&
+          palette == other.palette &&
+          scale == other.scale &&
+          screen == other.screen &&
+          safeArea == other.safeArea &&
+          thumbSide == other.thumbSide &&
+          reduceMotion == other.reduceMotion &&
+          reduceTransparency == other.reduceTransparency &&
+          boldText == other.boldText;
+
+  @override
+  int get hashCode => Object.hash(
+    palette,
+    scale,
+    screen,
+    safeArea,
+    thumbSide,
+    reduceMotion,
+    reduceTransparency,
+    boldText,
+  );
 }
 
 /// Gives a [ReaderThemeData] to everything below it.

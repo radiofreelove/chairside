@@ -21,15 +21,32 @@ struct EditionScreen: View {
   /// left.
   @State private var direction = 1.0
 
+  /// Counts page turns so each turn cancels any previous focus handoff.
+  @State private var turnCount = 0
+
+  /// The arriving page waiting for focus, or nil when no turn is pending.
+  @State private var pendingFocus: String?
+
   @AccessibilityFocusState private var focus: String?
+  @FocusState private var keyboardFocus: String?
   @Environment(\.theme) private var theme
+
+  /// Identifies a page turn whose focus handoff runs while no sheet is open.
+  private struct FocusHandoff: Equatable, Sendable {
+    let page: String
+    let turn: Int
+    let hasSheet: Bool
+  }
 
   var body: some View {
     let page = model.page
     let buttons = dockActions
     let dock = DockShape(theme, hasTurns: buttons.main != nil)
+    let allowsKeyboardFocus = pendingFocus == page.name || keyboardFocus == page.name
     let frame = PageFrame(
-      name: page.name, focus: $focus, bottomRoom: bottomRoom(above: dock),
+      name: page.name, focus: $focus, keyboardFocus: $keyboardFocus,
+      allowsKeyboardFocus: allowsKeyboardFocus,
+      bottomRoom: bottomRoom(above: dock),
       isTyping: isTypingOnPage, rows: dock.layout == .stacked ? buttons : nil)
     ZStack(alignment: .bottom) {
       Color(token: theme.palette.canvas)
@@ -48,6 +65,23 @@ struct EditionScreen: View {
     // A keyboard that belongs to a sheet moves nothing on the page below.
     .ignoresSafeArea(sheet == nil ? .container : .all)
     .sheet(item: $sheet) { SheetView(sheet: $0, model: model) }
+    .task(id: FocusHandoff(page: page.name, turn: turnCount, hasSheet: sheet != nil)) {
+      if sheet != nil {
+        pendingFocus = nil
+        return
+      }
+      guard let target = pendingFocus, target == page.name else { return }
+      if theme.reducesMotion {
+        await Task.yield()
+      } else {
+        // The new page has to stand still before anything can land on it.
+        try? await Task.sleep(for: .seconds(0.5))
+      }
+      guard !Task.isCancelled, sheet == nil else { return }
+      focus = target
+      keyboardFocus = target
+      pendingFocus = nil
+    }
   }
 
   /// Whether the reader is typing on the page itself, and not in a sheet.
@@ -87,12 +121,8 @@ struct EditionScreen: View {
   private func turn(toward side: Double, _ change: @MainActor () -> Void) {
     direction = side
     change()
-    let name = model.page.name
-    Task {
-      // The new page has to stand still before anything can land on it.
-      try? await Task.sleep(for: .seconds(theme.reducesMotion ? 0.1 : 0.5))
-      focus = name
-    }
+    turnCount += 1
+    pendingFocus = model.page.name
   }
 
   // MARK: Buttons
@@ -129,6 +159,12 @@ private struct PageFrame {
 
   /// Receives the focus of assistive technology when a page has turned.
   let focus: AccessibilityFocusState<String?>.Binding
+
+  /// Receives keyboard focus when a page has turned.
+  let keyboardFocus: FocusState<String?>.Binding
+
+  /// Whether static header text accepts keyboard focus for the active handoff.
+  let allowsKeyboardFocus: Bool
 
   /// The space that the dock covers.
   let bottomRoom: Double
@@ -216,7 +252,10 @@ private struct ScrollingPage<Background: View, Content: View>: View {
       ScrollView {
         VStack(spacing: 0) {
           if header.scrollsAway {
-            Masthead(layout: header, foldedBy: 0, page: frame.name, focus: frame.focus)
+            Masthead(
+              layout: header, foldedBy: 0, page: frame.name, focus: frame.focus,
+              keyboardFocus: frame.keyboardFocus,
+              allowsKeyboardFocus: frame.allowsKeyboardFocus)
               .padding(.top, -cover)
           } else {
             Color.clear.frame(height: limit)
@@ -250,7 +289,10 @@ private struct FoldingHeader: View {
   let scroll: PageScroll
 
   var body: some View {
-    Masthead(layout: layout, foldedBy: scroll.offset, page: frame.name, focus: frame.focus)
+    Masthead(
+      layout: layout, foldedBy: scroll.offset, page: frame.name, focus: frame.focus,
+      keyboardFocus: frame.keyboardFocus,
+      allowsKeyboardFocus: frame.allowsKeyboardFocus)
       // A finger that starts on the header scrolls the page.
       .allowsHitTesting(false)
   }
@@ -314,7 +356,7 @@ private struct StoryPage: View {
     let isFirst = place.current == 1
     let header =
       isFirst
-      ? MastheadLayout.opening(theme, date: model.state.edition?.editionDate, place: place)
+      ? MastheadLayout.opening(theme, date: model.editionDate, place: place)
       : MastheadLayout.strip(theme, place: place)
     SheetPage(header: header, frame: frame) {
       if isFirst, let notice = model.editionNotice {
@@ -334,7 +376,7 @@ private struct NoticePage: View {
 
   var body: some View {
     let header = MastheadLayout.opening(
-      theme, date: model.state.edition?.editionDate, place: nil)
+      theme, date: model.editionDate, place: nil)
     let notices = [model.editionNotice, model.emptyNotice].compactMap { $0 }
     SheetPage(header: header, frame: frame) {
       ForEach(notices, id: \.self) { notice in

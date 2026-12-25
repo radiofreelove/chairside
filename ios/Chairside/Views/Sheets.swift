@@ -65,7 +65,7 @@ private struct ComfortSheet: View {
   let model: ReaderModel
 
   var body: some View {
-    let comfort = model.state.comfort
+    let comfort = model.comfort
     ReaderSheet(title: ChairsideCopy.comfortTitle) {
       Choices(
         title: ChairsideCopy.comfortLook, chosen: comfort.look,
@@ -109,6 +109,12 @@ private struct Choices<Value: Hashable>: View {
   }
 }
 
+/// Where assistive technology moves after a saved story is removed.
+private enum VisitPrepFocus: Hashable {
+  case story(String)
+  case empty
+}
+
 /// Saved stories, private questions, and a note for the next visit.
 ///
 /// Nothing here is sent anywhere. The reader can hand the page to another app
@@ -116,24 +122,69 @@ private struct Choices<Value: Hashable>: View {
 private struct VisitPrepSheet: View {
   let model: ReaderModel
 
+  @AccessibilityFocusState private var focusedTarget: VisitPrepFocus?
+
   var body: some View {
-    let state = model.state
+    let savedStories = model.savedStories
     ReaderSheet(title: ChairsideCopy.visitTitle) {
       Words(ChairsideCopy.visitIntro, ChairsideType.note)
-      if state.saved.isEmpty { Words(ChairsideCopy.visitEmpty, ChairsideType.body) }
-      ForEach(state.saved) { SavedStoryCard(saved: $0, model: model) }
-      PrivateField(
-        label: ChairsideCopy.visitNoteLabel, text: state.visitNote,
-        limit: ChairsideLimits.maxVisitNoteLength
-      ) { model.updateVisitNote($0) }
-      if !model.visitPrep.isEmpty {
-        CapsuleGroup {
-          ShareLink(item: model.visitPrep.plainText) {
-            CapsuleFace(label: ChairsideCopy.visitShare)
-          }
-          .buttonStyle(PressStyle())
-          PrintButton(model: model)
+      if savedStories.isEmpty {
+        Words(ChairsideCopy.visitEmpty, ChairsideType.body)
+          .accessibilityFocused($focusedTarget, equals: .empty)
+      }
+      ForEach(Array(savedStories.enumerated()), id: \.element.id) { index, saved in
+        SavedStoryCard(saved: saved, model: model, focus: $focusedTarget) {
+          remove(saved, at: index, from: savedStories)
         }
+      }
+      VisitNoteField(model: model)
+      VisitPrepActions(model: model)
+    }
+  }
+
+  @MainActor
+  private func remove(
+    _ saved: SavedStorySummary, at index: Int, from savedStories: [SavedStorySummary]
+  ) {
+    let remaining = savedStories.filter { $0.id != saved.id }
+    let nextTarget: VisitPrepFocus =
+      remaining.isEmpty ? .empty : .story(remaining[min(index, remaining.count - 1)].id)
+    model.toggleSave(saved.story.id)
+    UIAccessibility.post(
+      notification: .announcement,
+      argument: ChairsideCopy.visitRemoved(headline: saved.story.headline))
+    Task { @MainActor in
+      await Task.yield()
+      focusedTarget = nextTarget
+    }
+  }
+}
+
+/// Observes only the visit note draft so typing does not rebuild the whole sheet.
+private struct VisitNoteField: View {
+  let model: ReaderModel
+
+  var body: some View {
+    PrivateField(
+      label: ChairsideCopy.visitNoteLabel, text: model.visitNote,
+      limit: ChairsideLimits.maxVisitNoteLength
+    ) { model.updateVisitNote($0) }
+  }
+}
+
+/// Share and print actions that stay synchronized with the latest visit prep text.
+private struct VisitPrepActions: View {
+  let model: ReaderModel
+
+  var body: some View {
+    let prep = model.visitPrep
+    if !prep.isEmpty {
+      CapsuleGroup {
+        ShareLink(item: prep.plainText) {
+          CapsuleFace(label: ChairsideCopy.visitShare)
+        }
+        .buttonStyle(PressStyle())
+        PrintButton(model: model)
       }
     }
   }
@@ -177,8 +228,10 @@ private struct PrintButton: View {
 private struct SavedStoryCard: View {
   private typealias Tokens = ChairsideLayoutTokens
 
-  let saved: SavedStory
+  let saved: SavedStorySummary
   let model: ReaderModel
+  let focus: AccessibilityFocusState<VisitPrepFocus?>.Binding
+  let onRemove: @MainActor () -> Void
 
   @Environment(\.theme) private var theme
 
@@ -186,16 +239,19 @@ private struct SavedStoryCard: View {
     let story = saved.story
     VStack(alignment: .leading, spacing: Tokens.Space.m) {
       SheetHeading(words: story.headline)
+        .accessibilityFocused(focus, equals: .story(story.id))
       Words(story.badgeLine, ChairsideType.badge, .secondary)
       if saved.isRetracted {
         Words(ChairsideCopy.retractedSaved, ChairsideType.bodyStrong, .attention)
       }
-      PrivateField(
-        label: ChairsideCopy.privateNoteLabel, text: saved.question,
-        limit: ChairsideLimits.maxQuestionLength, showsCount: true
-      ) { model.updateQuestion(story.id, $0) }
+      StoryQuestionField(
+        storyID: story.id, model: model,
+        accessibilityLabel: ChairsideCopy.visitQuestionLabel(headline: story.headline))
       CapsuleGroup {
-        CapsuleButton(label: ChairsideCopy.visitRemove) { model.toggleSave(story.id) }
+        CapsuleButton(
+          label: ChairsideCopy.visitRemove,
+          accessibilityLabel: ChairsideCopy.visitRemoveStory(headline: story.headline),
+          action: onRemove)
       }
     }
     .padding(Tokens.Space.l)

@@ -5,6 +5,7 @@ import '../generated/design_tokens.g.dart';
 import '../reader_controller.dart';
 import '../theme/reader_theme.dart';
 import '../theme/whole_words.dart';
+import 'chairside_twin.dart';
 import 'panes.dart';
 import 'pressable.dart';
 import 'question_field.dart';
@@ -40,9 +41,6 @@ class StorySheet extends StatelessWidget {
       story.evidenceStage,
       pathway: story.approvalPathway,
     );
-    final saved = controller.state.savedStory(story.id);
-    final isSpeaking = controller.isSpeaking(story.id);
-    final hasNod = controller.state.hasNod(story.id);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -88,17 +86,7 @@ class StorySheet extends StatelessWidget {
             ],
           ),
         ),
-        if (saved?.isRetracted ?? false)
-          Inside(
-            top: ChairsideTokens.spaceL,
-            child: Text(
-              AppCopy.retractedSaved,
-              style: theme.text(
-                ChairsideType.bodyStrong,
-                color: palette.accentAttention,
-              ),
-            ),
-          ),
+        _RetractionBanner(storyId: story.id),
         if (story.correctionNote case final note?)
           Inside(
             top: ChairsideTokens.spaceL,
@@ -127,38 +115,9 @@ class StorySheet extends StatelessWidget {
           ),
         Inside(
           top: ChairsideTokens.spaceXxl,
-          child: CapsuleGroup(
-            children: [
-              Capsule(
-                label: isSpeaking ? AppCopy.listenOn : AppCopy.listenOff,
-                isOn: isSpeaking,
-                hasCheckMark: false,
-                onPressed: () => controller.toggleListening(story),
-              ),
-              Capsule(
-                label: saved == null ? AppCopy.saveOff : AppCopy.saveOn,
-                isOn: saved != null,
-                onPressed: () => controller.toggleSave(story.id),
-              ),
-              Capsule(
-                label: hasNod ? AppCopy.nodOn : AppCopy.nodOff,
-                isOn: hasNod,
-                onPressed: () => controller.toggleNod(story.id),
-              ),
-            ],
-          ),
+          child: _StoryActions(story: story),
         ),
-        if (saved != null)
-          Inside(
-            top: ChairsideTokens.spaceXl,
-            child: PrivateField(
-              label: AppCopy.privateNoteLabel,
-              text: saved.question,
-              limit: maxQuestionLength,
-              showsCount: true,
-              onChanged: (text) => controller.updateQuestion(story.id, text),
-            ),
-          ),
+        _StoryQuestion(storyId: story.id),
         Padding(
           padding: const EdgeInsets.only(top: ChairsideTokens.spaceXxl),
           child: ShadedPart(
@@ -180,6 +139,97 @@ class StorySheet extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _RetractionBanner extends StatelessWidget {
+  const _RetractionBanner({required this.storyId});
+
+  final String storyId;
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = ReaderScope.of(
+      context,
+      aspect: ReaderAspect.storyControls(storyId),
+    );
+    if (!(controller.state.savedStory(storyId)?.isRetracted ?? false)) {
+      return const SizedBox.shrink();
+    }
+    final theme = ReaderTheme.of(context);
+    return Inside(
+      top: ChairsideTokens.spaceL,
+      child: Text(
+        AppCopy.retractedSaved,
+        style: theme.text(
+          ChairsideType.bodyStrong,
+          color: theme.palette.accentAttention,
+        ),
+      ),
+    );
+  }
+}
+
+class _StoryActions extends StatelessWidget {
+  const _StoryActions({required this.story});
+
+  final Story story;
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = ReaderScope.of(
+      context,
+      aspect: ReaderAspect.storyControls(story.id),
+    );
+    final isSaved = controller.state.savedStory(story.id) != null;
+    final isSpeaking = controller.isSpeaking(story.id);
+    final hasNod = controller.state.hasNod(story.id);
+    return CapsuleGroup(
+      children: [
+        Capsule(
+          label: isSpeaking ? AppCopy.listenOn : AppCopy.listenOff,
+          isOn: isSpeaking,
+          hasCheckMark: false,
+          onPressed: () => controller.toggleListening(story),
+        ),
+        Capsule(
+          label: isSaved ? AppCopy.saveOn : AppCopy.saveOff,
+          isOn: isSaved,
+          onPressed: () => controller.toggleSave(story.id),
+        ),
+        Capsule(
+          label: hasNod ? AppCopy.nodOn : AppCopy.nodOff,
+          isOn: hasNod,
+          onPressed: () => controller.toggleNod(story.id),
+        ),
+      ],
+    );
+  }
+}
+
+class _StoryQuestion extends StatelessWidget {
+  const _StoryQuestion({required this.storyId});
+
+  final String storyId;
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = ReaderScope.of(
+      context,
+      aspect: ReaderAspect.storyQuestion(storyId),
+    );
+    final saved = controller.state.savedStory(storyId);
+    if (saved == null) return const SizedBox.shrink();
+    return Inside(
+      top: ChairsideTokens.spaceXl,
+      child: PrivateField(
+        label: AppCopy.privateNoteLabel,
+        text: saved.question,
+        limit: maxQuestionLength,
+        showsCount: true,
+        onChanged: (text) => controller.updateQuestion(storyId, text),
+      ),
     );
   }
 }

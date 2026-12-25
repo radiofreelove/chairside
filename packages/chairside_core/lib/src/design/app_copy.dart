@@ -241,6 +241,15 @@ abstract final class AppCopy {
   /// The button that removes a saved story.
   static const visitRemove = 'Remove';
 
+  /// The accessible label of a saved story's private question field.
+  static const visitQuestionLabelTemplate = '$privateNoteLabel: {headline}';
+
+  /// The accessible label of the button that removes a specific saved story.
+  static const visitRemoveStoryTemplate = '$visitRemove {headline}';
+
+  /// Announced after a saved story is removed from visit prep.
+  static const visitRemovedTemplate = 'Removed from visit prep: {headline}';
+
   /// The heading over saved stories in the printed page.
   static const visitStories = 'Saved stories';
 
@@ -324,6 +333,18 @@ abstract final class AppCopy {
   /// When the printed page was made.
   static String visitMade(String date) =>
       fillCopy(visitMadeTemplate, {'date': date});
+
+  /// The accessible label of the private question field for [headline].
+  static String visitQuestionLabel(String headline) =>
+      fillCopy(visitQuestionLabelTemplate, {'headline': headline});
+
+  /// The accessible label of the remove button for [headline].
+  static String visitRemoveStory(String headline) =>
+      fillCopy(visitRemoveStoryTemplate, {'headline': headline});
+
+  /// What assistive technology announces after [headline] is removed.
+  static String visitRemoved(String headline) =>
+      fillCopy(visitRemovedTemplate, {'headline': headline});
 
   /// How many characters of the question are used.
   static String questionCount(int count) => fillCopy(questionCountTemplate, {
@@ -419,6 +440,9 @@ abstract final class AppCopy {
     'visitShare': visitShare,
     'visitPrint': visitPrint,
     'visitRemove': visitRemove,
+    'visitQuestionLabel': visitQuestionLabelTemplate,
+    'visitRemoveStory': visitRemoveStoryTemplate,
+    'visitRemoved': visitRemovedTemplate,
     'visitStories': visitStories,
     'visitQuestion': visitQuestion,
     'visitNotes': visitNotes,

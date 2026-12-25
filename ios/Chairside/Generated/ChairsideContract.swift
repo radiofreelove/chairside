@@ -901,7 +901,7 @@ struct ChairsidePalette: Hashable, Sendable {
     secondaryText: 0x544452,
     controlBorder: 0x7A6A77,
     crease: 0xC6BDC3,
-    light: 0xF6E3B6,
+    light: 0x865D1B,
     accentPositive: 0x36512F,
     accentAttention: 0x7F331F,
     accentInfo: 0x54407A,
@@ -939,7 +939,7 @@ struct ChairsidePalette: Hashable, Sendable {
     secondaryText: 0x3A2D39,
     controlBorder: 0x58495A,
     crease: 0xA79CA5,
-    light: 0xFFE29A,
+    light: 0x714D12,
     accentPositive: 0x213C1C,
     accentAttention: 0x672110,
     accentInfo: 0x3B2A5E,
@@ -1412,6 +1412,21 @@ enum ChairsideCopy {
   static let visitShare = "Share"
   static let visitPrint = "Print"
   static let visitRemove = "Remove"
+
+  static func visitQuestionLabel(headline: String) -> String {
+    "Question for my oncologist (up to 280 characters, private): \(headline)"
+  }
+
+
+  static func visitRemoveStory(headline: String) -> String {
+    "Remove \(headline)"
+  }
+
+
+  static func visitRemoved(headline: String) -> String {
+    "Removed from visit prep: \(headline)"
+  }
+
   static let visitStories = "Saved stories"
   static let visitQuestion = "My question"
   static let visitNotes = "Notes for this visit"

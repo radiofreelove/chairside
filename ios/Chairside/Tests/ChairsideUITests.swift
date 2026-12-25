@@ -53,13 +53,41 @@ final class ReaderJourneyTests: XCTestCase {
     first.app.terminate()
 
     let second = try AppUnderTest(remembers: true)
+    let headline = second.headlines[0]
     second.expect(second.button(ChairsideCopy.saveOn))
     second.press(ChairsideCopy.dockVisitPrep)
-    let saved = second.field(ChairsideCopy.privateNoteLabel)
+    let saved = second.field(ChairsideCopy.visitQuestionLabel(headline: headline))
     second.expect(saved)
     XCTAssertEqual(saved.value as? String, question)
-    second.press(ChairsideCopy.visitRemove)
+    second.press(ChairsideCopy.visitRemoveStory(headline: headline))
     second.expect(second.text(ChairsideCopy.visitEmpty))
+  }
+
+  /// Each saved story in visit prep exposes its own question field and remove button.
+  func testVisitPrepNamesEachSavedStoryControl() throws {
+    let reader = try AppUnderTest()
+    let firstHeadline = reader.headlines[0]
+    let secondHeadline = reader.headlines[1]
+    reader.press(ChairsideCopy.saveOff)
+    reader.turn(to: 2)
+    reader.press(ChairsideCopy.saveOff)
+
+    reader.press(ChairsideCopy.dockVisitPrep)
+    let firstField = reader.field(ChairsideCopy.visitQuestionLabel(headline: firstHeadline))
+    let secondField = reader.field(ChairsideCopy.visitQuestionLabel(headline: secondHeadline))
+    let firstRemove = reader.button(ChairsideCopy.visitRemoveStory(headline: firstHeadline))
+    let secondRemove = reader.button(ChairsideCopy.visitRemoveStory(headline: secondHeadline))
+    reader.expect(firstField)
+    reader.expect(secondField)
+    reader.expect(firstRemove)
+    reader.expect(secondRemove)
+
+    reader.press(firstRemove)
+    reader.expectGone(firstRemove)
+    reader.expect(secondRemove)
+
+    reader.press(secondRemove)
+    reader.expect(reader.text(ChairsideCopy.visitEmpty))
   }
 
   /// While the keyboard is up, `Done` puts it away before it closes the sheet.

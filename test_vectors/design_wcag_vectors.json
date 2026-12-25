@@ -11,7 +11,7 @@
       "secondaryText": "#544452",
       "controlBorder": "#7A6A77",
       "crease": "#C6BDC3",
-      "light": "#F6E3B6",
+      "light": "#865D1B",
       "accentPositive": "#36512F",
       "accentAttention": "#7F331F",
       "accentInfo": "#54407A",
@@ -45,7 +45,7 @@
       "secondaryText": "#3A2D39",
       "controlBorder": "#58495A",
       "crease": "#A79CA5",
-      "light": "#FFE29A",
+      "light": "#714D12",
       "accentPositive": "#213C1C",
       "accentAttention": "#672110",
       "accentInfo": "#3B2A5E",
@@ -117,8 +117,8 @@
       "passes_blue_ceiling": true
     },
     {
-      "color": "#F6E3B6",
-      "luminance": 0.7790839932352678,
+      "color": "#865D1B",
+      "luminance": 0.12976165852839694,
       "passes_blue_ceiling": true
     },
     {
@@ -262,8 +262,8 @@
       "passes_blue_ceiling": true
     },
     {
-      "color": "#FFE29A",
-      "luminance": 0.7798580654417242,
+      "color": "#714D12",
+      "luminance": 0.08862137440078784,
       "passes_blue_ceiling": true
     },
     {

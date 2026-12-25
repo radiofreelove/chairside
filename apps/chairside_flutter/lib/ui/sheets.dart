@@ -42,7 +42,7 @@ class FilterSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final controller = ReaderScope.of(context);
+    final controller = ReaderScope.of(context, aspect: ReaderAspect.filter);
     final filter = controller.state.filter;
     return ReaderSheet(
       title: AppCopy.filterTitle,
@@ -85,7 +85,7 @@ class ComfortSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final controller = ReaderScope.of(context);
+    final controller = ReaderScope.of(context, aspect: ReaderAspect.comfort);
     final ComfortPreferences(:look, :textSize, :thumbSide) =
         controller.state.comfort;
     return ReaderSheet(
@@ -161,59 +161,163 @@ class _Choices<T extends Object> extends StatelessWidget {
 }
 
 /// Saved stories, private questions, and a note for the next visit.
-class VisitPrepSheet extends StatelessWidget {
+class VisitPrepSheet extends StatefulWidget {
   /// Creates the sheet.
   const VisitPrepSheet({super.key});
 
   @override
+  State<VisitPrepSheet> createState() => _VisitPrepSheetState();
+}
+
+class _VisitPrepSheetState extends State<VisitPrepSheet> {
+  final _emptyFocusNode = FocusNode(debugLabel: 'visitEmpty');
+  final _storyFocusNodes = <String, FocusNode>{};
+  String? _removalNotice;
+  var _removalCount = 0;
+
+  FocusNode _focusNodeFor(String storyId) => _storyFocusNodes.putIfAbsent(
+    storyId,
+    () => FocusNode(debugLabel: 'story:$storyId'),
+  );
+
+  void _removeStory(
+    ReaderController controller,
+    List<SavedStory> savedStories,
+    int index,
+  ) {
+    final story = savedStories[index].story;
+    final remaining = [
+      for (final item in savedStories)
+        if (item.story.id != story.id) item,
+    ];
+    final nextStoryId = remaining.isEmpty
+        ? null
+        : remaining[index < remaining.length ? index : remaining.length - 1]
+              .story
+              .id;
+    setState(() {
+      _removalCount++;
+      _removalNotice = AppCopy.visitRemoved(story.headline);
+    });
+    controller.toggleSave(story.id);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final target = nextStoryId == null
+          ? _emptyFocusNode
+          : _storyFocusNodes[nextStoryId];
+      if (target != null && target.canRequestFocus) {
+        target.requestFocus();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _emptyFocusNode.dispose();
+    for (final node in _storyFocusNodes.values) {
+      node.dispose();
+    }
+    _storyFocusNodes.clear();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final controller = ReaderScope.of(context);
-    final state = controller.state;
+    final controller = ReaderScope.of(context, aspect: ReaderAspect.savedList);
+    final savedStories = controller.state.saved;
     return ReaderSheet(
       title: AppCopy.visitTitle,
       children: [
         const _Paragraph(AppCopy.visitIntro, style: ChairsideType.note),
-        if (state.saved.isEmpty) const _Paragraph(AppCopy.visitEmpty),
-        for (final saved in state.saved)
+        if (_removalNotice case final notice?)
+          Semantics(
+            key: ValueKey(_removalCount),
+            liveRegion: true,
+            child: _Paragraph(notice, style: ChairsideType.note),
+          ),
+        if (savedStories.isEmpty)
+          Focus(
+            focusNode: _emptyFocusNode,
+            child: const _Paragraph(AppCopy.visitEmpty),
+          ),
+        for (final (index, saved) in savedStories.indexed)
           _SavedStory(
             key: ValueKey(saved.story.id),
-            saved: saved,
+            story: saved.story,
+            isRetracted: saved.isRetracted,
             controller: controller,
+            headingFocusNode: _focusNodeFor(saved.story.id),
+            onRemove: () => _removeStory(controller, savedStories, index),
           ),
-        PrivateField(
-          label: AppCopy.visitNoteLabel,
-          text: state.visitNote,
-          limit: maxVisitNoteLength,
-          onChanged: controller.updateVisitNote,
+        const _VisitNoteField(),
+        const _VisitPrepActions(),
+      ],
+    );
+  }
+}
+
+class _VisitNoteField extends StatelessWidget {
+  const _VisitNoteField();
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = ReaderScope.of(context, aspect: ReaderAspect.visitNote);
+    return PrivateField(
+      label: AppCopy.visitNoteLabel,
+      text: controller.state.visitNote,
+      limit: maxVisitNoteLength,
+      onChanged: controller.updateVisitNote,
+    );
+  }
+}
+
+class _VisitPrepActions extends StatelessWidget {
+  const _VisitPrepActions();
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = ReaderScope.of(
+      context,
+      aspect: ReaderAspect.visitPrepActions,
+    );
+    final state = controller.state;
+    if (state.saved.isEmpty && state.visitNote.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    return CapsuleGroup(
+      children: [
+        Capsule(
+          label: AppCopy.visitShare,
+          onPressed: controller.shareVisitPrep,
         ),
-        if (state.saved.isNotEmpty || state.visitNote.isNotEmpty)
-          CapsuleGroup(
-            children: [
-              Capsule(
-                label: AppCopy.visitShare,
-                onPressed: controller.shareVisitPrep,
-              ),
-              Capsule(
-                label: AppCopy.visitPrint,
-                onPressed: controller.printVisitPrep,
-              ),
-            ],
-          ),
+        Capsule(
+          label: AppCopy.visitPrint,
+          onPressed: controller.printVisitPrep,
+        ),
       ],
     );
   }
 }
 
 class _SavedStory extends StatelessWidget {
-  const _SavedStory({required this.saved, required this.controller, super.key});
+  const _SavedStory({
+    required this.story,
+    required this.isRetracted,
+    required this.controller,
+    required this.headingFocusNode,
+    required this.onRemove,
+    super.key,
+  });
 
-  final SavedStory saved;
+  final Story story;
+  final bool isRetracted;
   final ReaderController controller;
+  final FocusNode headingFocusNode;
+  final VoidCallback onRemove;
 
   @override
   Widget build(BuildContext context) {
     final palette = ReaderTheme.of(context).palette;
-    final story = saved.story;
     return DecoratedBox(
       decoration: BoxDecoration(
         color: palette.inset,
@@ -225,36 +329,55 @@ class _SavedStory extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: ChairsideTokens.spaceM,
           children: [
-            _Heading(story.headline),
+            Focus(focusNode: headingFocusNode, child: _Heading(story.headline)),
             _Paragraph(
               story.badgeLine,
               style: ChairsideType.badge,
               color: palette.secondaryText,
             ),
-            if (saved.isRetracted)
+            if (isRetracted)
               _Paragraph(
                 AppCopy.retractedSaved,
                 style: ChairsideType.bodyStrong,
                 color: palette.accentAttention,
               ),
-            PrivateField(
-              label: AppCopy.privateNoteLabel,
-              text: saved.question,
-              limit: maxQuestionLength,
-              showsCount: true,
-              onChanged: (text) => controller.updateQuestion(story.id, text),
-            ),
+            _SavedStoryQuestion(storyId: story.id, headline: story.headline),
             CapsuleGroup(
               children: [
                 Capsule(
                   label: AppCopy.visitRemove,
-                  onPressed: () => controller.toggleSave(story.id),
+                  semanticsLabel: AppCopy.visitRemoveStory(story.headline),
+                  onPressed: onRemove,
                 ),
               ],
             ),
           ],
         ),
       ),
+    );
+  }
+}
+
+class _SavedStoryQuestion extends StatelessWidget {
+  const _SavedStoryQuestion({required this.storyId, required this.headline});
+
+  final String storyId;
+  final String headline;
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = ReaderScope.of(
+      context,
+      aspect: ReaderAspect.storyQuestion(storyId),
+    );
+    final question = controller.state.savedStory(storyId)?.question ?? '';
+    return PrivateField(
+      label: AppCopy.privateNoteLabel,
+      semanticsLabel: AppCopy.visitQuestionLabel(headline),
+      text: question,
+      limit: maxQuestionLength,
+      showsCount: true,
+      onChanged: (text) => controller.updateQuestion(storyId, text),
     );
   }
 }
@@ -266,7 +389,7 @@ class AboutSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final device = ReaderScope.of(context).device;
+    final device = ReaderScope.read(context).device;
     return ReaderSheet(
       title: AppCopy.aboutTitle,
       children: [

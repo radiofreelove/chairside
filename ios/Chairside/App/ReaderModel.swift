@@ -33,25 +33,76 @@ enum ReaderPage: Hashable, Sendable {
   }
 }
 
+/// A saved story without its editable question, so typing does not invalidate
+/// lists or headers that only need the story and its status.
+struct SavedStorySummary: Hashable, Identifiable, Sendable {
+  /// The full story.
+  let story: ChairsideStory
+
+  /// The day the reader saved it.
+  let savedOn: ChairsideDate
+
+  /// Whether a later edition withdrew the story.
+  let isRetracted: Bool
+
+  /// The id of the story.
+  var id: String { story.id }
+}
+
+/// An isolated text slice observed only by the field editing that note.
+@MainActor
+@Observable
+private final class NoteDraft {
+  var text: String
+
+  init(text: String = "") {
+    self.text = text
+  }
+}
+
 /// Joins the shared reader logic to the screen and to the device.
 ///
 /// All behavior lives in `ReaderStateMachine` and `EditionDeck`. This class only
 /// adds what belongs to one visit: the open page, the open study notes, the
 /// request that is running, and the story that is being read aloud. It belongs
-/// to the main actor, and every change is saved on the device at once. Nothing
-/// that a reader saves, writes, or chooses is ever sent.
+/// to the main actor, and nothing that a reader saves, writes, or chooses is
+/// ever sent.
 @MainActor
 @Observable
 final class ReaderModel {
   /// Where the open page is in the edition.
   private(set) var deck = EditionDeck(storyCount: 0)
 
-  private var machine: ReaderStateMachine
+  /// The edition on screen, or nil before the first one arrives.
+  private(set) var edition: ChairsideEdition?
+
+  /// The stories to show, after the reader's filter.
+  private(set) var stories: [ChairsideStory] = []
+
+  /// Which stories to show.
+  private(set) var filter = StoryFilter()
+
+  /// How the reader likes to read.
+  private(set) var comfort = ComfortPreferences()
+
+  /// The ids of stories with a quiet nod, oldest first.
+  private(set) var nods: [String] = []
+
+  /// Saved stories in display order, without their private questions.
+  private(set) var savedStories: [SavedStorySummary] = []
+
+  private var savedIDs: Set<String> = []
+  private var retractedSavedIDs: Set<String> = []
   private var request = EditionRequest.running
   private var openNotes: Set<String> = []
   private var storyReadAloud: String?
+  private var visitPrepRevision: UInt64 = 0
 
+  @ObservationIgnored private var machine: ReaderStateMachine
+  @ObservationIgnored private var questionNotes: [String: NoteDraft] = [:]
+  @ObservationIgnored private let visitNoteDraft = NoteDraft()
   @ObservationIgnored private var isOpen = false
+  @ObservationIgnored private var opening: Task<Void, Never>?
   @ObservationIgnored private var isAsking = false
   @ObservationIgnored private var hasLeft = false
   @ObservationIgnored private var cameBackWhileAsking = false
@@ -75,8 +126,8 @@ final class ReaderModel {
   /// What the app remembers.
   var state: ReaderState { machine.state }
 
-  /// The stories to show, after the reader's filter.
-  var stories: [ChairsideStory] { machine.visibleStories }
+  /// The date of the edition on screen, if any.
+  var editionDate: ChairsideDate? { edition?.editionDate }
 
   /// The open story, or nil on the resting card.
   var openStory: ChairsideStory? {
@@ -85,12 +136,13 @@ final class ReaderModel {
 
   /// What to say about the edition, or nil when all is well.
   var editionNotice: ReaderNotice? {
-    ReaderNotice.about(state.edition, after: request, now: now())
+    ReaderNotice.about(edition, after: request, now: now())
   }
 
   /// Why there is no story to show, or nil when there is one.
   var emptyNotice: ReaderNotice? {
-    ReaderNotice.aboutEmptyPages(of: state, after: request, now: now())
+    _ = (edition, filter, savedIDs, stories, request)
+    return ReaderNotice.aboutEmptyPages(of: machine.state, after: request, now: now())
   }
 
   /// The open page.
@@ -105,7 +157,24 @@ final class ReaderModel {
   }
 
   /// The page for the next visit, dated with the reader's own day.
-  var visitPrep: VisitPrep { VisitPrep(state: state, today: today) }
+  var visitPrep: VisitPrep {
+    _ = visitPrepRevision
+    return VisitPrep(state: machine.state, today: today)
+  }
+
+  /// Private free text for the next visit.
+  var visitNote: String { visitNoteDraft.text }
+
+  /// Whether `storyID` is saved.
+  func isSaved(_ storyID: String) -> Bool { savedIDs.contains(storyID) }
+
+  /// Whether a saved copy of `storyID` was retracted.
+  func isRetracted(_ storyID: String) -> Bool { retractedSavedIDs.contains(storyID) }
+
+  /// The private question on a saved story, or empty text.
+  func question(for storyID: String) -> String {
+    questionDraft(for: storyID).text
+  }
 
   private var today: ChairsideDate { ChairsideDate(of: now(), in: .current) }
 
@@ -116,16 +185,31 @@ final class ReaderModel {
   /// The first screen calls this, and not the launch of the app. iOS can launch
   /// an app before the device was ever unlocked, when its settings look empty.
   /// Saving at that moment would erase what the reader kept.
-  func open() {
+  func open() async {
+    if let opening {
+      await opening.value
+      return
+    }
     guard !isOpen else { return }
-    isOpen = true
-    let state = store.state
-    machine = ReaderStateMachine(trustedKeys: fetcher.trustedKeys, state: state)
-    if let edition = fetcher.cached(after: state.watermark, now: now()) { take(edition) }
+    let task = Task {
+      let persisted = store.state
+      machine = ReaderStateMachine(trustedKeys: fetcher.trustedKeys, state: persisted)
+      syncSlices()
+      let watermark = persisted.watermark
+      let moment = now()
+      if let edition = await fetcher.cached(after: watermark, now: moment) {
+        take(edition)
+      }
+      isOpen = true
+      opening = nil
+    }
+    opening = task
+    await task.value
   }
 
   /// Asks for the newest edition, unless that is happening already.
   func refresh() async {
+    await opening?.value
     guard !isAsking else { return }
     isAsking = true
     cameBackWhileAsking = false
@@ -149,13 +233,14 @@ final class ReaderModel {
   /// Before that nothing is asked, and an older word about a missing connection
   /// ends, because nobody knows whether it still holds.
   func comeBack() async {
+    await opening?.value
     let wasAway = hasLeft
     hasLeft = false
     if isAsking {
       if wasAway { cameBackWhileAsking = true }
       return
     }
-    let arrival = state.edition == nil ? nil : store.editionArrivedAt
+    let arrival = edition == nil ? nil : store.editionArrivedAt
     if EditionTiming.shouldRefetch(cachedAt: arrival, now: now()) {
       await refresh()
     } else if request == .offline {
@@ -163,21 +248,26 @@ final class ReaderModel {
     }
   }
 
-  /// Falls silent when the app leaves the screen.
+  /// Falls silent and flushes pending note edits when the app leaves the screen.
   func leave() {
     hasLeft = true
     stopReading()
+    store.flush()
   }
 
   /// Takes in an edition that passed every check.
   private func take(_ edition: ChairsideEdition) {
     let before = stories.map(\.id)
     let story = openStory
+    let previous = state
     // The fetcher compared it with the same watermark, so it is never refused.
     try? machine.ingest(edition)
+    syncSlices()
     deck = deck.follow(from: before, to: stories.map(\.id))
     if openStory != story { stopReading() }
-    store.state = state
+    if !state.hasSamePersistedFields(as: previous) {
+      store.state = state
+    }
   }
 
   // MARK: Pages
@@ -193,6 +283,7 @@ final class ReaderModel {
 
   private func turn(to page: EditionDeck) {
     stopReading()
+    store.flush()
     deck = page
   }
 
@@ -205,9 +296,9 @@ final class ReaderModel {
   subscript(shows choice: FilterChoice) -> Bool {
     get {
       switch choice {
-      case .everything: state.filter.isEverything
-      case .saved: state.filter.savedOnly
-      case .topic(let topic): state.filter.topics.contains(topic)
+      case .everything: filter.isEverything
+      case .saved: filter.savedOnly
+      case .topic(let topic): filter.topics.contains(topic)
       }
     }
     set {
@@ -232,6 +323,7 @@ final class ReaderModel {
   private func changeFilter(_ filter: (inout ReaderStateMachine) -> Void) {
     stopReading()
     filter(&machine)
+    syncSlices()
     deck = EditionDeck(storyCount: stories.count)
     store.state = state
   }
@@ -241,17 +333,30 @@ final class ReaderModel {
 
   /// Sets the private question on a saved story.
   func updateQuestion(_ storyID: String, _ text: String) {
-    change { $0.updateQuestion(storyID, text) }
+    let before = machine.state.savedStory(storyID)?.question
+    machine.updateQuestion(storyID, text)
+    guard let after = machine.state.savedStory(storyID)?.question, after != before else { return }
+    questionDraft(for: storyID).text = after
+    visitPrepRevision &+= 1
+    store.scheduleStateWrite(machine.state)
   }
 
   /// Whether a story has a quiet nod.
-  func hasNod(_ storyID: String) -> Bool { state.nods.contains(storyID) }
+  func hasNod(_ storyID: String) -> Bool { nods.contains(storyID) }
 
   /// Leaves a quiet nod, or takes it back.
   func toggleNod(_ storyID: String) { change { $0.toggleNod(storyID) } }
 
   /// Sets the note for the next visit.
-  func updateVisitNote(_ text: String) { change { $0.updateVisitNote(text) } }
+  func updateVisitNote(_ text: String) {
+    let before = machine.state.visitNote
+    machine.updateVisitNote(text)
+    let after = machine.state.visitNote
+    guard after != before else { return }
+    visitNoteDraft.text = after
+    visitPrepRevision &+= 1
+    store.scheduleStateWrite(machine.state)
+  }
 
   /// Changes one or more comfort choices.
   func updateComfort(
@@ -266,9 +371,57 @@ final class ReaderModel {
     let before = stories.map(\.id)
     let story = openStory?.id
     change(&machine)
+    syncSlices()
     deck = deck.follow(from: before, to: stories.map(\.id))
     if openStory?.id != story { stopReading() }
     store.state = state
+  }
+
+  private func questionDraft(for storyID: String) -> NoteDraft {
+    if let draft = questionNotes[storyID] { return draft }
+    let draft = NoteDraft(text: machine.state.savedStory(storyID)?.question ?? "")
+    questionNotes[storyID] = draft
+    return draft
+  }
+
+  private func syncSlices() {
+    let current = machine.state
+    if edition != current.edition { edition = current.edition }
+    let visible = machine.visibleStories
+    if stories != visible { stories = visible }
+    if filter != current.filter { filter = current.filter }
+    if comfort != current.comfort { comfort = current.comfort }
+    if nods != current.nods { nods = current.nods }
+
+    let summaries = current.saved.map {
+      SavedStorySummary(story: $0.story, savedOn: $0.savedOn, isRetracted: $0.isRetracted)
+    }
+    if savedStories != summaries {
+      savedStories = summaries
+      savedIDs = Set(summaries.map(\.id))
+      retractedSavedIDs = Set(summaries.filter(\.isRetracted).map(\.id))
+      visitPrepRevision &+= 1
+    }
+
+    let activeIDs = Set(current.saved.map(\.id))
+    for saved in current.saved {
+      if let draft = questionNotes[saved.id] {
+        if draft.text != saved.question {
+          draft.text = saved.question
+          visitPrepRevision &+= 1
+        }
+      } else {
+        questionNotes[saved.id] = NoteDraft(text: saved.question)
+      }
+    }
+    for id in questionNotes.keys where !activeIDs.contains(id) {
+      questionNotes[id]?.text = ""
+      questionNotes.removeValue(forKey: id)
+    }
+    if visitNoteDraft.text != current.visitNote {
+      visitNoteDraft.text = current.visitNote
+      visitPrepRevision &+= 1
+    }
   }
 
   // MARK: One story

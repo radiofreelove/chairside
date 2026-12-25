@@ -79,6 +79,18 @@ void main() {
     expect(AppCopy.questionCount(12), '12 of 280 characters');
     expect(AppCopy.published('5 June 2025'), 'Published 5 June 2025');
     expect(
+      AppCopy.visitQuestionLabel('Exercise after treatment.'),
+      '${AppCopy.privateNoteLabel}: Exercise after treatment.',
+    );
+    expect(
+      AppCopy.visitRemoveStory('Exercise after treatment.'),
+      '${AppCopy.visitRemove} Exercise after treatment.',
+    );
+    expect(
+      AppCopy.visitRemoved('Exercise after treatment.'),
+      'Removed from visit prep: Exercise after treatment.',
+    );
+    expect(
       AppCopy.auditStamp(
         drafter: 'gemini-helium',
         rules: 58,

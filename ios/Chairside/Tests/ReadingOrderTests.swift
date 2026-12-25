@@ -49,6 +49,16 @@ final class ReadingOrderTests: XCTestCase {
       words(of: model.stories[1]), tools, [ChairsideCopy.dockPrevious, ChairsideCopy.dockNext])
   }
 
+  func testTheDockReadsTheSameForLeftHandThumb() async throws {
+    let model = try await openEdition()
+    model.updateComfort(thumbSide: .left)
+    model.turnOn()
+    try show(ReaderWindow(model: model))
+    try await expectToHear(
+      [ChairsideCopy.mastheadTitle, ChairsideCopy.storyPosition(current: 2, total: 6)],
+      words(of: model.stories[1]), tools, [ChairsideCopy.dockPrevious, ChairsideCopy.dockNext])
+  }
+
   func testTheLastPageSaysThatItIsTheEnd() async throws {
     let model = try await openEdition()
     for _ in model.stories { model.turnOn() }
@@ -282,9 +292,12 @@ private struct HeaderAlone: View {
   let foldedBy: Double
 
   @AccessibilityFocusState private var focus: String?
+  @FocusState private var keyboardFocus: String?
 
   var body: some View {
-    Masthead(layout: layout, foldedBy: foldedBy, page: "a page", focus: $focus)
+    Masthead(
+      layout: layout, foldedBy: foldedBy, page: "a page", focus: $focus,
+      keyboardFocus: $keyboardFocus, allowsKeyboardFocus: false)
       .frame(maxHeight: .infinity, alignment: .top)
       .ignoresSafeArea()
   }
