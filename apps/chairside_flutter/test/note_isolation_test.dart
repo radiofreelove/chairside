@@ -198,6 +198,7 @@ void main() {
 
         final field = find.byType(CupertinoTextField);
         await tester.ensureVisible(field);
+        await tester.showKeyboard(field);
         await tester.pumpAndSettle();
 
         var readerThemeBuilds = 0;
@@ -295,6 +296,7 @@ void main() {
         expect(wholeWordsBuilds, 0);
 
         debugOnRebuildDirtyWidget = null;
+        await reader.press(AppCopy.sheetClose);
         await reader.press(AppCopy.sheetClose);
 
         final storyField = tester.widget<CupertinoTextField>(
