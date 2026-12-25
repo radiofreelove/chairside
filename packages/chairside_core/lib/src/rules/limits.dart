@@ -148,11 +148,13 @@ Iterable<Finding> _checkLengths(StoryDraft draft) sync* {
 /// The Flesch-Kincaid grade of the first layer, leaving out long clinical
 /// names that the source itself uses.
 double layerOneReadingGrade(StoryDraft draft, SourceRecord source) {
-  final sourceText = '${source.title}\n${source.text}';
-  return fleschKincaidGrade([
-    draft.whyItMatters,
-    for (final item in draft.keyTakeaways) item.text,
-  ], isExempt: (word) => isExemptClinicalTerm(word, sourceText));
+  final lowerSource = '${source.title}\n${source.text}'.toLowerCase();
+  return fleschKincaidGrade(
+    [draft.whyItMatters, for (final item in draft.keyTakeaways) item.text],
+    isExempt: (word) =>
+        _isLongClinicalTerm(word) &&
+        _containsWordInLower(lowerSource, word.toLowerCase()),
+  );
 }
 
 Iterable<Finding> _checkReadability(StoryDraft draft, SourceRecord source) {
@@ -174,12 +176,34 @@ Iterable<Finding> _checkReadability(StoryDraft draft, SourceRecord source) {
 /// The name must have more than three syllables and appear in [sourceText].
 /// Long everyday words never qualify.
 bool isExemptClinicalTerm(String word, String sourceText) {
-  if (countSyllables(word) <= 3) return false;
+  if (!_isLongClinicalTerm(word)) return false;
+  return _containsWordInLower(sourceText.toLowerCase(), word.toLowerCase());
+}
+
+bool _isLongClinicalTerm(String word) {
   if (!isMedicineName(word) && !_clinicalName.hasMatch(word)) return false;
-  return RegExp(
-    '(?<![A-Za-z])${RegExp.escape(word)}(?![A-Za-z])',
-    caseSensitive: false,
-  ).hasMatch(sourceText);
+  return countSyllables(word) > 3;
+}
+
+bool _isAsciiLetter(int codeUnit) =>
+    (codeUnit >= 0x41 && codeUnit <= 0x5a) ||
+    (codeUnit >= 0x61 && codeUnit <= 0x7a);
+
+bool _containsWordInLower(String lowerSource, String lowerWord) {
+  if (lowerWord.isEmpty) return false;
+  var start = 0;
+  while (true) {
+    final index = lowerSource.indexOf(lowerWord, start);
+    if (index < 0) return false;
+    final beforeOk =
+        index == 0 || !_isAsciiLetter(lowerSource.codeUnitAt(index - 1));
+    final end = index + lowerWord.length;
+    final afterOk =
+        end == lowerSource.length ||
+        !_isAsciiLetter(lowerSource.codeUnitAt(end));
+    if (beforeOk && afterOk) return true;
+    start = index + 1;
+  }
 }
 
 /// Whether [word] ends like the generic name of a cancer medicine,

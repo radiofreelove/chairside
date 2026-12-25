@@ -190,11 +190,53 @@ void main() {
 
     test('an ordinary long word is not exempt just because it is there', () {
       expect(isExemptClinicalTerm('immediately', 'immediately after'), isFalse);
+      expect(
+        isExemptClinicalTerm('statistically', 'statistically significant'),
+        isFalse,
+      );
+      expect(
+        isExemptClinicalTerm('administration', 'oral administration'),
+        isFalse,
+      );
       expect(isExemptClinicalTerm('zelvorafine', 'took zelvorafine'), isTrue);
       expect(isExemptClinicalTerm('chemotherapy', 'chemotherapy'), isTrue);
       expect(isExemptClinicalTerm('chemotherapy', 'no mention'), isFalse);
       expect(isExemptClinicalTerm('cancer', 'cancer'), isFalse);
     });
+
+    test(
+      'matches clinical terms case-insensitively on ASCII-letter boundaries',
+      () {
+        expect(
+          isExemptClinicalTerm('Carcinoma', 'CARCINOMA was diagnosed.'),
+          isTrue,
+        );
+        expect(
+          isExemptClinicalTerm('carcinoma', 'The diagnosis was CARCINOMA'),
+          isTrue,
+        );
+        expect(
+          isExemptClinicalTerm('CARCINOMA', 'Stage III (carcinoma), treated.'),
+          isTrue,
+        );
+        expect(
+          isExemptClinicalTerm('carcinoma', 'Patients had adenocarcinoma.'),
+          isFalse,
+        );
+        expect(
+          isExemptClinicalTerm('carcinoma', 'Adenocarcinoma and carcinoma.'),
+          isTrue,
+        );
+        expect(
+          isExemptClinicalTerm('chemotherapy', 'chemotherapy-related fatigue'),
+          isTrue,
+        );
+        expect(
+          isExemptClinicalTerm('chemotherapy', 'chemotherapylike regimen'),
+          isFalse,
+        );
+      },
+    );
 
     test(
       'biologic four-letter suffixes and enzyme medicines from the source are '
