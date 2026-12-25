@@ -343,6 +343,27 @@ final class ReaderModelTests: XCTestCase {
     XCTAssertTrue(model[shows: .everything], "There is always something to show")
   }
 
+  func testFilterCountsReflectEditionSavedAndSupportiveCareOverlap() async throws {
+    let device = try TestDevice(for: self)
+    await device.server.serve(try samples.first())
+    let model = await device.launch()
+    let counts = model.filterCounts
+    XCTAssertEqual(counts.all, 6)
+    XCTAssertEqual(counts.saved, 0)
+    XCTAssertEqual(counts.count(for: .breast), 1)
+    XCTAssertEqual(counts.count(for: .supportiveCare), 3)
+    XCTAssertEqual(counts.count(for: .sarcoma), 0)
+
+    model.toggleSave(model.stories[0].id)
+    XCTAssertEqual(model.filterCounts.saved, 1)
+
+    // Breast (1, supportive care) + Supportive Care (3) deduplicates to 3 visible stories.
+    model.toggleTopic(.breast)
+    model.toggleTopic(.supportiveCare)
+    XCTAssertEqual(model.stories.count, 3)
+    XCTAssertEqual(ChairsideCopy.filterDone(count: model.stories.count), "Show 3 stories")
+  }
+
   func testAWiderChoiceOfTopicsStartsAtItsFirstStory() async throws {
     let device = try TestDevice(for: self)
     await device.server.serve(try samples.first())

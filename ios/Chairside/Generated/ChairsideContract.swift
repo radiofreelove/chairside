@@ -1393,6 +1393,28 @@ enum ChairsideCopy {
   static let filterSaved = "Saved"
   static let filterClear = "Show every topic"
   static let filterEmpty = "No story today matches your topics."
+
+  static func filterCount(label: String, count: Int) -> String {
+    "\(label) (\(count))"
+  }
+
+
+  static func filterCountAccessibleOne(label: String) -> String {
+    "\(label), 1 story"
+  }
+
+
+  static func filterCountAccessibleMany(label: String, count: Int) -> String {
+    "\(label), \(count) stories"
+  }
+
+  static let filterDoneZero = "Done (0 stories today)"
+  static let filterDoneOne = "Show 1 story"
+
+  static func filterDoneMany(count: Int) -> String {
+    "Show \(count) stories"
+  }
+
   static let comfortTitle = "Comfort"
   static let comfortLook = "Look"
   static let lookMatch = "Match this device"

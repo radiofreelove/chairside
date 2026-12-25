@@ -47,13 +47,31 @@ private struct FilterSheet: View {
   @Bindable var model: ReaderModel
 
   var body: some View {
-    ReaderSheet(title: ChairsideCopy.filterTitle) {
+    let counts = model.filterCounts
+    let matchCount = model.stories.count
+    ReaderSheet(
+      title: ChairsideCopy.filterTitle,
+      closeLabel: ChairsideCopy.filterDone(count: matchCount)
+    ) {
       Words(ChairsideCopy.filterIntro, ChairsideType.note)
       CapsuleGroup {
-        CapsuleToggle(label: ChairsideCopy.filterAll, isOn: $model[shows: .everything])
-        CapsuleToggle(label: ChairsideCopy.filterSaved, isOn: $model[shows: .saved])
+        CapsuleToggle(
+          label: ChairsideCopy.filterCount(label: ChairsideCopy.filterAll, count: counts.all),
+          accessibilityLabel: ChairsideCopy.filterCountAccessible(
+            label: ChairsideCopy.filterAll, count: counts.all),
+          isOn: $model[shows: .everything])
+        CapsuleToggle(
+          label: ChairsideCopy.filterCount(label: ChairsideCopy.filterSaved, count: counts.saved),
+          accessibilityLabel: ChairsideCopy.filterCountAccessible(
+            label: ChairsideCopy.filterSaved, count: counts.saved),
+          isOn: $model[shows: .saved])
         ForEach(CancerTag.allCases, id: \.self) { topic in
-          CapsuleToggle(label: topic.rawValue, isOn: $model[shows: .topic(topic)])
+          let count = counts.count(for: topic)
+          CapsuleToggle(
+            label: ChairsideCopy.filterCount(label: topic.rawValue, count: count),
+            accessibilityLabel: ChairsideCopy.filterCountAccessible(
+              label: topic.rawValue, count: count),
+            isOn: $model[shows: .topic(topic)])
         }
       }
     }

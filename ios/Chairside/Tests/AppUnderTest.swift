@@ -260,9 +260,15 @@ final class AppUnderTest {
     }
   }
 
+  /// The close button at the bottom of an open sheet.
+  private func sheetCloseButton() -> XCUIElement {
+    let identified = app.buttons["sheetClose"].firstMatch
+    return identified.exists ? identified : button(ChairsideCopy.sheetClose)
+  }
+
   /// Closes the open sheet.
   func closeSheet(file: StaticString = #filePath, line: UInt = #line) {
-    let done = button(ChairsideCopy.sheetClose)
+    let done = sheetCloseButton()
     press(done, file: file, line: line)
     expectGone(done, file: file, line: line)
   }
@@ -280,10 +286,11 @@ final class AppUnderTest {
     behind label: String, file: StaticString = #filePath, line: UInt = #line,
     use: () throws -> Void
   ) rethrows {
-    let done = button(ChairsideCopy.sheetClose)
+    let done = app.buttons["sheetClose"].firstMatch
     insist(on: label, file: file, line: line) { done.exists }
+    let closeLabel = done.label
     try use()
-    insist(on: ChairsideCopy.sheetClose, file: file, line: line) { !done.exists }
+    insist(on: closeLabel, file: file, line: line) { !done.exists }
   }
 
   /// Chooses the evening look, as a reader does.
@@ -352,13 +359,17 @@ final class AppUnderTest {
     let all = try app.snapshot()
     let window = all.children.first { $0.elementType == .window }
     var page = CoveredPage(window: window?.frame ?? all.frame)
-    var done: CGRect?
+    var done: (frame: CGRect, label: String)?
     // The scroll bar of a page starts below whatever stays at the top.
     var top: CGFloat?
     func search(_ node: any XCUIElementSnapshot) {
       if Self.controls.contains(node.elementType) {
         page.controls.append(node.frame)
-        if done == nil, node.label == ChairsideCopy.sheetClose { done = node.frame }
+        if done == nil,
+          node.identifier == "sheetClose" || node.label == ChairsideCopy.sheetClose
+        {
+          done = (node.frame, node.label)
+        }
       }
       if Self.covers.contains(node.identifier) {
         var frame = node.frame
@@ -376,11 +387,11 @@ final class AppUnderTest {
     if let done {
       // A sheet lies over the header and the dock as well. Its words fade out above
       // the bar with `Done`.
-      let top = done.minY - ChairsideLayoutTokens.Space.s - ChairsideLayoutTokens.Space.xl
+      let top = done.frame.minY - ChairsideLayoutTokens.Space.s - ChairsideLayoutTokens.Space.xl
       let bar = CGRect(
         x: 0, y: top, width: page.window.maxX, height: page.window.maxY - top)
       page.hasSheet = true
-      page.covers = [CoveredPage.Cover(frame: bar, labels: [ChairsideCopy.sheetClose])]
+      page.covers = [CoveredPage.Cover(frame: bar, labels: [done.label])]
     }
     return page
   }

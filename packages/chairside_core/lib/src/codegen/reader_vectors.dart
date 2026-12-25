@@ -1,3 +1,4 @@
+import '../design/app_copy.dart';
 import '../enums/wire_enums.dart';
 import '../model/calendar_date.dart';
 import '../model/edition.dart';
@@ -317,6 +318,46 @@ Future<Map<String, Object?>> readerVectors() async {
           ),
         },
     ],
+    'filter_counts': [
+      _filterCountsCase('sample edition with none saved', sampleEdition),
+      _filterCountsCase(
+        'sample edition with two saved',
+        sampleEdition,
+        saved: [
+          SavedStory(
+            story: exerciseColonStory,
+            savedOn: sampleEdition.editionDate,
+          ),
+          SavedStory(
+            story: scalpCoolingStory,
+            savedOn: sampleEdition.editionDate,
+          ),
+        ],
+      ),
+      _filterCountsCase(
+        'empty edition with one saved',
+        _emptyEdition,
+        saved: [
+          SavedStory(
+            story: lungApprovalStory,
+            savedOn: sampleEdition.editionDate,
+          ),
+        ],
+      ),
+    ],
+    'filter_copy': [
+      for (final count in [0, 1, 2, 6])
+        {
+          'label': CancerTag.breast.wire,
+          'count': count,
+          'toggle': AppCopy.filterCount(CancerTag.breast.wire, count),
+          'accessible': AppCopy.filterCountAccessible(
+            CancerTag.breast.wire,
+            count,
+          ),
+          'done': AppCopy.filterDone(count),
+        },
+    ],
   };
 }
 
@@ -378,6 +419,26 @@ Map<String, Object?> _follow(
     index: page,
   ).follow(before, after).index,
 };
+
+Map<String, Object?> _filterCountsCase(
+  String name,
+  Edition edition, {
+  List<SavedStory> saved = const [],
+}) {
+  final counts = countFilterStories(edition.stories, saved: saved);
+  return {
+    'name': name,
+    'is_empty_edition': edition.stories.isEmpty,
+    'saved_count': saved.length,
+    'expected': {
+      'all': counts.all,
+      'saved': counts.saved,
+      'topics': {
+        for (final tag in CancerTag.values) tag.wire: counts.forTopic(tag),
+      },
+    },
+  };
+}
 
 Map<String, Object?> _deck(
   int stories,

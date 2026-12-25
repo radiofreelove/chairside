@@ -149,10 +149,21 @@ void main() {
     await reader.press(AppCopy.sheetClose);
 
     await reader.press(AppCopy.dockFilter);
-    expect(reader.heard, contains('on: ${AppCopy.filterAll}'));
-    await reader.press(CancerTag.lung.wire);
-    expect(reader.heard, contains('off: ${AppCopy.filterAll}'));
-    expect(reader.heard, contains('on: ${CancerTag.lung.wire}'));
+    expect(
+      reader.heard,
+      contains('on: ${AppCopy.filterCountAccessible(AppCopy.filterAll, 6)}'),
+    );
+    expect(reader.heard, contains('button: ${AppCopy.filterDone(6)}'));
+    await reader.press(AppCopy.filterCount(CancerTag.lung.wire, 1));
+    expect(
+      reader.heard,
+      contains('off: ${AppCopy.filterCountAccessible(AppCopy.filterAll, 6)}'),
+    );
+    expect(
+      reader.heard,
+      contains('on: ${AppCopy.filterCountAccessible(CancerTag.lung.wire, 1)}'),
+    );
+    expect(reader.heard, contains('button: ${AppCopy.filterDone(1)}'));
     semantics.dispose();
   });
 

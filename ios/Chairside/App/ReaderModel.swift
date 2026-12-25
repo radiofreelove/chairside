@@ -129,6 +129,12 @@ final class ReaderModel {
   /// The date of the edition on screen, if any.
   var editionDate: ChairsideDate? { edition?.editionDate }
 
+  /// Story counts for `All Cancer Advances`, `Saved`, and each topic.
+  var filterCounts: FilterCounts {
+    _ = (edition, savedStories)
+    return machine.state.filterCounts
+  }
+
   /// The open story, or nil on the resting card.
   var openStory: ChairsideStory? {
     stories.indices.contains(deck.index) ? stories[deck.index] : nil

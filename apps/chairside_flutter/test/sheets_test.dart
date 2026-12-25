@@ -9,16 +9,27 @@ import 'support/reader.dart';
 
 void main() {
   group('Filter', () {
-    testWidgets('shows every topic and narrows the edition', (tester) async {
+    testWidgets('shows every topic with counts and narrows the edition', (
+      tester,
+    ) async {
       final reader = await Reader.open(tester);
+      final counts = countFilterStories(sampleEdition.stories);
       await reader.turn(2);
       await reader.press(AppCopy.dockFilter);
       expect(find.text(AppCopy.filterTitle), findsOneWidget);
+      expect(reader.button(AppCopy.filterDone(6)), findsOneWidget);
       for (final topic in CancerTag.values) {
-        expect(reader.button(topic.wire), findsOneWidget);
+        expect(
+          reader.button(
+            AppCopy.filterCount(topic.wire, counts.forTopic(topic)),
+          ),
+          findsOneWidget,
+        );
       }
-      await reader.press(CancerTag.lung.wire);
-      await reader.press(AppCopy.sheetClose);
+      final lungCount = counts.forTopic(CancerTag.lung);
+      await reader.press(AppCopy.filterCount(CancerTag.lung.wire, lungCount));
+      expect(reader.button(AppCopy.filterDone(lungCount)), findsOneWidget);
+      await reader.press(AppCopy.filterDone(lungCount));
 
       final lung = [
         for (final story in sampleEdition.stories)
@@ -32,6 +43,7 @@ void main() {
       tester,
     ) async {
       final reader = await Reader.open(tester);
+      final counts = countFilterStories(sampleEdition.stories);
       await reader.press(AppCopy.dockFilter);
       final choices = tester.widgetList<Capsule>(
         find.descendant(
@@ -40,9 +52,10 @@ void main() {
         ),
       );
       expect(choices.map((choice) => choice.label), [
-        AppCopy.filterAll,
-        AppCopy.filterSaved,
-        for (final topic in CancerTag.values) topic.wire,
+        AppCopy.filterCount(AppCopy.filterAll, counts.all),
+        AppCopy.filterCount(AppCopy.filterSaved, counts.saved),
+        for (final topic in CancerTag.values)
+          AppCopy.filterCount(topic.wire, counts.forTopic(topic)),
       ]);
     });
 
@@ -52,8 +65,10 @@ void main() {
         state: const ReaderState(filter: StoryFilter(topics: {CancerTag.lung})),
       );
       await reader.press(AppCopy.dockFilter);
-      await reader.press(AppCopy.filterAll);
-      await reader.press(AppCopy.sheetClose);
+      expect(reader.button(AppCopy.filterDone(1)), findsOneWidget);
+      await reader.press(AppCopy.filterCount(AppCopy.filterAll, 6));
+      expect(reader.button(AppCopy.filterDone(6)), findsOneWidget);
+      await reader.press(AppCopy.filterDone(6));
       expect(find.text(AppCopy.storyPosition(1, 6)), findsOneWidget);
     });
 
@@ -61,10 +76,41 @@ void main() {
       final reader = await Reader.open(tester);
       await reader.press(AppCopy.saveOff);
       await reader.press(AppCopy.dockFilter);
-      await reader.press(AppCopy.filterSaved);
-      await reader.press(AppCopy.sheetClose);
+      await reader.press(AppCopy.filterCount(AppCopy.filterSaved, 1));
+      expect(reader.button(AppCopy.filterDone(1)), findsOneWidget);
+      await reader.press(AppCopy.filterDone(1));
       expect(find.text(AppCopy.storyPosition(1, 1)), findsOneWidget);
     });
+
+    testWidgets(
+      'deduplicates supportive care overlap on Done and keeps zero-story topics interactive',
+      (tester) async {
+        final reader = await Reader.open(tester);
+        await reader.press(AppCopy.dockFilter);
+
+        // Breast has 1 story (which is also supportive care); Supportive Care has 3.
+        // Selecting both yields 3 unique stories, not 4.
+        await reader.press(AppCopy.filterCount(CancerTag.breast.wire, 1));
+        expect(reader.button(AppCopy.filterDone(1)), findsOneWidget);
+        await reader.press(
+          AppCopy.filterCount(CancerTag.supportiveCare.wire, 3),
+        );
+        expect(reader.button(AppCopy.filterDone(3)), findsOneWidget);
+
+        // Deselect both and select a zero-story topic.
+        await reader.press(AppCopy.filterCount(CancerTag.breast.wire, 1));
+        await reader.press(
+          AppCopy.filterCount(CancerTag.supportiveCare.wire, 3),
+        );
+        await reader.press(AppCopy.filterCount(CancerTag.sarcoma.wire, 0));
+        expect(reader.controller.state.filter.topics, const {
+          CancerTag.sarcoma,
+        });
+        expect(reader.button(AppCopy.filterDone(0)), findsOneWidget);
+        await reader.press(AppCopy.filterDone(0));
+        expect(find.text(AppCopy.filterEmpty), findsOneWidget);
+      },
+    );
   });
 
   testWidgets('Comfort changes the look, the text, and the thumb side', (
@@ -245,7 +291,7 @@ void main() {
   ) async {
     final reader = await Reader.open(tester);
     await reader.press(AppCopy.dockFilter);
-    final done = reader.place(AppCopy.sheetClose);
+    final done = reader.place(AppCopy.filterDone(6));
     final fade = tester.getRect(find.byKey(ReaderSheet.fadeKey));
     expect(done.top - fade.bottom, 8);
     // It leaves the outline of the sheet alone.
@@ -265,7 +311,11 @@ void main() {
       const Offset(0, -2000),
     );
     await tester.pumpAndSettle();
-    final last = reader.place(CancerTag.values.last.wire);
+    final counts = countFilterStories(sampleEdition.stories);
+    final lastTag = CancerTag.values.last;
+    final last = reader.place(
+      AppCopy.filterCount(lastTag.wire, counts.forTopic(lastTag)),
+    );
     expect(last.bottom, lessThanOrEqualTo(fade.top));
   });
 

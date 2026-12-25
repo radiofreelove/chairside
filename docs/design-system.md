@@ -226,6 +226,12 @@ Every fixed string that a reader sees or hears. The source is [`app_copy.dart`](
 | `filterSaved` | Saved |
 | `filterClear` | Show every topic |
 | `filterEmpty` | No story today matches your topics. |
+| `filterCount` | {label} ({count}) |
+| `filterCountAccessibleOne` | {label}, 1 story |
+| `filterCountAccessibleMany` | {label}, {count} stories |
+| `filterDoneZero` | Done (0 stories today) |
+| `filterDoneOne` | Show 1 story |
+| `filterDoneMany` | Show {count} stories |
 | `comfortTitle` | Comfort |
 | `comfortLook` | Look |
 | `lookMatch` | Match this device |

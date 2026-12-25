@@ -2060,5 +2060,109 @@
       "now": "2027-01-16T20:21:05Z",
       "expected": true
     }
+  ],
+  "filter_counts": [
+    {
+      "name": "sample edition with none saved",
+      "is_empty_edition": false,
+      "saved_count": 0,
+      "expected": {
+        "all": 6,
+        "saved": 0,
+        "topics": {
+          "Breast": 1,
+          "Lung": 1,
+          "Colorectal & GI": 1,
+          "Blood & Marrow": 0,
+          "Prostate": 0,
+          "Gynecologic": 0,
+          "Melanoma": 0,
+          "Kidney & Bladder": 0,
+          "Brain & CNS": 0,
+          "Head & Neck": 0,
+          "Sarcoma": 0,
+          "Other & Multi-Cancer": 2,
+          "Supportive Care": 3
+        }
+      }
+    },
+    {
+      "name": "sample edition with two saved",
+      "is_empty_edition": false,
+      "saved_count": 2,
+      "expected": {
+        "all": 6,
+        "saved": 2,
+        "topics": {
+          "Breast": 1,
+          "Lung": 1,
+          "Colorectal & GI": 1,
+          "Blood & Marrow": 0,
+          "Prostate": 0,
+          "Gynecologic": 0,
+          "Melanoma": 0,
+          "Kidney & Bladder": 0,
+          "Brain & CNS": 0,
+          "Head & Neck": 0,
+          "Sarcoma": 0,
+          "Other & Multi-Cancer": 2,
+          "Supportive Care": 3
+        }
+      }
+    },
+    {
+      "name": "empty edition with one saved",
+      "is_empty_edition": true,
+      "saved_count": 1,
+      "expected": {
+        "all": 0,
+        "saved": 1,
+        "topics": {
+          "Breast": 0,
+          "Lung": 0,
+          "Colorectal & GI": 0,
+          "Blood & Marrow": 0,
+          "Prostate": 0,
+          "Gynecologic": 0,
+          "Melanoma": 0,
+          "Kidney & Bladder": 0,
+          "Brain & CNS": 0,
+          "Head & Neck": 0,
+          "Sarcoma": 0,
+          "Other & Multi-Cancer": 0,
+          "Supportive Care": 0
+        }
+      }
+    }
+  ],
+  "filter_copy": [
+    {
+      "label": "Breast",
+      "count": 0,
+      "toggle": "Breast (0)",
+      "accessible": "Breast, 0 stories",
+      "done": "Done (0 stories today)"
+    },
+    {
+      "label": "Breast",
+      "count": 1,
+      "toggle": "Breast (1)",
+      "accessible": "Breast, 1 story",
+      "done": "Show 1 story"
+    },
+    {
+      "label": "Breast",
+      "count": 2,
+      "toggle": "Breast (2)",
+      "accessible": "Breast, 2 stories",
+      "done": "Show 2 stories"
+    },
+    {
+      "label": "Breast",
+      "count": 6,
+      "toggle": "Breast (6)",
+      "accessible": "Breast, 6 stories",
+      "done": "Show 6 stories"
+    }
   ]
 }

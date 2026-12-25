@@ -143,13 +143,16 @@ struct CapsuleButton: View {
 /// A capsule that is on or off by itself. Assistive technology meets a switch.
 struct CapsuleToggle: View {
   let label: String
+  var accessibilityLabel: String?
   @Binding var isOn: Bool
 
   var body: some View {
-    CapsuleButton(label: label, isLit: isOn) { isOn.toggle() }
-      .accessibilityRepresentation {
-        Toggle(isOn: $isOn) { Text(verbatim: label) }
-      }
+    CapsuleButton(label: label, isLit: isOn, accessibilityLabel: accessibilityLabel) {
+      isOn.toggle()
+    }
+    .accessibilityRepresentation {
+      Toggle(isOn: $isOn) { Text(verbatim: accessibilityLabel ?? label) }
+    }
   }
 }
 

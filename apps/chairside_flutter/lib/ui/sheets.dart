@@ -44,20 +44,30 @@ class FilterSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final controller = ReaderScope.of(context, aspect: ReaderAspect.filter);
     final filter = controller.state.filter;
+    final counts = controller.filterCounts;
     return ReaderSheet(
       title: AppCopy.filterTitle,
+      closeLabel: AppCopy.filterDone(controller.stories.length),
       children: [
         const _Paragraph(AppCopy.filterIntro, style: ChairsideType.note),
         CapsuleGroup(
           children: [
             Capsule(
-              label: AppCopy.filterAll,
+              label: AppCopy.filterCount(AppCopy.filterAll, counts.all),
+              semanticsLabel: AppCopy.filterCountAccessible(
+                AppCopy.filterAll,
+                counts.all,
+              ),
               kind: ControlKind.toggle,
               isOn: filter.isEverything,
               onPressed: controller.showEverything,
             ),
             Capsule(
-              label: AppCopy.filterSaved,
+              label: AppCopy.filterCount(AppCopy.filterSaved, counts.saved),
+              semanticsLabel: AppCopy.filterCountAccessible(
+                AppCopy.filterSaved,
+                counts.saved,
+              ),
               kind: ControlKind.toggle,
               isOn: filter.savedOnly,
               onPressed: filter.savedOnly
@@ -66,7 +76,11 @@ class FilterSheet extends StatelessWidget {
             ),
             for (final topic in CancerTag.values)
               Capsule(
-                label: topic.wire,
+                label: AppCopy.filterCount(topic.wire, counts.forTopic(topic)),
+                semanticsLabel: AppCopy.filterCountAccessible(
+                  topic.wire,
+                  counts.forTopic(topic),
+                ),
                 kind: ControlKind.toggle,
                 isOn: filter.topics.contains(topic),
                 onPressed: () => controller.toggleTopic(topic),

@@ -293,6 +293,43 @@ final class ChairsideCoreParityTests: XCTestCase {
     }
   }
 
+  func testFilterCountsMatchDart() throws {
+    let valid = try VectorObject(file: "edition_valid_full")
+    let edition = try JSONDecoder().decode(ChairsideEdition.self, from: valid.json("edition"))
+    let cases = try VectorObject(file: "reader_filter_visit_prep").objects("filter_counts")
+    XCTAssertFalse(cases.isEmpty)
+    for item in cases {
+      let name = try item.text("name")
+      let stories = try item.flag("is_empty_edition") ? [] : edition.stories
+      let savedCount = try item.integer("saved_count")
+      let saved = edition.stories.prefix(savedCount).map {
+        SavedStory(story: $0, savedOn: edition.editionDate)
+      }
+      let counts = FilterCounts(stories: stories, saved: saved)
+      let expected = try item.object("expected")
+      XCTAssertEqual(counts.all, try expected.integer("all"), name)
+      XCTAssertEqual(counts.saved, try expected.integer("saved"), name)
+      let expectedTopics = try expected.object("topics")
+      for tag in CancerTag.allCases {
+        XCTAssertEqual(counts.count(for: tag), try expectedTopics.integer(tag.rawValue), name)
+      }
+    }
+  }
+
+  func testFilterCopyMatchesDart() throws {
+    let cases = try VectorObject(file: "reader_filter_visit_prep").objects("filter_copy")
+    XCTAssertFalse(cases.isEmpty)
+    for item in cases {
+      let label = try item.text("label")
+      let count = try item.integer("count")
+      XCTAssertEqual(ChairsideCopy.filterCount(label: label, count: count), try item.text("toggle"))
+      XCTAssertEqual(
+        ChairsideCopy.filterCountAccessible(label: label, count: count),
+        try item.text("accessible"))
+      XCTAssertEqual(ChairsideCopy.filterDone(count: count), try item.text("done"))
+    }
+  }
+
   // MARK: design_wcag_vectors.json
 
   func testColorsHaveTheSameLightAndContrast() throws {

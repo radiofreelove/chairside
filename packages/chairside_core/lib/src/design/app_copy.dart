@@ -181,6 +181,25 @@ abstract final class AppCopy {
   /// Shown when no story matches the chosen topics.
   static const filterEmpty = 'No story today matches your topics.';
 
+  /// A filter toggle label with its inline story count.
+  static const filterCountTemplate = '{label} ({count})';
+
+  /// The accessible label of a filter toggle with one matching story.
+  static const filterCountAccessibleOneTemplate = '{label}, 1 story';
+
+  /// The accessible label of a filter toggle with zero or multiple matching
+  /// stories.
+  static const filterCountAccessibleManyTemplate = '{label}, {count} stories';
+
+  /// The close button on the filter sheet when no story matches today.
+  static const filterDoneZero = 'Done (0 stories today)';
+
+  /// The close button on the filter sheet when one story matches.
+  static const filterDoneOne = 'Show 1 story';
+
+  /// The close button on the filter sheet when multiple stories match.
+  static const filterDoneManyTemplate = 'Show {count} stories';
+
   /// The title of the comfort sheet.
   static const comfortTitle = 'Comfort';
 
@@ -352,6 +371,26 @@ abstract final class AppCopy {
     'limit': '$maxQuestionLength',
   });
 
+  /// A filter toggle label with its inline story count, such as `Breast (2)`.
+  static String filterCount(String label, int count) =>
+      fillCopy(filterCountTemplate, {'label': label, 'count': '$count'});
+
+  /// The accessible label of a filter toggle with its story count, such as
+  /// `Breast, 2 stories` or `Lung, 0 stories`.
+  static String filterCountAccessible(String label, int count) => count == 1
+      ? fillCopy(filterCountAccessibleOneTemplate, {'label': label})
+      : fillCopy(filterCountAccessibleManyTemplate, {
+          'label': label,
+          'count': '$count',
+        });
+
+  /// The close button label on the filter sheet for [count] matching stories.
+  static String filterDone(int count) => switch (count) {
+    0 => filterDoneZero,
+    1 => filterDoneOne,
+    _ => fillCopy(filterDoneManyTemplate, {'count': '$count'}),
+  };
+
   /// Who drafted a story and what checked it.
   static String auditStamp({
     required String drafter,
@@ -421,6 +460,12 @@ abstract final class AppCopy {
     'filterSaved': filterSaved,
     'filterClear': filterClear,
     'filterEmpty': filterEmpty,
+    'filterCount': filterCountTemplate,
+    'filterCountAccessibleOne': filterCountAccessibleOneTemplate,
+    'filterCountAccessibleMany': filterCountAccessibleManyTemplate,
+    'filterDoneZero': filterDoneZero,
+    'filterDoneOne': filterDoneOne,
+    'filterDoneMany': filterDoneManyTemplate,
     'comfortTitle': comfortTitle,
     'comfortLook': comfortLook,
     'lookMatch': lookMatch,

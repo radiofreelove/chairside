@@ -48,6 +48,9 @@ final class ReaderController extends ChangeNotifier {
   /// The stories to show, after the reader's filter.
   List<Story> get stories => _machine.visibleStories;
 
+  /// Story counts for `All Cancer Advances`, `Saved`, and each topic.
+  FilterCounts get filterCounts => _machine.filterCounts;
+
   /// The open page.
   EditionDeck get deck => _deck;
 

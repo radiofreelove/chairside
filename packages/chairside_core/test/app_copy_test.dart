@@ -77,6 +77,15 @@ void main() {
       'Strong evidence, step 3 of 4',
     );
     expect(AppCopy.questionCount(12), '12 of 280 characters');
+    expect(AppCopy.filterCount('Breast', 2), 'Breast (2)');
+    expect(AppCopy.filterCount('Lung', 0), 'Lung (0)');
+    expect(AppCopy.filterCountAccessible('Lung', 0), 'Lung, 0 stories');
+    expect(AppCopy.filterCountAccessible('Breast', 1), 'Breast, 1 story');
+    expect(AppCopy.filterCountAccessible('Breast', 2), 'Breast, 2 stories');
+    expect(AppCopy.filterDone(0), 'Done (0 stories today)');
+    expect(AppCopy.filterDone(1), 'Show 1 story');
+    expect(AppCopy.filterDone(2), 'Show 2 stories');
+    expect(AppCopy.filterDone(6), 'Show 6 stories');
     expect(AppCopy.published('5 June 2025'), 'Published 5 June 2025');
     expect(
       AppCopy.visitQuestionLabel('Exercise after treatment.'),

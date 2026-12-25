@@ -304,6 +304,49 @@ void main() {
         );
       }
     });
+
+    test('counts filter choices the same way', () {
+      final cases = _objects(file['filter_counts']);
+      expect(cases, isNotEmpty);
+      for (final item in cases) {
+        final stories = item['is_empty_edition']! as bool
+            ? const <Story>[]
+            : sampleEdition.stories;
+        final savedCount = item['saved_count']! as int;
+        final saved = [
+          for (var i = 0; i < savedCount; i++)
+            SavedStory(
+              story: sampleEdition.stories[i],
+              savedOn: sampleEdition.editionDate,
+            ),
+        ];
+        final counts = countFilterStories(stories, saved: saved);
+        expect(
+          {
+            'all': counts.all,
+            'saved': counts.saved,
+            'topics': {
+              for (final tag in CancerTag.values)
+                tag.wire: counts.forTopic(tag),
+            },
+          },
+          item['expected'],
+          reason: item['name']! as String,
+        );
+      }
+    });
+
+    test('formats filter counts and match totals the same way', () {
+      final cases = _objects(file['filter_copy']);
+      expect(cases, isNotEmpty);
+      for (final item in cases) {
+        final label = item['label']! as String;
+        final count = item['count']! as int;
+        expect(AppCopy.filterCount(label, count), item['toggle']);
+        expect(AppCopy.filterCountAccessible(label, count), item['accessible']);
+        expect(AppCopy.filterDone(count), item['done']);
+      }
+    });
   });
 
   test('says the same calm things about an edition without stories', () {

@@ -162,16 +162,23 @@ final class ReaderJourneyTests: XCTestCase {
 
   func testTopicsNarrowTheEditionAndComeBack() throws {
     let reader = try AppUnderTest()
+    let allLabel = ChairsideCopy.filterCountAccessible(label: ChairsideCopy.filterAll, count: 6)
+    let lungLabel = ChairsideCopy.filterCountAccessible(label: CancerTag.lung.rawValue, count: 1)
+    let savedLabel = ChairsideCopy.filterCountAccessible(label: ChairsideCopy.filterSaved, count: 0)
+
     reader.press(ChairsideCopy.dockFilter)
-    XCTAssertEqual(reader.toggle(ChairsideCopy.filterAll).value as? String, "1")
-    reader.press(reader.toggle(CancerTag.lung.rawValue))
-    XCTAssertEqual(reader.toggle(CancerTag.lung.rawValue).value as? String, "1")
-    XCTAssertEqual(reader.toggle(ChairsideCopy.filterAll).value as? String, "0")
+    reader.expect(reader.button(ChairsideCopy.filterDone(count: 6)))
+    XCTAssertEqual(reader.toggle(allLabel).value as? String, "1")
+    reader.press(reader.toggle(lungLabel))
+    XCTAssertEqual(reader.toggle(lungLabel).value as? String, "1")
+    XCTAssertEqual(reader.toggle(allLabel).value as? String, "0")
+    reader.expect(reader.button(ChairsideCopy.filterDone(count: 1)))
     reader.closeSheet()
     reader.expect(reader.text(ChairsideCopy.storyPosition(current: 1, total: 1)))
 
     reader.press(ChairsideCopy.dockFilter)
-    reader.press(reader.toggle(ChairsideCopy.filterSaved))
+    reader.press(reader.toggle(savedLabel))
+    reader.expect(reader.button(ChairsideCopy.filterDone(count: 0)))
     reader.closeSheet()
     reader.expect(reader.text(ChairsideCopy.visitEmpty))
     reader.press(ChairsideCopy.filterClear)

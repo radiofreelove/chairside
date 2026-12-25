@@ -112,6 +112,7 @@ final class _ReaderSnapshot {
       editionNote = controller.editionNote,
       emptyNote = controller.emptyNote,
       filter = controller.state.filter,
+      filterCounts = controller.filterCounts,
       savedEntries = [
         for (final saved in controller.state.saved)
           (story: saved.story, isRetracted: saved.isRetracted),
@@ -140,6 +141,7 @@ final class _ReaderSnapshot {
   final ReaderNotice? editionNote;
   final ReaderNotice? emptyNote;
   final StoryFilter filter;
+  final FilterCounts filterCounts;
   final List<_SavedEntry> savedEntries;
   final Set<String> savedIds;
   final Set<String> retractedIds;
@@ -160,7 +162,8 @@ final class _ReaderSnapshot {
       editionDate != old.editionDate ||
           editionNote != old.editionNote ||
           emptyNote != old.emptyNote,
-    _SimpleAspect(name: 'filter') => filter != old.filter,
+    _SimpleAspect(name: 'filter') =>
+      filter != old.filter || filterCounts != old.filterCounts,
     _SimpleAspect(name: 'savedList') => !listEquals(
       savedEntries,
       old.savedEntries,

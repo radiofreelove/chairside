@@ -225,6 +225,42 @@ void main() {
       expect(machine.state.filter.savedOnly, isFalse);
       expect(visible(), [storyId(1)]);
     });
+
+    test('counts every topic including supportive care overlap and saved', () {
+      machine
+        ..toggleSave(storyId(0), on: today)
+        ..toggleSave(storyId(3), on: today);
+      final counts = machine.filterCounts;
+      expect(counts.all, 6);
+      expect(counts.saved, 2);
+      expect(counts.forTopic(CancerTag.breast), 2);
+      expect(counts.forTopic(CancerTag.lung), 1);
+      expect(counts.forTopic(CancerTag.colorectalGi), 1);
+      expect(counts.forTopic(CancerTag.otherMultiCancer), 1);
+      expect(counts.forTopic(CancerTag.supportiveCare), 2);
+      expect(counts.forTopic(CancerTag.sarcoma), 0);
+      expect(counts.topics.keys, unorderedEquals(CancerTag.values));
+      expect(
+        counts,
+        countFilterStories(
+          machine.state.edition!.stories,
+          saved: machine.state.saved,
+        ),
+      );
+      expect(
+        counts.hashCode,
+        countFilterStories(
+          machine.state.edition!.stories,
+          saved: machine.state.saved,
+        ).hashCode,
+      );
+
+      // Selecting Breast (2) and Supportive Care (2) deduplicates storyId(3).
+      machine
+        ..toggleTopic(CancerTag.breast)
+        ..toggleTopic(CancerTag.supportiveCare);
+      expect(visible(), [storyId(0), storyId(3), storyId(4)]);
+    });
   });
 
   group('saving a story', () {

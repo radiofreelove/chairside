@@ -85,15 +85,17 @@ final class ReadingOrderTests: XCTestCase {
   func testASheetStartsWithItsTitleAndEndsWithDone() async throws {
     let model = try await openEdition()
     model.toggleSave(model.stories[0].id)
-    let sheets: [(OpenSheet, String)] = [
-      (.filter, ChairsideCopy.filterTitle), (.comfort, ChairsideCopy.comfortTitle),
-      (.visitPrep, ChairsideCopy.visitTitle), (.about, ChairsideCopy.aboutTitle),
+    let sheets: [(OpenSheet, String, String)] = [
+      (.filter, ChairsideCopy.filterTitle, ChairsideCopy.filterDone(count: 6)),
+      (.comfort, ChairsideCopy.comfortTitle, ChairsideCopy.sheetClose),
+      (.visitPrep, ChairsideCopy.visitTitle, ChairsideCopy.sheetClose),
+      (.about, ChairsideCopy.aboutTitle, ChairsideCopy.sheetClose),
     ]
-    for (sheet, title) in sheets {
+    for (sheet, title, closeLabel) in sheets {
       try show(SheetView(sheet: sheet, model: model))
       let labels = try await stops().map { label($0) }
       XCTAssertEqual(labels.first, title)
-      XCTAssertEqual(labels.last, ChairsideCopy.sheetClose, title)
+      XCTAssertEqual(labels.last, closeLabel, title)
     }
   }
 
@@ -152,7 +154,10 @@ final class ReadingOrderTests: XCTestCase {
     try await expectWholeButtons(
       tools + [ChairsideCopy.dockNext, ChairsideCopy.saveOn, ChairsideCopy.layerTwoToggle])
     try show(SheetView(sheet: .filter, model: model))
-    try await expectWholeButtons([ChairsideCopy.filterAll, ChairsideCopy.sheetClose])
+    try await expectWholeButtons([
+      ChairsideCopy.filterCountAccessible(label: ChairsideCopy.filterAll, count: 6),
+      ChairsideCopy.filterDone(count: 6),
+    ])
     try show(SheetView(sheet: .comfort, model: model))
     try await expectWholeButtons([ChairsideCopy.lookEvening, ChairsideCopy.sheetClose])
     try show(SheetView(sheet: .visitPrep, model: model))
@@ -176,7 +181,9 @@ final class ReadingOrderTests: XCTestCase {
         XCTAssertGreaterThan(after[words] ?? 0, room, "\(tool): \(words)")
       }
       window?.traitOverrides.preferredContentSizeCategory = .large
-      try await press(ChairsideCopy.sheetClose)
+      try await press(
+        tool == ChairsideCopy.dockFilter
+          ? ChairsideCopy.filterDone(count: 6) : ChairsideCopy.sheetClose)
     }
   }
 

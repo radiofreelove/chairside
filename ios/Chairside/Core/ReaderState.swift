@@ -57,6 +57,58 @@ struct StoryFilter: Hashable, Sendable {
   }
 }
 
+/// Story counts for each choice in the topic filter sheet.
+struct FilterCounts: Hashable, Sendable {
+  /// The number of stories in the current edition.
+  let all: Int
+
+  /// The number of saved stories on the device.
+  let saved: Int
+
+  /// The number of stories matching each cancer topic, including
+  /// `isSupportiveCare` overlap for `.supportiveCare`.
+  let topics: [CancerTag: Int]
+
+  /// Counts stories for `All Cancer Advances`, `Saved`, and every `CancerTag`.
+  ///
+  /// Each topic count uses the exact matching rule of `StoryFilter.stories`, so
+  /// `.supportiveCare` includes stories tagged as supportive care or marked with
+  /// `isSupportiveCare`.
+  init(stories: [ChairsideStory], saved: [SavedStory]) {
+    all = stories.count
+    self.saved = saved.count
+    var counts: [CancerTag: Int] = [:]
+    for tag in CancerTag.allCases {
+      counts[tag] = StoryFilter(topics: [tag]).stories(from: stories, saved: saved).count
+    }
+    topics = counts
+  }
+
+  /// The number of stories matching `topic`, or zero when absent.
+  func count(for topic: CancerTag) -> Int {
+    topics[topic] ?? 0
+  }
+}
+
+extension ChairsideCopy {
+  /// The accessible label of a filter toggle with its story count, such as
+  /// `Breast, 2 stories` or `Lung, 0 stories`.
+  static func filterCountAccessible(label: String, count: Int) -> String {
+    count == 1
+      ? filterCountAccessibleOne(label: label)
+      : filterCountAccessibleMany(label: label, count: count)
+  }
+
+  /// The close button label on the filter sheet for `count` matching stories.
+  static func filterDone(count: Int) -> String {
+    switch count {
+    case 0: filterDoneZero
+    case 1: filterDoneOne
+    default: filterDoneMany(count: count)
+    }
+  }
+}
+
 /// A story that the reader saved, copied in full so it stays readable after its
 /// edition is gone.
 ///
@@ -150,6 +202,11 @@ struct ReaderState: Hashable, Sendable {
   /// The stories to show, after the reader's filter.
   var visibleStories: [ChairsideStory] {
     filter.stories(from: edition?.stories ?? [], saved: saved)
+  }
+
+  /// Story counts for `All Cancer Advances`, `Saved`, and each topic.
+  var filterCounts: FilterCounts {
+    FilterCounts(stories: edition?.stories ?? [], saved: saved)
   }
 
   /// The saved copy of the story with `id`, or nil.

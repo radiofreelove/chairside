@@ -36,6 +36,69 @@ List<Story> filterStories(
   ];
 }
 
+/// Story counts for each choice in the topic filter sheet.
+final class FilterCounts {
+  /// Creates counts for [all], [saved], and each [CancerTag] in [topics].
+  const FilterCounts({
+    required this.all,
+    required this.saved,
+    required this.topics,
+  });
+
+  /// The number of stories in the current edition.
+  final int all;
+
+  /// The number of saved stories on the device.
+  final int saved;
+
+  /// The number of stories matching each cancer topic, including
+  /// `isSupportiveCare` overlap for [CancerTag.supportiveCare].
+  final Map<CancerTag, int> topics;
+
+  /// The number of stories matching [topic], or zero when absent.
+  int forTopic(CancerTag topic) => topics[topic] ?? 0;
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    if (other is! FilterCounts || all != other.all || saved != other.saved) {
+      return false;
+    }
+    for (final tag in CancerTag.values) {
+      if (forTopic(tag) != other.forTopic(tag)) return false;
+    }
+    return true;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    all,
+    saved,
+    Object.hashAll([for (final tag in CancerTag.values) forTopic(tag)]),
+  );
+}
+
+/// Counts stories for `All Cancer Advances`, `Saved`, and every [CancerTag].
+///
+/// Each topic count uses the exact matching rule of [filterStories], so
+/// [CancerTag.supportiveCare] includes stories tagged as supportive care or
+/// marked with `isSupportiveCare`.
+FilterCounts countFilterStories(
+  List<Story> stories, {
+  List<SavedStory> saved = const [],
+}) => FilterCounts(
+  all: stories.length,
+  saved: saved.length,
+  topics: Map.unmodifiable({
+    for (final tag in CancerTag.values)
+      tag: filterStories(
+        stories,
+        StoryFilter(topics: {tag}),
+        saved: saved,
+      ).length,
+  }),
+);
+
 /// Cleans text that a reader typed and keeps its first [limit] characters.
 ///
 /// Line endings become `\n`, and other control characters except tabs are
@@ -72,6 +135,12 @@ final class ReaderStateMachine {
   List<Story> get visibleStories => filterStories(
     state.edition?.stories ?? const [],
     state.filter,
+    saved: state.saved,
+  );
+
+  /// Story counts for `All Cancer Advances`, `Saved`, and each topic.
+  FilterCounts get filterCounts => countFilterStories(
+    state.edition?.stories ?? const [],
     saved: state.saved,
   );
 

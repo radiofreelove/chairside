@@ -37,17 +37,22 @@ void main() {
         expect(find.text(AppCopy.railEnd), findsOneWidget);
         expectEverythingFits(tester, screen);
 
-        for (final tool in const [
-          AppCopy.dockFilter,
-          AppCopy.dockComfort,
-          AppCopy.dockVisitPrep,
-          AppCopy.dockAbout,
+        for (final (tool, closeLabel) in [
+          (AppCopy.dockFilter, AppCopy.filterDone(6)),
+          (AppCopy.dockComfort, AppCopy.sheetClose),
+          (AppCopy.dockVisitPrep, AppCopy.sheetClose),
+          (AppCopy.dockAbout, AppCopy.sheetClose),
         ]) {
           await reader.scroll(20000);
           await reader.press(tool);
           expect(find.byType(ReaderSheet), findsOneWidget);
           expectEverythingFits(tester, screen);
-          await reader.press(AppCopy.sheetClose);
+          if (tool == AppCopy.dockFilter) {
+            await reader.press(AppCopy.filterCount(CancerTag.sarcoma.wire, 0));
+            expectEverythingFits(tester, screen);
+            await reader.press(AppCopy.filterCount(AppCopy.filterAll, 6));
+          }
+          await reader.press(closeLabel);
         }
       });
     }
