@@ -29,9 +29,8 @@ class DeviceStudio extends StatelessComponent {
       ]),
       const p([
         .text(
-          'This phone works. Turn the page, open the study notes, or change '
-          'the look. These two stories were written by hand from published '
-          'studies. A real edition has up to six.',
+          'Turn the page, open study notes, or change the look, with up to '
+          'six stories in a real edition.',
         ),
       ]),
     ]),
