@@ -1259,7 +1259,14 @@ void main() {
       room.unreachable.add(freshDoi);
       final queriedDois = <String>[];
       room.onRegistry = (url) async {
-        queriedDois.add(url.pathSegments.skip(1).join('/'));
+        final filter = url.queryParameters['filter'];
+        if (filter != null && filter.isNotEmpty) {
+          for (final part in filter.split(',')) {
+            if (part.startsWith('doi:')) queriedDois.add(part.substring(4));
+          }
+        } else {
+          queriedDois.add(url.pathSegments.skip(1).join('/'));
+        }
       };
 
       expect(await room.run(), RunStatus.succeeded);
