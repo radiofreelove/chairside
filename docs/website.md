@@ -23,7 +23,7 @@ There are also `robots.txt`, `sitemap.xml`, and `/.well-known/security.txt`.
 
 [Jaspr](https://jaspr.site) turns Dart components into HTML. Numbers on the pages, such as the count of rules or the spending caps, come from the same constants that the pipeline uses. The sample stories run through the same 58 rules as real ones.
 
-The phone on the front page reacts to presses without a script. Radio buttons and checkboxes hold its state, and the CSS selector `:has()` shows the right page, colors, and size.
+The phone on the front page reacts to presses without a script. Fragment links with `:target` turn the page, radio buttons and checkboxes hold the remaining state, and the CSS selector `:has()` shows the right colors, filters, and size.
 
 - **CSS:** one file with a name made from its content, such as `/assets/styles.0123456789ab.css`. A browser may keep it for a year.
 - **Fonts:** three WOFF2 files with the characters that Chairside uses, served from our own domain.
@@ -37,7 +37,7 @@ python3 -m http.server --directory build/site
 
 ## What the tests check
 
-Every page has one main heading, a language, a description, a working outline, and labels on every control. Every link leads somewhere. No page has a script, an inline style, a form, or anything from another server. Colors meet their contrast floors. The text follows the [house style](../CONTRIBUTING.md#writing).
+Every page has one main heading, a language, a description, a working outline, and labels on every control. Every link leads somewhere. No page has a script, an inline style, a form, or anything from another server. Colors meet their contrast floors, and controls, focus outlines, and inline drawings keep system borders and contrast when forced colors (Windows High Contrast Mode) are active. The text follows the [house style](../CONTRIBUTING.md#writing).
 
 ## Headers
 
