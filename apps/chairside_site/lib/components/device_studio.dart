@@ -298,7 +298,10 @@ class _StoryPage extends StatelessComponent {
     const h4([.text(AppCopy.whatsMissing)]),
     p([.text(story.whatsMissing)]),
     const h4([.text(AppCopy.sourceHeading)]),
-    p([.text('${story.primarySource.title} ${story.primarySource.publisher}')]),
+    p([.text(story.primarySource.title)]),
+    p(classes: 'note', [
+      .text(formatSourceCitation(story.primarySource, nonBreakingDots: true)),
+    ]),
     p([
       a(href: story.primarySource.url, classes: 'capsule', [
         .text('${AppCopy.sourceLink} at ${story.primarySource.publisher}'),
