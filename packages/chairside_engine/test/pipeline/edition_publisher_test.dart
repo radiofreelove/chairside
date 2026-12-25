@@ -253,6 +253,91 @@ void main() {
         );
       },
     );
+
+    test(
+      'reuses precomputed revised edition and arrived flag without repeating '
+      'queries or polls',
+      () async {
+        await publish(edition);
+        final latest = (await stories.latest())!;
+        final revised = await stories.revise(latest.edition);
+        final live = services.liveEdition;
+
+        services.database.statements.clear();
+        services.requests.clear();
+        waits.clear();
+        expect(
+          await publisher().refresh(
+            latest: latest,
+            revised: revised,
+            arrived: true,
+          ),
+          isFalse,
+        );
+        expect(services.database.statements, isEmpty);
+        expect(
+          services.requests.where((it) => it.url.host == 'readchairside.com'),
+          isEmpty,
+        );
+        expect(services.liveEdition, same(live));
+
+        // Passing only revised still checks arrival once, with zero revise SQL.
+        services.database.statements.clear();
+        services.requests.clear();
+        expect(
+          await publisher().refresh(latest: latest, revised: revised),
+          isFalse,
+        );
+        expect(services.database.statements, isEmpty);
+        expect(
+          services.requests.where((it) => it.url.host == 'readchairside.com'),
+          hasLength(1),
+        );
+
+        // Passing only arrived: true runs revise once, with zero live GETs.
+        services.database.statements.clear();
+        services.requests.clear();
+        expect(
+          await publisher().refresh(latest: latest, arrived: true),
+          isFalse,
+        );
+        expect(
+          services.database.statements.where(
+            (sql) => sql.startsWith('SELECT p.story_id FROM published_stories'),
+          ),
+          hasLength(1),
+        );
+        expect(
+          services.requests.where((it) => it.url.host == 'readchairside.com'),
+          isEmpty,
+        );
+
+        // Passing arrived: false republishes without re-polling before upload.
+        services.database.statements.clear();
+        services.requests.clear();
+        waits.clear();
+        expect(
+          await publisher().refresh(
+            latest: latest,
+            revised: revised,
+            arrived: false,
+          ),
+          isTrue,
+        );
+        expect(
+          services.database.statements.where(
+            (sql) => sql.startsWith('SELECT p.story_id FROM published_stories'),
+          ),
+          isEmpty,
+        );
+        expect(
+          services.requests.where((it) => it.url.host == 'readchairside.com'),
+          hasLength(1),
+          reason: 'only the post-upload readback GET should run',
+        );
+        expect(waits, isEmpty);
+      },
+    );
   });
 
   test('never uploads an edition that readers would refuse', () async {

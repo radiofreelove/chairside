@@ -114,6 +114,80 @@ void main() {
     );
   });
 
+  group('turnDownMany', () {
+    test('updates mixed statuses across chunks in one request', () async {
+      for (var i = 1; i <= 22; i++) {
+        await approve(i);
+      }
+      final waiting = await store.waiting();
+      expect(waiting, hasLength(22));
+
+      final later = now.add(const Duration(days: 1));
+      database.requests = 0;
+      await store.turnDownMany(const [], now: later);
+      expect(database.requests, 0);
+
+      await store.turnDownMany([
+        for (final (index, item) in waiting.indexed)
+          StoryTurnDown(
+            story: item,
+            integrity: index.isEven
+                ? IntegrityStatus.clear
+                : IntegrityStatus.retracted,
+          ),
+      ], now: later);
+      expect(database.requests, 1);
+      expect(await store.waiting(), isEmpty);
+
+      final rows = database.rows(
+        'SELECT cluster_key, pipeline_status, integrity_status, decision_at '
+        'FROM studies',
+      );
+      final byKey = {
+        for (final row in rows) row['cluster_key']! as String: row,
+      };
+      for (final (index, item) in waiting.indexed) {
+        final row = byKey[item.clusterKey]!;
+        expect(
+          row['pipeline_status'],
+          index.isEven ? 'rejected' : 'quarantined',
+        );
+        expect(row['integrity_status'], index.isEven ? 'clear' : 'retracted');
+        expect(row['decision_at'], formatUtcTimestamp(later));
+      }
+    });
+
+    test('rolls back atomically when a batch statement fails', () async {
+      for (var i = 1; i <= 21; i++) {
+        await approve(i);
+      }
+      final waiting = await store.waiting();
+      final failingKey = waiting.last.clusterKey;
+
+      database.execute(
+        'CREATE TRIGGER fail_second_chunk BEFORE UPDATE ON studies '
+        "WHEN NEW.cluster_key = '$failingKey' "
+        "BEGIN SELECT RAISE(ABORT, 'simulated failure'); END",
+      );
+
+      await expectLater(
+        store.turnDownMany([
+          for (final item in waiting)
+            StoryTurnDown(story: item, integrity: IntegrityStatus.clear),
+        ], now: now.add(const Duration(days: 1))),
+        throwsA(isA<CloudflareException>()),
+      );
+
+      expect(await store.waiting(), hasLength(21));
+      expect(
+        database.rows('SELECT DISTINCT pipeline_status AS s FROM studies'),
+        [
+          {'s': 'approved'},
+        ],
+      );
+    });
+  });
+
   test('there is no edition at first', () async {
     expect(await store.latestEdition(), isNull);
     expect(await store.retractedIds(), isEmpty);

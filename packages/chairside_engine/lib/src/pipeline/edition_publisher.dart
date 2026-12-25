@@ -131,23 +131,29 @@ final class EditionPublisher {
   ///
   /// The edition keeps its date. It also carries every retracted id, so an app
   /// learns of a retraction in a story that it saved long ago. Pass [latest]
-  /// when the newest edition was already loaded from the store.
-  Future<bool> refresh({SignedEdition? latest}) async {
+  /// when the newest edition was already loaded from the store, [revised] when
+  /// [StoryStore.revise] already ran for it, and [arrived] when [hasArrived]
+  /// already checked whether readers got it.
+  Future<bool> refresh({
+    SignedEdition? latest,
+    Edition? revised,
+    bool? arrived,
+  }) async {
     final current = latest ?? await _stories.latest();
     if (current == null) return false;
     final (:envelope, :edition) = current;
-    final revised = await _stories.revise(edition);
-    if (revised == edition &&
+    final currentRevised = revised ?? await _stories.revise(edition);
+    if (currentRevised == edition &&
         envelope.keyId == _keyId &&
-        await hasArrived(latest: current)) {
+        (arrived ?? await hasArrived(latest: current))) {
       return false;
     }
     await publish(
       Edition(
-        editionDate: revised.editionDate,
+        editionDate: currentRevised.editionDate,
         publishedAt: publishTimeAfter(edition, _now()),
-        stories: revised.stories,
-        retractedIds: revised.retractedIds,
+        stories: currentRevised.stories,
+        retractedIds: currentRevised.retractedIds,
       ),
     );
     return true;
