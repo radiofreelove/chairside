@@ -1530,6 +1530,8 @@ enum ChairsideCopy {
   static let retractedSavedNotice = "A story you saved for Visit prep was retracted. It will not be included when you share or print."
   static let reviewVisitPrep = "Review Visit prep"
   static let visitRetractedExcluded = "Retracted stories are left out when you share or print."
+  static let visitRetractedOnly = "Retracted stories are left out when you share or print. Add a visit note or save an active story to share or print."
+  static let retractedQuestionLabel = "Saved question (not included when you share or print)"
   static let aboutTitle = "About Chairside"
   static let aboutWhat = "Chairside is a short daily edition of cancer research news for people in treatment and the people beside them. It holds six stories at most, and then it ends."
   static let aboutMethod = "Google Gemini drafts each story from public source text. Automated checks verify every number, unit, study outcome, and comparison against that source. Two independent AI models from other companies check the claims and the balance. A story is published only when every check passes."

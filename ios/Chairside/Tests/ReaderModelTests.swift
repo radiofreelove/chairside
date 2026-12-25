@@ -1026,9 +1026,22 @@ final class ReaderModelTests: XCTestCase {
     XCTAssertTrue(model.visitPrep.plainText.contains("1. \(second.headline)"))
     XCTAssertTrue(model.visitPrep.printHTML.contains("<h3>1. \(second.headline)</h3>"))
 
-    // Removing the only active story leaves only the retracted one, so export is empty.
+    // Removing the only active story leaves only the retracted one, so export is empty
+    // while hasRetractedSaved and removal confirmation for the saved question stay true.
     model.toggleSave(second.id)
     XCTAssertTrue(model.visitPrep.isEmpty)
+    XCTAssertTrue(model.hasRetractedSaved)
+    XCTAssertTrue(model.needsRemovalConfirmation(first.id))
+    XCTAssertEqual(model.question(for: first.id), "Keep this private question.")
+
+    // Adding a general visit note enables export while keeping retracted content excluded.
+    model.updateVisitNote("Ask about blood work timing.")
+    XCTAssertFalse(model.visitPrep.isEmpty)
+    XCTAssertTrue(model.hasRetractedSaved)
+    XCTAssertTrue(model.visitPrep.plainText.contains("Ask about blood work timing."))
+    XCTAssertFalse(model.visitPrep.plainText.contains(first.headline))
+    XCTAssertFalse(model.visitPrep.plainText.contains("Keep this private question."))
+    XCTAssertFalse(model.visitPrep.printHTML.contains("Keep this private question."))
 
     // Removing the retracted story clears the notice.
     model.toggleSave(first.id)

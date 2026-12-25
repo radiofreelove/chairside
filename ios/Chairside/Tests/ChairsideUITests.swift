@@ -304,6 +304,57 @@ final class ReaderJourneyTests: XCTestCase {
     reader.expect(reader.text(secondHeadline))
     reader.expect(reader.text(ChairsideCopy.storyPosition(current: 1, total: 1)))
   }
+
+  /// Retracted-only Visit prep shows the exclusion notice while hiding Share
+  /// and Print, keeps previously saved questions read-only on both Visit prep
+  /// and the story page, and reveals Share and Print once a visit note exists.
+  func testRetractedVisitPrepShowsNoticeAndLocksQuestion() throws {
+    let question = "Saved before retraction"
+    let first = try AppUnderTest()
+    let headline = first.headlines[0]
+    first.press(ChairsideCopy.saveOff)
+    let field = first.field(ChairsideCopy.privateNoteLabel)
+    first.press(field)
+    field.typeText(question)
+    first.closeSheet()
+    first.app.terminate()
+
+    let second = try AppUnderTest(answer: .retractedEdition, remembers: true)
+    second.press(ChairsideCopy.dockVisitPrepRetracted)
+    second.expect(second.text(ChairsideCopy.retractedSaved))
+    second.expect(second.text(ChairsideCopy.retractedQuestionLabel))
+    second.expect(second.text(question))
+    XCTAssertFalse(second.field(ChairsideCopy.visitQuestionLabel(headline: headline)).exists)
+    second.expect(second.text(ChairsideCopy.visitRetractedOnly))
+    XCTAssertFalse(second.button(ChairsideCopy.visitShare).exists)
+    XCTAssertFalse(second.button(ChairsideCopy.visitPrint).exists)
+
+    let noteField = second.field(ChairsideCopy.visitNoteLabel)
+    second.press(noteField)
+    noteField.typeText("Bring blood work")
+    if second.app.keyboards.firstMatch.exists {
+      second.press(ChairsideCopy.sheetClose)
+      second.wait(1)
+    }
+    if !noteField.exists {
+      second.press(ChairsideCopy.dockVisitPrepRetracted)
+    }
+    second.expect(second.text(ChairsideCopy.visitRetractedExcluded))
+    second.expect(second.button(ChairsideCopy.visitShare))
+    second.expect(second.button(ChairsideCopy.visitPrint))
+
+    // Removing the retracted story still asks for confirmation because it has a saved question.
+    second.press(ChairsideCopy.visitRemoveStory(headline: headline))
+    second.expect(second.text(ChairsideCopy.visitRemoveConfirmQuestion))
+    second.press(ChairsideCopy.visitKeepSaved)
+
+    // Jumping to the retracted story page shows the read-only question and no editable field.
+    second.press(ChairsideCopy.visitReadStoryLabel(headline: headline))
+    second.expect(second.text(ChairsideCopy.retractedSaved))
+    second.expect(second.text(ChairsideCopy.retractedQuestionLabel))
+    second.expect(second.text(question))
+    XCTAssertFalse(second.field(ChairsideCopy.privateNoteLabel).exists)
+  }
 }
 
 /// Takes the five pictures for the App Store on the device that runs the test.

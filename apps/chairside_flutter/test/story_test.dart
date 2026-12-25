@@ -713,8 +713,53 @@ void main() {
       ),
     );
     expect(find.text(AppCopy.retractedSaved), findsOneWidget);
+    expect(find.byType(CupertinoTextField), findsNothing);
+    expect(find.text(AppCopy.retractedQuestionLabel), findsNothing);
     await reader.press(AppCopy.listenOff);
     expect(reader.device.speaking?.first, AppCopy.retractedSaved);
+  });
+
+  testWidgets('a retracted saved story shows a previously saved question read-only '
+      'and locks it immediately when retracted on refresh', (tester) async {
+    var retract = false;
+    final reader = await Reader.open(
+      tester,
+      fetch: () => signed(
+        Edition(
+          editionDate: sampleEdition.editionDate,
+          publishedAt: retract
+              ? sampleEdition.publishedAt.add(const Duration(minutes: 5))
+              : sampleEdition.publishedAt,
+          stories: retract
+              ? sampleEdition.stories.sublist(1)
+              : sampleEdition.stories,
+          retractedIds: retract ? [story.id] : const [],
+        ),
+      ),
+    );
+    await reader.press(AppCopy.saveOff);
+    final field = find.byType(CupertinoTextField);
+    expect(field, findsOneWidget);
+    await tester.ensureVisible(field);
+    await tester.enterText(field, 'Question written before retraction.');
+    await tester.pumpAndSettle();
+
+    // Switch to Saved mode so the story remains visible after retraction.
+    reader.controller.showSavedOnly();
+    await tester.pumpAndSettle();
+
+    retract = true;
+    await reader.controller.refresh();
+    await tester.pumpAndSettle();
+
+    expect(find.text(AppCopy.retractedSaved), findsOneWidget);
+    expect(find.byType(CupertinoTextField), findsNothing);
+    expect(find.text(AppCopy.retractedQuestionLabel), findsOneWidget);
+    expect(find.text('Question written before retraction.'), findsOneWidget);
+
+    // Removal confirmation still appears for a retracted story with a question.
+    await reader.press(AppCopy.saveOn);
+    expect(find.text(AppCopy.visitRemoveConfirmQuestion), findsOneWidget);
   });
 
   testWidgets('a correction stands before the story', (tester) async {

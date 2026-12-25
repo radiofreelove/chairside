@@ -319,6 +319,13 @@ class _StoryQuestion extends StatelessWidget {
     );
     final saved = controller.state.savedStory(storyId);
     if (saved == null) return const SizedBox.shrink();
+    if (saved.isRetracted) {
+      if (saved.question.isEmpty) return const SizedBox.shrink();
+      return Inside(
+        top: ChairsideTokens.spaceXl,
+        child: RetractedQuestionBlock(question: saved.question),
+      );
+    }
     return Inside(
       top: ChairsideTokens.spaceXl,
       child: PrivateField(

@@ -373,6 +373,8 @@ final class _ReaderSnapshot {
           (speakingId == storyId && isSpeechPaused != old.isSpeechPaused),
     _StoryQuestionAspect(:final storyId) =>
       savedIds.contains(storyId) != old.savedIds.contains(storyId) ||
+          retractedIds.contains(storyId) !=
+              old.retractedIds.contains(storyId) ||
           questions[storyId] != old.questions[storyId],
     _StoryNotesAspect(:final storyId) =>
       openNotes.contains(storyId) != old.openNotes.contains(storyId),

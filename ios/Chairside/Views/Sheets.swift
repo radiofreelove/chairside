@@ -316,14 +316,22 @@ private struct VisitPrepActions: View {
   let model: ReaderModel
 
   var body: some View {
-    if model.hasVisitPrepExport {
+    let hasExport = model.hasVisitPrepExport
+    let hasRetracted = model.hasRetractedSaved
+    if hasExport || hasRetracted {
       VStack(alignment: .leading, spacing: ChairsideLayoutTokens.Space.m) {
-        if model.hasRetractedSaved {
-          Words(ChairsideCopy.visitRetractedExcluded, ChairsideType.note)
+        if hasRetracted {
+          Words(
+            hasExport
+              ? ChairsideCopy.visitRetractedExcluded
+              : ChairsideCopy.visitRetractedOnly,
+            ChairsideType.note)
         }
-        CapsuleGroup {
-          ShareButton(model: model)
-          PrintButton(model: model)
+        if hasExport {
+          CapsuleGroup {
+            ShareButton(model: model)
+            PrintButton(model: model)
+          }
         }
       }
     }
@@ -418,9 +426,16 @@ private struct SavedStoryCard: View {
         LabeledParagraph(
           label: ChairsideCopy.correctionLabel, words: note, labelInk: .attention)
       }
-      StoryQuestionField(
-        storyID: story.id, model: model,
-        accessibilityLabel: ChairsideCopy.visitQuestionLabel(headline: story.headline))
+      if saved.isRetracted {
+        let question = model.question(for: story.id)
+        if !question.isEmpty {
+          RetractedQuestionBlock(question: question)
+        }
+      } else {
+        StoryQuestionField(
+          storyID: story.id, model: model,
+          accessibilityLabel: ChairsideCopy.visitQuestionLabel(headline: story.headline))
+      }
       if isConfirmingRemoval {
         RemovalConfirmation(
           hasQuestion: !(model.state.savedStory(story.id)?.question.isEmpty ?? true),

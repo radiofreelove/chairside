@@ -158,6 +158,34 @@ class _PrivateFieldState extends State<PrivateField> {
   }
 }
 
+/// Read-only display of a private question saved before a story was retracted.
+class RetractedQuestionBlock extends StatelessWidget {
+  /// Creates a read-only block for [question].
+  const RetractedQuestionBlock({required this.question, super.key});
+
+  /// The saved question text.
+  final String question;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = ReaderTheme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: ChairsideTokens.spaceXs,
+      children: [
+        Text(
+          AppCopy.retractedQuestionLabel,
+          style: theme.text(
+            ChairsideType.note,
+            color: theme.palette.secondaryText,
+          ),
+        ),
+        Text(question, style: theme.text(ChairsideType.body)),
+      ],
+    );
+  }
+}
+
 /// Keeps what a reader types inside the shared rules.
 class _CleanText extends TextInputFormatter {
   _CleanText(this.limit, {required this.onTrimmed});
