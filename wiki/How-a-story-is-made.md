@@ -39,7 +39,7 @@ On a day without a new story, the last edition stays. That is normal.
 
 ## What a story looks like
 
-It has two layers. The first says what was found and why it matters, in a minute of reading. The second opens on demand: how the study worked, what is still not known, and what the words mean. Every story links to its source and names the models that wrote and checked it.
+It has two layers. The first says what was found and why it matters, in a minute of reading. The second opens on demand: how the study worked, what is still not known, and the primary source with its publisher, publication date, and any trial number, PubMed ID, or DOI. Every story links to its source and names the models that wrote and checked it.
 
 ## After publication
 

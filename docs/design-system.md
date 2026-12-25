@@ -189,6 +189,8 @@ Every fixed string that a reader sees or hears. The source is [`app_copy.dart`](
 | `nodOff` | Leave a quiet nod |
 | `nodOn` | Noted quietly |
 | `listenOff` | Listen |
+| `listenPause` | Pause listening |
+| `listenResume` | Resume listening |
 | `listenOn` | Stop listening |
 | `layerTwoToggle` | Go deeper: study notes |
 | `layerTwoOpen` | Open |
@@ -210,6 +212,7 @@ Every fixed string that a reader sees or hears. The source is [`app_copy.dart`](
 | `dockFilterCount` | Filter ({count}) |
 | `dockComfort` | Comfort |
 | `dockVisitPrep` | Visit prep |
+| `dockVisitPrepCount` | Visit ({count}) |
 | `dockVisitPrepRetracted` | Visit prep, retracted story to review |
 | `dockAbout` | About |
 | `dockPrevious` | Previous |
@@ -243,6 +246,7 @@ Every fixed string that a reader sees or hears. The source is [`app_copy.dart`](
 | `filterCountAccessibleOne` | {label}, 1 story |
 | `filterCountAccessibleMany` | {label}, {count} stories |
 | `filterDoneZero` | Done (0 stories today) |
+| `filterDoneSavedZero` | Done (0 saved stories) |
 | `filterDoneOne` | Show 1 story |
 | `filterDoneMany` | Show {count} stories |
 | `comfortTitle` | Comfort |
