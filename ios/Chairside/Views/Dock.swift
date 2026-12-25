@@ -157,10 +157,9 @@ struct Dock: View {
   private var buttons: some View {
     switch shape.layout {
     case .oneRow:
-      HStack(spacing: Tokens.Target.gap) {
-        if theme.thumbSide == .left { turns }
+      ThumbRow(spacing: Tokens.Target.gap, mirrored: theme.thumbSide == .left) {
         tools
-        if theme.thumbSide == .right { turns }
+        turns
       }
     case .twoRows:
       VStack(spacing: Tokens.Target.gap) {
@@ -196,14 +195,9 @@ struct Dock: View {
     if let main = actions.main {
       if let previous = actions.previous {
         let widths = shape.turns(previous: previous.label, main: main.label, in: theme)
-        HStack(spacing: Tokens.Target.gap) {
-          if theme.thumbSide == .left {
-            mainButton(main, width: widths.mainWidth, hasSymbol: widths.hasSymbols)
-          }
+        ThumbRow(spacing: Tokens.Target.gap, mirrored: theme.thumbSide == .left) {
           previousButton(previous, width: widths.previousWidth, hasSymbol: widths.hasSymbols)
-          if theme.thumbSide == .right {
-            mainButton(main, width: widths.mainWidth, hasSymbol: widths.hasSymbols)
-          }
+          mainButton(main, width: widths.mainWidth, hasSymbol: widths.hasSymbols)
         }
       } else {
         mainButton(main, width: shape.turnsWidth, hasSymbol: true)
@@ -242,6 +236,45 @@ struct Dock: View {
 
   /// A higher number is heard earlier.
   private func order(_ index: Int) -> Double { Double(actions.tools.count + 2 - index) }
+}
+
+/// Places views in one row in fixed logical order, mirroring horizontal
+/// positions when `mirrored` is true so keyboard and assistive traversal never
+/// reverses for left-hand thumb placement.
+struct ThumbRow: Layout {
+  /// The horizontal space between two views.
+  let spacing: Double
+
+  /// Whether views are placed from right to left.
+  let mirrored: Bool
+
+  func sizeThatFits(
+    proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
+  ) -> CGSize {
+    guard !subviews.isEmpty else { return .zero }
+    let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+    let gaps = spacing * Double(subviews.count - 1)
+    let width = sizes.reduce(gaps) { $0 + Double($1.width) }
+    let height = sizes.map { Double($0.height) }.max() ?? 0
+    return CGSize(width: width, height: height)
+  }
+
+  func placeSubviews(
+    in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
+  ) {
+    guard !subviews.isEmpty else { return }
+    let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+    let visual = mirrored ? Array(subviews.indices.reversed()) : Array(subviews.indices)
+    var left = Double(bounds.minX)
+    for index in visual {
+      let size = sizes[index]
+      let top = Double(bounds.minY) + (Double(bounds.height) - Double(size.height)) / 2
+      subviews[index].place(
+        at: CGPoint(x: left, y: top),
+        proposal: ProposedViewSize(width: size.width, height: size.height))
+      left += Double(size.width) + spacing
+    }
+  }
 }
 
 /// The buttons that leave the dock when text is very large.

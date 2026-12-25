@@ -24,6 +24,7 @@ struct PrivateField: View {
   let onChange: @MainActor (String) -> Void
 
   @State private var draft: String
+  @FocusState private var isFocused: Bool
   @Environment(\.theme) private var theme
 
   /// Creates a field that holds `text` and at most `limit` characters.
@@ -42,11 +43,13 @@ struct PrivateField: View {
   var body: some View {
     let letters = theme.font(ChairsideType.body)
     let shape = RoundedRectangle(cornerRadius: ChairsideLayoutTokens.Radius.sheet)
+    let ring = RoundedRectangle(cornerRadius: ChairsideLayoutTokens.Radius.sheet + 4.5)
     VStack(alignment: .leading, spacing: Space.s) {
       // The field itself says its label, so nobody hears it twice.
       Words(label, ChairsideType.note)
         .accessibilityHidden(true)
       TextField("", text: $draft, axis: .vertical)
+        .focused($isFocused)
         .lineLimit(3...)
         .font(Font(letters))
         .lineSpacing(theme.lineHeight(ChairsideType.body) - letters.lineHeight)
@@ -58,6 +61,14 @@ struct PrivateField: View {
         .overlay {
           shape.strokeBorder(
             Color(token: theme.palette.controlBorder), lineWidth: Outline.width)
+        }
+        .overlay {
+          if isFocused {
+            ring
+              .stroke(Color(token: theme.palette.primaryText), lineWidth: 3)
+              .padding(-4.5)
+              .allowsHitTesting(false)
+          }
         }
         .accessibilityLabel(label)
       if showsCount {

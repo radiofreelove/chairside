@@ -35,8 +35,59 @@ class EditionScreen extends StatefulWidget {
 }
 
 class _EditionScreenState extends State<EditionScreen> {
-  void _openSheet(Widget sheet) =>
-      unawaited(ReaderSheet.open(context, (_) => sheet));
+  Timer? _handoffTimer;
+  var _handoffGeneration = 0;
+  var _openSheets = 0;
+  String? _lastPageKey;
+  FocusNode? _activePageFocus;
+
+  void _cancelHandoff() {
+    _handoffGeneration++;
+    _handoffTimer?.cancel();
+    _handoffTimer = null;
+  }
+
+  void _attachPageFocus(FocusNode node) => _activePageFocus = node;
+
+  void _detachPageFocus(FocusNode node) {
+    if (_activePageFocus == node) _activePageFocus = null;
+  }
+
+  void _schedulePageFocus(ReaderThemeData theme) {
+    _cancelHandoff();
+    if (_openSheets > 0) return;
+    final generation = _handoffGeneration;
+    void land() {
+      if (!mounted || _openSheets > 0 || generation != _handoffGeneration) {
+        return;
+      }
+      final node = _activePageFocus;
+      if (node != null && node.canRequestFocus) node.requestFocus();
+    }
+
+    final delay = theme.duration(MotionToken.advance);
+    if (theme.reduceMotion || delay == Duration.zero) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => land());
+    } else {
+      _handoffTimer = Timer(delay, land);
+    }
+  }
+
+  void _openSheet(Widget sheet) {
+    _cancelHandoff();
+    _openSheets++;
+    unawaited(
+      ReaderSheet.open(context, (_) => sheet).whenComplete(() {
+        _openSheets--;
+      }),
+    );
+  }
+
+  @override
+  void dispose() {
+    _cancelHandoff();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -89,6 +140,8 @@ class _EditionScreenState extends State<EditionScreen> {
           ? theme.bottomMargin + ChairsideTokens.spaceXl
           : dock.height + theme.bottomMargin + ChairsideTokens.spaceXxl,
       rows: dock.layout == DockLayout.stacked ? DockRows(actions) : null,
+      onPageFocusAttach: _attachPageFocus,
+      onPageFocusDetach: _detachPageFocus,
     );
     final (key, page) = switch (controller.emptyNote) {
       ReaderNotice.noStories => (
@@ -110,6 +163,10 @@ class _EditionScreenState extends State<EditionScreen> {
         ),
       ),
     };
+    if (_lastPageKey != null && _lastPageKey != key) {
+      _schedulePageFocus(theme);
+    }
+    _lastPageKey = key;
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -218,13 +275,24 @@ class _TurningPagesState extends State<_TurningPages> {
 
 /// What stands under the end of a page.
 class _AfterPage {
-  const _AfterPage({required this.room, required this.rows});
+  const _AfterPage({
+    required this.room,
+    required this.rows,
+    required this.onPageFocusAttach,
+    required this.onPageFocusDetach,
+  });
 
   /// The space that the dock covers.
   final double room;
 
   /// The buttons that left the dock, if any.
   final Widget? rows;
+
+  /// Registers the page's focus anchor when it mounts.
+  final ValueChanged<FocusNode> onPageFocusAttach;
+
+  /// Unregisters the page's focus anchor when it unmounts.
+  final ValueChanged<FocusNode> onPageFocusDetach;
 }
 
 /// The reading column of a page, centered on a wide window.
@@ -247,11 +315,15 @@ class _ScrollingPage extends StatefulWidget {
   const _ScrollingPage({
     required this.background,
     required this.header,
+    required this.onFocusAttach,
+    required this.onFocusDetach,
     required this.child,
   });
 
   final Widget background;
   final MastheadLayout header;
+  final ValueChanged<FocusNode> onFocusAttach;
+  final ValueChanged<FocusNode> onFocusDetach;
   final Widget child;
 
   @override
@@ -260,9 +332,18 @@ class _ScrollingPage extends StatefulWidget {
 
 class _ScrollingPageState extends State<_ScrollingPage> {
   final _scroll = ScrollController();
+  final _pageFocus = FocusNode(debugLabel: 'page');
+
+  @override
+  void initState() {
+    super.initState();
+    widget.onFocusAttach(_pageFocus);
+  }
 
   @override
   void dispose() {
+    widget.onFocusDetach(_pageFocus);
+    _pageFocus.dispose();
     _scroll.dispose();
     super.dispose();
   }
@@ -278,7 +359,7 @@ class _ScrollingPageState extends State<_ScrollingPage> {
         CustomScrollView(
           controller: _scroll,
           slivers: [
-            MastheadSliver(widget.header),
+            MastheadSliver(widget.header, focusNode: _pageFocus),
             SliverToBoxAdapter(child: widget.child),
           ],
         ),
@@ -324,6 +405,8 @@ class _SheetPage extends StatelessWidget {
       child: ColoredBox(color: ReaderTheme.of(context).palette.card),
     ),
     header: header,
+    onFocusAttach: after.onPageFocusAttach,
+    onFocusDetach: after.onPageFocusDetach,
     child: _Column(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -464,6 +547,8 @@ class _RestingPage extends StatelessWidget {
     return _ScrollingPage(
       background: const WindowLight(ChairsideTokens.endCardLight),
       header: header,
+      onFocusAttach: after.onPageFocusAttach,
+      onFocusDetach: after.onPageFocusDetach,
       child: ConstrainedBox(
         constraints: BoxConstraints(
           minHeight: math.max(0, theme.screen.height - header.full),
