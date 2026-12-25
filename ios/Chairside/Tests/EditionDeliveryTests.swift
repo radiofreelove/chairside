@@ -127,7 +127,7 @@ final class EditionDownloadTests: XCTestCase {
     let response = try XCTUnwrap(
       HTTPURLResponse(url: elsewhere, statusCode: 302, httpVersion: nil, headerFields: nil))
     let session = URLSession(configuration: .ephemeral)
-    let next = await StayingPut().urlSession(
+    let next = await ChunkedDownloadDelegate().urlSession(
       session, task: session.dataTask(with: elsewhere), willPerformHTTPRedirection: response,
       newRequest: URLRequest(url: elsewhere))
     XCTAssertNil(next)

@@ -237,7 +237,7 @@ struct EditionDownload: Sendable {
 }
 
 /// Streams one edition response in chunks, enforcing status, redirects, and size.
-private final class ChunkedDownloadDelegate: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+final class ChunkedDownloadDelegate: NSObject, URLSessionDataDelegate, @unchecked Sendable {
   private let limit: Int
   private let lock = NSLock()
   private var buffer = Data()
@@ -357,14 +357,6 @@ private final class ChunkedDownloadDelegate: NSObject, URLSessionDataDelegate, @
 
 /// The server answered with something other than an edition.
 struct NoEdition: Error {}
-
-/// Follows no redirect, so that one request goes to one address.
-final class StayingPut: NSObject, URLSessionTaskDelegate {
-  func urlSession(
-    _ session: URLSession, task: URLSessionTask,
-    willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest
-  ) async -> URLRequest? { nil }
-}
 
 /// The last good edition file, so that reading works without a connection.
 ///
