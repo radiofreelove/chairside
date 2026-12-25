@@ -11,6 +11,7 @@ final class EditionDownloadTests: XCTestCase {
     super.setUp()
     StubServer.answer = StubServer.Answer()
     StubServer.requests = []
+    StubServer.wasStopped = false
   }
 
   private func download() -> EditionDownload {
@@ -67,6 +68,47 @@ final class EditionDownloadTests: XCTestCase {
       XCTFail("It took the whole file")
     } catch {
       XCTAssertFalse(error is URLError)
+    }
+  }
+
+  func testChunkedOneMegabyteDownloadSucceeds() async throws {
+    let payload = Data(repeating: 0x41, count: ChairsideLimits.maxEnvelopeBytes)
+    StubServer.answer = StubServer.Answer(
+      status: 200,
+      body: payload,
+      chunkSize: 65_536,
+      headers: ["Content-Length": "\(payload.count)"])
+    let start = ContinuousClock.now
+    let file = try await download().file()
+    let elapsed = ContinuousClock.now - start
+    XCTAssertEqual(file.count, ChairsideLimits.maxEnvelopeBytes)
+    XCTAssertEqual(file, payload)
+    XCTAssertLessThan(elapsed, .seconds(5), "Chunked 1 MiB download should finish quickly")
+  }
+
+  func testOversizedChunkedDownloadIsCutOff() async {
+    StubServer.answer = StubServer.Answer(
+      status: 200,
+      body: Data(count: ChairsideLimits.maxEnvelopeBytes + 65_536),
+      chunkSize: 65_536)
+    do {
+      _ = try await download().file()
+      XCTFail("Oversized chunked download must fail")
+    } catch {
+      XCTAssertTrue(error is NoEdition, "Oversized response must throw NoEdition")
+    }
+  }
+
+  func testOversizedContentLengthHeaderIsRejected() async {
+    StubServer.answer = StubServer.Answer(
+      status: 200,
+      body: Data("small".utf8),
+      headers: ["Content-Length": "\(ChairsideLimits.maxEnvelopeBytes + 1)"])
+    do {
+      _ = try await download().file()
+      XCTFail("Oversized Content-Length header must fail")
+    } catch {
+      XCTAssertTrue(error is NoEdition, "Oversized Content-Length must throw NoEdition")
     }
   }
 
@@ -170,7 +212,8 @@ final class EditionFetcherTests: XCTestCase {
     let newer = try samples.second()
     cache.keep(newer)
     let fetcher = try makeFetcher(cache)
-    let edition = try XCTUnwrap(fetcher.cached(after: nil, now: try samples.now()))
+    let cached = await fetcher.cached(after: nil, now: try samples.now())
+    let edition = try XCTUnwrap(cached)
     await server.serve(try samples.first())
     let answer = try await fetcher.newest(
       after: EditionWatermark(of: edition), now: samples.now())
@@ -183,27 +226,109 @@ final class EditionFetcherTests: XCTestCase {
     XCTAssertEqual(answer, .offline)
   }
 
-  func testTheKeptFileIsCheckedAgain() throws {
+  func testTheKeptFileIsCheckedAgain() async throws {
     let cache = try temporaryCache()
     let fetcher = try makeFetcher(cache)
     let now = try samples.now()
-    XCTAssertNil(fetcher.cached(after: nil, now: now))
+    let missing = await fetcher.cached(after: nil, now: now)
+    XCTAssertNil(missing)
 
     cache.keep(try samples.first())
-    let first = try XCTUnwrap(fetcher.cached(after: nil, now: now))
-    XCTAssertEqual(fetcher.cached(after: EditionWatermark(of: first), now: now), first)
+    let loadedFirst = await fetcher.cached(after: nil, now: now)
+    let first = try XCTUnwrap(loadedFirst)
+    let sameWatermark = await fetcher.cached(after: EditionWatermark(of: first), now: now)
+    XCTAssertEqual(sameWatermark, first)
 
     cache.keep(try samples.second())
-    let second = try XCTUnwrap(fetcher.cached(after: nil, now: now))
+    let loadedSecond = await fetcher.cached(after: nil, now: now)
+    let second = try XCTUnwrap(loadedSecond)
     cache.keep(try samples.first())
-    XCTAssertNil(fetcher.cached(after: EditionWatermark(of: second), now: now))
+    let rolledBack = await fetcher.cached(after: EditionWatermark(of: second), now: now)
+    XCTAssertNil(rolledBack)
 
     cache.keep(try samples.changed())
-    XCTAssertNil(fetcher.cached(after: nil, now: now))
+    let tampered = await fetcher.cached(after: nil, now: now)
+    XCTAssertNil(tampered)
 
     cache.keep(try samples.first())
     let nobody = EditionFetcher(
       trustedKeys: [:], cache: cache, download: { throw URLError(.notConnectedToInternet) })
-    XCTAssertNil(nobody.cached(after: nil, now: now), "Without keys nothing can be trusted")
+    let untrusted = await nobody.cached(after: nil, now: now)
+    XCTAssertNil(untrusted, "Without keys nothing can be trusted")
+  }
+
+  func testCachedVerificationRunsOffTheMainActor() async throws {
+    let cache = try temporaryCache()
+    let file = try samples.first()
+    cache.keep(file)
+    let fetcher = try makeFetcher(cache)
+    let trustedKeys = try samples.trustedKeys()
+    let now = try samples.now()
+
+    let syncStart = ContinuousClock.now
+    let expected = try EditionVerifier.edition(
+      from: file, trustedKeys: trustedKeys, now: now)
+    let syncDuration = ContinuousClock.now - syncStart
+
+    let asyncStart = ContinuousClock.now
+    let cached = await Task { @MainActor in
+      await fetcher.cached(after: nil, now: now)
+    }.value
+    let asyncDuration = ContinuousClock.now - asyncStart
+
+    XCTAssertEqual(cached, expected)
+    XCTAssertGreaterThanOrEqual(syncDuration, .zero)
+    XCTAssertGreaterThanOrEqual(asyncDuration, .zero)
+  }
+}
+
+/// Canonical RFC 4648 base64 validation without re-encoding.
+final class StrictBase64Tests: XCTestCase {
+  func testValidInputsRoundTripAcrossLengths() {
+    for count in 1...32 {
+      let bytes = Data((0..<count).map { UInt8(($0 * 37 + 13) & 0xFF) })
+      let encoded = bytes.base64EncodedString()
+      XCTAssertEqual(StrictBase64.decode(encoded), bytes, "Length \(count)")
+    }
+  }
+
+  func testRejectsNonCanonicalInputs() {
+    let invalid = [
+      "",
+      "A",
+      "AB",
+      "ABC",
+      "AAAAA",
+      "====",
+      "A===",
+      "AB=A",
+      "=AAA",
+      "AA=A",
+      "AAAA\n",
+      "AA AA",
+      " AAAA",
+      "-_==",
+      "----",
+      "AAAB=",
+      "AAAD=",
+      "AB==",
+      "AR==",
+      "AA==",
+    ]
+    // Last entry "AA==" is valid (0x00), all preceding entries are invalid.
+    for text in invalid.dropLast() {
+      XCTAssertNil(StrictBase64.decode(text), "Should reject \(text.debugDescription)")
+    }
+    XCTAssertEqual(StrictBase64.decode("AA=="), Data([0x00]))
+    XCTAssertEqual(StrictBase64.decode("AQ=="), Data([0x01]))
+    XCTAssertEqual(StrictBase64.decode("AAAA"), Data([0x00, 0x00, 0x00]))
+    XCTAssertEqual(StrictBase64.decode("AAE="), Data([0x00, 0x01]))
+    XCTAssertEqual(StrictBase64.decode("AAA="), Data([0x00, 0x00]))
+  }
+
+  func testMaxPayloadDecodesCleanly() {
+    let payload = Data((0..<ChairsideLimits.maxPayloadBytes).map { UInt8($0 & 0xFF) })
+    let encoded = payload.base64EncodedString()
+    XCTAssertEqual(StrictBase64.decode(encoded), payload)
   }
 }

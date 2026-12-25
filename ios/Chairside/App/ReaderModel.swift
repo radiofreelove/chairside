@@ -52,6 +52,7 @@ final class ReaderModel {
   private var storyReadAloud: String?
 
   @ObservationIgnored private var isOpen = false
+  @ObservationIgnored private var opening: Task<Void, Never>?
   @ObservationIgnored private var isAsking = false
   @ObservationIgnored private var hasLeft = false
   @ObservationIgnored private var cameBackWhileAsking = false
@@ -116,16 +117,30 @@ final class ReaderModel {
   /// The first screen calls this, and not the launch of the app. iOS can launch
   /// an app before the device was ever unlocked, when its settings look empty.
   /// Saving at that moment would erase what the reader kept.
-  func open() {
+  func open() async {
+    if let opening {
+      await opening.value
+      return
+    }
     guard !isOpen else { return }
-    isOpen = true
-    let state = store.state
-    machine = ReaderStateMachine(trustedKeys: fetcher.trustedKeys, state: state)
-    if let edition = fetcher.cached(after: state.watermark, now: now()) { take(edition) }
+    let task = Task {
+      let persisted = store.state
+      machine = ReaderStateMachine(trustedKeys: fetcher.trustedKeys, state: persisted)
+      let watermark = persisted.watermark
+      let moment = now()
+      if let edition = await fetcher.cached(after: watermark, now: moment) {
+        take(edition)
+      }
+      isOpen = true
+      opening = nil
+    }
+    opening = task
+    await task.value
   }
 
   /// Asks for the newest edition, unless that is happening already.
   func refresh() async {
+    await opening?.value
     guard !isAsking else { return }
     isAsking = true
     cameBackWhileAsking = false
@@ -149,6 +164,7 @@ final class ReaderModel {
   /// Before that nothing is asked, and an older word about a missing connection
   /// ends, because nobody knows whether it still holds.
   func comeBack() async {
+    await opening?.value
     let wasAway = hasLeft
     hasLeft = false
     if isAsking {
@@ -173,11 +189,14 @@ final class ReaderModel {
   private func take(_ edition: ChairsideEdition) {
     let before = stories.map(\.id)
     let story = openStory
+    let previous = state
     // The fetcher compared it with the same watermark, so it is never refused.
     try? machine.ingest(edition)
     deck = deck.follow(from: before, to: stories.map(\.id))
     if openStory != story { stopReading() }
-    store.state = state
+    if !state.hasSamePersistedFields(as: previous) {
+      store.state = state
+    }
   }
 
   // MARK: Pages

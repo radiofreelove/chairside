@@ -28,8 +28,10 @@ struct ReaderWindow: View {
         .environment(\.theme, theme(in: room))
     }
     .background(SystemLook(look: model.state.comfort.look))
-    .onAppear { model.open() }
-    .task { await model.refresh() }
+    .task {
+      await model.open()
+      await model.refresh()
+    }
     .onChange(of: scenePhase) { _, phase in
       switch phase {
       case .active: Task { await model.comeBack() }

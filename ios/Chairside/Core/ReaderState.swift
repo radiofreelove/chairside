@@ -154,6 +154,16 @@ struct ReaderState: Hashable, Sendable {
 
   /// The saved copy of the story with `id`, or nil.
   func savedStory(_ id: String) -> SavedStory? { saved.first { $0.id == id } }
+
+  /// Whether everything that is written to settings matches `other`.
+  func hasSamePersistedFields(as other: ReaderState) -> Bool {
+    watermark == other.watermark
+      && filter == other.filter
+      && saved == other.saved
+      && nods == other.nods
+      && visitNote == other.visitNote
+      && comfort == other.comfort
+  }
 }
 
 extension ReaderState: Codable {

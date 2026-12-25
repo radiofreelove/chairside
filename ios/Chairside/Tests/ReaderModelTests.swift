@@ -10,8 +10,8 @@ final class ReaderModelTests: XCTestCase {
 
   // MARK: Editions
 
-  func testTheFirstLaunchSaysThatItIsLoading() throws {
-    let model = try TestDevice(for: self).coldStart()
+  func testTheFirstLaunchSaysThatItIsLoading() async throws {
+    let model = try await TestDevice(for: self).coldStart()
     XCTAssertEqual(model.editionNotice, .loading)
     XCTAssertNil(model.emptyNotice)
     XCTAssertTrue(model.stories.isEmpty)
@@ -42,7 +42,7 @@ final class ReaderModelTests: XCTestCase {
     _ = await device.launch()
 
     await device.server.serve(nil)
-    let model = device.coldStart()
+    let model = await device.coldStart()
     XCTAssertEqual(model.stories.count, 6)
     XCTAssertNil(model.editionNotice, "Nothing is said while the request runs")
     await model.refresh()
@@ -55,7 +55,8 @@ final class ReaderModelTests: XCTestCase {
     await device.server.serve(try samples.first())
     _ = await device.launch()
     device.cache.keep(try samples.changed())
-    XCTAssertTrue(device.coldStart().stories.isEmpty)
+    let model = await device.coldStart()
+    XCTAssertTrue(model.stories.isEmpty)
   }
 
   func testAChangedFileIsRefusedAndTheLastGoodEditionStays() async throws {
@@ -140,7 +141,7 @@ final class ReaderModelTests: XCTestCase {
   func testComingBackWhileARequestRunsAsksOnceMoreIfItFails() async throws {
     let device = try TestDevice(for: self)
     await device.server.serve(try samples.first())
-    let model = device.coldStart()
+    let model = await device.coldStart()
     await device.server.loseTheNextRequest {
       model.leave()
       await model.comeBack()
@@ -156,7 +157,7 @@ final class ReaderModelTests: XCTestCase {
     let device = try TestDevice(for: self)
     await device.server.serve(try samples.first())
     _ = await device.launch()
-    let model = device.coldStart()
+    let model = await device.coldStart()
     await device.server.loseTheNextRequest {
       model.leave()
       await model.comeBack()
@@ -169,7 +170,7 @@ final class ReaderModelTests: XCTestCase {
 
   func testTheFirstLaunchAsksOnceEvenWithoutAConnection() async throws {
     let device = try TestDevice(for: self)
-    let model = device.coldStart()
+    let model = await device.coldStart()
     // The window becomes active while the first request runs. Nobody left.
     await device.server.loseTheNextRequest { await model.comeBack() }
     await model.refresh()
@@ -202,12 +203,76 @@ final class ReaderModelTests: XCTestCase {
 
   func testTwoRequestsNeverRunAtOnce() async throws {
     let device = try TestDevice(for: self)
-    let model = device.coldStart()
+    let model = await device.coldStart()
     async let first: Void = model.refresh()
     async let second: Void = model.refresh()
     _ = await (first, second)
     let requests = await device.server.requests
     XCTAssertEqual(requests, 1)
+  }
+
+  func testColdStartWithUnchangedCacheDoesNotRewriteSettings() async throws {
+    let name = "chairside.test.\(UUID().uuidString)"
+    addTeardownBlock { UserDefaults.standard.removePersistentDomain(forName: name) }
+    let defaults = try XCTUnwrap(CountingDefaults(suiteName: name))
+    let cache = try temporaryCache()
+    let server = FakeServer()
+    let voice = RecordingVoice()
+    let now = try samples.now()
+    let fetcher = EditionFetcher(
+      trustedKeys: try samples.trustedKeys(), cache: cache,
+      download: { try await server.answer() })
+
+    await server.serve(try samples.first())
+    let first = ReaderModel(
+      fetcher: fetcher, store: LocalStore(defaults: defaults), voice: voice, now: { now })
+    await first.open()
+    await first.refresh()
+    XCTAssertEqual(first.stories.count, 6)
+    XCTAssertEqual(defaults.writes(forKey: "chairside.state.v1"), 1)
+
+    defaults.resetCounts()
+    let next = ReaderModel(
+      fetcher: fetcher, store: LocalStore(defaults: defaults), voice: voice, now: { now })
+    await next.open()
+    XCTAssertEqual(next.stories.count, 6)
+    XCTAssertEqual(
+      defaults.writes(forKey: "chairside.state.v1"), 0,
+      "Unchanged cold start must not rewrite UserDefaults")
+
+    // Reader edits still write through immediately.
+    next.toggleNod(next.stories[0].id)
+    XCTAssertEqual(defaults.writes(forKey: "chairside.state.v1"), 1)
+  }
+
+  func testRefreshAndComeBackWaitForInFlightOpen() async throws {
+    let device = try TestDevice(for: self)
+    await device.server.serve(try samples.second())
+    _ = await device.launch()
+    let baselineRequests = await device.server.requests
+    XCTAssertEqual(baselineRequests, 1)
+
+    // Start open() and comeBack() concurrently while edition is fresh (< 3 hours).
+    let freshModel = device.makeModel()
+    async let openingFresh: Void = freshModel.open()
+    async let returningFresh: Void = freshModel.comeBack()
+    _ = await (openingFresh, returningFresh)
+    XCTAssertEqual(freshModel.stories.count, 3)
+    let requestsAfterComeBack = await device.server.requests
+    XCTAssertEqual(
+      requestsAfterComeBack, baselineRequests,
+      "comeBack() must wait for open() to load the cached edition before checking freshness")
+
+    // Start open() and refresh() concurrently with an older edition on the server.
+    await device.server.serve(try samples.first())
+    let rollbackModel = device.makeModel()
+    async let openingRollback: Void = rollbackModel.open()
+    async let refreshingRollback: Void = rollbackModel.refresh()
+    _ = await (openingRollback, refreshingRollback)
+    XCTAssertEqual(rollbackModel.editionNotice, .verifyFailed)
+    XCTAssertEqual(
+      rollbackModel.stories.count, 3,
+      "refresh() must wait for open() to load the watermark before accepting an older edition")
   }
 
   // MARK: Pages
@@ -328,7 +393,7 @@ final class ReaderModelTests: XCTestCase {
     model.updateVisitNote("Ask about sleep.")
     model.updateComfort(look: .evening, thumbSide: .left)
 
-    let next = device.coldStart()
+    let next = await device.coldStart()
     XCTAssertEqual(next.state, model.state)
     let saved = try XCTUnwrap(next.state.savedStory(story.id))
     XCTAssertEqual(saved.question, "Would a program like this suit me?")
@@ -337,7 +402,7 @@ final class ReaderModelTests: XCTestCase {
     XCTAssertEqual(next.state.comfort.thumbSide, .left)
   }
 
-  func testVisitPrepUsesTheReadersOwnDay() throws {
+  func testVisitPrepUsesTheReadersOwnDay() async throws {
     let moment = Date(timeIntervalSince1970: 1_800_000_000)  // 2027-01-15T08:00:00Z
     func day(in zone: String) throws -> String {
       ChairsideDate(of: moment, in: try XCTUnwrap(TimeZone(identifier: zone))).text
@@ -347,7 +412,7 @@ final class ReaderModelTests: XCTestCase {
     XCTAssertEqual(try day(in: "Pacific/Kiritimati"), "2027-01-15")
 
     let device = try TestDevice(for: self)
-    let model = device.coldStart()
+    let model = await device.coldStart()
     XCTAssertEqual(model.visitPrep.today, ChairsideDate(of: device.now, in: .current))
   }
 
@@ -449,7 +514,7 @@ final class ReaderModelTests: XCTestCase {
 
   func testRestIsCountedOnceADay() async throws {
     let device = try TestDevice(for: self)
-    let model = device.coldStart()
+    let model = await device.coldStart()
     var asked = 0
     for _ in 0..<5 {
       if model.rest() { asked += 1 }
@@ -457,5 +522,26 @@ final class ReaderModelTests: XCTestCase {
       device.now.addTimeInterval(86_400)
     }
     XCTAssertEqual(asked, 1)
+  }
+}
+
+/// A `UserDefaults` subclass that counts writes per key.
+private final class CountingDefaults: UserDefaults, @unchecked Sendable {
+  private let lock = NSLock()
+  private var counts: [String: Int] = [:]
+
+  override func set(_ value: Any?, forKey defaultName: String) {
+    lock.withLock {
+      counts[defaultName, default: 0] += 1
+    }
+    super.set(value, forKey: defaultName)
+  }
+
+  func writes(forKey key: String) -> Int {
+    lock.withLock { counts[key, default: 0] }
+  }
+
+  func resetCounts() {
+    lock.withLock { counts.removeAll() }
   }
 }

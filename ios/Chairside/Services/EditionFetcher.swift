@@ -6,10 +6,48 @@ enum StrictBase64 {
   /// Decodes `text`, or gives nil unless it is exactly what encoding the same
   /// bytes writes.
   static func decode(_ text: String) -> Data? {
-    guard !text.isEmpty, let bytes = Data(base64Encoded: text),
-      bytes.base64EncodedString().utf8.elementsEqual(text.utf8)
-    else { return nil }
-    return bytes
+    guard isCanonical(text) else { return nil }
+    return Data(base64Encoded: text)
+  }
+
+  /// Whether `text` is non-empty canonical RFC 4648 standard base64 with
+  /// padding and zeroed trailing bits.
+  private static func isCanonical(_ text: String) -> Bool {
+    var copy = text
+    return copy.withUTF8 { bytes in
+      let count = bytes.count
+      guard count > 0, count % 4 == 0 else { return false }
+
+      let padding: Int
+      if bytes[count - 1] == 0x3D {
+        padding = bytes[count - 2] == 0x3D ? 2 : 1
+      } else {
+        padding = 0
+      }
+
+      let dataCount = count - padding
+      var lastSextet: UInt8 = 0
+      for index in 0..<dataCount {
+        guard let value = sextet(bytes[index]) else { return false }
+        lastSextet = value
+      }
+
+      if padding == 1 { return lastSextet & 0x03 == 0 }
+      if padding == 2 { return lastSextet & 0x0F == 0 }
+      return true
+    }
+  }
+
+  /// The 6-bit value of a standard base64 ASCII byte, or nil for anything else.
+  private static func sextet(_ byte: UInt8) -> UInt8? {
+    switch byte {
+    case 0x41...0x5A: byte - 0x41
+    case 0x61...0x7A: byte - 0x61 + 26
+    case 0x30...0x39: byte - 0x30 + 52
+    case 0x2B: 62
+    case 0x2F: 63
+    default: nil
+    }
   }
 }
 
@@ -183,15 +221,137 @@ struct EditionDownload: Sendable {
   /// answer cannot be an edition.
   func file() async throws -> Data {
     guard let address = URL(string: ChairsideLinks.editionURL) else { throw NoEdition() }
-    let (bytes, response) = try await session.bytes(from: address, delegate: StayingPut())
-    defer { bytes.task.cancel() }
-    guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw NoEdition() }
-    var file = Data()
-    for try await byte in bytes {
-      guard file.count < ChairsideLimits.maxEnvelopeBytes else { throw NoEdition() }
-      file.append(byte)
+    let delegate = ChunkedDownloadDelegate()
+    let task = session.dataTask(with: address)
+    task.delegate = delegate
+    return try await withTaskCancellationHandler {
+      try await withCheckedThrowingContinuation { continuation in
+        delegate.attach(continuation)
+        task.resume()
+      }
+    } onCancel: {
+      task.cancel()
+      delegate.finish(with: .failure(CancellationError()))
     }
-    return file
+  }
+}
+
+/// Streams one edition response in chunks, enforcing status, redirects, and size.
+private final class ChunkedDownloadDelegate: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+  private let limit: Int
+  private let lock = NSLock()
+  private var buffer = Data()
+  private var continuation: CheckedContinuation<Data, any Error>?
+  private var finished = false
+  private var pendingResult: Result<Data, any Error>?
+
+  init(limit: Int = ChairsideLimits.maxEnvelopeBytes) {
+    self.limit = limit
+  }
+
+  func attach(_ continuation: CheckedContinuation<Data, any Error>) {
+    let earlyResult: Result<Data, any Error>? = lock.withLock {
+      if let result = pendingResult {
+        pendingResult = nil
+        return result
+      }
+      self.continuation = continuation
+      return nil
+    }
+    if let earlyResult {
+      continuation.resume(with: earlyResult)
+    }
+  }
+
+  func finish(with result: Result<Data, any Error>) {
+    let continuation: CheckedContinuation<Data, any Error>? = lock.withLock {
+      guard !finished else { return nil }
+      finished = true
+      buffer = Data()
+      if let continuation = self.continuation {
+        self.continuation = nil
+        return continuation
+      }
+      pendingResult = result
+      return nil
+    }
+    continuation?.resume(with: result)
+  }
+
+  private func finishSuccessfully() {
+    let pending: (CheckedContinuation<Data, any Error>, Data)? = lock.withLock {
+      guard !finished else { return nil }
+      finished = true
+      let data = buffer
+      buffer = Data()
+      if let continuation = self.continuation {
+        self.continuation = nil
+        return (continuation, data)
+      }
+      pendingResult = .success(data)
+      return nil
+    }
+    if let (continuation, data) = pending {
+      continuation.resume(returning: data)
+    }
+  }
+
+  func urlSession(
+    _ session: URLSession, task: URLSessionTask,
+    willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest
+  ) async -> URLRequest? {
+    nil
+  }
+
+  func urlSession(
+    _ session: URLSession, dataTask: URLSessionDataTask,
+    didReceive response: URLResponse
+  ) async -> URLSession.ResponseDisposition {
+    guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
+      finish(with: .failure(NoEdition()))
+      return .cancel
+    }
+    let expected = response.expectedContentLength
+    if expected > Int64(limit) {
+      finish(with: .failure(NoEdition()))
+      return .cancel
+    }
+    if expected > 0 {
+      reserveCapacity(min(Int(expected), limit))
+    }
+    return .allow
+  }
+
+  private func reserveCapacity(_ capacity: Int) {
+    lock.withLock {
+      guard !finished else { return }
+      buffer.reserveCapacity(capacity)
+    }
+  }
+
+  func urlSession(
+    _ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data
+  ) {
+    let exceeded: Bool = lock.withLock {
+      guard !finished else { return false }
+      guard data.count <= limit - buffer.count else { return true }
+      buffer.append(data)
+      return false
+    }
+    if exceeded {
+      finish(with: .failure(NoEdition()))
+      dataTask.cancel()
+    }
+  }
+
+  func urlSession(
+    _ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?
+  ) {
+    if let error {
+      finish(with: .failure(error))
+    } else {
+      finishSuccessfully()
+    }
   }
 }
 
@@ -266,7 +426,7 @@ struct EditionFetcher: Sendable {
   let download: @Sendable () async throws -> Data
 
   /// The last good edition, checked again, unless it is older than `last`.
-  func cached(after last: EditionWatermark?, now: Date) -> ChairsideEdition? {
+  nonisolated func cached(after last: EditionWatermark?, now: Date) async -> ChairsideEdition? {
     cache.file().flatMap { edition(in: $0, after: last, now: now) }
   }
 
