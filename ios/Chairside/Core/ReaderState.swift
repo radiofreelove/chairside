@@ -100,9 +100,9 @@ extension ChairsideCopy {
   }
 
   /// The close button label on the filter sheet for `count` matching stories.
-  static func filterDone(count: Int) -> String {
+  static func filterDone(count: Int, savedOnly: Bool = false) -> String {
     switch count {
-    case 0: filterDoneZero
+    case 0: savedOnly ? filterDoneSavedZero : filterDoneZero
     case 1: filterDoneOne
     default: filterDoneMany(count: count)
     }
@@ -167,6 +167,20 @@ struct SavedStory: Codable, Hashable, Identifiable, Sendable {
     } else if let newer = edition.stories.first(where: { $0.id == id }),
       newer.updatedAt > story.updatedAt
     {
+      copy.story = newer
+    }
+    return copy
+  }
+
+  /// The copy after an edition arrived, using pre-indexed retractions and stories.
+  func refreshed(
+    retractedIDs: Set<String>,
+    storiesByID: [String: ChairsideStory]
+  ) -> SavedStory {
+    var copy = self
+    if retractedIDs.contains(id) {
+      copy.isRetracted = true
+    } else if let newer = storiesByID[id], newer.updatedAt > story.updatedAt {
       copy.story = newer
     }
     return copy

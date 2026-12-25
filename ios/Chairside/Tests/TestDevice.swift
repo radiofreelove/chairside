@@ -157,18 +157,46 @@ final class RecordingVoice: ReadingVoice {
   /// What is read now, or nil when it is quiet.
   private(set) var lines: [String]?
 
+  /// Whether reading is currently paused.
+  private(set) var isPaused = false
+
+  /// How many times `pause()` was called.
+  private(set) var pauses = 0
+
+  /// How many times `resume()` was called.
+  private(set) var resumes = 0
+
+  /// How many times `stop()` was called.
+  private(set) var stops = 0
+
   private var whenDone: (@MainActor () -> Void)?
 
   func read(_ lines: [String], whenDone: @escaping @MainActor () -> Void) {
     self.lines = lines
+    self.isPaused = false
     self.whenDone = whenDone
   }
 
-  func stop() { lines = nil }
+  func pause() {
+    pauses += 1
+    isPaused = true
+  }
+
+  func resume() {
+    resumes += 1
+    isPaused = false
+  }
+
+  func stop() {
+    stops += 1
+    lines = nil
+    isPaused = false
+  }
 
   /// Reads the last word.
   func finish() {
     lines = nil
+    isPaused = false
     whenDone?()
   }
 }

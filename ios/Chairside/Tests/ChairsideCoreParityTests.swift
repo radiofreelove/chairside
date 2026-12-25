@@ -71,6 +71,12 @@ final class ChairsideCoreParityTests: XCTestCase {
       XCTAssertEqual(
         ChairsideCopy.published(date: story.primarySource.publishedOn.longText),
         try words.text("published"))
+      XCTAssertEqual(
+        story.primarySource.citationLine(),
+        try words.text("citation"))
+      XCTAssertEqual(
+        story.primarySource.citationLine(nonBreakingDots: true),
+        try words.text("citation_non_breaking"))
       XCTAssertEqual(story.audit.line, try words.text("audit"))
       try assertComparison(in: story.whyItMatters, matches: words.raw["comparison"])
       XCTAssertEqual(
@@ -369,11 +375,31 @@ final class ChairsideCoreParityTests: XCTestCase {
     for item in cases {
       let label = try item.text("label")
       let count = try item.integer("count")
+      let savedOnly = try item.flag("saved_only")
       XCTAssertEqual(ChairsideCopy.filterCount(label: label, count: count), try item.text("toggle"))
       XCTAssertEqual(
         ChairsideCopy.filterCountAccessible(label: label, count: count),
         try item.text("accessible"))
-      XCTAssertEqual(ChairsideCopy.filterDone(count: count), try item.text("done"))
+      XCTAssertEqual(
+        ChairsideCopy.filterDone(count: count, savedOnly: savedOnly),
+        try item.text("done"))
+    }
+  }
+
+  func testSourceCitationsMatchDart() throws {
+    let cases = try VectorObject(file: "reader_filter_visit_prep").objects("source_citations")
+    XCTAssertFalse(cases.isEmpty)
+    for item in cases {
+      let name = try item.text("name")
+      let source = try JSONDecoder().decode(
+        ChairsidePrimarySource.self,
+        from: JSONSerialization.data(withJSONObject: item.object("source").raw))
+      XCTAssertEqual(source.identifiers.formattedValues, try item.texts("identifiers"), name)
+      XCTAssertEqual(source.citationLine(), try item.text("citation"), name)
+      XCTAssertEqual(
+        source.citationLine(nonBreakingDots: true),
+        try item.text("citation_non_breaking"),
+        name)
     }
   }
 

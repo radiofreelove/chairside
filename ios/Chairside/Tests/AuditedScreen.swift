@@ -50,6 +50,40 @@ struct AuditedScreen {
     return "\(heights[0]) points high at the standard text size, \(heights[1]) at the largest"
   }
 
+  /// Maps a spoken control label back to the visible text drawn inside it.
+  static func visibleWords(forControlLabel label: String) -> String {
+    if label == ChairsideCopy.dockVisitPrepRetracted {
+      return ChairsideCopy.dockVisitPrep
+    }
+    let readPrefix = "\(ChairsideCopy.visitReadStory): "
+    if label.hasPrefix(readPrefix) {
+      return ChairsideCopy.visitReadStory
+    }
+    let removePrefix = ChairsideCopy.visitRemoveStory(headline: "")
+    if label.hasPrefix(removePrefix) {
+      return ChairsideCopy.visitRemove
+    }
+    let oneSuffix = ChairsideCopy.filterCountAccessibleOne(label: "")
+    if label.hasSuffix(oneSuffix) {
+      let topic = String(label.dropLast(oneSuffix.count))
+      if !topic.isEmpty {
+        return ChairsideCopy.filterCount(label: topic, count: 1)
+      }
+    }
+    if let comma = label.range(of: ", ", options: .backwards) {
+      let topic = String(label[..<comma.lowerBound])
+      let rest = label[comma.upperBound...]
+      if !topic.isEmpty,
+        let space = rest.firstIndex(of: " "),
+        let count = Int(rest[..<space]),
+        label == ChairsideCopy.filterCountAccessibleMany(label: topic, count: count)
+      {
+        return ChairsideCopy.filterCount(label: topic, count: count)
+      }
+    }
+    return label
+  }
+
   /// Why it does not count that the audit expects `words` to be cut off, or nil
   /// when they have too little room.
   ///
@@ -62,9 +96,10 @@ struct AuditedScreen {
     onAControl isOnControl: Bool
   ) -> String? {
     guard let standard, let largest else { return nil }
-    let grown = MeasuredRoom.points(for: words, in: standard) * MeasuredRoom.growth
+    let drawn = isOnControl ? visibleWords(forControlLabel: words) : words
+    let grown = MeasuredRoom.points(for: drawn, in: standard) * MeasuredRoom.growth
     let needed = isOnControl ? MeasuredRoom.large : min(grown, MeasuredRoom.large)
-    let room = MeasuredRoom.points(for: words, in: largest)
+    let room = MeasuredRoom.points(for: drawn, in: largest)
     guard room >= needed else { return nil }
     return "room for letters of \(Int(room)) points at the largest text size"
   }

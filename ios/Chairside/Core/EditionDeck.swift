@@ -83,7 +83,8 @@ struct EditionDeck: Hashable, Sendable {
     if index < before.count, let place = after.firstIndex(of: before[index]) {
       return EditionDeck(storyCount: after.count, index: place)
     }
-    return after.allSatisfy(before.contains)
+    let beforeIDs = Set(before)
+    return after.allSatisfy(beforeIDs.contains)
       ? withStoryCount(after.count) : EditionDeck(storyCount: after.count)
   }
 }
@@ -224,8 +225,15 @@ enum ReaderNotice: String, CaseIterable, Hashable, Sendable {
     return state.visibleStories.isEmpty ? .filterEmpty : nil
   }
 
+  /// How many saved stories have been retracted by a later edition.
+  static func retractedSavedCount(in state: ReaderState) -> Int {
+    state.saved.reduce(into: 0) { count, item in
+      if item.isRetracted { count += 1 }
+    }
+  }
+
   /// What to say when at least one saved story has been retracted, or nil.
   static func aboutRetractedSaved(in state: ReaderState) -> ReaderNotice? {
-    state.saved.contains { $0.isRetracted } ? .retractedSaved : nil
+    retractedSavedCount(in: state) > 0 ? .retractedSaved : nil
   }
 }

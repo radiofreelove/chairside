@@ -37,9 +37,15 @@ struct ReaderSheet<Content: View>: View {
   /// The words with room for the next larger text size, or the whole window when
   /// that is not enough.
   private var height: PresentationDetent {
+    let edge = Tokens.Dock.margin + Tokens.Dock.padding
+    let textRoom = window.columnWidth - 2 * edge - 2 * Tokens.Space.l
+    let points = window.pointsForWholeWords(
+      closeLabel, in: ChairsideType.dockPrimary, room: textRoom)
     let button = max(
-      Tokens.Target.dockPrimary, window.lineHeight(ChairsideType.dockPrimary) + Tokens.Space.l)
-    let bar = Tokens.Space.s + button + Tokens.Dock.margin + Tokens.Dock.padding
+      Tokens.Target.dockPrimary,
+      window.height(of: closeLabel, in: ChairsideType.dockPrimary, points: points, room: textRoom)
+        + 2 * Tokens.Space.s)
+    let bar = Tokens.Space.s + button + edge
     let needed = wordsHeight * (1 + Tokens.Page.sheetSpareRoom) + bar
     return needed < window.height - window.safeTop - Tokens.Space.xxxl ? .height(needed) : .large
   }

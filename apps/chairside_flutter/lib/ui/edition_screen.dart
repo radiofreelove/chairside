@@ -120,6 +120,9 @@ class _EditionScreenState extends State<EditionScreen> {
       VisitPrepSheet(onJumpToStory: _jumpToStory),
       onClose: controller.clearLastRemoved,
     );
+    final visitPrepLabel = controller.hasRetractedSaved
+        ? AppCopy.dockVisitPrepCount(controller.retractedSavedCount)
+        : AppCopy.dockVisitPrep;
     final actions = DockActions(
       tools: [
         DockAction(
@@ -134,9 +137,10 @@ class _EditionScreenState extends State<EditionScreen> {
           () => _openSheet(const ComfortSheet()),
         ),
         DockAction(
-          AppCopy.dockVisitPrep,
+          visitPrepLabel,
           LineIcon.visitPrep,
           openVisitPrep,
+          isAttention: controller.hasRetractedSaved,
           semanticsLabel: controller.hasRetractedSaved
               ? AppCopy.dockVisitPrepRetracted
               : null,
@@ -169,6 +173,9 @@ class _EditionScreenState extends State<EditionScreen> {
       room: dock.height == 0
           ? theme.bottomMargin + ChairsideTokens.spaceXl
           : dock.height + theme.bottomMargin + ChairsideTokens.spaceXxl,
+      bottomClearance: dock.height == 0
+          ? theme.bottomMargin + ChairsideTokens.spaceM
+          : dock.height + theme.bottomMargin + ChairsideTokens.spaceM,
       rows: dock.layout == DockLayout.stacked ? DockRows(actions) : null,
       onPageFocusAttach: _attachPageFocus,
       onPageFocusDetach: _detachPageFocus,
@@ -215,56 +222,68 @@ class _EditionScreenState extends State<EditionScreen> {
       _schedulePageFocus(theme);
     }
     _lastPageKey = key;
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        ColoredBox(color: theme.palette.canvas),
-        _TurningPages(
-          index: deck.index,
-          child: KeyedSubtree(key: ValueKey(key), child: page),
-        ),
-        if (dock.height > 0) ...[
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            height: math.max(
-              0,
-              dock.height + theme.bottomMargin - ChairsideTokens.spaceXxl,
+    return FocusTraversalGroup(
+      policy: OrderedTraversalPolicy(),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          ColoredBox(color: theme.palette.canvas),
+          FocusTraversalOrder(
+            order: const NumericFocusOrder(0),
+            child: FocusTraversalGroup(
+              policy: ReadingOrderTraversalPolicy(),
+              child: _TurningPages(
+                index: deck.index,
+                child: KeyedSubtree(key: ValueKey(key), child: page),
+              ),
             ),
-            child: IgnorePointer(
-              child: DecoratedBox(
-                key: EditionScreen.fadeKey,
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    stops: const [0, 0.6],
-                    colors: [
-                      theme.palette.canvas.withValues(alpha: 0),
-                      theme.palette.canvas,
-                    ],
+          ),
+          if (dock.height > 0) ...[
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              height: math.max(
+                0,
+                dock.height + theme.bottomMargin - ChairsideTokens.spaceXxl,
+              ),
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  key: EditionScreen.fadeKey,
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      stops: const [0, 0.6],
+                      colors: [
+                        theme.palette.canvas.withValues(alpha: 0),
+                        theme.palette.canvas,
+                      ],
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-          Positioned(
-            left: ChairsideTokens.dock.margin,
-            right: ChairsideTokens.dock.margin,
-            bottom: theme.bottomMargin,
-            child: Center(
-              child: ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: theme.columnWidth),
-                child: SizedBox(
-                  height: dock.height,
-                  child: Dock(shape: dock, actions: actions),
+            Positioned(
+              left: ChairsideTokens.dock.margin,
+              right: ChairsideTokens.dock.margin,
+              bottom: theme.bottomMargin,
+              child: FocusTraversalOrder(
+                order: const NumericFocusOrder(1),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: theme.columnWidth),
+                    child: SizedBox(
+                      height: dock.height,
+                      child: Dock(shape: dock, actions: actions),
+                    ),
+                  ),
                 ),
               ),
             ),
-          ),
+          ],
         ],
-      ],
+      ),
     );
   }
 }
@@ -325,6 +344,7 @@ class _TurningPagesState extends State<_TurningPages> {
 class _AfterPage {
   const _AfterPage({
     required this.room,
+    required this.bottomClearance,
     required this.rows,
     required this.onPageFocusAttach,
     required this.onPageFocusDetach,
@@ -332,6 +352,9 @@ class _AfterPage {
 
   /// The space that the dock covers.
   final double room;
+
+  /// The vertical clearance kept below focused controls above the dock.
+  final double bottomClearance;
 
   /// The buttons that left the dock, if any.
   final Widget? rows;
@@ -363,6 +386,7 @@ class _ScrollingPage extends StatefulWidget {
   const _ScrollingPage({
     required this.background,
     required this.header,
+    required this.bottomClearance,
     required this.onFocusAttach,
     required this.onFocusDetach,
     required this.child,
@@ -370,6 +394,7 @@ class _ScrollingPage extends StatefulWidget {
 
   final Widget background;
   final MastheadLayout header;
+  final double bottomClearance;
   final ValueChanged<FocusNode> onFocusAttach;
   final ValueChanged<FocusNode> onFocusDetach;
   final Widget child;
@@ -396,6 +421,57 @@ class _ScrollingPageState extends State<_ScrollingPage> {
     super.dispose();
   }
 
+  void _revealFocused(BuildContext target) {
+    if (!mounted || !_scroll.hasClients) return;
+    final targetBox = target.findRenderObject();
+    final viewportBox = Scrollable.maybeOf(target)?.context.findRenderObject();
+    if (targetBox is! RenderBox ||
+        viewportBox is! RenderBox ||
+        !targetBox.attached ||
+        !viewportBox.attached) {
+      return;
+    }
+    final theme = ReaderTheme.of(context);
+    final topClearance =
+        (widget.header.scrollsAway ? theme.safeArea.top : widget.header.strip) +
+        ChairsideTokens.spaceS;
+    final visibleBottom = viewportBox.size.height - widget.bottomClearance;
+    final targetTop = targetBox
+        .localToGlobal(Offset.zero, ancestor: viewportBox)
+        .dy;
+    final targetBottom = targetTop + targetBox.size.height;
+
+    final double delta;
+    if (targetBottom > visibleBottom) {
+      delta = targetBottom - visibleBottom;
+    } else if (targetTop < topClearance &&
+        targetBox.size.height <= visibleBottom - topClearance) {
+      delta = targetTop - topClearance;
+    } else {
+      return;
+    }
+
+    final position = _scroll.position;
+    final nextOffset = (position.pixels + delta).clamp(
+      position.minScrollExtent,
+      position.maxScrollExtent,
+    );
+    if ((nextOffset - position.pixels).abs() < 0.5) return;
+
+    final duration = theme.duration(MotionToken.press);
+    if (theme.reduceMotion || duration == Duration.zero) {
+      position.jumpTo(nextOffset);
+    } else {
+      unawaited(
+        position.animateTo(
+          nextOffset,
+          duration: duration,
+          curve: Curves.easeOut,
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = ReaderTheme.of(context);
@@ -404,12 +480,15 @@ class _ScrollingPageState extends State<_ScrollingPage> {
       fit: StackFit.expand,
       children: [
         widget.background,
-        CustomScrollView(
-          controller: _scroll,
-          slivers: [
-            MastheadSliver(widget.header, focusNode: _pageFocus),
-            SliverToBoxAdapter(child: widget.child),
-          ],
+        FocusReveal(
+          reveal: _revealFocused,
+          child: CustomScrollView(
+            controller: _scroll,
+            slivers: [
+              MastheadSliver(widget.header, focusNode: _pageFocus),
+              SliverToBoxAdapter(child: widget.child),
+            ],
+          ),
         ),
         // A header that scrolls away leaves the clock over the words.
         if (widget.header.scrollsAway && clock > 0)
@@ -453,6 +532,7 @@ class _SheetPage extends StatelessWidget {
       child: ColoredBox(color: ReaderTheme.of(context).palette.card),
     ),
     header: header,
+    bottomClearance: after.bottomClearance,
     onFocusAttach: after.onPageFocusAttach,
     onFocusDetach: after.onPageFocusDetach,
     child: _Column(
@@ -497,10 +577,7 @@ class _StoryPage extends StatelessWidget {
       aspect: ReaderAspect.filter,
     ).state.filter;
     final isFirst = place.current == 1;
-    final notes = [
-      ?controller.editionNote,
-      if (isFirst) ?controller.retractedSavedNote,
-    ];
+    final notes = [?controller.editionNote, ?controller.retractedSavedNote];
     final showFilterBanner = isFirst && !filter.isEverything;
     return _SheetPage(
       header: isFirst
@@ -655,6 +732,7 @@ class _NoticePage extends StatelessWidget {
           ShadedPart(
             child: _Notice(retracted, onReviewVisitPrep: onReviewVisitPrep),
           ),
+        const InlineUndoBar(top: ChairsideTokens.spaceXl),
         for (final notice in [?controller.editionNote, ?controller.emptyNote])
           Inside(
             top: ChairsideTokens.spaceXxl,
@@ -691,10 +769,14 @@ class _RestingPage extends StatelessWidget {
       context,
       aspect: ReaderAspect.filter,
     ).state.filter;
-    final editionNote = ReaderScope.of(
+    final editionController = ReaderScope.of(
       context,
       aspect: ReaderAspect.edition,
-    ).editionNote;
+    );
+    final notes = [
+      ?editionController.editionNote,
+      ?editionController.retractedSavedNote,
+    ];
     final railWords = switch (filter) {
       _ when isNoStories => AppCopy.railEnd,
       StoryFilter(savedOnly: true) => AppCopy.railEndSaved,
@@ -710,6 +792,7 @@ class _RestingPage extends StatelessWidget {
     return _ScrollingPage(
       background: const WindowLight(ChairsideTokens.endCardLight),
       header: header,
+      bottomClearance: after.bottomClearance,
       onFocusAttach: after.onPageFocusAttach,
       onFocusDetach: after.onPageFocusDetach,
       child: ConstrainedBox(
@@ -719,17 +802,22 @@ class _RestingPage extends StatelessWidget {
         child: _Column(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisAlignment: editionNote == null
+            mainAxisAlignment: notes.isEmpty
                 ? MainAxisAlignment.end
                 : MainAxisAlignment.start,
             children: [
-              if (editionNote != null)
+              if (notes.isNotEmpty)
                 ShadedPart(
-                  child: _Notice(
-                    editionNote,
-                    onReviewVisitPrep: onReviewVisitPrep,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: ChairsideTokens.spaceL,
+                    children: [
+                      for (final note in notes)
+                        _Notice(note, onReviewVisitPrep: onReviewVisitPrep),
+                    ],
                   ),
                 ),
+              const InlineUndoBar(top: ChairsideTokens.spaceXl),
               Inside(
                 top: ChairsideTokens.spaceXxxl,
                 child: Semantics(

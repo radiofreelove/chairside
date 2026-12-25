@@ -82,6 +82,21 @@ void main() {
       expect(find.text(AppCopy.storyPosition(1, 1)), findsOneWidget);
     });
 
+    testWidgets('uses saved-scope zero copy when Saved is empty', (
+      tester,
+    ) async {
+      final reader = await Reader.open(tester);
+      await reader.press(AppCopy.dockFilter);
+      await reader.press(AppCopy.filterCount(AppCopy.filterSaved, 0));
+      expect(
+        reader.button(AppCopy.filterDone(0, savedOnly: true)),
+        findsOneWidget,
+      );
+      expect(reader.button(AppCopy.filterDoneZero), findsNothing);
+      await reader.press(AppCopy.filterDoneSavedZero);
+      expect(find.text(AppCopy.visitEmpty), findsOneWidget);
+    });
+
     testWidgets(
       'deduplicates supportive care overlap on Done and keeps zero-story topics interactive',
       (tester) async {
@@ -267,7 +282,7 @@ void main() {
             ],
           ),
         );
-        await reader.press(AppCopy.dockVisitPrep);
+        await reader.press(AppCopy.dockVisitPrepCount(1));
 
         final removePrior = find.bySemanticsLabel(
           AppCopy.visitRemoveStory(priorStory.headline),
@@ -305,6 +320,161 @@ void main() {
       expect(find.text(AppCopy.visitUndoNotice), findsNothing);
     });
 
+    testWidgets(
+      'Tab traversal in an empty sheet skips visitEmpty and shows a ring on '
+      'every stop',
+      (tester) async {
+        final reader = await Reader.open(tester);
+        await reader.press(AppCopy.dockVisitPrep);
+        FocusManager.instance.primaryFocus?.unfocus();
+        await tester.pumpAndSettle();
+
+        for (var i = 0; i < 8; i++) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+          await tester.pumpAndSettle();
+          final focused = FocusManager.instance.primaryFocus;
+          expect(focused, isNotNull);
+          expect(focused!.debugLabel, isNot('visitEmpty'));
+          final rings = tester
+              .widgetList<FocusRing>(
+                find.descendant(
+                  of: find.byType(ReaderSheet),
+                  matching: find.byType(FocusRing),
+                ),
+              )
+              .where((ring) => ring.isFocused);
+          expect(rings, hasLength(1), reason: 'Tab $i (${focused.debugLabel})');
+        }
+      },
+    );
+
+    testWidgets(
+      'Tab traversal in a populated sheet skips story headings and shows a '
+      'ring on every stop',
+      (tester) async {
+        final first = sampleEdition.stories[0];
+        final second = sampleEdition.stories[1];
+        final reader = await Reader.open(
+          tester,
+          state: ReaderState(
+            saved: [
+              SavedStory(story: first, savedOn: sampleEdition.editionDate),
+              SavedStory(story: second, savedOn: sampleEdition.editionDate),
+            ],
+          ),
+        );
+        await reader.press(AppCopy.dockVisitPrep);
+        FocusManager.instance.primaryFocus?.unfocus();
+        await tester.pumpAndSettle();
+
+        for (var i = 0; i < 12; i++) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+          await tester.pumpAndSettle();
+          final focused = FocusManager.instance.primaryFocus;
+          expect(focused, isNotNull);
+          expect(focused!.debugLabel, isNot('story:${first.id}'));
+          expect(focused.debugLabel, isNot('story:${second.id}'));
+          final rings = tester
+              .widgetList<FocusRing>(
+                find.descendant(
+                  of: find.byType(ReaderSheet),
+                  matching: find.byType(FocusRing),
+                ),
+              )
+              .where((ring) => ring.isFocused);
+          expect(rings, hasLength(1), reason: 'Tab $i (${focused.debugLabel})');
+        }
+      },
+    );
+
+    testWidgets(
+      'programmatic removal focus renders a FocusRing and clears it on Tab',
+      (tester) async {
+        final first = sampleEdition.stories[0];
+        final second = sampleEdition.stories[1];
+        final reader = await Reader.open(
+          tester,
+          state: ReaderState(
+            saved: [
+              SavedStory(story: first, savedOn: sampleEdition.editionDate),
+              SavedStory(story: second, savedOn: sampleEdition.editionDate),
+            ],
+          ),
+        );
+        await reader.press(AppCopy.dockVisitPrep);
+
+        FocusRing ringForText(String text) => tester.widget<FocusRing>(
+          find
+              .ancestor(
+                of: find.descendant(
+                  of: find.byType(ReaderSheet),
+                  matching: find.text(text),
+                ),
+                matching: find.byType(FocusRing),
+              )
+              .first,
+        );
+
+        CustomPaint paintForText(String text) => tester.widget<CustomPaint>(
+          find
+              .descendant(
+                of: find
+                    .ancestor(
+                      of: find.descendant(
+                        of: find.byType(ReaderSheet),
+                        matching: find.text(text),
+                      ),
+                      matching: find.byType(FocusRing),
+                    )
+                    .first,
+                matching: find.byType(CustomPaint),
+              )
+              .first,
+        );
+
+        Future<void> removeStory(Story story) async {
+          final button = find.bySemanticsLabel(
+            AppCopy.visitRemoveStory(story.headline),
+          );
+          await tester.ensureVisible(button);
+          await tester.pumpAndSettle();
+          await tester.tap(button);
+          await tester.pumpAndSettle();
+        }
+
+        await removeStory(first);
+        expect(
+          FocusManager.instance.primaryFocus?.debugLabel,
+          'story:${second.id}',
+        );
+        expect(ringForText(second.headline).isFocused, isTrue);
+        expect(paintForText(second.headline).foregroundPainter, isNotNull);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pumpAndSettle();
+        expect(
+          FocusManager.instance.primaryFocus?.debugLabel,
+          isNot('story:${second.id}'),
+        );
+        expect(ringForText(second.headline).isFocused, isFalse);
+        expect(paintForText(second.headline).foregroundPainter, isNull);
+
+        await removeStory(second);
+        expect(FocusManager.instance.primaryFocus?.debugLabel, 'visitEmpty');
+        expect(ringForText(AppCopy.visitEmpty).isFocused, isTrue);
+        expect(paintForText(AppCopy.visitEmpty).foregroundPainter, isNotNull);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pumpAndSettle();
+        expect(
+          FocusManager.instance.primaryFocus?.debugLabel,
+          isNot('visitEmpty'),
+        );
+        expect(ringForText(AppCopy.visitEmpty).isFocused, isFalse);
+        expect(paintForText(AppCopy.visitEmpty).foregroundPainter, isNull);
+      },
+    );
+
     testWidgets('warns about a story that was retracted', (tester) async {
       final reader = await Reader.open(
         tester,
@@ -318,7 +488,7 @@ void main() {
           ],
         ),
       );
-      await reader.press(AppCopy.dockVisitPrep);
+      await reader.press(AppCopy.dockVisitPrepCount(1));
       expect(find.text(AppCopy.retractedSaved), findsOneWidget);
     });
 
@@ -345,7 +515,7 @@ void main() {
           ],
         ),
       );
-      await reader.press(AppCopy.dockVisitPrep);
+      await reader.press(AppCopy.dockVisitPrepCount(1));
       expect(
         find.descendant(
           of: find.byType(ReaderSheet),
@@ -395,7 +565,7 @@ void main() {
             ],
           ),
         );
-        await reader.press(AppCopy.dockVisitPrep);
+        await reader.press(AppCopy.dockVisitPrepCount(1));
         expect(find.text(AppCopy.retractedSaved), findsOneWidget);
         expect(find.text(AppCopy.visitRetractedExcluded), findsNothing);
         expect(reader.button(AppCopy.visitShare), findsNothing);

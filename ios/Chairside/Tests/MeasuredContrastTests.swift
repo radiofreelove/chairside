@@ -251,6 +251,23 @@ final class MeasuredContrastTests: XCTestCase {
     XCTAssertNil(cutOff(meaning, (286, 47), (0, 0)), "Folded to nothing")
   }
 
+  func testSpokenControlLabelsMapToVisibleWordsBeforeMeasuringRoom() {
+    XCTAssertEqual(
+      AuditedScreen.visibleWords(forControlLabel: "Saved, 0 stories"), "Saved (0)")
+    XCTAssertEqual(
+      AuditedScreen.visibleWords(forControlLabel: "Lung, 1 story"), "Lung (1)")
+    XCTAssertEqual(
+      AuditedScreen.visibleWords(forControlLabel: "Read story: Headline"), "Read story")
+    XCTAssertEqual(
+      AuditedScreen.visibleWords(forControlLabel: "Remove Headline"), "Remove")
+    XCTAssertEqual(
+      AuditedScreen.visibleWords(forControlLabel: ChairsideCopy.dockVisitPrepRetracted),
+      ChairsideCopy.dockVisitPrep)
+    XCTAssertEqual(AuditedScreen.visibleWords(forControlLabel: "Show 6 stories"), "Show 6 stories")
+    XCTAssertNotNil(
+      cutOff("Saved, 0 stories", (120, 52), (288, 70), onAControl: true))
+  }
+
   private func cutOff(
     _ words: String, _ standard: (Double, Double)?, _ largest: (Double, Double)?,
     onAControl isOnControl: Bool = false

@@ -57,7 +57,7 @@ struct PrivateField: View {
         .focused($isFocused)
         .lineLimit(3...)
         .font(Font(letters))
-        .lineSpacing(theme.lineHeight(ChairsideType.body) - letters.lineHeight)
+        .lineSpacing(theme.lineHeight(for: letters, in: ChairsideType.body) - letters.lineHeight)
         .foregroundStyle(Ink.primary.color(in: theme.palette))
         .tint(Ink.primary.color(in: theme.palette))
         .textInputAutocapitalization(.sentences)

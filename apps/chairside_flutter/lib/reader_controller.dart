@@ -40,6 +40,7 @@ final class ReaderController extends ChangeNotifier {
   var _isAsking = false;
   late EditionDeck _deck;
   String? _speakingId;
+  var _isSpeechPaused = false;
 
   /// What the app can ask of the device.
   final ReaderDevice device;
@@ -82,8 +83,11 @@ final class ReaderController extends ChangeNotifier {
   /// What to say when at least one saved story has been retracted, or null.
   ReaderNotice? get retractedSavedNote => retractedSavedNotice(state);
 
+  /// How many saved stories have been retracted.
+  int get retractedSavedCount => _retractedSavedCount(state);
+
   /// Whether any saved story has been retracted.
-  bool get hasRetractedSaved => retractedSavedNote != null;
+  bool get hasRetractedSaved => retractedSavedCount > 0;
 
   /// Whether visit prep has active saved stories or note text to export.
   bool get hasVisitPrepExport => hasExportableVisitPrep(state);
@@ -189,7 +193,10 @@ final class ReaderController extends ChangeNotifier {
       _change(() => _machine.toggleSave(storyId, on: today));
 
   /// Restores the most recently removed saved story to its previous position.
-  void undoRemove() => _change(_machine.undoRemove);
+  void undoRemove() {
+    final restoredId = _machine.lastRemoved?.saved.story.id;
+    _change(_machine.undoRemove, preferredStoryId: restoredId);
+  }
 
   /// Clears the in-memory undo record for the last removed saved story.
   void clearLastRemoved() {
@@ -222,12 +229,14 @@ final class ReaderController extends ChangeNotifier {
     ),
   );
 
-  void _change(void Function() change) {
+  void _change(void Function() change, {String? preferredStoryId}) {
     final before = _storyIds;
     final open = _openStory?.id;
     change();
     final after = _storyIds;
-    _deck = _deck.follow(before, after);
+    _deck = preferredStoryId != null && after.contains(preferredStoryId)
+        ? _deck.jumpTo(preferredStoryId, after)
+        : _deck.follow(before, after);
     _machine.setOpenStoryId(_deck.markerFor(after));
     if (_openStory?.id != open) _stopSpeaking();
     notifyListeners();
@@ -245,18 +254,25 @@ final class ReaderController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Whether a story is being read aloud.
-  bool isSpeaking(String storyId) => _speakingId == storyId;
+  /// Whether a story is actively being read aloud.
+  bool isSpeaking(String storyId) => _speakingId == storyId && !_isSpeechPaused;
 
-  /// The id of the story currently being read aloud, or null.
+  /// Whether reading aloud is paused on [storyId].
+  bool isPaused(String storyId) => _speakingId == storyId && _isSpeechPaused;
+
+  /// The id of the story currently being read aloud or paused, or null.
   String? get speakingStoryId => _speakingId;
 
-  /// Reads [story] aloud with whatever is open, or stops.
+  /// Whether the active read-aloud session is paused.
+  bool get isSpeechPaused => _isSpeechPaused;
+
+  /// Reads [story] aloud with whatever is open, or stops an active reading.
   void toggleListening(Story story) {
     if (_speakingId != null) {
       _stopSpeaking();
     } else {
       _speakingId = story.id;
+      _isSpeechPaused = false;
       device.speak(
         listenScript(
           story,
@@ -265,6 +281,7 @@ final class ReaderController extends ChangeNotifier {
         ),
         whenDone: () {
           _speakingId = null;
+          _isSpeechPaused = false;
           notifyListeners();
         },
       );
@@ -272,9 +289,36 @@ final class ReaderController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Pauses active speech at the current word.
+  void pauseListening() {
+    if (_speakingId == null || _isSpeechPaused) return;
+    _isSpeechPaused = true;
+    device.pauseSpeaking();
+    notifyListeners();
+  }
+
+  /// Resumes paused speech from where it stopped.
+  void resumeListening() {
+    if (_speakingId == null || !_isSpeechPaused) return;
+    _isSpeechPaused = false;
+    device.resumeSpeaking();
+    notifyListeners();
+  }
+
+  /// Stops reading aloud and discards the current position.
+  void stopListening() {
+    if (_speakingId == null) return;
+    _stopSpeaking();
+    notifyListeners();
+  }
+
+  /// Pauses active speech when the app leaves the screen.
+  void leave() => pauseListening();
+
   void _stopSpeaking() {
     if (_speakingId == null) return;
     _speakingId = null;
+    _isSpeechPaused = false;
     device.stopSpeaking();
   }
 
@@ -286,3 +330,5 @@ final class ReaderController extends ChangeNotifier {
   void printVisitPrep() =>
       device.printPage(formatVisitPrepPrintHtml(state, today: today));
 }
+
+int _retractedSavedCount(ReaderState state) => retractedSavedCount(state);

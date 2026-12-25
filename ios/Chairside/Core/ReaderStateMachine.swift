@@ -49,8 +49,20 @@ struct ReaderStateMachine: Sendable {
     guard WatermarkGuard.accepts(incoming, after: state.watermark) else { throw .rolledBack }
     state.edition = edition
     state.watermark = incoming
-    state.saved = state.saved.map { $0.refreshed(by: edition) }
-    if let removed = lastRemoved {
+    if !state.saved.isEmpty {
+      let retractedIDs = Set(edition.retractedIDs)
+      let storiesByID = Dictionary(
+        edition.stories.map { ($0.id, $0) },
+        uniquingKeysWith: { first, _ in first })
+      state.saved = state.saved.map {
+        $0.refreshed(retractedIDs: retractedIDs, storiesByID: storiesByID)
+      }
+      if let removed = lastRemoved {
+        lastRemoved = RemovedSavedStory(
+          saved: removed.saved.refreshed(retractedIDs: retractedIDs, storiesByID: storiesByID),
+          index: removed.index)
+      }
+    } else if let removed = lastRemoved {
       lastRemoved = RemovedSavedStory(
         saved: removed.saved.refreshed(by: edition), index: removed.index)
     }

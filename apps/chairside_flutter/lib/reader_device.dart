@@ -12,6 +12,12 @@ abstract interface class ReaderDevice {
   /// Reads [lines] aloud, one breath each, and calls [whenDone] at the end.
   void speak(List<String> lines, {required void Function() whenDone});
 
+  /// Pauses reading aloud at a word boundary.
+  void pauseSpeaking();
+
+  /// Resumes reading aloud from where it paused.
+  void resumeSpeaking();
+
   /// Stops reading aloud.
   void stopSpeaking();
 }

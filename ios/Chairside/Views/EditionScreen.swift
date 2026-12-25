@@ -27,6 +27,9 @@ struct EditionScreen: View {
   /// The arriving page waiting for focus, or nil when no turn is pending.
   @State private var pendingFocus: String?
 
+  /// Plans coalesced VoiceOver announcements across page turns.
+  @State private var noticeAnnouncements = NoticeAnnouncementPlanner()
+
   @AccessibilityFocusState private var focus: String?
   @FocusState private var keyboardFocus: String?
   @Environment(\.theme) private var theme
@@ -38,17 +41,31 @@ struct EditionScreen: View {
     let hasSheet: Bool
   }
 
+  /// Combines active notices with whether the screen is ready to announce them.
+  private struct NoticeAnnouncementTrigger: Equatable, Sendable {
+    let notices: NoticeSnapshot
+    let canAnnounce: Bool
+  }
+
   var body: some View {
     let page = model.page
     let buttons = dockActions
     let dock = DockShape(theme, hasTurns: buttons.main != nil)
     let allowsKeyboardFocus = pendingFocus == page.name || keyboardFocus == page.name
+    let notices = NoticeSnapshot(
+      retractedSaved: model.retractedSavedNotice,
+      edition: model.editionNotice,
+      empty: model.emptyNotice
+    )
+    let canAnnounceNotices = pendingFocus == nil && sheet == nil
     let frame = PageFrame(
       name: page.name, focus: $focus, keyboardFocus: $keyboardFocus,
       allowsKeyboardFocus: allowsKeyboardFocus,
       bottomRoom: bottomRoom(above: dock),
-      isTyping: isTypingOnPage, rows: dock.layout == .stacked ? buttons : nil)
-    ZStack(alignment: .bottom) {
+      bottomPadding: bottomPadding(above: dock),
+      hasSheet: sheet != nil,
+      rows: dock.layout == .stacked ? buttons : nil)
+    ZStack {
       Color(token: theme.palette.canvas)
       ZStack {
         content(of: page, in: frame)
@@ -56,10 +73,16 @@ struct EditionScreen: View {
           .transition(turning)
       }
       .animation(theme.animation(Tokens.Motion.advance), value: page)
-      if dock.height > 0, !isTypingOnPage {
-        DockFade(height: dock.height + theme.bottomMargin - Tokens.Space.xxl)
-        Dock(shape: dock, actions: buttons)
-          .padding(.bottom, theme.bottomMargin)
+      .safeAreaInset(edge: .bottom, spacing: 0) {
+        if isTypingOnPage {
+          DoneBar(surface: theme.palette.canvas, isTyping: true) { Keyboard.hide() }
+        } else if dock.height > 0 {
+          ZStack(alignment: .bottom) {
+            DockFade(height: dock.height + theme.bottomMargin - Tokens.Space.xxl)
+            Dock(shape: dock, actions: buttons)
+              .padding(.bottom, theme.bottomMargin)
+          }
+        }
       }
     }
     // A keyboard that belongs to a sheet moves nothing on the page below.
@@ -84,6 +107,29 @@ struct EditionScreen: View {
       keyboardFocus = target
       pendingFocus = nil
     }
+    .onChange(
+      of: NoticeAnnouncementTrigger(notices: notices, canAnnounce: canAnnounceNotices),
+      initial: true
+    ) { _, trigger in
+      if let announcement = noticeAnnouncements.update(
+        trigger.notices, canAnnounce: trigger.canAnnounce
+      ) {
+        postNoticeAnnouncement(announcement)
+      }
+    }
+  }
+
+  /// Wraps a planned notice announcement so VoiceOver queues it behind active
+  /// focus readouts instead of cutting them off.
+  static func queuedAnnouncement(_ text: String) -> NSAttributedString {
+    NSAttributedString(
+      string: text,
+      attributes: [.accessibilitySpeechQueueAnnouncement: true]
+    )
+  }
+
+  private func postNoticeAnnouncement(_ text: String) {
+    UIAccessibility.post(notification: .announcement, argument: Self.queuedAnnouncement(text))
   }
 
   /// Whether the reader is typing on the page itself, and not in a sheet.
@@ -94,6 +140,12 @@ struct EditionScreen: View {
     dock.height == 0
       ? theme.bottomMargin + Tokens.Space.xl
       : dock.height + theme.bottomMargin + Tokens.Space.xxl
+  }
+
+  /// Extra bottom scroll padding beyond the dock or `DoneBar` safe-area inset.
+  private func bottomPadding(above dock: DockShape) -> Double {
+    if isTypingOnPage { return 0 }
+    return dock.height == 0 ? theme.bottomMargin + Tokens.Space.xl : Tokens.Space.xxl
   }
 
   // MARK: Pages
@@ -148,13 +200,17 @@ struct EditionScreen: View {
     } else {
       filterLabel = ChairsideCopy.dockFilter
     }
+    let visitPrepLabel =
+      model.hasRetractedSaved
+      ? ChairsideCopy.dockVisitPrepCount(count: model.retractedSavedCount)
+      : ChairsideCopy.dockVisitPrep
     var actions = DockActions(tools: [
       DockAction(label: filterLabel, symbol: .filter, isActive: !filter.isEverything) {
         sheet = .filter
       },
       DockAction(label: ChairsideCopy.dockComfort, symbol: .comfort) { sheet = .comfort },
       DockAction(
-        label: ChairsideCopy.dockVisitPrep, symbol: .visitPrep,
+        label: visitPrepLabel, symbol: .visitPrep, isAttention: model.hasRetractedSaved,
         accessibilityLabel: model.hasRetractedSaved ? ChairsideCopy.dockVisitPrepRetracted : nil
       ) { sheet = .visitPrep },
       DockAction(label: ChairsideCopy.dockAbout, symbol: .about) { sheet = .about },
@@ -194,8 +250,11 @@ private struct PageFrame {
   /// The space that the dock covers.
   let bottomRoom: Double
 
-  /// Whether the reader is typing on the page.
-  let isTyping: Bool
+  /// Extra bottom scroll padding beyond the safe-area inset.
+  let bottomPadding: Double
+
+  /// Whether a modal sheet currently covers the page.
+  let hasSheet: Bool
 
   /// The buttons that left the dock, if any.
   let rows: DockActions?
@@ -227,12 +286,21 @@ private struct DockFade: View {
 /// nothing else is drawn again while the page moves.
 @MainActor
 @Observable
-private final class PageScroll {
+final class PageScroll {
   private(set) var offset = 0.0
 
   /// Takes note of a new `offset`. Beyond `limit` nothing changes any more.
   func move(to offset: Double, limit: Double) {
-    let next = min(max(0, offset), limit)
+    let ceiling = max(0, limit)
+    let clamped = min(max(0, offset), ceiling)
+    let next: Double
+    if clamped <= 0 {
+      next = 0
+    } else if clamped >= ceiling {
+      next = ceiling
+    } else {
+      next = min((clamped * 2).rounded() / 2, ceiling)
+    }
     if next != self.offset { self.offset = next }
   }
 }
@@ -263,6 +331,7 @@ private struct ScrollingPage<Background: View, Content: View>: View {
     let limit = header.scrollsAway ? theme.safeTop : header.full - header.strip
     ZStack(alignment: .top) {
       background
+        .ignoresSafeArea(edges: .bottom)
       // The header is named first, because a page is heard in this order. The
       // index puts it in front of the page all the same.
       Group {
@@ -295,12 +364,7 @@ private struct ScrollingPage<Background: View, Content: View>: View {
       }
       .scrollDismissesKeyboard(.interactively)
       .safeAreaPadding(.top, cover)
-      .safeAreaPadding(.bottom, frame.isTyping ? 0 : frame.bottomRoom)
-      .safeAreaInset(edge: .bottom, spacing: 0) {
-        if frame.isTyping {
-          DoneBar(surface: theme.palette.canvas, isTyping: true) { Keyboard.hide() }
-        }
-      }
+      .safeAreaPadding(.bottom, frame.bottomPadding)
     }
     .coordinateSpace(.named(pageSpace))
     .accessibilityElement(children: .contain)
@@ -388,7 +452,7 @@ private struct StoryPage: View {
       : MastheadLayout.strip(theme, place: place)
     let notices = [
       model.editionNotice,
-      isFirst ? model.retractedSavedNotice : nil,
+      model.retractedSavedNotice,
     ].compactMap { $0 }
     let showFilterBanner = isFirst && !filter.isEverything
     SheetPage(header: header, frame: frame) {
@@ -404,7 +468,8 @@ private struct StoryPage: View {
           }
         }
       }
-      StoryView(story: story, model: model, openWord: openWord)
+      StoryView(
+        story: story, model: model, openWord: openWord, showsInlineUndo: !frame.hasSheet)
     }
   }
 }
@@ -462,6 +527,8 @@ private struct NoticePage: View {
           NoticeText(notice: retracted, model: model, openVisitPrep: openVisitPrep)
         }
       }
+      InlineUndoSection(
+        model: model, isVisible: !frame.hasSheet, top: ChairsideLayoutTokens.Space.xl)
       ForEach(notices, id: \.self) { notice in
         NoticeText(
           notice: notice, style: ChairsideType.lead, model: model, openVisitPrep: openVisitPrep
@@ -483,9 +550,6 @@ private struct NoticeText: View {
     let ink: Ink = notice == .retractedSaved ? .attention : .primary
     VStack(alignment: .leading, spacing: ChairsideLayoutTokens.Space.m) {
       Words(notice.text, style, ink)
-        .onChange(of: notice, initial: true) { _, notice in
-          UIAccessibility.post(notification: .announcement, argument: notice.text)
-        }
       if notice.canRetry || notice == .checking {
         CapsuleGroup {
           CapsuleButton(label: ChairsideCopy.retry, isEnabled: notice.canRetry) {
@@ -542,15 +606,24 @@ private struct RestingPage: View {
     let isNoStories = model.emptyNotice == .noStories
     let header = MastheadLayout.strip(
       theme, place: .end(of: model.stories.count, words: railWords), isClear: true)
+    let notices = [
+      model.editionNotice,
+      model.retractedSavedNotice,
+    ].compactMap { $0 }
     ScrollingPage(header: header, frame: frame) {
       WindowLight(panes: ChairsideLayoutTokens.endCardLight)
     } content: {
       VStack(alignment: .leading, spacing: 0) {
-        if let notice = model.editionNotice {
+        if !notices.isEmpty {
           ShadedPart {
-            NoticeText(notice: notice, model: model, openVisitPrep: openVisitPrep)
+            VStack(alignment: .leading, spacing: ChairsideLayoutTokens.Space.l) {
+              ForEach(notices, id: \.self) { notice in
+                NoticeText(notice: notice, model: model, openVisitPrep: openVisitPrep)
+              }
+            }
           }
         }
+        InlineUndoSection(model: model, isVisible: !frame.hasSheet, top: Space.xl)
         WholeWords(headline, ChairsideType.endHeadline, room: theme.textWidth)
           .accessibilityAddTraits(.isHeader)
           .accessibilityHeading(.h2)
@@ -570,12 +643,12 @@ private struct RestingPage: View {
       .frame(width: theme.columnWidth, alignment: .leading)
       .frame(
         minHeight: max(0, theme.height - header.full - frame.bottomRoom),
-        alignment: model.editionNotice == nil ? .bottom : .top)
+        alignment: notices.isEmpty ? .bottom : .top)
     }
     .task {
-      guard model.emptyNotice == nil else { return }
+      guard model.emptyNotice == nil, model.lastRemoved == nil else { return }
       try? await Task.sleep(for: .seconds(2))
-      if !Task.isCancelled, model.rest() { requestReview() }
+      if !Task.isCancelled, model.lastRemoved == nil, model.rest() { requestReview() }
     }
   }
 }
