@@ -13,7 +13,7 @@ import 'sheets.dart';
 import 'study_notes.dart';
 
 /// One story: what happened, what it means, and what to do with it.
-class StorySheet extends StatelessWidget {
+class StorySheet extends StatefulWidget {
   /// Creates the sheet for [story].
   const StorySheet({
     required this.story,
@@ -35,7 +35,21 @@ class StorySheet extends StatelessWidget {
   final ValueChanged<GlossaryItem> onOpenWord;
 
   @override
+  State<StorySheet> createState() => _StorySheetState();
+}
+
+class _StorySheetState extends State<StorySheet> {
+  final _saveFocusNode = FocusNode(debugLabel: 'storySave');
+
+  @override
+  void dispose() {
+    _saveFocusNode.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final StorySheet(:story, :controller, :onOpenWord) = widget;
     final theme = ReaderTheme.of(context);
     final palette = theme.palette;
     final certainty = evidenceCertainty(
@@ -60,7 +74,7 @@ class StorySheet extends StatelessWidget {
             headingLevel: 2,
             child: WholeWords(
               story.headline,
-              key: headlineKey,
+              key: StorySheet.headlineKey,
               style: ChairsideType.headline,
             ),
           ),
@@ -142,7 +156,7 @@ class StorySheet extends StatelessWidget {
         ],
         Inside(
           top: ChairsideTokens.spaceXxl,
-          child: _StoryActions(story: story),
+          child: _StoryActions(story: story, saveFocusNode: _saveFocusNode),
         ),
         _StoryQuestion(storyId: story.id),
         Padding(
@@ -195,18 +209,30 @@ class _RetractionBanner extends StatelessWidget {
 }
 
 class _StoryActions extends StatefulWidget {
-  const _StoryActions({required this.story});
+  const _StoryActions({required this.story, required this.saveFocusNode});
 
   final Story story;
+  final FocusNode saveFocusNode;
 
   @override
   State<_StoryActions> createState() => _StoryActionsState();
 }
 
 class _StoryActionsState extends State<_StoryActions> {
-  final _saveFocusNode = FocusNode(debugLabel: 'storySave');
-  final _keepSavedFocusNode = FocusNode(debugLabel: 'storyKeepSaved');
+  final _keepFocusNode = FocusNode(debugLabel: 'storyKeepSaved');
   var _confirmingRemoval = false;
+  var _focusHandoff = 0;
+
+  void _handoffFocus(FocusNode? Function() target) {
+    final handoff = ++_focusHandoff;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _focusHandoff != handoff) return;
+      final node = target();
+      if (node != null && node.canRequestFocus) {
+        node.requestFocus();
+      }
+    });
+  }
 
   @override
   void didUpdateWidget(_StoryActions oldWidget) {
@@ -216,42 +242,32 @@ class _StoryActionsState extends State<_StoryActions> {
     }
   }
 
-  @override
-  void dispose() {
-    _saveFocusNode.dispose();
-    _keepSavedFocusNode.dispose();
-    super.dispose();
-  }
-
   void _onSavePressed(ReaderController controller) {
     final storyId = widget.story.id;
     if (controller.state.needsRemovalConfirmation(storyId)) {
       setState(() => _confirmingRemoval = true);
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || !_confirmingRemoval) return;
-        if (_keepSavedFocusNode.canRequestFocus) {
-          _keepSavedFocusNode.requestFocus();
-        }
-      });
+      _handoffFocus(() => _confirmingRemoval ? _keepFocusNode : null);
       return;
     }
     setState(() => _confirmingRemoval = false);
-    controller.toggleSave(storyId);
+    controller.toggleSave(storyId, origin: RemovalOrigin.story);
   }
 
   void _onKeepSaved() {
     setState(() => _confirmingRemoval = false);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || _confirmingRemoval) return;
-      if (_saveFocusNode.canRequestFocus) {
-        _saveFocusNode.requestFocus();
-      }
-    });
+    _handoffFocus(() => widget.saveFocusNode);
   }
 
   void _onConfirmRemove(ReaderController controller) {
     setState(() => _confirmingRemoval = false);
-    controller.toggleSave(widget.story.id);
+    controller.toggleSave(widget.story.id, origin: RemovalOrigin.story);
+    _handoffFocus(() => widget.saveFocusNode);
+  }
+
+  @override
+  void dispose() {
+    _keepFocusNode.dispose();
+    super.dispose();
   }
 
   @override
@@ -310,7 +326,7 @@ class _StoryActionsState extends State<_StoryActions> {
             Capsule(
               label: isSaved ? AppCopy.saveOn : AppCopy.saveOff,
               isOn: isSaved,
-              focusNode: _saveFocusNode,
+              focusNode: widget.saveFocusNode,
               onPressed: () => _onSavePressed(controller),
             ),
             Capsule(
@@ -323,7 +339,7 @@ class _StoryActionsState extends State<_StoryActions> {
         if (showConfirm)
           RemovalConfirmation(
             hasQuestion: saved.question.isNotEmpty,
-            keepFocusNode: _keepSavedFocusNode,
+            keepFocusNode: _keepFocusNode,
             onKeep: _onKeepSaved,
             onConfirm: () => _onConfirmRemove(controller),
           ),

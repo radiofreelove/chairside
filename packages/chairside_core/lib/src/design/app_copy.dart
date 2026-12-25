@@ -365,6 +365,9 @@ abstract final class AppCopy {
   /// Announced after a saved story is removed from visit prep.
   static const visitRemovedTemplate = 'Removed from visit prep: {headline}';
 
+  /// Announced after a removed saved story is restored to visit prep.
+  static const visitRestoredTemplate = 'Restored to visit prep: {headline}';
+
   /// When a story was saved, shown on its visit prep card.
   static const visitSavedTemplate = 'Saved {date}';
 
@@ -524,6 +527,10 @@ abstract final class AppCopy {
   /// What assistive technology announces after [headline] is removed.
   static String visitRemoved(String headline) =>
       fillCopy(visitRemovedTemplate, {'headline': headline});
+
+  /// What assistive technology announces after [headline] is restored.
+  static String visitRestored(String headline) =>
+      fillCopy(visitRestoredTemplate, {'headline': headline});
 
   /// When a story was saved, such as `Saved 15 January 2027`.
   static String visitSaved(String date) =>
@@ -686,6 +693,7 @@ abstract final class AppCopy {
     'visitSourceLinkLabel': visitSourceLinkLabelTemplate,
     'visitRemoveStory': visitRemoveStoryTemplate,
     'visitRemoved': visitRemovedTemplate,
+    'visitRestored': visitRestoredTemplate,
     'visitSaved': visitSavedTemplate,
     'visitStories': visitStories,
     'visitQuestion': visitQuestion,

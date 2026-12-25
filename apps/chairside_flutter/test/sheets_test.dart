@@ -392,6 +392,113 @@ void main() {
       },
     );
 
+    testWidgets(
+      'hands focus to Keep saved, back to Remove, and to restored heading on '
+      'Undo with restoration announcement',
+      (tester) async {
+        final story = sampleEdition.stories.first;
+        final reader = await Reader.open(
+          tester,
+          state: ReaderState(
+            saved: [
+              SavedStory(
+                story: story,
+                savedOn: sampleEdition.editionDate,
+                question: 'Could this help me?',
+              ),
+            ],
+          ),
+        );
+        await reader.press(AppCopy.dockVisitPrep);
+
+        await reader.press(AppCopy.visitRemove);
+        expect(find.text(AppCopy.visitRemoveConfirmQuestion), findsOneWidget);
+        expect(
+          FocusManager.instance.primaryFocus?.debugLabel,
+          'keep:${story.id}',
+        );
+
+        await reader.press(AppCopy.visitKeepSaved);
+        expect(find.text(AppCopy.visitRemoveConfirmQuestion), findsNothing);
+        expect(
+          FocusManager.instance.primaryFocus?.debugLabel,
+          'remove:${story.id}',
+        );
+
+        await reader.press(AppCopy.visitRemove);
+        expect(
+          FocusManager.instance.primaryFocus?.debugLabel,
+          'keep:${story.id}',
+        );
+        await reader.press(AppCopy.visitConfirmRemove);
+        expect(FocusManager.instance.primaryFocus?.debugLabel, 'visitEmpty');
+
+        tester.takeAnnouncements();
+        await reader.press(AppCopy.visitUndo);
+        expect(
+          FocusManager.instance.primaryFocus?.debugLabel,
+          'story:${story.id}',
+        );
+        expect(
+          tester.takeAnnouncements(),
+          contains(
+            isAccessibilityAnnouncement(AppCopy.visitRestored(story.headline)),
+          ),
+        );
+      },
+    );
+
+    testWidgets(
+      'StorySheet hands focus to Keep saved and restores focus to save button '
+      'on cancel, confirm, and Undo with announcement',
+      (tester) async {
+        final story = sampleEdition.stories.first;
+        final reader = await Reader.open(
+          tester,
+          state: ReaderState(
+            saved: [
+              SavedStory(
+                story: story,
+                savedOn: sampleEdition.editionDate,
+                question: 'Could this help me?',
+              ),
+            ],
+          ),
+        );
+
+        await reader.press(AppCopy.saveOn);
+        expect(find.text(AppCopy.visitRemoveConfirmQuestion), findsOneWidget);
+        expect(
+          FocusManager.instance.primaryFocus?.debugLabel,
+          'storyKeepSaved',
+        );
+
+        await reader.press(AppCopy.visitKeepSaved);
+        expect(find.text(AppCopy.visitRemoveConfirmQuestion), findsNothing);
+        expect(FocusManager.instance.primaryFocus?.debugLabel, 'storySave');
+
+        await reader.press(AppCopy.saveOn);
+        expect(
+          FocusManager.instance.primaryFocus?.debugLabel,
+          'storyKeepSaved',
+        );
+        await reader.press(AppCopy.visitConfirmRemove);
+        expect(find.text(AppCopy.visitUndoNotice), findsOneWidget);
+        expect(FocusManager.instance.primaryFocus?.debugLabel, 'storySave');
+
+        tester.takeAnnouncements();
+        await reader.press(AppCopy.visitUndo);
+        expect(find.text(AppCopy.visitUndoNotice), findsNothing);
+        expect(FocusManager.instance.primaryFocus?.debugLabel, 'storySave');
+        expect(
+          tester.takeAnnouncements(),
+          contains(
+            isAccessibilityAnnouncement(AppCopy.visitRestored(story.headline)),
+          ),
+        );
+      },
+    );
+
     testWidgets('clears the undo bar when Visit prep closes', (tester) async {
       final reader = await Reader.open(tester);
       await reader.press(AppCopy.saveOff);

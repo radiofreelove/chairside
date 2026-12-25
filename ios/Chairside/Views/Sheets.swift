@@ -164,6 +164,12 @@ struct RemovalConfirmation<FocusTarget: Hashable>: View {
   let onKeep: @MainActor () -> Void
   let onConfirm: @MainActor () -> Void
 
+  private var prompt: String {
+    hasQuestion
+      ? ChairsideCopy.visitRemoveConfirmQuestion
+      : ChairsideCopy.visitRemoveConfirmPrior
+  }
+
   /// Creates a removal confirmation that binds `Keep saved` to focus targets.
   init(
     hasQuestion: Bool,
@@ -183,17 +189,17 @@ struct RemovalConfirmation<FocusTarget: Hashable>: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: ChairsideLayoutTokens.Space.m) {
-      Words(
-        hasQuestion
-          ? ChairsideCopy.visitRemoveConfirmQuestion
-          : ChairsideCopy.visitRemoveConfirmPrior,
-        ChairsideType.bodyStrong,
-        .attention)
+      Words(prompt, ChairsideType.bodyStrong, .attention)
       CapsuleGroup {
         keepButton
         CapsuleButton(
           label: ChairsideCopy.visitConfirmRemove, isAttention: true, action: onConfirm)
       }
+    }
+    .onAppear {
+      UIAccessibility.post(
+        notification: .announcement,
+        argument: EditionScreen.queuedAnnouncement(prompt))
     }
   }
 
@@ -236,10 +242,11 @@ extension RemovalConfirmation where FocusTarget == Never {
 struct UndoRemovalBar: View {
   private typealias Tokens = ChairsideLayoutTokens
 
-  /// The headline of the story that was just removed.
+  /// Headline of the removed story, used for notice text and VoiceOver
+  /// removal and restoration announcements.
   let headline: String
 
-  /// Restores the removed saved story.
+  /// Restores the most recently removed saved story.
   let onUndo: @MainActor () -> Void
 
   @Environment(\.theme) private var theme
@@ -255,13 +262,13 @@ struct UndoRemovalBar: View {
       if theme.stacksRows {
         VStack(alignment: .leading, spacing: Tokens.Space.s) {
           Words(notice, ChairsideType.note)
-          CapsuleButton(label: ChairsideCopy.visitUndo, action: onUndo)
+          CapsuleButton(label: ChairsideCopy.visitUndo, action: performUndo)
         }
       } else {
         HStack(spacing: Tokens.Space.m) {
           Words(notice, ChairsideType.note)
             .frame(maxWidth: .infinity, alignment: .leading)
-          CapsuleButton(label: ChairsideCopy.visitUndo, action: onUndo)
+          CapsuleButton(label: ChairsideCopy.visitUndo, action: performUndo)
         }
       }
     }
@@ -270,6 +277,22 @@ struct UndoRemovalBar: View {
     .background(
       Color(token: theme.palette.inset), in: RoundedRectangle(cornerRadius: Tokens.Radius.paper))
     .environment(\.theme, themeOnBar)
+    .onChange(of: headline, initial: true) { _, removedHeadline in
+      UIAccessibility.post(
+        notification: .announcement,
+        argument: EditionScreen.queuedAnnouncement(
+          ChairsideCopy.visitRemoved(headline: removedHeadline)))
+    }
+  }
+
+  @MainActor
+  private func performUndo() {
+    let restoredHeadline = headline
+    onUndo()
+    UIAccessibility.post(
+      notification: .announcement,
+      argument: EditionScreen.queuedAnnouncement(
+        ChairsideCopy.visitRestored(headline: restoredHeadline)))
   }
 
   private var themeOnBar: ChairsideTheme {
@@ -289,11 +312,17 @@ struct InlineUndoSection: View {
 
   @Environment(\.theme) private var theme
 
+  /// Optional callback run right after undo restores the removed story.
+  var onAfterUndo: @MainActor () -> Void = {}
+
   var body: some View {
     if isVisible, let removed = model.lastRemoved {
-      UndoRemovalBar(headline: removed.saved.story.headline) { model.undoRemove() }
-        .frame(maxWidth: theme.columnWidth)
-        .padding(.horizontal, ChairsideLayoutTokens.Dock.margin)
+      UndoRemovalBar(headline: removed.saved.story.headline) {
+        model.undoRemove()
+        onAfterUndo()
+      }
+      .frame(maxWidth: theme.columnWidth)
+      .padding(.horizontal, ChairsideLayoutTokens.Dock.margin)
     }
   }
 }
@@ -319,7 +348,11 @@ private struct VisitPrepSheet: View {
       isLazy: savedStories.count > 3,
       footer: {
         if let removed = model.lastRemoved {
-          UndoRemovalBar(headline: removed.saved.story.headline) { model.undoRemove() }
+          UndoRemovalBar(headline: removed.saved.story.headline) {
+            let restoredID = removed.saved.story.id
+            model.undoRemove()
+            scheduleFocus(.story(restoredID))
+          }
         }
       }
     ) {
@@ -340,10 +373,7 @@ private struct VisitPrepSheet: View {
           isConfirmingRemoval: confirmingIDs.contains(saved.id),
           onReadStory: { onJumpToStory(saved.story.id) },
           onRemove: { requestRemove(saved, at: index, from: savedStories) },
-          onKeepSaved: {
-            confirmingIDs.remove(saved.id)
-            scheduleFocus(VisitPrepFocus.onCancelConfirmation(for: saved.id))
-          },
+          onKeepSaved: { keepSaved(saved.id) },
           onConfirmRemove: { remove(saved, at: index, from: savedStories) })
       }
       VisitNoteField(model: model)
@@ -383,6 +413,12 @@ private struct VisitPrepSheet: View {
   }
 
   @MainActor
+  private func keepSaved(_ storyID: String) {
+    confirmingIDs.remove(storyID)
+    scheduleFocus(VisitPrepFocus.onCancelConfirmation(for: storyID))
+  }
+
+  @MainActor
   private func remove(
     _ saved: SavedStorySummary, at index: Int, from savedStories: [SavedStorySummary]
   ) {
@@ -390,10 +426,6 @@ private struct VisitPrepSheet: View {
     let nextTarget = VisitPrepFocus.afterRemoval(
       of: saved.id, at: index, from: savedStories.map(\.id))
     model.toggleSave(saved.story.id, origin: .visitPrep)
-    UIAccessibility.post(
-      notification: .announcement,
-      argument: EditionScreen.queuedAnnouncement(
-        ChairsideCopy.visitRemoved(headline: saved.story.headline)))
     scheduleFocus(nextTarget)
   }
 }

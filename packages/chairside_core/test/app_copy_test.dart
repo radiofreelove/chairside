@@ -146,6 +146,10 @@ void main() {
       AppCopy.visitRemoved('Exercise after treatment.'),
       'Removed from visit prep: Exercise after treatment.',
     );
+    expect(
+      AppCopy.visitRestored('Exercise after treatment.'),
+      'Restored to visit prep: Exercise after treatment.',
+    );
     expect(AppCopy.visitSaved('15 January 2027'), 'Saved 15 January 2027');
     expect(
       AppCopy.auditStamp(

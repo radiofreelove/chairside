@@ -199,13 +199,7 @@ private struct StoryActions: View {
             scheduleFocus(StoryActionFocus.onRequestConfirmation())
           } else {
             isConfirmingRemoval = false
-            let wasSaved = isSaved
             model.toggleSave(story.id, origin: .story)
-            if wasSaved {
-              UIAccessibility.post(
-                notification: .announcement,
-                argument: StoryView.removalAnnouncement(headline: story.headline))
-            }
           }
         }
         .focused($keyboardFocus, equals: .save)
@@ -229,9 +223,7 @@ private struct StoryActions: View {
           onConfirm: {
             isConfirmingRemoval = false
             model.toggleSave(story.id, origin: .story)
-            UIAccessibility.post(
-              notification: .announcement,
-              argument: StoryView.removalAnnouncement(headline: story.headline))
+            scheduleFocus(StoryActionFocus.onCancelConfirmation())
           })
       }
     }

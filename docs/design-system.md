@@ -282,6 +282,7 @@ Every fixed string that a reader sees or hears. The source is [`app_copy.dart`](
 | `visitSourceLinkLabel` | Read the original source: {headline} |
 | `visitRemoveStory` | Remove {headline} |
 | `visitRemoved` | Removed from visit prep: {headline} |
+| `visitRestored` | Restored to visit prep: {headline} |
 | `visitSaved` | Saved {date} |
 | `visitStories` | Saved stories |
 | `visitQuestion` | My question |
