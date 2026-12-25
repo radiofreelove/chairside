@@ -142,7 +142,7 @@ class _EditionScreenState extends State<EditionScreen> {
           openVisitPrep,
           isAttention: controller.hasRetractedSaved,
           semanticsLabel: controller.hasRetractedSaved
-              ? AppCopy.dockVisitPrepRetracted
+              ? AppCopy.dockVisitPrepRetracted(controller.retractedSavedCount)
               : null,
         ),
         DockAction(

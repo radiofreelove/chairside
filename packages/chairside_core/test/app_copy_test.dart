@@ -76,6 +76,24 @@ void main() {
     expect(AppCopy.dockFilterCount(2), 'Filter (2)');
     expect(AppCopy.dockVisitPrepCount(1), 'Visit (1)');
     expect(AppCopy.dockVisitPrepCount(3), 'Visit (3)');
+    expect(
+      AppCopy.dockVisitPrepRetracted(1),
+      'Visit (1), retracted story to review',
+    );
+    expect(
+      AppCopy.dockVisitPrepRetracted(2),
+      'Visit (2), retracted stories to review',
+    );
+    expect(
+      AppCopy.dockVisitPrepRetracted(3),
+      'Visit (3), retracted stories to review',
+    );
+    for (final count in [1, 2, 3]) {
+      expect(
+        AppCopy.dockVisitPrepRetracted(count),
+        startsWith(AppCopy.dockVisitPrepCount(count)),
+      );
+    }
     expect(AppCopy.filterBannerSaved(1), 'Showing 1 saved story.');
     expect(AppCopy.filterBannerSaved(3), 'Showing 3 saved stories.');
     expect(

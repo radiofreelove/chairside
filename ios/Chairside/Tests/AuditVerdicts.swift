@@ -87,8 +87,8 @@ extension AccessibilityAuditTests {
     AuditedScreen.ControlCopy(
       rules: [
         .init(
-          spoken: ChairsideCopy.dockVisitPrepRetracted,
-          drawn: ChairsideCopy.dockVisitPrep,
+          spoken: ChairsideCopy.dockVisitPrepRetractedOne,
+          drawn: ChairsideCopy.dockVisitPrepCount(count: 1),
           isPrefix: false),
         .init(
           spoken: ChairsideCopy.visitConfirmRemove,
@@ -104,6 +104,9 @@ extension AccessibilityAuditTests {
           isPrefix: true),
       ],
       oneStorySuffix: ChairsideCopy.filterCountAccessibleOne(label: ""),
+      retractedManySuffix: String(
+        ChairsideCopy.dockVisitPrepRetractedMany(count: 2).dropFirst(
+          ChairsideCopy.dockVisitPrepCount(count: 2).count)),
       drawnFilterCount: { ChairsideCopy.filterCount(label: $0, count: $1) },
       spokenFilterMany: { ChairsideCopy.filterCountAccessibleMany(label: $0, count: $1) })
   }

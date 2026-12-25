@@ -70,6 +70,9 @@ struct AuditedScreen {
     /// The suffix of a spoken filter chip with one story.
     let oneStorySuffix: String
 
+    /// The suffix appended to `Visit ({count})` when multiple stories are retracted.
+    let retractedManySuffix: String
+
     /// Formats the drawn filter chip label for a topic and count.
     let drawnFilterCount: @Sendable (String, Int) -> String
 
@@ -82,6 +85,12 @@ struct AuditedScreen {
     for rule in copy.rules {
       if rule.isPrefix ? label.hasPrefix(rule.spoken) : label == rule.spoken {
         return rule.drawn
+      }
+    }
+    if !copy.retractedManySuffix.isEmpty, label.hasSuffix(copy.retractedManySuffix) {
+      let visible = String(label.dropLast(copy.retractedManySuffix.count))
+      if !visible.isEmpty {
+        return visible
       }
     }
     if label.hasSuffix(copy.oneStorySuffix) {

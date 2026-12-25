@@ -270,10 +270,20 @@ final class MeasuredContrastTests: XCTestCase {
       AuditedScreen.visibleWords(
         forControlLabel: ChairsideCopy.visitConfirmRemove, copy: controlCopy),
       ChairsideCopy.visitConfirmRemove)
+    XCTAssertTrue(
+      ChairsideCopy.dockVisitPrepRetractedOne.hasPrefix(
+        ChairsideCopy.dockVisitPrepCount(count: 1)))
+    XCTAssertTrue(
+      ChairsideCopy.dockVisitPrepRetractedMany(count: 2).hasPrefix(
+        ChairsideCopy.dockVisitPrepCount(count: 2)))
     XCTAssertEqual(
       AuditedScreen.visibleWords(
-        forControlLabel: ChairsideCopy.dockVisitPrepRetracted, copy: controlCopy),
-      ChairsideCopy.dockVisitPrep)
+        forControlLabel: ChairsideCopy.dockVisitPrepRetractedOne, copy: controlCopy),
+      ChairsideCopy.dockVisitPrepCount(count: 1))
+    XCTAssertEqual(
+      AuditedScreen.visibleWords(
+        forControlLabel: ChairsideCopy.dockVisitPrepRetractedMany(count: 2), copy: controlCopy),
+      ChairsideCopy.dockVisitPrepCount(count: 2))
     XCTAssertEqual(
       AuditedScreen.visibleWords(forControlLabel: "Show 6 stories", copy: controlCopy),
       "Show 6 stories")
@@ -285,8 +295,8 @@ final class MeasuredContrastTests: XCTestCase {
     AuditedScreen.ControlCopy(
       rules: [
         .init(
-          spoken: ChairsideCopy.dockVisitPrepRetracted,
-          drawn: ChairsideCopy.dockVisitPrep,
+          spoken: ChairsideCopy.dockVisitPrepRetractedOne,
+          drawn: ChairsideCopy.dockVisitPrepCount(count: 1),
           isPrefix: false),
         .init(
           spoken: ChairsideCopy.visitConfirmRemove,
@@ -302,6 +312,9 @@ final class MeasuredContrastTests: XCTestCase {
           isPrefix: true),
       ],
       oneStorySuffix: ChairsideCopy.filterCountAccessibleOne(label: ""),
+      retractedManySuffix: String(
+        ChairsideCopy.dockVisitPrepRetractedMany(count: 2).dropFirst(
+          ChairsideCopy.dockVisitPrepCount(count: 2).count)),
       drawnFilterCount: { ChairsideCopy.filterCount(label: $0, count: $1) },
       spokenFilterMany: { ChairsideCopy.filterCountAccessibleMany(label: $0, count: $1) })
   }
