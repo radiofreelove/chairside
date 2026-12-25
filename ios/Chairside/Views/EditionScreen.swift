@@ -465,12 +465,12 @@ private struct StoryPage: View {
       isFirst
       ? MastheadLayout.opening(
         theme, date: model.editionDate, savedOnly: filter.savedOnly, place: place)
-      : MastheadLayout.strip(theme, place: place)
+      : MastheadLayout.strip(theme, place: place, savedOnly: filter.savedOnly)
     let notices = [
       model.editionNotice,
       model.retractedSavedNotice,
     ].compactMap { $0 }
-    let showFilterBanner = isFirst && !filter.isEverything
+    let showFilterBanner = !filter.isEverything
     SheetPage(header: header, frame: frame) {
       if !notices.isEmpty || showFilterBanner {
         ShadedPart {
@@ -490,7 +490,7 @@ private struct StoryPage: View {
   }
 }
 
-/// Names the active filter on the first page and offers a one-tap reset.
+/// Names the active filter on each story page and offers a one-tap reset.
 private struct FilterBanner: View {
   let filter: StoryFilter
   let count: Int

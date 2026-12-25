@@ -221,6 +221,13 @@ void main() {
         isClear: true,
       );
       expect(clearStrip, isNot(equals(strip)), reason: 'isClear differs');
+
+      final savedStrip = MastheadLayout.strip(
+        theme,
+        place: EditionPlace.story(2, 6),
+        savedOnly: true,
+      );
+      expect(savedStrip, isNot(equals(strip)), reason: 'savedOnly differs');
     });
   });
 

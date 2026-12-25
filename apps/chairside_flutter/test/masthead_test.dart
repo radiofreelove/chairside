@@ -201,5 +201,42 @@ void main() {
     expect(find.byType(ProgressRail), findsNothing);
     await reader.turn(7);
     expect(find.text(AppCopy.storyPosition(8, 8)), findsOneWidget);
+    expect(find.text(AppCopy.mastheadSaved), findsOneWidget);
   });
+
+  testWidgets(
+    'saved later stories label Saved stories in the compact strip without overlap',
+    (tester) async {
+      final state = ReaderState(
+        filter: const StoryFilter(savedOnly: true),
+        saved: [
+          SavedStory(
+            story: scalpCoolingStory,
+            savedOn: sampleEdition.editionDate,
+          ),
+          SavedStory(
+            story: exerciseColonStory,
+            savedOn: sampleEdition.editionDate,
+          ),
+        ],
+      );
+      for (final (screen, scale) in const [
+        (Screen.phone, 1.0),
+        (Screen.small, 3.1),
+      ]) {
+        final reader = await Reader.open(
+          tester,
+          screen: screen,
+          textScale: scale,
+          state: state,
+        );
+        await reader.turn();
+        final name = tester.getRect(find.text(AppCopy.mastheadTitle));
+        final mode = tester.getRect(find.text(AppCopy.mastheadSaved));
+        final rail = tester.getRect(find.byType(ProgressRail));
+        expect(mode.top, greaterThanOrEqualTo(name.bottom));
+        expect(rail.top, greaterThanOrEqualTo(mode.bottom));
+      }
+    },
+  );
 }

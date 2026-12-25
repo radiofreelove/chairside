@@ -83,6 +83,31 @@ void main() {
     state: _withSavedStories,
     steps: (r) => r.scroll(560),
   );
+  _picture(
+    'saved-later-story',
+    state: ReaderState(
+      filter: const StoryFilter(savedOnly: true),
+      saved: _withSavedStories.saved,
+    ),
+    steps: (r) => r.turn(),
+  );
+  _picture(
+    'saved-later-story-largest-text',
+    screen: Screen.small,
+    textScale: 3.1,
+    state: ReaderState(
+      filter: const StoryFilter(savedOnly: true),
+      saved: _withSavedStories.saved,
+    ),
+    steps: (r) => r.turn(),
+  );
+  _picture(
+    'filtered-later-story',
+    state: const ReaderState(
+      filter: StoryFilter(topics: {CancerTag.breast, CancerTag.lung}),
+    ),
+    steps: (r) => r.turn(),
+  );
   _picture('filter', steps: (r) => r.press(AppCopy.dockFilter));
   _picture(
     'visit-prep',

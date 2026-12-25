@@ -646,7 +646,7 @@ class _StoryPage extends StatelessWidget {
     ).state.filter;
     final isFirst = place.current == 1;
     final notes = [?controller.editionNote, ?controller.retractedSavedNote];
-    final showFilterBanner = isFirst && !filter.isEverything;
+    final showFilterBanner = !filter.isEverything;
     return _SheetPage(
       header: isFirst
           ? MastheadLayout.opening(
@@ -655,7 +655,11 @@ class _StoryPage extends StatelessWidget {
               savedOnly: filter.savedOnly,
               place: place,
             )
-          : MastheadLayout.strip(theme, place: place),
+          : MastheadLayout.strip(
+              theme,
+              place: place,
+              savedOnly: filter.savedOnly,
+            ),
       after: after,
       children: [
         if (notes.isNotEmpty || showFilterBanner)
@@ -681,7 +685,7 @@ class _StoryPage extends StatelessWidget {
   }
 }
 
-/// Names the active filter on the first page and offers a one-tap reset.
+/// Names the active filter on each story page and offers a one-tap reset.
 class _FilterBanner extends StatelessWidget {
   const _FilterBanner({required this.filter, required this.count});
 

@@ -3,6 +3,7 @@ import 'dart:ui' show lerpDouble;
 
 import 'package:chairside_core/chairside_core.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
 
 import '../generated/design_tokens.g.dart';
@@ -111,6 +112,7 @@ class Masthead extends StatelessWidget {
                 child: _maybeAnchor(
                   attach: layout.place == null,
                   child: Semantics(
+                    sortKey: const OrdinalSortKey(0),
                     header: true,
                     headingLevel: 1,
                     child: Text(
@@ -121,14 +123,27 @@ class Masthead extends StatelessWidget {
                   ),
                 ),
               ),
-              for (final line in lines)
+              if (layout.stripLine case final line?)
                 Positioned(
                   top: line.top,
                   left: side,
                   right: side,
-                  child: _HeaderLine(
-                    line,
-                    isHere: line.bottom + _lineGap <= placeTop,
+                  child: Semantics(
+                    sortKey: const OrdinalSortKey(1),
+                    child: Text(line.text, style: line.style),
+                  ),
+                ),
+              for (final (index, line) in lines.indexed)
+                Positioned(
+                  top: line.top,
+                  left: side,
+                  right: side,
+                  child: Semantics(
+                    sortKey: OrdinalSortKey(2.0 + index),
+                    child: _HeaderLine(
+                      line,
+                      isHere: line.bottom + _lineGap <= placeTop,
+                    ),
                   ),
                 ),
               if (layout.place case final place?)
@@ -136,7 +151,10 @@ class Masthead extends StatelessWidget {
                   left: side,
                   right: side,
                   bottom: placeBottom,
-                  child: _Place(layout, place, focusNode: focusNode),
+                  child: Semantics(
+                    sortKey: OrdinalSortKey(2.0 + lines.length),
+                    child: _Place(layout, place, focusNode: focusNode),
+                  ),
                 ),
             ],
           ),
@@ -265,6 +283,7 @@ final class MastheadLayout {
     required this.nameSize,
     required this.stripNameTop,
     required this.stripNameSize,
+    required this.stripLine,
     required this.lines,
     required this.place,
     required this.placeHeight,
@@ -306,11 +325,13 @@ final class MastheadLayout {
   factory MastheadLayout.strip(
     ReaderThemeData theme, {
     required EditionPlace? place,
+    bool savedOnly = false,
     bool isClear = false,
   }) => MastheadLayout._measured(
     theme,
     place: place,
     words: const [],
+    stripMode: savedOnly ? AppCopy.mastheadSaved : null,
     isClear: isClear,
   );
 
@@ -318,6 +339,7 @@ final class MastheadLayout {
     ReaderThemeData theme, {
     required EditionPlace? place,
     required List<({String text, TextStyle style})> words,
+    String? stripMode,
     bool isClear = false,
   }) {
     final room = theme.textWidth;
@@ -356,12 +378,21 @@ final class MastheadLayout {
     final railGap = theme.isVeryLarge
         ? ChairsideTokens.spaceM
         : ChairsideTokens.spaceXs;
+    final stripNameTop = safeTop + Masthead._stripTop;
+    var stripBottomOfName = stripNameTop + nameHeight(stripSize);
+    MastheadLine? stripLine;
+    if (stripMode != null) {
+      final style = theme.text(ChairsideType.date);
+      final top = stripBottomOfName + Masthead._lineGap;
+      final bottom = top + measureText(stripMode, style, maxWidth: room).height;
+      stripLine = (text: stripMode, style: style, top: top, bottom: bottom);
+      stripBottomOfName = bottom;
+    }
     final strip =
         safeTop +
         math.max(
           ChairsideTokens.layout.mastheadMinHeight,
-          Masthead._stripTop +
-              nameHeight(stripSize) +
+          (stripBottomOfName - safeTop) +
               (place == null ? 0 : railGap + placeHeight) +
               Masthead._stripBottom,
         );
@@ -385,8 +416,9 @@ final class MastheadLayout {
       nameTop: nameTop,
 
       nameSize: name.fontSize!,
-      stripNameTop: safeTop + Masthead._stripTop,
+      stripNameTop: stripNameTop,
       stripNameSize: stripSize,
+      stripLine: stripLine,
       lines: lines,
       place: place,
       placeHeight: placeHeight,
@@ -414,6 +446,9 @@ final class MastheadLayout {
 
   /// The size of the name in the strip.
   final double stripNameSize;
+
+  /// A mode line kept in the compact strip, such as Saved stories on later pages.
+  final MastheadLine? stripLine;
 
   /// The lines under the name. The strip of a later page has none.
   final List<MastheadLine> lines;
@@ -447,6 +482,7 @@ final class MastheadLayout {
           nameSize == other.nameSize &&
           stripNameTop == other.stripNameTop &&
           stripNameSize == other.stripNameSize &&
+          stripLine == other.stripLine &&
           listEquals(lines, other.lines) &&
           place == other.place &&
           placeHeight == other.placeHeight &&
@@ -463,6 +499,7 @@ final class MastheadLayout {
     nameSize,
     stripNameTop,
     stripNameSize,
+    stripLine,
     Object.hashAll(lines),
     place,
     placeHeight,
