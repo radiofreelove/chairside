@@ -94,6 +94,7 @@ final class ReaderModel {
   private var savedIDs: Set<String> = []
   private var retractedSavedIDs: Set<String> = []
   private var request = EditionRequest.running
+  private var isManualRefresh = false
   private var openNotes: Set<String> = []
   private var storyReadAloud: String?
   private var visitPrepRevision: UInt64 = 0
@@ -136,7 +137,7 @@ final class ReaderModel {
 
   /// What to say about the edition, or nil when all is well.
   var editionNotice: ReaderNotice? {
-    ReaderNotice.about(edition, after: request, now: now())
+    ReaderNotice.about(edition, after: request, now: now(), isManualRefresh: isManualRefresh)
   }
 
   /// Why there is no story to show, or nil when there is one.
@@ -208,11 +209,15 @@ final class ReaderModel {
   }
 
   /// Asks for the newest edition, unless that is happening already.
-  func refresh() async {
+  ///
+  /// When `manual` is true, the notice banner stays visible with checking copy
+  /// until the request finishes.
+  func refresh(manual: Bool = false) async {
     await opening?.value
     guard !isAsking else { return }
     isAsking = true
     cameBackWhileAsking = false
+    isManualRefresh = manual
     request = .running
     switch await fetcher.newest(after: state.watermark, now: now()) {
     case .accepted(let edition):
@@ -222,6 +227,7 @@ final class ReaderModel {
     case .offline: request = .offline
     case .refused: request = .refused
     }
+    isManualRefresh = false
     isAsking = false
     // iOS cuts the connection of an app that leaves the screen. When the reader
     // was back before the request knew of it, the return counts from here.
@@ -263,7 +269,17 @@ final class ReaderModel {
     // The fetcher compared it with the same watermark, so it is never refused.
     try? machine.ingest(edition)
     syncSlices()
-    deck = deck.follow(from: before, to: stories.map(\.id))
+    let after = stories.map(\.id)
+    if before.isEmpty {
+      let isNewEdition = previous.watermark != nil && state.watermark != previous.watermark
+      let savedMarker =
+        isNewEdition && state.openStoryID == EditionDeck.endOfEditionMarker
+        ? nil : state.openStoryID
+      deck = EditionDeck.restore(after, openStoryID: savedMarker)
+    } else {
+      deck = deck.follow(from: before, to: after)
+    }
+    machine.setOpenStoryID(deck.marker(for: after))
     if openStory != story { stopReading() }
     if !state.hasSamePersistedFields(as: previous) {
       store.state = state
@@ -283,8 +299,14 @@ final class ReaderModel {
 
   private func turn(to page: EditionDeck) {
     stopReading()
-    store.flush()
     deck = page
+    let marker = deck.marker(for: stories.map(\.id))
+    if state.openStoryID != marker {
+      machine.setOpenStoryID(marker)
+      store.state = state
+    } else {
+      store.flush()
+    }
   }
 
   // MARK: The reader's choices
@@ -324,7 +346,9 @@ final class ReaderModel {
     stopReading()
     filter(&machine)
     syncSlices()
-    deck = EditionDeck(storyCount: stories.count)
+    let after = stories.map(\.id)
+    deck = EditionDeck(storyCount: after.count)
+    machine.setOpenStoryID(deck.marker(for: after))
     store.state = state
   }
 
@@ -372,7 +396,9 @@ final class ReaderModel {
     let story = openStory?.id
     change(&machine)
     syncSlices()
-    deck = deck.follow(from: before, to: stories.map(\.id))
+    let after = stories.map(\.id)
+    deck = deck.follow(from: before, to: after)
+    machine.setOpenStoryID(deck.marker(for: after))
     if openStory?.id != story { stopReading() }
     store.state = state
   }

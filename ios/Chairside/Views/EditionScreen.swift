@@ -359,7 +359,7 @@ private struct StoryPage: View {
       ? MastheadLayout.opening(theme, date: model.editionDate, place: place)
       : MastheadLayout.strip(theme, place: place)
     SheetPage(header: header, frame: frame) {
-      if isFirst, let notice = model.editionNotice {
+      if let notice = model.editionNotice {
         ShadedPart { NoticeText(notice: notice, model: model) }
       }
       StoryView(story: story, model: model, openWord: openWord)
@@ -399,9 +399,11 @@ private struct NoticeText: View {
         .onChange(of: notice, initial: true) { _, notice in
           UIAccessibility.post(notification: .announcement, argument: notice.text)
         }
-      if notice.canRetry {
+      if notice.canRetry || notice == .checking {
         CapsuleGroup {
-          CapsuleButton(label: ChairsideCopy.retry) { Task { await model.refresh() } }
+          CapsuleButton(label: ChairsideCopy.retry, isEnabled: notice.canRetry) {
+            Task { await model.refresh(manual: true) }
+          }
         }
       } else if notice == .filterEmpty || notice == .nothingSaved {
         CapsuleGroup {
@@ -433,6 +435,9 @@ private struct RestingPage: View {
       WindowLight(panes: ChairsideLayoutTokens.endCardLight)
     } content: {
       VStack(alignment: .leading, spacing: 0) {
+        if let notice = model.editionNotice {
+          ShadedPart { NoticeText(notice: notice, model: model) }
+        }
         WholeWords(headline, ChairsideType.endHeadline, room: theme.textWidth)
           .accessibilityAddTraits(.isHeader)
           .accessibilityHeading(.h2)
@@ -445,7 +450,8 @@ private struct RestingPage: View {
       }
       .frame(width: theme.columnWidth, alignment: .leading)
       .frame(
-        minHeight: max(0, theme.height - header.full - frame.bottomRoom), alignment: .bottom)
+        minHeight: max(0, theme.height - header.full - frame.bottomRoom),
+        alignment: model.editionNotice == nil ? .bottom : .top)
     }
     .task {
       guard model.emptyNotice == nil else { return }

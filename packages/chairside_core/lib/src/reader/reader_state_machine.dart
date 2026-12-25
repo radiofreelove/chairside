@@ -6,7 +6,9 @@ import '../enums/wire_enums.dart';
 import '../model/calendar_date.dart';
 import '../model/edition.dart';
 import '../model/story.dart';
+import '../model/wire_patterns.dart';
 import '../rules/limits.dart';
+import 'edition_deck.dart';
 import 'reader_state.dart';
 
 /// The most quiet nods kept on a device. The oldest go first.
@@ -122,17 +124,33 @@ final class ReaderStateMachine {
   void toggleTopic(CancerTag topic) {
     final topics = {...state.filter.topics};
     if (!topics.remove(topic)) topics.add(topic);
-    state = state.copyWith(filter: StoryFilter(topics: topics));
+    state = state.copyWith(
+      filter: StoryFilter(topics: topics),
+      openStoryId: null,
+    );
   }
 
   /// Shows every story in the edition.
   void showEverything() {
-    state = state.copyWith(filter: const StoryFilter());
+    state = state.copyWith(filter: const StoryFilter(), openStoryId: null);
   }
 
   /// Shows the reader's saved stories.
   void showSavedOnly() {
-    state = state.copyWith(filter: const StoryFilter(savedOnly: true));
+    state = state.copyWith(
+      filter: const StoryFilter(savedOnly: true),
+      openStoryId: null,
+    );
+  }
+
+  /// Remembers the open story id or [endOfEditionMarker], or clears it.
+  void setOpenStoryId(String? id) {
+    final valid =
+        id != null && (id == endOfEditionMarker || isLowercaseUuid(id))
+        ? id
+        : null;
+    if (state.openStoryId == valid) return;
+    state = state.copyWith(openStoryId: valid);
   }
 
   /// Saves the story with [storyId], or removes it with its question.

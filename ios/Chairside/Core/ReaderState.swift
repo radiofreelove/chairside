@@ -147,6 +147,10 @@ struct ReaderState: Hashable, Sendable {
   /// How the reader likes to read.
   var comfort = ComfortPreferences()
 
+  /// The id of the open story, `EditionDeck.endOfEditionMarker` for the resting
+  /// card, or nil for the first story.
+  var openStoryID: String?
+
   /// The stories to show, after the reader's filter.
   var visibleStories: [ChairsideStory] {
     filter.stories(from: edition?.stories ?? [], saved: saved)
@@ -163,6 +167,7 @@ struct ReaderState: Hashable, Sendable {
       && nods == other.nods
       && visitNote == other.visitNote
       && comfort == other.comfort
+      && openStoryID == other.openStoryID
   }
 }
 
@@ -175,6 +180,7 @@ extension ReaderState: Codable {
     case nods
     case visitNote = "visit_note"
     case comfort
+    case openStoryID = "open_story_id"
   }
 
   /// Reads the stored form.
@@ -195,6 +201,12 @@ extension ReaderState: Codable {
       .filter { ChairsidePattern.matches($0, ChairsidePattern.uuid) }
     visitNote = (try? fields.decode(String.self, forKey: .visitNote)) ?? ""
     comfort = (try? fields.decode(ComfortPreferences.self, forKey: .comfort)) ?? comfort
+    if let candidate = try? fields.decode(String.self, forKey: .openStoryID),
+      candidate == EditionDeck.endOfEditionMarker
+        || ChairsidePattern.matches(candidate, ChairsidePattern.uuid)
+    {
+      openStoryID = candidate
+    }
   }
 
   func encode(to encoder: any Encoder) throws {
@@ -206,6 +218,7 @@ extension ReaderState: Codable {
     try fields.encode(nods, forKey: .nods)
     try fields.encode(visitNote, forKey: .visitNote)
     try fields.encode(comfort, forKey: .comfort)
+    try fields.encode(openStoryID, forKey: .openStoryID)
   }
 }
 

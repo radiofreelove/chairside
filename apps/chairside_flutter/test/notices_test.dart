@@ -62,19 +62,148 @@ void main() {
     expect(find.text(sampleEdition.stories.first.headline), findsOneWidget);
   });
 
-  testWidgets('a late edition is called late', (tester) async {
-    await Reader.open(tester, now: sampleNow.add(const Duration(days: 2)));
-    expect(find.text(AppCopy.staleOver36h), findsOneWidget);
-  });
-
-  testWidgets('a notice stands on the first page only', (tester) async {
+  testWidgets('a late edition is called late and offers to try again', (
+    tester,
+  ) async {
     final reader = await Reader.open(
       tester,
       now: sampleNow.add(const Duration(days: 2)),
     );
-    await reader.turn();
-    expect(find.text(AppCopy.staleOver36h), findsNothing);
+    expect(find.text(AppCopy.staleOver36h), findsOneWidget);
+    expect(reader.button(AppCopy.retry), findsOneWidget);
   });
+
+  testWidgets('a notice appears on every story page and the resting page', (
+    tester,
+  ) async {
+    final reader = await Reader.open(
+      tester,
+      now: sampleNow.add(const Duration(days: 2)),
+    );
+    expect(find.text(AppCopy.staleOver36h), findsOneWidget);
+    await reader.turn();
+    expect(find.text(AppCopy.storyPosition(2, 6)), findsOneWidget);
+    expect(find.text(AppCopy.staleOver36h), findsOneWidget);
+    expect(reader.button(AppCopy.retry), findsOneWidget);
+    await reader.turn(5);
+    expect(find.text(AppCopy.railEnd), findsOneWidget);
+    expect(find.text(AppCopy.staleOver36h), findsOneWidget);
+    expect(reader.button(AppCopy.retry), findsOneWidget);
+  });
+
+  testWidgets(
+    'a manual retry keeps the banner steady with checking copy and an inactive button',
+    (tester) async {
+      final pending = Completer<Uint8List>();
+      var calls = 0;
+      final reader = await Reader.open(
+        tester,
+        now: sampleNow.add(const Duration(days: 2)),
+        fetch: () {
+          calls++;
+          return calls == 1 ? signed(sampleEdition) : pending.future;
+        },
+      );
+      await reader.turn();
+      final beforeRect = tester.getRect(find.byType(ShadedPart).first);
+      final beforeButton = reader.place(AppCopy.retry);
+
+      await tester.tap(reader.button(AppCopy.retry));
+      await tester.pump();
+
+      expect(find.text(AppCopy.checking), findsOneWidget);
+      final checkingButton = tester.widget<Pressable>(
+        reader.button(AppCopy.retry),
+      );
+      expect(checkingButton.onPressed, isNull);
+      final checkingRect = tester.getRect(find.byType(ShadedPart).first);
+      expect(checkingRect.top, beforeRect.top);
+      expect(checkingRect.width, beforeRect.width);
+      final checkingButtonRect = reader.place(AppCopy.retry);
+      expect(checkingButtonRect.left, beforeButton.left);
+      expect(checkingButtonRect.size, beforeButton.size);
+      expect(
+        checkingButtonRect.height,
+        greaterThanOrEqualTo(ChairsideTokens.target.primaryHeight),
+      );
+
+      // Tapping again while checking sends no extra request.
+      await tester.tap(reader.button(AppCopy.retry));
+      await tester.pump();
+      expect(calls, 2);
+
+      pending.completeError(const NoConnectionException());
+      await tester.pumpAndSettle();
+      expect(find.text(AppCopy.offlineCached), findsOneWidget);
+      expect(
+        tester.widget<Pressable>(reader.button(AppCopy.retry)).onPressed,
+        isNotNull,
+      );
+    },
+  );
+
+  testWidgets('an automatic refresh stays quiet over a cached edition', (
+    tester,
+  ) async {
+    final pending = Completer<Uint8List>();
+    var calls = 0;
+    final reader = await Reader.open(
+      tester,
+      now: sampleNow.add(const Duration(days: 2)),
+      fetch: () {
+        calls++;
+        return calls == 1 ? signed(sampleEdition) : pending.future;
+      },
+    );
+    expect(find.text(AppCopy.staleOver36h), findsOneWidget);
+
+    unawaited(reader.controller.refresh());
+    await tester.pump();
+    expect(reader.controller.editionNote, isNull);
+    expect(find.text(AppCopy.checking), findsNothing);
+
+    pending.completeError(const NoConnectionException());
+    await tester.pumpAndSettle();
+    expect(find.text(AppCopy.offlineCached), findsOneWidget);
+  });
+
+  testWidgets(
+    'reopening on the same edition restores the saved story or resting card',
+    (tester) async {
+      final first = await Reader.open(tester);
+      await first.turn(2);
+      expect(find.text(AppCopy.storyPosition(3, 6)), findsOneWidget);
+      final savedStoryJson = first.controller.state.toJson();
+
+      final restored = await Reader.open(
+        tester,
+        state: ReaderState.fromJson(savedStoryJson),
+      );
+      expect(find.text(AppCopy.storyPosition(3, 6)), findsOneWidget);
+      expect(find.text(sampleEdition.stories[2].headline), findsOneWidget);
+
+      await restored.turn(4);
+      expect(find.text(AppCopy.railEnd), findsOneWidget);
+      final savedEndJson = restored.controller.state.toJson();
+
+      await Reader.open(tester, state: ReaderState.fromJson(savedEndJson));
+      expect(find.text(AppCopy.railEnd), findsOneWidget);
+      expect(find.text(AppCopy.endCardHeadline), findsOneWidget);
+
+      final nextDay = Edition(
+        editionDate: CalendarDate.parse('2027-01-16'),
+        publishedAt: sampleEdition.publishedAt.add(const Duration(days: 1)),
+        stories: [sampleEdition.stories.last],
+        retractedIds: const [],
+      );
+      await Reader.open(
+        tester,
+        state: ReaderState.fromJson(savedEndJson),
+        fetch: () => signed(nextDay),
+      );
+      expect(find.text(AppCopy.storyPosition(1, 1)), findsOneWidget);
+    },
+  );
 
   testWidgets('a new day opens at its first story', (tester) async {
     Edition day(int number, List<Story> stories) => Edition(

@@ -28,7 +28,7 @@ final class ReaderController extends ChangeNotifier {
     ReaderState state = const ReaderState(),
     this._now = DateTime.now,
   }) : _machine = ReaderStateMachine(trustedKeys: trustedKeys, state: state) {
-    _deck = EditionDeck(storyCount: stories.length);
+    _deck = EditionDeck.restore(_storyIds, openStoryId: state.openStoryId);
   }
 
   final ReaderStateMachine _machine;
@@ -36,6 +36,8 @@ final class ReaderController extends ChangeNotifier {
   final DateTime Function() _now;
   final _openNotes = <String>{};
   var _request = EditionRequest.running;
+  var _isManualRefresh = false;
+  var _isAsking = false;
   late EditionDeck _deck;
   String? _speakingId;
 
@@ -60,8 +62,12 @@ final class ReaderController extends ChangeNotifier {
   }
 
   /// What to say about the edition, or null when all is well.
-  ReaderNotice? get editionNote =>
-      editionNotice(request: _request, edition: state.edition, now: _now());
+  ReaderNotice? get editionNote => editionNotice(
+    request: _request,
+    edition: state.edition,
+    now: _now(),
+    isManualRefresh: _isManualRefresh,
+  );
 
   /// Why there is no story to show, or null when there is one.
   ReaderNotice? get emptyNote =>
@@ -73,23 +79,45 @@ final class ReaderController extends ChangeNotifier {
       _deck.index < stories.length ? stories[_deck.index] : null;
 
   /// Asks for the newest edition and checks it.
-  Future<void> refresh() async {
+  ///
+  /// When [manual] is true, the notice banner stays visible with checking copy
+  /// until the request finishes.
+  Future<void> refresh({bool manual = false}) async {
+    if (_isAsking) return;
+    _isAsking = true;
+    _isManualRefresh = manual;
     _request = EditionRequest.running;
     notifyListeners();
     try {
       final file = await _fetch();
+      final previousWatermark = state.watermark;
       final before = _storyIds;
       final open = _openStory;
       await _machine.verifyAndIngestEdition(file, now: _now());
-      _deck = _deck.follow(before, _storyIds);
+      final after = _storyIds;
+      if (before.isEmpty) {
+        final isNewEdition =
+            previousWatermark != null && state.watermark != previousWatermark;
+        final savedMarker =
+            isNewEdition && state.openStoryId == endOfEditionMarker
+            ? null
+            : state.openStoryId;
+        _deck = EditionDeck.restore(after, openStoryId: savedMarker);
+      } else {
+        _deck = _deck.follow(before, after);
+      }
+      _machine.setOpenStoryId(_deck.markerFor(after));
       if (_openStory != open) _stopSpeaking();
       _request = EditionRequest.accepted;
     } on NoConnectionException {
       _request = EditionRequest.offline;
     } on Exception {
       _request = EditionRequest.refused;
+    } finally {
+      _isManualRefresh = false;
+      _isAsking = false;
+      notifyListeners();
     }
-    notifyListeners();
   }
 
   /// Opens the next page.
@@ -104,6 +132,7 @@ final class ReaderController extends ChangeNotifier {
   void _turnTo(EditionDeck deck) {
     _stopSpeaking();
     _deck = deck;
+    _machine.setOpenStoryId(_deck.markerFor(_storyIds));
     notifyListeners();
   }
 
@@ -120,7 +149,9 @@ final class ReaderController extends ChangeNotifier {
   void _changeFilter(void Function() change) {
     _stopSpeaking();
     change();
-    _deck = EditionDeck(storyCount: stories.length);
+    final after = _storyIds;
+    _deck = EditionDeck(storyCount: after.length);
+    _machine.setOpenStoryId(_deck.markerFor(after));
     notifyListeners();
   }
 
@@ -156,7 +187,9 @@ final class ReaderController extends ChangeNotifier {
     final before = _storyIds;
     final open = _openStory?.id;
     change();
-    _deck = _deck.follow(before, _storyIds);
+    final after = _storyIds;
+    _deck = _deck.follow(before, after);
+    _machine.setOpenStoryId(_deck.markerFor(after));
     if (_openStory?.id != open) _stopSpeaking();
     notifyListeners();
   }

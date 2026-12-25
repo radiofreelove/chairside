@@ -153,6 +153,9 @@ abstract final class AppCopy {
   /// The button that asks for the edition again.
   static const retry = 'Try again';
 
+  /// Shown while a manual check for today's edition is running.
+  static const checking = "Checking for today's edition.";
+
   /// Shown when an edition has no stories.
   static const noStories =
       'There are no stories today. The next edition comes tomorrow.';
@@ -413,6 +416,7 @@ abstract final class AppCopy {
     'verifyFailed': verifyFailed,
     'staleOver36h': staleOver36h,
     'retry': retry,
+    'checking': checking,
     'noStories': noStories,
     'latestIsEmpty': latestIsEmpty,
     'filterTitle': filterTitle,

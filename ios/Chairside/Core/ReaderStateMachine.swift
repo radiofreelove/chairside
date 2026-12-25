@@ -49,13 +49,31 @@ struct ReaderStateMachine: Sendable {
       topics.append(topic)
     }
     state.filter = StoryFilter(topics: topics)
+    state.openStoryID = nil
   }
 
   /// Shows every story in the edition.
-  mutating func showEverything() { state.filter = StoryFilter() }
+  mutating func showEverything() {
+    state.filter = StoryFilter()
+    state.openStoryID = nil
+  }
 
   /// Shows the reader's saved stories.
-  mutating func showSavedOnly() { state.filter = StoryFilter(savedOnly: true) }
+  mutating func showSavedOnly() {
+    state.filter = StoryFilter(savedOnly: true)
+    state.openStoryID = nil
+  }
+
+  /// Remembers the open story id or `EditionDeck.endOfEditionMarker`, or clears it.
+  mutating func setOpenStoryID(_ id: String?) {
+    if let id,
+      id == EditionDeck.endOfEditionMarker || ChairsidePattern.matches(id, ChairsidePattern.uuid)
+    {
+      state.openStoryID = id
+    } else {
+      state.openStoryID = nil
+    }
+  }
 
   /// Saves the story with `storyID`, or removes it with its question.
   mutating func toggleSave(_ storyID: String, on day: ChairsideDate) {

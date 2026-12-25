@@ -1385,6 +1385,7 @@ enum ChairsideCopy {
   static let verifyFailed = "Today's edition couldn't be checked. Please try again later."
   static let staleOver36h = "Today's edition isn't ready yet. Here is the latest one."
   static let retry = "Try again"
+  static let checking = "Checking for today's edition."
   static let noStories = "There are no stories today. The next edition comes tomorrow."
   static let latestIsEmpty = "The latest edition has no stories."
   static let filterTitle = "Choose topics"

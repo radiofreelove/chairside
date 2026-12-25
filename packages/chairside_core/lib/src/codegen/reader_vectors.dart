@@ -140,6 +140,7 @@ Future<Map<String, Object?>> readerVectors() async {
       'nods': ['not-an-id', mouthCoolingStory.id, null],
       'visit_note': 12,
       'comfort': {'look': 'neon', 'text_size': 'larger', 'thumb_side': null},
+      'open_story_id': 'not-a-story-id',
     },
   );
 
@@ -253,6 +254,24 @@ Future<Map<String, Object?>> readerVectors() async {
       _follow(3, const ['a', 'b', 'c'], const ['a', 'c']),
       _follow(1, const ['a', 'b'], const []),
     ],
+    'deck_restore': [
+      for (final (stories, openStoryId) in [
+        (const <String>[], null),
+        (const <String>[], endOfEditionMarker),
+        (const ['a', 'b', 'c'], null),
+        (const ['a', 'b', 'c'], 'b'),
+        (const ['a', 'b', 'c'], endOfEditionMarker),
+        (const ['a', 'b', 'c'], 'missing'),
+      ])
+        {
+          'stories': stories,
+          'open_story_id': openStoryId,
+          'expected': EditionDeck.restore(
+            stories,
+            openStoryId: openStoryId,
+          ).index,
+        },
+    ],
     'refetch': [
       for (final (cachedAt, now) in [
         (null, '2027-01-15T09:00:00Z'),
@@ -274,16 +293,19 @@ Future<Map<String, Object?>> readerVectors() async {
       for (final request in EditionRequest.values)
         for (final edition in [null, sampleEdition])
           for (final now in ['2027-01-15T09:00:00Z', '2027-01-17T09:00:00Z'])
-            {
-              'request': request.name,
-              'has_edition': edition != null,
-              'now': now,
-              'expected': editionNotice(
-                request: request,
-                edition: edition,
-                now: parseUtcTimestamp(now)!,
-              )?.name,
-            },
+            for (final manual in [false, true])
+              {
+                'request': request.name,
+                'has_edition': edition != null,
+                'now': now,
+                'is_manual_refresh': manual,
+                'expected': editionNotice(
+                  request: request,
+                  edition: edition,
+                  now: parseUtcTimestamp(now)!,
+                  isManualRefresh: manual,
+                )?.name,
+              },
     ],
     'empty_edition': {
       'edition': _emptyEdition.toJson(),

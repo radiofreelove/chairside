@@ -13,7 +13,13 @@ void main() {
       EditionRequest request, {
       Edition? edition,
       DateTime? now,
-    }) => editionNotice(request: request, edition: edition, now: now ?? soon);
+      bool isManualRefresh = false,
+    }) => editionNotice(
+      request: request,
+      edition: edition,
+      now: now ?? soon,
+      isManualRefresh: isManualRefresh,
+    );
 
     test('a fresh edition needs no words', () {
       expect(notice(EditionRequest.accepted, edition: edition), isNull);
@@ -34,6 +40,22 @@ void main() {
       expect(
         notice(EditionRequest.running, edition: edition, now: late),
         isNull,
+      );
+    });
+
+    test('a manual refresh keeps a calm checking notice on screen', () {
+      expect(
+        notice(
+          EditionRequest.running,
+          edition: edition,
+          now: late,
+          isManualRefresh: true,
+        ),
+        ReaderNotice.checking,
+      );
+      expect(
+        notice(EditionRequest.running, isManualRefresh: true),
+        ReaderNotice.checking,
       );
     });
 
@@ -139,6 +161,7 @@ void main() {
       ReaderNotice.offlineCached,
       ReaderNotice.offlineEmpty,
       ReaderNotice.verifyFailed,
+      ReaderNotice.stale,
     });
   });
 }

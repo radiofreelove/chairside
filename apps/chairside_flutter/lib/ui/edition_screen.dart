@@ -443,7 +443,7 @@ class _StoryPage extends StatelessWidget {
     final theme = ReaderTheme.of(context);
     final controller = ReaderScope.of(context, aspect: ReaderAspect.edition);
     final isFirst = place.current == 1;
-    final note = isFirst ? controller.editionNote : null;
+    final note = controller.editionNote;
     return _SheetPage(
       header: isFirst
           ? MastheadLayout.opening(
@@ -478,8 +478,9 @@ class _Notice extends StatelessWidget {
     final action = switch (notice) {
       ReaderNotice(canRetry: true) => (
         AppCopy.retry,
-        () => unawaited(controller.refresh()),
+        () => unawaited(controller.refresh(manual: true)),
       ),
+      ReaderNotice.checking => (AppCopy.retry, null),
       ReaderNotice.filterEmpty || ReaderNotice.nothingSaved => (
         AppCopy.filterClear,
         controller.showEverything,
@@ -539,6 +540,10 @@ class _RestingPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = ReaderTheme.of(context);
+    final editionNote = ReaderScope.of(
+      context,
+      aspect: ReaderAspect.edition,
+    ).editionNote;
     final header = MastheadLayout.strip(
       theme,
       place: EditionPlace.end(
@@ -558,8 +563,11 @@ class _RestingPage extends StatelessWidget {
         child: _Column(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisAlignment: MainAxisAlignment.end,
+            mainAxisAlignment: editionNote == null
+                ? MainAxisAlignment.end
+                : MainAxisAlignment.start,
             children: [
+              if (editionNote != null) ShadedPart(child: _Notice(editionNote)),
               Inside(
                 top: ChairsideTokens.spaceXxxl,
                 child: Semantics(

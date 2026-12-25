@@ -384,7 +384,8 @@ void main() {
         ..updateQuestion(storyId(1), 'Why "this"?')
         ..toggleNod(storyId(2))
         ..updateVisitNote('Note')
-        ..updateComfort(thumbSide: ThumbSide.left);
+        ..updateComfort(thumbSide: ThumbSide.left)
+        ..setOpenStoryId(storyId(2));
       final json = jsonDecode(
         jsonEncode(machine.state.toJson()),
       ) as Map<String, Object?>;
@@ -395,6 +396,13 @@ void main() {
       expect(back.saved.single.question, 'Why "this"?');
       expect(back.filter.topics, {CancerTag.lung});
       expect(back.watermark, machine.state.watermark);
+      expect(back.openStoryId, storyId(2));
+
+      machine.setOpenStoryId(endOfEditionMarker);
+      expect(
+        ReaderState.fromJson(machine.state.toJson()).openStoryId,
+        endOfEditionMarker,
+      );
     });
 
     test('drops only the parts that are damaged', () {
@@ -407,7 +415,8 @@ void main() {
         ..['topics'] = ['Lung', 'No such topic']
         ..['nods'] = [storyId(1), 7, 'not an id']
         ..['watermark'] = {'edition_date': 'yesterday'}
-        ..['comfort'] = {'look': 'neon', 'text_size': 'larger'};
+        ..['comfort'] = {'look': 'neon', 'text_size': 'larger'}
+        ..['open_story_id'] = 'not a story id';
       final state = ReaderState.fromJson(json);
       expect(state.visitNote, 'Still here');
       expect(state.saved.single.story, good);
@@ -416,6 +425,7 @@ void main() {
       expect(state.watermark, isNull);
       expect(state.comfort.look, ReaderLook.match);
       expect(state.comfort.textSize, ComfortSize.larger);
+      expect(state.openStoryId, isNull);
     });
 
     test('starts fresh from anything that is not a state', () {
@@ -476,6 +486,35 @@ void main() {
         expect(follow(2, ['a', 'b', 'c'], ['a', 'b']).isAtEnd, isTrue);
         expect(follow(3, ['a', 'b', 'c'], ['a', 'c']).isAtEnd, isTrue);
       });
+    });
+
+    test('restores a saved story or resting card and writes its marker', () {
+      const stories = ['a', 'b', 'c'];
+      expect(
+        EditionDeck.restore(stories, openStoryId: 'b'),
+        const EditionDeck(storyCount: 3, index: 1),
+      );
+      expect(
+        EditionDeck.restore(stories, openStoryId: endOfEditionMarker),
+        const EditionDeck(storyCount: 3, index: 3),
+      );
+      expect(
+        EditionDeck.restore(stories, openStoryId: 'missing'),
+        const EditionDeck(storyCount: 3),
+      );
+      expect(
+        EditionDeck.restore(const [], openStoryId: endOfEditionMarker),
+        const EditionDeck(storyCount: 0),
+      );
+      expect(
+        const EditionDeck(storyCount: 3, index: 1).markerFor(stories),
+        'b',
+      );
+      expect(
+        const EditionDeck(storyCount: 3, index: 3).markerFor(stories),
+        endOfEditionMarker,
+      );
+      expect(const EditionDeck(storyCount: 0).markerFor(const []), isNull);
     });
   });
 

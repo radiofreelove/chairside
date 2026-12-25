@@ -239,6 +239,17 @@ final class ChairsideCoreParityTests: XCTestCase {
     }
   }
 
+  func testTheRestoredPlaceInAnEditionIsTheSame() throws {
+    let cases = try VectorObject(file: "reader_filter_visit_prep").objects("deck_restore")
+    XCTAssertGreaterThan(cases.count, 4)
+    for item in cases {
+      let stories = try item.texts("stories")
+      let deck = EditionDeck.restore(stories, openStoryID: item.optionalText("open_story_id"))
+      XCTAssertEqual(deck.storyCount, stories.count, "\(item.raw)")
+      XCTAssertEqual(deck.index, try item.integer("expected"), "\(item.raw)")
+    }
+  }
+
   func testEditionsAreAskedForAndCalledLateAtTheSameTimes() throws {
     let file = try VectorObject(file: "reader_filter_visit_prep")
     for item in try file.objects("refetch") {
@@ -270,7 +281,8 @@ final class ChairsideCoreParityTests: XCTestCase {
         ReaderNotice.about(
           try item.flag("has_edition") ? edition : nil,
           after: try XCTUnwrap(EditionRequest(rawValue: item.text("request"))),
-          now: try item.moment("now"))?.rawValue,
+          now: try item.moment("now"),
+          isManualRefresh: try item.flag("is_manual_refresh"))?.rawValue,
         item.optionalText("expected"),
         "\(item.raw)")
     }

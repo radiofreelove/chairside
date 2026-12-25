@@ -49,8 +49,8 @@ class Pressable extends StatefulWidget {
   /// than [label].
   final String? semanticsLabel;
 
-  /// What it does.
-  final VoidCallback onPressed;
+  /// What it does, or null while inactive.
+  final VoidCallback? onPressed;
 
   /// How it looks.
   final Widget child;
@@ -81,13 +81,17 @@ class _PressableState extends State<Pressable> {
   Widget build(BuildContext context) {
     final theme = ReaderTheme.of(context);
     final Pressable(:kind, :isOn, :order, :onPressed) = widget;
+    final isEnabled = onPressed != null;
     Widget control = FocusableActionDetector(
-      mouseCursor: SystemMouseCursors.click,
+      enabled: isEnabled,
+      mouseCursor: isEnabled
+          ? SystemMouseCursors.click
+          : SystemMouseCursors.basic,
       onShowFocusHighlight: (hasFocus) => setState(() => _hasFocus = hasFocus),
       actions: {
         ActivateIntent: CallbackAction<ActivateIntent>(
           onInvoke: (_) {
-            onPressed();
+            onPressed?.call();
             return null;
           },
         ),
@@ -96,14 +100,14 @@ class _PressableState extends State<Pressable> {
         behavior: HitTestBehavior.opaque,
         excludeFromSemantics: true,
         onTap: onPressed,
-        onTapDown: (_) => _setPressed(true),
-        onTapUp: (_) => _setPressed(false),
-        onTapCancel: () => _setPressed(false),
+        onTapDown: isEnabled ? (_) => _setPressed(true) : null,
+        onTapUp: isEnabled ? (_) => _setPressed(false) : null,
+        onTapCancel: isEnabled ? () => _setPressed(false) : null,
         child: ExcludeSemantics(
           child: FocusRing(
-            isFocused: _hasFocus,
+            isFocused: isEnabled && _hasFocus,
             child: AnimatedOpacity(
-              opacity: _isPressed ? 0.7 : 1,
+              opacity: isEnabled && _isPressed ? 0.7 : 1,
               duration: theme.duration(MotionToken.press),
               child: widget.child,
             ),
@@ -119,6 +123,7 @@ class _PressableState extends State<Pressable> {
     }
     return Semantics(
       container: true,
+      enabled: isEnabled,
       label: widget.semanticsLabel ?? widget.label,
       hint: widget.hint,
       sortKey: order == null ? null : OrdinalSortKey(order.toDouble()),
@@ -159,8 +164,8 @@ class Capsule extends StatelessWidget {
   /// than [label].
   final String? semanticsLabel;
 
-  /// What it does.
-  final VoidCallback onPressed;
+  /// What it does, or null while inactive.
+  final VoidCallback? onPressed;
 
   /// What it is.
   final ControlKind kind;
@@ -185,6 +190,8 @@ class Capsule extends StatelessWidget {
     final isLit = isOn && !isDisclosure;
     final leading = isLit && hasCheckMark ? LineIcon.chosen : icon;
     final iconSize = LineIcon.size * theme.drawingScale;
+    final isEnabled = onPressed != null;
+    final ink = isEnabled ? palette.primaryText : palette.secondaryText;
     return Pressable(
       label: label,
       semanticsLabel: semanticsLabel,
@@ -217,14 +224,14 @@ class Capsule extends StatelessWidget {
               spacing: ChairsideTokens.spaceS,
               children: [
                 if (leading != null)
-                  LineDrawing(
-                    leading,
-                    color: palette.primaryText,
-                    size: iconSize,
-                  ),
+                  LineDrawing(leading, color: ink, size: iconSize),
                 Flexible(
                   fit: isDisclosure ? FlexFit.tight : FlexFit.loose,
-                  child: WholeWords(label, style: ChairsideType.control),
+                  child: WholeWords(
+                    label,
+                    style: ChairsideType.control,
+                    color: ink,
+                  ),
                 ),
                 if (isDisclosure)
                   AnimatedRotation(
@@ -232,7 +239,7 @@ class Capsule extends StatelessWidget {
                     duration: theme.duration(MotionToken.unfold),
                     child: LineDrawing(
                       LineIcon.unfold,
-                      color: palette.primaryText,
+                      color: ink,
                       size: iconSize,
                     ),
                   ),

@@ -8,6 +8,9 @@ const refetchAfter = Duration(hours: 3);
 /// An edition older than this is shown with a calm notice.
 const staleAfter = Duration(hours: 36);
 
+/// The stored marker for the resting card at the end of an edition.
+const endOfEditionMarker = 'end';
+
 /// Whether to ask for the edition again when the app comes back.
 ///
 /// A clock that moved backward also asks again.
@@ -29,6 +32,25 @@ bool isEditionStale(Edition edition, {required DateTime now}) =>
 final class EditionDeck {
   /// Creates a deck open at the page [index].
   const EditionDeck({required this.storyCount, this.index = 0});
+
+  /// Opens a deck at the page matching [openStoryId], or at the first story.
+  ///
+  /// Returns the resting card when [openStoryId] is [endOfEditionMarker] and
+  /// there is at least one story. Returns the first story when [openStoryId]
+  /// is null or is no longer in [storyIds].
+  factory EditionDeck.restore(List<String> storyIds, {String? openStoryId}) {
+    if (openStoryId == null || storyIds.isEmpty) {
+      return EditionDeck(storyCount: storyIds.length);
+    }
+    if (openStoryId == endOfEditionMarker) {
+      return EditionDeck(storyCount: storyIds.length, index: storyIds.length);
+    }
+    final place = storyIds.indexOf(openStoryId);
+    return EditionDeck(
+      storyCount: storyIds.length,
+      index: place >= 0 ? place : 0,
+    );
+  }
 
   /// How many stories there are.
   final int storyCount;
@@ -67,6 +89,13 @@ final class EditionDeck {
     return after.every(before.contains)
         ? withStoryCount(after.length)
         : EditionDeck(storyCount: after.length);
+  }
+
+  /// The stored marker for the open page in [storyIds], or null when empty.
+  String? markerFor(List<String> storyIds) {
+    if (storyIds.isEmpty) return null;
+    if (isAtEnd) return endOfEditionMarker;
+    return index < storyIds.length ? storyIds[index] : null;
   }
 
   EditionDeck _at(int page) => EditionDeck(storyCount: storyCount, index: page);

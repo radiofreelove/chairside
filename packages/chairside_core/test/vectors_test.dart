@@ -278,6 +278,20 @@ void main() {
       }
     });
 
+    test('restores the same saved place in an edition', () {
+      final cases = _objects(file['deck_restore']);
+      expect(cases, hasLength(greaterThan(4)));
+      for (final item in cases) {
+        final stories = _texts(item['stories']);
+        final deck = EditionDeck.restore(
+          stories,
+          openStoryId: item['open_story_id'] as String?,
+        );
+        expect(deck.storyCount, stories.length);
+        expect(deck.index, item['expected'], reason: '$item');
+      }
+    });
+
     test('asks for a new edition at the same times', () {
       for (final item in _objects(file['refetch'])) {
         final cachedAt = item['cached_at'] as String?;
@@ -343,6 +357,7 @@ void main() {
           request: EditionRequest.values.byName(item['request']! as String),
           edition: item['has_edition']! as bool ? sampleEdition : null,
           now: DateTime.parse(item['now']! as String),
+          isManualRefresh: item['is_manual_refresh']! as bool,
         )?.name,
         item['expected'],
         reason: '$item',

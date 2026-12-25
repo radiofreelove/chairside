@@ -86,6 +86,60 @@ final class ReaderModelTests: XCTestCase {
     device.now.addTimeInterval(2 * 86_400)
     let model = await device.launch()
     XCTAssertEqual(model.editionNotice, .stale)
+    XCTAssertTrue(ReaderNotice.stale.canRetry)
+  }
+
+  func testManualRefreshShowsCheckingNoticeWhileAutomaticStaysQuiet() async throws {
+    let device = try TestDevice(for: self)
+    await device.server.serve(try samples.first())
+    device.now.addTimeInterval(2 * 86_400)
+    let model = await device.launch()
+    XCTAssertEqual(model.editionNotice, .stale)
+
+    var noticeDuringManual: ReaderNotice?
+    await device.server.loseTheNextRequest {
+      noticeDuringManual = model.editionNotice
+    }
+    await model.refresh(manual: true)
+    XCTAssertEqual(noticeDuringManual, .checking)
+    XCTAssertEqual(model.editionNotice, .offlineCached)
+
+    var noticeDuringAutomatic: ReaderNotice?
+    await device.server.loseTheNextRequest {
+      noticeDuringAutomatic = model.editionNotice
+    }
+    await model.refresh()
+    XCTAssertNil(noticeDuringAutomatic)
+  }
+
+  func testReadingPositionSurvivesColdStartAndResetsOnANewEdition() async throws {
+    let device = try TestDevice(for: self)
+    await device.server.serve(try samples.first())
+    let first = await device.launch()
+    first.turnOn()
+    first.turnOn()
+    let storyThreeID = first.stories[2].id
+    XCTAssertEqual(first.deck.index, 2)
+    XCTAssertEqual(first.state.openStoryID, storyThreeID)
+
+    // Cold start on the same edition restores Story 3.
+    let restored = await device.coldStart()
+    XCTAssertEqual(restored.deck.index, 2)
+    XCTAssertEqual(restored.openStory?.id, storyThreeID)
+
+    // Moving to the resting card also survives cold start.
+    for _ in 0..<4 { restored.turnOn() }
+    XCTAssertTrue(restored.deck.isAtEnd)
+    XCTAssertEqual(restored.state.openStoryID, EditionDeck.endOfEditionMarker)
+
+    let restoredEnd = await device.coldStart()
+    XCTAssertTrue(restoredEnd.deck.isAtEnd)
+
+    // A new day's edition resets to Story 1.
+    await device.server.serve(try samples.second())
+    await restoredEnd.refresh()
+    XCTAssertEqual(restoredEnd.deck.index, 0)
+    XCTAssertEqual(restoredEnd.openStory?.id, restoredEnd.stories[0].id)
   }
 
   func testComingBackAsksAgainOnlyAfterThreeHours() async throws {

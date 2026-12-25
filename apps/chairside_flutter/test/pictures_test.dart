@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:chairside_core/chairside_core.dart';
@@ -23,6 +24,7 @@ void _picture(
   bool boldText = false,
   ReaderState state = const ReaderState(),
   FetchEdition? fetch,
+  DateTime? now,
   _Steps? steps,
 }) => testWidgets(name, (tester) async {
   final reader = await Reader.open(
@@ -34,6 +36,7 @@ void _picture(
     boldText: boldText,
     state: state,
     fetch: fetch,
+    now: now,
   );
   await steps?.call(reader);
   await expectLater(
@@ -113,6 +116,35 @@ void main() {
     state: ReaderState(edition: sampleEdition),
     fetch: () async => throw const NoConnectionException(),
   );
+  _picture(
+    'stale-later-story',
+    now: sampleNow.add(const Duration(days: 2)),
+    steps: (r) => r.turn(),
+  );
+  _picture(
+    'stale-end',
+    now: sampleNow.add(const Duration(days: 2)),
+    steps: (r) => r.turn(6),
+  );
+  testWidgets('checking-later-story', (tester) async {
+    final pending = Completer<Uint8List>();
+    var calls = 0;
+    final reader = await Reader.open(
+      tester,
+      now: sampleNow.add(const Duration(days: 2)),
+      fetch: () {
+        calls++;
+        return calls == 1 ? signed(sampleEdition) : pending.future;
+      },
+    );
+    await reader.turn();
+    await tester.tap(reader.button(AppCopy.retry));
+    await tester.pump();
+    await expectLater(
+      find.byType(ChairsideTwin),
+      matchesGoldenFile('pictures/checking-later-story.png'),
+    );
+  });
   _picture(
     'no-stories',
     fetch: () => signed(

@@ -34,11 +34,14 @@ There are no feature flags, no remote settings, and no hidden modes.
 | Situation | What the app shows |
 | --- | --- |
 | First start without a connection | "You're offline, and no edition has been saved on this device yet." and a button to try again |
-| No connection later | The saved edition, with a line that says so |
-| The file fails a check | The last good edition and "Today's edition couldn't be checked. Please try again later." |
-| The newest edition is older than 36 hours | That edition, with a line that says so |
+| No connection later | The saved edition, with a line that says so and a button to try again |
+| The file fails a check | The last good edition and "Today's edition couldn't be checked. Please try again later." with a button to try again |
+| The newest edition is older than 36 hours | That edition, with a line that says so and a button to try again |
+| Checking after a reader presses Try again | "Checking for today's edition." in the same shaded band, with the Try again button inactive until the request finishes |
 | A day without stories | "There are no stories today. The next edition comes tomorrow." |
 | A saved edition without stories that is late, or that nothing newer could replace | The line about the edition, and "The latest edition has no stories." |
+
+An active edition notice stays visible on every story page and on the resting page. Automatic checks on launch or after three hours stay quiet over a saved edition. Only an explicit press on Try again shows the checking line.
 
 The app never falls back to sample stories. A release build does not contain any.
 
@@ -46,7 +49,7 @@ The app never falls back to sample stories. A release build does not contain any
 
 | What | Where | Limit |
 | --- | --- | --- |
-| Topics, comfort choices, nods, notes | The app's settings | 280 characters for a question, 4,000 for the note, the newest 500 nods |
+| Topics, comfort choices, nods, notes, open story | The app's settings | 280 characters for a question, 4,000 for the note, the newest 500 nods, and the open story id (or resting card) for the current edition |
 | Saved stories | The app's settings, as full copies | They stay readable after their edition is gone. If a story is retracted, its copy says so. |
 | The last edition | The cache folder, left out of backups | One file. It is checked again at every start. On a full device the older file makes way for the new one. |
 | When it is fair to ask for a review | The app's settings | Once in 365 days at most, after five different days that ended on the resting page |

@@ -46,7 +46,8 @@
             "look": "match",
             "text_size": "standard",
             "thumb_side": "right"
-          }
+          },
+          "open_story_id": null
         }
       }
     },
@@ -83,7 +84,8 @@
             "look": "match",
             "text_size": "standard",
             "thumb_side": "right"
-          }
+          },
+          "open_story_id": null
         }
       }
     },
@@ -122,7 +124,8 @@
             "look": "match",
             "text_size": "standard",
             "thumb_side": "right"
-          }
+          },
+          "open_story_id": null
         }
       }
     },
@@ -167,7 +170,8 @@
             "look": "match",
             "text_size": "standard",
             "thumb_side": "right"
-          }
+          },
+          "open_story_id": null
         }
       }
     },
@@ -202,7 +206,8 @@
             "look": "match",
             "text_size": "standard",
             "thumb_side": "right"
-          }
+          },
+          "open_story_id": null
         }
       }
     },
@@ -245,7 +250,8 @@
             "look": "match",
             "text_size": "standard",
             "thumb_side": "right"
-          }
+          },
+          "open_story_id": null
         }
       }
     },
@@ -432,7 +438,8 @@
             "look": "match",
             "text_size": "standard",
             "thumb_side": "right"
-          }
+          },
+          "open_story_id": null
         },
         "today": "2027-01-15",
         "plain_text": "Visit prep\nMade with Chairside on 15 January 2027\n\nSaved stories\n\n1. The FDA granted accelerated approval to neladalkib for some adults with ALK-positive lung cancer.\nFDA accelerated approval · Lung\nSource: US Food and Drug Administration, https://www.fda.gov/drugs/cancer-approvals/fda-grants-accelerated-approval-neladalkib-previously-treated-locally-advanced-or-metastatic-alk\n\n2. A three-year exercise program helped more people stay cancer-free after colon cancer treatment.\nPhase 3 trial · Colon\nSource: The New England Journal of Medicine, https://doi.org/10.1056/NEJMoa2502760\nMy question: Is a walking plan safe for me <now>?\n\nNotes for this visit\n\nBring the pill list.\nAsk about \"chemo\" & Friday's scan.\n\nChairside is educational and is not medical advice. Bring any questions to your care team.\n",
@@ -471,7 +478,8 @@
             "look": "match",
             "text_size": "standard",
             "thumb_side": "right"
-          }
+          },
+          "open_story_id": null
         },
         "today": "2027-02-01",
         "plain_text": "Visit prep\nMade with Chairside on 1 February 2027\n\nNothing saved yet. Save a story to bring it to your next visit.\n\nChairside is educational and is not medical advice. Bring any questions to your care team.\n",
@@ -593,7 +601,8 @@
             "look": "match",
             "text_size": "standard",
             "thumb_side": "right"
-          }
+          },
+          "open_story_id": null
         }
       }
     },
@@ -706,7 +715,8 @@
             "look": "match",
             "text_size": "standard",
             "thumb_side": "right"
-          }
+          },
+          "open_story_id": null
         }
       }
     },
@@ -747,7 +757,8 @@
             "look": "match",
             "text_size": "standard",
             "thumb_side": "right"
-          }
+          },
+          "open_story_id": null
         }
       }
     },
@@ -797,7 +808,8 @@
             "look": "match",
             "text_size": "standard",
             "thumb_side": "right"
-          }
+          },
+          "open_story_id": null
         }
       }
     },
@@ -876,7 +888,8 @@
             "look": "daylight",
             "text_size": "largest",
             "thumb_side": "left"
-          }
+          },
+          "open_story_id": null
         }
       }
     },
@@ -1049,7 +1062,8 @@
             "look": "match",
             "text_size": "standard",
             "thumb_side": "right"
-          }
+          },
+          "open_story_id": null
         }
       }
     },
@@ -1149,7 +1163,8 @@
           "look": "neon",
           "text_size": "larger",
           "thumb_side": null
-        }
+        },
+        "open_story_id": "not-a-story-id"
       },
       "steps": [],
       "expected": {
@@ -1237,7 +1252,8 @@
             "look": "match",
             "text_size": "larger",
             "thumb_side": "right"
-          }
+          },
+          "open_story_id": null
         }
       }
     }
@@ -1860,6 +1876,54 @@
       "expected": 0
     }
   ],
+  "deck_restore": [
+    {
+      "stories": [],
+      "open_story_id": null,
+      "expected": 0
+    },
+    {
+      "stories": [],
+      "open_story_id": "end",
+      "expected": 0
+    },
+    {
+      "stories": [
+        "a",
+        "b",
+        "c"
+      ],
+      "open_story_id": null,
+      "expected": 0
+    },
+    {
+      "stories": [
+        "a",
+        "b",
+        "c"
+      ],
+      "open_story_id": "b",
+      "expected": 1
+    },
+    {
+      "stories": [
+        "a",
+        "b",
+        "c"
+      ],
+      "open_story_id": "end",
+      "expected": 3
+    },
+    {
+      "stories": [
+        "a",
+        "b",
+        "c"
+      ],
+      "open_story_id": "missing",
+      "expected": 0
+    }
+  ],
   "refetch": [
     {
       "cached_at": null,
@@ -1892,96 +1956,224 @@
       "request": "running",
       "has_edition": false,
       "now": "2027-01-15T09:00:00Z",
+      "is_manual_refresh": false,
+      "expected": "loading"
+    },
+    {
+      "request": "running",
+      "has_edition": false,
+      "now": "2027-01-15T09:00:00Z",
+      "is_manual_refresh": true,
+      "expected": "checking"
+    },
+    {
+      "request": "running",
+      "has_edition": false,
+      "now": "2027-01-17T09:00:00Z",
+      "is_manual_refresh": false,
       "expected": "loading"
     },
     {
       "request": "running",
       "has_edition": false,
       "now": "2027-01-17T09:00:00Z",
-      "expected": "loading"
+      "is_manual_refresh": true,
+      "expected": "checking"
     },
     {
       "request": "running",
       "has_edition": true,
       "now": "2027-01-15T09:00:00Z",
+      "is_manual_refresh": false,
+      "expected": null
+    },
+    {
+      "request": "running",
+      "has_edition": true,
+      "now": "2027-01-15T09:00:00Z",
+      "is_manual_refresh": true,
+      "expected": "checking"
+    },
+    {
+      "request": "running",
+      "has_edition": true,
+      "now": "2027-01-17T09:00:00Z",
+      "is_manual_refresh": false,
       "expected": null
     },
     {
       "request": "running",
       "has_edition": true,
       "now": "2027-01-17T09:00:00Z",
+      "is_manual_refresh": true,
+      "expected": "checking"
+    },
+    {
+      "request": "accepted",
+      "has_edition": false,
+      "now": "2027-01-15T09:00:00Z",
+      "is_manual_refresh": false,
       "expected": null
     },
     {
       "request": "accepted",
       "has_edition": false,
       "now": "2027-01-15T09:00:00Z",
+      "is_manual_refresh": true,
       "expected": null
     },
     {
       "request": "accepted",
       "has_edition": false,
       "now": "2027-01-17T09:00:00Z",
+      "is_manual_refresh": false,
+      "expected": null
+    },
+    {
+      "request": "accepted",
+      "has_edition": false,
+      "now": "2027-01-17T09:00:00Z",
+      "is_manual_refresh": true,
       "expected": null
     },
     {
       "request": "accepted",
       "has_edition": true,
       "now": "2027-01-15T09:00:00Z",
+      "is_manual_refresh": false,
+      "expected": null
+    },
+    {
+      "request": "accepted",
+      "has_edition": true,
+      "now": "2027-01-15T09:00:00Z",
+      "is_manual_refresh": true,
       "expected": null
     },
     {
       "request": "accepted",
       "has_edition": true,
       "now": "2027-01-17T09:00:00Z",
+      "is_manual_refresh": false,
+      "expected": "stale"
+    },
+    {
+      "request": "accepted",
+      "has_edition": true,
+      "now": "2027-01-17T09:00:00Z",
+      "is_manual_refresh": true,
       "expected": "stale"
     },
     {
       "request": "offline",
       "has_edition": false,
       "now": "2027-01-15T09:00:00Z",
+      "is_manual_refresh": false,
+      "expected": "offlineEmpty"
+    },
+    {
+      "request": "offline",
+      "has_edition": false,
+      "now": "2027-01-15T09:00:00Z",
+      "is_manual_refresh": true,
       "expected": "offlineEmpty"
     },
     {
       "request": "offline",
       "has_edition": false,
       "now": "2027-01-17T09:00:00Z",
+      "is_manual_refresh": false,
+      "expected": "offlineEmpty"
+    },
+    {
+      "request": "offline",
+      "has_edition": false,
+      "now": "2027-01-17T09:00:00Z",
+      "is_manual_refresh": true,
       "expected": "offlineEmpty"
     },
     {
       "request": "offline",
       "has_edition": true,
       "now": "2027-01-15T09:00:00Z",
+      "is_manual_refresh": false,
+      "expected": "offlineCached"
+    },
+    {
+      "request": "offline",
+      "has_edition": true,
+      "now": "2027-01-15T09:00:00Z",
+      "is_manual_refresh": true,
       "expected": "offlineCached"
     },
     {
       "request": "offline",
       "has_edition": true,
       "now": "2027-01-17T09:00:00Z",
+      "is_manual_refresh": false,
+      "expected": "offlineCached"
+    },
+    {
+      "request": "offline",
+      "has_edition": true,
+      "now": "2027-01-17T09:00:00Z",
+      "is_manual_refresh": true,
       "expected": "offlineCached"
     },
     {
       "request": "refused",
       "has_edition": false,
       "now": "2027-01-15T09:00:00Z",
+      "is_manual_refresh": false,
+      "expected": "verifyFailed"
+    },
+    {
+      "request": "refused",
+      "has_edition": false,
+      "now": "2027-01-15T09:00:00Z",
+      "is_manual_refresh": true,
       "expected": "verifyFailed"
     },
     {
       "request": "refused",
       "has_edition": false,
       "now": "2027-01-17T09:00:00Z",
+      "is_manual_refresh": false,
+      "expected": "verifyFailed"
+    },
+    {
+      "request": "refused",
+      "has_edition": false,
+      "now": "2027-01-17T09:00:00Z",
+      "is_manual_refresh": true,
       "expected": "verifyFailed"
     },
     {
       "request": "refused",
       "has_edition": true,
       "now": "2027-01-15T09:00:00Z",
+      "is_manual_refresh": false,
+      "expected": "verifyFailed"
+    },
+    {
+      "request": "refused",
+      "has_edition": true,
+      "now": "2027-01-15T09:00:00Z",
+      "is_manual_refresh": true,
       "expected": "verifyFailed"
     },
     {
       "request": "refused",
       "has_edition": true,
       "now": "2027-01-17T09:00:00Z",
+      "is_manual_refresh": false,
+      "expected": "verifyFailed"
+    },
+    {
+      "request": "refused",
+      "has_edition": true,
+      "now": "2027-01-17T09:00:00Z",
+      "is_manual_refresh": true,
       "expected": "verifyFailed"
     }
   ],

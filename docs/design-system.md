@@ -217,6 +217,7 @@ Every fixed string that a reader sees or hears. The source is [`app_copy.dart`](
 | `offlineEmpty` | You're offline, and no edition has been saved on this device yet. |
 | `verifyFailed` | Today's edition couldn't be checked. Please try again later. |
 | `staleOver36h` | Today's edition isn't ready yet. Here is the latest one. |
+| `checking` | Checking for today's edition. |
 | `retry` | Try again |
 | `noStories` | There are no stories today. The next edition comes tomorrow. |
 | `latestIsEmpty` | The latest edition has no stories. |

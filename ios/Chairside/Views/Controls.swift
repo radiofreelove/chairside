@@ -75,18 +75,22 @@ struct CapsuleFace: View {
   /// For a part of the page that folds: whether it is open. Nil for others.
   var isUnfolded: Bool?
 
+  /// Whether the capsule accepts presses.
+  var isEnabled = true
+
   @Environment(\.theme) private var theme
 
   var body: some View {
     let leading = isLit && hasCheckMark ? Symbol.chosen : symbol
     let fillsRow = isUnfolded != nil || theme.stacksRows
     let shape = RoundedRectangle(cornerRadius: ChairsideLayoutTokens.Radius.control)
+    let ink: Ink = isEnabled ? .primary : .secondary
     HStack(spacing: Space.s) {
-      if let leading { SymbolView(symbol: leading, scale: theme.drawingScale) }
-      WholeWords(label, ChairsideType.control, room: room(besideSymbol: leading != nil))
+      if let leading { SymbolView(symbol: leading, ink: ink, scale: theme.drawingScale) }
+      WholeWords(label, ChairsideType.control, ink, room: room(besideSymbol: leading != nil))
         .frame(maxWidth: isUnfolded == nil ? nil : .infinity, alignment: .leading)
       if let isUnfolded {
-        SymbolView(symbol: .unfold, scale: theme.drawingScale)
+        SymbolView(symbol: .unfold, ink: ink, scale: theme.drawingScale)
           .rotationEffect(.degrees(isUnfolded ? 180 : 0))
       }
     }
@@ -126,15 +130,21 @@ struct CapsuleButton: View {
   /// What assistive technology calls the button when it needs more context than `label`.
   var accessibilityLabel: String?
 
+  /// Whether the button accepts presses.
+  var isEnabled = true
+
   /// What happens when it is pressed, if the words leave that open.
   var hint = ""
   let action: @MainActor () -> Void
 
   var body: some View {
     Button(action: action) {
-      CapsuleFace(label: label, symbol: symbol, isLit: isLit, hasCheckMark: hasCheckMark)
+      CapsuleFace(
+        label: label, symbol: symbol, isLit: isLit, hasCheckMark: hasCheckMark,
+        isEnabled: isEnabled)
     }
     .buttonStyle(PressStyle())
+    .disabled(!isEnabled)
     .accessibilityLabel(accessibilityLabel ?? label)
     .accessibilityHint(hint)
   }
