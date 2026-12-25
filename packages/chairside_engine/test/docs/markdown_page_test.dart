@@ -160,4 +160,84 @@ A last line.
     expect(lines[0], endsWith('end.'));
     expect(lines[count - 1], contains('Item ${count - 1}'));
   });
+
+  test('multi-backtick spans and unmatched backticks keep exact offsets', () {
+    const text =
+        'Before ``code with `tick` and [no](a.md)`` then [yes](b.md).\n'
+        'Unmatched `` then `[no](c.md)` and [after](d.md).\n'
+        'Lone ` at end\n'
+        'and ` on next line with [kept](e.md).\n'
+        'Triple ```with ``two`` and [no](f.md)``` and [end](g.md).\n';
+    final page = MarkdownPage(text);
+
+    expect(
+      [for (final link in page.links) (link.target, link.line)],
+      [('b.md', 1), ('d.md', 2), ('e.md', 4), ('g.md', 5)],
+    );
+    expect(
+      page.withTargets((link) => 'new/${link.target}'),
+      'Before ``code with `tick` and [no](a.md)`` then [yes](new/b.md).\n'
+      'Unmatched `` then `[no](c.md)` and [after](new/d.md).\n'
+      'Lone ` at end\n'
+      'and ` on next line with [kept](new/e.md).\n'
+      'Triple ```with ``two`` and [no](f.md)``` and [end](new/g.md).\n',
+    );
+    expect(page.prose.split('\n'), hasLength(6));
+    expect(page.prose, isNot(contains('tick')));
+  });
+
+  test('indented backtick and tilde fences handle info strings', () {
+    const text =
+        '   ```dart\n'
+        '   [in-backtick](a.md)\n'
+        '   ```\n'
+        '  ~~~sh\n'
+        '  [in-tilde](b.md)\n'
+        '  ~~~\n'
+        '```bad `info` with [real](c.md)\n'
+        '[outside](d.md)\n';
+    final page = MarkdownPage(text);
+
+    expect(
+      [
+        for (final block in page.codeBlocks)
+          (block.label, block.code, block.line),
+      ],
+      [('dart', '   [in-backtick](a.md)', 1), ('sh', '  [in-tilde](b.md)', 4)],
+    );
+    expect(
+      [for (final link in page.links) (link.target, link.line)],
+      [('c.md', 7), ('d.md', 8)],
+    );
+    expect(
+      page.withTargets((link) => 'x/${link.target}'),
+      '   ```dart\n'
+      '   [in-backtick](a.md)\n'
+      '   ```\n'
+      '  ~~~sh\n'
+      '  [in-tilde](b.md)\n'
+      '  ~~~\n'
+      '```bad `info` with [real](x/c.md)\n'
+      '[outside](x/d.md)\n',
+    );
+  });
+
+  test('image links in headings keep anchors and withTargets offsets', () {
+    const text =
+        '## ![A chair](chair.png) and ![Two chairs](two.png "Two")\n'
+        'See ![A chair](chair.png) and [doc](doc.md).\n';
+    final page = MarkdownPage(text);
+
+    expect(page.anchors, {'a-chair-and-two-chairs'});
+    expect(
+      [for (final link in page.links) (link.target, link.line)],
+      [('chair.png', 1), ('two.png', 1), ('chair.png', 2), ('doc.md', 2)],
+    );
+    expect(
+      page.withTargets((link) => 'assets/${link.target}'),
+      '## ![A chair](assets/chair.png) and '
+      '![Two chairs](assets/two.png "Two")\n'
+      'See ![A chair](assets/chair.png) and [doc](assets/doc.md).\n',
+    );
+  });
 }
