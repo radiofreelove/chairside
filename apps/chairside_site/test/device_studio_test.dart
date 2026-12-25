@@ -66,6 +66,22 @@ void main() {
     }
   });
 
+  test('shows full source citations inside study notes', () {
+    final articles = studio.querySelectorAll('article.story');
+    expect(articles, hasLength(sampleStudies.length));
+    for (var i = 0; i < sampleStudies.length; i++) {
+      final story = sampleStudies[i];
+      final notes = articles[i].querySelector('details.notes')!;
+      final paragraphs = notes.querySelectorAll('p').map(wordsOf).toList();
+      final citation = formatSourceCitation(
+        story.primarySource,
+        nonBreakingDots: true,
+      );
+      expect(paragraphs, contains(story.primarySource.title));
+      expect(notes.querySelectorAll('p.note').map(wordsOf), contains(citation));
+    }
+  });
+
   test('shows stories that pass every editorial rule', () {
     for (final story in sampleStudies) {
       final source = sampleSources[story.id]!;
