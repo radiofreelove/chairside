@@ -3,6 +3,7 @@ import 'endpoints.dart';
 import 'findings.dart';
 import 'limits.dart';
 import 'numbers.dart';
+import 'parsed_context.dart';
 import 'quantities.dart';
 import 'source_record.dart';
 import 'story_draft.dart';
@@ -19,10 +20,34 @@ List<Finding> checkGrounding(StoryDraft draft, SourceRecord source) => [
   ...checkSurvivalClaims(draft, source),
 ];
 
+/// Checks grounding rules using pre-parsed call-scoped [context].
+List<Finding> checkGroundingWithContext(
+  StoryDraft draft,
+  SourceRecord source,
+  ParsedDraftContext context,
+) => [
+  ..._checkRatioFramingWithContext(context),
+  ..._checkAbsoluteMeasuresWithContext(draft, context),
+  ..._checkComparatorsWithContext(source, context),
+  ..._checkDirectionWithContext(source, context),
+  ...checkSurvivalClaimsWithContext(source, context),
+];
+
 Iterable<({String field, String sentence})> _sentences(StoryDraft draft) sync* {
   for (final MapEntry(key: field, value: text) in draft.claimFields.entries) {
     for (final sentence in clinicalSentences(text)) {
       yield (field: field, sentence: sentence);
+    }
+  }
+}
+
+Iterable<({String field, String sentence})> _contextSentences(
+  ParsedDraftContext context,
+) sync* {
+  for (final MapEntry(key: field, value: sentences)
+      in context.claimSentences.entries) {
+    for (final parsed in sentences) {
+      yield (field: field, sentence: parsed.text);
     }
   }
 }
@@ -66,45 +91,78 @@ Iterable<Finding> _checkRatioFraming(
 ) sync* {
   final numbers = SourceNumbers.of(source);
   for (final (:field, :sentence) in _sentences(draft)) {
-    for (final quantity in parseQuantities(sentence)) {
-      if (numbers.contains(quantity, sentence)) continue;
-      final ratio = numbers.ratioBehind(quantity);
-      if (ratio == null) continue;
-      final before = textBefore(sentence, quantity.start);
-      final after = textAfter(sentence, quantity.end);
-      final isShare =
-          _shareOfPeople.hasMatch(after) &&
-          (!after.startsWith(' of ') ? _forShareBefore.hasMatch(before) : true);
-      final isLevel =
-          _levelBefore.hasMatch(before) ||
-          (_riskWord.hasMatch(before) && _levelAfter.hasMatch(after));
-      final direction = ratio < 1 ? _lowered : _raised;
-      if (isLevel) {
-        yield Finding(
-          RuleId.hrComplementFraming,
-          'This percentage comes from a hazard ratio of $ratio. It is how '
-          'much the relative risk changed by, not the level it fell to. Give '
-          'the plain group numbers, or say it lowered relative risk by that '
-          'percentage.',
-          field: field,
-          excerpt: quantity.text,
-        );
-        continue;
-      }
-      if (!isShare &&
-          _riskWord.hasMatch(sentence) &&
-          direction.hasMatch(sentence)) {
-        continue;
-      }
+    yield* _ratioFramingFindings(
+      field,
+      sentence,
+      parseQuantities(sentence),
+      numbers,
+    );
+  }
+}
+
+Iterable<Finding> _checkRatioFramingWithContext(
+  ParsedDraftContext context,
+) sync* {
+  final numbers = context.sourceNumbers;
+  for (final MapEntry(key: field, value: sentences)
+      in context.claimSentences.entries) {
+    for (final parsed in sentences) {
+      yield* _ratioFramingFindings(
+        field,
+        parsed.text,
+        parsed.quantities,
+        numbers,
+      );
+    }
+  }
+}
+
+Iterable<Finding> _ratioFramingFindings(
+  String field,
+  String sentence,
+  List<Quantity> quantities,
+  SourceNumbers numbers,
+) sync* {
+  for (final quantity in quantities) {
+    if (sourceNumbersContains(numbers, quantity, sentence, quantities)) {
+      continue;
+    }
+    final ratio = numbers.ratioBehind(quantity);
+    if (ratio == null) continue;
+    final before = textBefore(sentence, quantity.start);
+    final after = textAfter(sentence, quantity.end);
+    final isShare =
+        _shareOfPeople.hasMatch(after) &&
+        (!after.startsWith(' of ') ? _forShareBefore.hasMatch(before) : true);
+    final isLevel =
+        _levelBefore.hasMatch(before) ||
+        (_riskWord.hasMatch(before) && _levelAfter.hasMatch(after));
+    final direction = ratio < 1 ? _lowered : _raised;
+    if (isLevel) {
       yield Finding(
         RuleId.hrComplementFraming,
-        'This percentage comes from a hazard ratio of $ratio. It is a change '
-        'in relative risk, not a share of people. Give the plain group '
-        'numbers, or say that it is a relative risk.',
+        'This percentage comes from a hazard ratio of $ratio. It is how '
+        'much the relative risk changed by, not the level it fell to. Give '
+        'the plain group numbers, or say it lowered relative risk by that '
+        'percentage.',
         field: field,
         excerpt: quantity.text,
       );
+      continue;
     }
+    if (!isShare &&
+        _riskWord.hasMatch(sentence) &&
+        direction.hasMatch(sentence)) {
+      continue;
+    }
+    yield Finding(
+      RuleId.hrComplementFraming,
+      'This percentage comes from a hazard ratio of $ratio. It is a change '
+      'in relative risk, not a share of people. Give the plain group '
+      'numbers, or say that it is a relative risk.',
+      field: field,
+      excerpt: quantity.text,
+    );
   }
 }
 
@@ -139,12 +197,14 @@ bool _isRelative(Quantity quantity, String sentence) {
       (_riskWord.hasMatch(before) && _levelAfter.hasMatch(after));
 }
 
+bool _sentenceUsesRelativeFraming(String sentence, List<Quantity> quantities) =>
+    _relativeWords.hasMatch(sentence) ||
+    quantities.any((quantity) => _isRelative(quantity, sentence));
+
 /// Whether [text] describes a result only in relative terms somewhere.
 bool usesRelativeFraming(String text) => clinicalSentences(text).any(
   (sentence) =>
-      _relativeWords.hasMatch(sentence) ||
-      parseQuantities(sentence)
-          .any((quantity) => _isRelative(quantity, sentence)),
+      _sentenceUsesRelativeFraming(sentence, parseQuantities(sentence)),
 );
 
 Map<String, Set<Endpoint>> _sourceOutcomes(SourceRecord source) {
@@ -200,6 +260,110 @@ bool givesAbsoluteMeasure(
     }
   }
   return false;
+}
+
+bool _givesAbsoluteMeasureInParsed(
+  List<ParsedSentence> sentences,
+  SourceNumbers numbers, {
+  Set<Endpoint> wanted = const {},
+  Map<String, Set<Endpoint>> sourceOutcomes = const {},
+}) {
+  for (final parsed in sentences) {
+    final sentence = parsed.text;
+    for (final (:quantity, :endpoints) in parsed.attributedEndpoints) {
+      final isAbsolute = switch (quantity.unit) {
+        QuantityUnit.percentagePoint || QuantityUnit.pair => true,
+        QuantityUnit.percent =>
+          !_isRelative(quantity, sentence) &&
+              sourceNumbersContains(
+                numbers,
+                quantity,
+                sentence,
+                parsed.quantities,
+              ),
+        final unit when QuantityUnit.time.contains(unit) =>
+          endpoints.any((endpoint) => endpoint.isTimeToEvent) &&
+              !isTimeOrTreatmentMarker(quantity, sentence),
+        _ => false,
+      };
+      if (!isAbsolute) continue;
+      if (endpoints.length == 1 &&
+          endpoints.contains(Endpoint.safety) &&
+          !wanted.contains(Endpoint.safety)) {
+        continue;
+      }
+      if (wanted.isNotEmpty) {
+        final resolved = endpoints.isNotEmpty
+            ? endpoints
+            : (sourceOutcomes[quantity.key] ?? const <Endpoint>{});
+        if (!resolved.any(wanted.contains)) continue;
+      }
+      return true;
+    }
+  }
+  return false;
+}
+
+Iterable<Finding> _checkAbsoluteMeasuresWithContext(
+  StoryDraft draft,
+  ParsedDraftContext context,
+) sync* {
+  final numbers = context.sourceNumbers;
+  final takeawayFields = [
+    for (var index = 0; index < draft.keyTakeaways.length; index++)
+      'key_takeaways[$index].text',
+  ];
+  final layerOne = ['headline', 'why_it_matters', ...takeawayFields];
+  final everything = [...layerOne, 'how_it_works', 'whats_missing'];
+
+  final scopes = {
+    'headline': layerOne,
+    'why_it_matters': const ['why_it_matters'],
+    for (final field in takeawayFields) field: layerOne,
+    'how_it_works': everything,
+    'whats_missing': everything,
+  };
+  for (final MapEntry(key: field, value: scope) in scopes.entries) {
+    final sentences = context.claimSentences[field]!;
+    if (!sentences.any(
+      (parsed) => _sentenceUsesRelativeFraming(parsed.text, parsed.quantities),
+    )) {
+      continue;
+    }
+    final wanted = <Endpoint>{};
+    for (final parsed in sentences) {
+      if (!_sentenceUsesRelativeFraming(parsed.text, parsed.quantities)) {
+        continue;
+      }
+      final endpoints = [
+        for (final mention in endpointMentions(parsed.text)) mention.endpoint,
+      ];
+      final nonSafety = endpoints.where((it) => it != Endpoint.safety);
+      wanted.addAll(nonSafety.isNotEmpty ? nonSafety : endpoints);
+    }
+    final resolvedOutcomes = wanted.isEmpty
+        ? const <String, Set<Endpoint>>{}
+        : context.sourceOutcomes;
+    if (scope.any(
+      (otherField) => _givesAbsoluteMeasureInParsed(
+        context.claimSentences[otherField]!,
+        numbers,
+        wanted: wanted,
+        sourceOutcomes: resolvedOutcomes,
+      ),
+    )) {
+      continue;
+    }
+    yield Finding(
+      RuleId.absoluteMeasureMissing,
+      field == 'why_it_matters'
+          ? 'Give the plain group numbers in this same field, or remove the '
+                'relative number.'
+          : 'Give the plain group numbers near this relative number, or remove '
+                'it.',
+      field: field,
+    );
+  }
 }
 
 Iterable<Finding> _checkAbsoluteMeasures(
@@ -359,8 +523,16 @@ final _standardCareRef = _anyCase(
   r'control (?:group|arm))\b',
 );
 
-Iterable<Finding> _checkComparators(
-  StoryDraft draft,
+Iterable<Finding> _checkComparators(StoryDraft draft, SourceRecord source) =>
+    _checkComparatorsIn(_sentences(draft), source);
+
+Iterable<Finding> _checkComparatorsWithContext(
+  SourceRecord source,
+  ParsedDraftContext context,
+) => _checkComparatorsIn(_contextSentences(context), source);
+
+Iterable<Finding> _checkComparatorsIn(
+  Iterable<({String field, String sentence})> sentences,
   SourceRecord source,
 ) sync* {
   final sourceWords = {
@@ -372,7 +544,7 @@ Iterable<Finding> _checkComparators(
   final randomized = isRandomizedStudy(source);
   final isSingleArm =
       _singleArm.hasMatch('${source.title}\n${source.text}') && !randomized;
-  for (final (:field, :sentence) in _sentences(draft)) {
+  for (final (:field, :sentence) in sentences) {
     if (!randomized) {
       for (final match in _claimsRandomized.allMatches(sentence)) {
         if (isDoubted(sentence, match.start)) continue;
@@ -455,13 +627,15 @@ bool _isKnown(String word, Set<String> sourceWords) {
   );
 }
 
+final _trailingEY = RegExp(r'[ey]$');
+
 /// Whether two words differ only in their ending, as in `exercise` and
 /// `exercising`.
 bool _sameStem(String a, String b) {
   final shorter = a.length < b.length ? a : b;
   final longer = a.length < b.length ? b : a;
   if (shorter.length < 4 || longer.length - shorter.length > 3) return false;
-  final stem = shorter.length > 5 && RegExp(r'[ey]$').hasMatch(shorter)
+  final stem = shorter.length > 5 && _trailingEY.hasMatch(shorter)
       ? shorter.substring(0, shorter.length - 1)
       : shorter;
   return longer.startsWith(stem);
@@ -566,9 +740,20 @@ Set<_Direction> _sourceDirections(SourceRecord source) {
   return directions;
 }
 
-Iterable<Finding> _checkDirection(StoryDraft draft, SourceRecord source) sync* {
+Iterable<Finding> _checkDirection(StoryDraft draft, SourceRecord source) =>
+    _checkDirectionIn(_sentences(draft), source);
+
+Iterable<Finding> _checkDirectionWithContext(
+  SourceRecord source,
+  ParsedDraftContext context,
+) => _checkDirectionIn(_contextSentences(context), source);
+
+Iterable<Finding> _checkDirectionIn(
+  Iterable<({String field, String sentence})> sentences,
+  SourceRecord source,
+) sync* {
   final directions = _sourceDirections(source);
-  for (final (:field, :sentence) in _sentences(draft)) {
+  for (final (:field, :sentence) in sentences) {
     final similar = _claimsSimilar.firstMatch(sentence);
     final claim = similar != null
         ? (_Direction.similar, similar[0]!)

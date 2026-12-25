@@ -1,6 +1,7 @@
 import 'package:meta/meta.dart';
 
 import 'findings.dart';
+import 'parsed_context.dart';
 import 'quantities.dart';
 import 'source_record.dart';
 import 'story_draft.dart';
@@ -19,54 +20,10 @@ final class SourceNumbers {
 
   /// Reads the numbers in [source].
   factory SourceNumbers.of(SourceRecord source) {
-    final keys = <String>{};
-    final ages = <String>{};
-    final ratios = <double>{};
-    final medians = <String>{};
-    var hasEqualGroups = false;
-    var hasFiftyPercentReduction = false;
-    for (final sentence in clinicalSentences(source.groundingText)) {
-      final hasMedian = _median.hasMatch(sentence);
-      hasEqualGroups |= sentence.contains('1:1');
-      final sentenceRatios = relativeRatiosIn(sentence).toList();
-      ratios.addAll(sentenceRatios);
-      if (sentenceRatios.any(
-        (ratio) => ratio < 1 && ((1 - ratio) * 100 - 50).abs() < 0.501,
-      )) {
-        hasFiftyPercentReduction = true;
-      }
-      final sentenceHasReduction = _reductionWord.hasMatch(sentence);
-      for (final quantity in parseQuantities(sentence)) {
-        final isBare = quantity.isInherited || quantity.isAge;
-        keys.add(quantity.key);
-        if (quantity.isInherited) keys.add('${quantity.value}|');
-        if (quantity.isAge) ages.add(quantity.value);
-        if (hasMedian) {
-          medians.addAll([quantity.key, if (isBare) '${quantity.value}|']);
-        }
-        if (quantity.unit == QuantityUnit.pair) {
-          keys.addAll([for (final part in quantity.value.split('/')) '$part|']);
-        }
-        if (quantity.unit == QuantityUnit.cutInHalf) {
-          hasFiftyPercentReduction = true;
-        }
-        if (quantity.unit == QuantityUnit.percent &&
-            quantity.value == '50' &&
-            sentenceHasReduction &&
-            !_eligibilityFifty.hasMatch(textBefore(sentence, quantity.start)) &&
-            !_ofCellsAfter.hasMatch(textAfter(sentence, quantity.end))) {
-          hasFiftyPercentReduction = true;
-        }
-      }
-    }
-    return SourceNumbers._(
-      keys: keys,
-      ages: ages,
-      ratios: ratios,
-      medians: medians,
-      hasEqualGroups: hasEqualGroups,
-      hasFiftyPercentReduction: hasFiftyPercentReduction,
-    );
+    final sentences = clinicalSentences(source.groundingText);
+    return sourceNumbersFromParsed(sentences, [
+      for (final sentence in sentences) parseQuantities(sentence),
+    ]);
   }
 
   /// Every value with its unit.
@@ -128,39 +85,16 @@ final class SourceNumbers {
   bool _has(String value, String unit) => keys.contains('$value|$unit');
 
   /// Whether the source gives [quantity], found in a story's [sentence].
-  bool contains(Quantity quantity, String sentence) {
-    final Quantity(:value, :unit) = quantity;
-    if (_has(value, unit)) return true;
-    if (!value.startsWith('-') && _has('-$value', unit)) {
-      final before = textBefore(sentence, quantity.start);
-      final after = textAfter(sentence, quantity.end);
-      if (!_upwardBefore.hasMatch(before) &&
-          (_downwardBefore.hasMatch(before) ||
-              _pairedDownwardBefore.hasMatch(before) ||
-              _downwardAfter.hasMatch(after))) {
-        return true;
-      }
-    }
-    return switch (unit) {
-      QuantityUnit.none =>
-        ages.contains(value) &&
-            !_countsPeople.hasMatch(textAfter(sentence, quantity.end)),
-      QuantityUnit.half =>
-        _has('50', QuantityUnit.percent) ||
-            _namesMedian(sentence) ||
-            hasEqualGroups &&
-                _getTreatment.hasMatch(textAfter(sentence, quantity.end)),
-      QuantityUnit.cutInHalf => hasFiftyPercentReduction,
-      _ when quantity.isInherited => _has(value, QuantityUnit.none),
-      _ => false,
-    };
-  }
+  bool contains(Quantity quantity, String sentence) =>
+      sourceNumbersContains(this, quantity, sentence);
 
   /// Whether [sentence] gives a value that the source reports as a median, as
   /// in `half of the people lived at least 19.2 months`, or explains what a
   /// median is.
-  bool _namesMedian(String sentence) =>
-      parseQuantities(sentence).any((it) => medians.contains(it.key)) ||
+  bool _namesMedian(String sentence, List<Quantity>? sentenceQuantities) =>
+      (sentenceQuantities ?? parseQuantities(sentence)).any(
+        (it) => medians.contains(it.key),
+      ) ||
       medians.isNotEmpty && _middle.hasMatch(sentence);
 
   static final _middle = RegExp(
@@ -235,6 +169,108 @@ bool hasLowProbability(String text) => _probability
     .allMatches(text)
     .any((match) => double.parse(match[1]!) < 0.05);
 
+/// Builds [SourceNumbers] from pre-split source [sentences] and their parsed
+/// [sentenceQuantities].
+SourceNumbers sourceNumbersFromParsed(
+  List<String> sentences,
+  List<List<Quantity>> sentenceQuantities,
+) {
+  final keys = <String>{};
+  final ages = <String>{};
+  final ratios = <double>{};
+  final medians = <String>{};
+  var hasEqualGroups = false;
+  var hasFiftyPercentReduction = false;
+  for (var i = 0; i < sentences.length; i++) {
+    final sentence = sentences[i];
+    final hasMedian = SourceNumbers._median.hasMatch(sentence);
+    hasEqualGroups |= sentence.contains('1:1');
+    final sentenceRatios = relativeRatiosIn(sentence).toList();
+    ratios.addAll(sentenceRatios);
+    if (sentenceRatios.any(
+      (ratio) => ratio < 1 && ((1 - ratio) * 100 - 50).abs() < 0.501,
+    )) {
+      hasFiftyPercentReduction = true;
+    }
+    final sentenceHasReduction = SourceNumbers._reductionWord.hasMatch(
+      sentence,
+    );
+    for (final quantity in sentenceQuantities[i]) {
+      final isBare = quantity.isInherited || quantity.isAge;
+      keys.add(quantity.key);
+      if (quantity.isInherited) keys.add('${quantity.value}|');
+      if (quantity.isAge) ages.add(quantity.value);
+      if (hasMedian) {
+        medians.addAll([quantity.key, if (isBare) '${quantity.value}|']);
+      }
+      if (quantity.unit == QuantityUnit.pair) {
+        keys.addAll([for (final part in quantity.value.split('/')) '$part|']);
+      }
+      if (quantity.unit == QuantityUnit.cutInHalf) {
+        hasFiftyPercentReduction = true;
+      }
+      if (quantity.unit == QuantityUnit.percent &&
+          quantity.value == '50' &&
+          sentenceHasReduction &&
+          !SourceNumbers._eligibilityFifty.hasMatch(
+            textBefore(sentence, quantity.start),
+          ) &&
+          !SourceNumbers._ofCellsAfter.hasMatch(
+            textAfter(sentence, quantity.end),
+          )) {
+        hasFiftyPercentReduction = true;
+      }
+    }
+  }
+  return SourceNumbers._(
+    keys: keys,
+    ages: ages,
+    ratios: ratios,
+    medians: medians,
+    hasEqualGroups: hasEqualGroups,
+    hasFiftyPercentReduction: hasFiftyPercentReduction,
+  );
+}
+
+/// Checks whether [numbers] contains [quantity] in [sentence], reusing
+/// pre-parsed [sentenceQuantities] when available.
+bool sourceNumbersContains(
+  SourceNumbers numbers,
+  Quantity quantity,
+  String sentence, [
+  List<Quantity>? sentenceQuantities,
+]) {
+  final Quantity(:value, :unit) = quantity;
+  if (numbers._has(value, unit)) return true;
+  if (!value.startsWith('-') && numbers._has('-$value', unit)) {
+    final before = textBefore(sentence, quantity.start);
+    final after = textAfter(sentence, quantity.end);
+    if (!SourceNumbers._upwardBefore.hasMatch(before) &&
+        (SourceNumbers._downwardBefore.hasMatch(before) ||
+            SourceNumbers._pairedDownwardBefore.hasMatch(before) ||
+            SourceNumbers._downwardAfter.hasMatch(after))) {
+      return true;
+    }
+  }
+  return switch (unit) {
+    QuantityUnit.none =>
+      numbers.ages.contains(value) &&
+          !SourceNumbers._countsPeople.hasMatch(
+            textAfter(sentence, quantity.end),
+          ),
+    QuantityUnit.half =>
+      numbers._has('50', QuantityUnit.percent) ||
+          numbers._namesMedian(sentence, sentenceQuantities) ||
+          numbers.hasEqualGroups &&
+              SourceNumbers._getTreatment.hasMatch(
+                textAfter(sentence, quantity.end),
+              ),
+    QuantityUnit.cutInHalf => numbers.hasFiftyPercentReduction,
+    _ when quantity.isInherited => numbers._has(value, QuantityUnit.none),
+    _ => false,
+  };
+}
+
 /// Checks that every number in the story is in the source with the same unit.
 ///
 /// A percentage worked out from a hazard ratio is left to
@@ -246,6 +282,31 @@ List<Finding> checkNumbers(StoryDraft draft, SourceRecord source) {
       for (final sentence in clinicalSentences(text))
         for (final quantity in parseQuantities(sentence))
           if (!numbers.contains(quantity, sentence) &&
+              !numbers.isRatioComplement(quantity))
+            Finding(
+              RuleId.numberNotInSource,
+              'The source does not give this number with this unit. Copy the '
+              'number exactly, or leave it out.',
+              field: field,
+              excerpt: quantity.text,
+            ),
+  ];
+}
+
+/// Checks numbers using pre-parsed call-scoped [context].
+List<Finding> checkNumbersWithContext(ParsedDraftContext context) {
+  final numbers = context.sourceNumbers;
+  return [
+    for (final MapEntry(key: field, value: sentences)
+        in context.claimSentences.entries)
+      for (final parsed in sentences)
+        for (final quantity in parsed.quantities)
+          if (!sourceNumbersContains(
+                numbers,
+                quantity,
+                parsed.text,
+                parsed.quantities,
+              ) &&
               !numbers.isRatioComplement(quantity))
             Finding(
               RuleId.numberNotInSource,

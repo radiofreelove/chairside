@@ -3,6 +3,7 @@ import 'findings.dart';
 import 'grounding.dart';
 import 'language.dart';
 import 'numbers.dart';
+import 'parsed_context.dart';
 import 'source_record.dart';
 import 'story_draft.dart';
 
@@ -23,12 +24,17 @@ List<Finding> checkSentence(String sentence, SourceRecord source) {
     glossary: const [],
     sourceUrl: source.url,
   );
+  final context = ParsedDraftContext.of(draft, source);
   return [
-    ...checkLanguage(sentence, field: field),
+    ...checkLanguageWithSentences(
+      sentence,
+      field: field,
+      sentences: context.allFieldSentences['why_it_matters']!,
+    ),
     for (final Finding(:rule, :message, :excerpt) in [
-      ...checkNumbers(draft, source),
-      ...checkEndpoints(draft, source),
-      ...checkGrounding(draft, source),
+      ...checkNumbersWithContext(context),
+      ...checkEndpointsWithContext(context),
+      ...checkGroundingWithContext(draft, source, context),
     ])
       Finding(rule, message, field: field, excerpt: excerpt),
   ];

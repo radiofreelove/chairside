@@ -7,11 +7,23 @@ import 'quantities.dart';
 /// outside house style.
 ///
 /// [field] names where the text came from.
-List<Finding> checkLanguage(String text, {required String field}) => [
+List<Finding> checkLanguage(String text, {required String field}) =>
+    checkLanguageWithSentences(
+      text,
+      field: field,
+      sentences: clinicalSentences(text),
+    );
+
+/// Checks [text] for language rules, reusing pre-split normalized [sentences].
+List<Finding> checkLanguageWithSentences(
+  String text, {
+  required String field,
+  required List<String> sentences,
+}) => [
   for (final rule in _languageRules)
     for (final match in rule.pattern.allMatches(text))
       Finding(rule.id, rule.message, field: field, excerpt: match[0]),
-  for (final sentence in clinicalSentences(text)) ...[
+  for (final sentence in sentences) ...[
     if (_medicalAdviceMatch(sentence) case final excerpt?)
       Finding(
         RuleId.directMedicalAdvice,

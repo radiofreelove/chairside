@@ -41,16 +41,24 @@ export 'src/rules/badge.dart';
 export 'src/rules/balance.dart';
 export 'src/rules/dedupe.dart';
 export 'src/rules/doubt.dart';
-export 'src/rules/draft_check.dart';
+export 'src/rules/draft_check.dart' hide checkDraftWithContext;
 export 'src/rules/edition.dart';
-export 'src/rules/endpoints.dart';
+export 'src/rules/endpoints.dart'
+    hide
+        attributeEndpointsForQuantities,
+        checkEndpointsWithContext,
+        sourceOutcomesFromParsed;
 export 'src/rules/findings.dart';
 export 'src/rules/freshness.dart';
-export 'src/rules/grounding.dart';
+export 'src/rules/grounding.dart' hide checkGroundingWithContext;
 export 'src/rules/integrity.dart';
-export 'src/rules/language.dart';
+export 'src/rules/language.dart' hide checkLanguageWithSentences;
 export 'src/rules/limits.dart';
-export 'src/rules/numbers.dart';
+export 'src/rules/numbers.dart'
+    hide
+        checkNumbersWithContext,
+        sourceNumbersContains,
+        sourceNumbersFromParsed;
 export 'src/rules/prefilter.dart';
 export 'src/rules/quantities.dart';
 export 'src/rules/quotes.dart';
@@ -59,7 +67,7 @@ export 'src/rules/scoring.dart';
 export 'src/rules/sentence.dart';
 export 'src/rules/source_record.dart';
 export 'src/rules/story_draft.dart';
-export 'src/rules/survival.dart';
+export 'src/rules/survival.dart' hide checkSurvivalClaimsWithContext;
 export 'src/rules/text.dart';
 export 'src/rules/trial_design.dart';
 export 'src/rules/trial_registry_record.dart';
