@@ -417,6 +417,18 @@ void main() {
       }
     });
 
+    test('lists every rule group with counts that sum to the catalog', () {
+      final amounts = [
+        for (final cell in page.querySelectorAll('#rules tbody td.amount'))
+          int.parse(cell.text.trim()),
+      ];
+      expect(amounts, [
+        for (final group in RuleGroup.values)
+          RuleId.values.where((rule) => rule.group == group).length,
+      ]);
+      expect(amounts.sum, RuleId.values.length);
+    });
+
     test(
       'says what the companies behind the models keep, and for how long',
       () {
