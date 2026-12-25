@@ -1,5 +1,5 @@
 {
-  "verified_on": "2026-12-24",
+  "verified_on": "2026-12-25",
   "pricing_sources": {
     "gemini": "https://aistudio.google.com/docs/pricing",
     "cloudflare_workers_ai": "https://developers.cloudflare.com/workers-ai/platform/pricing/"
@@ -50,7 +50,7 @@
       "fallback_answer_format": "json_schema",
       "fallback_neurons_per_m_input": 26668,
       "fallback_neurons_per_m_output": 204805,
-      "max_output_tokens": 1100,
+      "max_output_tokens": 2400,
       "temperature": 0.0,
       "daily_call_cap": 8
     },
@@ -64,7 +64,7 @@
       "fallback_answer_format": "chat_completion",
       "fallback_neurons_per_m_input": 18182,
       "fallback_neurons_per_m_output": 27273,
-      "max_output_tokens": 750,
+      "max_output_tokens": 1200,
       "temperature": 0.0,
       "daily_call_cap": 8
     }

@@ -85,7 +85,7 @@ List<Finding> checkVerbatimQuotes(
   );
   return [
     for (final claim in claims)
-      if (claim.category == ClaimCategory.sourceClaim ||
+      if ((claim.category == ClaimCategory.sourceClaim && claim.supported) ||
           claim.sourceQuote.trim().isNotEmpty)
         if (!_contains(text, claim.sourceQuote))
           Finding(
@@ -99,9 +99,9 @@ List<Finding> checkVerbatimQuotes(
 
 /// Whether [quote] is one unbroken passage of [source].
 ///
-/// Spaces, dashes, quotation marks, decimal points, and XML escapes are
-/// unified first. Letters, digits, and case must match exactly. A passage
-/// shorter than two words proves nothing unless it holds a number.
+/// Spaces, dashes, quotation marks, decimal points, comparison signs, and XML
+/// escapes are unified first. Letters, digits, and case must match exactly. A
+/// passage shorter than two words proves nothing unless it holds a number.
 bool isVerbatimQuote(String quote, String source) =>
     _contains(_quotable(source), quote);
 
@@ -132,7 +132,10 @@ String _quotable(String raw) {
       'nbsp': ' ',
     }[name]!;
   });
-  return normalizeGlyphs(visibleText(text)).trim();
+  return normalizeGlyphs(visibleText(text))
+      .replaceAll('\u2265', '>=')
+      .replaceAll('\u2264', '<=')
+      .trim();
 }
 
 final _escape = RegExp(

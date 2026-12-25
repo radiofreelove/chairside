@@ -33,6 +33,27 @@ void main() {
       found("Women's results were similar.");
       found('gain (P&lt;0.001). Women&#8217;s results');
       found('P<0.001');
+      expect(
+        isVerbatimQuote(
+          'incidence >=15%',
+          'Adverse reactions (incidence \u226515%) were rash.',
+        ),
+        isTrue,
+      );
+      expect(
+        isVerbatimQuote(
+          'incidence <=5%',
+          'Severe reactions (incidence \u22645%) were rare.',
+        ),
+        isTrue,
+      );
+      expect(
+        isVerbatimQuote(
+          'incidence >=20%',
+          'Adverse reactions (incidence \u226515%) were rash.',
+        ),
+        isFalse,
+      );
     });
 
     test('refuses a paraphrase, a splice, or a change of number', () {
@@ -69,6 +90,24 @@ void main() {
     ], lungTrial);
     expect(findings, hasLength(2));
     expect(findings.first.rule, RuleId.verbatimQuoteUnmatched);
+  });
+
+  test('an unsupported source claim with an empty quote does not fail verbatim '
+      'matching', () {
+    expect(
+      checkVerbatimQuotes([claim('', supported: false)], lungTrial),
+      isEmpty,
+    );
+    expect(
+      checkVerbatimQuotes([claim('', supported: true)], lungTrial).single.rule,
+      RuleId.verbatimQuoteUnmatched,
+    );
+    expect(
+      checkVerbatimQuotes([
+        claim('not in the source', supported: false),
+      ], lungTrial).single.rule,
+      RuleId.verbatimQuoteUnmatched,
+    );
   });
 
   test('other categories may leave the quote empty but may not invent one', () {

@@ -280,7 +280,7 @@ void main() {
     test('writes down the most a call can use, then the real use', () async {
       final it = neurons();
       final call = await audit(it);
-      expect(call.neurons, ((6000 * 24545 + 1100 * 77273) / 1e6).ceil());
+      expect(call.neurons, ((6000 * 24545 + 2400 * 77273) / 1e6).ceil());
       expect(used(), call.neurons);
       await it.settle(call, inputTokens: 2000, outputTokens: 300);
       expect(used(), ((2000 * 24545 + 300 * 77273) / 1e6).ceil());
@@ -313,7 +313,7 @@ void main() {
       final it = NeuronBudgetGuard(
         ledger: SpendLedger(database.client()),
         caps: const NeuronBudgetCaps(
-          softStopNeurons: 300,
+          softStopNeurons: 400,
           dailyFreeQuotaNeurons: 10000,
         ),
         runId: 'run-1',
