@@ -147,15 +147,17 @@ String textAfter(String sentence, int position) =>
 
 const _window = 160;
 
+final _trailingZeros = RegExp(r'0+$');
+final _trailingDot = RegExp(r'\.$');
+final _leadingZeros = RegExp(r'^0+(?=\d)');
+
 /// [value] without extra zeros, so `74.0` and `74` are the same.
 String canonicalDecimal(String value) {
   var text = value;
   if (text.contains('.')) {
-    text = text
-        .replaceFirst(RegExp(r'0+$'), '')
-        .replaceFirst(RegExp(r'\.$'), '');
+    text = text.replaceFirst(_trailingZeros, '').replaceFirst(_trailingDot, '');
   }
-  text = text.replaceFirst(RegExp(r'^0+(?=\d)'), '');
+  text = text.replaceFirst(_leadingZeros, '');
   return text;
 }
 
@@ -216,11 +218,14 @@ String _eitherCase(String pattern) => pattern.replaceAllMapped(
   (match) => '[${match[1]!.toUpperCase()}${match[1]}]',
 );
 
+final _startsWithDigit = RegExp(r'^\d');
+final _wordNumberSeparator = RegExp('[ ,-]+');
+
 String _numberValue(String text) {
-  if (RegExp(r'^\d').hasMatch(text)) return canonicalDecimal(text);
+  if (_startsWithDigit.hasMatch(text)) return canonicalDecimal(text);
   var total = 0;
   var current = 0;
-  for (final word in text.toLowerCase().split(RegExp('[ ,-]+'))) {
+  for (final word in text.toLowerCase().split(_wordNumberSeparator)) {
     if (_small[word] ?? _tens[word] case final value?) {
       current += value;
     } else if (word == 'hundred') {
@@ -395,7 +400,7 @@ Iterable<Quantity> _read(RegExpMatch match, String sentence) sync* {
     );
   } else if (group('point') != null) {
     final unit = group('pointUnit')!.toLowerCase();
-    for (final value in RegExp(r'\d+').allMatches(group('points')!)) {
+    for (final value in _digits.allMatches(group('points')!)) {
       final isCalendarYear = unit == 'year' && value[0]!.length == 4;
       yield make(
         canonicalDecimal(value[0]!),
@@ -474,18 +479,20 @@ final _oneCounted = RegExp('^ (?:[a-z-]+ )?(?:$_people|death)\\b');
 bool _countsSomething(String word, String rest) =>
     (word == 'one' ? _oneCounted : _twoCounted).hasMatch(rest);
 
+final _digits = RegExp(r'\d+');
+final _stepToken = RegExp(r'(IV|III|II|I|[0-5])([A-Ea-e]\d?)?(?![A-Za-z0-9])');
+final _stepRangeJoiner = RegExp('-|to|through');
+
 /// The values in a list such as `III-IV` or `2/3`, with ranges filled in.
 Iterable<String> _steps(String list) sync* {
   int? previous;
   var previousEnd = 0;
-  for (final match in RegExp(
-    r'(IV|III|II|I|[0-5])([A-Ea-e]\d?)?(?![A-Za-z0-9])',
-  ).allMatches(list)) {
+  for (final match in _stepToken.allMatches(list)) {
     final number =
         const {'I': 1, 'II': 2, 'III': 3, 'IV': 4}[match[1]] ??
         int.parse(match[1]!);
     final joiner = list.substring(previousEnd, match.start);
-    if (previous != null && RegExp('-|to|through').hasMatch(joiner)) {
+    if (previous != null && _stepRangeJoiner.hasMatch(joiner)) {
       for (var i = previous + 1; i < number; i++) {
         yield '$i';
       }

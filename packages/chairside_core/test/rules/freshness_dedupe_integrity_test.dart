@@ -399,6 +399,201 @@ void main() {
       expect(clusters.single.primary.title, 'one.example');
       expect(clusters.single.others, hasLength(2));
     });
+
+    test('normalizeDoi strips link and scheme prefixes consistently', () {
+      for (final raw in [
+        '10.5555/ABC.1',
+        '  https://doi.org/10.5555/ABC.1  ',
+        'http://dx.doi.org/10.5555/abc.1',
+        'DOI: 10.5555/Abc.1',
+      ]) {
+        expect(normalizeDoi(raw), '10.5555/abc.1', reason: raw);
+      }
+    });
+
+    test(
+      'a bridging record merges multiple paper groups and paperless trials',
+      () {
+        final byDoi = record(
+          title: 'By DOI',
+          url: 'https://journal.example/paper-1',
+          identifiers: const SourceIdentifiers(
+            doi: 'https://doi.org/10.5555/bridge.1',
+            nct: 'NCT05551111',
+          ),
+        );
+        final byPmid = record(
+          title: 'By PMID',
+          url: 'https://pubmed.example/999111',
+          identifiers: const SourceIdentifiers(
+            pmid: '999111',
+            nct: 'NCT05552222',
+          ),
+        );
+        final trialOne = record(
+          title: 'Trial 1',
+          url: 'https://clinicaltrials.gov/study/NCT05551111',
+          authority: SourceAuthority.secondary,
+          identifiers: const SourceIdentifiers(nct: 'NCT05551111'),
+        );
+        final trialTwo = record(
+          title: 'Trial 2',
+          url: 'https://clinicaltrials.gov/study/NCT05552222',
+          authority: SourceAuthority.secondary,
+          identifiers: const SourceIdentifiers(nct: 'NCT05552222'),
+        );
+        final bridge = record(
+          title: 'Bridge',
+          url: 'https://europepmc.example/bridge',
+          identifiers: const SourceIdentifiers(
+            doi: 'doi: 10.5555/BRIDGE.1',
+            pmid: '999111',
+          ),
+        );
+        final followUp = record(
+          title: 'Follow-up on canonical URL',
+          url: 'https://journal.example/paper-1/?utm_source=rss',
+          authority: SourceAuthority.usFda,
+          regulator: Jurisdiction.us,
+        );
+
+        final clusters = clusterStudies([
+          trialOne,
+          trialTwo,
+          byDoi,
+          byPmid,
+          bridge,
+          followUp,
+        ]);
+        expect(clusters, hasLength(1));
+        expect(clusters.single.primary.title, 'Follow-up on canonical URL');
+        expect(clusters.single.others.map((source) => source.title), [
+          'By DOI',
+          'By PMID',
+          'Bridge',
+          'Trial 1',
+          'Trial 2',
+        ]);
+        expect(
+          clusters.single.identifiers,
+          const SourceIdentifiers(
+            doi: 'https://doi.org/10.5555/bridge.1',
+            nct: 'NCT05551111',
+            pmid: '999111',
+          ),
+        );
+      },
+    );
+
+    test('trial-only matching follows least-recently-updated group order', () {
+      final paperA = record(
+        title: 'Paper A',
+        url: 'https://journal.example/a',
+        identifiers: const SourceIdentifiers(
+          doi: '10.5555/a.1',
+          nct: 'NCT05550604',
+        ),
+      );
+      final paperB = record(
+        title: 'Paper B',
+        url: 'https://journal.example/b',
+        identifiers: const SourceIdentifiers(
+          doi: '10.5555/b.1',
+          nct: 'NCT05550604',
+        ),
+      );
+      final paperAUpdate = record(
+        title: 'Paper A Index',
+        url: 'https://index.example/a',
+        identifiers: const SourceIdentifiers(doi: '10.5555/a.1'),
+      );
+      final trialOnly = record(
+        title: 'Registry',
+        url: 'https://clinicaltrials.gov/study/NCT05550604',
+        authority: SourceAuthority.secondary,
+        identifiers: const SourceIdentifiers(nct: 'NCT05550604'),
+      );
+
+      // Updating Paper A moves its active group behind Paper B, so a
+      // subsequent trial-only record joins Paper B while clusters remain
+      // sorted by earliest member arrival.
+      final clusters = clusterStudies([
+        paperA,
+        paperB,
+        paperAUpdate,
+        trialOnly,
+      ]);
+      expect(
+        [
+          for (final cluster in clusters)
+            [
+              for (final source in [cluster.primary, ...cluster.others])
+                source.title,
+            ],
+        ],
+        [
+          ['Paper A', 'Paper A Index'],
+          ['Paper B', 'Registry'],
+        ],
+      );
+    });
+
+    test('a paperless record sharing a URL carries its group into the matching trial', () {
+      final paperFirst = record(
+        title: 'Paper T1',
+        url: 'https://journal.example/t1',
+        identifiers: const SourceIdentifiers(
+          doi: '10.5555/t.1',
+          nct: 'NCT05550001',
+        ),
+      );
+      final paperSecond = record(
+        title: 'Paper T2',
+        url: 'https://journal.example/t2',
+        identifiers: const SourceIdentifiers(
+          doi: '10.5555/t.2',
+          nct: 'NCT05550002',
+        ),
+      );
+      final paperFirstUpdate = record(
+        title: 'Paper T1 Update',
+        url: 'https://index.example/t1',
+        identifiers: const SourceIdentifiers(doi: '10.5555/t.1'),
+      );
+      final sharedUrlTrial1 = record(
+        title: 'Shared URL T1',
+        url: 'https://registry.example/shared',
+        authority: SourceAuthority.secondary,
+        identifiers: const SourceIdentifiers(nct: 'NCT05550003'),
+      );
+      final sharedUrlTrial2 = record(
+        title: 'Shared URL T2',
+        url: 'https://registry.example/shared?utm_medium=feed',
+        authority: SourceAuthority.secondary,
+        identifiers: const SourceIdentifiers(nct: 'NCT05550002'),
+      );
+
+      final clusters = clusterStudies([
+        paperFirst,
+        paperSecond,
+        paperFirstUpdate,
+        sharedUrlTrial1,
+        sharedUrlTrial2,
+      ]);
+      expect(
+        [
+          for (final cluster in clusters)
+            [
+              for (final source in [cluster.primary, ...cluster.others])
+                source.title,
+            ],
+        ],
+        [
+          ['Paper T1', 'Paper T1 Update'],
+          ['Paper T2', 'Shared URL T1', 'Shared URL T2'],
+        ],
+      );
+    });
   });
 
   group('integrity', () {

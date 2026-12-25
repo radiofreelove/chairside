@@ -6,7 +6,15 @@ import 'calendar_date.dart';
 import 'json_object.dart';
 import 'wire_patterns.dart';
 
-const _deepEquals = DeepCollectionEquality();
+const _stringListEquals = ListEquality<String>();
+const _takeawayListEquals = ListEquality<Takeaway>();
+const _glossaryListEquals = ListEquality<GlossaryItem>();
+
+int _utcEpochSecond(DateTime instant) {
+  final us = instant.microsecondsSinceEpoch;
+  return (us - (us % Duration.microsecondsPerSecond)) ~/
+      Duration.microsecondsPerSecond;
+}
 
 /// One bold-lead bullet in the first layer of a story.
 @immutable
@@ -159,10 +167,18 @@ final class PrimarySource {
 
   @override
   bool operator ==(Object other) =>
-      other is PrimarySource && _deepEquals.equals(other.toJson(), toJson());
+      identical(this, other) ||
+      other is PrimarySource &&
+          other.title == title &&
+          other.publisher == publisher &&
+          other.url == url &&
+          other.publishedOn == publishedOn &&
+          other.credit == credit &&
+          other.identifiers == identifiers;
 
   @override
-  int get hashCode => _deepEquals.hash(toJson());
+  int get hashCode =>
+      Object.hash(title, publisher, url, publishedOn, credit, identifiers);
 }
 
 /// The record of how a story was checked before it was published.
@@ -212,10 +228,22 @@ final class AuditStamp {
 
   @override
   bool operator ==(Object other) =>
-      other is AuditStamp && _deepEquals.equals(other.toJson(), toJson());
+      identical(this, other) ||
+      other is AuditStamp &&
+          other.rulesPassed == rulesPassed &&
+          other.compositeScore == compositeScore &&
+          other.verifiedClaims == verifiedClaims &&
+          other.drafterModel == drafterModel &&
+          _stringListEquals.equals(other.auditorModels, auditorModels);
 
   @override
-  int get hashCode => _deepEquals.hash(toJson());
+  int get hashCode => Object.hash(
+    rulesPassed,
+    compositeScore,
+    verifiedClaims,
+    drafterModel,
+    Object.hashAll(auditorModels),
+  );
 }
 
 /// One plain-language cancer research story, as readers receive it.
@@ -377,8 +405,44 @@ final class Story {
 
   @override
   bool operator ==(Object other) =>
-      other is Story && _deepEquals.equals(other.toJson(), toJson());
+      identical(this, other) ||
+      other is Story &&
+          other.id == id &&
+          other.cancerTag == cancerTag &&
+          other.evidenceStage == evidenceStage &&
+          other.jurisdiction == jurisdiction &&
+          other.approvalPathway == approvalPathway &&
+          other.isSupportiveCare == isSupportiveCare &&
+          other.badge == badge &&
+          other.headline == headline &&
+          other.whyItMatters == whyItMatters &&
+          other.howItWorks == howItWorks &&
+          other.whatsMissing == whatsMissing &&
+          other.correctionNote == correctionNote &&
+          _utcEpochSecond(other.updatedAt) == _utcEpochSecond(updatedAt) &&
+          other.primarySource == primarySource &&
+          other.audit == audit &&
+          _takeawayListEquals.equals(other.keyTakeaways, keyTakeaways) &&
+          _glossaryListEquals.equals(other.glossary, glossary);
 
   @override
-  int get hashCode => _deepEquals.hash(toJson());
+  int get hashCode => Object.hash(
+    id,
+    cancerTag,
+    evidenceStage,
+    jurisdiction,
+    approvalPathway,
+    isSupportiveCare,
+    badge,
+    headline,
+    whyItMatters,
+    Object.hashAll(keyTakeaways),
+    howItWorks,
+    whatsMissing,
+    Object.hashAll(glossary),
+    primarySource,
+    audit,
+    correctionNote,
+    _utcEpochSecond(updatedAt),
+  );
 }

@@ -50,6 +50,25 @@ void main() {
         'studies',
       ],
     );
+    expect(
+      [
+        for (final row in empty.rows(
+          "SELECT name FROM sqlite_master WHERE type = 'index' "
+          "AND name NOT LIKE 'sqlite_%' ORDER BY name",
+        ))
+          row['name'],
+      ],
+      containsAll([
+        'idx_pipeline_runs_job_started',
+        'idx_pipeline_runs_job_status_finished',
+        'idx_pipeline_runs_started_at',
+        'idx_studies_doi_lower',
+        'idx_studies_nct_decision',
+        'idx_studies_pending_order',
+        'idx_studies_pmid',
+        'idx_studies_unpurged_due',
+      ]),
+    );
   });
 
   test('records a run from start to finish', () async {
@@ -211,5 +230,46 @@ void main() {
         },
       ],
     );
+  });
+
+  group('query plans', () {
+    test('failuresInARow uses idx_pipeline_runs_job_started', () async {
+      await log.failuresInARow(JobType.daily, except: 'run-now');
+      final call = database.calls.last;
+      final plan = database.queryPlan(call.sql, call.values);
+      expect(plan, anyElement(contains('idx_pipeline_runs_job_started')));
+      expect(plan, everyElement(isNot(contains('SCAN pipeline_runs'))));
+      expect(
+        plan,
+        everyElement(isNot(contains('USE TEMP B-TREE FOR ORDER BY'))),
+      );
+    });
+
+    test('lastSuccess uses idx_pipeline_runs_job_status_finished', () async {
+      await log.lastSuccess(JobType.daily);
+      final call = database.calls.last;
+      final plan = database.queryPlan(call.sql, call.values);
+      expect(
+        plan,
+        anyElement(contains('idx_pipeline_runs_job_status_finished')),
+      );
+      expect(plan, everyElement(isNot(contains('SCAN pipeline_runs'))));
+      expect(
+        plan,
+        everyElement(isNot(contains('USE TEMP B-TREE FOR ORDER BY'))),
+      );
+    });
+
+    test('firstStart uses idx_pipeline_runs_started_at', () async {
+      await log.firstStart();
+      final call = database.calls.last;
+      final plan = database.queryPlan(call.sql, call.values);
+      expect(plan, anyElement(contains('idx_pipeline_runs_started_at')));
+      expect(plan, everyElement(isNot(contains('SCAN pipeline_runs'))));
+      expect(
+        plan,
+        everyElement(isNot(contains('USE TEMP B-TREE FOR ORDER BY'))),
+      );
+    });
   });
 }

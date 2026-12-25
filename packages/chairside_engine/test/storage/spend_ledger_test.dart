@@ -194,4 +194,159 @@ void main() {
     expect(month.neurons, 29);
     expect(month.neuronsByDay, {'2027-01-14': 14, '2027-01-15': 15});
   });
+
+  test('month scans neuron_ledger through idx_neuron_day', () async {
+    await ledger.month('2027-01');
+    final call = database.calls.lastWhere(
+      (call) => call.sql.contains('FROM neuron_ledger'),
+    );
+    final plan = database.queryPlan(call.sql, call.values);
+    expect(plan, anyElement(contains('idx_neuron_day')));
+    expect(plan, everyElement(isNot(contains('SCAN neuron_ledger'))));
+    expect(plan, everyElement(isNot(contains('USE TEMP B-TREE FOR ORDER BY'))));
+    expect(plan, everyElement(isNot(contains('USE TEMP B-TREE FOR GROUP BY'))));
+  });
+
+  group('atomic reservations', () {
+    test('reserves Gemini in one request and skips insert over cap', () async {
+      database.requests = 0;
+      final allowed = await ledger.reserveGeminiIfAllowed(
+        runId: 'run-1',
+        stage: 'draft',
+        modelId: 'gemini-helium',
+        thinkingLevel: 'medium',
+        worstCase: charge(cost: 30000),
+        caps: SpendCaps.standard.loweredBy(perDayMicroUsd: 50000),
+        dailyCallCap: 13,
+        sharedStageFloors: const {'draft': 0, 'repair': 0},
+        stageCap: 10,
+        todayFloor: 0,
+        monthFloor: 0,
+        now: now,
+      );
+      expect(database.requests, 1);
+      expect(allowed.id, isNotNull);
+      expect(allowed.today, 0);
+      expect(allowed.month, 0);
+      expect(allowed.calls, isEmpty);
+
+      database.requests = 0;
+      final blocked = await ledger.reserveGeminiIfAllowed(
+        runId: 'run-1',
+        stage: 'draft',
+        modelId: 'gemini-helium',
+        thinkingLevel: 'medium',
+        worstCase: charge(cost: 30000),
+        caps: SpendCaps.standard.loweredBy(perDayMicroUsd: 50000),
+        dailyCallCap: 13,
+        sharedStageFloors: const {'draft': 1, 'repair': 0},
+        stageCap: 10,
+        todayFloor: 30000,
+        monthFloor: 30000,
+        now: now,
+      );
+      expect(database.requests, 1);
+      expect(blocked.id, isNull);
+      expect(blocked.today, 30000);
+      expect(blocked.calls, {'draft': 1});
+      expect(database.rows('SELECT * FROM ai_spend_ledger'), hasLength(1));
+    });
+
+    test(
+      'inserts no Gemini row when an earlier day in the month is negative',
+      () async {
+        database.execute(
+          'INSERT INTO ai_spend_ledger (utc_month, utc_day, run_id, provider, '
+          'stage, model_id, thinking_level, store_flag, input_tokens, '
+          'output_tokens, thought_tokens, billable_output_tokens, '
+          "cost_micro_usd, status, created_at) VALUES ('2027-01', "
+          "'2027-01-02', 'x', 'x', 'x', 'x', 'x', 0, 0, 0, 0, 0, -5, 'x', 'x')",
+        );
+        await expectLater(
+          ledger.reserveGeminiIfAllowed(
+            runId: 'run-1',
+            stage: 'draft',
+            modelId: 'gemini-helium',
+            thinkingLevel: 'medium',
+            worstCase: charge(cost: 1000),
+            caps: SpendCaps.standard,
+            dailyCallCap: 13,
+            sharedStageFloors: const {'draft': 0, 'repair': 0},
+            todayFloor: 0,
+            monthFloor: 0,
+            now: now,
+          ),
+          throwsA(isA<CloudflareException>()),
+        );
+        expect(database.rows('SELECT * FROM ai_spend_ledger'), hasLength(1));
+      },
+    );
+
+    test(
+      'reserves Neurons in one request and skips insert on cap or corruption',
+      () async {
+        database.requests = 0;
+        final allowed = await ledger.reserveNeuronsIfAllowed(
+          runId: 'run-1',
+          stage: 'audit_quotes',
+          modelId: '@cf/model',
+          inputTokens: 1000,
+          outputTokens: 200,
+          neurons: 500,
+          softStopNeurons: 800,
+          dailyCallCap: 8,
+          todayFloor: 0,
+          stageFloor: 0,
+          now: now,
+        );
+        expect(database.requests, 1);
+        expect(allowed.id, isNotNull);
+        expect(allowed.today, 0);
+        expect(allowed.calls, isEmpty);
+
+        database.requests = 0;
+        final blocked = await ledger.reserveNeuronsIfAllowed(
+          runId: 'run-1',
+          stage: 'audit_quotes',
+          modelId: '@cf/model',
+          inputTokens: 1000,
+          outputTokens: 200,
+          neurons: 500,
+          softStopNeurons: 800,
+          dailyCallCap: 8,
+          todayFloor: 500,
+          stageFloor: 1,
+          now: now,
+        );
+        expect(database.requests, 1);
+        expect(blocked.id, isNull);
+        expect(blocked.today, 500);
+        expect(blocked.calls, {'audit_quotes': 1});
+        expect(database.rows('SELECT * FROM neuron_ledger'), hasLength(1));
+
+        database.execute(
+          'INSERT INTO neuron_ledger (utc_day, run_id, stage, model_id, '
+          'input_tokens, output_tokens, neurons_used, created_at) '
+          "VALUES ('2027-01-15', 'x', 'x', 'x', 0, 0, -1, 'x')",
+        );
+        await expectLater(
+          ledger.reserveNeuronsIfAllowed(
+            runId: 'run-1',
+            stage: 'audit_quotes',
+            modelId: '@cf/model',
+            inputTokens: 1000,
+            outputTokens: 200,
+            neurons: 10,
+            softStopNeurons: 8000,
+            dailyCallCap: 8,
+            todayFloor: 0,
+            stageFloor: 0,
+            now: now,
+          ),
+          throwsA(isA<CloudflareException>()),
+        );
+        expect(database.rows('SELECT * FROM neuron_ledger'), hasLength(2));
+      },
+    );
+  });
 }

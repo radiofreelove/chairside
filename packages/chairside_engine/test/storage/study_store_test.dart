@@ -226,6 +226,13 @@ void main() {
         page.clusterKey,
       });
     });
+
+    test('matches DOIs regardless of letter case', () async {
+      await save([it]);
+      expect(await store.knownStudyKeys({'doi:10.5555/EXAMPLE.1'}, now: now), {
+        'doi:10.5555/example.1',
+      });
+    });
   });
 
   test('a decision ends the wait and says why', () async {
@@ -653,5 +660,81 @@ void main() {
         ],
       );
     });
+  });
+
+  group('query plans', () {
+    test('knownStudyKeys uses index searches without table scans', () async {
+      await store.knownStudyKeys({
+        'url:abc',
+        'doi:10.5555/Example.1',
+        'pmid:40000001',
+        'nct:NCT01234567',
+      }, now: now);
+      final call = database.calls.last;
+      final plan = database.queryPlan(call.sql, call.values);
+      expect(plan, anyElement(contains('idx_studies_doi_lower')));
+      expect(plan, anyElement(contains('idx_studies_pmid')));
+      expect(plan, anyElement(contains('idx_studies_nct_decision')));
+      expect(plan, everyElement(isNot(contains('SCAN studies'))));
+      expect(plan, everyElement(isNot(contains('USE TEMP B-TREE'))));
+    });
+
+    test(
+      'pending uses idx_studies_pending_order without a temp sort',
+      () async {
+        await store.pending();
+        final call = database.calls.last;
+        final plan = database.queryPlan(call.sql, call.values);
+        expect(plan, anyElement(contains('idx_studies_pending_order')));
+        expect(plan, everyElement(isNot(contains('SCAN studies'))));
+        expect(
+          plan,
+          everyElement(isNot(contains('USE TEMP B-TREE FOR ORDER BY'))),
+        );
+      },
+    );
+
+    test(
+      'pendingMetadata uses idx_studies_pending_order without a temp sort',
+      () async {
+        await store.pendingMetadata();
+        final call = database.calls.last;
+        final plan = database.queryPlan(call.sql, call.values);
+        expect(plan, anyElement(contains('idx_studies_pending_order')));
+        expect(plan, everyElement(isNot(contains('SCAN studies'))));
+        expect(
+          plan,
+          everyElement(isNot(contains('USE TEMP B-TREE FOR ORDER BY'))),
+        );
+      },
+    );
+
+    test(
+      'purgeExpiredSourceText uses index searches without table scans',
+      () async {
+        await store.purgeExpiredSourceText(now: now);
+        final updates = database.calls
+            .where((call) => call.sql.startsWith('UPDATE studies'))
+            .toList();
+        expect(updates, hasLength(2));
+        final pendingPlan = database.queryPlan(
+          updates[0].sql,
+          updates[0].values,
+        );
+        expect(pendingPlan, anyElement(contains('SEARCH studies USING INDEX')));
+        expect(pendingPlan, everyElement(isNot(contains('SCAN studies'))));
+        expect(
+          pendingPlan,
+          everyElement(isNot(contains('USE TEMP B-TREE FOR ORDER BY'))),
+        );
+        final duePlan = database.queryPlan(updates[1].sql, updates[1].values);
+        expect(duePlan, anyElement(contains('idx_studies_unpurged_due')));
+        expect(duePlan, everyElement(isNot(contains('SCAN studies'))));
+        expect(
+          duePlan,
+          everyElement(isNot(contains('USE TEMP B-TREE FOR ORDER BY'))),
+        );
+      },
+    );
   });
 }

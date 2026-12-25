@@ -2,6 +2,7 @@ import 'package:meta/meta.dart';
 
 import 'findings.dart';
 import 'numbers.dart';
+import 'parsed_context.dart';
 import 'quantities.dart';
 import 'source_record.dart';
 import 'story_draft.dart';
@@ -205,8 +206,15 @@ typedef AttributedQuantity = ({Quantity quantity, Set<Endpoint> endpoints});
 /// belongs to the outcome named in its own piece, or else in the nearest piece
 /// before it or after it in the same clause, or else across clauses. Outcomes
 /// that are listed together share their numbers.
-List<AttributedQuantity> attributeEndpoints(String sentence) {
-  final quantities = parseQuantities(sentence);
+List<AttributedQuantity> attributeEndpoints(String sentence) =>
+    attributeEndpointsForQuantities(sentence, parseQuantities(sentence));
+
+/// Links pre-parsed [quantities] in a normalized [sentence] to the outcomes
+/// they report.
+List<AttributedQuantity> attributeEndpointsForQuantities(
+  String sentence,
+  List<Quantity> quantities,
+) {
   if (quantities.isEmpty) return const [];
   final groups = _groupMentions(endpointMentions(sentence), sentence);
   final cuts = _cuts(sentence, groups, quantities);
@@ -428,35 +436,82 @@ bool _isResult(Quantity quantity, String sentence) => switch (quantity.unit) {
   _ => false,
 };
 
-/// Checks that every result in the story keeps the outcome it has in the
-/// source.
-List<Finding> checkEndpoints(StoryDraft draft, SourceRecord source) {
-  final numbers = SourceNumbers.of(source);
+/// Builds the source outcome map from pre-split source [sentences] and their
+/// parsed [sentenceQuantities].
+Map<String, Set<Endpoint>> sourceOutcomesFromParsed(
+  List<String> sentences,
+  List<List<Quantity>> sentenceQuantities,
+) {
   final outcomes = <String, Set<Endpoint>>{};
-  for (final sentence in clinicalSentences(source.groundingText)) {
-    for (final (:quantity, :endpoints) in attributeEndpoints(sentence)) {
+  for (var i = 0; i < sentences.length; i++) {
+    for (final (:quantity, :endpoints) in attributeEndpointsForQuantities(
+      sentences[i],
+      sentenceQuantities[i],
+    )) {
       outcomes.putIfAbsent(quantity.key, () => {}).addAll(endpoints);
       if (quantity.isInherited) {
         outcomes.putIfAbsent('${quantity.value}|', () => {}).addAll(endpoints);
       }
     }
   }
+  return outcomes;
+}
 
-  Set<Endpoint>? outcomesOf(Quantity quantity) {
-    if (outcomes[quantity.key] case final direct?) return direct;
-    if (quantity.isInherited) return outcomes['${quantity.value}|'];
-    if (numbers.ratioBehind(quantity) case final ratio?) {
-      return outcomes['${canonicalDecimal('$ratio')}|'];
-    }
-    return null;
+Set<Endpoint>? _outcomesOf(
+  Quantity quantity,
+  Map<String, Set<Endpoint>> outcomes,
+  SourceNumbers numbers,
+) {
+  if (outcomes[quantity.key] case final direct?) return direct;
+  if (quantity.isInherited) return outcomes['${quantity.value}|'];
+  if (numbers.ratioBehind(quantity) case final ratio?) {
+    return outcomes['${canonicalDecimal('$ratio')}|'];
   }
+  return null;
+}
+
+/// Checks that every result in the story keeps the outcome it has in the
+/// source.
+List<Finding> checkEndpoints(StoryDraft draft, SourceRecord source) {
+  final sourceSentences = clinicalSentences(source.groundingText);
+  final sourceQuantities = [
+    for (final sentence in sourceSentences) parseQuantities(sentence),
+  ];
+  final numbers = sourceNumbersFromParsed(sourceSentences, sourceQuantities);
+  final outcomes = sourceOutcomesFromParsed(sourceSentences, sourceQuantities);
 
   return [
     for (final MapEntry(key: field, value: text) in draft.claimFields.entries)
       for (final sentence in clinicalSentences(text))
         for (final (:quantity, :endpoints) in attributeEndpoints(sentence))
           if (_isResult(quantity, sentence))
-            if (outcomesOf(quantity) case final sourceOutcomes?)
+            if (_outcomesOf(quantity, outcomes, numbers)
+                case final sourceOutcomes?)
+              for (final claimed in endpoints)
+                if (_conflicts(claimed, sourceOutcomes, endpoints))
+                  Finding(
+                    RuleId.endpointMismatch,
+                    'The source does not report this number as '
+                    '${claimed.description}. It belongs to '
+                    '${_describe(sourceOutcomes)}.',
+                    field: field,
+                    excerpt: quantity.text,
+                  ),
+  ];
+}
+
+/// Checks endpoints using pre-parsed call-scoped [context].
+List<Finding> checkEndpointsWithContext(ParsedDraftContext context) {
+  final numbers = context.sourceNumbers;
+  final outcomes = context.sourceOutcomes;
+  return [
+    for (final MapEntry(key: field, value: sentences)
+        in context.claimSentences.entries)
+      for (final parsed in sentences)
+        for (final (:quantity, :endpoints) in parsed.attributedEndpoints)
+          if (_isResult(quantity, parsed.text))
+            if (_outcomesOf(quantity, outcomes, numbers)
+                case final sourceOutcomes?)
               for (final claimed in endpoints)
                 if (_conflicts(claimed, sourceOutcomes, endpoints))
                   Finding(

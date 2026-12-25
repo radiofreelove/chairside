@@ -47,6 +47,9 @@ final class FakeD1 {
   /// Every statement that arrived, in order.
   final List<String> statements = [];
 
+  /// Every statement and its bound parameters that arrived, in order.
+  final List<({String sql, List<Object?> values})> calls = [];
+
   /// How many requests arrived.
   int requests = 0;
 
@@ -56,6 +59,12 @@ final class FakeD1 {
     List<Object?> values = const [],
   ]) => [
     for (final row in _database.select(sql, values)) {...row},
+  ];
+
+  /// The SQLite `EXPLAIN QUERY PLAN` detail lines for [sql].
+  List<String> queryPlan(String sql, [List<Object?> values = const []]) => [
+    for (final row in _database.select('EXPLAIN QUERY PLAN $sql', values))
+      row['detail']! as String,
   ];
 
   /// Runs [sql], for a test to set something up.
@@ -124,6 +133,7 @@ final class FakeD1 {
       for (final value in values)
         if (value is num) value.toDouble() else value,
     ];
+    calls.add((sql: sql, values: bound));
     final rows = _database.select(sql, bound);
     return {
       'success': true,
@@ -150,6 +160,10 @@ final class FakeD1 {
 }
 
 /// The committed database schema.
-String committedSchema() =>
-    File('${repositoryRoot()}/migrations/0001_initial_d1.sql')
-        .readAsStringSync();
+String committedSchema() {
+  final files = [
+    for (final file in Directory('${repositoryRoot()}/migrations').listSync())
+      if (file is File && file.path.endsWith('.sql')) file,
+  ]..sort((a, b) => a.path.compareTo(b.path));
+  return [for (final file in files) file.readAsStringSync()].join('\n');
+}
