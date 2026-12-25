@@ -536,11 +536,18 @@ tbody th {
   padding-bottom: var(--space-xl);
 }
 
+/* Keep long words and URLs inside shrunk tracks at 200% text size and 320px. */
+.spread,
+.flap,
+.text {
+  overflow-wrap: anywhere;
+}
+
 /* A wide window ----------------------------------------------------------- */
 
-@media (min-width: 60rem) {
+@media screen and (min-width: 60rem) {
   body {
-    --edge: max(4.5rem, calc(50vw - 35rem));
+    --edge: max(min(4.5rem, 7vw), calc(50vw - 35rem));
     --split: 50%;
   }
 
@@ -562,15 +569,15 @@ tbody th {
 
   .spread {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 
   .spread .lit {
-    padding-right: 2.5rem;
+    padding-right: min(2.5rem, 4vw);
   }
 
   .spread .shade {
-    padding-left: 4.5rem;
+    padding-left: min(4.5rem, 7vw);
     background: none;
   }
 
@@ -601,26 +608,26 @@ tbody th {
     top: var(--space-xxxl);
   }
 
-  .inner {
-    --flap: clamp(21rem, 36vw, 36rem);
-    display: grid;
-    grid-template-columns: var(--flap) 1fr;
-    height: 100%;
-  }
-
   body:has(.inner) {
-    --edge: clamp(2.5rem, 5vw, 5.5rem);
+    --edge: clamp(min(2.5rem, 4vw), 5vw, 5.5rem);
+    --flap: clamp(min(21rem, 36vw), 36vw, 36rem);
     background: linear-gradient(
       90deg,
-      var(--fold) clamp(21rem, 36vw, 36rem),
-      var(--page) clamp(21rem, 36vw, 36rem)
+      var(--fold) var(--flap),
+      var(--page) var(--flap)
     );
+  }
+
+  .inner {
+    display: grid;
+    grid-template-columns: var(--flap) minmax(0, 1fr);
+    height: 100%;
   }
 
   /* The light spills up behind the header, and the fold cuts it off. */
   .flap {
     clip-path: inset(-6rem 0 0);
-    padding-right: 3rem;
+    padding-right: min(3rem, 5vw);
     background: none;
   }
 
@@ -643,7 +650,7 @@ tbody th {
   }
 
   .text {
-    padding-left: 5rem;
+    padding-left: min(5rem, 8vw);
   }
 }
 
@@ -686,6 +693,7 @@ tbody th {
   color: var(--primary-text);
   font: var(--type-body);
   letter-spacing: normal;
+  overflow-wrap: normal;
 }
 
 /* Stories end far enough down to clear every row of the dock. */
@@ -760,6 +768,15 @@ tbody th {
 .sheet-page:focus-visible {
   outline-offset: -8px;
   border-radius: 2.5rem;
+}
+
+/* When the whole sample phone fits above the desktop fold, keep fragment page
+   turns pinned to the top of the hero instead of clipping the headline. */
+@media screen and (min-width: 60rem) and (min-height: 46rem) {
+  .hero .sheet-page {
+    scroll-margin-top: 100vh;
+    scroll-margin-top: 100svh;
+  }
 }
 
 .masthead {
@@ -1074,7 +1091,7 @@ tbody th {
 
 .dock {
   position: absolute;
-  z-index: 2;
+  z-index: 3;
   inset: auto var(--dock-margin) var(--dock-margin);
   display: grid;
   gap: var(--target-gap);
@@ -1447,13 +1464,34 @@ tbody th {
 }
 
 /* Keep covered story controls out of the tab order while a tool sheet is
-   open, without losing the story's scroll position. */
+   open, without losing the story's scroll position. Non-interactive reading
+   content stays visible behind a dimmed scrim. */
 .device:has(.tool[open]) .sheet-page {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.device:has(.tool[open]) .sheet-page > * {
+  visibility: visible;
+}
+
+.device:has(.tool[open]) .sheet-page :is(a, button, input, summary, [tabindex]) {
   visibility: hidden;
 }
 
-.device:has(.tool[open]) .sheet-page > :is(.masthead, .running-head, .rail) {
-  visibility: visible;
+.device:has(.tool[open])::before {
+  content: "";
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  background: color-mix(in srgb, var(--canvas) 55%, transparent);
+  pointer-events: none;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .device:has(.tool[open])::before {
+    display: none;
+  }
 }
 
 /* Without :has() the first story still reads well, and nothing pretends to
@@ -1544,6 +1582,7 @@ tbody th {
   .light,
   .wash,
   .device::after,
+  .device:has(.tool[open])::before,
   .tool-sheet::after {
     display: none;
   }
@@ -1563,15 +1602,30 @@ tbody th {
   .light,
   .wash,
   .parts,
-  .studio {
+  .studio,
+  .unfold {
     display: none;
   }
 
+  html,
   body,
   .flap,
   .spread .shade,
   .ending,
   .site-footer {
     background: none;
+  }
+
+  .text details {
+    break-inside: avoid;
+  }
+
+  .text summary {
+    break-after: avoid;
+  }
+
+  .text details::details-content {
+    display: block;
+    content-visibility: visible;
   }
 }

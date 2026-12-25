@@ -622,6 +622,29 @@ void main() {
         );
         expect(subSecondLocal, base);
         expect(subSecondLocal.hashCode, base.hashCode);
+
+        // Pre-1970 sub-second timestamps floor toward negative infinity.
+        final preEpochWhole = Edition(
+          editionDate: base.editionDate,
+          publishedAt: DateTime.utc(1969, 12, 31, 23, 59, 59),
+          stories: base.stories,
+          retractedIds: base.retractedIds,
+        );
+        final preEpochSubSecond = Edition(
+          editionDate: base.editionDate,
+          publishedAt: DateTime.utc(1969, 12, 31, 23, 59, 59, 500),
+          stories: base.stories,
+          retractedIds: base.retractedIds,
+        );
+        final epochZero = Edition(
+          editionDate: base.editionDate,
+          publishedAt: DateTime.utc(1970),
+          stories: base.stories,
+          retractedIds: base.retractedIds,
+        );
+        expect(preEpochSubSecond, preEpochWhole);
+        expect(preEpochSubSecond.hashCode, preEpochWhole.hashCode);
+        expect(preEpochSubSecond, isNot(epochZero));
       },
     );
 

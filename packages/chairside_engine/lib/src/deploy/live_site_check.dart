@@ -5,11 +5,14 @@ import 'package:http/http.dart' as http;
 
 import '../http/api_client.dart';
 import '../logging/public_text.dart';
+import '../pipeline/worker_queue.dart';
 import 'header_rules.dart';
 import 'static_files.dart';
 
 /// Where the website is served.
 const liveSiteHosts = ['readchairside.com', 'preview.readchairside.com'];
+
+const _probesAtOnce = 8;
 
 /// Compares the live website with the files in [content].
 ///
@@ -29,12 +32,18 @@ Future<List<String>> checkLiveSite(
   final api = ApiClient(client, timeout: const Duration(seconds: 20));
   final rules = HeaderRules.parse(content.headers);
   final pause = wait ?? Future<void>.delayed;
+  final pages = _pagesOf(content);
+  final probes = [
+    for (final host in liveSiteHosts)
+      for (final page in pages) (host: host, page: page),
+  ];
   for (var attempt = 1; ; attempt++) {
-    final problems = <String>[
-      for (final host in liveSiteHosts)
-        for (final page in _pagesOf(content))
-          ...await _checkPage(api, rules, content, host, page),
-    ];
+    final results = await runBounded(
+      probes,
+      (probe) => _checkPage(api, rules, content, probe.host, probe.page),
+      limit: _probesAtOnce,
+    );
+    final problems = [for (final pageProblems in results) ...pageProblems];
     if (problems.isEmpty || attempt >= attempts) return problems;
     await pause(const Duration(seconds: 10));
   }

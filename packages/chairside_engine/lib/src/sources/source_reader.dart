@@ -83,11 +83,12 @@ final class SourceReader implements SourceLibrary {
   ) {
     final type = page.headers['content-type'] ?? 'text/html';
     if (!type.contains('html')) return null;
-    final text = articleText(page.text);
-    if (text.isEmpty) return null;
+    final body = page.text;
+    final article = readArticle(body);
+    if (article.text.isEmpty) return null;
     return record.withPage(
-      text: shorten(text, visit.source.maxTextCharacters),
-      identifiers: identifiersIn([text, ...articleLinks(page.text)]),
+      text: shorten(article.text, visit.source.maxTextCharacters),
+      identifiers: identifiersIn([article.text, ...article.links]),
     );
   }
 }

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:chairside_engine/chairside_engine.dart';
 import 'package:http/http.dart' as http;
@@ -190,4 +191,86 @@ void main() {
     expect(problems, hasLength(6));
     expect(problems.first, contains('failed'));
   });
+
+  test(
+    'probes pages concurrently within a bound and keeps problem order',
+    () async {
+      final files = {
+        '/index.html': utf8.encode('<h1>Home</h1>'),
+        '/about.html': utf8.encode('<h1>About</h1>'),
+        '/privacy.html': utf8.encode('<h1>Privacy</h1>'),
+        '/sources.html': utf8.encode('<h1>Sources</h1>'),
+        '/editorial.html': utf8.encode('<h1>Editorial</h1>'),
+        '/corrections.html': utf8.encode('<h1>Corrections</h1>'),
+        '/support.html': utf8.encode('<h1>Support</h1>'),
+        '/404.html': utf8.encode('<h1>Not here</h1>'),
+      };
+      final content = StaticFiles(files: files, headers: _headersText);
+      final expectedUrls = [
+        for (final host in liveSiteHosts)
+          for (final path in const [
+            '/',
+            '/about',
+            '/privacy',
+            '/sources',
+            '/editorial',
+            '/corrections',
+            '/support',
+            '/a-page-that-does-not-exist',
+          ])
+            'https://$host$path',
+      ];
+      final delayByUrl = {
+        for (var i = 0; i < expectedUrls.length; i++)
+          expectedUrls[i]: Duration(
+            milliseconds: (expectedUrls.length - i) * 5,
+          ),
+      };
+
+      var inFlight = 0;
+      var maxConcurrent = 0;
+
+      final problems = await checkLiveSite(
+        content,
+        client: MockClient((request) async {
+          inFlight++;
+          maxConcurrent = max(maxConcurrent, inFlight);
+          try {
+            await Future<void>.delayed(
+              delayByUrl['${request.url}'] ?? const Duration(milliseconds: 5),
+            );
+            final path = request.url.path;
+            final file = switch (path) {
+              '/' => '/index.html',
+              _ when files.containsKey(path) => path,
+              _ => '$path.html',
+            };
+            final bytes = files[file];
+            return http.Response.bytes(
+              bytes ?? files['/404.html']!,
+              bytes == null ? 404 : 200,
+              headers: {
+                'content-type': 'text/html',
+                'x-frame-options': 'DENY',
+                if (request.url.host.startsWith('preview.'))
+                  'x-robots-tag': 'noindex, nofollow',
+              },
+            );
+          } finally {
+            inFlight--;
+          }
+        }),
+        attempts: 1,
+        wait: (_) async {},
+      );
+
+      expect(maxConcurrent, greaterThan(1));
+      expect(maxConcurrent, lessThanOrEqualTo(8));
+      expect(problems, [
+        for (final url in expectedUrls)
+          '$url: content-security-policy is missing, not '
+              '"default-src \'none\'; script-src \'none\'".',
+      ]);
+    },
+  );
 }

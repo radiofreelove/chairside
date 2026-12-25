@@ -1,5 +1,10 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:chairside_core/chairside_core.dart';
 import 'package:chairside_engine/chairside_engine.dart';
+import 'package:chairside_engine/src/pipeline/worker_queue.dart';
+import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:test/test.dart';
 
@@ -179,6 +184,208 @@ void main() {
       );
       expect(alert.title, 'Gemini calls are stopped for 2027-01');
       expect(alert.body, contains(r'- Spent in 2027-01: $14.990000'));
+    });
+  });
+
+  group('raiseAll', () {
+    Alert fdaAlert(int number) => Alert.tier1Quarantine(
+      url: 'https://www.fda.gov/drugs/example-$number',
+      rules: const {RuleId.wordLimit},
+    );
+
+    int countRequests(String method, String suffix) => gitHub.requests
+        .where(
+          (request) =>
+              request.method == method && request.url.path.endsWith('/$suffix'),
+        )
+        .length;
+
+    test(
+      'batches 10 alerts with 1 shared label into 12 HTTP requests',
+      () async {
+        final alerts = [for (var i = 1; i <= 10; i++) fdaAlert(i)];
+        await desk().raiseAll(alerts);
+
+        expect(gitHub.issues, hasLength(10));
+        expect(countRequests('GET', 'issues'), 1);
+        expect(countRequests('POST', 'labels'), 1);
+        expect(countRequests('POST', 'issues'), 10);
+        expect(gitHub.requests, hasLength(12));
+      },
+    );
+
+    test('deduplicates identical titles in a batch and skips POST /labels when '
+        'all alerts for a label are already known', () async {
+      final first = fdaAlert(1);
+      final second = fdaAlert(2);
+      await desk().raiseAll([first, first, second]);
+
+      expect(gitHub.issues, hasLength(2));
+      expect(countRequests('GET', 'issues'), 1);
+      expect(countRequests('POST', 'labels'), 1);
+      expect(countRequests('POST', 'issues'), 2);
+
+      gitHub.requests.clear();
+      await desk().raiseAll([first, second]);
+
+      expect(gitHub.issues, hasLength(2));
+      expect(countRequests('GET', 'issues'), 1);
+      expect(countRequests('POST', 'labels'), 0);
+      expect(countRequests('POST', 'issues'), 0);
+    });
+
+    test('isolates a 500 error on one label group lookup and still delivers '
+        'unaffected groups', () async {
+      final client = MockClient((request) async {
+        if (request.method == 'GET' &&
+            request.url.queryParameters['labels'] == 'spend-warning') {
+          return http.Response('{"message": "Boom."}', 500);
+        }
+        return gitHub.answer(request);
+      });
+      final customDesk = AlertDesk(
+        client: client,
+        log: log,
+        token: testGitHubToken,
+        repository: testRepository,
+        wait: (_) async {},
+      );
+
+      await customDesk.raiseAll([
+        warning,
+        Alert.pipelineHealth(PipelineProblem.staleDaily),
+      ]);
+
+      expect(gitHub.issues, hasLength(1));
+      expect(gitHub.issues.single['title'], PipelineProblem.staleDaily.title);
+      expect(
+        '$log',
+        contains(
+          '::warning::Could not open a spend-warning issue (HTTP 500).\n',
+        ),
+      );
+      expect('$log', contains('::warning::Opened a pipeline-health issue.\n'));
+    });
+
+    test('isolates a 500 error on one label creation and still delivers '
+        'unaffected labels', () async {
+      final client = MockClient((request) async {
+        if (request.method == 'POST' && request.url.path.endsWith('/labels')) {
+          final body = jsonDecode(request.body) as Map<String, Object?>;
+          if (body['name'] == 'spend-warning') {
+            return http.Response('{"message": "Boom."}', 500);
+          }
+        }
+        return gitHub.answer(request);
+      });
+      final customDesk = AlertDesk(
+        client: client,
+        log: log,
+        token: testGitHubToken,
+        repository: testRepository,
+        wait: (_) async {},
+      );
+
+      await customDesk.raiseAll([
+        warning,
+        Alert.pipelineHealth(PipelineProblem.staleSweep),
+      ]);
+
+      expect(gitHub.issues, hasLength(1));
+      expect(gitHub.issues.single['title'], PipelineProblem.staleSweep.title);
+      expect(
+        '$log',
+        contains(
+          '::warning::Could not open a spend-warning issue (HTTP 500).\n',
+        ),
+      );
+    });
+
+    test('isolates a 500 error on one issue creation and still delivers '
+        'sibling alerts', () async {
+      final failingTitle = fdaAlert(2).title;
+      final client = MockClient((request) async {
+        if (request.method == 'POST' && request.url.path.endsWith('/issues')) {
+          final body = jsonDecode(request.body) as Map<String, Object?>;
+          if (body['title'] == failingTitle) {
+            return http.Response('{"message": "Boom."}', 500);
+          }
+        }
+        return gitHub.answer(request);
+      });
+      final customDesk = AlertDesk(
+        client: client,
+        log: log,
+        token: testGitHubToken,
+        repository: testRepository,
+        wait: (_) async {},
+      );
+
+      await customDesk.raiseAll([fdaAlert(1), fdaAlert(2), fdaAlert(3)]);
+
+      expect(gitHub.issues, hasLength(2));
+      expect([
+        for (final issue in gitHub.issues) issue['title'],
+      ], unorderedEquals([fdaAlert(1).title, fdaAlert(3).title]));
+      expect(
+        '$log',
+        contains(
+          '::warning::Could not open a tier1-quarantine issue (HTTP 500).\n',
+        ),
+      );
+    });
+
+    test(
+      'keeps concurrent in-flight requests at or below studiesAtOnce',
+      () async {
+        var inFlight = 0;
+        var peakInFlight = 0;
+        final client = MockClient((request) async {
+          inFlight++;
+          if (inFlight > peakInFlight) peakInFlight = inFlight;
+          await Future<void>.delayed(const Duration(milliseconds: 5));
+          try {
+            return await gitHub.answer(request);
+          } finally {
+            inFlight--;
+          }
+        });
+        final customDesk = AlertDesk(
+          client: client,
+          log: log,
+          token: testGitHubToken,
+          repository: testRepository,
+          wait: (_) async {},
+        );
+
+        final alerts = [for (var i = 1; i <= 10; i++) fdaAlert(i)];
+        await customDesk.raiseAll(alerts);
+
+        expect(gitHub.issues, hasLength(10));
+        expect(peakInFlight, greaterThan(1));
+        expect(peakInFlight, lessThanOrEqualTo(studiesAtOnce));
+      },
+    );
+
+    test('without GitHub logs every alert in order and sends no requests', () async {
+      final alerts = [
+        warning,
+        Alert.pipelineHealth(PipelineProblem.staleDaily),
+      ];
+      await desk(token: null).raiseAll(alerts);
+
+      expect(gitHub.requests, isEmpty);
+      expect(
+        '$log',
+        '::warning::spend-warning: ${warning.title}\n'
+            '::warning::pipeline-health: ${PipelineProblem.staleDaily.title}\n',
+      );
+    });
+
+    test('does nothing for an empty batch', () async {
+      await desk().raiseAll(const []);
+      expect(gitHub.requests, isEmpty);
+      expect('$log', isEmpty);
     });
   });
 }
