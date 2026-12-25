@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -492,5 +493,41 @@ void main() {
       firstEnvelope['mutated'] = true;
       expect(await signedSampleEdition(), isNot(contains('mutated')));
     });
+
+    test(
+      'completes in the caller zone after warming in another zone',
+      () async {
+        await sampleEditionSigner();
+        await signedSampleEdition();
+
+        var signerZoneMicrotasks = 0;
+        await runZoned(
+          () => sampleEditionSigner().then((signer) {
+            expect(signer.publicKey, hasLength(32));
+          }),
+          zoneSpecification: ZoneSpecification(
+            scheduleMicrotask: (self, parent, zone, f) {
+              signerZoneMicrotasks++;
+              parent.scheduleMicrotask(zone, f);
+            },
+          ),
+        );
+        expect(signerZoneMicrotasks, greaterThan(0));
+
+        var envelopeZoneMicrotasks = 0;
+        await runZoned(
+          () => signedSampleEdition().then((envelope) {
+            expect(envelope['key_id'], sampleKeyId);
+          }),
+          zoneSpecification: ZoneSpecification(
+            scheduleMicrotask: (self, parent, zone, f) {
+              envelopeZoneMicrotasks++;
+              parent.scheduleMicrotask(zone, f);
+            },
+          ),
+        );
+        expect(envelopeZoneMicrotasks, greaterThan(0));
+      },
+    );
   });
 }
