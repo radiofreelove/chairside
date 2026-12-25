@@ -120,6 +120,24 @@ void main() {
         AppCopy.dockAbout,
       ],
     );
+    final filterSummary = dock.querySelector('.tool-filter > summary')!;
+    expect(
+      wordsOf(filterSummary.querySelector('.filter-one')),
+      AppCopy.dockFilterCount(1),
+    );
+    expect(
+      wordsOf(filterSummary.querySelector('.filter-two')),
+      AppCopy.dockFilterCount(2),
+    );
+    final visitSummary = dock.querySelector('.tool-visit > summary')!;
+    expect(
+      wordsOf(visitSummary.querySelector('.visit-one')),
+      AppCopy.dockVisitPrepCount(1),
+    );
+    expect(
+      wordsOf(visitSummary.querySelector('.visit-two')),
+      AppCopy.dockVisitPrepCount(2),
+    );
     final turns = dock.querySelector('nav.turns')!;
     expect(turns.attributes['aria-label'], 'Sample edition pages');
     final links = turns.querySelectorAll('a.turn');
@@ -208,7 +226,13 @@ void main() {
     final end = studio.querySelector('#studio-page-end')!;
     final words = wordsOf(end);
     expect(words, contains(AppCopy.endCardHeadline));
+    expect(words, contains(AppCopy.endCardFilteredHeadline));
     expect(words, contains(AppCopy.endCardReminder));
+    expect(wordsOf(end.querySelector('h3.rest-all')), AppCopy.endCardHeadline);
+    expect(
+      wordsOf(end.querySelector('h3.rest-filtered')),
+      AppCopy.endCardFilteredHeadline,
+    );
     expect(
       end.querySelectorAll(
         'a, button, input, summary, label, select, textarea, [tabindex]',
