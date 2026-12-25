@@ -473,6 +473,7 @@ class _VisitNoteField extends StatelessWidget {
       label: AppCopy.visitNoteLabel,
       text: controller.state.visitNote,
       limit: maxVisitNoteLength,
+      showsCount: true,
       onChanged: controller.updateVisitNote,
     );
   }

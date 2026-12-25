@@ -108,8 +108,13 @@ final class ReaderJourneyTests: XCTestCase {
     let reader = try AppUnderTest()
     reader.press(ChairsideCopy.dockVisitPrep)
     let field = reader.field(ChairsideCopy.visitNoteLabel)
+    reader.expect(
+      reader.text(ChairsideCopy.questionCount(count: 0, limit: ChairsideLimits.maxVisitNoteLength)))
     reader.press(field)
     field.typeText(notes)
+    reader.expect(
+      reader.text(
+        ChairsideCopy.questionCount(count: notes.count, limit: ChairsideLimits.maxVisitNoteLength)))
     let keyboard = reader.app.keyboards.firstMatch
     reader.expect(keyboard)
     reader.press(ChairsideCopy.sheetClose)
@@ -122,6 +127,31 @@ final class ReaderJourneyTests: XCTestCase {
     reader.press(ChairsideCopy.dockVisitPrep)
     reader.expect(field)
     XCTAssertEqual(field.value as? String, notes)
+    reader.expect(
+      reader.text(
+        ChairsideCopy.questionCount(count: notes.count, limit: ChairsideLimits.maxVisitNoteLength)))
+  }
+
+  /// Typing past a private field's limit shows a trim notice that clears below the limit.
+  func testPrivateFieldShowsAndClearsTrimNotice() throws {
+    let reader = try AppUnderTest()
+    reader.press(ChairsideCopy.saveOff)
+    let field = reader.field(ChairsideCopy.privateNoteLabel)
+    reader.press(field)
+    let overLimit = String(repeating: "a", count: ChairsideLimits.maxQuestionLength + 1)
+    field.typeText(overLimit)
+    let notice = reader.text(ChairsideCopy.textTrimmed(limit: ChairsideLimits.maxQuestionLength))
+    reader.expect(notice)
+    reader.expect(
+      reader.text(
+        ChairsideCopy.questionCount(
+          count: ChairsideLimits.maxQuestionLength, limit: ChairsideLimits.maxQuestionLength)))
+    field.typeText(XCUIKeyboardKey.delete.rawValue)
+    reader.expectGone(notice)
+    reader.expect(
+      reader.text(
+        ChairsideCopy.questionCount(
+          count: ChairsideLimits.maxQuestionLength - 1, limit: ChairsideLimits.maxQuestionLength)))
   }
 
   /// A saved story brings a field onto the page below the sheets.

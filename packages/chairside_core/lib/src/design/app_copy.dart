@@ -111,8 +111,13 @@ abstract final class AppCopy {
   static const privateNoteLabel =
       'Question for my oncologist (up to 280 characters, private)';
 
-  /// How much of the question field is used.
+  /// How much of a private text field is used.
   static const questionCountTemplate = '{count} of {limit} characters';
+
+  /// Shown below a private text field when typed or pasted text is trimmed to
+  /// its limit.
+  static const textTrimmedTemplate =
+      'Text past {limit} characters was trimmed.';
 
   /// The line at the foot of every story.
   static const verificationFooter =
@@ -305,7 +310,8 @@ abstract final class AppCopy {
       'Nothing saved yet. Save a story to bring it to your next visit.';
 
   /// The label of the free-text visit note.
-  static const visitNoteLabel = 'Notes for this visit (private)';
+  static const visitNoteLabel =
+      'Notes for this visit (up to 4,000 characters, private)';
 
   /// The button that shares visit prep as text.
   static const visitShare = 'Share';
@@ -494,11 +500,13 @@ abstract final class AppCopy {
   static String visitSaved(String date) =>
       fillCopy(visitSavedTemplate, {'date': date});
 
-  /// How many characters of the question are used.
-  static String questionCount(int count) => fillCopy(questionCountTemplate, {
-    'count': '$count',
-    'limit': '$maxQuestionLength',
-  });
+  /// How many characters of a private text field are used.
+  static String questionCount(int count, {int limit = maxQuestionLength}) =>
+      fillCopy(questionCountTemplate, {'count': '$count', 'limit': '$limit'});
+
+  /// Shown when text typed or pasted into a private field exceeds [limit].
+  static String textTrimmed(int limit) =>
+      fillCopy(textTrimmedTemplate, {'limit': '$limit'});
 
   /// A filter toggle label with its inline story count, such as `Breast (2)`.
   static String filterCount(String label, int count) =>
@@ -574,6 +582,7 @@ abstract final class AppCopy {
     'auditStamp': auditStampTemplate,
     'privateNoteLabel': privateNoteLabel,
     'questionCount': questionCountTemplate,
+    'textTrimmed': textTrimmedTemplate,
     'verificationFooter': verificationFooter,
     'dockFilter': dockFilter,
     'dockFilterCount': dockFilterCountTemplate,

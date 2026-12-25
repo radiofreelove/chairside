@@ -1,8 +1,8 @@
 import 'package:chairside_core/chairside_core.dart';
 import 'package:chairside_core/samples.dart';
 import 'package:chairside_flutter/chairside_flutter.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/reader.dart';
@@ -176,6 +176,40 @@ void main() {
         'field: ${AppCopy.privateNoteLabel}',
         'text: ${AppCopy.questionCount(0)}',
       ]),
+    );
+    semantics.dispose();
+  });
+
+  testWidgets('visit note announces its limit, live count, and trim notice', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final reader = await _open(tester);
+    await reader.press(AppCopy.dockVisitPrep);
+    expect(
+      reader.heard,
+      containsAllInOrder([
+        'field: ${AppCopy.visitNoteLabel}',
+        'text: ${AppCopy.questionCount(0, limit: maxVisitNoteLength)}',
+      ]),
+    );
+
+    final field = find.descendant(
+      of: find.byType(ReaderSheet),
+      matching: find.byType(CupertinoTextField),
+    );
+    await tester.enterText(field, 'a' * (maxVisitNoteLength + 10));
+    await tester.pumpAndSettle();
+    expect(
+      reader.heard,
+      contains('news: ${AppCopy.textTrimmed(maxVisitNoteLength)}'),
+    );
+
+    await tester.enterText(field, 'a' * (maxVisitNoteLength - 1));
+    await tester.pumpAndSettle();
+    expect(
+      reader.heard,
+      isNot(contains('news: ${AppCopy.textTrimmed(maxVisitNoteLength)}')),
     );
     semantics.dispose();
   });

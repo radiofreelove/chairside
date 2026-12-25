@@ -1,6 +1,7 @@
 import 'package:chairside_core/chairside_core.dart';
 import 'package:chairside_core/samples.dart';
 import 'package:chairside_flutter/chairside_flutter.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fit.dart';
@@ -91,6 +92,39 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text(AppCopy.railEnd), findsOneWidget);
         await expectNoticeFits();
+      });
+
+      testWidgets('visit note trim notice fits on ${screen.name} at $scale', (
+        tester,
+      ) async {
+        final reader = await Reader.open(
+          tester,
+          screen: screen,
+          textScale: scale,
+        );
+        await reader.scroll(20000);
+        await reader.press(AppCopy.dockVisitPrep);
+        final field = find.descendant(
+          of: find.byType(ReaderSheet),
+          matching: find.byType(CupertinoTextField),
+        );
+        await tester.ensureVisible(field);
+        await tester.enterText(field, 'a' * (maxVisitNoteLength + 5));
+        await tester.pumpAndSettle();
+        expect(
+          find.text(
+            AppCopy.questionCount(
+              maxVisitNoteLength,
+              limit: maxVisitNoteLength,
+            ),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.text(AppCopy.textTrimmed(maxVisitNoteLength)),
+          findsOneWidget,
+        );
+        expectEverythingFits(tester, screen);
       });
     }
   }
