@@ -182,9 +182,18 @@ bool isExemptClinicalTerm(String word, String sourceText) {
   ).hasMatch(sourceText);
 }
 
-/// Whether [word] ends like the generic name of a cancer medicine.
-bool isMedicineName(String word) =>
-    word.length >= 7 && _medicineSuffix.hasMatch(word);
+/// Whether [word] ends like the generic name of a cancer medicine,
+/// including a four-letter biologic suffix such as `-tgvs`.
+bool isMedicineName(String word) {
+  final stem = word.replaceFirst(_biologicSuffix, '');
+  return stem.length >= 7 && _medicineSuffix.hasMatch(stem);
+}
+
+final _biologicSuffix = RegExp(
+  r'(?!-(?:free|like|only|safe|wide|long|term|line|part|base|test|care|'
+  r'dose|drug|cell)$)-[A-Za-z]{4}$',
+  caseSensitive: false,
+);
 
 final _medicineSuffix = RegExp(
   r'(?:mab|tinib|afenib|rafine|metinib|ciclib|parib|zomib|lisib|rasib|degib|'
@@ -192,7 +201,9 @@ final _medicineSuffix = RegExp(
   r'pitant|lutamide|terone|relin|relix|limus|oxifene|estrant|strogen|trozole|'
   r'apine|oxetine|domide|trexate|trexed|clax|mustine|fosfamide|zolomide|'
   r'mycin|dronate|asone|isolone|steride|thecin|tansine|vedotin|xaban|'
-  r'prodyl|statin)$',
+  r'prodyl|statin|fusp|tamig|(?<!\bint)(?<!\bp)ercept|cicept|tacept|grastim|'
+  r'gramostim|plestim|poetin|reotide|dotatate|tetraxetan|aluronidase|'
+  r'asparaginase|aspargase|rasburicase|vorinidase|glucarpidase)$',
   caseSensitive: false,
 );
 

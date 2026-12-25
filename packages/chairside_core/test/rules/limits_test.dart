@@ -195,6 +195,73 @@ void main() {
       expect(isExemptClinicalTerm('chemotherapy', 'no mention'), isFalse);
       expect(isExemptClinicalTerm('cancer', 'cancer'), isFalse);
     });
+
+    test(
+      'biologic four-letter suffixes and enzyme medicines from the source are '
+      'exempt',
+      () {
+        const terms = [
+          'zanquorimab-tgvs',
+          'hyaluronidase-fihj',
+          'zelvorafusp-tebn',
+          'zelvorercept-abcd',
+          'zelvoragrastim-sndz',
+          'hyaluronidase',
+          'asparaginase',
+          'pegaspargase',
+          'rasburicase',
+          'glucarpidase',
+        ];
+        final sourceText = 'Adults received ${terms.join(' and ')}.';
+        for (final term in terms) {
+          expect(isExemptClinicalTerm(term, sourceText), isTrue, reason: term);
+        }
+        for (final nonMedicine in [
+          'transaminases',
+          'phosphatase',
+          'polymerase',
+          'intercept',
+          'misconception',
+          'zanquorimab-free',
+          'open-label',
+        ]) {
+          expect(isMedicineName(nonMedicine), isFalse, reason: nonMedicine);
+          expect(
+            isExemptClinicalTerm(nonMedicine, nonMedicine),
+            isFalse,
+            reason: nonMedicine,
+          );
+        }
+        expect(isExemptClinicalTerm('zanquorimab-tgvs', 'no mention'), isFalse);
+
+        final biologicSource = SourceRecord(
+          sourceId: lungTrial.sourceId,
+          authority: lungTrial.authority,
+          title: 'Zanquorimab-tgvs with hyaluronidase-fihj',
+          text:
+              'Adults received zanquorimab-tgvs with hyaluronidase-fihj after '
+              'prior care.',
+          url: lungTrial.url,
+          publishedOn: lungTrial.publishedOn,
+          identifiers: lungTrial.identifiers,
+        );
+        final draft = lungStory(
+          whyItMatters:
+              'Adults took zanquorimab-tgvs with hyaluronidase-fihj after '
+              'prior care. Zanquorimab-tgvs and hyaluronidase-fihj were '
+              'compared with standard care. Zanquorimab-tgvs with '
+              'hyaluronidase-fihj slowed growth.',
+        );
+        expect(
+          checkLimits(draft, biologicSource).map((f) => f.rule),
+          isNot(contains(RuleId.readabilityCeiling)),
+        );
+        expect(
+          checkLimits(draft, lungTrial).map((f) => f.rule),
+          contains(RuleId.readabilityCeiling),
+        );
+      },
+    );
   });
 
   group('jargon in the first layer', () {

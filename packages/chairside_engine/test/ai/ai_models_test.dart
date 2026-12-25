@@ -65,7 +65,7 @@ void main() {
 
     final quotes = models.quoteAuditor;
     expect(quotes.stage, 'audit_quotes');
-    expect(quotes.maxOutputTokens, 1100);
+    expect(quotes.maxOutputTokens, 2400);
     expect(quotes.dailyCallCap, 8);
     expect(
       quotes.models.first.modelId,
@@ -80,7 +80,7 @@ void main() {
     expect(quotes.models.last.pricing.neuronsPerMillionOutput, 204805);
 
     final editorial = models.editorialAuditor;
-    expect(editorial.maxOutputTokens, 750);
+    expect(editorial.maxOutputTokens, 1200);
     expect(editorial.models.first.style, AnswerFormatStyle.guidedJson);
     expect(editorial.models.last.style, AnswerFormatStyle.chatCompletion);
     expect(editorial.models.last.pricing.neuronsPerMillionInput, 18182);

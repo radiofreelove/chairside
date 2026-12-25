@@ -103,7 +103,7 @@ void main() {
     expect(body(0), {
       'messages': messages,
       'temperature': 0,
-      'max_tokens': 1100,
+      'max_tokens': 2400,
       'response_format': {'type': 'json_schema', 'json_schema': prompt.schema},
     });
   });
@@ -116,7 +116,7 @@ void main() {
     expect(body(0), {
       'messages': messages,
       'temperature': 0,
-      'max_tokens': 750,
+      'max_tokens': 1200,
       'guided_json': prompt.schema,
     });
   });
@@ -141,7 +141,7 @@ void main() {
     expect(body(1), {
       'messages': messages,
       'temperature': 0,
-      'max_tokens': 750,
+      'max_tokens': 1200,
       'reasoning_effort': 'low',
       'response_format': {
         'type': 'json_schema',

@@ -56,7 +56,7 @@ Topics come from a fixed list of 13: breast, lung, colorectal and other digestiv
 | What we still don't know | 120 | 4 |
 | Correction note | 80 | |
 
-A card has two or three takeaways. The first layer (headline, why it matters, takeaways) may not read above grade 9.0 on the [Flesch-Kincaid scale](https://en.wikipedia.org/wiki/Flesch%E2%80%93Kincaid_readability_tests). Names that the reader cannot avoid, such as the name of a drug, do not count toward the grade.
+A card has two or three takeaways. The first layer (headline, why it matters, takeaways) may not read above grade 9.0 on the [Flesch-Kincaid scale](https://en.wikipedia.org/wiki/Flesch%E2%80%93Kincaid_readability_tests). Names that the reader cannot avoid, such as a medicine name (including four-letter biologic suffixes and oncology enzyme names) from the source, do not count toward the grade.
 
 ## The 58 rules
 
@@ -130,7 +130,7 @@ These run before any model sees a record. When an approved story waits overnight
 | `comparatorNotInSource` | A comparison that the source did not make |
 | `superiorityDirection` | Better, worse, or equal where the source says something else |
 | `survivalClaimUnsupported` | A claim that people lived longer without mature, statistically significant overall survival |
-| `verbatimQuoteUnmatched` | An auditor's quote that is not in the source word for word |
+| `verbatimQuoteUnmatched` | A supported source claim with no matching quote, or any non-empty auditor quote that is not in the source word for word |
 | `spendOrPrivacyContractViolated` | A request to a model that breaks the privacy or spending contract |
 
 ### Balance, scoring, and assembly

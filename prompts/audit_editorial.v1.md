@@ -24,7 +24,7 @@ Answer each with true or false. Choose false when you are unsure.
 
 Give whole numbers from 0 to 25 in `scores`.
 
-- `evidence_stage`: how strong this kind of evidence is. An approval, guideline, or large randomized trial scores high. A small or single-group study scores 16 or lower.
+- `evidence_stage`: how strong this kind of evidence is. A regulator's approval (including accelerated or conditional approval), a clinical guideline, or a large randomized trial scores 20 or higher. A standalone small or single-group study without a regulatory decision scores 16 or lower.
 - `patient_relevance`: how likely an adult in treatment is to raise this with a care team.
 - `clarity`: how plain and well ordered the card is.
 - `constructive_hope`: whether the hope in the card is earned by the result. Score 14 or lower when the main result is only slower tumor growth or tumor shrinkage with a small gain.
