@@ -302,4 +302,72 @@ void main() {
     await run([sourceJson('two', isRegulator: true)]);
     expect(seen(), {'item-1': 'accepted', 'item-2': 'accepted'});
   });
+
+  test(
+    'batches seenPages and recordSources across multiple sources and hosts',
+    () async {
+      sources.listings['a1'] = [
+        item(1, sourceId: 'a1'),
+        item(2, sourceId: 'a1'),
+      ];
+      sources.listings['a2'] = const SourceFormatException('a2 is down.');
+      sources.listings['b1'] = [
+        item(3, sourceId: 'b1'),
+        item(4, sourceId: 'b1'),
+      ];
+      sources.listings['b2'] = [
+        item(5, sourceId: 'b2'),
+        item(6, sourceId: 'b2'),
+        item(7, sourceId: 'b2'),
+      ];
+      sources.listings['c1'] = [item(8, sourceId: 'c1')];
+      sources.pages['https://one.example.org/item-5'] =
+          const PageFetchException('No answer.');
+      sources.pages['https://one.example.org/item-6'] =
+          const PageFetchException('No answer.');
+
+      database.requests = 0;
+      database.statements.clear();
+      final report = await run([
+        sourceJson('a1', host: 'a.example.org'),
+        sourceJson('a2', host: 'a.example.org'),
+        sourceJson('b1', host: 'b.example.org'),
+        sourceJson('b2', host: 'b.example.org'),
+        sourceJson('c1', host: 'c.example.org'),
+      ]);
+
+      expect(sources.mostAtOnce, 3);
+      // 1 seenPages + 1 recordSources + 1 knownStudyKeys + 1 saveIntake.
+      expect(database.requests, 4);
+      expect(
+        database.statements.where((sql) => sql.contains('FROM seen_urls')),
+        hasLength(1),
+      );
+      expect(report.sourceCount, 5);
+      expect(report.troubledSources, {'a2': 1, 'b2': 1});
+      expect(report.counts, {
+        'listed': 8,
+        'new_studies': 5,
+        'dropped': 0,
+        'unreadable': 2,
+      });
+      expect(
+        sources.asked,
+        isNot(contains('open https://one.example.org/item-7')),
+      );
+      expect(
+        database.rows(
+          'SELECT source_id, consecutive_failures, last_item_count '
+          'FROM source_health ORDER BY source_id',
+        ),
+        [
+          {'source_id': 'a1', 'consecutive_failures': 0, 'last_item_count': 2},
+          {'source_id': 'a2', 'consecutive_failures': 1, 'last_item_count': 0},
+          {'source_id': 'b1', 'consecutive_failures': 0, 'last_item_count': 2},
+          {'source_id': 'b2', 'consecutive_failures': 1, 'last_item_count': 3},
+          {'source_id': 'c1', 'consecutive_failures': 0, 'last_item_count': 1},
+        ],
+      );
+    },
+  );
 }

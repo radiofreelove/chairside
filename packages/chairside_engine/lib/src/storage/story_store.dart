@@ -43,6 +43,39 @@ final class StoredStory {
 /// An edition together with the signed envelope around it.
 typedef SignedEdition = ({SignedEditionEnvelope envelope, Edition edition});
 
+/// A flag to save on a published [story].
+@immutable
+final class StoryFlag {
+  /// Creates a flag update.
+  const StoryFlag({required this.story, required this.notices});
+
+  /// The published story to flag.
+  final StoredStory story;
+
+  /// The notices that wait for a person.
+  final Set<IntegritySignal> notices;
+}
+
+/// A retraction or withdrawal to save on a published [story].
+@immutable
+final class StoryRetraction {
+  /// Creates a retraction update.
+  const StoryRetraction({
+    required this.story,
+    required this.status,
+    required this.note,
+  });
+
+  /// The published story to take down.
+  final StoredStory story;
+
+  /// Whether the study was retracted or withdrawn.
+  final RetractionStatus status;
+
+  /// The public note explaining why the story was taken down.
+  final String note;
+}
+
 /// Remembers approved stories and signed editions.
 final class StoryStore {
   /// Creates a store in [_database].
@@ -383,6 +416,68 @@ final class StoryStore {
       now: now,
     );
   }
+
+  /// Saves [flags] and [retractions] in one transaction.
+  Future<void> recordSweep({
+    required DateTime now,
+    List<StoryFlag> flags = const [],
+    List<StoryRetraction> retractions = const [],
+  }) async {
+    if (flags.isEmpty && retractions.isEmpty) return;
+    final at = formatUtcTimestamp(now);
+    await _database.batch([
+      for (final some in flags.slices(_storiesPerStatement))
+        Sql(
+          'UPDATE published_stories SET retraction_status = ?, updated_at = ?, '
+          "audit_json = json_set(audit_json, '\$.notices', "
+          "json(json_extract(v.value, '\$[1]')), '\$.dismissed', "
+          "json(json_extract(v.value, '\$[2]'))) "
+          'FROM json_each(?) AS v '
+          "WHERE published_stories.story_id = json_extract(v.value, '\$[0]')",
+          [
+            RetractionStatus.flagged.wire,
+            at,
+            jsonEncode([
+              for (final it in some)
+                [
+                  it.story.story.id,
+                  [for (final signal in it.notices) signal.name],
+                  [for (final signal in it.story.dismissed) signal.name],
+                ],
+            ]),
+          ],
+        ),
+      for (final some in retractions.slices(_storiesPerStatement)) ...[
+        Sql(
+          'UPDATE published_stories SET '
+          "retraction_status = json_extract(v.value, '\$[1]'), "
+          'retracted_at = ?, '
+          "correction_note = json_extract(v.value, '\$[2]'), "
+          'updated_at = ? '
+          'FROM json_each(?) AS v '
+          "WHERE published_stories.story_id = json_extract(v.value, '\$[0]')",
+          [
+            at,
+            at,
+            jsonEncode([
+              for (final it in some)
+                [it.story.story.id, it.status.wire, it.note],
+            ]),
+          ],
+        ),
+        Sql(
+          'UPDATE studies SET integrity_status = ? '
+          'WHERE cluster_key IN (SELECT value FROM json_each(?))',
+          [
+            IntegrityStatus.retracted.name,
+            jsonEncode([for (final it in some) it.story.clusterKey]),
+          ],
+        ),
+      ],
+    ]);
+  }
+
+  static const _storiesPerStatement = 20;
 
   Future<void> _setNotices(
     StoredStory story,

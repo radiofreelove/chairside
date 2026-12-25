@@ -764,4 +764,118 @@ void main() {
       expect(log.toLowerCase(), isNot(contains(secret.toLowerCase())));
     }
   });
+
+  group('batched database writes', () {
+    Future<int> runStaleRejection(int count) async {
+      final local = NewsRoom();
+      addTearDown(local.close);
+      for (var i = 1; i <= count; i++) {
+        local.listFdaNotice(i);
+      }
+      await local.run(hasModels: false);
+      local.sources.listings.clear();
+      final pending = await local.stores.studies.pending();
+      local.now = local.now.add(const Duration(days: 26));
+      local.database.requests = 0;
+
+      expect(await local.run(), RunStatus.succeeded);
+      expect(local.alerts(), [
+        for (final s in pending) 'FDA notice held back: ${s.source.url}',
+      ], reason: 'Tier 1 alerts stay in original study order');
+      return local.database.requests;
+    }
+
+    test(
+      'rejecting multiple stale studies uses constant D1 requests',
+      () async {
+        final one = await runStaleRejection(1);
+        final five = await runStaleRejection(5);
+        expect(five, one);
+      },
+    );
+
+    Future<int> runIntegrityQuarantine(int count) async {
+      final local = NewsRoom();
+      addTearDown(local.close);
+      for (var i = 1; i <= count; i++) {
+        local
+          ..listFdaNotice(i, doi: '10.5555/fda.$i')
+          ..notices['10.5555/fda.$i'] = ['retraction'];
+      }
+      await local.run(hasModels: false);
+      local.sources.listings.clear();
+      final pending = await local.stores.studies.pending();
+      local.database.requests = 0;
+
+      expect(await local.run(), RunStatus.succeeded);
+      expect(local.alerts(), [
+        for (final s in pending) 'FDA notice held back: ${s.source.url}',
+      ], reason: 'Tier 1 alerts stay in original study order');
+      return local.database.requests;
+    }
+
+    test(
+      'checking integrity for multiple studies uses constant D1 requests',
+      () async {
+        final one = await runIntegrityQuarantine(1);
+        final five = await runIntegrityQuarantine(5);
+        expect(five, one);
+      },
+    );
+
+    Future<int> runDuplicateRejection(int duplicateCount) async {
+      final local = NewsRoom();
+      addTearDown(local.close);
+      const nct = 'NCT09999999';
+      local.listStudy(1, nct: nct);
+      await local.run();
+      local.sources.listings.clear();
+      local.now = local.now.add(const Duration(days: 1));
+      for (var i = 2; i < 2 + duplicateCount; i++) {
+        local.listStudy(i, nct: nct);
+      }
+      await local.run(hasModels: false);
+      local.sources.listings.clear();
+      local.database.requests = 0;
+
+      expect(await local.run(), RunStatus.succeeded);
+      return local.database.requests;
+    }
+
+    test(
+      'rejecting multiple duplicate trials uses constant D1 requests',
+      () async {
+        final one = await runDuplicateRejection(1);
+        final five = await runDuplicateRejection(5);
+        expect(five, one);
+      },
+    );
+
+    test('a failing integrity batch rolls back and raises no alerts', () async {
+      room
+        ..listFdaNotice(1, doi: '10.5555/fda.1')
+        ..listFdaNotice(2, doi: '10.5555/fda.2')
+        ..notices['10.5555/fda.1'] = ['retraction']
+        ..notices['10.5555/fda.2'] = ['withdrawal'];
+      await room.run(hasModels: false);
+      room.sources.listings.clear();
+      room.database.execute(
+        'CREATE TRIGGER fail_second_fda BEFORE UPDATE ON seen_urls '
+        "WHEN NEW.canonical_url = 'https://two.example.org/notice-2' "
+        "BEGIN SELECT RAISE(ABORT, 'simulated failure'); END",
+      );
+
+      await expectLater(room.run(), throwsA(isA<CloudflareException>()));
+      expect(room.alerts(), isEmpty);
+      expect(room.standing(), {'notice-1': 'pending', 'notice-2': 'pending'});
+      expect(
+        room.database.rows(
+          'SELECT DISTINCT integrity_status AS it FROM studies',
+        ),
+        [
+          {'it': 'unavailable'},
+        ],
+      );
+    });
+  });
 }

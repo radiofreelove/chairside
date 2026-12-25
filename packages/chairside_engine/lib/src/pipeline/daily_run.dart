@@ -14,6 +14,7 @@ import '../storage/pipeline_stores.dart';
 import '../storage/run_log.dart';
 import '../storage/story_store.dart';
 import '../storage/study.dart';
+import '../storage/study_store.dart';
 import 'decision.dart';
 import 'edition_publisher.dart';
 import 'editorial_desk.dart';
@@ -141,14 +142,19 @@ final class DailyRun {
   Future<List<Study>> _nextStudies(EditorialDesk desk) async {
     final today = CalendarDate.fromInstant(_now());
     final fresh = <Study>[];
+    final stale = <({Study study, TurnedDown answer})>[];
     for (final study in await _stores.studies.pending()) {
       final findings = checkFreshness(study.source, today: today);
       if (findings.isEmpty) {
         fresh.add(study);
       } else {
-        await _turnDown(study, TurnedDown.by(findings, StudyStatus.rejected));
+        stale.add((
+          study: study,
+          answer: TurnedDown.by(findings, StudyStatus.rejected),
+        ));
       }
     }
+    await _turnDownMany(stale);
     return fresh
         .sorted(
           (a, b) => _firstDifference([
@@ -166,30 +172,41 @@ final class DailyRun {
 
   /// Gate 2. A study that nobody could check stays where it is.
   Future<List<Study>> _checkIntegrity(List<Study> studies) async {
+    if (studies.isEmpty) return const [];
     final reports = await Future.wait([
       for (final study in studies) _integrity.check(study.source),
     ]);
     final clear = <Study>[];
+    final checks = <StudyCheck>[];
+    final quarantined = <({Study study, TurnedDown answer})>[];
+    var unchecked = 0;
     for (final (index, report) in reports.indexed) {
       final study = studies[index].withCheck(report);
       final status = IntegrityStatus.of(report.signals);
-      await _stores.studies.recordCheck(study, status);
-      _count('checked');
+      StudyDecision? decision;
       switch (status) {
         case IntegrityStatus.clear:
           clear.add(study);
         case IntegrityStatus.unavailable:
-          _count('unchecked');
+          unchecked++;
         case _:
-          await _turnDown(
-            study,
-            TurnedDown.by(
-              checkIntegrity(report.signals),
-              StudyStatus.quarantined,
-            ),
+          final answer = TurnedDown.by(
+            checkIntegrity(report.signals),
+            StudyStatus.quarantined,
+          );
+          quarantined.add((study: study, answer: answer));
+          decision = StudyDecision(
+            study: study,
+            status: answer.status,
+            reason: answer.reason,
           );
       }
+      checks.add(StudyCheck(study: study, status: status, decision: decision));
     }
+    await _stores.studies.recordChecks(checks, now: _now());
+    _count('checked', checks.length);
+    if (unchecked > 0) _count('unchecked', unchecked);
+    await _recordTurnedDown(quarantined);
     return clear;
   }
 
@@ -203,6 +220,7 @@ final class DailyRun {
         if (study.source.identifiers.nct case final nct?) trialKey(nct),
     }, now: _now());
     final others = <Study>[];
+    final repeats = <({Study study, TurnedDown answer})>[];
     for (final study in studies) {
       final findings = checkDuplicates(
         study.source,
@@ -212,9 +230,13 @@ final class DailyRun {
       if (findings.isEmpty) {
         others.add(study);
       } else {
-        await _turnDown(study, TurnedDown.by(findings, StudyStatus.rejected));
+        repeats.add((
+          study: study,
+          answer: TurnedDown.by(findings, StudyStatus.rejected),
+        ));
       }
     }
+    await _turnDownMany(repeats);
     return others;
   }
 
@@ -367,15 +389,38 @@ final class DailyRun {
       now: _now(),
       reason: answer.reason,
     );
-    _count('turned_down');
-    for (final reason in answer.reason.split(', ')) {
-      _reasons[reason] = (_reasons[reason] ?? 0) + 1;
-    }
-    if (study.source.authority == SourceAuthority.usFda &&
-        answer.status != StudyStatus.notNews) {
-      await _alerts.raise(
-        Alert.tier1Quarantine(url: study.source.url, rules: answer.rules),
-      );
+    await _recordTurnedDown([(study: study, answer: answer)]);
+  }
+
+  Future<void> _turnDownMany(
+    List<({Study study, TurnedDown answer})> turnedDown,
+  ) async {
+    if (turnedDown.isEmpty) return;
+    await _stores.studies.decideMany([
+      for (final (:study, :answer) in turnedDown)
+        StudyDecision(
+          study: study,
+          status: answer.status,
+          reason: answer.reason,
+        ),
+    ], now: _now());
+    await _recordTurnedDown(turnedDown);
+  }
+
+  Future<void> _recordTurnedDown(
+    List<({Study study, TurnedDown answer})> turnedDown,
+  ) async {
+    for (final (:study, :answer) in turnedDown) {
+      _count('turned_down');
+      for (final reason in answer.reason.split(', ')) {
+        _reasons[reason] = (_reasons[reason] ?? 0) + 1;
+      }
+      if (study.source.authority == SourceAuthority.usFda &&
+          answer.status != StudyStatus.notNews) {
+        await _alerts.raise(
+          Alert.tier1Quarantine(url: study.source.url, rules: answer.rules),
+        );
+      }
     }
   }
 

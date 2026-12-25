@@ -226,4 +226,72 @@ void main() {
       expect(log, isNot(contains(secret)));
     }
   });
+
+  group('batched sweep writes', () {
+    Future<(int requests, List<Object?> alerts)> runMultiSweep(
+      int storyCount,
+    ) async {
+      final local = NewsRoom();
+      addTearDown(local.close);
+      for (var i = 1; i <= storyCount; i++) {
+        local.listStudy(i);
+      }
+      await local.run();
+      local.now = DateTime.utc(2027, 1, 18, 9, 24);
+      final published = await local.stores.stories.publishedSince(
+        CalendarDate.parse('2026-01-01'),
+      );
+      expect(published, hasLength(storyCount));
+      for (final (index, item) in published.indexed) {
+        final doi = item.story.primarySource.identifiers.doi!;
+        local.notices[doi] = index.isEven
+            ? ['retraction']
+            : ['expression_of_concern'];
+      }
+      local.database.requests = 0;
+      await local.sweep();
+      expect(local.alerts(), [
+        for (final (index, item) in published.indexed)
+          if (index.isEven)
+            'Took down story ${item.story.id}'
+          else
+            'Read a notice about story ${item.story.id}: the journal '
+                'published an expression of concern',
+      ]);
+      return (local.database.requests, local.alerts());
+    }
+
+    test(
+      'flagging and retracting multiple stories uses constant D1 requests',
+      () async {
+        final (twoRequests, _) = await runMultiSweep(2);
+        final (fourRequests, _) = await runMultiSweep(4);
+        expect(fourRequests, twoRequests);
+      },
+    );
+
+    test('a failing sweep batch rolls back and raises no alerts', () async {
+      await publishTwoStudies();
+      final firstId = await storyAbout(1);
+      final secondId = await storyAbout(2);
+      room.notices[doi(1)] = ['expression_of_concern'];
+      room.notices[doi(2)] = ['retraction'];
+      room.database.execute(
+        'CREATE TRIGGER fail_second_sweep BEFORE UPDATE ON published_stories '
+        "WHEN NEW.story_id = '$secondId' "
+        "BEGIN SELECT RAISE(ABORT, 'simulated failure'); END",
+      );
+
+      await expectLater(room.sweep(), throwsA(isA<CloudflareException>()));
+      expect(room.alerts(), isEmpty);
+      expect(
+        (await room.stores.stories.byId(firstId))!.status,
+        RetractionStatus.clear,
+      );
+      expect(
+        (await room.stores.stories.byId(secondId))!.status,
+        RetractionStatus.clear,
+      );
+    });
+  });
 }

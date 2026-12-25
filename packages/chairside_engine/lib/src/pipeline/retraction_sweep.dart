@@ -55,49 +55,50 @@ final class RetractionSweep {
         _integrity.signalsFor(it.story.primarySource.identifiers),
     ]);
     final counts = {'checked': stories.length};
+    final flags = <StoryFlag>[];
+    final retractions = <StoryRetraction>[];
+    final alerts = <Alert>[];
     for (final (index, it) in stories.indexed) {
-      final result = await _handle(it, answers[index]);
-      if (answers[index].contains(IntegritySignal.unreachable)) {
+      final signals = answers[index];
+      if (signals.contains(IntegritySignal.unreachable)) {
         counts['unchecked'] = (counts['unchecked'] ?? 0) + 1;
       }
-      if (result != null) counts[result] = (counts[result] ?? 0) + 1;
+      final open = signals.difference(it.dismissed);
+      final status = retractionStatusFor(open);
+      switch (status) {
+        case RetractionStatus.clear:
+          break;
+        case RetractionStatus.flagged:
+          final waiting = {
+            ...it.notices,
+            ...open.difference(const {IntegritySignal.unreachable}),
+          };
+          if (waiting.length > it.notices.length) {
+            flags.add(StoryFlag(story: it, notices: waiting));
+          }
+          alerts.add(Alert.needsHumanReview(story: it.story, notices: waiting));
+          counts['flagged'] = (counts['flagged'] ?? 0) + 1;
+        case RetractionStatus.retracted || RetractionStatus.withdrawn:
+          retractions.add(
+            StoryRetraction(story: it, status: status, note: noteFor(status)),
+          );
+          alerts.add(Alert.retractionExecuted(story: it.story, status: status));
+          counts['retracted'] = (counts['retracted'] ?? 0) + 1;
+      }
+    }
+    if (flags.isNotEmpty || retractions.isNotEmpty) {
+      await _stores.stories.recordSweep(
+        flags: flags,
+        retractions: retractions,
+        now: _now(),
+      );
+    }
+    for (final alert in alerts) {
+      await _alerts.raise(alert);
     }
     if (await _refresh()) counts['refreshed'] = 1;
     _report(counts);
     return counts;
-  }
-
-  /// Acts on what the registries said about a story and names what happened.
-  Future<String?> _handle(StoredStory it, Set<IntegritySignal> signals) async {
-    final open = signals.difference(it.dismissed);
-    final status = retractionStatusFor(open);
-    switch (status) {
-      case RetractionStatus.clear:
-        return null;
-      case RetractionStatus.flagged:
-        final waiting = {
-          ...it.notices,
-          ...open.difference(const {IntegritySignal.unreachable}),
-        };
-        if (waiting.length > it.notices.length) {
-          await _stores.stories.flag(it, waiting, now: _now());
-        }
-        await _alerts.raise(
-          Alert.needsHumanReview(story: it.story, notices: waiting),
-        );
-        return 'flagged';
-      case RetractionStatus.retracted || RetractionStatus.withdrawn:
-        await _stores.stories.retract(
-          it,
-          status,
-          note: noteFor(status),
-          now: _now(),
-        );
-        await _alerts.raise(
-          Alert.retractionExecuted(story: it.story, status: status),
-        );
-        return 'retracted';
-    }
   }
 
   /// Brings the live edition up to date. This also delivers a retraction from

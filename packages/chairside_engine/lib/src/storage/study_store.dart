@@ -2,9 +2,50 @@ import 'dart:convert';
 
 import 'package:chairside_core/chairside_core.dart';
 import 'package:collection/collection.dart';
+import 'package:meta/meta.dart';
 
 import 'd1_client.dart';
 import 'study.dart';
+
+/// One decision to record for a [study].
+@immutable
+final class StudyDecision {
+  /// Creates a decision.
+  const StudyDecision({
+    required this.study,
+    required this.status,
+    this.integrity,
+    this.reason,
+  });
+
+  /// The study whose wait is ending.
+  final Study study;
+
+  /// Where the study ends up.
+  final StudyStatus status;
+
+  /// The integrity status to save, or null to keep what is there.
+  final IntegrityStatus? integrity;
+
+  /// Rule names or a few plain words, and never any text from the source.
+  final String? reason;
+}
+
+/// One integrity check to record for a [study], with an optional [decision].
+@immutable
+final class StudyCheck {
+  /// Creates an integrity check entry.
+  const StudyCheck({required this.study, required this.status, this.decision});
+
+  /// The study after applying its integrity report.
+  final Study study;
+
+  /// What the integrity services said.
+  final IntegrityStatus status;
+
+  /// A decision that ends the study's wait in the same transaction, if any.
+  final StudyDecision? decision;
+}
 
 /// How long journal text may be kept after a decision.
 const sourceTextDays = 14;
@@ -231,6 +272,43 @@ final class StudyStore {
         ],
       );
 
+  /// Saves integrity [checks] and any attached decisions in one transaction.
+  Future<void> recordChecks(
+    List<StudyCheck> checks, {
+    required DateTime now,
+  }) async {
+    if (checks.isEmpty) return;
+    final at = formatUtcTimestamp(now);
+    final decisions = [for (final check in checks) ?check.decision];
+    await _database.batch([
+      for (final some in checks.slices(_studiesPerStatement))
+        Sql(
+          'UPDATE studies SET '
+          "doi = json_extract(v.value, '\$[1]'), "
+          "nct = json_extract(v.value, '\$[2]'), "
+          "pmid = json_extract(v.value, '\$[3]'), "
+          "registry_metadata_json = json_extract(v.value, '\$[4]'), "
+          "integrity_status = json_extract(v.value, '\$[5]') "
+          'FROM json_each(?) AS v '
+          "WHERE studies.cluster_key = json_extract(v.value, '\$[0]')",
+          [
+            jsonEncode([
+              for (final check in some)
+                [
+                  check.study.clusterKey,
+                  check.study.source.identifiers.doi,
+                  check.study.source.identifiers.nct,
+                  check.study.source.identifiers.pmid,
+                  _metadataOf(check.study),
+                  check.status.name,
+                ],
+            ]),
+          ],
+        ),
+      ..._decideStatements(decisions, at: at),
+    ]);
+  }
+
   /// Leaves [study] waiting after a model gave no usable answer about it.
   Future<void> tryLater(Study study) => _database.run(
     'UPDATE studies SET registry_metadata_json = '
@@ -260,6 +338,59 @@ final class StudyStore {
       urlFingerprint(study.source.url),
     ]),
   ]);
+
+  /// Ends the wait of every study in [decisions] in one transaction.
+  Future<void> decideMany(
+    List<StudyDecision> decisions, {
+    required DateTime now,
+  }) async {
+    if (decisions.isEmpty) return;
+    await _database.batch(
+      _decideStatements(decisions, at: formatUtcTimestamp(now)),
+    );
+  }
+
+  static List<Sql> _decideStatements(
+    List<StudyDecision> decisions, {
+    required String at,
+  }) => [
+    for (final some in decisions.slices(_studiesPerStatement)) ...[
+      Sql(
+        'UPDATE studies SET '
+        "pipeline_status = json_extract(v.value, '\$[1]'), "
+        'decision_at = ?, '
+        "integrity_status = coalesce(json_extract(v.value, '\$[2]'), "
+        'integrity_status) '
+        'FROM json_each(?) AS v '
+        "WHERE studies.cluster_key = json_extract(v.value, '\$[0]')",
+        [
+          at,
+          jsonEncode([
+            for (final it in some)
+              [it.study.clusterKey, it.status.wire, it.integrity?.name],
+          ]),
+        ],
+      ),
+      Sql(
+        'UPDATE seen_urls SET '
+        "drop_reason = json_extract(v.value, '\$[1]') "
+        'FROM json_each(?) AS v '
+        "WHERE seen_urls.url_hash = json_extract(v.value, '\$[0]')",
+        [
+          jsonEncode([
+            for (final it in some)
+              [
+                urlFingerprint(it.study.source.url),
+                if (it.reason == null)
+                  it.status.wire
+                else
+                  '${it.status.wire}: ${it.reason}',
+              ],
+          ]),
+        ],
+      ),
+    ],
+  ];
 
   /// Deletes journal text, and quotes from it, two weeks after the decision.
   ///
