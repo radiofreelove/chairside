@@ -252,7 +252,7 @@ final class ReaderJourneyTests: XCTestCase {
     reader.closeSheet()
 
     // Saved stories are ordered most-recently-saved first: secondHeadline at 1, firstHeadline at 2.
-    reader.turn(to: 2)
+    reader.turn(to: 2, of: 2)
     reader.expect(reader.text(firstHeadline))
     reader.press(ChairsideCopy.saveOn)
     reader.expect(reader.text(ChairsideCopy.endCardSavedHeadline))
