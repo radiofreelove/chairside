@@ -24,6 +24,8 @@ jobs:
     permissions:
       actions: read
       contents: read
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -38,6 +40,32 @@ jobs:
           gh run download "$GITHUB_RUN_ID" --name corrections --dir config
       - name: Build the website
         run: dart run chairside_site
+      - name: Record the site manifest
+        run: |
+          set -euo pipefail
+          if [ ! -d build/site ]; then
+            echo "::error::build/site is missing."
+            exit 1
+          fi
+          mapfile -d '' files < <(find build/site -type f -print0 | LC_ALL=C sort -z)
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "::error::build/site is empty."
+            exit 1
+          fi
+          sha256sum "${files[@]}" > build/site-manifest.sha256
+          manifest_digest=$(sha256sum build/site-manifest.sha256 | awk '{print $1}')
+          {
+            echo "### Website build manifest"
+            echo ""
+            echo "- Files: \`${#files[@]}\`"
+            echo "- Manifest: \`build/site-manifest.sha256\`"
+            echo "- SHA-256: \`$manifest_digest\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "Site manifest (${#files[@]} files) SHA-256: $manifest_digest"
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: build/site-manifest.sha256
       - name: Publish it and check it live
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
