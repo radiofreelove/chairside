@@ -311,22 +311,18 @@ private struct VisitNoteField: View {
   }
 }
 
-/// Share and print actions that stay synchronized with the latest visit prep text.
+/// Share and print actions that appear only when visit prep has exportable content.
 private struct VisitPrepActions: View {
   let model: ReaderModel
 
   var body: some View {
-    let prep = model.visitPrep
-    if !prep.isEmpty {
+    if model.hasVisitPrepExport {
       VStack(alignment: .leading, spacing: ChairsideLayoutTokens.Space.m) {
         if model.hasRetractedSaved {
           Words(ChairsideCopy.visitRetractedExcluded, ChairsideType.note)
         }
         CapsuleGroup {
-          ShareLink(item: prep.plainText) {
-            CapsuleFace(label: ChairsideCopy.visitShare)
-          }
-          .buttonStyle(PressStyle())
+          ShareButton(model: model)
           PrintButton(model: model)
         }
       }
@@ -334,37 +330,52 @@ private struct VisitPrepActions: View {
   }
 }
 
-/// Prints visit prep in large type.
-private struct PrintButton: View {
-  /// Where the button is, because the print sheet of an iPad points at it.
-  @MainActor
-  final class Place {
-    weak var view: UIView?
+/// Where an action button sits, so share and print sheets on iPad can point at it.
+@MainActor
+private final class ButtonPlace {
+  weak var view: UIView?
+}
+
+/// Captures the backing `UIView` of a button without blocking touches.
+private struct ButtonPlaceReader: UIViewRepresentable {
+  let place: ButtonPlace
+
+  func makeUIView(context: Context) -> UIView {
+    let view = UIView()
+    view.isUserInteractionEnabled = false
+    place.view = view
+    return view
   }
 
+  func updateUIView(_ view: UIView, context: Context) {}
+}
+
+/// Shares visit prep plain text on demand.
+private struct ShareButton: View {
   let model: ReaderModel
 
-  @State private var place = Place()
+  @State private var place = ButtonPlace()
+
+  var body: some View {
+    CapsuleButton(label: ChairsideCopy.visitShare) {
+      PageSharer.shareText(model.visitPrep.plainText, from: place.view)
+    }
+    .background(ButtonPlaceReader(place: place))
+  }
+}
+
+/// Prints visit prep in large type.
+private struct PrintButton: View {
+  let model: ReaderModel
+
+  @State private var place = ButtonPlace()
 
   var body: some View {
     CapsuleButton(label: ChairsideCopy.visitPrint) {
       PagePrinter.printPage(
         model.visitPrep.printHTML, named: ChairsideCopy.visitTitle, from: place.view)
     }
-    .background(PlaceReader(place: place))
-  }
-
-  private struct PlaceReader: UIViewRepresentable {
-    let place: Place
-
-    func makeUIView(context: Context) -> UIView {
-      let view = UIView()
-      view.isUserInteractionEnabled = false
-      place.view = view
-      return view
-    }
-
-    func updateUIView(_ view: UIView, context: Context) {}
+    .background(ButtonPlaceReader(place: place))
   }
 }
 

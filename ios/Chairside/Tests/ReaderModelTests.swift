@@ -745,7 +745,6 @@ final class ReaderModelTests: XCTestCase {
 
     let unrelatedChanges = LockedCounter()
     let questionChanges = LockedCounter()
-    let visitPrepChanges = LockedCounter()
 
     withObservationTracking {
       _ = model.comfort
@@ -756,6 +755,7 @@ final class ReaderModelTests: XCTestCase {
       _ = model.emptyNotice
       _ = model.retractedSavedNotice
       _ = model.hasRetractedSaved
+      _ = model.hasVisitPrepExport
       _ = model.isSaved(first.id)
       _ = model.isRetracted(first.id)
       _ = model.hasNod(first.id)
@@ -772,12 +772,6 @@ final class ReaderModelTests: XCTestCase {
       questionChanges.increment()
     }
 
-    withObservationTracking {
-      _ = model.visitPrep
-    } onChange: {
-      visitPrepChanges.increment()
-    }
-
     var typed = ""
     for step in 1...50 {
       typed.append(step.isMultiple(of: 10) ? " " : "q")
@@ -786,9 +780,123 @@ final class ReaderModelTests: XCTestCase {
 
     XCTAssertEqual(unrelatedChanges.value, 0)
     XCTAssertGreaterThan(questionChanges.value, 0)
-    XCTAssertGreaterThan(visitPrepChanges.value, 0)
     XCTAssertEqual(model.question(for: first.id), typed)
     XCTAssertTrue(model.visitPrep.plainText.contains(typed))
+  }
+
+  func testHasVisitPrepExportTransitionsAcrossNotesSavedStoriesAndRetractions() async throws {
+    let device = try TestDevice(for: self)
+    await device.server.serve(try samples.first())
+    let model = await device.launch()
+    let first = model.stories[0]
+    let second = model.stories[1]
+
+    XCTAssertFalse(model.hasVisitPrepExport)
+
+    // Typing the first character into visitNote flips hasVisitPrepExport immediately.
+    let firstCharFlip = LockedCounter()
+    withObservationTracking {
+      _ = model.hasVisitPrepExport
+    } onChange: {
+      firstCharFlip.increment()
+    }
+    model.updateVisitNote("A")
+    XCTAssertTrue(model.hasVisitPrepExport)
+    XCTAssertEqual(firstCharFlip.value, 1)
+
+    // Subsequent non-empty keystrokes do not invalidate hasVisitPrepExport.
+    let typingChanges = LockedCounter()
+    withObservationTracking {
+      _ = model.hasVisitPrepExport
+    } onChange: {
+      typingChanges.increment()
+    }
+    model.updateVisitNote("Ask about side effects.")
+    model.updateVisitNote("Ask about side effects and labs.")
+    XCTAssertEqual(typingChanges.value, 0)
+    XCTAssertTrue(model.hasVisitPrepExport)
+    XCTAssertTrue(model.visitPrep.plainText.contains("Ask about side effects and labs."))
+
+    // Clearing the last character flips hasVisitPrepExport back to false immediately.
+    let clearFlip = LockedCounter()
+    withObservationTracking {
+      _ = model.hasVisitPrepExport
+    } onChange: {
+      clearFlip.increment()
+    }
+    model.updateVisitNote("")
+    XCTAssertFalse(model.hasVisitPrepExport)
+    XCTAssertEqual(clearFlip.value, 1)
+
+    // Saving a story enables export; editing or clearing visitNote does not flip it.
+    model.toggleSave(first.id)
+    XCTAssertTrue(model.hasVisitPrepExport)
+    let noteWithSavedChanges = LockedCounter()
+    withObservationTracking {
+      _ = model.hasVisitPrepExport
+    } onChange: {
+      noteWithSavedChanges.increment()
+    }
+    model.updateVisitNote("Bring medication list.")
+    model.updateVisitNote("")
+    XCTAssertEqual(noteWithSavedChanges.value, 0)
+    XCTAssertTrue(model.hasVisitPrepExport)
+
+    // Retracting the only saved story disables export while visitNote is empty.
+    await device.server.serve(try samples.second())
+    await model.refresh()
+    XCTAssertTrue(model.hasRetractedSaved)
+    XCTAssertFalse(model.hasVisitPrepExport)
+
+    // Typing into visitNote re-enables export even when all saved stories are retracted.
+    model.updateVisitNote("Ask about follow-up.")
+    XCTAssertTrue(model.hasVisitPrepExport)
+    XCTAssertTrue(model.visitPrep.plainText.contains("Ask about follow-up."))
+    XCTAssertFalse(model.visitPrep.plainText.contains(first.headline))
+    model.updateVisitNote("")
+    XCTAssertFalse(model.hasVisitPrepExport)
+
+    // Saving an active story enables export; removing disables it; undo restores it.
+    model.toggleSave(second.id)
+    XCTAssertTrue(model.hasVisitPrepExport)
+    model.toggleSave(second.id)
+    XCTAssertFalse(model.hasVisitPrepExport)
+    model.undoRemove()
+    XCTAssertTrue(model.hasVisitPrepExport)
+  }
+
+  func testSinglePassUpdateQuestionReturnsCleanedTextOnlyWhenChanged() async throws {
+    let device = try TestDevice(for: self)
+    await device.server.serve(try samples.first())
+    let model = await device.launch()
+    let story = model.stories[0]
+    let savedOn = try XCTUnwrap(ChairsideDate("2026-12-23"))
+
+    var machine = ReaderStateMachine(trustedKeys: [:], state: model.state)
+    // Unsaved story returns nil and makes no changes.
+    XCTAssertNil(machine.updateQuestion(story.id, "Ignored while unsaved"))
+
+    machine.toggleSave(story.id, on: savedOn)
+    let cleaned = machine.updateQuestion(story.id, "Line one\r\nLine two\u{0007}")
+    XCTAssertEqual(cleaned, "Line one\nLine two")
+    XCTAssertEqual(machine.state.savedStory(story.id)?.question, "Line one\nLine two")
+
+    // Repeating identical cleaned text returns nil.
+    XCTAssertNil(machine.updateQuestion(story.id, "Line one\nLine two"))
+
+    // Text over the 280-character limit truncates once and returns nil on further overflow.
+    let atLimit = String(repeating: "a", count: ChairsideLimits.maxQuestionLength)
+    XCTAssertEqual(machine.updateQuestion(story.id, atLimit + "extra"), atLimit)
+    XCTAssertNil(machine.updateQuestion(story.id, atLimit + "more"))
+
+    // On-demand share text reflects both the updated question and visit note.
+    model.toggleSave(story.id)
+    model.updateQuestion(story.id, "Could this trial apply to me?")
+    model.updateVisitNote("Bring biopsy report.")
+    let shareText = model.visitPrep.plainText
+    XCTAssertTrue(shareText.contains(story.headline))
+    XCTAssertTrue(shareText.contains("Could this trial apply to me?"))
+    XCTAssertTrue(shareText.contains("Bring biopsy report."))
   }
 
   func testLeavingAndTurningPagesFlushPendingNoteEditsSynchronously() async throws {
