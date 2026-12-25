@@ -26,6 +26,22 @@ enum ControlKind {
   disclosure,
 }
 
+/// Tells focused controls how to scroll clear of pinned bars on the page.
+class FocusReveal extends InheritedWidget {
+  /// Creates a scope that reveals focused controls via [reveal].
+  const FocusReveal({required this.reveal, required super.child, super.key});
+
+  /// Scrolls the enclosing page so [target] sits clear of pinned bars.
+  final void Function(BuildContext target) reveal;
+
+  /// Calls the enclosing [reveal] callback for [target], if one is in scope.
+  static void revealIfPresent(BuildContext target) =>
+      target.getInheritedWidgetOfExactType<FocusReveal>()?.reveal(target);
+
+  @override
+  bool updateShouldNotify(FocusReveal oldWidget) => reveal != oldWidget.reveal;
+}
+
 /// Anything that can be pressed, with a finger, a key, or assistive
 /// technology.
 class Pressable extends StatefulWidget {
@@ -77,13 +93,21 @@ class _PressableState extends State<Pressable> {
 
   void _setPressed(bool isPressed) => setState(() => _isPressed = isPressed);
 
+  void _handleFocusHighlight(bool hasFocus) {
+    setState(() => _hasFocus = hasFocus);
+    if (!hasFocus) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _hasFocus) FocusReveal.revealIfPresent(context);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = ReaderTheme.of(context);
     final Pressable(:kind, :isOn, :order, :onPressed) = widget;
     Widget control = FocusableActionDetector(
       mouseCursor: SystemMouseCursors.click,
-      onShowFocusHighlight: (hasFocus) => setState(() => _hasFocus = hasFocus),
+      onShowFocusHighlight: _handleFocusHighlight,
       actions: {
         ActivateIntent: CallbackAction<ActivateIntent>(
           onInvoke: (_) {

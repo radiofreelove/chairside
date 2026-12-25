@@ -15,7 +15,7 @@ The page for readers is [readchairside.com/accessibility](https://readchairside.
 | Fatigue, trouble concentrating | One story on a page, one sentence first, a reading grade of 9 at most, and an end |
 | VoiceOver | Headings, labels, values, and a reading order that follows the page, even when the main button moves to the left thumb. Progress and evidence are spoken in words. Saved story fields and remove buttons in visit prep include the story headline, and removing a story announces the change and moves focus to the next card or the empty-state message. |
 | Listening instead of reading | A story can be read aloud with the voices on the device. That voice stays silent while VoiceOver runs. |
-| Voice Control and Switch Control | Every control has a visible name, and its accessible name starts with those visible words so it answers to either form. Keyboard focus uses a visible ring around buttons and text fields and hands off to the arriving page when no sheet is open. |
+| Voice Control and Switch Control | Every control has a visible name, and its accessible name starts with those visible words so it answers to either form. Keyboard focus uses a visible ring around buttons and text fields, traverses the active page in reading order before entering the dock in tool-to-turn order, scrolls focused story controls clear of the dock and its fade band, and hands off to the arriving page when no sheet is open. |
 | Motion sickness | With **Reduce Motion**, nothing moves at all |
 | Trouble with layered surfaces | With **Reduce Transparency**, the dock is solid |
 

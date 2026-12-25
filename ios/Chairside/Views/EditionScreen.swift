@@ -47,8 +47,9 @@ struct EditionScreen: View {
       name: page.name, focus: $focus, keyboardFocus: $keyboardFocus,
       allowsKeyboardFocus: allowsKeyboardFocus,
       bottomRoom: bottomRoom(above: dock),
-      isTyping: isTypingOnPage, rows: dock.layout == .stacked ? buttons : nil)
-    ZStack(alignment: .bottom) {
+      bottomPadding: bottomPadding(above: dock),
+      rows: dock.layout == .stacked ? buttons : nil)
+    ZStack {
       Color(token: theme.palette.canvas)
       ZStack {
         content(of: page, in: frame)
@@ -56,10 +57,16 @@ struct EditionScreen: View {
           .transition(turning)
       }
       .animation(theme.animation(Tokens.Motion.advance), value: page)
-      if dock.height > 0, !isTypingOnPage {
-        DockFade(height: dock.height + theme.bottomMargin - Tokens.Space.xxl)
-        Dock(shape: dock, actions: buttons)
-          .padding(.bottom, theme.bottomMargin)
+      .safeAreaInset(edge: .bottom, spacing: 0) {
+        if isTypingOnPage {
+          DoneBar(surface: theme.palette.canvas, isTyping: true) { Keyboard.hide() }
+        } else if dock.height > 0 {
+          ZStack(alignment: .bottom) {
+            DockFade(height: dock.height + theme.bottomMargin - Tokens.Space.xxl)
+            Dock(shape: dock, actions: buttons)
+              .padding(.bottom, theme.bottomMargin)
+          }
+        }
       }
     }
     // A keyboard that belongs to a sheet moves nothing on the page below.
@@ -92,6 +99,12 @@ struct EditionScreen: View {
     dock.height == 0
       ? theme.bottomMargin + Tokens.Space.xl
       : dock.height + theme.bottomMargin + Tokens.Space.xxl
+  }
+
+  /// Extra bottom scroll padding beyond the dock or `DoneBar` safe-area inset.
+  private func bottomPadding(above dock: DockShape) -> Double {
+    if isTypingOnPage { return 0 }
+    return dock.height == 0 ? theme.bottomMargin + Tokens.Space.xl : Tokens.Space.xxl
   }
 
   // MARK: Pages
@@ -169,8 +182,8 @@ private struct PageFrame {
   /// The space that the dock covers.
   let bottomRoom: Double
 
-  /// Whether the reader is typing on the page.
-  let isTyping: Bool
+  /// Extra bottom scroll padding beyond the safe-area inset.
+  let bottomPadding: Double
 
   /// The buttons that left the dock, if any.
   let rows: DockActions?
@@ -238,6 +251,7 @@ private struct ScrollingPage<Background: View, Content: View>: View {
     let limit = header.scrollsAway ? theme.safeTop : header.full - header.strip
     ZStack(alignment: .top) {
       background
+        .ignoresSafeArea(edges: .bottom)
       // The header is named first, because a page is heard in this order. The
       // index puts it in front of the page all the same.
       Group {
@@ -270,12 +284,7 @@ private struct ScrollingPage<Background: View, Content: View>: View {
       }
       .scrollDismissesKeyboard(.interactively)
       .safeAreaPadding(.top, cover)
-      .safeAreaPadding(.bottom, frame.isTyping ? 0 : frame.bottomRoom)
-      .safeAreaInset(edge: .bottom, spacing: 0) {
-        if frame.isTyping {
-          DoneBar(surface: theme.palette.canvas, isTyping: true) { Keyboard.hide() }
-        }
-      }
+      .safeAreaPadding(.bottom, frame.bottomPadding)
     }
     .coordinateSpace(.named(pageSpace))
     .accessibilityElement(children: .contain)
