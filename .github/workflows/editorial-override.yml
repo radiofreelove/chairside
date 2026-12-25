@@ -57,16 +57,9 @@ jobs:
 
       # Also after a run that failed: the change is on record by then, and the
       # next run brings it to readers.
-      - name: See whether the public list of corrections changed
+      - uses: ./.github/actions/upload-corrections
         id: corrections
         if: "!cancelled()"
-        run: git diff --quiet config/corrections.json || echo "changed=true" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: "!cancelled() && steps.corrections.outputs.changed == 'true'"
-        with:
-          name: corrections
-          path: config/corrections.json
-          if-no-files-found: error
 
   corrections:
     name: Corrections

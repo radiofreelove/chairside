@@ -159,11 +159,61 @@ void main() {
       final run = steps.indexWhere(
         (step) => '${step['run']}'.contains('dart run chairside_engine'),
       );
-      for (final step in steps.skip(run + 1)) {
-        expect(step['if'], startsWith('!cancelled()'), reason: name);
-      }
-      expect(steps.skip(run + 1), hasLength(2), reason: name);
+      final after = steps.skip(run + 1).toList();
+      expect(after, hasLength(1), reason: name);
+      expect(
+        after.single['uses'],
+        './.github/actions/upload-corrections',
+        reason: name,
+      );
+      expect(after.single['id'], 'corrections', reason: name);
+      expect(after.single['if'], '!cancelled()', reason: name);
     }
+
+    final actionFile = File(
+      p.join(
+        repositoryRoot(),
+        '.github',
+        'actions',
+        'upload-corrections',
+        'action.yml',
+      ),
+    );
+    final action = loadYaml(actionFile.readAsStringSync()) as YamlMap;
+    expect(jsonEncode(action).contains('secrets.'), isFalse);
+
+    final outputs = action['outputs'] as YamlMap;
+    final changedOutput = outputs['changed'] as YamlMap;
+    expect(changedOutput['value'], r'${{ steps.diff.outputs.changed }}');
+
+    final runs = action['runs'] as YamlMap;
+    expect(runs['using'], 'composite');
+    final actionSteps = (runs['steps'] as YamlList).cast<YamlMap>().toList();
+    expect(actionSteps, hasLength(2));
+
+    final diffStep = actionSteps[0];
+    expect(diffStep['id'], 'diff');
+    expect(diffStep['shell'], 'bash');
+    expect(
+      '${diffStep['run']}',
+      allOf(
+        contains('git diff --quiet config/corrections.json'),
+        contains('changed=true'),
+        contains(r'$GITHUB_OUTPUT'),
+      ),
+    );
+
+    final uploadStep = actionSteps[1];
+    expect('${uploadStep['uses']}', startsWith('actions/upload-artifact@'));
+    expect(
+      uploadStep['if'],
+      "!cancelled() && steps.diff.outputs.changed == 'true'",
+    );
+    expect(uploadStep['with'], {
+      'name': 'corrections',
+      'path': 'config/corrections.json',
+      'if-no-files-found': 'error',
+    });
   });
 
   test('the documents name the times at which the schedules run', () {
