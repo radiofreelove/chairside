@@ -1,6 +1,8 @@
 import UIKit
 import XCTest
 
+@testable import Chairside
+
 /// The measuring that decides which complaints of Apple's audit count.
 @MainActor
 final class MeasuredContrastTests: XCTestCase {
@@ -253,19 +255,55 @@ final class MeasuredContrastTests: XCTestCase {
 
   func testSpokenControlLabelsMapToVisibleWordsBeforeMeasuringRoom() {
     XCTAssertEqual(
-      AuditedScreen.visibleWords(forControlLabel: "Saved, 0 stories"), "Saved (0)")
+      AuditedScreen.visibleWords(forControlLabel: "Saved, 0 stories", copy: controlCopy),
+      "Saved (0)")
     XCTAssertEqual(
-      AuditedScreen.visibleWords(forControlLabel: "Lung, 1 story"), "Lung (1)")
+      AuditedScreen.visibleWords(forControlLabel: "Lung, 1 story", copy: controlCopy),
+      "Lung (1)")
     XCTAssertEqual(
-      AuditedScreen.visibleWords(forControlLabel: "Read story: Headline"), "Read story")
+      AuditedScreen.visibleWords(forControlLabel: "Read story: Headline", copy: controlCopy),
+      "Read story")
     XCTAssertEqual(
-      AuditedScreen.visibleWords(forControlLabel: "Remove Headline"), "Remove")
+      AuditedScreen.visibleWords(forControlLabel: "Remove Headline", copy: controlCopy),
+      "Remove")
     XCTAssertEqual(
-      AuditedScreen.visibleWords(forControlLabel: ChairsideCopy.dockVisitPrepRetracted),
+      AuditedScreen.visibleWords(
+        forControlLabel: ChairsideCopy.visitConfirmRemove, copy: controlCopy),
+      ChairsideCopy.visitConfirmRemove)
+    XCTAssertEqual(
+      AuditedScreen.visibleWords(
+        forControlLabel: ChairsideCopy.dockVisitPrepRetracted, copy: controlCopy),
       ChairsideCopy.dockVisitPrep)
-    XCTAssertEqual(AuditedScreen.visibleWords(forControlLabel: "Show 6 stories"), "Show 6 stories")
+    XCTAssertEqual(
+      AuditedScreen.visibleWords(forControlLabel: "Show 6 stories", copy: controlCopy),
+      "Show 6 stories")
     XCTAssertNotNil(
       cutOff("Saved, 0 stories", (120, 52), (288, 70), onAControl: true))
+  }
+
+  private var controlCopy: AuditedScreen.ControlCopy {
+    AuditedScreen.ControlCopy(
+      rules: [
+        .init(
+          spoken: ChairsideCopy.dockVisitPrepRetracted,
+          drawn: ChairsideCopy.dockVisitPrep,
+          isPrefix: false),
+        .init(
+          spoken: ChairsideCopy.visitConfirmRemove,
+          drawn: ChairsideCopy.visitConfirmRemove,
+          isPrefix: false),
+        .init(
+          spoken: ChairsideCopy.visitReadStoryLabel(headline: ""),
+          drawn: ChairsideCopy.visitReadStory,
+          isPrefix: true),
+        .init(
+          spoken: ChairsideCopy.visitRemoveStory(headline: ""),
+          drawn: ChairsideCopy.visitRemove,
+          isPrefix: true),
+      ],
+      oneStorySuffix: ChairsideCopy.filterCountAccessibleOne(label: ""),
+      drawnFilterCount: { ChairsideCopy.filterCount(label: $0, count: $1) },
+      spokenFilterMany: { ChairsideCopy.filterCountAccessibleMany(label: $0, count: $1) })
   }
 
   private func cutOff(
@@ -274,7 +312,8 @@ final class MeasuredContrastTests: XCTestCase {
   ) -> String? {
     AuditedScreen.excuse(
       forWordsCutOff: words, from: standard.map { CGSize(width: $0.0, height: $0.1) },
-      to: largest.map { CGSize(width: $0.0, height: $0.1) }, onAControl: isOnControl)
+      to: largest.map { CGSize(width: $0.0, height: $0.1) }, onAControl: isOnControl,
+      copy: controlCopy)
   }
 
   // MARK: Screens
