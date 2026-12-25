@@ -78,11 +78,13 @@ List<Story> selectStories({
 
 /// Sorts by score, best first. Equal scores keep the order of [tieOrder].
 List<Story> _byScore(List<Story> stories, {List<Story>? tieOrder}) {
-  final order = tieOrder ?? [...stories];
+  final order = tieOrder ?? stories;
+  final rank = <Story, int>{};
+  for (var i = 0; i < order.length; i++) {
+    rank.putIfAbsent(order[i], () => i);
+  }
   return stories..sort((a, b) {
     final byScore = b.audit.compositeScore.compareTo(a.audit.compositeScore);
-    return byScore != 0
-        ? byScore
-        : order.indexOf(a).compareTo(order.indexOf(b));
+    return byScore != 0 ? byScore : (rank[a] ?? -1).compareTo(rank[b] ?? -1);
   });
 }

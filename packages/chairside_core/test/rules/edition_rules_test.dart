@@ -123,6 +123,25 @@ void main() {
       ]);
     });
 
+    test('keeps exact tie-breaking order across 200 tied candidates', () {
+      final approved = [
+        for (var i = 0; i < 200; i++)
+          story(i, supportive: i == 50 || i == 100 || i == 150, score: 85),
+      ];
+      final originalIds = [for (final item in approved) item.id];
+
+      final chosen = select(approved);
+      expect(chosen, [
+        storyId(0),
+        storyId(1),
+        storyId(2),
+        storyId(3),
+        storyId(50),
+        storyId(100),
+      ]);
+      expect([for (final item in approved) item.id], originalIds);
+    });
+
     test('what it selects always passes the edition rules', () {
       for (var supportive = 0; supportive <= 8; supportive++) {
         for (var other = 0; other <= 8; other++) {
