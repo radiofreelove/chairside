@@ -49,6 +49,18 @@ struct SavedStorySummary: Hashable, Identifiable, Sendable {
   var id: String { story.id }
 }
 
+/// The state of reading a story aloud.
+enum ReadingState: Equatable, Sendable {
+  /// Nothing is being read aloud.
+  case idle
+
+  /// Actively speaking the story with this id.
+  case speaking(String)
+
+  /// Paused on the story with this id.
+  case paused(String)
+}
+
 /// An isolated text slice observed only by the field editing that note.
 @MainActor
 @Observable
@@ -94,12 +106,14 @@ final class ReaderModel {
   /// The most recently removed saved story in this session, or nil.
   private(set) var lastRemoved: RemovedSavedStory?
 
+  /// The current read-aloud playback state.
+  private(set) var readingState = ReadingState.idle
+
   private var savedIDs: Set<String> = []
   private var retractedSavedIDs: Set<String> = []
   private var request = EditionRequest.running
   private var isManualRefresh = false
   private var openNotes: Set<String> = []
-  private var storyReadAloud: String?
   private var visitPrepRevision: UInt64 = 0
 
   @ObservationIgnored private var machine: ReaderStateMachine
@@ -277,10 +291,10 @@ final class ReaderModel {
     }
   }
 
-  /// Falls silent and flushes pending note edits when the app leaves the screen.
+  /// Pauses active speech and flushes pending note edits when the app leaves the screen.
   func leave() {
     hasLeft = true
-    stopReading()
+    pauseListening()
     store.flush()
   }
 
@@ -521,22 +535,40 @@ final class ReaderModel {
     }
   }
 
-  /// Whether a story is being read aloud.
-  func isReadingAloud(_ storyID: String) -> Bool { storyReadAloud == storyID }
+  /// Whether a story is actively being read aloud.
+  func isReadingAloud(_ storyID: String) -> Bool { readingState == .speaking(storyID) }
 
-  /// Reads `story` aloud with whatever is open, or stops.
+  /// Whether reading aloud is paused on `storyID`.
+  func isPausedReading(_ storyID: String) -> Bool { readingState == .paused(storyID) }
+
+  /// Reads `story` aloud with whatever is open, or stops an active reading.
   func toggleListening(to story: ChairsideStory) {
-    guard storyReadAloud == nil else { return stopReading() }
-    storyReadAloud = story.id
+    guard readingState == .idle else { return stopReading() }
+    readingState = .speaking(story.id)
     let script = story.listenScript(
       withNotes: self[hasOpenNotes: story.id],
       isRetracted: state.savedStory(story.id)?.isRetracted ?? false)
-    voice.read(script) { [weak self] in self?.storyReadAloud = nil }
+    voice.read(script) { [weak self] in self?.readingState = .idle }
   }
 
-  private func stopReading() {
-    guard storyReadAloud != nil else { return }
-    storyReadAloud = nil
+  /// Pauses active speech at the current word.
+  func pauseListening() {
+    guard case .speaking(let storyID) = readingState else { return }
+    readingState = .paused(storyID)
+    voice.pause()
+  }
+
+  /// Resumes paused speech from where it stopped.
+  func resumeListening() {
+    guard case .paused(let storyID) = readingState else { return }
+    readingState = .speaking(storyID)
+    voice.resume()
+  }
+
+  /// Stops reading aloud and discards the current position.
+  func stopReading() {
+    guard readingState != .idle else { return }
+    readingState = .idle
     voice.stop()
   }
 

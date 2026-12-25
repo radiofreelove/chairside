@@ -140,7 +140,8 @@ final class _ReaderSnapshot {
       hasVisitPrep = controller.hasVisitPrepExport,
       hasRetractedSaved = controller.hasRetractedSaved,
       openNotes = Set<String>.of(controller.openNoteIds),
-      speakingId = controller.speakingStoryId;
+      speakingId = controller.speakingStoryId,
+      isSpeechPaused = controller.isSpeechPaused;
 
   final ComfortPreferences comfort;
   final EditionDeck deck;
@@ -162,6 +163,7 @@ final class _ReaderSnapshot {
   final bool hasRetractedSaved;
   final Set<String> openNotes;
   final String? speakingId;
+  final bool isSpeechPaused;
 
   bool changedFor(ReaderAspect aspect, _ReaderSnapshot old) => switch (aspect) {
     _SimpleAspect(name: 'comfort') => comfort != old.comfort,
@@ -191,7 +193,8 @@ final class _ReaderSnapshot {
           retractedIds.contains(storyId) !=
               old.retractedIds.contains(storyId) ||
           nods.contains(storyId) != old.nods.contains(storyId) ||
-          (speakingId == storyId) != (old.speakingId == storyId),
+          (speakingId == storyId) != (old.speakingId == storyId) ||
+          (speakingId == storyId && isSpeechPaused != old.isSpeechPaused),
     _StoryQuestionAspect(:final storyId) =>
       savedIds.contains(storyId) != old.savedIds.contains(storyId) ||
           questions[storyId] != old.questions[storyId],

@@ -40,6 +40,7 @@ final class ReaderController extends ChangeNotifier {
   var _isAsking = false;
   late EditionDeck _deck;
   String? _speakingId;
+  var _isSpeechPaused = false;
 
   /// What the app can ask of the device.
   final ReaderDevice device;
@@ -245,18 +246,25 @@ final class ReaderController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Whether a story is being read aloud.
-  bool isSpeaking(String storyId) => _speakingId == storyId;
+  /// Whether a story is actively being read aloud.
+  bool isSpeaking(String storyId) => _speakingId == storyId && !_isSpeechPaused;
 
-  /// The id of the story currently being read aloud, or null.
+  /// Whether reading aloud is paused on [storyId].
+  bool isPaused(String storyId) => _speakingId == storyId && _isSpeechPaused;
+
+  /// The id of the story currently being read aloud or paused, or null.
   String? get speakingStoryId => _speakingId;
 
-  /// Reads [story] aloud with whatever is open, or stops.
+  /// Whether the active read-aloud session is paused.
+  bool get isSpeechPaused => _isSpeechPaused;
+
+  /// Reads [story] aloud with whatever is open, or stops an active reading.
   void toggleListening(Story story) {
     if (_speakingId != null) {
       _stopSpeaking();
     } else {
       _speakingId = story.id;
+      _isSpeechPaused = false;
       device.speak(
         listenScript(
           story,
@@ -265,6 +273,7 @@ final class ReaderController extends ChangeNotifier {
         ),
         whenDone: () {
           _speakingId = null;
+          _isSpeechPaused = false;
           notifyListeners();
         },
       );
@@ -272,9 +281,36 @@ final class ReaderController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Pauses active speech at the current word.
+  void pauseListening() {
+    if (_speakingId == null || _isSpeechPaused) return;
+    _isSpeechPaused = true;
+    device.pauseSpeaking();
+    notifyListeners();
+  }
+
+  /// Resumes paused speech from where it stopped.
+  void resumeListening() {
+    if (_speakingId == null || !_isSpeechPaused) return;
+    _isSpeechPaused = false;
+    device.resumeSpeaking();
+    notifyListeners();
+  }
+
+  /// Stops reading aloud and discards the current position.
+  void stopListening() {
+    if (_speakingId == null) return;
+    _stopSpeaking();
+    notifyListeners();
+  }
+
+  /// Pauses active speech when the app leaves the screen.
+  void leave() => pauseListening();
+
   void _stopSpeaking() {
     if (_speakingId == null) return;
     _speakingId = null;
+    _isSpeechPaused = false;
     device.stopSpeaking();
   }
 

@@ -546,12 +546,12 @@ final class ReaderModelTests: XCTestCase {
     let model = await device.launch()
     let story = model.stories[0]
     let changes: [(String, @MainActor () async -> Void)] = [
-      ("the reader stops it", { model.toggleListening(to: story) }),
+      ("the reader stops it", { model.stopReading() }),
+      ("the reader toggles it off", { model.toggleListening(to: story) }),
       ("a page turns", { model.turnOn() }),
       ("the edition starts again", { model.turnToTop() }),
       ("the filter changes", { model.showSavedOnly() }),
       ("the filter opens", { model.showEverything() }),
-      ("the app leaves the screen", { model.leave() }),
     ]
     for (reason, change) in changes {
       model.toggleListening(to: story)
@@ -632,6 +632,89 @@ final class ReaderModelTests: XCTestCase {
     model.showSavedOnly()
     model.toggleListening(to: story)
     model.toggleSave(story.id)
+    XCTAssertNil(device.voice.lines)
+  }
+
+  func testReadingAloudCanPauseResumeAndStop() async throws {
+    let device = try TestDevice(for: self)
+    await device.server.serve(try samples.first())
+    let model = await device.launch()
+    let story = model.stories[0]
+
+    XCTAssertEqual(model.readingState, .idle)
+    model.toggleListening(to: story)
+    XCTAssertEqual(model.readingState, .speaking(story.id))
+    XCTAssertTrue(model.isReadingAloud(story.id))
+    XCTAssertFalse(model.isPausedReading(story.id))
+
+    model.pauseListening()
+    XCTAssertEqual(model.readingState, .paused(story.id))
+    XCTAssertFalse(model.isReadingAloud(story.id))
+    XCTAssertTrue(model.isPausedReading(story.id))
+    XCTAssertEqual(device.voice.pauses, 1)
+    XCTAssertNotNil(device.voice.lines)
+
+    model.resumeListening()
+    XCTAssertEqual(model.readingState, .speaking(story.id))
+    XCTAssertTrue(model.isReadingAloud(story.id))
+    XCTAssertFalse(model.isPausedReading(story.id))
+    XCTAssertEqual(device.voice.resumes, 1)
+
+    model.stopReading()
+    XCTAssertEqual(model.readingState, .idle)
+    XCTAssertNil(device.voice.lines)
+  }
+
+  func testLeavingPausesActiveSpeechWithoutAutoResumingOnReturn() async throws {
+    let device = try TestDevice(for: self)
+    await device.server.serve(try samples.first())
+    let model = await device.launch()
+    let story = model.stories[0]
+
+    model.toggleListening(to: story)
+    model.leave()
+    XCTAssertEqual(model.readingState, .paused(story.id))
+    XCTAssertTrue(device.voice.isPaused)
+    XCTAssertNotNil(device.voice.lines)
+    XCTAssertEqual(device.voice.pauses, 1)
+    XCTAssertEqual(device.voice.stops, 0)
+
+    await model.comeBack()
+    XCTAssertEqual(model.readingState, .paused(story.id), "Returning must not auto-play")
+    XCTAssertEqual(device.voice.resumes, 0)
+
+    model.resumeListening()
+    XCTAssertEqual(model.readingState, .speaking(story.id))
+    XCTAssertEqual(device.voice.resumes, 1)
+  }
+
+  func testPausedReadingStopsOnNavigationFilterWithdrawalOrSystemCancel() async throws {
+    let device = try TestDevice(for: self)
+    await device.server.serve(try samples.first())
+    let model = await device.launch()
+    let story = model.stories[0]
+
+    // Page turn while paused stops speech.
+    model.toggleListening(to: story)
+    model.pauseListening()
+    model.turnOn()
+    XCTAssertEqual(model.readingState, .idle)
+    XCTAssertNil(device.voice.lines)
+
+    // Filter change while paused stops speech.
+    model.turnToTop()
+    model.toggleListening(to: story)
+    model.pauseListening()
+    model.showSavedOnly()
+    XCTAssertEqual(model.readingState, .idle)
+    XCTAssertNil(device.voice.lines)
+
+    // System cancellation while paused returns cleanly to idle.
+    model.showEverything()
+    model.toggleListening(to: story)
+    model.pauseListening()
+    device.voice.finish()
+    XCTAssertEqual(model.readingState, .idle)
     XCTAssertNil(device.voice.lines)
   }
 

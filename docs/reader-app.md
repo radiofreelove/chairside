@@ -14,7 +14,7 @@ It is not in the App Store yet. The [roadmap](roadmap.md) shows what is missing.
 | Comfort | Light or evening colors, three steps of text size on top of the device's own, and the side of the thumb |
 | Visit prep | Saved stories with saved date, clinical identifiers, any correction notice, a private question each, direct story and source links, inline confirmation before removing a story with a question or from an earlier edition, an in-session undo bar after removal, a note for the visit, and one page to share or print |
 | About | How stories are made, links to the method, the corrections, and the privacy policy, and a way to report an error |
-| Listen | Reads a story aloud on the device, starting with the study badge, headline, and evidence certainty before the summary. A saved story that was retracted starts with its warning. |
+| Listen | Reads a story aloud on the device, starting with the study badge, headline, and evidence certainty before the summary. Readers can pause and resume at the current word, or stop completely; leaving the app pauses active speech without auto-playing on return. A saved story that was retracted starts with its warning. |
 | Quiet nod | A private mark that a story mattered. Nobody else sees it. |
 
 [Design system](design-system.md) describes how all of this looks.

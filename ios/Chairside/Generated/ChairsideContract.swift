@@ -1344,6 +1344,8 @@ enum ChairsideCopy {
   static let nodOff = "Leave a quiet nod"
   static let nodOn = "Noted quietly"
   static let listenOff = "Listen"
+  static let listenPause = "Pause listening"
+  static let listenResume = "Resume listening"
   static let listenOn = "Stop listening"
   static let layerTwoToggle = "Go deeper: study notes"
   static let layerTwoOpen = "Open"

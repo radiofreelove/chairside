@@ -37,6 +37,8 @@ void main() {
       ..printPage('<p>Page</p>')
       ..openLink('https://example.org/')
       ..speak(['One.', 'Two.'], whenDone: () => isDone = true)
+      ..pauseSpeaking()
+      ..resumeSpeaking()
       ..stopSpeaking();
     debugPrint = log;
 
@@ -47,6 +49,8 @@ void main() {
       'Print: <p>Page</p>',
       'Open: https://example.org/',
       'Say: One.\nTwo.',
+      'Pause speaking.',
+      'Resume speaking.',
       'Stop speaking.',
     ]);
     // The button keeps saying Stop until it is pressed.

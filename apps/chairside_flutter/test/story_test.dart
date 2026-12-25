@@ -277,6 +277,85 @@ void main() {
     expect(reader.device.speaking, isNull);
   });
 
+  testWidgets('listening can pause, resume, and pause on leave', (
+    tester,
+  ) async {
+    final reader = await Reader.open(tester);
+    await reader.press(AppCopy.listenOff);
+    expect(reader.button(AppCopy.listenPause), findsOneWidget);
+    expect(reader.button(AppCopy.listenOn), findsOneWidget);
+    expect(reader.button(AppCopy.listenOff), findsNothing);
+
+    await reader.press(AppCopy.listenPause);
+    expect(reader.device.isPaused, isTrue);
+    expect(reader.device.pauses, 1);
+    expect(reader.device.speaking, isNotNull);
+    expect(reader.button(AppCopy.listenResume), findsOneWidget);
+    expect(reader.button(AppCopy.listenOn), findsOneWidget);
+    expect(reader.button(AppCopy.listenPause), findsNothing);
+
+    await reader.press(AppCopy.listenResume);
+    expect(reader.device.isPaused, isFalse);
+    expect(reader.device.resumes, 1);
+    expect(reader.button(AppCopy.listenPause), findsOneWidget);
+    expect(reader.button(AppCopy.listenOn), findsOneWidget);
+
+    // Leaving pauses active speech without discarding position.
+    reader.controller.leave();
+    await tester.pumpAndSettle();
+    expect(reader.device.isPaused, isTrue);
+    expect(reader.device.pauses, 2);
+    expect(reader.device.speaking, isNotNull);
+    expect(reader.button(AppCopy.listenResume), findsOneWidget);
+    expect(reader.button(AppCopy.listenOn), findsOneWidget);
+
+    // Turning a page while paused stops speech and resets to idle.
+    await reader.turn();
+    expect(reader.device.speaking, isNull);
+    expect(reader.device.isPaused, isFalse);
+    expect(reader.button(AppCopy.listenOff), findsOneWidget);
+
+    // System cancellation while paused returns cleanly to Listen.
+    await reader.press(AppCopy.listenOff);
+    await reader.press(AppCopy.listenPause);
+    reader.device.finishSpeaking();
+    await tester.pumpAndSettle();
+    expect(reader.button(AppCopy.listenOff), findsOneWidget);
+  });
+
+  testWidgets('pause and resume controls stay accessible on small and large '
+      'text screens', (tester) async {
+    for (final (screen, scale) in [(Screen.small, 1.0), (Screen.phone, 3.1)]) {
+      final reader = await Reader.open(
+        tester,
+        screen: screen,
+        textScale: scale,
+      );
+      reader.controller.toggleListening(story);
+      await tester.pumpAndSettle();
+      final speakingRows = [
+        reader.place(AppCopy.listenPause),
+        reader.place(AppCopy.listenOn),
+      ];
+      for (final row in speakingRows) {
+        expect(row.height, greaterThanOrEqualTo(52));
+      }
+      expect(speakingRows[1].top - speakingRows[0].bottom, closeTo(8, 0.01));
+
+      reader.controller.pauseListening();
+      await tester.pumpAndSettle();
+      final pausedRows = [
+        reader.place(AppCopy.listenResume),
+        reader.place(AppCopy.listenOn),
+      ];
+      for (final row in pausedRows) {
+        expect(row.height, greaterThanOrEqualTo(52));
+      }
+      expect(pausedRows[1].top - pausedRows[0].bottom, closeTo(8, 0.01));
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
   testWidgets('listening stops when a newer edition changes the open story', (
     tester,
   ) async {

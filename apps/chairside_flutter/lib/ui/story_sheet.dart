@@ -240,6 +240,7 @@ class _StoryActionsState extends State<_StoryActions> {
     final saved = controller.state.savedStory(story.id);
     final isSaved = saved != null;
     final isSpeaking = controller.isSpeaking(story.id);
+    final isPaused = controller.isPaused(story.id);
     final hasNod = controller.state.hasNod(story.id);
     final showConfirm = _confirmingRemoval && isSaved;
     return Column(
@@ -248,12 +249,36 @@ class _StoryActionsState extends State<_StoryActions> {
       children: [
         CapsuleGroup(
           children: [
-            Capsule(
-              label: isSpeaking ? AppCopy.listenOn : AppCopy.listenOff,
-              isOn: isSpeaking,
-              hasCheckMark: false,
-              onPressed: () => controller.toggleListening(story),
-            ),
+            if (isSpeaking) ...[
+              Capsule(
+                label: AppCopy.listenPause,
+                isOn: true,
+                hasCheckMark: false,
+                onPressed: controller.pauseListening,
+              ),
+              Capsule(
+                label: AppCopy.listenOn,
+                hasCheckMark: false,
+                onPressed: controller.stopListening,
+              ),
+            ] else if (isPaused) ...[
+              Capsule(
+                label: AppCopy.listenResume,
+                isOn: true,
+                hasCheckMark: false,
+                onPressed: controller.resumeListening,
+              ),
+              Capsule(
+                label: AppCopy.listenOn,
+                hasCheckMark: false,
+                onPressed: controller.stopListening,
+              ),
+            ] else
+              Capsule(
+                label: AppCopy.listenOff,
+                hasCheckMark: false,
+                onPressed: () => controller.toggleListening(story),
+              ),
             Capsule(
               label: isSaved ? AppCopy.saveOn : AppCopy.saveOff,
               isOn: isSaved,

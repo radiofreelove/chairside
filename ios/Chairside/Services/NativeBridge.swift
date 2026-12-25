@@ -10,6 +10,12 @@ protocol ReadingVoice: AnyObject {
   /// `stop()` ended the reading.
   func read(_ lines: [String], whenDone: @escaping @MainActor () -> Void)
 
+  /// Pauses reading at a word boundary.
+  func pause()
+
+  /// Resumes reading from where it paused.
+  func resume()
+
   /// Falls silent at once.
   func stop()
 }
@@ -17,9 +23,10 @@ protocol ReadingVoice: AnyObject {
 /// Reads aloud with the voices that are on the device.
 ///
 /// No text and no sound leaves the device. It yields to VoiceOver, because two
-/// voices at once help nobody. The screen stays on while it reads: a locked
-/// device would cut a sentence in half. Everything runs on the main actor, and
-/// the synthesizer's own thread only hands over which line ended.
+/// voices at once help nobody. The screen stays on while it reads and sleeps
+/// normally while paused: a locked device would cut an active sentence in half.
+/// Everything runs on the main actor, and the synthesizer's own thread only
+/// hands over which line ended.
 @MainActor
 final class SpeechController: NSObject, ReadingVoice {
   private let makeSynthesizer: @MainActor () -> AVSpeechSynthesizer
@@ -28,7 +35,12 @@ final class SpeechController: NSObject, ReadingVoice {
 
   /// The lines of this reading that have not ended.
   private var lines: [AVSpeechUtterance] = [] {
-    didSet { UIApplication.shared.isIdleTimerDisabled = !lines.isEmpty }
+    didSet { updateIdleTimer() }
+  }
+
+  /// Whether the current reading is paused at a word boundary.
+  private var isPaused = false {
+    didSet { updateIdleTimer() }
   }
 
   private lazy var synthesizer: AVSpeechSynthesizer = {
@@ -56,15 +68,43 @@ final class SpeechController: NSObject, ReadingVoice {
     stop()
     guard !lines.isEmpty, !isVoiceOverRunning() else { return whenDone() }
     self.whenDone = whenDone
+    isPaused = false
     self.lines = lines.map { Self.utterance(of: $0) }
     for line in self.lines { synthesizer.speak(line) }
   }
 
+  func pause() {
+    guard !lines.isEmpty, !isPaused else { return }
+    guard synthesizer.pauseSpeaking(at: .word) else {
+      let tellReader = whenDone
+      stop()
+      tellReader?()
+      return
+    }
+    isPaused = true
+  }
+
+  func resume() {
+    guard !lines.isEmpty, isPaused else { return }
+    guard !isVoiceOverRunning(), synthesizer.continueSpeaking() else {
+      let tellReader = whenDone
+      stop()
+      tellReader?()
+      return
+    }
+    isPaused = false
+  }
+
   func stop() {
     guard !lines.isEmpty else { return }
+    isPaused = false
     lines = []
     whenDone = nil
     synthesizer.stopSpeaking(at: .immediate)
+  }
+
+  private func updateIdleTimer() {
+    UIApplication.shared.isIdleTimerDisabled = !lines.isEmpty && !isPaused
   }
 
   /// Takes note that a line ended. A line of an earlier reading changes nothing.
@@ -72,6 +112,7 @@ final class SpeechController: NSObject, ReadingVoice {
     guard lines.contains(where: { $0 === line }) else { return }
     lines.removeAll { $0 === line }
     guard lines.isEmpty else { return }
+    isPaused = false
     let tellReader = whenDone
     whenDone = nil
     tellReader?()

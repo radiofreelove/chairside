@@ -85,6 +85,15 @@ final class RecordingDevice implements ReaderDevice {
   /// What is read aloud now, or null when it is quiet.
   List<String>? speaking;
 
+  /// Whether reading aloud is currently paused.
+  var isPaused = false;
+
+  /// How many times reading was paused.
+  var pauses = 0;
+
+  /// How many times reading was resumed.
+  var resumes = 0;
+
   @override
   void share(String text) => shared.add(text);
 
@@ -97,17 +106,34 @@ final class RecordingDevice implements ReaderDevice {
   @override
   void speak(List<String> lines, {required void Function() whenDone}) {
     speaking = lines;
+    isPaused = false;
     _whenDone = whenDone;
   }
 
   @override
-  void stopSpeaking() => speaking = null;
+  void pauseSpeaking() {
+    pauses++;
+    isPaused = true;
+  }
+
+  @override
+  void resumeSpeaking() {
+    resumes++;
+    isPaused = false;
+  }
+
+  @override
+  void stopSpeaking() {
+    speaking = null;
+    isPaused = false;
+  }
 
   void Function()? _whenDone;
 
   /// Reads the last word.
   void finishSpeaking() {
     speaking = null;
+    isPaused = false;
     _whenDone?.call();
   }
 }

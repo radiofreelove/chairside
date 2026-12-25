@@ -16,6 +16,8 @@ const _contract = {
   'nodOff': 'Leave a quiet nod',
   'nodOn': 'Noted quietly',
   'listenOff': 'Listen',
+  'listenPause': 'Pause listening',
+  'listenResume': 'Resume listening',
   'listenOn': 'Stop listening',
   'layerTwoToggle': 'Go deeper: study notes',
   'privateNoteLabel':

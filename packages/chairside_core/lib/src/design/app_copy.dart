@@ -58,7 +58,13 @@ abstract final class AppCopy {
   /// The read-aloud button when silent.
   static const listenOff = 'Listen';
 
-  /// The read-aloud button while speaking.
+  /// The read-aloud button that pauses speech while speaking.
+  static const listenPause = 'Pause listening';
+
+  /// The read-aloud button that resumes paused speech.
+  static const listenResume = 'Resume listening';
+
+  /// The read-aloud button that stops speech.
   static const listenOn = 'Stop listening';
 
   /// The control that opens the second layer.
@@ -534,6 +540,8 @@ abstract final class AppCopy {
     'nodOff': nodOff,
     'nodOn': nodOn,
     'listenOff': listenOff,
+    'listenPause': listenPause,
+    'listenResume': listenResume,
     'listenOn': listenOn,
     'layerTwoToggle': layerTwoToggle,
     'layerTwoOpen': layerTwoOpen,

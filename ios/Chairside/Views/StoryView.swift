@@ -138,6 +138,7 @@ private struct StoryActions: View {
 
   var body: some View {
     let isReading = model.isReadingAloud(story.id)
+    let isPaused = model.isPausedReading(story.id)
     let isSaved = model.isSaved(story.id)
     let hasNod = model.hasNod(story.id)
     let showConfirm = isConfirmingRemoval && isSaved
@@ -145,10 +146,25 @@ private struct StoryActions: View {
       CapsuleGroup {
         // VoiceOver reads the page itself. A second voice would talk over it.
         if !hearsVoiceOver {
-          CapsuleButton(
-            label: isReading ? ChairsideCopy.listenOn : ChairsideCopy.listenOff,
-            isLit: isReading, hasCheckMark: false
-          ) { model.toggleListening(to: story) }
+          if isReading {
+            CapsuleButton(
+              label: ChairsideCopy.listenPause, isLit: true, hasCheckMark: false
+            ) { model.pauseListening() }
+            CapsuleButton(
+              label: ChairsideCopy.listenOn, isLit: false, hasCheckMark: false
+            ) { model.stopReading() }
+          } else if isPaused {
+            CapsuleButton(
+              label: ChairsideCopy.listenResume, isLit: true, hasCheckMark: false
+            ) { model.resumeListening() }
+            CapsuleButton(
+              label: ChairsideCopy.listenOn, isLit: false, hasCheckMark: false
+            ) { model.stopReading() }
+          } else {
+            CapsuleButton(
+              label: ChairsideCopy.listenOff, isLit: false, hasCheckMark: false
+            ) { model.toggleListening(to: story) }
+          }
         }
         CapsuleButton(
           label: isSaved ? ChairsideCopy.saveOn : ChairsideCopy.saveOff, isLit: isSaved
