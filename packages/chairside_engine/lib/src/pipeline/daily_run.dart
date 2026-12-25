@@ -205,11 +205,9 @@ final class DailyRun {
   /// Gate 2. A study that nobody could check stays where it is.
   Future<List<Study>> _checkIntegrity(List<Study> studies) async {
     if (studies.isEmpty) return const [];
-    final reports = await runBounded(
-      studies,
-      (study) => _integrity.check(study.source),
-      limit: _studiesAtOnce,
-    );
+    final reports = await _integrity.checkAll([
+      for (final study in studies) study.source,
+    ]);
     final clear = <Study>[];
     final checks = <StudyCheck>[];
     final quarantined = <({Study study, TurnedDown answer})>[];
@@ -522,11 +520,39 @@ final class DailyRun {
     final stories = _stores.stories;
     final today = CalendarDate.fromInstant(_now());
     final waiting = await stories.waiting();
-    final outcomes = await runBounded(
-      waiting,
-      (it) => _isReady(it, today),
-      limit: _studiesAtOnce,
-    );
+    final outcomes = List<_Readiness>.filled(waiting.length, const _Ready());
+    final overnightIndexes = <int>[];
+    for (final (index, it) in waiting.indexed) {
+      if (it.approvedOn == today) continue;
+      final Story(:primarySource, :evidenceStage) = it.story;
+      final isOld = checkAge(
+        primarySource.publishedOn,
+        isReview: const {
+          EvidenceStage.clinicalGuideline,
+          EvidenceStage.systematicReview,
+        }.contains(evidenceStage),
+        today: today,
+      ).isNotEmpty;
+      if (isOld) {
+        outcomes[index] = const _TurnDown(IntegrityStatus.clear);
+      } else {
+        overnightIndexes.add(index);
+      }
+    }
+    if (overnightIndexes.isNotEmpty) {
+      final overnightSignals = await _integrity.signalsForAll([
+        for (final index in overnightIndexes)
+          waiting[index].story.primarySource.identifiers,
+      ]);
+      for (final (pos, index) in overnightIndexes.indexed) {
+        final status = IntegrityStatus.of(overnightSignals[pos]);
+        outcomes[index] = switch (status) {
+          IntegrityStatus.unavailable => const _Wait(),
+          IntegrityStatus.clear => const _Ready(),
+          _ => _TurnDown(status),
+        };
+      }
+    }
     final approved = <Story>[];
     final turnedDown = <StoryTurnDown>[];
     for (final (index, it) in waiting.indexed) {
@@ -576,32 +602,6 @@ final class DailyRun {
     if (problems.isNotEmpty) throw StateError(problems.first.message);
     await publisher.publish(edition);
     return (added: added.length, revised: revised, arrived: arrived);
-  }
-
-  /// Whether a story can go out [today].
-  ///
-  /// A story that waited overnight is checked again. Old age or a bad notice
-  /// ends its wait. When nobody answers, it waits another day.
-  Future<_Readiness> _isReady(StoredStory it, CalendarDate today) async {
-    if (it.approvedOn == today) return const _Ready();
-    final Story(:primarySource, :evidenceStage) = it.story;
-    final isOld = checkAge(
-      primarySource.publishedOn,
-      isReview: const {
-        EvidenceStage.clinicalGuideline,
-        EvidenceStage.systematicReview,
-      }.contains(evidenceStage),
-      today: today,
-    ).isNotEmpty;
-    if (isOld) return const _TurnDown(IntegrityStatus.clear);
-    final status = IntegrityStatus.of(
-      await _integrity.signalsFor(primarySource.identifiers),
-    );
-    return switch (status) {
-      IntegrityStatus.unavailable => const _Wait(),
-      IntegrityStatus.clear => const _Ready(),
-      _ => _TurnDown(status),
-    };
   }
 
   Future<void> _finish(RunStatus status, {String? problem}) async {

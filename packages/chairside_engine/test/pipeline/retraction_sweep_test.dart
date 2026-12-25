@@ -2,6 +2,7 @@ import 'package:chairside_core/chairside_core.dart';
 import 'package:chairside_engine/chairside_engine.dart';
 import 'package:test/test.dart';
 
+import '../support/ai_answers.dart';
 import '../support/news_room.dart';
 import '../support/sample_stories.dart';
 import '../support/study_records.dart';
@@ -101,9 +102,9 @@ void main() {
   );
 
   test(
-    'bounds concurrent registry checks to four and preserves story order',
+    'batches registry checks with select projection and preserves story order',
     () async {
-      // Publish 10 stories across two days so the sweep checks more than 4.
+      // Publish 10 stories across two days so the sweep checks them together.
       for (var number = 1; number <= 5; number++) {
         room.listStudy(number);
       }
@@ -119,23 +120,15 @@ void main() {
       final flaggedId = await storyAbout(8);
       room.notices[doi(2)] = ['retraction'];
       room.notices[doi(8)] = ['expression_of_concern'];
-
-      var active = 0;
-      var peak = 0;
-      room.onRegistry = (url) async {
-        active++;
-        if (active > peak) peak = active;
-        final studyNumber = int.parse(url.path.split('.').last);
-        // Earlier studies finish slower so out-of-order completion would
-        // misattribute results if order were not preserved.
-        await Future<void>.delayed(
-          Duration(milliseconds: (11 - studyNumber) * 4),
-        );
-        active--;
-      };
+      room.registryRequests.clear();
 
       await room.sweep();
-      expect(peak, 4);
+      expect(room.registryRequests, hasLength(1));
+      final batchUrl = room.registryRequests.single;
+      expect(batchUrl.host, 'api.crossref.org');
+      expect(batchUrl.path, '/works');
+      expect(batchUrl.queryParameters['select'], 'DOI,title,updated-by');
+      expect(batchUrl.queryParameters['rows'], '10');
       expect(
         (await room.stores.stories.byId(retractedId))!.status,
         RetractionStatus.retracted,
@@ -150,6 +143,44 @@ void main() {
       );
     },
   );
+
+  test('deduplicates shared NCTs across stories and flags terminated trials in '
+      'a single ClinicalTrials batch', () async {
+    room
+      ..listStudy(1, nct: 'NCT01234567')
+      ..listStudy(3, nct: 'NCT07654321');
+    await room.run();
+    room.now = room.now.add(const Duration(days: 1));
+    room.listFdaNotice(2, nct: 'NCT01234567');
+    room.services.onTriage = (_) =>
+        triageJson(stage: 'regulatory_decision', jurisdiction: 'us');
+    await room.run();
+    room.now = DateTime.utc(2027, 1, 18, 9, 24);
+    room.trialStatuses['NCT01234567'] = 'TERMINATED';
+    room.registryRequests.clear();
+
+    await room.sweep();
+    final trialUrls = room.registryRequests
+        .where((u) => u.host == 'clinicaltrials.gov')
+        .toList();
+    expect(trialUrls, hasLength(1));
+    expect(
+      trialUrls.single.queryParameters['filter.ids'],
+      'NCT01234567,NCT07654321',
+    );
+    expect(trialUrls.single.queryParameters['pageSize'], '2');
+    expect(lastRun()['counts_json'], '{"checked":3,"flagged":2}');
+  });
+
+  test('a failing Crossref batch leaves all stories unchanged', () async {
+    await publishTwoStudies();
+    final before = room.services.liveEdition;
+    room.crossrefDown = true;
+    await room.sweep();
+    expect(room.services.liveEdition, same(before));
+    expect(room.alerts(), isEmpty);
+    expect(lastRun()['counts_json'], '{"checked":2,"unchecked":2}');
+  });
 
   test('leaves sound studies alone', () async {
     await publishTwoStudies();

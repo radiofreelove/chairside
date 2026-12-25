@@ -41,6 +41,21 @@ final class NewsRoom {
   /// Optional hook called on each registry lookup before answering.
   Future<void> Function(Uri url)? onRegistry;
 
+  /// Every registry URL asked during this room's lifetime.
+  List<Uri> get registryRequests => _registryPages.asked;
+
+  /// Whether Crossref batch requests fail with a connection error.
+  bool crossrefDown = false;
+
+  /// Whether ClinicalTrials.gov batch requests fail with a connection error.
+  bool trialsDown = false;
+
+  /// NCTs that ClinicalTrials.gov omits from batch responses (not found).
+  final Set<String> missingTrials = {};
+
+  /// Statuses ClinicalTrials.gov reports by NCT (defaults to COMPLETED).
+  final Map<String, String> trialStatuses = {};
+
   /// The time on the wall.
   DateTime now = DateTime.utc(2027, 1, 15, 8, 20);
 
@@ -109,7 +124,8 @@ final class NewsRoom {
   }
 
   late final _client = MockClient(services.answer);
-  late final _integrity = IntegrityChecker(FakePages(_registryAnswer));
+  late final _registryPages = FakePages(_registryAnswer);
+  late final _integrity = IntegrityChecker(_registryPages);
   late final _alerts = AlertDesk(
     client: _client,
     log: log,
@@ -198,22 +214,70 @@ final class NewsRoom {
   Future<FetchedPage> _registryAnswer(Uri url) async {
     await onRegistry?.call(url);
     return switch (url.host) {
-      'api.crossref.org' => _paper(url.pathSegments.skip(1).join('/')),
-      'clinicaltrials.gov' => _trial(url.pathSegments.last),
+      'api.crossref.org' => _crossrefAnswer(url),
+      'clinicaltrials.gov' => _trialAnswer(url),
       _ => throw StateError('Not expected: $url'),
     };
   }
 
-  static FetchedPage _trial(String nct) => fakePage({
+  FetchedPage _crossrefAnswer(Uri url) {
+    if (crossrefDown) throw const PageFetchException('No answer.');
+    if (url.pathSegments.length == 1 && url.pathSegments.single == 'works') {
+      final filter = url.queryParameters['filter'] ?? '';
+      final dois = [
+        for (final part in filter.split(','))
+          if (part.startsWith('doi:')) part.substring(4),
+      ];
+      return fakePage({
+        'message': {
+          'items': [
+            for (final doi in dois)
+              if (!unreachable.contains(doi))
+                {
+                  'DOI': doi,
+                  'title': ['A title.'],
+                  'updated-by': [
+                    for (final type in notices[doi] ?? const <String>[])
+                      {'type': type},
+                  ],
+                },
+          ],
+        },
+      });
+    }
+    return _paper(url.pathSegments.skip(1).join('/'));
+  }
+
+  FetchedPage _trialAnswer(Uri url) {
+    if (trialsDown) throw const PageFetchException('No answer.');
+    if (url.path == '/api/v2/studies') {
+      final ids = url.queryParameters['filter.ids'] ?? '';
+      final ncts = [
+        for (final id in ids.split(','))
+          if (id.isNotEmpty) id,
+      ];
+      return fakePage({
+        'studies': [
+          for (final nct in ncts)
+            if (!missingTrials.contains(nct)) _trialBody(nct),
+        ],
+      });
+    }
+    final nct = url.pathSegments.last;
+    if (missingTrials.contains(nct)) return fakePage('not found', status: 404);
+    return fakePage(_trialBody(nct));
+  }
+
+  Map<String, Object?> _trialBody(String nct) => {
     'protocolSection': {
       'identificationModule': {'nctId': nct},
-      'statusModule': {'overallStatus': 'COMPLETED'},
+      'statusModule': {'overallStatus': trialStatuses[nct] ?? 'COMPLETED'},
       'designModule': {
         'phases': ['PHASE3'],
         'designInfo': {'allocation': 'RANDOMIZED'},
       },
     },
-  });
+  };
 
   FetchedPage _paper(String doi) {
     if (unreachable.contains(doi)) {
@@ -221,6 +285,7 @@ final class NewsRoom {
     }
     return fakePage({
       'message': {
+        'DOI': doi,
         'title': ['A title.'],
         'updated-by': [
           for (final type in notices[doi] ?? const <String>[]) {'type': type},
