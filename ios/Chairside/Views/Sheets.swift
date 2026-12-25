@@ -229,7 +229,7 @@ private struct VisitPrepSheet: View {
 
   var body: some View {
     let savedStories = model.savedStories
-    ReaderSheet(title: ChairsideCopy.visitTitle) {
+    ReaderSheet(title: ChairsideCopy.visitTitle, isLazy: savedStories.count > 3) {
       Words(ChairsideCopy.visitIntro, ChairsideType.note)
       if model.lastRemoved != nil {
         UndoRemovalBar { model.undoRemove() }

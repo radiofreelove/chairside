@@ -17,7 +17,21 @@ class ReaderSheet extends StatelessWidget {
     required this.children,
     this.closeLabel = AppCopy.sheetClose,
     super.key,
-  });
+  }) : itemCount = null,
+       itemBuilder = null;
+
+  /// Creates a sheet with a [title] over lazily built items.
+  ///
+  /// Use this for long repeating sheets that already fill the available height,
+  /// so offscreen items defer layout and headline measurement until scrolled
+  /// into view.
+  const ReaderSheet.builder({
+    required this.title,
+    required int this.itemCount,
+    required IndexedWidgetBuilder this.itemBuilder,
+    this.closeLabel = AppCopy.sheetClose,
+    super.key,
+  }) : children = const [];
 
   /// Finds the outside of the sheet.
   static const shapeKey = Key('sheet');
@@ -36,6 +50,13 @@ class ReaderSheet extends StatelessWidget {
 
   /// What the close button says. Defaults to [AppCopy.sheetClose].
   final String closeLabel;
+
+  /// Number of lazily built items, or null when [children] are provided eagerly.
+  final int? itemCount;
+
+  /// Builder for lazily constructed sheet items, or null when [children] are
+  /// provided eagerly.
+  final IndexedWidgetBuilder? itemBuilder;
 
   /// Opens the sheet that [builder] makes.
   static Future<void> open(BuildContext context, WidgetBuilder builder) {
@@ -61,6 +82,58 @@ class ReaderSheet extends StatelessWidget {
     final kept = theme.isVeryLarge
         ? ChairsideTokens.spaceS
         : ChairsideTokens.layout.mastheadMinHeight;
+    final padding = EdgeInsets.fromLTRB(
+      theme.gutter,
+      ChairsideTokens.spaceXxl,
+      theme.gutter,
+      _fade,
+    );
+    final header = Semantics(
+      header: true,
+      headingLevel: 1,
+      child: WholeWords(title, style: ChairsideType.sheetTitle),
+    );
+    final builder = itemBuilder;
+    final scrollable = builder != null
+        ? ListView.separated(
+            padding: padding,
+            itemCount: itemCount! + 1,
+            itemBuilder: (context, index) =>
+                index == 0 ? header : builder(context, index - 1),
+            separatorBuilder: (_, _) =>
+                const SizedBox(height: ChairsideTokens.spaceL),
+          )
+        : SingleChildScrollView(
+            padding: padding,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: ChairsideTokens.spaceL,
+              children: [header, ...children],
+            ),
+          );
+    final body = Stack(
+      children: [
+        scrollable,
+        Positioned(
+          left: ChairsideTokens.spaceXs,
+          right: ChairsideTokens.spaceXs,
+          bottom: 0,
+          height: _fade,
+          child: IgnorePointer(
+            child: DecoratedBox(
+              key: fadeKey,
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [palette.card.withValues(alpha: 0), palette.card],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
     return Padding(
       padding: EdgeInsets.only(
         top: theme.safeArea.top + kept,
@@ -92,58 +165,14 @@ class ReaderSheet extends StatelessWidget {
                   Flexible(
                     // Under low words some room stays free, so that the next
                     // larger text size still fits.
-                    child: Align(
-                      alignment: Alignment.topCenter,
-                      heightFactor: 1 + ChairsideTokens.layout.sheetSpareRoom,
-                      child: Stack(
-                        children: [
-                          SingleChildScrollView(
-                            padding: EdgeInsets.fromLTRB(
-                              theme.gutter,
-                              ChairsideTokens.spaceXxl,
-                              theme.gutter,
-                              _fade,
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              spacing: ChairsideTokens.spaceL,
-                              children: [
-                                Semantics(
-                                  header: true,
-                                  headingLevel: 1,
-                                  child: WholeWords(
-                                    title,
-                                    style: ChairsideType.sheetTitle,
-                                  ),
-                                ),
-                                ...children,
-                              ],
-                            ),
+                    child: itemBuilder != null
+                        ? body
+                        : Align(
+                            alignment: Alignment.topCenter,
+                            heightFactor:
+                                1 + ChairsideTokens.layout.sheetSpareRoom,
+                            child: body,
                           ),
-                          Positioned(
-                            left: ChairsideTokens.spaceXs,
-                            right: ChairsideTokens.spaceXs,
-                            bottom: 0,
-                            height: _fade,
-                            child: IgnorePointer(
-                              child: DecoratedBox(
-                                key: fadeKey,
-                                decoration: BoxDecoration(
-                                  gradient: LinearGradient(
-                                    begin: Alignment.topCenter,
-                                    end: Alignment.bottomCenter,
-                                    colors: [
-                                      palette.card.withValues(alpha: 0),
-                                      palette.card,
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
                   ),
                   Padding(
                     padding: EdgeInsets.fromLTRB(
