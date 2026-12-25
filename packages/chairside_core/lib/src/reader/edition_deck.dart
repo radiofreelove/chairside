@@ -51,6 +51,14 @@ final class EditionDeck {
   /// The first page.
   EditionDeck toTop() => _at(0);
 
+  /// The deck open at [storyId] inside [storyIds], or unchanged when absent.
+  EditionDeck jumpTo(String storyId, List<String> storyIds) {
+    final place = storyIds.indexOf(storyId);
+    return place >= 0
+        ? EditionDeck(storyCount: storyIds.length, index: place)
+        : this;
+  }
+
   /// The same place in an edition with a different number of stories.
   EditionDeck withStoryCount(int count) =>
       EditionDeck(storyCount: count, index: index > count ? count : index);

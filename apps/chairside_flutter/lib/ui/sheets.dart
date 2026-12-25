@@ -9,6 +9,7 @@ import 'chairside_twin.dart';
 import 'pressable.dart';
 import 'question_field.dart';
 import 'reader_sheet.dart';
+import 'story_sheet.dart';
 
 class _Paragraph extends StatelessWidget {
   const _Paragraph(this.text, {this.style = ChairsideType.body, this.color});
@@ -163,7 +164,10 @@ class _Choices<T extends Object> extends StatelessWidget {
 /// Saved stories, private questions, and a note for the next visit.
 class VisitPrepSheet extends StatefulWidget {
   /// Creates the sheet.
-  const VisitPrepSheet({super.key});
+  const VisitPrepSheet({this.onJumpToStory, super.key});
+
+  /// Dismisses the sheet and opens the saved story with this id in the deck.
+  final ValueChanged<String>? onJumpToStory;
 
   @override
   State<VisitPrepSheet> createState() => _VisitPrepSheetState();
@@ -244,9 +248,18 @@ class _VisitPrepSheetState extends State<VisitPrepSheet> {
           _SavedStory(
             key: ValueKey(saved.story.id),
             story: saved.story,
+            savedOn: saved.savedOn,
             isRetracted: saved.isRetracted,
             controller: controller,
             headingFocusNode: _focusNodeFor(saved.story.id),
+            onReadStory: () {
+              if (widget.onJumpToStory case final jump?) {
+                jump(saved.story.id);
+              } else {
+                controller.jumpToStory(saved.story.id);
+                Navigator.of(context).maybePop();
+              }
+            },
             onRemove: () => _removeStory(controller, savedStories, index),
           ),
         const _VisitNoteField(),
@@ -302,22 +315,29 @@ class _VisitPrepActions extends StatelessWidget {
 class _SavedStory extends StatelessWidget {
   const _SavedStory({
     required this.story,
+    required this.savedOn,
     required this.isRetracted,
     required this.controller,
     required this.headingFocusNode,
+    required this.onReadStory,
     required this.onRemove,
     super.key,
   });
 
   final Story story;
+  final CalendarDate savedOn;
   final bool isRetracted;
   final ReaderController controller;
   final FocusNode headingFocusNode;
+  final VoidCallback onReadStory;
   final VoidCallback onRemove;
 
   @override
   Widget build(BuildContext context) {
     final palette = ReaderTheme.of(context).palette;
+    final metaLine =
+        '${story.badgeLine}\u00A0· '
+        '${AppCopy.visitSaved(formatLongDate(savedOn))}';
     return DecoratedBox(
       decoration: BoxDecoration(
         color: palette.inset,
@@ -329,11 +349,28 @@ class _SavedStory extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: ChairsideTokens.spaceM,
           children: [
-            Focus(focusNode: headingFocusNode, child: _Heading(story.headline)),
-            _Paragraph(
-              story.badgeLine,
-              style: ChairsideType.badge,
-              color: palette.secondaryText,
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: ChairsideTokens.spaceXs,
+              children: [
+                Focus(
+                  focusNode: headingFocusNode,
+                  child: _Heading(story.headline),
+                ),
+                _Paragraph(
+                  metaLine,
+                  style: ChairsideType.badge,
+                  color: palette.secondaryText,
+                ),
+                _Paragraph(
+                  formatSourceCitation(
+                    story.primarySource,
+                    nonBreakingDots: true,
+                  ),
+                  style: ChairsideType.caption,
+                  color: palette.secondaryText,
+                ),
+              ],
             ),
             if (isRetracted)
               _Paragraph(
@@ -341,9 +378,27 @@ class _SavedStory extends StatelessWidget {
                 style: ChairsideType.bodyStrong,
                 color: palette.accentAttention,
               ),
+            if (story.correctionNote case final note? when note.isNotEmpty)
+              BoldLead(
+                AppCopy.correctionLabel,
+                note,
+                leadColor: palette.accentAttention,
+              ),
             _SavedStoryQuestion(storyId: story.id, headline: story.headline),
             CapsuleGroup(
               children: [
+                Capsule(
+                  label: AppCopy.visitReadStory,
+                  semanticsLabel: AppCopy.visitReadStoryLabel(story.headline),
+                  onPressed: onReadStory,
+                ),
+                Capsule(
+                  label: AppCopy.sourceLink,
+                  kind: ControlKind.link,
+                  hint: AppCopy.sourceLinkHint,
+                  onPressed: () =>
+                      controller.device.openLink(story.primarySource.url),
+                ),
                 Capsule(
                   label: AppCopy.visitRemove,
                   semanticsLabel: AppCopy.visitRemoveStory(story.headline),

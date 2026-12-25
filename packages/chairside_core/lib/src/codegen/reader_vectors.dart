@@ -253,6 +253,13 @@ Future<Map<String, Object?>> readerVectors() async {
       _follow(3, const ['a', 'b', 'c'], const ['a', 'c']),
       _follow(1, const ['a', 'b'], const []),
     ],
+    'deck_jumps': [
+      _jump(0, const ['a', 'b', 'c'], 'c'),
+      _jump(2, const ['a', 'b', 'c'], 'a'),
+      _jump(3, const ['a', 'b', 'c'], 'b'),
+      _jump(1, const ['a', 'b', 'c'], 'missing'),
+      _jump(0, const [], 'a'),
+    ],
     'refetch': [
       for (final (cachedAt, now) in [
         (null, '2027-01-15T09:00:00Z'),
@@ -378,6 +385,24 @@ Map<String, Object?> _follow(
     index: page,
   ).follow(before, after).index,
 };
+
+Map<String, Object?> _jump(int page, List<String> stories, String target) {
+  final deck = EditionDeck(
+    storyCount: stories.length,
+    index: page,
+  ).jumpTo(target, stories);
+  return {
+    'stories': stories,
+    'page': page,
+    'target': target,
+    'expected': {
+      'story_count': deck.storyCount,
+      'page': deck.index,
+      'is_at_end': deck.isAtEnd,
+      'can_go_back': deck.canGoBack,
+    },
+  };
+}
 
 Map<String, Object?> _deck(
   int stories,

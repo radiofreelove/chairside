@@ -64,7 +64,9 @@ struct EditionScreen: View {
     }
     // A keyboard that belongs to a sheet moves nothing on the page below.
     .ignoresSafeArea(sheet == nil ? .container : .all)
-    .sheet(item: $sheet) { SheetView(sheet: $0, model: model) }
+    .sheet(item: $sheet) {
+      SheetView(sheet: $0, model: model) { jumpToStory($0) }
+    }
     .task(id: FocusHandoff(page: page.name, turn: turnCount, hasSheet: sheet != nil)) {
       if sheet != nil {
         pendingFocus = nil
@@ -121,6 +123,15 @@ struct EditionScreen: View {
   private func turn(toward side: Double, _ change: @MainActor () -> Void) {
     direction = side
     change()
+    turnCount += 1
+    pendingFocus = model.page.name
+  }
+
+  private func jumpToStory(_ storyID: String) {
+    let previousIndex = model.deck.index
+    model.jumpToStory(storyID)
+    direction = model.deck.index < previousIndex ? -1 : 1
+    sheet = nil
     turnCount += 1
     pendingFocus = model.page.name
   }

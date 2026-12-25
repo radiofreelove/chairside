@@ -38,6 +38,7 @@ class _EditionScreenState extends State<EditionScreen> {
   Timer? _handoffTimer;
   var _handoffGeneration = 0;
   var _openSheets = 0;
+  var _pendingJumpFocus = false;
   String? _lastPageKey;
   FocusNode? _activePageFocus;
 
@@ -79,8 +80,18 @@ class _EditionScreenState extends State<EditionScreen> {
     unawaited(
       ReaderSheet.open(context, (_) => sheet).whenComplete(() {
         _openSheets--;
+        if (_pendingJumpFocus && _openSheets == 0 && mounted) {
+          _pendingJumpFocus = false;
+          _schedulePageFocus(ReaderTheme.of(context));
+        }
       }),
     );
+  }
+
+  void _jumpToStory(String storyId) {
+    ReaderScope.read(context).jumpToStory(storyId);
+    _pendingJumpFocus = true;
+    Navigator.of(context).pop();
   }
 
   @override
@@ -109,7 +120,7 @@ class _EditionScreenState extends State<EditionScreen> {
         DockAction(
           AppCopy.dockVisitPrep,
           LineIcon.visitPrep,
-          () => _openSheet(const VisitPrepSheet()),
+          () => _openSheet(VisitPrepSheet(onJumpToStory: _jumpToStory)),
         ),
         DockAction(
           AppCopy.dockAbout,

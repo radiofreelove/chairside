@@ -101,6 +101,16 @@ final class ReaderController extends ChangeNotifier {
   /// Opens the first page.
   void toTop() => _turnTo(_deck.toTop());
 
+  /// Opens [storyId] in the main deck, switching to Saved only when absent
+  /// from the current visible stories.
+  void jumpToStory(String storyId) {
+    if (!_storyIds.contains(storyId)) {
+      if (!state.isSaved(storyId)) return;
+      _machine.showSavedOnly();
+    }
+    _turnTo(_deck.jumpTo(storyId, _storyIds));
+  }
+
   void _turnTo(EditionDeck deck) {
     _stopSpeaking();
     _deck = deck;

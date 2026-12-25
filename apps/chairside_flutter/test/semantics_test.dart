@@ -191,9 +191,13 @@ void main() {
       containsAllInOrder([
         'heading 2: ${first.headline}',
         'field: ${AppCopy.visitQuestionLabel(first.headline)}',
+        'button: ${AppCopy.visitReadStoryLabel(first.headline)}',
+        'link: ${AppCopy.sourceLink} (${AppCopy.sourceLinkHint})',
         'button: ${AppCopy.visitRemoveStory(first.headline)}',
         'heading 2: ${second.headline}',
         'field: ${AppCopy.visitQuestionLabel(second.headline)}',
+        'button: ${AppCopy.visitReadStoryLabel(second.headline)}',
+        'link: ${AppCopy.sourceLink} (${AppCopy.sourceLinkHint})',
         'button: ${AppCopy.visitRemoveStory(second.headline)}',
       ]),
     );

@@ -241,14 +241,23 @@ abstract final class AppCopy {
   /// The button that removes a saved story.
   static const visitRemove = 'Remove';
 
+  /// The button that opens a saved story in the main deck.
+  static const visitReadStory = 'Read story';
+
   /// The accessible label of a saved story's private question field.
   static const visitQuestionLabelTemplate = '$privateNoteLabel: {headline}';
+
+  /// The accessible label of the button that opens a specific saved story.
+  static const visitReadStoryLabelTemplate = '$visitReadStory: {headline}';
 
   /// The accessible label of the button that removes a specific saved story.
   static const visitRemoveStoryTemplate = '$visitRemove {headline}';
 
   /// Announced after a saved story is removed from visit prep.
   static const visitRemovedTemplate = 'Removed from visit prep: {headline}';
+
+  /// When a story was saved, shown on its visit prep card.
+  static const visitSavedTemplate = 'Saved {date}';
 
   /// The heading over saved stories in the printed page.
   static const visitStories = 'Saved stories';
@@ -338,6 +347,10 @@ abstract final class AppCopy {
   static String visitQuestionLabel(String headline) =>
       fillCopy(visitQuestionLabelTemplate, {'headline': headline});
 
+  /// The accessible label of the read story button for [headline].
+  static String visitReadStoryLabel(String headline) =>
+      fillCopy(visitReadStoryLabelTemplate, {'headline': headline});
+
   /// The accessible label of the remove button for [headline].
   static String visitRemoveStory(String headline) =>
       fillCopy(visitRemoveStoryTemplate, {'headline': headline});
@@ -345,6 +358,10 @@ abstract final class AppCopy {
   /// What assistive technology announces after [headline] is removed.
   static String visitRemoved(String headline) =>
       fillCopy(visitRemovedTemplate, {'headline': headline});
+
+  /// When a story was saved, such as `Saved 15 January 2027`.
+  static String visitSaved(String date) =>
+      fillCopy(visitSavedTemplate, {'date': date});
 
   /// How many characters of the question are used.
   static String questionCount(int count) => fillCopy(questionCountTemplate, {
@@ -440,9 +457,12 @@ abstract final class AppCopy {
     'visitShare': visitShare,
     'visitPrint': visitPrint,
     'visitRemove': visitRemove,
+    'visitReadStory': visitReadStory,
     'visitQuestionLabel': visitQuestionLabelTemplate,
+    'visitReadStoryLabel': visitReadStoryLabelTemplate,
     'visitRemoveStory': visitRemoveStoryTemplate,
     'visitRemoved': visitRemovedTemplate,
+    'visitSaved': visitSavedTemplate,
     'visitStories': visitStories,
     'visitQuestion': visitQuestion,
     'visitNotes': visitNotes,

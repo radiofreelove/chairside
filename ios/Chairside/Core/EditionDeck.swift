@@ -33,6 +33,12 @@ struct EditionDeck: Hashable, Sendable {
   /// The deck at its first page.
   func toTop() -> EditionDeck { EditionDeck(storyCount: storyCount) }
 
+  /// The deck open at `storyID` inside `storyIDs`, or unchanged when absent.
+  func jump(to storyID: String, in storyIDs: [String]) -> EditionDeck {
+    guard let place = storyIDs.firstIndex(of: storyID) else { return self }
+    return EditionDeck(storyCount: storyIDs.count, index: place)
+  }
+
   /// The same place in an edition with a different number of stories.
   func withStoryCount(_ count: Int) -> EditionDeck {
     EditionDeck(storyCount: count, index: min(index, count))

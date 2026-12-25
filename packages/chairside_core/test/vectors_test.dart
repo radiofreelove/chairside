@@ -278,6 +278,28 @@ void main() {
       }
     });
 
+    test('jumps to a story in the deck the same way', () {
+      final cases = _objects(file['deck_jumps']);
+      expect(cases, hasLength(greaterThan(3)));
+      for (final item in cases) {
+        final stories = _texts(item['stories']);
+        final deck = EditionDeck(
+          storyCount: stories.length,
+          index: item['page']! as int,
+        ).jumpTo(item['target']! as String, stories);
+        expect(
+          {
+            'story_count': deck.storyCount,
+            'page': deck.index,
+            'is_at_end': deck.isAtEnd,
+            'can_go_back': deck.canGoBack,
+          },
+          item['expected'],
+          reason: '$item',
+        );
+      }
+    });
+
     test('asks for a new edition at the same times', () {
       for (final item in _objects(file['refetch'])) {
         final cachedAt = item['cached_at'] as String?;

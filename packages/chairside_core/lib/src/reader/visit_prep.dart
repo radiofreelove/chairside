@@ -4,6 +4,30 @@ import '../model/story.dart';
 import 'dates.dart';
 import 'reader_state.dart';
 
+/// Non-empty clinical identifiers in display order (`NCT`, `PMID`, `DOI`).
+List<String> formatSourceIdentifiers(SourceIdentifiers identifiers) => [
+  if (identifiers.nct?.trim() case final nct? when nct.isNotEmpty) nct,
+  if (identifiers.pmid?.trim() case final pmid? when pmid.isNotEmpty)
+    'PMID $pmid',
+  if (identifiers.doi?.trim() case final doi? when doi.isNotEmpty) 'DOI $doi',
+];
+
+/// Compact citation line with publisher, publication date, and identifiers.
+///
+/// With [nonBreakingDots], each separator uses a non-breaking space before the
+/// middle dot so no wrapped line starts with a dot.
+String formatSourceCitation(
+  PrimarySource source, {
+  bool nonBreakingDots = false,
+}) {
+  final separator = nonBreakingDots ? '\u00A0· ' : ' · ';
+  return [
+    source.publisher,
+    AppCopy.published(formatLongDate(source.publishedOn)),
+    ...formatSourceIdentifiers(source.identifiers),
+  ].join(separator);
+}
+
 /// Visit prep as plain text, for the share sheet.
 String formatVisitPrepPlainText(
   ReaderState state, {
@@ -26,12 +50,19 @@ String formatVisitPrepPlainText(
       final story = saved.story;
       out
         ..writeln('${index + 1}. ${story.headline}')
-        ..writeln(story.badge)
-        ..writeln(
-          '${AppCopy.sourceHeading}: ${story.primarySource.publisher}, '
-          '${story.primarySource.url}',
-        );
+        ..writeln(story.badge);
       if (saved.isRetracted) out.writeln(AppCopy.retractedSaved);
+      if (story.correctionNote case final note? when note.isNotEmpty) {
+        out.writeln('${AppCopy.correctionLabel}: $note');
+      }
+      out.writeln(story.whyItMatters);
+      for (final item in story.keyTakeaways) {
+        out.writeln('- ${item.label}: ${item.text}');
+      }
+      out.writeln(
+        '${AppCopy.sourceHeading}: ${formatSourceCitation(story.primarySource)}, '
+        '${story.primarySource.url}',
+      );
       if (saved.question.isNotEmpty) {
         out.writeln('${AppCopy.visitQuestion}: ${saved.question}');
       }
@@ -56,6 +87,8 @@ const visitPrepPrintStyle =
     'h2{margin:24pt 0 8pt;font-size:20pt}'
     'h3{margin:18pt 0 4pt;font-size:17pt;line-height:1.3}'
     'p{margin:0 0 8pt}'
+    'ul{margin:0 0 8pt;padding-left:20pt}'
+    'li{margin:0 0 4pt}'
     '.question{padding-left:12pt;border-left:3pt solid #58495A}';
 
 /// Visit prep as one complete HTML page, for printing.
@@ -76,11 +109,22 @@ String formatVisitPrepPrintHtml(
       '<p>${escapeHtml(saved.story.badge)}</p>',
       if (saved.isRetracted)
         '<p><strong>${escapeHtml(AppCopy.retractedSaved)}</strong></p>',
+      if (saved.story.correctionNote case final note? when note.isNotEmpty)
+        '<p><strong>${escapeHtml(AppCopy.correctionLabel)}:</strong> '
+            '${escapeHtml(note)}</p>',
+      '<p>${escapeHtml(saved.story.whyItMatters)}</p>',
+      if (saved.story.keyTakeaways.isNotEmpty) ...[
+        '<ul>',
+        for (final item in saved.story.keyTakeaways)
+          '<li><strong>${escapeHtml(item.label)}:</strong> '
+              '${escapeHtml(item.text)}</li>',
+        '</ul>',
+      ],
       if (saved.question.isNotEmpty)
         '<p class="question"><strong>${escapeHtml(AppCopy.visitQuestion)}:'
             '</strong> ${_lines(saved.question)}</p>',
       '<p>${escapeHtml(AppCopy.sourceHeading)}: '
-          '${escapeHtml(saved.story.primarySource.publisher)}, '
+          '${escapeHtml(formatSourceCitation(saved.story.primarySource))}, '
           '${escapeHtml(saved.story.primarySource.url)}</p>',
     ],
     if (state.visitNote.isNotEmpty) ...[

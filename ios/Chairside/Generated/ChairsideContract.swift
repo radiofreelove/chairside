@@ -1412,9 +1412,15 @@ enum ChairsideCopy {
   static let visitShare = "Share"
   static let visitPrint = "Print"
   static let visitRemove = "Remove"
+  static let visitReadStory = "Read story"
 
   static func visitQuestionLabel(headline: String) -> String {
     "Question for my oncologist (up to 280 characters, private): \(headline)"
+  }
+
+
+  static func visitReadStoryLabel(headline: String) -> String {
+    "Read story: \(headline)"
   }
 
 
@@ -1425,6 +1431,11 @@ enum ChairsideCopy {
 
   static func visitRemoved(headline: String) -> String {
     "Removed from visit prep: \(headline)"
+  }
+
+
+  static func visitSaved(date: String) -> String {
+    "Saved \(date)"
   }
 
   static let visitStories = "Saved stories"
@@ -1477,4 +1488,4 @@ let chairsideModelNames: [String: String] = [
 ]
 
 /// The style of the printed visit prep page.
-let chairsideVisitPrepPrintStyle = "body{margin:0;color:#1C121D;font:16pt/1.5 Georgia,serif}h1{margin:0;font-size:26pt;line-height:1.2}h2{margin:24pt 0 8pt;font-size:20pt}h3{margin:18pt 0 4pt;font-size:17pt;line-height:1.3}p{margin:0 0 8pt}.question{padding-left:12pt;border-left:3pt solid #58495A}"
+let chairsideVisitPrepPrintStyle = "body{margin:0;color:#1C121D;font:16pt/1.5 Georgia,serif}h1{margin:0;font-size:26pt;line-height:1.2}h2{margin:24pt 0 8pt;font-size:20pt}h3{margin:18pt 0 4pt;font-size:17pt;line-height:1.3}p{margin:0 0 8pt}ul{margin:0 0 8pt;padding-left:20pt}li{margin:0 0 4pt}.question{padding-left:12pt;border-left:3pt solid #58495A}"

@@ -16,12 +16,13 @@ enum OpenSheet: Hashable, Identifiable {
 struct SheetView: View {
   let sheet: OpenSheet
   let model: ReaderModel
+  let onJumpToStory: @MainActor (String) -> Void
 
   var body: some View {
     switch sheet {
     case .filter: FilterSheet(model: model)
     case .comfort: ComfortSheet(model: model)
-    case .visitPrep: VisitPrepSheet(model: model)
+    case .visitPrep: VisitPrepSheet(model: model, onJumpToStory: onJumpToStory)
     case .about: AboutSheet()
     case .word(let item):
       ReaderSheet(title: item.term) { Words(item.definition, ChairsideType.body) }
@@ -121,6 +122,7 @@ private enum VisitPrepFocus: Hashable {
 /// or to a printer, and the system asks where it should go.
 private struct VisitPrepSheet: View {
   let model: ReaderModel
+  let onJumpToStory: @MainActor (String) -> Void
 
   @AccessibilityFocusState private var focusedTarget: VisitPrepFocus?
 
@@ -133,9 +135,10 @@ private struct VisitPrepSheet: View {
           .accessibilityFocused($focusedTarget, equals: .empty)
       }
       ForEach(Array(savedStories.enumerated()), id: \.element.id) { index, saved in
-        SavedStoryCard(saved: saved, model: model, focus: $focusedTarget) {
-          remove(saved, at: index, from: savedStories)
-        }
+        SavedStoryCard(
+          saved: saved, model: model, focus: $focusedTarget,
+          onReadStory: { onJumpToStory(saved.story.id) },
+          onRemove: { remove(saved, at: index, from: savedStories) })
       }
       VisitNoteField(model: model)
       VisitPrepActions(model: model)
@@ -224,30 +227,47 @@ private struct PrintButton: View {
   }
 }
 
-/// A saved story with its private question.
+/// A saved story with its clinical details, private question, and actions.
 private struct SavedStoryCard: View {
   private typealias Tokens = ChairsideLayoutTokens
 
   let saved: SavedStorySummary
   let model: ReaderModel
   let focus: AccessibilityFocusState<VisitPrepFocus?>.Binding
+  let onReadStory: @MainActor () -> Void
   let onRemove: @MainActor () -> Void
 
   @Environment(\.theme) private var theme
 
   var body: some View {
     let story = saved.story
+    let metaLine =
+      "\(story.badgeLine)\u{A0}· \(ChairsideCopy.visitSaved(date: saved.savedOn.longText))"
     VStack(alignment: .leading, spacing: Tokens.Space.m) {
-      SheetHeading(words: story.headline)
-        .accessibilityFocused(focus, equals: .story(story.id))
-      Words(story.badgeLine, ChairsideType.badge, .secondary)
+      VStack(alignment: .leading, spacing: Tokens.Space.xs) {
+        SheetHeading(words: story.headline)
+          .accessibilityFocused(focus, equals: .story(story.id))
+        Words(metaLine, ChairsideType.badge, .secondary)
+        Words(
+          story.primarySource.citationLine(nonBreakingDots: true),
+          ChairsideType.caption, .secondary)
+      }
       if saved.isRetracted {
         Words(ChairsideCopy.retractedSaved, ChairsideType.bodyStrong, .attention)
+      }
+      if let note = story.correctionNote, !note.isEmpty {
+        LabeledParagraph(
+          label: ChairsideCopy.correctionLabel, words: note, labelInk: .attention)
       }
       StoryQuestionField(
         storyID: story.id, model: model,
         accessibilityLabel: ChairsideCopy.visitQuestionLabel(headline: story.headline))
       CapsuleGroup {
+        CapsuleButton(
+          label: ChairsideCopy.visitReadStory,
+          accessibilityLabel: ChairsideCopy.visitReadStoryLabel(headline: story.headline),
+          action: onReadStory)
+        CapsuleLink(label: ChairsideCopy.sourceLink, address: story.primarySource.url)
         CapsuleButton(
           label: ChairsideCopy.visitRemove,
           accessibilityLabel: ChairsideCopy.visitRemoveStory(headline: story.headline),

@@ -239,6 +239,21 @@ final class ChairsideCoreParityTests: XCTestCase {
     }
   }
 
+  func testJumpingToAStoryInTheDeckIsTheSame() throws {
+    let cases = try VectorObject(file: "reader_filter_visit_prep").objects("deck_jumps")
+    XCTAssertGreaterThan(cases.count, 3)
+    for item in cases {
+      let stories = try item.texts("stories")
+      let deck = EditionDeck(storyCount: stories.count, index: try item.integer("page"))
+        .jump(to: try item.text("target"), in: stories)
+      let expected = try item.object("expected")
+      XCTAssertEqual(deck.storyCount, try expected.integer("story_count"), "\(item.raw)")
+      XCTAssertEqual(deck.index, try expected.integer("page"), "\(item.raw)")
+      XCTAssertEqual(deck.isAtEnd, try expected.flag("is_at_end"), "\(item.raw)")
+      XCTAssertEqual(deck.canGoBack, try expected.flag("can_go_back"), "\(item.raw)")
+    }
+  }
+
   func testEditionsAreAskedForAndCalledLateAtTheSameTimes() throws {
     let file = try VectorObject(file: "reader_filter_visit_prep")
     for item in try file.objects("refetch") {

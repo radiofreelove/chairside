@@ -32,6 +32,37 @@ extension ChairsideAuditStamp {
   }
 }
 
+extension ChairsideSourceIdentifiers {
+  /// Non-empty clinical identifiers in display order (`NCT`, `PMID`, `DOI`).
+  var formattedValues: [String] {
+    var values: [String] = []
+    if let nct = nct?.trimmingCharacters(in: .whitespacesAndNewlines), !nct.isEmpty {
+      values.append(nct)
+    }
+    if let pmid = pmid?.trimmingCharacters(in: .whitespacesAndNewlines), !pmid.isEmpty {
+      values.append("PMID \(pmid)")
+    }
+    if let doi = doi?.trimmingCharacters(in: .whitespacesAndNewlines), !doi.isEmpty {
+      values.append("DOI \(doi)")
+    }
+    return values
+  }
+}
+
+extension ChairsidePrimarySource {
+  /// Compact citation line with publisher, publication date, and identifiers.
+  ///
+  /// With `nonBreakingDots`, each separator uses a non-breaking space before
+  /// the middle dot so no wrapped line starts with a dot.
+  func citationLine(nonBreakingDots: Bool = false) -> String {
+    let separator = nonBreakingDots ? "\u{A0}· " : " · "
+    let parts =
+      [publisher, ChairsideCopy.published(date: publishedOn.longText)]
+      + identifiers.formattedValues
+    return parts.joined(separator: separator)
+  }
+}
+
 extension ChairsideStory {
   /// The badge as it stands on a screen, where no line starts with its dot.
   var badgeLine: String { badge.replacingOccurrences(of: " ·", with: "\u{A0}·") }

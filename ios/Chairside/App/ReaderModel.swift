@@ -281,6 +281,22 @@ final class ReaderModel {
   /// Opens the first page.
   func turnToTop() { turn(to: deck.toTop()) }
 
+  /// Opens `storyID` in the main deck, switching to Saved only when absent
+  /// from the current visible stories.
+  func jumpToStory(_ storyID: String) {
+    let visibleIDs = stories.map(\.id)
+    if visibleIDs.contains(storyID) {
+      turn(to: deck.jump(to: storyID, in: visibleIDs))
+      return
+    }
+    guard machine.state.isSaved(storyID) else { return }
+    stopReading()
+    machine.showSavedOnly()
+    syncSlices()
+    deck = deck.jump(to: storyID, in: stories.map(\.id))
+    store.state = state
+  }
+
   private func turn(to page: EditionDeck) {
     stopReading()
     store.flush()

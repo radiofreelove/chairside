@@ -100,7 +100,7 @@ final class _StoryNotesAspect extends ReaderAspect {
   int get hashCode => Object.hash(_StoryNotesAspect, storyId);
 }
 
-typedef _SavedEntry = ({Story story, bool isRetracted});
+typedef _SavedEntry = ({Story story, CalendarDate savedOn, bool isRetracted});
 
 @immutable
 final class _ReaderSnapshot {
@@ -114,7 +114,11 @@ final class _ReaderSnapshot {
       filter = controller.state.filter,
       savedEntries = [
         for (final saved in controller.state.saved)
-          (story: saved.story, isRetracted: saved.isRetracted),
+          (
+            story: saved.story,
+            savedOn: saved.savedOn,
+            isRetracted: saved.isRetracted,
+          ),
       ],
       savedIds = {for (final saved in controller.state.saved) saved.story.id},
       retractedIds = {

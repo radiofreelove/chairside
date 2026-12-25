@@ -83,6 +83,10 @@ void main() {
       '${AppCopy.privateNoteLabel}: Exercise after treatment.',
     );
     expect(
+      AppCopy.visitReadStoryLabel('Exercise after treatment.'),
+      '${AppCopy.visitReadStory}: Exercise after treatment.',
+    );
+    expect(
       AppCopy.visitRemoveStory('Exercise after treatment.'),
       '${AppCopy.visitRemove} Exercise after treatment.',
     );
@@ -90,6 +94,7 @@ void main() {
       AppCopy.visitRemoved('Exercise after treatment.'),
       'Removed from visit prep: Exercise after treatment.',
     );
+    expect(AppCopy.visitSaved('15 January 2027'), 'Saved 15 January 2027');
     expect(
       AppCopy.auditStamp(
         drafter: 'gemini-helium',

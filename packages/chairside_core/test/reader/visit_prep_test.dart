@@ -14,7 +14,7 @@ void main() {
     visitNote: 'Ask about the next scan.\nBring the pill list.',
   );
 
-  test('plain text lists stories, questions, notes, and the reminder', () {
+  test('plain text lists stories, findings, citations, questions, notes, and the reminder', () {
     expect(formatVisitPrepPlainText(ready, today: today), '''
 Visit prep
 Made with Chairside on 15 January 2027
@@ -23,7 +23,11 @@ Saved stories
 
 1. Adding olanzapine lowered severe nausea after chemotherapy in a randomized trial.
 Phase 3 trial · Nausea prevention
-Source: The New England Journal of Medicine, https://doi.org/10.1056/NEJMoa1515725
+${story.whyItMatters}
+- ${story.keyTakeaways[0].label}: ${story.keyTakeaways[0].text}
+- ${story.keyTakeaways[1].label}: ${story.keyTakeaways[1].text}
+- ${story.keyTakeaways[2].label}: ${story.keyTakeaways[2].text}
+Source: The New England Journal of Medicine · Published 10 January 2027 · NCT02116530 · PMID 27411234 · DOI 10.1056/NEJMoa1515725, https://doi.org/10.1056/NEJMoa1515725
 My question: Could this help me?
 
 Notes for this visit
@@ -88,10 +92,65 @@ Chairside is educational and is not medical advice. Bring any questions to your 
     expect(html.trimRight(), endsWith('</html>'));
   });
 
+  test(
+    'a correction note and partial clinical identifiers appear in both forms',
+    () {
+      final json = specificationStory();
+      final source = json['primary_source']! as Map<String, Object?>;
+      source['identifiers'] = {'doi': null, 'nct': 'NCT02116530', 'pmid': null};
+      final corrected = Story.fromJson(json).withCorrection(
+        note: 'Updated follow-up window to 36 months.',
+        updatedAt: DateTime.utc(2027, 1, 16),
+      );
+      final state = ReaderState(
+        saved: [SavedStory(story: corrected, savedOn: today)],
+      );
+      final plain = formatVisitPrepPlainText(state, today: today);
+      final html = formatVisitPrepPrintHtml(state, today: today);
+
+      expect(
+        formatSourceIdentifiers(
+          const SourceIdentifiers(nct: 'NCT02116530', pmid: '', doi: '   '),
+        ),
+        ['NCT02116530'],
+      );
+      expect(
+        plain,
+        contains('Correction: Updated follow-up window to 36 months.'),
+      );
+      expect(plain, contains('Published 10 January 2027 · NCT02116530, '));
+      expect(plain, isNot(contains('PMID')));
+      expect(plain, isNot(contains('DOI ')));
+
+      expect(
+        html,
+        contains(
+          '<p><strong>Correction:</strong> Updated follow-up window to 36 months.</p>',
+        ),
+      );
+      expect(html, contains('<p>${corrected.whyItMatters}</p>'));
+      expect(
+        html,
+        contains('<li><strong>${corrected.keyTakeaways.first.label}:</strong>'),
+      );
+      expect(html, contains('Published 10 January 2027 · NCT02116530, '));
+      expect(html, isNot(contains('PMID')));
+      expect(html, isNot(contains('DOI ')));
+    },
+  );
+
   test('escapes everything a reader typed or a source wrote', () {
     const attack = '<script>alert("x")</script> & \'quotes\'';
     final json = specificationStory()
-      ..['headline'] = '<img src=x onerror=alert(1)>';
+      ..['headline'] = '<img src=x onerror=alert(1)>'
+      ..['why_it_matters'] = '<b>Finding</b> & "more"'
+      ..['correction_note'] = '<svg onload=alert(2)>';
+    final takeaways = (json['key_takeaways']! as List<Object?>)
+        .cast<Map<String, Object?>>();
+    takeaways.first['label'] = '<label>';
+    takeaways.first['text'] = '<text>';
+    final source = json['primary_source']! as Map<String, Object?>;
+    source['identifiers'] = {'nct': '<NCT>', 'pmid': '<PMID>', 'doi': '<DOI>'};
     final html = formatVisitPrepPrintHtml(
       ReaderState(
         saved: [
@@ -107,6 +166,14 @@ Chairside is educational and is not medical advice. Bring any questions to your 
     );
     expect(html, isNot(contains('<script>')));
     expect(html, isNot(contains('<img')));
+    expect(html, isNot(contains('<svg')));
+    expect(html, isNot(contains('<b>')));
+    expect(html, isNot(contains('<NCT>')));
+    expect(html, isNot(contains('<PMID>')));
+    expect(html, isNot(contains('<DOI>')));
+    expect(html, contains('&lt;svg onload=alert(2)&gt;'));
+    expect(html, contains('&lt;b&gt;Finding&lt;/b&gt; &amp; &quot;more&quot;'));
+    expect(html, contains('&lt;NCT&gt; · PMID &lt;PMID&gt; · DOI &lt;DOI&gt;'));
     expect(
       html,
       contains(

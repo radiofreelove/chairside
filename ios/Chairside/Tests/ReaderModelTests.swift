@@ -301,6 +301,48 @@ final class ReaderModelTests: XCTestCase {
     XCTAssertEqual(model.deck.index, 0)
   }
 
+  func testJumpToStoryKeepsCurrentFilterWhenVisibleAndSwitchesToSavedWhenAbsent() async throws {
+    let device = try TestDevice(for: self)
+    await device.server.serve(try samples.first())
+    let model = await device.launch()
+    let target = model.stories[3]
+    model.toggleSave(target.id)
+    model.toggleListening(to: model.stories[0])
+
+    // Present in the current visible deck: keeps current filter and jumps directly.
+    model.jumpToStory(target.id)
+    XCTAssertTrue(model.filter.isEverything)
+    XCTAssertEqual(model.openStory?.id, target.id)
+    XCTAssertEqual(model.deck.index, 3)
+    XCTAssertNil(device.voice.lines)
+
+    // Hidden by an active topic filter: switches to Saved and lands on that story.
+    let otherTopic = model.stories[1].cancerTag
+    XCTAssertNotEqual(otherTopic, target.cancerTag)
+    model.toggleTopic(otherTopic)
+    XCTAssertFalse(model.stories.contains { $0.id == target.id })
+    model.jumpToStory(target.id)
+    XCTAssertTrue(model.filter.savedOnly)
+    XCTAssertEqual(model.openStory?.id, target.id)
+    XCTAssertEqual(model.deck.index, 0)
+
+    // Saved story from an earlier edition no longer in today's edition: switches to Saved.
+    let earlierID = model.state.edition!.stories[0].id
+    model.showEverything()
+    model.toggleSave(earlierID)
+    await device.server.serve(try samples.second())
+    await model.refresh()
+    XCTAssertFalse(model.stories.contains { $0.id == earlierID })
+    model.jumpToStory(earlierID)
+    XCTAssertTrue(model.filter.savedOnly)
+    XCTAssertEqual(model.openStory?.id, earlierID)
+
+    // Unknown story leaves deck unchanged.
+    let before = model.deck
+    model.jumpToStory("00000000-0000-4000-8000-999999999999")
+    XCTAssertEqual(model.deck, before)
+  }
+
   func testAFilterStartsAtItsFirstStory() async throws {
     let device = try TestDevice(for: self)
     await device.server.serve(try samples.first())

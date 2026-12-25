@@ -207,6 +207,99 @@ void main() {
       await reader.press(AppCopy.dockVisitPrep);
       expect(find.text(AppCopy.retractedSaved), findsOneWidget);
     });
+
+    testWidgets(
+      'shows saved date, clinical citation, correction note, and opens source',
+      (tester) async {
+        final corrected = sampleEdition.stories.first.withCorrection(
+          note: 'Updated follow-up window to 36 months.',
+          updatedAt: DateTime.utc(2027, 1, 16),
+        );
+        final reader = await Reader.open(
+          tester,
+          state: ReaderState(
+            saved: [
+              SavedStory(
+                story: corrected,
+                savedOn: CalendarDate.parse('2027-01-10'),
+              ),
+            ],
+          ),
+        );
+        await reader.press(AppCopy.dockVisitPrep);
+        expect(
+          find.text(
+            '${corrected.badgeLine}\u00A0· '
+            '${AppCopy.visitSaved('10 January 2027')}',
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.text(
+            formatSourceCitation(
+              corrected.primarySource,
+              nonBreakingDots: true,
+            ),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.textContaining('Updated follow-up window to 36 months.'),
+          findsOneWidget,
+        );
+        await reader.press(AppCopy.sourceLink);
+        expect(reader.device.opened, [corrected.primarySource.url]);
+      },
+    );
+
+    testWidgets('Read story dismisses Visit prep and jumps in current deck or switches '
+        'to Saved for earlier editions', (tester) async {
+      final target = sampleEdition.stories[3];
+      final earlier = Story.fromJson(
+        sampleEdition.stories.last.toJson()
+          ..['id'] = '7d3f6f0e-0000-4000-8000-0000000000bb'
+          ..['headline'] = 'Earlier edition saved study headline.',
+      );
+      final reader = await Reader.open(
+        tester,
+        state: ReaderState(
+          saved: [
+            SavedStory(story: target, savedOn: sampleEdition.editionDate),
+            SavedStory(
+              story: earlier,
+              savedOn: CalendarDate.parse('2027-01-10'),
+            ),
+          ],
+        ),
+      );
+
+      // Story is in the current visible deck: keeps All filter and lands on it.
+      await reader.press(AppCopy.dockVisitPrep);
+      final readTarget = find.bySemanticsLabel(
+        AppCopy.visitReadStoryLabel(target.headline),
+      );
+      await tester.ensureVisible(readTarget);
+      await tester.tap(readTarget);
+      await tester.pumpAndSettle();
+      expect(find.byType(ReaderSheet), findsNothing);
+      expect(reader.controller.state.filter.isEverything, isTrue);
+      expect(reader.controller.deck.index, 3);
+      expect(find.text(target.headline), findsOneWidget);
+      expect(FocusManager.instance.primaryFocus?.debugLabel, 'page');
+
+      // Story is from an earlier edition: switches to Saved and lands on it.
+      await reader.press(AppCopy.dockVisitPrep);
+      final readEarlier = find.bySemanticsLabel(
+        AppCopy.visitReadStoryLabel(earlier.headline),
+      );
+      await tester.ensureVisible(readEarlier);
+      await tester.tap(readEarlier);
+      await tester.pumpAndSettle();
+      expect(find.byType(ReaderSheet), findsNothing);
+      expect(reader.controller.state.filter.savedOnly, isTrue);
+      expect(find.text(earlier.headline), findsOneWidget);
+      expect(FocusManager.instance.primaryFocus?.debugLabel, 'page');
+    });
   });
 
   testWidgets('About says what Chairside is and opens the longer pages', (
