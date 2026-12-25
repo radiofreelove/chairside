@@ -6,7 +6,7 @@ import Foundation
 /// A value that cannot be read counts as missing, so damage never stops the
 /// app. The store belongs to the main actor, like the screen that uses it.
 @MainActor
-struct LocalStore {
+final class LocalStore {
   private enum Key {
     static let state = "chairside.state.v1"
     static let editionArrivedAt = "chairside.edition_arrived_at.v1"
@@ -14,28 +14,72 @@ struct LocalStore {
   }
 
   private let defaults: UserDefaults
+  private let writeDelay: Duration
+  private var pendingState: ReaderState?
+  private var pendingWrite: Task<Void, Never>?
+  private var writeGeneration: UInt64 = 0
 
   /// Creates a store in `defaults`.
-  init(defaults: UserDefaults = .standard) {
+  init(defaults: UserDefaults = .standard, writeDelay: Duration = .milliseconds(300)) {
     self.defaults = defaults
+    self.writeDelay = writeDelay
   }
 
   /// What the reader saved, wrote, and chose, without the edition itself.
   var state: ReaderState {
-    get { value(for: Key.state) ?? ReaderState() }
-    nonmutating set { keep(newValue, for: Key.state) }
+    get {
+      if let pendingState { return pendingState }
+      return value(for: Key.state) ?? ReaderState()
+    }
+    set {
+      pendingWrite?.cancel()
+      pendingWrite = nil
+      pendingState = nil
+      writeGeneration &+= 1
+      keep(newValue, for: Key.state)
+    }
+  }
+
+  /// Schedules a coalesced write of `state`, encoding JSON off the main actor.
+  func scheduleStateWrite(_ state: ReaderState) {
+    pendingState = state
+    writeGeneration &+= 1
+    let generation = writeGeneration
+    pendingWrite?.cancel()
+    let delay = writeDelay
+    pendingWrite = Task { [weak self] in
+      try? await Task.sleep(for: delay)
+      guard !Task.isCancelled else { return }
+      let encoded = await Self.encodeState(state)
+      guard !Task.isCancelled, let self, self.writeGeneration == generation else { return }
+      self.pendingState = nil
+      self.pendingWrite = nil
+      if let encoded {
+        self.defaults.set(encoded, forKey: Key.state)
+      }
+    }
+  }
+
+  /// Writes any pending state change to `UserDefaults` synchronously.
+  func flush() {
+    pendingWrite?.cancel()
+    pendingWrite = nil
+    writeGeneration &+= 1
+    guard let state = pendingState else { return }
+    pendingState = nil
+    keep(state, for: Key.state)
   }
 
   /// When the last edition arrived.
   var editionArrivedAt: Date? {
     get { defaults.object(forKey: Key.editionArrivedAt) as? Date }
-    nonmutating set { defaults.set(newValue, forKey: Key.editionArrivedAt) }
+    set { defaults.set(newValue, forKey: Key.editionArrivedAt) }
   }
 
   /// When it is fair to ask for a review.
   var reviewTiming: ReviewTiming {
     get { value(for: Key.reviewTiming) ?? ReviewTiming() }
-    nonmutating set { keep(newValue, for: Key.reviewTiming) }
+    set { keep(newValue, for: Key.reviewTiming) }
   }
 
   private func value<Value: Decodable>(for key: String) -> Value? {
@@ -45,6 +89,12 @@ struct LocalStore {
   private func keep(_ value: some Encodable, for key: String) {
     guard let data = try? JSONEncoder().encode(value) else { return }
     defaults.set(data, forKey: key)
+  }
+
+  private nonisolated static func encodeState(_ state: ReaderState) async -> Data? {
+    await Task.detached(priority: .utility) {
+      try? JSONEncoder().encode(state)
+    }.value
   }
 }
 

@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import XCTest
 
 @testable import Chairside
@@ -457,5 +458,113 @@ final class ReaderModelTests: XCTestCase {
       device.now.addTimeInterval(86_400)
     }
     XCTAssertEqual(asked, 1)
+  }
+
+  // MARK: Isolated notes and flushing
+
+  func testTypingQuestionIsolatesObservationSlices() async throws {
+    let device = try TestDevice(for: self)
+    await device.server.serve(try samples.first())
+    let model = await device.launch()
+    let first = model.stories[0]
+    let second = model.stories[1]
+    model.toggleSave(first.id)
+    model.toggleSave(second.id)
+
+    let unrelatedChanges = LockedCounter()
+    let questionChanges = LockedCounter()
+    let visitPrepChanges = LockedCounter()
+
+    withObservationTracking {
+      _ = model.comfort
+      _ = model.stories
+      _ = model.page
+      _ = model.editionDate
+      _ = model.editionNotice
+      _ = model.emptyNotice
+      _ = model.isSaved(first.id)
+      _ = model.isRetracted(first.id)
+      _ = model.hasNod(first.id)
+      _ = model.savedStories
+      _ = model.question(for: second.id)
+      _ = model.visitNote
+    } onChange: {
+      unrelatedChanges.increment()
+    }
+
+    withObservationTracking {
+      _ = model.question(for: first.id)
+    } onChange: {
+      questionChanges.increment()
+    }
+
+    withObservationTracking {
+      _ = model.visitPrep
+    } onChange: {
+      visitPrepChanges.increment()
+    }
+
+    var typed = ""
+    for step in 1...50 {
+      typed.append(step.isMultiple(of: 10) ? " " : "q")
+      model.updateQuestion(first.id, typed)
+    }
+
+    XCTAssertEqual(unrelatedChanges.value, 0)
+    XCTAssertGreaterThan(questionChanges.value, 0)
+    XCTAssertGreaterThan(visitPrepChanges.value, 0)
+    XCTAssertEqual(model.question(for: first.id), typed)
+    XCTAssertTrue(model.visitPrep.plainText.contains(typed))
+  }
+
+  func testLeavingAndTurningPagesFlushPendingNoteEditsSynchronously() async throws {
+    let defaults = try temporaryDefaults()
+    let cache = try temporaryCache()
+    let server = FakeServer()
+    await server.serve(try samples.first())
+    let now = try samples.now()
+    let model = ReaderModel(
+      fetcher: EditionFetcher(
+        trustedKeys: try samples.trustedKeys(), cache: cache,
+        download: { [server] in try await server.answer() }),
+      store: LocalStore(defaults: defaults, writeDelay: .seconds(10)),
+      voice: RecordingVoice(),
+      now: { now })
+    model.open()
+    await model.refresh()
+
+    let story = model.stories[0]
+    model.toggleSave(story.id)
+    model.updateQuestion(story.id, "Ask at Tuesday's visit?")
+    model.updateVisitNote("Bring lab summary.")
+    model.leave()
+
+    let afterLeave = LocalStore(defaults: defaults).state
+    XCTAssertEqual(afterLeave.savedStory(story.id)?.question, "Ask at Tuesday's visit?")
+    XCTAssertEqual(afterLeave.visitNote, "Bring lab summary.")
+
+    model.updateQuestion(story.id, "Updated before turning page.")
+    model.turnOn()
+
+    let afterTurn = LocalStore(defaults: defaults).state
+    XCTAssertEqual(afterTurn.savedStory(story.id)?.question, "Updated before turning page.")
+  }
+}
+
+/// Thread-safe counter for `withObservationTracking` callbacks in tests.
+private final class LockedCounter: @unchecked Sendable {
+  private let lock = NSLock()
+  private var count = 0
+
+  var value: Int {
+    lock.lock()
+    defer { lock.unlock() }
+    return count
+  }
+
+  func increment() {
+    lock.lock()
+    count += 1
+    lock.unlock()
   }
 }

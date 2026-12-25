@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
 import 'package:chairside_core/chairside_core.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import '../generated/design_tokens.g.dart';
@@ -32,6 +33,17 @@ final class EditionPlace {
   ///
   /// An edition always has one. A long list of saved stories does not.
   bool get hasPanes => total > 0 && total <= Edition.maxStories;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is EditionPlace &&
+          current == other.current &&
+          total == other.total &&
+          words == other.words;
+
+  @override
+  int get hashCode => Object.hash(current, total, words);
 }
 
 /// The name of the edition and the reader's place in it.
@@ -394,6 +406,41 @@ final class MastheadLayout {
   /// Whether it leaves with the page. The header of a story folds and stays
   /// until text is very large.
   final bool scrollsAway;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is MastheadLayout &&
+          full == other.full &&
+          strip == other.strip &&
+          nameTop == other.nameTop &&
+          nameSize == other.nameSize &&
+          stripNameTop == other.stripNameTop &&
+          stripNameSize == other.stripNameSize &&
+          listEquals(lines, other.lines) &&
+          place == other.place &&
+          placeHeight == other.placeHeight &&
+          placeStyle == other.placeStyle &&
+          placeIsOneLine == other.placeIsOneLine &&
+          isClear == other.isClear &&
+          scrollsAway == other.scrollsAway;
+
+  @override
+  int get hashCode => Object.hash(
+    full,
+    strip,
+    nameTop,
+    nameSize,
+    stripNameTop,
+    stripNameSize,
+    Object.hashAll(lines),
+    place,
+    placeHeight,
+    placeStyle,
+    placeIsOneLine,
+    isClear,
+    scrollsAway,
+  );
 }
 
 /// A [Masthead] at the top of a page that scrolls.

@@ -314,7 +314,7 @@ private struct StoryPage: View {
     let isFirst = place.current == 1
     let header =
       isFirst
-      ? MastheadLayout.opening(theme, date: model.state.edition?.editionDate, place: place)
+      ? MastheadLayout.opening(theme, date: model.editionDate, place: place)
       : MastheadLayout.strip(theme, place: place)
     SheetPage(header: header, frame: frame) {
       if isFirst, let notice = model.editionNotice {
@@ -334,7 +334,7 @@ private struct NoticePage: View {
 
   var body: some View {
     let header = MastheadLayout.opening(
-      theme, date: model.state.edition?.editionDate, place: nil)
+      theme, date: model.editionDate, place: nil)
     let notices = [model.editionNotice, model.emptyNotice].compactMap { $0 }
     SheetPage(header: header, frame: frame) {
       ForEach(notices, id: \.self) { notice in

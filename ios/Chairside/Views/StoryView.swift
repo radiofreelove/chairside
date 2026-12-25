@@ -16,33 +16,20 @@ struct StoryView: View {
   /// Opens the meaning of a word.
   let openWord: @MainActor (ChairsideGlossaryItem) -> Void
 
-  @Environment(\.theme) private var theme
-  @Environment(\.accessibilityVoiceOverEnabled) private var hearsVoiceOver
-
   var body: some View {
-    let saved = model.state.savedStory(story.id)
     VStack(alignment: .leading, spacing: 0) {
-      title
-      if saved?.isRetracted ?? false {
-        Words(ChairsideCopy.retractedSaved, ChairsideType.bodyStrong, .attention)
-          .inside(top: Space.l)
-      }
+      StoryHeader(story: story)
+      StoryRetractionBanner(storyID: story.id, model: model)
       if let note = story.correctionNote {
         LabeledParagraph(
           label: ChairsideCopy.correctionLabel, words: note, labelInk: .attention
         )
         .inside(top: Space.l)
       }
-      findings
-      actions(isSaved: saved != nil)
+      StoryFindings(story: story)
+      StoryActions(story: story, model: model)
         .inside(top: Space.xxl)
-      if let saved {
-        PrivateField(
-          label: ChairsideCopy.privateNoteLabel, text: saved.question,
-          limit: ChairsideLimits.maxQuestionLength, showsCount: true
-        ) { model.updateQuestion(story.id, $0) }
-        .inside(top: Space.xl)
-      }
+      StoryQuestionSection(storyID: story.id, model: model)
       ShadedPart {
         StudyNotes(story: story, model: model, openWord: openWord)
       }
@@ -51,41 +38,81 @@ struct StoryView: View {
         .inside(top: Space.xl)
     }
   }
+}
 
-  @ViewBuilder
-  private var title: some View {
+/// The static heading, badge, and evidence steps of a story.
+private struct StoryHeader: View {
+  private typealias Space = ChairsideLayoutTokens.Space
+
+  let story: ChairsideStory
+
+  @Environment(\.theme) private var theme
+
+  var body: some View {
     let certainty = ChairsideCertainty.of(story.evidenceStage, story.approvalPathway)
-    WholeWords(story.badgeLine, ChairsideType.badge, .secondary, room: theme.textWidth)
-      .inside(top: Space.xxl)
-    WholeWords(story.headline, ChairsideType.headline, room: theme.textWidth)
-      .accessibilityAddTraits(.isHeader)
-      .accessibilityHeading(.h2)
-      .inside(top: Space.m)
-    WrappingRows(spacing: Space.m, rowSpacing: Space.xs) {
-      EvidenceSteps(certainty: certainty)
-      Words(certainty.text, ChairsideType.note, .secondary)
-    }
-    .inside(top: Space.l)
-  }
-
-  @ViewBuilder
-  private var findings: some View {
-    Words(story.whyItMatters, ChairsideType.lead)
+    VStack(alignment: .leading, spacing: 0) {
+      WholeWords(story.badgeLine, ChairsideType.badge, .secondary, room: theme.textWidth)
+        .inside(top: Space.xxl)
+      WholeWords(story.headline, ChairsideType.headline, room: theme.textWidth)
+        .accessibilityAddTraits(.isHeader)
+        .accessibilityHeading(.h2)
+        .inside(top: Space.m)
+      WrappingRows(spacing: Space.m, rowSpacing: Space.xs) {
+        EvidenceSteps(certainty: certainty)
+        Words(certainty.text, ChairsideType.note, .secondary)
+      }
       .inside(top: Space.l)
-    if let comparison = NumberComparison(in: story.whyItMatters) {
-      ShadedPart { ComparisonBars(comparison: comparison) }
-        .padding(.top, Space.xl)
-    }
-    ForEach(Array(story.keyTakeaways.enumerated()), id: \.offset) { index, takeaway in
-      LabeledParagraph(label: takeaway.label, words: takeaway.text)
-        .inside(top: index == 0 ? Space.xl : Space.m)
     }
   }
+}
 
-  private func actions(isSaved: Bool) -> some View {
+/// The static summary, comparison bars, and takeaways of a story.
+private struct StoryFindings: View {
+  private typealias Space = ChairsideLayoutTokens.Space
+
+  let story: ChairsideStory
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      Words(story.whyItMatters, ChairsideType.lead)
+        .inside(top: Space.l)
+      if let comparison = NumberComparison(in: story.whyItMatters) {
+        ShadedPart { ComparisonBars(comparison: comparison) }
+          .padding(.top, Space.xl)
+      }
+      ForEach(Array(story.keyTakeaways.enumerated()), id: \.offset) { index, takeaway in
+        LabeledParagraph(label: takeaway.label, words: takeaway.text)
+          .inside(top: index == 0 ? Space.xl : Space.m)
+      }
+    }
+  }
+}
+
+/// Warns when a saved copy of a story was retracted in a later edition.
+private struct StoryRetractionBanner: View {
+  let storyID: String
+  let model: ReaderModel
+
+  var body: some View {
+    if model.isRetracted(storyID) {
+      Words(ChairsideCopy.retractedSaved, ChairsideType.bodyStrong, .attention)
+        .inside(top: ChairsideLayoutTokens.Space.l)
+    }
+  }
+}
+
+/// Interactive listen, save, and nod buttons for a single story.
+private struct StoryActions: View {
+  let story: ChairsideStory
+  let model: ReaderModel
+
+  @Environment(\.accessibilityVoiceOverEnabled) private var hearsVoiceOver
+
+  var body: some View {
     let isReading = model.isReadingAloud(story.id)
+    let isSaved = model.isSaved(story.id)
     let hasNod = model.hasNod(story.id)
-    return CapsuleGroup {
+    CapsuleGroup {
       // VoiceOver reads the page itself. A second voice would talk over it.
       if !hearsVoiceOver {
         CapsuleButton(
@@ -102,6 +129,35 @@ struct StoryView: View {
       ) { model.toggleNod(story.id) }
       .sensoryFeedback(.impact(weight: .light), trigger: hasNod)
     }
+  }
+}
+
+/// Shows the private question field when `storyID` is saved.
+private struct StoryQuestionSection: View {
+  let storyID: String
+  let model: ReaderModel
+
+  var body: some View {
+    if model.isSaved(storyID) {
+      StoryQuestionField(storyID: storyID, model: model)
+        .inside(top: ChairsideLayoutTokens.Space.xl)
+    }
+  }
+}
+
+/// Observes only one story's private question so typing stays local to the field.
+struct StoryQuestionField: View {
+  /// The id of the saved story.
+  let storyID: String
+
+  /// The model holding the isolated question draft.
+  let model: ReaderModel
+
+  var body: some View {
+    PrivateField(
+      label: ChairsideCopy.privateNoteLabel, text: model.question(for: storyID),
+      limit: ChairsideLimits.maxQuestionLength, showsCount: true
+    ) { model.updateQuestion(storyID, $0) }
   }
 }
 

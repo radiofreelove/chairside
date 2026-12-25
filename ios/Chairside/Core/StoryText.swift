@@ -73,6 +73,13 @@ struct ComparedNumber: Hashable, Sendable {
 /// the story does not. The paragraph itself says it all, and assistive
 /// technology skips the drawing.
 struct NumberComparison: Hashable, Sendable {
+  private static let comparedQuantity = try? NSRegularExpression(
+    pattern: ChairsidePattern.comparedQuantity, options: .caseInsensitive)
+  private static let comparisonConnector = try? NSRegularExpression(
+    pattern: ChairsidePattern.comparisonConnector)
+  private static let sentenceEnd = try? NSRegularExpression(
+    pattern: ChairsidePattern.sentenceEnd)
+
   /// The number before the connecting words.
   let first: ComparedNumber
 
@@ -85,10 +92,9 @@ struct NumberComparison: Hashable, Sendable {
   /// share of the longer time.
   init?(in text: String) {
     guard
-      let quantity = try? NSRegularExpression(
-        pattern: ChairsidePattern.comparedQuantity, options: .caseInsensitive),
-      let connector = try? NSRegularExpression(pattern: ChairsidePattern.comparisonConnector),
-      let sentenceEnd = try? NSRegularExpression(pattern: ChairsidePattern.sentenceEnd)
+      let quantity = Self.comparedQuantity,
+      let connector = Self.comparisonConnector,
+      let sentenceEnd = Self.sentenceEnd
     else { return nil }
 
     let words = text as NSString

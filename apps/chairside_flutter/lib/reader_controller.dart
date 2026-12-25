@@ -164,6 +164,9 @@ final class ReaderController extends ChangeNotifier {
   /// Whether the study notes of a story are open.
   bool hasOpenNotes(String storyId) => _openNotes.contains(storyId);
 
+  /// The ids of stories whose study notes are currently open.
+  Set<String> get openNoteIds => Set.unmodifiable(_openNotes);
+
   /// Opens the study notes of a story, or folds them away.
   void toggleNotes(String storyId) {
     if (!_openNotes.remove(storyId)) _openNotes.add(storyId);
@@ -172,6 +175,9 @@ final class ReaderController extends ChangeNotifier {
 
   /// Whether a story is being read aloud.
   bool isSpeaking(String storyId) => _speakingId == storyId;
+
+  /// The id of the story currently being read aloud, or null.
+  String? get speakingStoryId => _speakingId;
 
   /// Reads [story] aloud with whatever is open, or stops.
   void toggleListening(Story story) {

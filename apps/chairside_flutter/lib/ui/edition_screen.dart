@@ -41,7 +41,7 @@ class _EditionScreenState extends State<EditionScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = ReaderTheme.of(context);
-    final controller = ReaderScope.of(context);
+    final controller = ReaderScope.of(context, aspect: ReaderAspect.navigation);
     final ReaderController(:deck, :stories) = controller;
     final actions = DockActions(
       tools: [
@@ -358,7 +358,7 @@ class _StoryPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = ReaderTheme.of(context);
-    final controller = ReaderScope.of(context);
+    final controller = ReaderScope.of(context, aspect: ReaderAspect.edition);
     final isFirst = place.current == 1;
     final note = isFirst ? controller.editionNote : null;
     return _SheetPage(
@@ -391,7 +391,7 @@ class _Notice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final controller = ReaderScope.of(context);
+    final controller = ReaderScope.read(context);
     final action = switch (notice) {
       ReaderNotice(canRetry: true) => (
         AppCopy.retry,
@@ -428,7 +428,7 @@ class _NoticePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final controller = ReaderScope.of(context);
+    final controller = ReaderScope.of(context, aspect: ReaderAspect.edition);
     return _SheetPage(
       header: MastheadLayout.opening(
         ReaderTheme.of(context),
@@ -458,7 +458,9 @@ class _RestingPage extends StatelessWidget {
     final theme = ReaderTheme.of(context);
     final header = MastheadLayout.strip(
       theme,
-      place: EditionPlace.end(ReaderScope.of(context).stories.length),
+      place: EditionPlace.end(
+        ReaderScope.of(context, aspect: ReaderAspect.navigation).stories.length,
+      ),
       isClear: true,
     );
     return _ScrollingPage(

@@ -65,7 +65,7 @@ private struct ComfortSheet: View {
   let model: ReaderModel
 
   var body: some View {
-    let comfort = model.state.comfort
+    let comfort = model.comfort
     ReaderSheet(title: ChairsideCopy.comfortTitle) {
       Choices(
         title: ChairsideCopy.comfortLook, chosen: comfort.look,
@@ -117,23 +117,41 @@ private struct VisitPrepSheet: View {
   let model: ReaderModel
 
   var body: some View {
-    let state = model.state
     ReaderSheet(title: ChairsideCopy.visitTitle) {
       Words(ChairsideCopy.visitIntro, ChairsideType.note)
-      if state.saved.isEmpty { Words(ChairsideCopy.visitEmpty, ChairsideType.body) }
-      ForEach(state.saved) { SavedStoryCard(saved: $0, model: model) }
-      PrivateField(
-        label: ChairsideCopy.visitNoteLabel, text: state.visitNote,
-        limit: ChairsideLimits.maxVisitNoteLength
-      ) { model.updateVisitNote($0) }
-      if !model.visitPrep.isEmpty {
-        CapsuleGroup {
-          ShareLink(item: model.visitPrep.plainText) {
-            CapsuleFace(label: ChairsideCopy.visitShare)
-          }
-          .buttonStyle(PressStyle())
-          PrintButton(model: model)
+      if model.savedStories.isEmpty { Words(ChairsideCopy.visitEmpty, ChairsideType.body) }
+      ForEach(model.savedStories) { SavedStoryCard(saved: $0, model: model) }
+      VisitNoteField(model: model)
+      VisitPrepActions(model: model)
+    }
+  }
+}
+
+/// Observes only the visit note draft so typing does not rebuild the whole sheet.
+private struct VisitNoteField: View {
+  let model: ReaderModel
+
+  var body: some View {
+    PrivateField(
+      label: ChairsideCopy.visitNoteLabel, text: model.visitNote,
+      limit: ChairsideLimits.maxVisitNoteLength
+    ) { model.updateVisitNote($0) }
+  }
+}
+
+/// Share and print actions that stay synchronized with the latest visit prep text.
+private struct VisitPrepActions: View {
+  let model: ReaderModel
+
+  var body: some View {
+    let prep = model.visitPrep
+    if !prep.isEmpty {
+      CapsuleGroup {
+        ShareLink(item: prep.plainText) {
+          CapsuleFace(label: ChairsideCopy.visitShare)
         }
+        .buttonStyle(PressStyle())
+        PrintButton(model: model)
       }
     }
   }
@@ -177,7 +195,7 @@ private struct PrintButton: View {
 private struct SavedStoryCard: View {
   private typealias Tokens = ChairsideLayoutTokens
 
-  let saved: SavedStory
+  let saved: SavedStorySummary
   let model: ReaderModel
 
   @Environment(\.theme) private var theme
@@ -190,10 +208,7 @@ private struct SavedStoryCard: View {
       if saved.isRetracted {
         Words(ChairsideCopy.retractedSaved, ChairsideType.bodyStrong, .attention)
       }
-      PrivateField(
-        label: ChairsideCopy.privateNoteLabel, text: saved.question,
-        limit: ChairsideLimits.maxQuestionLength, showsCount: true
-      ) { model.updateQuestion(story.id, $0) }
+      StoryQuestionField(storyID: story.id, model: model)
       CapsuleGroup {
         CapsuleButton(label: ChairsideCopy.visitRemove) { model.toggleSave(story.id) }
       }

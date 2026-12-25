@@ -5,6 +5,7 @@ import '../generated/design_tokens.g.dart';
 import '../reader_controller.dart';
 import '../theme/reader_theme.dart';
 import '../theme/whole_words.dart';
+import 'chairside_twin.dart';
 import 'pressable.dart';
 
 /// The second layer of a story, folded away until the reader wants it.
@@ -29,7 +30,10 @@ class StudyNotes extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = ReaderTheme.of(context);
-    final isOpen = controller.hasOpenNotes(story.id);
+    final isOpen = ReaderScope.of(
+      context,
+      aspect: ReaderAspect.storyNotes(story.id),
+    ).hasOpenNotes(story.id);
     final body = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
