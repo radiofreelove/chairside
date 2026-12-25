@@ -202,40 +202,6 @@ final class SpendLedger {
     );
   }
 
-  /// Writes down a Gemini call at its [worstCase] and returns its number.
-  Future<int> reserveGemini({
-    required String runId,
-    required String stage,
-    required String modelId,
-    required String thinkingLevel,
-    required GeminiCharge worstCase,
-    required DateTime now,
-  }) async => _id(
-    await _database.run(
-      'INSERT INTO ai_spend_ledger (utc_month, utc_day, run_id, provider, '
-      'stage, model_id, thinking_level, store_flag, input_tokens, '
-      'output_tokens, thought_tokens, billable_output_tokens, '
-      'cost_micro_usd, status, created_at) '
-      "VALUES (?, ?, ?, 'google_gemini', ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?) "
-      'RETURNING id',
-      [
-        _monthOf(now),
-        _dayOf(now),
-        runId,
-        stage,
-        modelId,
-        thinkingLevel,
-        worstCase.inputTokens,
-        worstCase.outputTokens,
-        worstCase.thoughtTokens,
-        worstCase.billableOutputTokens,
-        worstCase.costMicroUsd,
-        AiCallStatus.apiError.wire,
-        formatUtcTimestamp(now),
-      ],
-    ),
-  );
-
   /// Corrects the Gemini call [id] to what it really cost.
   Future<void> settleGemini(
     int id, {
@@ -320,33 +286,6 @@ final class SpendLedger {
     );
   }
 
-  /// Writes down a Workers AI call at its most [neurons].
-  Future<int> reserveNeurons({
-    required String runId,
-    required String stage,
-    required String modelId,
-    required int inputTokens,
-    required int outputTokens,
-    required int neurons,
-    required DateTime now,
-  }) async => _id(
-    await _database.run(
-      'INSERT INTO neuron_ledger (utc_day, run_id, stage, model_id, '
-      'input_tokens, output_tokens, neurons_used, created_at) '
-      'VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id',
-      [
-        _dayOf(now),
-        runId,
-        stage,
-        modelId,
-        inputTokens,
-        outputTokens,
-        neurons,
-        formatUtcTimestamp(now),
-      ],
-    ),
-  );
-
   /// Corrects the Workers AI call [id] to what it really used.
   Future<void> settleNeurons(
     int id, {
@@ -396,11 +335,6 @@ final class SpendLedger {
       formatUtcTimestamp(now).substring(0, 10);
 
   static String _monthOf(DateTime now) => _dayOf(now).substring(0, 7);
-
-  static int _id(List<Row> rows) => switch (rows) {
-    [{'id': final int id}] => id,
-    _ => throw unknownDatabaseAnswer,
-  };
 
   static int? _optionalId(List<Row> rows) => switch (rows) {
     [] => null,
