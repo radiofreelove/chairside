@@ -295,6 +295,7 @@ void main() {
       reader.controller.state.saved.single.question,
       'Is a walking plan safe for me?',
     );
+    await reader.press(AppCopy.sheetClose);
     await reader.turn();
     await reader.press(AppCopy.dockPrevious);
     expect(find.text('Is a walking plan safe for me?'), findsOneWidget);

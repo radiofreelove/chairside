@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:chairside_engine/chairside_engine.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
@@ -8,16 +9,11 @@ import 'package:test/test.dart';
 /// Tests run from a package folder or from the workspace root, so this walks
 /// up until it finds the shared configuration.
 String repositoryRoot() {
-  var folder = Directory.current.absolute;
-  while (!File(p.join(folder.path, 'config', 'design_tokens.json'))
-      .existsSync()) {
-    final parent = folder.parent;
-    if (parent.path == folder.path) {
-      throw StateError('No repository above ${Directory.current.path}.');
-    }
-    folder = parent;
+  final root = findRepositoryRoot(Directory.current);
+  if (!File(p.join(root.path, 'config', 'design_tokens.json')).existsSync()) {
+    throw StateError('No repository above ${Directory.current.path}.');
   }
-  return folder.path;
+  return root.path;
 }
 
 /// Copies [paths] from the repository into a new temporary folder.

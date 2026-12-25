@@ -52,19 +52,44 @@ final class FakeWeb {
         'resultList': {'result': <Object?>[]},
       }),
       'clinicaltrials.gov' => _json({'studies': <Object?>[]}),
-      'api.crossref.org' => _json({
-        'message': {
-          'title': ['A title.'],
-          'updated-by': [
-            for (final type
-                in notices[url.pathSegments.skip(1).join('/')] ??
-                    const <String>[])
-              {'type': type},
-          ],
-        },
-      }),
+      'api.crossref.org' => _crossref(url),
       _ => throw StateError('Not expected: $url'),
     };
+  }
+
+  FetchedPage _crossref(Uri url) {
+    if (url.pathSegments.length == 1 && url.pathSegments.single == 'works') {
+      final filter = url.queryParameters['filter'] ?? '';
+      final dois = [
+        for (final part in filter.split(','))
+          if (part.startsWith('doi:')) part.substring(4),
+      ];
+      return _json({
+        'message': {
+          'items': [
+            for (final doi in dois)
+              {
+                'DOI': doi,
+                'title': ['A title.'],
+                'updated-by': [
+                  for (final type in notices[doi] ?? const <String>[])
+                    {'type': type},
+                ],
+              },
+          ],
+        },
+      });
+    }
+    final doi = url.pathSegments.skip(1).join('/');
+    return _json({
+      'message': {
+        'DOI': doi,
+        'title': ['A title.'],
+        'updated-by': [
+          for (final type in notices[doi] ?? const <String>[]) {'type': type},
+        ],
+      },
+    });
   }
 
   static FetchedPage _json(Object body) =>

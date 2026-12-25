@@ -23,19 +23,6 @@ void main() {
     ],
   );
 
-  BoxDecoration? activeDockDecoration(WidgetTester tester, String label) {
-    final button = find.byWidgetPredicate(
-      (widget) => widget is Pressable && widget.label == label,
-    );
-    final boxes = find.descendant(
-      of: button,
-      matching: find.byType(DecoratedBox),
-    );
-    if (boxes.evaluate().isEmpty) return null;
-    return tester.widget<DecoratedBox>(boxes.first).decoration
-        as BoxDecoration?;
-  }
-
   testWidgets('topic filter shows page-1 banner, worded active dock button, '
       'and filtered resting page', (tester) async {
     final topics = {CancerTag.breast, CancerTag.lung};
@@ -62,7 +49,7 @@ void main() {
     expect(reader.button(AppCopy.filterClear), findsOneWidget);
     expect(reader.button(AppCopy.dockFilterCount(2)), findsOneWidget);
 
-    final box = activeDockDecoration(tester, AppCopy.dockFilterCount(2));
+    final box = reader.buttonDecoration(AppCopy.dockFilterCount(2));
     expect(box, isNotNull);
     expect(box!.color, ChairsidePalette.daylight.wash);
     expect(
@@ -88,7 +75,7 @@ void main() {
     await reader.press(AppCopy.backToToday);
     expect(find.text(AppCopy.storyPosition(1, 6)), findsOneWidget);
     expect(reader.button(AppCopy.dockFilter), findsOneWidget);
-    expect(activeDockDecoration(tester, AppCopy.dockFilter), isNull);
+    expect(reader.buttonDecoration(AppCopy.dockFilter), isNull);
   });
 
   testWidgets('topic filter banner clears filter in one tap', (tester) async {
@@ -118,7 +105,7 @@ void main() {
     expect(reader.button(AppCopy.backToToday), findsOneWidget);
     expect(reader.button(AppCopy.filterSaved), findsOneWidget);
 
-    final box = activeDockDecoration(tester, AppCopy.filterSaved);
+    final box = reader.buttonDecoration(AppCopy.filterSaved);
     expect(box, isNotNull);
     expect(box!.color, ChairsidePalette.daylight.wash);
     expect(

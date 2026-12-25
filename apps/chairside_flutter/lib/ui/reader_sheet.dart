@@ -1,4 +1,9 @@
+import 'dart:async';
+
 import 'package:chairside_core/chairside_core.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../generated/design_tokens.g.dart';
@@ -9,8 +14,9 @@ import 'pressable.dart';
 /// A sheet that rises from the dock and leaves the header in sight.
 ///
 /// Its words scroll. `Done` stays at the bottom, where the main button of the
-/// dock was, so the same thumb closes it.
-class ReaderSheet extends StatelessWidget {
+/// dock was, so the same thumb closes it. While the keyboard is up, `Done`
+/// stands right above it and first puts the keyboard away.
+class ReaderSheet extends StatefulWidget {
   /// Creates a sheet with a [title] over its [children].
   const ReaderSheet({
     required this.title,
@@ -73,12 +79,43 @@ class ReaderSheet extends StatelessWidget {
   }
 
   @override
+  State<ReaderSheet> createState() => _ReaderSheetState();
+}
+
+class _ReaderSheetState extends State<ReaderSheet> {
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _revealFocused(BuildContext target) {
+    if (!mounted) return;
+    FocusReveal.scrollIntoView(
+      target: target,
+      controller: _scroll,
+      theme: ReaderTheme.of(context),
+      topClearance: ChairsideTokens.spaceS,
+      bottomClearance: ReaderSheet._fade + ChairsideTokens.spaceS,
+    );
+  }
+
+  void _handleDone() {
+    if (DoneBar.isTypingIn(context)) {
+      DoneBar.hideKeyboard();
+    } else {
+      Navigator.of(context).pop();
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final theme = ReaderTheme.of(context);
     final palette = theme.palette;
-    const dock = ChairsideTokens.dock;
     const corner = Radius.circular(ChairsideTokens.radiusSheet);
-    final edge = dock.margin + dock.padding;
+    final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
     final kept = theme.isVeryLarge
         ? ChairsideTokens.spaceS
         : ChairsideTokens.layout.mastheadMinHeight;
@@ -86,42 +123,46 @@ class ReaderSheet extends StatelessWidget {
       theme.gutter,
       ChairsideTokens.spaceXxl,
       theme.gutter,
-      _fade,
+      ReaderSheet._fade,
     );
     final header = Semantics(
       header: true,
       headingLevel: 1,
-      child: WholeWords(title, style: ChairsideType.sheetTitle),
+      child: WholeWords(widget.title, style: ChairsideType.sheetTitle),
     );
-    final builder = itemBuilder;
+    final builder = widget.itemBuilder;
     final scrollable = builder != null
         ? ListView.separated(
+            controller: _scroll,
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             padding: padding,
-            itemCount: itemCount! + 1,
+            itemCount: widget.itemCount! + 1,
             itemBuilder: (context, index) =>
                 index == 0 ? header : builder(context, index - 1),
             separatorBuilder: (_, _) =>
                 const SizedBox(height: ChairsideTokens.spaceL),
           )
         : SingleChildScrollView(
+            controller: _scroll,
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             padding: padding,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: ChairsideTokens.spaceL,
-              children: [header, ...children],
+              children: [header, ...widget.children],
             ),
           );
     final body = Stack(
       children: [
-        scrollable,
+        FocusReveal(reveal: _revealFocused, child: scrollable),
         Positioned(
           left: ChairsideTokens.spaceXs,
           right: ChairsideTokens.spaceXs,
           bottom: 0,
-          height: _fade,
+          height: ReaderSheet._fade,
           child: IgnorePointer(
             child: DecoratedBox(
-              key: fadeKey,
+              key: ReaderSheet.fadeKey,
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
@@ -137,7 +178,7 @@ class ReaderSheet extends StatelessWidget {
     return Padding(
       padding: EdgeInsets.only(
         top: theme.safeArea.top + kept,
-        bottom: MediaQuery.viewInsetsOf(context).bottom,
+        bottom: keyboardInset,
       ),
       child: Align(
         alignment: Alignment.bottomCenter,
@@ -147,53 +188,211 @@ class ReaderSheet extends StatelessWidget {
             scopesRoute: true,
             namesRoute: true,
             explicitChildNodes: true,
-            label: title,
+            label: widget.title,
             child: DecoratedBox(
-              key: shapeKey,
+              key: ReaderSheet.shapeKey,
               decoration: BoxDecoration(
                 color: palette.card,
                 border: Border.all(
                   color: palette.controlBorder,
-                  width: _border,
+                  width: ReaderSheet._border,
                 ),
                 borderRadius: const BorderRadius.vertical(top: corner),
               ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Flexible(
-                    // Under low words some room stays free, so that the next
-                    // larger text size still fits.
-                    child: itemBuilder != null
-                        ? body
-                        : Align(
-                            alignment: Alignment.topCenter,
-                            heightFactor:
-                                1 + ChairsideTokens.layout.sheetSpareRoom,
-                            child: body,
-                          ),
-                  ),
-                  Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      edge,
-                      ChairsideTokens.spaceS,
-                      edge,
-                      theme.bottomMargin + dock.padding,
+              child: FocusTraversalGroup(
+                policy: OrderedTraversalPolicy(),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Flexible(
+                      // Under low words some room stays free, so that the next
+                      // larger text size still fits.
+                      child: FocusTraversalOrder(
+                        order: const NumericFocusOrder(0),
+                        child: FocusTraversalGroup(
+                          policy: ReadingOrderTraversalPolicy(),
+                          child: builder != null
+                              ? body
+                              : Align(
+                                  alignment: Alignment.topCenter,
+                                  heightFactor:
+                                      1 + ChairsideTokens.layout.sheetSpareRoom,
+                                  child: body,
+                                ),
+                        ),
+                      ),
                     ),
-                    child: MainButton(
-                      label: closeLabel,
-                      onOneLine: false,
-                      onPressed: Navigator.of(context).pop,
+                    FocusTraversalOrder(
+                      order: const NumericFocusOrder(1),
+                      child: DoneBar(
+                        label: widget.closeLabel,
+                        onPressed: _handleDone,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
         ),
       ),
     );
+  }
+}
+
+/// `Done`, on a bar at the bottom of a sheet or right above the keyboard.
+///
+/// When [surface] is provided, the bar paints a solid background with a fade
+/// above it so scrolling words dissolve cleanly into the bar.
+class DoneBar extends StatelessWidget {
+  /// Creates a bar whose main button says [label] and runs [onPressed].
+  ///
+  /// When [isTyping] is null, the bar observes keyboard insets and editable
+  /// focus directly so its enclosing sheet does not rebuild on focus changes.
+  const DoneBar({
+    required this.onPressed,
+    this.isTyping,
+    this.label = AppCopy.sheetClose,
+    this.surface,
+    super.key,
+  });
+
+  /// Finds the fade gradient rendered above a standalone [DoneBar].
+  static const fadeKey = Key('done bar fade');
+
+  static final Set<FocusNode> _focusedEditableNodes = <FocusNode>{};
+  static final ValueNotifier<bool> _editableFocus = ValueNotifier<bool>(false);
+
+  /// Notifies listeners whenever editable text focus changes.
+  static ValueListenable<bool> get editableFocusListenable => _editableFocus;
+
+  /// Records whether [node] currently holds focus inside an editable field.
+  static void updateEditableFocus(FocusNode node, {required bool hasFocus}) {
+    final changed = hasFocus
+        ? _focusedEditableNodes.add(node)
+        : _focusedEditableNodes.remove(node);
+    if (!changed) return;
+    final next = _focusedEditableNodes.isNotEmpty;
+    if (_editableFocus.value == next) return;
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final current = _focusedEditableNodes.isNotEmpty;
+        if (_editableFocus.value != current) {
+          _editableFocus.value = current;
+        }
+      });
+    } else {
+      _editableFocus.value = next;
+    }
+  }
+
+  /// Whether an editable text field currently holds focus.
+  static bool hasEditableFocus() => _focusedEditableNodes.isNotEmpty;
+
+  /// Whether the keyboard is open or an editable field currently has focus.
+  static bool isTypingIn(BuildContext context) =>
+      MediaQuery.viewInsetsOf(context).bottom > 0 || hasEditableFocus();
+
+  /// Unfocuses any active text input and asks the platform to hide the
+  /// keyboard.
+  static void hideKeyboard() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    unawaited(SystemChannels.textInput.invokeMethod<void>('TextInput.hide'));
+  }
+
+  /// Whether the bar stands right above the keyboard, or null to track
+  /// keyboard insets and editable focus automatically.
+  final bool? isTyping;
+
+  /// What the button says. Defaults to [AppCopy.sheetClose].
+  final String label;
+
+  /// What tapping the button does.
+  final VoidCallback onPressed;
+
+  /// Optional solid background color for a standalone bar above the keyboard.
+  final Color? surface;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = ReaderTheme.of(context);
+    const dock = ChairsideTokens.dock;
+    final edge = dock.margin + dock.padding;
+    final mainButton = MainButton(
+      label: label,
+      onOneLine: false,
+      onPressed: onPressed,
+    );
+    final Widget button;
+    if (isTyping case final explicit?) {
+      button = Padding(
+        padding: EdgeInsets.fromLTRB(
+          edge,
+          ChairsideTokens.spaceS,
+          edge,
+          explicit ? edge : theme.bottomMargin + dock.padding,
+        ),
+        child: mainButton,
+      );
+    } else {
+      final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
+      button = ValueListenableBuilder<bool>(
+        valueListenable: editableFocusListenable,
+        builder: (context, hasEditable, child) {
+          final typing = keyboardInset > 0 || hasEditable;
+          return Padding(
+            padding: EdgeInsets.fromLTRB(
+              edge,
+              ChairsideTokens.spaceS,
+              edge,
+              typing ? edge : theme.bottomMargin + dock.padding,
+            ),
+            child: child,
+          );
+        },
+        child: mainButton,
+      );
+    }
+
+    final Widget content;
+    if (surface case final color?) {
+      content = Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          IgnorePointer(
+            child: SizedBox(
+              height: ChairsideTokens.spaceXl,
+              child: DecoratedBox(
+                key: fadeKey,
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [color.withValues(alpha: 0), color],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          ColoredBox(
+            color: color,
+            child: Center(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: theme.columnWidth),
+                child: button,
+              ),
+            ),
+          ),
+        ],
+      );
+    } else {
+      content = button;
+    }
+
+    return TextFieldTapRegion(child: content);
   }
 }
 

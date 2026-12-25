@@ -171,7 +171,7 @@ void main() {
   group('the article on a page', () {
     test('is the marked main part, without what surrounds it', () {
       expect(
-        articleText('''
+        readArticle('''
 <html><head><title>Site</title></head><body>
 <div>Cookies</div>
 <main><article id="main-content">
@@ -180,22 +180,22 @@ void main() {
   <div><p>First.</p><h2>Safety</h2><p>Second.</p></div>
   <aside><h2>Content current as of:</h2></aside>
 </article></main>
-<footer>Contact</footer></body></html>'''),
+<footer>Contact</footer></body></html>''').text,
         'First.\nSafety\nSecond.',
       );
     });
 
     test('is the main landmark when no part is named', () {
       expect(
-        articleText(
+        readArticle(
           '<body><p>Before</p><div role="main"><p>One.</p></div></body>',
-        ),
+        ).text,
         'One.',
       );
     });
 
     test('falls back to the body', () {
-      expect(articleText('<body><p>One.</p></body>'), 'One.');
+      expect(readArticle('<body><p>One.</p></body>').text, 'One.');
     });
 
     test('readArticle returns both text and links in a single pass', () {
@@ -214,8 +214,6 @@ void main() {
         'Trial NCT05550001 with 10^6 cells.\nSee paper and notes.',
       );
       expect(article.links, ['https://doi.org/10.5555/abc.1', '/local/notes']);
-      expect(articleText(page), article.text);
-      expect(articleLinks(page), article.links);
     });
 
     test('readArticle returns empty text and links for an empty page', () {
