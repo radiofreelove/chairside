@@ -96,6 +96,8 @@ If you changed a screen, also run `flutter test` in `apps/chairside_flutter`. If
 
 Workflows with secrets work only from `main`. The branch rules should ask for one check, **All checks**, which stands for every job of `ci.yml`. The iOS workflow runs only for some changes, so a rule that always asks for it would block all others.
 
+The shared [`set-up-dart`](../.github/actions/set-up-dart/action.yml) action caches the Flutter SDK and `~/.pub-cache` across runs, keyed by the runner operating system and `pubspec.lock`.
+
 The iOS workflow first builds the app on one of GitHub's Macs. Then the four devices take turns on two of them, for 45 to 90 minutes each. When no Mac is free for a quarter of an hour, GitHub cancels the job that waits, with the note "The job was not acquired by Runner" (seen on 2026-12-24). The code is not at fault then. Wait until the run has ended, and choose **Re-run failed jobs**. After a real failure, the step "Show every problem" lists all of them.
 
 ## Settings

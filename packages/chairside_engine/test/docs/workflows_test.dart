@@ -288,6 +288,42 @@ void main() {
       ),
     );
   });
+
+  test('set-up-dart caches the Flutter SDK and pub packages', () {
+    final action = loadYaml(
+      File(
+        p.join(
+          repositoryRoot(),
+          '.github',
+          'actions',
+          'set-up-dart',
+          'action.yml',
+        ),
+      ).readAsStringSync(),
+    ) as YamlMap;
+    final steps = ((action['runs'] as YamlMap)['steps'] as YamlList)
+        .cast<YamlMap>()
+        .toList();
+    final flutterIndex = steps.indexWhere(
+      (step) => '${step['uses'] ?? ''}'.startsWith('subosito/flutter-action@'),
+    );
+    final cacheIndex = steps.indexWhere(
+      (step) => '${step['uses'] ?? ''}'.startsWith('actions/cache@'),
+    );
+    final pubGetIndex = steps.indexWhere(
+      (step) => '${step['run'] ?? ''}'.contains('flutter pub get'),
+    );
+    expect(flutterIndex, greaterThanOrEqualTo(0));
+    expect(cacheIndex, greaterThan(flutterIndex));
+    expect(pubGetIndex, greaterThan(cacheIndex));
+    expect(steps[flutterIndex]['with'], containsPair('cache', isTrue));
+    final cacheWith = steps[cacheIndex]['with'] as YamlMap;
+    expect(cacheWith['path'], '~/.pub-cache');
+    expect(
+      '${cacheWith['key']}',
+      allOf(contains('runner.os'), contains("hashFiles('pubspec.lock')")),
+    );
+  });
 }
 
 Matcher _holding(Map<String, String> entries) => allOf([
