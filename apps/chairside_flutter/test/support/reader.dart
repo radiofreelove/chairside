@@ -212,6 +212,18 @@ final class Reader {
     description: 'a control named "$label"',
   );
 
+  /// The decoration of the first [DecoratedBox] inside the control named
+  /// [label], or null if it has none.
+  BoxDecoration? buttonDecoration(String label) {
+    final boxes = find.descendant(
+      of: button(label),
+      matching: find.byType(DecoratedBox),
+    );
+    if (boxes.evaluate().isEmpty) return null;
+    return tester.widget<DecoratedBox>(boxes.first).decoration
+        as BoxDecoration?;
+  }
+
   /// Scrolls to a control and presses it.
   Future<void> press(String label) async {
     final control = button(label).last;
