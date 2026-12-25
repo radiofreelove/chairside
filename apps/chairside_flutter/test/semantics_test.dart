@@ -223,6 +223,45 @@ void main() {
   });
 
   testWidgets(
+    'RemovalConfirmation exposes its prompt as a live region in Visit prep '
+    'and StorySheet',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      final first = sampleEdition.stories[0];
+      final reader = await _open(
+        tester,
+        state: ReaderState(
+          saved: [
+            SavedStory(
+              story: first,
+              savedOn: sampleEdition.editionDate,
+              question: 'Should we discuss this?',
+            ),
+          ],
+        ),
+      );
+
+      await reader.press(AppCopy.saveOn);
+      expect(
+        reader.heard,
+        contains('news: ${AppCopy.visitRemoveConfirmQuestion}'),
+      );
+      await reader.press(AppCopy.visitKeepSaved);
+
+      await reader.press(AppCopy.dockVisitPrep);
+      await tester.tap(
+        find.bySemanticsLabel(AppCopy.visitRemoveStory(first.headline)),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        reader.heard,
+        contains('news: ${AppCopy.visitRemoveConfirmQuestion}'),
+      );
+      semantics.dispose();
+    },
+  );
+
+  testWidgets(
     'everything works from a keyboard, with a ring around the focus',
     (tester) async {
       final reader = await Reader.open(tester);

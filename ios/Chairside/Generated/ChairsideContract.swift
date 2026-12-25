@@ -1499,6 +1499,11 @@ enum ChairsideCopy {
   }
 
 
+  static func visitRestored(headline: String) -> String {
+    "Restored to visit prep: \(headline)"
+  }
+
+
   static func visitSaved(date: String) -> String {
     "Saved \(date)"
   }

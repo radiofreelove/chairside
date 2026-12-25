@@ -55,6 +55,7 @@ class Pressable extends StatefulWidget {
     this.isOn = false,
     this.hint,
     this.order,
+    this.focusNode,
     super.key,
   });
 
@@ -83,6 +84,9 @@ class Pressable extends StatefulWidget {
   /// When a screen reader comes to it in its group, if not by its place.
   final int? order;
 
+  /// Optional focus node for programmatic focus handoff.
+  final FocusNode? focusNode;
+
   @override
   State<Pressable> createState() => _PressableState();
 }
@@ -107,6 +111,7 @@ class _PressableState extends State<Pressable> {
     final Pressable(:kind, :isOn, :order, :onPressed) = widget;
     final isEnabled = onPressed != null;
     Widget control = FocusableActionDetector(
+      focusNode: widget.focusNode,
       enabled: isEnabled,
       mouseCursor: isEnabled
           ? SystemMouseCursors.click
@@ -179,6 +184,7 @@ class Capsule extends StatelessWidget {
     this.hasCheckMark = true,
     this.hint,
     this.icon,
+    this.focusNode,
     super.key,
   });
 
@@ -210,6 +216,9 @@ class Capsule extends StatelessWidget {
   /// A drawing before the words.
   final LineIcon? icon;
 
+  /// Optional focus node for programmatic focus handoff.
+  final FocusNode? focusNode;
+
   @override
   Widget build(BuildContext context) {
     final theme = ReaderTheme.of(context);
@@ -235,6 +244,7 @@ class Capsule extends StatelessWidget {
       hint: hint,
       kind: kind,
       isOn: isOn,
+      focusNode: focusNode,
       onPressed: onPressed,
       child: DecoratedBox(
         decoration: BoxDecoration(

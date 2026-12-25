@@ -19,6 +19,10 @@ struct StoryView: View {
   /// Whether the inline undo bar may appear on this page.
   var showsInlineUndo = true
 
+  @AccessibilityFocusState private var focusedAction: StoryActionFocus?
+  @FocusState private var keyboardActionFocus: StoryActionFocus?
+  @State private var focusHandoffCount = 0
+
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       StoryHeader(story: story)
@@ -31,9 +35,16 @@ struct StoryView: View {
       }
       StoryFindings(story: story)
       StoryGlossary(story: story, openWord: openWord)
-      StoryActions(story: story, model: model)
+      StoryActions(
+        story: story,
+        model: model,
+        focus: $focusedAction,
+        keyboardFocus: $keyboardActionFocus,
+        onFocusTarget: handoffFocus)
         .inside(top: Space.xxl)
-      InlineUndoSection(model: model, isVisible: showsInlineUndo)
+      InlineUndoSection(model: model, isVisible: showsInlineUndo) {
+        handoffFocus(to: .save)
+      }
       StoryQuestionSection(storyID: story.id, model: model)
       ShadedPart {
         StudyNotes(story: story, model: model)
@@ -43,6 +54,25 @@ struct StoryView: View {
         .inside(top: Space.xl)
     }
   }
+
+  @MainActor
+  private func handoffFocus(to target: StoryActionFocus) {
+    focusHandoffCount += 1
+    let handoff = focusHandoffCount
+    Task { @MainActor in
+      await Task.yield()
+      guard focusHandoffCount == handoff else { return }
+      focusedAction = target
+      keyboardActionFocus = target
+    }
+  }
+}
+
+/// Where assistive technology and keyboard focus move during story save
+/// confirmation and undo.
+private enum StoryActionFocus: Hashable, Sendable {
+  case save
+  case keepSaved
 }
 
 /// The static heading, badge, and evidence steps of a story.
@@ -135,6 +165,9 @@ private struct StoryGlossary: View {
 private struct StoryActions: View {
   let story: ChairsideStory
   let model: ReaderModel
+  let focus: AccessibilityFocusState<StoryActionFocus?>.Binding
+  let keyboardFocus: FocusState<StoryActionFocus?>.Binding
+  let onFocusTarget: @MainActor (StoryActionFocus) -> Void
 
   @Environment(\.accessibilityVoiceOverEnabled) private var hearsVoiceOver
   @State private var isConfirmingRemoval = false
@@ -174,11 +207,14 @@ private struct StoryActions: View {
         ) {
           if model.needsRemovalConfirmation(story.id) {
             isConfirmingRemoval = true
+            onFocusTarget(.keepSaved)
           } else {
             isConfirmingRemoval = false
             model.toggleSave(story.id)
           }
         }
+        .focused(keyboardFocus, equals: .save)
+        .accessibilityFocused(focus, equals: .save)
         .sensoryFeedback(.impact(weight: .light), trigger: isSaved)
         CapsuleButton(
           label: hasNod ? ChairsideCopy.nodOn : ChairsideCopy.nodOff, isLit: hasNod
@@ -188,10 +224,17 @@ private struct StoryActions: View {
       if showConfirm {
         RemovalConfirmation(
           hasQuestion: !(model.state.savedStory(story.id)?.question.isEmpty ?? true),
-          onKeep: { isConfirmingRemoval = false },
+          focus: focus,
+          keyboardFocus: keyboardFocus,
+          keepFocusTarget: .keepSaved,
+          onKeep: {
+            isConfirmingRemoval = false
+            onFocusTarget(.save)
+          },
           onConfirm: {
             isConfirmingRemoval = false
             model.toggleSave(story.id)
+            onFocusTarget(.save)
           })
       }
     }
