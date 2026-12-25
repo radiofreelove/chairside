@@ -48,6 +48,11 @@ Map<String, Object?> _display(Story story, int position, int total) {
     'published': AppCopy.published(
       formatLongDate(story.primarySource.publishedOn),
     ),
+    'citation': formatSourceCitation(story.primarySource),
+    'citation_non_breaking': formatSourceCitation(
+      story.primarySource,
+      nonBreakingDots: true,
+    ),
     'audit': auditLine(story.audit),
     'comparison': comparisonJson(findComparison(story.whyItMatters)),
     'listen': listenScript(story, withNotes: false, isRetracted: false),

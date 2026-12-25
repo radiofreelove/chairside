@@ -16,6 +16,8 @@ const _contract = {
   'nodOff': 'Leave a quiet nod',
   'nodOn': 'Noted quietly',
   'listenOff': 'Listen',
+  'listenPause': 'Pause listening',
+  'listenResume': 'Resume listening',
   'listenOn': 'Stop listening',
   'layerTwoToggle': 'Go deeper: study notes',
   'privateNoteLabel':
@@ -72,6 +74,8 @@ void main() {
   test('fills the blanks of a template', () {
     expect(AppCopy.storyPosition(2, 6), 'Story 2 of 6');
     expect(AppCopy.dockFilterCount(2), 'Filter (2)');
+    expect(AppCopy.dockVisitPrepCount(1), 'Visit (1)');
+    expect(AppCopy.dockVisitPrepCount(3), 'Visit (3)');
     expect(AppCopy.filterBannerSaved(1), 'Showing 1 saved story.');
     expect(AppCopy.filterBannerSaved(3), 'Showing 3 saved stories.');
     expect(
@@ -93,8 +97,11 @@ void main() {
     expect(AppCopy.filterCountAccessible('Breast', 1), 'Breast, 1 story');
     expect(AppCopy.filterCountAccessible('Breast', 2), 'Breast, 2 stories');
     expect(AppCopy.filterDone(0), 'Done (0 stories today)');
+    expect(AppCopy.filterDone(0, savedOnly: true), 'Done (0 saved stories)');
     expect(AppCopy.filterDone(1), 'Show 1 story');
+    expect(AppCopy.filterDone(1, savedOnly: true), 'Show 1 story');
     expect(AppCopy.filterDone(2), 'Show 2 stories');
+    expect(AppCopy.filterDone(2, savedOnly: true), 'Show 2 stories');
     expect(AppCopy.filterDone(6), 'Show 6 stories');
     expect(AppCopy.published('5 June 2025'), 'Published 5 June 2025');
     expect(

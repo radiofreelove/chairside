@@ -389,6 +389,8 @@
         "position": "Story 1 of 6",
         "certainty": "Strong evidence, step 3 of 4",
         "published": "Published 1 June 2025",
+        "citation": "The New England Journal of Medicine · Published 1 June 2025 · NCT00819208 · PMID 40450658 · DOI 10.1056/NEJMoa2502760",
+        "citation_non_breaking": "The New England Journal of Medicine · Published 1 June 2025 · NCT00819208 · PMID 40450658 · DOI 10.1056/NEJMoa2502760",
         "audit": "Drafted by Google Gemini. Checked by 58 automated checks, Llama 4 Scout, and Mistral Small 3.1.",
         "comparison": {
           "first": {
@@ -437,6 +439,8 @@
         "position": "Story 2 of 6",
         "certainty": "Promising, more proof needed, step 2 of 4",
         "published": "Published 17 November 2026",
+        "citation": "US Food and Drug Administration · Published 17 November 2026 · NCT05384626",
+        "citation_non_breaking": "US Food and Drug Administration · Published 17 November 2026 · NCT05384626",
         "audit": "Drafted by Google Gemini. Checked by 58 automated checks, Llama 4 Scout, and Mistral Small 3.1.",
         "comparison": null,
         "listen": [
@@ -474,6 +478,8 @@
         "position": "Story 3 of 6",
         "certainty": "Strong evidence, step 3 of 4",
         "published": "Published 14 February 2017",
+        "citation": "JAMA · Published 14 February 2017 · NCT01986140 · PMID 28196254 · DOI 10.1001/jama.2016.20939",
+        "citation_non_breaking": "JAMA · Published 14 February 2017 · NCT01986140 · PMID 28196254 · DOI 10.1001/jama.2016.20939",
         "audit": "Drafted by Google Gemini. Checked by 58 automated checks, Llama 4 Scout, and Mistral Small 3.1.",
         "comparison": {
           "first": {
@@ -522,6 +528,8 @@
         "position": "Story 4 of 6",
         "certainty": "Strong evidence, step 3 of 4",
         "published": "Published 22 October 2020",
+        "citation": "Medicines and Healthcare products Regulatory Agency · Published 22 October 2020",
+        "citation_non_breaking": "Medicines and Healthcare products Regulatory Agency · Published 22 October 2020",
         "audit": "Drafted by Google Gemini. Checked by 58 automated checks, Llama 4 Scout, and Mistral Small 3.1.",
         "comparison": null,
         "listen": [
@@ -559,6 +567,8 @@
         "position": "Story 5 of 6",
         "certainty": "Strong evidence, step 3 of 4",
         "published": "Published 23 December 2015",
+        "citation": "The Cochrane Database of Systematic Reviews · Published 23 December 2015 · PMID 26695736 · DOI 10.1002/14651858.CD011552.pub2",
+        "citation_non_breaking": "The Cochrane Database of Systematic Reviews · Published 23 December 2015 · PMID 26695736 · DOI 10.1002/14651858.CD011552.pub2",
         "audit": "Drafted by Google Gemini. Checked by 58 automated checks, Llama 4 Scout, and Mistral Small 3.1.",
         "comparison": {
           "first": {
@@ -607,6 +617,8 @@
         "position": "Story 6 of 6",
         "certainty": "Well-established evidence, step 4 of 4",
         "published": "Published 16 May 2022",
+        "citation": "Journal of Clinical Oncology · Published 16 May 2022 · PMID 35576506 · DOI 10.1200/JCO.22.00687",
+        "citation_non_breaking": "Journal of Clinical Oncology · Published 16 May 2022 · PMID 35576506 · DOI 10.1200/JCO.22.00687",
         "audit": "Drafted by Google Gemini. Checked by 58 automated checks, Llama 4 Scout, and Mistral Small 3.1.",
         "comparison": null,
         "listen": [

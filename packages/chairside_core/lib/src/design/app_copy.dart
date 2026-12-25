@@ -58,7 +58,13 @@ abstract final class AppCopy {
   /// The read-aloud button when silent.
   static const listenOff = 'Listen';
 
-  /// The read-aloud button while speaking.
+  /// The read-aloud button that pauses speech while speaking.
+  static const listenPause = 'Pause listening';
+
+  /// The read-aloud button that resumes paused speech.
+  static const listenResume = 'Resume listening';
+
+  /// The read-aloud button that stops speech.
   static const listenOn = 'Stop listening';
 
   /// The control that opens the second layer.
@@ -123,6 +129,10 @@ abstract final class AppCopy {
 
   /// The dock button for saved stories and questions.
   static const dockVisitPrep = 'Visit prep';
+
+  /// The dock button for Visit prep when one or more saved stories were
+  /// retracted.
+  static const dockVisitPrepCountTemplate = 'Visit ({count})';
 
   /// The accessible label of the Visit prep dock button when a saved story was
   /// retracted.
@@ -235,6 +245,10 @@ abstract final class AppCopy {
 
   /// The close button on the filter sheet when no story matches today.
   static const filterDoneZero = 'Done (0 stories today)';
+
+  /// The close button on the filter sheet when Saved is active with no saved
+  /// stories.
+  static const filterDoneSavedZero = 'Done (0 saved stories)';
 
   /// The close button on the filter sheet when one story matches.
   static const filterDoneOne = 'Show 1 story';
@@ -425,6 +439,10 @@ abstract final class AppCopy {
   static String dockFilterCount(int count) =>
       fillCopy(dockFilterCountTemplate, {'count': '$count'});
 
+  /// The dock Visit prep label when [count] saved stories were retracted.
+  static String dockVisitPrepCount(int count) =>
+      fillCopy(dockVisitPrepCountTemplate, {'count': '$count'});
+
   /// The active banner text when [count] saved stories are shown.
   static String filterBannerSaved(int count) => count == 1
       ? filterBannerSavedOne
@@ -496,11 +514,15 @@ abstract final class AppCopy {
         });
 
   /// The close button label on the filter sheet for [count] matching stories.
-  static String filterDone(int count) => switch (count) {
-    0 => filterDoneZero,
-    1 => filterDoneOne,
-    _ => fillCopy(filterDoneManyTemplate, {'count': '$count'}),
-  };
+  ///
+  /// When [savedOnly] is true and [count] is zero, returns
+  /// [filterDoneSavedZero] instead of [filterDoneZero].
+  static String filterDone(int count, {bool savedOnly = false}) =>
+      switch (count) {
+        0 => savedOnly ? filterDoneSavedZero : filterDoneZero,
+        1 => filterDoneOne,
+        _ => fillCopy(filterDoneManyTemplate, {'count': '$count'}),
+      };
 
   /// Who drafted a story and what checked it.
   static String auditStamp({
@@ -534,6 +556,8 @@ abstract final class AppCopy {
     'nodOff': nodOff,
     'nodOn': nodOn,
     'listenOff': listenOff,
+    'listenPause': listenPause,
+    'listenResume': listenResume,
     'listenOn': listenOn,
     'layerTwoToggle': layerTwoToggle,
     'layerTwoOpen': layerTwoOpen,
@@ -555,6 +579,7 @@ abstract final class AppCopy {
     'dockFilterCount': dockFilterCountTemplate,
     'dockComfort': dockComfort,
     'dockVisitPrep': dockVisitPrep,
+    'dockVisitPrepCount': dockVisitPrepCountTemplate,
     'dockVisitPrepRetracted': dockVisitPrepRetracted,
     'dockAbout': dockAbout,
     'dockPrevious': dockPrevious,
@@ -588,6 +613,7 @@ abstract final class AppCopy {
     'filterCountAccessibleOne': filterCountAccessibleOneTemplate,
     'filterCountAccessibleMany': filterCountAccessibleManyTemplate,
     'filterDoneZero': filterDoneZero,
+    'filterDoneSavedZero': filterDoneSavedZero,
     'filterDoneOne': filterDoneOne,
     'filterDoneMany': filterDoneManyTemplate,
     'comfortTitle': comfortTitle,
