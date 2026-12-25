@@ -111,12 +111,13 @@ class EditorialStandardsPage extends StatelessComponent {
   static final _story = PageSection('story', 'What a story contains', [
     paragraph(
       'The first layer is short: one sentence with the finding, a label for '
-      'how settled it is, why it matters, and two or three key points. It has '
-      'to read at grade ${maxReadingGrade.round()} or below.',
+      'how settled it is, why it matters, two or three key points, and plain '
+      'definitions for clinical words under ${AppCopy.glossaryHeading} when '
+      'needed. It has to read at grade ${maxReadingGrade.round()} or below.',
     ),
     paragraph(
-      'The study notes say how it works, what is still unknown, and what the '
-      'clinical words mean. The link at the end leads to the source itself.',
+      'The study notes say how it works and what is still unknown. The link at '
+      'the end leads to the source itself.',
     ),
     paragraph(
       'When the source reports side effects or limits, one of the key points '

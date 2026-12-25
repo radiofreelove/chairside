@@ -114,9 +114,14 @@ class HomePage extends StatelessComponent {
                 'source reports them.',
           ),
           (
+            AppCopy.glossaryHeading,
+            'Plain definitions for clinical words, shown in the main story '
+                'when needed.',
+          ),
+          (
             'Study notes',
-            'How it works, what is still unknown, and what the clinical words '
-                'mean. They stay folded until you open them.',
+            'How it works and what is still unknown. They stay folded until '
+                'you open them.',
           ),
           ('The source', 'A link to the paper, notice, or decision itself.'),
         ]) ...[
