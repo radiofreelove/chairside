@@ -55,25 +55,36 @@ List<String> splitSentences(String text) {
 /// A period, question mark, or exclamation mark, with any closing quotes or
 /// brackets, before a space or the end of the line.
 final _terminator = RegExp('[.?!]+["\'\u201d\u2019)\\]]*(?=\\s|\$)');
-final _wordBefore = RegExp(r'([A-Za-z.]+)$');
 final _dottedInitials = RegExp(r'^(?:[A-Za-z]\.)*[A-Za-z]$');
-final _startsWithDigit = RegExp(r'^\s*[(#]?\d');
+final _trailingWhitespace = RegExp(r'\s*$');
+final _startsWithDigit = RegExp(r'\s*[(#]?\d');
 final _sentenceOpener = RegExp(
-  r'^\s*(?:The|This|These|That|It|In|A|An|People|Patients|They|But|For|At|'
+  r'\s*(?:The|This|These|That|It|In|A|An|People|Patients|They|But|For|At|'
   r'About|Doctors|Researchers|More|Most|No|Two|Three|We|If|When|After)\b',
 );
 
+bool _isAsciiLetterOrPeriod(int codeUnit) =>
+    (codeUnit >= 0x41 && codeUnit <= 0x5a) ||
+    (codeUnit >= 0x61 && codeUnit <= 0x7a) ||
+    codeUnit == 0x2e;
+
 bool _endsSentence(String line, RegExpMatch match) {
-  if (!match[0]!.startsWith('.')) return true;
-  final rest = line.substring(match.end);
-  if (rest.trim().isEmpty) return true;
-  final word = _wordBefore.firstMatch(line.substring(0, match.start))?[1];
-  if (word == null) return true;
+  if (!line.startsWith('.', match.start)) return true;
+  if (_trailingWhitespace.matchAsPrefix(line, match.end) != null) return true;
+  var wordStart = match.start;
+  while (wordStart > 0 &&
+      _isAsciiLetterOrPeriod(line.codeUnitAt(wordStart - 1))) {
+    wordStart--;
+  }
+  if (wordStart == match.start) return true;
+  final word = line.substring(wordStart, match.start);
   final lower = word.toLowerCase();
-  if (lower == 'no' || lower == 'fig') return !_startsWithDigit.hasMatch(rest);
+  if (lower == 'no' || lower == 'fig') {
+    return _startsWithDigit.matchAsPrefix(line, match.end) == null;
+  }
   if (nonTerminalAbbreviations.contains(lower)) return false;
   if (_dottedInitials.hasMatch(word) && word != 'I' && word != 'a') {
-    return _sentenceOpener.hasMatch(rest);
+    return _sentenceOpener.matchAsPrefix(line, match.end) != null;
   }
   return true;
 }
