@@ -1,10 +1,12 @@
 import 'package:chairside_core/chairside_core.dart';
 import 'package:chairside_core/samples.dart';
 import 'package:chairside_flutter/chairside_flutter.dart';
+import 'package:chairside_flutter/ui/sheets.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/fit.dart';
 import 'support/reader.dart';
 
 void main() {
@@ -319,6 +321,108 @@ void main() {
       expect(reader.controller.lastRemoved, isNull);
       expect(find.text(AppCopy.visitUndoNotice), findsNothing);
     });
+
+    testWidgets(
+      'hands off focus to Keep saved on confirmation open and returns to '
+      'Remove on cancel',
+      (tester) async {
+        final story = sampleEdition.stories.first;
+        final reader = await Reader.open(
+          tester,
+          state: ReaderState(
+            saved: [
+              SavedStory(
+                story: story,
+                savedOn: sampleEdition.editionDate,
+                question: 'Could this apply to my stage?',
+              ),
+            ],
+          ),
+        );
+        await reader.press(AppCopy.dockVisitPrep);
+
+        await reader.press(AppCopy.visitRemove);
+        expect(find.text(AppCopy.visitRemoveConfirmQuestion), findsOneWidget);
+        expect(
+          FocusManager.instance.primaryFocus?.debugLabel,
+          'keepSaved:${story.id}',
+        );
+
+        await reader.press(AppCopy.visitKeepSaved);
+        expect(find.text(AppCopy.visitRemoveConfirmQuestion), findsNothing);
+        expect(
+          FocusManager.instance.primaryFocus?.debugLabel,
+          'remove:${story.id}',
+        );
+      },
+    );
+
+    testWidgets(
+      'pins UndoRemovalBar above Done in the viewport when removing from the '
+      'bottom of a long list, including at 320x568 and 3.1x text scale',
+      (tester) async {
+        for (final (screen, scale) in [
+          (Screen.phone, 1.0),
+          (Screen.small, 3.1),
+        ]) {
+          final reader = await Reader.open(
+            tester,
+            screen: screen,
+            textScale: scale,
+            state: ReaderState(
+              saved: [
+                for (final story in sampleEdition.stories.take(4))
+                  SavedStory(story: story, savedOn: sampleEdition.editionDate),
+              ],
+            ),
+          );
+          await reader.scroll(20000);
+          await reader.press(AppCopy.dockVisitPrep);
+          final last = sampleEdition.stories[3];
+          final removeLast = find.bySemanticsLabel(
+            AppCopy.visitRemoveStory(last.headline),
+          );
+          await tester.scrollUntilVisible(
+            removeLast,
+            200,
+            scrollable: find.byType(Scrollable).last,
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(removeLast);
+          await tester.pumpAndSettle();
+
+          final undoBar = tester.getRect(find.byType(UndoRemovalBar));
+          final done = reader.place(AppCopy.sheetClose);
+          expect(undoBar.top, greaterThanOrEqualTo(0));
+          expect(undoBar.bottom, lessThanOrEqualTo(done.top - 8 + 0.01));
+          expect(done.bottom, lessThanOrEqualTo(screen.size.height + 0.01));
+          expectEverythingFits(tester, screen);
+          await tester.pumpWidget(const SizedBox());
+        }
+      },
+    );
+
+    testWidgets(
+      'opening and closing Visit prep preserves a pending story-page undo',
+      (tester) async {
+        final reader = await Reader.open(tester);
+        await reader.press(AppCopy.saveOff);
+        await reader.press(AppCopy.saveOn);
+        expect(reader.controller.lastRemoved?.origin, RemovalOrigin.story);
+        expect(find.text(AppCopy.visitUndoNotice), findsOneWidget);
+
+        await reader.press(AppCopy.dockVisitPrep);
+        expect(find.text(AppCopy.visitUndoNotice), findsOneWidget);
+        await reader.press(AppCopy.sheetClose);
+
+        expect(reader.controller.lastRemoved?.origin, RemovalOrigin.story);
+        expect(find.text(AppCopy.visitUndoNotice), findsOneWidget);
+
+        await reader.press(AppCopy.visitUndo);
+        expect(reader.controller.state.saved, hasLength(1));
+        expect(reader.controller.lastRemoved, isNull);
+      },
+    );
 
     testWidgets(
       'Tab traversal in an empty sheet skips visitEmpty and shows a ring on '

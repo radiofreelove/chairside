@@ -209,6 +209,7 @@ class RemovalConfirmation extends StatelessWidget {
     required this.hasQuestion,
     required this.onKeep,
     required this.onConfirm,
+    this.keepFocusNode,
     super.key,
   });
 
@@ -220,6 +221,9 @@ class RemovalConfirmation extends StatelessWidget {
 
   /// Confirms removing the story.
   final VoidCallback onConfirm;
+
+  /// Optional focus node placed on the `Keep saved` button for focus handoff.
+  final FocusNode? keepFocusNode;
 
   @override
   Widget build(BuildContext context) {
@@ -237,7 +241,11 @@ class RemovalConfirmation extends StatelessWidget {
         ),
         CapsuleGroup(
           children: [
-            Capsule(label: AppCopy.visitKeepSaved, onPressed: onKeep),
+            Capsule(
+              label: AppCopy.visitKeepSaved,
+              focusNode: keepFocusNode,
+              onPressed: onKeep,
+            ),
             Capsule(
               label: AppCopy.visitConfirmRemove,
               isAttention: true,
@@ -307,21 +315,29 @@ class UndoRemovalBar extends StatelessWidget {
   }
 }
 
-/// Inline undo bar shared by story, notice, and resting pages.
+/// Pinned inline undo bar shared by story, notice, and resting pages.
 ///
 /// Observes only [ReaderAspect.lastRemoved] so unrelated page subtrees do not
-/// rebuild when the undo state changes, and hides while a modal sheet covers
-/// the route.
+/// rebuild when the undo state changes, and hides while typing or while a modal
+/// sheet covers the route.
 class InlineUndoBar extends StatelessWidget {
-  /// Creates an inline undo bar inset with [top] spacing.
-  const InlineUndoBar({this.top = ChairsideTokens.spaceM, super.key});
+  /// Creates a pinned inline undo bar with optional [padding] applied only
+  /// when visible.
+  const InlineUndoBar({
+    this.isVisible = true,
+    this.padding = EdgeInsets.zero,
+    super.key,
+  });
 
-  /// Vertical spacing above the bar inside the page column.
-  final double top;
+  /// Whether the bar may appear (false while typing or while a sheet is open).
+  final bool isVisible;
+
+  /// Outer padding around the bar when visible.
+  final EdgeInsetsGeometry padding;
 
   @override
   Widget build(BuildContext context) {
-    if (!(ModalRoute.of(context)?.isCurrent ?? true)) {
+    if (!isVisible || !(ModalRoute.of(context)?.isCurrent ?? true)) {
       return const SizedBox.shrink();
     }
     final controller = ReaderScope.of(
@@ -330,9 +346,10 @@ class InlineUndoBar extends StatelessWidget {
     );
     final lastRemoved = controller.lastRemoved;
     if (lastRemoved == null) return const SizedBox.shrink();
-    return Inside(
-      top: top,
+    return Padding(
+      padding: padding,
       child: UndoRemovalBar(
+        key: ValueKey('undo:${lastRemoved.saved.story.id}'),
         headline: lastRemoved.saved.story.headline,
         onUndo: controller.undoRemove,
       ),
@@ -355,12 +372,20 @@ class VisitPrepSheet extends StatefulWidget {
 class _VisitPrepSheetState extends State<VisitPrepSheet> {
   final _emptyFocusNode = FocusNode(debugLabel: 'visitEmpty');
   final _storyFocusNodes = <String, FocusNode>{};
+  final _removeFocusNodes = <String, FocusNode>{};
+  final _keepSavedFocusNodes = <String, FocusNode>{};
   final _confirmingIds = <String>{};
 
   FocusNode _focusNodeFor(String storyId) => _storyFocusNodes.putIfAbsent(
     storyId,
     () => FocusNode(debugLabel: 'story:$storyId'),
   );
+
+  FocusNode _removeFocusNodeFor(String storyId) => _removeFocusNodes
+      .putIfAbsent(storyId, () => FocusNode(debugLabel: 'remove:$storyId'));
+
+  FocusNode _keepSavedFocusNodeFor(String storyId) => _keepSavedFocusNodes
+      .putIfAbsent(storyId, () => FocusNode(debugLabel: 'keepSaved:$storyId'));
 
   void _requestRemove(
     ReaderController controller,
@@ -370,9 +395,27 @@ class _VisitPrepSheetState extends State<VisitPrepSheet> {
     final storyId = savedStories[index].story.id;
     if (controller.state.needsRemovalConfirmation(storyId)) {
       setState(() => _confirmingIds.add(storyId));
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_confirmingIds.contains(storyId)) return;
+        final target = _keepSavedFocusNodes[storyId];
+        if (target != null && target.canRequestFocus) {
+          target.requestFocus();
+        }
+      });
       return;
     }
     _confirmRemove(controller, savedStories, index);
+  }
+
+  void _cancelRemove(String storyId) {
+    setState(() => _confirmingIds.remove(storyId));
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _confirmingIds.contains(storyId)) return;
+      final target = _removeFocusNodes[storyId];
+      if (target != null && target.canRequestFocus) {
+        target.requestFocus();
+      }
+    });
   }
 
   void _confirmRemove(
@@ -391,7 +434,7 @@ class _VisitPrepSheetState extends State<VisitPrepSheet> {
               .story
               .id;
     setState(() => _confirmingIds.remove(story.id));
-    controller.toggleSave(story.id);
+    controller.toggleSave(story.id, origin: RemovalOrigin.visitPrep);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final target = nextStoryId == null
@@ -410,6 +453,14 @@ class _VisitPrepSheetState extends State<VisitPrepSheet> {
       node.dispose();
     }
     _storyFocusNodes.clear();
+    for (final node in _removeFocusNodes.values) {
+      node.dispose();
+    }
+    _removeFocusNodes.clear();
+    for (final node in _keepSavedFocusNodes.values) {
+      node.dispose();
+    }
+    _keepSavedFocusNodes.clear();
     super.dispose();
   }
 
@@ -420,14 +471,15 @@ class _VisitPrepSheetState extends State<VisitPrepSheet> {
     final lastRemoved = controller.lastRemoved;
     return ReaderSheet(
       title: AppCopy.visitTitle,
+      footer: lastRemoved == null
+          ? null
+          : UndoRemovalBar(
+              key: ValueKey('undo:${lastRemoved.saved.story.id}'),
+              headline: lastRemoved.saved.story.headline,
+              onUndo: controller.undoRemove,
+            ),
       children: [
         const _Paragraph(AppCopy.visitIntro, style: ChairsideType.note),
-        if (lastRemoved != null)
-          UndoRemovalBar(
-            key: ValueKey('undo:${lastRemoved.saved.story.id}'),
-            headline: lastRemoved.saved.story.headline,
-            onUndo: controller.undoRemove,
-          ),
         if (savedStories.isEmpty)
           _FocusAnchor(
             focusNode: _emptyFocusNode,
@@ -442,6 +494,8 @@ class _VisitPrepSheetState extends State<VisitPrepSheet> {
             isConfirmingRemoval: _confirmingIds.contains(saved.story.id),
             controller: controller,
             headingFocusNode: _focusNodeFor(saved.story.id),
+            removeFocusNode: _removeFocusNodeFor(saved.story.id),
+            keepFocusNode: _keepSavedFocusNodeFor(saved.story.id),
             onReadStory: () {
               if (widget.onJumpToStory case final jump?) {
                 jump(saved.story.id);
@@ -451,8 +505,7 @@ class _VisitPrepSheetState extends State<VisitPrepSheet> {
               }
             },
             onRemove: () => _requestRemove(controller, savedStories, index),
-            onKeepSaved: () =>
-                setState(() => _confirmingIds.remove(saved.story.id)),
+            onKeepSaved: () => _cancelRemove(saved.story.id),
             onConfirmRemove: () =>
                 _confirmRemove(controller, savedStories, index),
           ),
@@ -524,6 +577,8 @@ class _SavedStory extends StatelessWidget {
     required this.isConfirmingRemoval,
     required this.controller,
     required this.headingFocusNode,
+    required this.removeFocusNode,
+    required this.keepFocusNode,
     required this.onReadStory,
     required this.onRemove,
     required this.onKeepSaved,
@@ -537,6 +592,8 @@ class _SavedStory extends StatelessWidget {
   final bool isConfirmingRemoval;
   final ReaderController controller;
   final FocusNode headingFocusNode;
+  final FocusNode removeFocusNode;
+  final FocusNode keepFocusNode;
   final VoidCallback onReadStory;
   final VoidCallback onRemove;
   final VoidCallback onKeepSaved;
@@ -600,6 +657,7 @@ class _SavedStory extends StatelessWidget {
             if (isConfirmingRemoval)
               RemovalConfirmation(
                 hasQuestion: hasQuestion,
+                keepFocusNode: keepFocusNode,
                 onKeep: onKeepSaved,
                 onConfirm: onConfirmRemove,
               )
@@ -621,6 +679,7 @@ class _SavedStory extends StatelessWidget {
                   Capsule(
                     label: AppCopy.visitRemove,
                     semanticsLabel: AppCopy.visitRemoveStory(story.headline),
+                    focusNode: removeFocusNode,
                     onPressed: onRemove,
                   ),
                 ],

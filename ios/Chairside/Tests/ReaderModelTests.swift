@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import XCTest
 
 @testable import Chairside
@@ -1195,6 +1196,66 @@ final class ReaderModelTests: XCTestCase {
     XCTAssertEqual(model.page, .story(first.id))
     XCTAssertEqual(model.deck.index, 1)
     XCTAssertEqual(model.question(for: first.id), "Could this apply to my stage?")
+  }
+
+  func testClearLastRemovedRespectsRemovalOrigin() async throws {
+    let device = try TestDevice(for: self)
+    await device.server.serve(try samples.first())
+    let model = await device.launch()
+    let first = model.stories[0]
+    let second = model.stories[1]
+
+    // Story-page removal survives closing Visit prep.
+    model.toggleSave(first.id, origin: .story)
+    model.toggleSave(first.id, origin: .story)
+    XCTAssertEqual(model.lastRemoved?.origin, .story)
+    model.clearLastRemoved(origin: .visitPrep)
+    XCTAssertEqual(model.lastRemoved?.saved.id, first.id)
+    XCTAssertEqual(model.lastRemoved?.origin, .story)
+
+    // Visit-prep removal is cleared when Visit prep closes.
+    model.toggleSave(second.id, origin: .visitPrep)
+    model.toggleSave(second.id, origin: .visitPrep)
+    XCTAssertEqual(model.lastRemoved?.origin, .visitPrep)
+    model.clearLastRemoved(origin: .visitPrep)
+    XCTAssertNil(model.lastRemoved)
+
+    // Unscoped clearLastRemoved clears any origin.
+    model.toggleSave(first.id, origin: .story)
+    model.toggleSave(first.id, origin: .story)
+    XCTAssertEqual(model.lastRemoved?.origin, .story)
+    model.clearLastRemoved()
+    XCTAssertNil(model.lastRemoved)
+  }
+
+  func testRemovalConfirmationFocusTransitionsAndCopy() {
+    XCTAssertEqual(
+      VisitPrepFocus.onRequestConfirmation(for: "story-1"),
+      .keepSaved("story-1"))
+    XCTAssertEqual(
+      VisitPrepFocus.onCancelConfirmation(for: "story-1"),
+      .remove("story-1"))
+    XCTAssertEqual(
+      VisitPrepFocus.afterRemoval(of: "story-1", at: 0, from: ["story-1", "story-2"]),
+      .story("story-2"))
+    XCTAssertEqual(
+      VisitPrepFocus.afterRemoval(of: "story-1", at: 0, from: ["story-1"]),
+      .empty)
+
+    XCTAssertEqual(StoryActionFocus.onRequestConfirmation(), .keepSaved)
+    XCTAssertEqual(StoryActionFocus.onCancelConfirmation(), .save)
+
+    let headline = "Targeted therapy extends survival"
+    XCTAssertEqual(
+      UndoRemovalBar.noticeText(for: headline),
+      ChairsideCopy.visitRemoved(headline: headline))
+
+    let announcement = StoryView.removalAnnouncement(headline: headline)
+    XCTAssertEqual(announcement.string, ChairsideCopy.visitRemoved(headline: headline))
+    let queued =
+      announcement.attribute(.accessibilitySpeechQueueAnnouncement, at: 0, effectiveRange: nil)
+      as? Bool
+    XCTAssertEqual(queued, true)
   }
 
   private func makeEdition(

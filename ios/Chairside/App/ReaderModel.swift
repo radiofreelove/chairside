@@ -418,7 +418,9 @@ final class ReaderModel {
   }
 
   /// Saves a story, or removes it with its question.
-  func toggleSave(_ storyID: String) { change { $0.toggleSave(storyID, on: today) } }
+  func toggleSave(_ storyID: String, origin: ChairsideRemovalOrigin = .story) {
+    change { $0.toggleSave(storyID, on: today, origin: origin) }
+  }
 
   /// Restores the most recently removed saved story to its previous position.
   func undoRemove() {
@@ -427,10 +429,14 @@ final class ReaderModel {
   }
 
   /// Clears the in-memory undo record for the last removed saved story.
-  func clearLastRemoved() {
+  ///
+  /// When `origin` is given, clears the record only if it originated there.
+  func clearLastRemoved(origin: ChairsideRemovalOrigin? = nil) {
     guard machine.lastRemoved != nil || lastRemoved != nil else { return }
-    machine.clearLastRemoved()
-    lastRemoved = nil
+    machine.clearLastRemoved(origin: origin)
+    if lastRemoved != machine.lastRemoved {
+      lastRemoved = machine.lastRemoved
+    }
   }
 
   /// Sets the private question on a saved story.

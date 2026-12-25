@@ -15,6 +15,7 @@ class ReaderSheet extends StatelessWidget {
   const ReaderSheet({
     required this.title,
     required this.children,
+    this.footer,
     this.closeLabel = AppCopy.sheetClose,
     super.key,
   });
@@ -33,6 +34,9 @@ class ReaderSheet extends StatelessWidget {
 
   /// The content, from top to bottom.
   final List<Widget> children;
+
+  /// Optional widget pinned directly above the bottom close button.
+  final Widget? footer;
 
   /// What the close button says. Defaults to [AppCopy.sheetClose].
   final String closeLabel;
@@ -145,6 +149,16 @@ class ReaderSheet extends StatelessWidget {
                       ),
                     ),
                   ),
+                  if (footer case final pinnedFooter?)
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        edge,
+                        ChairsideTokens.spaceS,
+                        edge,
+                        0,
+                      ),
+                      child: pinnedFooter,
+                    ),
                   Padding(
                     padding: EdgeInsets.fromLTRB(
                       edge,

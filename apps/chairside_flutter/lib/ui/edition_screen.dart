@@ -76,10 +76,14 @@ class _EditionScreenState extends State<EditionScreen> {
 
   void _openSheet(Widget sheet, {VoidCallback? onClose}) {
     _cancelHandoff();
-    _openSheets++;
+    setState(() => _openSheets++);
     unawaited(
       ReaderSheet.open(context, (_) => sheet).whenComplete(() {
-        _openSheets--;
+        if (mounted) {
+          setState(() => _openSheets--);
+        } else {
+          _openSheets--;
+        }
         onClose?.call();
         if (_pendingJumpFocus && _openSheets == 0 && mounted) {
           _pendingJumpFocus = false;
@@ -118,7 +122,8 @@ class _EditionScreenState extends State<EditionScreen> {
     };
     void openVisitPrep() => _openSheet(
       VisitPrepSheet(onJumpToStory: _jumpToStory),
-      onClose: controller.clearLastRemoved,
+      onClose: () =>
+          controller.clearLastRemoved(origin: RemovalOrigin.visitPrep),
     );
     final visitPrepLabel = controller.hasRetractedSaved
         ? AppCopy.dockVisitPrepCount(controller.retractedSavedCount)
@@ -222,21 +227,47 @@ class _EditionScreenState extends State<EditionScreen> {
       _schedulePageFocus(theme);
     }
     _lastPageKey = key;
+    final isTyping = MediaQuery.viewInsetsOf(context).bottom > 0;
     return FocusTraversalGroup(
       policy: OrderedTraversalPolicy(),
       child: Stack(
         fit: StackFit.expand,
         children: [
           ColoredBox(color: theme.palette.canvas),
-          FocusTraversalOrder(
-            order: const NumericFocusOrder(0),
-            child: FocusTraversalGroup(
-              policy: ReadingOrderTraversalPolicy(),
-              child: _TurningPages(
-                index: deck.index,
-                child: KeyedSubtree(key: ValueKey(key), child: page),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: FocusTraversalOrder(
+                  order: const NumericFocusOrder(0),
+                  child: FocusTraversalGroup(
+                    policy: ReadingOrderTraversalPolicy(),
+                    child: _TurningPages(
+                      index: deck.index,
+                      child: KeyedSubtree(key: ValueKey(key), child: page),
+                    ),
+                  ),
+                ),
               ),
-            ),
+              if (dock.height == 0)
+                Center(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: theme.columnWidth),
+                    child: FocusTraversalOrder(
+                      order: const NumericFocusOrder(0.5),
+                      child: InlineUndoBar(
+                        isVisible: !isTyping && _openSheets == 0,
+                        padding: EdgeInsets.fromLTRB(
+                          ChairsideTokens.dock.margin,
+                          ChairsideTokens.spaceS,
+                          ChairsideTokens.dock.margin,
+                          theme.bottomMargin,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
           ),
           if (dock.height > 0) ...[
             Positioned(
@@ -268,15 +299,30 @@ class _EditionScreenState extends State<EditionScreen> {
               left: ChairsideTokens.dock.margin,
               right: ChairsideTokens.dock.margin,
               bottom: theme.bottomMargin,
-              child: FocusTraversalOrder(
-                order: const NumericFocusOrder(1),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(maxWidth: theme.columnWidth),
-                    child: SizedBox(
-                      height: dock.height,
-                      child: Dock(shape: dock, actions: actions),
-                    ),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: theme.columnWidth),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      FocusTraversalOrder(
+                        order: const NumericFocusOrder(0.5),
+                        child: InlineUndoBar(
+                          isVisible: !isTyping && _openSheets == 0,
+                          padding: const EdgeInsets.only(
+                            bottom: ChairsideTokens.spaceS,
+                          ),
+                        ),
+                      ),
+                      FocusTraversalOrder(
+                        order: const NumericFocusOrder(1),
+                        child: SizedBox(
+                          height: dock.height,
+                          child: Dock(shape: dock, actions: actions),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -732,7 +778,6 @@ class _NoticePage extends StatelessWidget {
           ShadedPart(
             child: _Notice(retracted, onReviewVisitPrep: onReviewVisitPrep),
           ),
-        const InlineUndoBar(top: ChairsideTokens.spaceXl),
         for (final notice in [?controller.editionNote, ?controller.emptyNote])
           Inside(
             top: ChairsideTokens.spaceXxl,
@@ -817,7 +862,6 @@ class _RestingPage extends StatelessWidget {
                     ],
                   ),
                 ),
-              const InlineUndoBar(top: ChairsideTokens.spaceXl),
               Inside(
                 top: ChairsideTokens.spaceXxxl,
                 child: Semantics(

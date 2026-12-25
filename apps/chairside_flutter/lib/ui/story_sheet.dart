@@ -144,7 +144,6 @@ class StorySheet extends StatelessWidget {
           top: ChairsideTokens.spaceXxl,
           child: _StoryActions(story: story),
         ),
-        const InlineUndoBar(),
         _StoryQuestion(storyId: story.id),
         Padding(
           padding: const EdgeInsets.only(top: ChairsideTokens.spaceXxl),
@@ -205,6 +204,8 @@ class _StoryActions extends StatefulWidget {
 }
 
 class _StoryActionsState extends State<_StoryActions> {
+  final _saveFocusNode = FocusNode(debugLabel: 'storySave');
+  final _keepSavedFocusNode = FocusNode(debugLabel: 'storyKeepSaved');
   var _confirmingRemoval = false;
 
   @override
@@ -215,14 +216,37 @@ class _StoryActionsState extends State<_StoryActions> {
     }
   }
 
+  @override
+  void dispose() {
+    _saveFocusNode.dispose();
+    _keepSavedFocusNode.dispose();
+    super.dispose();
+  }
+
   void _onSavePressed(ReaderController controller) {
     final storyId = widget.story.id;
     if (controller.state.needsRemovalConfirmation(storyId)) {
       setState(() => _confirmingRemoval = true);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_confirmingRemoval) return;
+        if (_keepSavedFocusNode.canRequestFocus) {
+          _keepSavedFocusNode.requestFocus();
+        }
+      });
       return;
     }
     setState(() => _confirmingRemoval = false);
     controller.toggleSave(storyId);
+  }
+
+  void _onKeepSaved() {
+    setState(() => _confirmingRemoval = false);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _confirmingRemoval) return;
+      if (_saveFocusNode.canRequestFocus) {
+        _saveFocusNode.requestFocus();
+      }
+    });
   }
 
   void _onConfirmRemove(ReaderController controller) {
@@ -282,6 +306,7 @@ class _StoryActionsState extends State<_StoryActions> {
             Capsule(
               label: isSaved ? AppCopy.saveOn : AppCopy.saveOff,
               isOn: isSaved,
+              focusNode: _saveFocusNode,
               onPressed: () => _onSavePressed(controller),
             ),
             Capsule(
@@ -294,7 +319,8 @@ class _StoryActionsState extends State<_StoryActions> {
         if (showConfirm)
           RemovalConfirmation(
             hasQuestion: saved.question.isNotEmpty,
-            onKeep: () => setState(() => _confirmingRemoval = false),
+            keepFocusNode: _keepSavedFocusNode,
+            onKeep: _onKeepSaved,
             onConfirm: () => _onConfirmRemove(controller),
           ),
       ],

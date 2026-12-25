@@ -142,6 +142,12 @@ enum ChairsideEditionRejection: String, CaseIterable, Error, Hashable, Sendable 
   case rolledBack = "rolled_back"
 }
 
+/// Where the reader removed a saved story from.
+enum ChairsideRemovalOrigin: String, CaseIterable, Codable, Hashable, Sendable {
+  case story = "story"
+  case visitPrep = "visit_prep"
+}
+
 /// A calendar day with no time and no time zone, written `YYYY-MM-DD`.
 struct ChairsideDate: Comparable, Hashable, Sendable {
   /// The four-digit year.

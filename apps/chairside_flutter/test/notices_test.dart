@@ -685,7 +685,7 @@ void main() {
 
     testWidgets(
       'opening Visit prep over a notice or resting page does not duplicate '
-      'UndoRemovalBar and closing Visit prep clears lastRemoved',
+      'UndoRemovalBar and closing Visit prep preserves story-page lastRemoved',
       (tester) async {
         final first = sampleEdition.stories[0];
         final second = sampleEdition.stories[1];
@@ -708,8 +708,9 @@ void main() {
         expect(find.text(AppCopy.visitUndoNotice), findsOneWidget);
 
         await reader.press(AppCopy.sheetClose);
-        expect(reader.controller.lastRemoved, isNull);
-        expect(find.text(AppCopy.visitUndoNotice), findsNothing);
+        expect(reader.controller.lastRemoved?.saved.story.id, second.id);
+        expect(reader.controller.lastRemoved?.origin, RemovalOrigin.story);
+        expect(find.text(AppCopy.visitUndoNotice), findsOneWidget);
       },
     );
 

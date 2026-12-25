@@ -1058,6 +1058,186 @@
       }
     },
     {
+      "name": "closing visit prep preserves a story-page removal for undo",
+      "steps": [
+        {
+          "do": "open",
+          "envelope": "sample"
+        },
+        {
+          "do": "save",
+          "story": "c41a9e03-5d68-4b92-b1f7-0a7e5d2c8f03",
+          "on": "2027-01-15"
+        },
+        {
+          "do": "question",
+          "story": "c41a9e03-5d68-4b92-b1f7-0a7e5d2c8f03",
+          "text": "Does our center offer scalp cooling?"
+        },
+        {
+          "do": "save",
+          "story": "c41a9e03-5d68-4b92-b1f7-0a7e5d2c8f03",
+          "on": "2027-01-15",
+          "origin": "story"
+        },
+        {
+          "do": "clear_last_removed",
+          "origin": "visit_prep"
+        },
+        {
+          "do": "undo_remove"
+        }
+      ],
+      "expected": {
+        "visible": [
+          "5b0e6c52-7a1f-4d0e-9c1b-2f6a8d3e4b01",
+          "8d2f41c7-0b3a-4e6d-8a57-91c4e2b7f602",
+          "c41a9e03-5d68-4b92-b1f7-0a7e5d2c8f03",
+          "1e7c5a94-3f20-4c8b-a6d9-7b41f0c3e204",
+          "94b3d6f1-82ce-4a17-9e40-c5d8a1b7e605",
+          "e06f2b8d-4c71-4395-8d2a-6f9b3e1c5a06"
+        ],
+        "notice": null,
+        "retracted_saved_notice": null,
+        "state": {
+          "watermark": {
+            "edition_date": "2027-01-15",
+            "published_at": "2027-01-15T08:21:04Z"
+          },
+          "topics": [],
+          "saved_only": false,
+          "saved": [
+            {
+              "story": {
+                "id": "c41a9e03-5d68-4b92-b1f7-0a7e5d2c8f03",
+                "cancer_tag": "Breast",
+                "evidence_stage": "phase3_trial",
+                "jurisdiction": "international",
+                "approval_pathway": "none",
+                "is_supportive_care": true,
+                "badge": "Randomized trial · Hair loss",
+                "headline": "Scalp cooling helped about half of women keep most of their hair during chemotherapy.",
+                "why_it_matters": "Chemotherapy can cause hair loss. In this trial, 48 of 95 women who used scalp cooling kept most of their hair after 4 cycles, compared with 0 of 47 women who did not use it.",
+                "key_takeaways": [
+                  {
+                    "label": "By the numbers",
+                    "text": "Hair loss stayed below half for 50.5% of women with cooling and 0% without it."
+                  },
+                  {
+                    "label": "The catch",
+                    "text": "Quality-of-life scores did not differ between the two groups after 4 cycles."
+                  },
+                  {
+                    "label": "Side effects",
+                    "text": "Women reported 54 side effects from the device, and none were serious."
+                  }
+                ],
+                "how_it_works": "Researchers at 7 sites in the United States split 182 women with breast cancer at random. In one group, 119 women used a scalp cooling device, and 63 women in the other group did not. A clinician who did not know who used the device judged hair loss after 4 cycles of chemotherapy.",
+                "whats_missing": "The results come from an early check of 142 women, and the trial stopped after that. Only side effects from the device were counted. More research is needed on lasting benefits and side effects.",
+                "glossary": [
+                  {
+                    "term": "Cycle",
+                    "definition": "One round of treatment, followed by time to recover."
+                  }
+                ],
+                "primary_source": {
+                  "title": "Effect of a Scalp Cooling Device on Alopecia in Women Undergoing Chemotherapy for Breast Cancer: The SCALP Randomized Clinical Trial.",
+                  "publisher": "JAMA",
+                  "url": "https://doi.org/10.1001/jama.2016.20939",
+                  "published_on": "2017-02-14",
+                  "credit": null,
+                  "identifiers": {
+                    "doi": "10.1001/jama.2016.20939",
+                    "nct": "NCT01986140",
+                    "pmid": "28196254"
+                  }
+                },
+                "audit": {
+                  "rules_passed": 58,
+                  "composite_score": 88,
+                  "verified_claims": 14,
+                  "drafter_model": "gemini-helium",
+                  "auditor_models": [
+                    "@cf/meta/llama-4-scout-17b-16e-instruct",
+                    "@cf/mistralai/mistral-small-3.1-24b-instruct"
+                  ]
+                },
+                "correction_note": null,
+                "updated_at": "2027-01-15T08:21:04Z"
+              },
+              "saved_on": "2027-01-15",
+              "question": "Does our center offer scalp cooling?",
+              "is_retracted": false
+            }
+          ],
+          "nods": [],
+          "visit_note": "",
+          "comfort": {
+            "look": "match",
+            "text_size": "standard",
+            "thumb_side": "right"
+          },
+          "open_story_id": null
+        }
+      }
+    },
+    {
+      "name": "closing visit prep clears a visit-prep removal",
+      "steps": [
+        {
+          "do": "open",
+          "envelope": "sample"
+        },
+        {
+          "do": "save",
+          "story": "c41a9e03-5d68-4b92-b1f7-0a7e5d2c8f03",
+          "on": "2027-01-15"
+        },
+        {
+          "do": "save",
+          "story": "c41a9e03-5d68-4b92-b1f7-0a7e5d2c8f03",
+          "on": "2027-01-15",
+          "origin": "visit_prep"
+        },
+        {
+          "do": "clear_last_removed",
+          "origin": "visit_prep"
+        },
+        {
+          "do": "undo_remove"
+        }
+      ],
+      "expected": {
+        "visible": [
+          "5b0e6c52-7a1f-4d0e-9c1b-2f6a8d3e4b01",
+          "8d2f41c7-0b3a-4e6d-8a57-91c4e2b7f602",
+          "c41a9e03-5d68-4b92-b1f7-0a7e5d2c8f03",
+          "1e7c5a94-3f20-4c8b-a6d9-7b41f0c3e204",
+          "94b3d6f1-82ce-4a17-9e40-c5d8a1b7e605",
+          "e06f2b8d-4c71-4395-8d2a-6f9b3e1c5a06"
+        ],
+        "notice": null,
+        "retracted_saved_notice": null,
+        "state": {
+          "watermark": {
+            "edition_date": "2027-01-15",
+            "published_at": "2027-01-15T08:21:04Z"
+          },
+          "topics": [],
+          "saved_only": false,
+          "saved": [],
+          "nods": [],
+          "visit_note": "",
+          "comfort": {
+            "look": "match",
+            "text_size": "standard",
+            "thumb_side": "right"
+          },
+          "open_story_id": null
+        }
+      }
+    },
+    {
       "name": "undo restores a prior-edition story that is no longer in the edition",
       "start": {
         "watermark": {

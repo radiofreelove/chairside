@@ -387,6 +387,45 @@ void main() {
       machine.undoRemove();
       expect(machine.state.saved, isEmpty);
     });
+
+    test('scoped clearLastRemoved preserves story removals and clears visit '
+        'prep removals', () async {
+      machine
+        ..toggleSave(storyId(1), on: today)
+        ..toggleSave(storyId(1), on: today, origin: RemovalOrigin.story);
+      expect(machine.lastRemoved?.origin, RemovalOrigin.story);
+
+      machine.clearLastRemoved(origin: RemovalOrigin.visitPrep);
+      expect(machine.lastRemoved?.saved.story.id, storyId(1));
+      expect(machine.lastRemoved?.origin, RemovalOrigin.story);
+
+      // Ingesting a newer edition preserves the recorded origin.
+      final newer = _sixTopics()..['published_at'] = '2027-01-15T09:00:00Z';
+      final stories = (newer['stories']! as List<Object?>)
+          .cast<Map<String, Object?>>()
+          .where((story) => story['id'] != storyId(1))
+          .toList();
+      newer
+        ..['stories'] = stories
+        ..['retracted_ids'] = [storyId(1)];
+      await machine.verifyAndIngestEdition(await _sign(newer), now: _now);
+      expect(machine.lastRemoved?.origin, RemovalOrigin.story);
+      expect(machine.lastRemoved?.saved.isRetracted, isTrue);
+
+      machine.clearLastRemoved(origin: RemovalOrigin.story);
+      expect(machine.lastRemoved, isNull);
+
+      machine
+        ..toggleSave(storyId(2), on: today)
+        ..toggleSave(storyId(2), on: today, origin: RemovalOrigin.visitPrep);
+      expect(machine.lastRemoved?.origin, RemovalOrigin.visitPrep);
+
+      machine.clearLastRemoved(origin: RemovalOrigin.story);
+      expect(machine.lastRemoved?.saved.story.id, storyId(2));
+
+      machine.clearLastRemoved(origin: RemovalOrigin.visitPrep);
+      expect(machine.lastRemoved, isNull);
+    });
   });
 
   group('a private question', () {
