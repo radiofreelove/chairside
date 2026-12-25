@@ -50,6 +50,39 @@ final class LocalStoreTests: XCTestCase {
     XCTAssertNil(store.editionArrivedAt)
     XCTAssertEqual(store.reviewTiming, ReviewTiming())
   }
+
+  func testScheduledStateWritesCoalesceIntoOneDefaultsWrite() async throws {
+    let defaults = try temporaryDefaults()
+    let store = LocalStore(defaults: defaults, writeDelay: .milliseconds(50))
+    var state = ReaderState()
+    var note = ""
+    for step in 1...50 {
+      note.append(step.isMultiple(of: 10) ? " " : "a")
+      state.visitNote = note
+      store.scheduleStateWrite(state)
+    }
+    XCTAssertNil(
+      defaults.data(forKey: "chairside.state.v1"),
+      "Rapid edits must not write synchronously on the main actor")
+    XCTAssertEqual(store.state.visitNote, note)
+
+    try await Task.sleep(for: .milliseconds(200))
+    let persisted = LocalStore(defaults: defaults).state
+    XCTAssertEqual(persisted.visitNote, note)
+  }
+
+  func testFlushWritesPendingStateSynchronously() throws {
+    let defaults = try temporaryDefaults()
+    let store = LocalStore(defaults: defaults, writeDelay: .seconds(10))
+    var state = ReaderState()
+    state.visitNote = "Ask about fatigue."
+    store.scheduleStateWrite(state)
+    XCTAssertNil(defaults.data(forKey: "chairside.state.v1"))
+
+    store.flush()
+    let persisted = LocalStore(defaults: defaults).state
+    XCTAssertEqual(persisted.visitNote, "Ask about fatigue.")
+  }
 }
 
 /// When it is fair to ask for a review.

@@ -12,11 +12,17 @@ final class StubServer: URLProtocol, @unchecked Sendable {
   struct Answer: Sendable {
     var status = 200
     var body = Data()
+    var chunkSize: Int?
+    var headers: [String: String]?
     var error: URLError?
   }
 
   nonisolated(unsafe) static var answer = Answer()
   nonisolated(unsafe) static var requests: [URLRequest] = []
+  nonisolated(unsafe) static var wasStopped = false
+
+  private let lock = NSLock()
+  private var stopped = false
 
   override class func canInit(with request: URLRequest) -> Bool { true }
 
@@ -30,14 +36,32 @@ final class StubServer: URLProtocol, @unchecked Sendable {
     }
     guard let url = request.url,
       let response = HTTPURLResponse(
-        url: url, statusCode: Self.answer.status, httpVersion: "HTTP/1.1", headerFields: nil)
+        url: url, statusCode: Self.answer.status, httpVersion: "HTTP/1.1",
+        headerFields: Self.answer.headers)
     else { return }
     client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-    client?.urlProtocol(self, didLoad: Self.answer.body)
-    client?.urlProtocolDidFinishLoading(self)
+    if let chunkSize = Self.answer.chunkSize, chunkSize > 0 {
+      var offset = 0
+      let body = Self.answer.body
+      while offset < body.count {
+        if lock.withLock({ stopped }) { return }
+        let end = min(offset + chunkSize, body.count)
+        client?.urlProtocol(self, didLoad: body.subdata(in: offset..<end))
+        offset = end
+      }
+      if !lock.withLock({ stopped }) {
+        client?.urlProtocolDidFinishLoading(self)
+      }
+    } else {
+      client?.urlProtocol(self, didLoad: Self.answer.body)
+      client?.urlProtocolDidFinishLoading(self)
+    }
   }
 
-  override func stopLoading() {}
+  override func stopLoading() {
+    lock.withLock { stopped = true }
+    Self.wasStopped = true
+  }
 }
 
 /// A source of editions that counts how often it is asked.
@@ -162,20 +186,25 @@ final class TestDevice {
     store = LocalStore(defaults: try test.temporaryDefaults())
   }
 
-  /// The app before it has asked for anything.
-  func coldStart() -> ReaderModel {
-    let model = ReaderModel(
+  /// A fresh model that has not opened yet.
+  func makeModel() -> ReaderModel {
+    ReaderModel(
       fetcher: EditionFetcher(
         trustedKeys: trustedKeys, cache: cache,
         download: { [server] in try await server.answer() }),
       store: store, voice: voice, now: { self.now })
-    model.open()
+  }
+
+  /// The app before it has asked for anything.
+  func coldStart() async -> ReaderModel {
+    let model = makeModel()
+    await model.open()
     return model
   }
 
   /// The app after it has asked once.
   func launch() async -> ReaderModel {
-    let model = coldStart()
+    let model = await coldStart()
     await model.refresh()
     return model
   }

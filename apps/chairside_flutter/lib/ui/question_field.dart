@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 
 import '../generated/design_tokens.g.dart';
 import '../theme/reader_theme.dart';
+import 'focus_ring.dart';
 
 /// A private text field with its label above it.
 class PrivateField extends StatefulWidget {
@@ -13,12 +14,17 @@ class PrivateField extends StatefulWidget {
     required this.text,
     required this.limit,
     required this.onChanged,
+    this.semanticsLabel,
     this.showsCount = false,
     super.key,
   });
 
   /// What the field is for.
   final String label;
+
+  /// What assistive technology calls the field when it needs more context than
+  /// [label].
+  final String? semanticsLabel;
 
   /// The text so far.
   final String text;
@@ -38,6 +44,9 @@ class PrivateField extends StatefulWidget {
 
 class _PrivateFieldState extends State<PrivateField> {
   late final _controller = TextEditingController(text: widget.text);
+  late final _focusNode = FocusNode()..addListener(_onFocusChanged);
+
+  void _onFocusChanged() => setState(() {});
 
   @override
   void didUpdateWidget(PrivateField oldWidget) {
@@ -48,6 +57,9 @@ class _PrivateFieldState extends State<PrivateField> {
 
   @override
   void dispose() {
+    _focusNode
+      ..removeListener(_onFocusChanged)
+      ..dispose();
     _controller.dispose();
     super.dispose();
   }
@@ -68,21 +80,28 @@ class _PrivateFieldState extends State<PrivateField> {
           child: Text(widget.label, style: theme.text(ChairsideType.note)),
         ),
         Semantics(
-          label: widget.label,
-          child: CupertinoTextField(
-            controller: _controller,
-            onChanged: widget.onChanged,
-            inputFormatters: [_CleanText(widget.limit)],
-            minLines: 3,
-            maxLines: null,
-            textCapitalization: TextCapitalization.sentences,
-            style: theme.text(ChairsideType.body),
-            cursorColor: palette.primaryText,
-            padding: const EdgeInsets.all(ChairsideTokens.spaceM),
-            decoration: BoxDecoration(
-              color: palette.card,
-              border: Border.all(color: palette.controlBorder, width: 1.25),
-              borderRadius: BorderRadius.circular(ChairsideTokens.radiusSheet),
+          label: widget.semanticsLabel ?? widget.label,
+          child: FocusRing(
+            isFocused: _focusNode.hasFocus,
+            radius: ChairsideTokens.radiusSheet,
+            child: CupertinoTextField(
+              controller: _controller,
+              focusNode: _focusNode,
+              onChanged: widget.onChanged,
+              inputFormatters: [_CleanText(widget.limit)],
+              minLines: 3,
+              maxLines: null,
+              textCapitalization: TextCapitalization.sentences,
+              style: theme.text(ChairsideType.body),
+              cursorColor: palette.primaryText,
+              padding: const EdgeInsets.all(ChairsideTokens.spaceM),
+              decoration: BoxDecoration(
+                color: palette.card,
+                border: Border.all(color: palette.controlBorder, width: 1.25),
+                borderRadius: BorderRadius.circular(
+                  ChairsideTokens.radiusSheet,
+                ),
+              ),
             ),
           ),
         ),

@@ -238,6 +238,13 @@ struct Masthead: View {
   /// turned.
   let focus: AccessibilityFocusState<String?>.Binding
 
+  /// Moves keyboard focus to the place in the edition when a page has turned.
+  let keyboardFocus: FocusState<String?>.Binding
+
+  /// Keeps static header words out of the permanent keyboard Tab ring except
+  /// during or right after a programmatic page-turn handoff.
+  let allowsKeyboardFocus: Bool
+
   @Environment(\.theme) private var theme
 
   var body: some View {
@@ -276,11 +283,21 @@ struct Masthead: View {
   }
 
   private func name(points: Double) -> some View {
-    Words(ChairsideCopy.mastheadTitle, ChairsideType.masthead, points: points)
+    let title = Words(ChairsideCopy.mastheadTitle, ChairsideType.masthead, points: points)
       .lineLimit(1)
       .fixedSize()
       .accessibilityAddTraits(.isHeader)
       .accessibilityHeading(.h1)
+    return Group {
+      if layout.place == nil {
+        title
+          .focusable(allowsKeyboardFocus)
+          .focused(keyboardFocus, equals: page)
+          .accessibilityFocused(focus, equals: page)
+      } else {
+        title
+      }
+    }
   }
 
   private func lines(_ shown: [MastheadLayout.Line]) -> some View {
@@ -295,6 +312,8 @@ struct Masthead: View {
 
   private func position(_ place: EditionPlace) -> some View {
     let words = Words(place.words, ChairsideType.date, points: layout.placePoints)
+      .focusable(allowsKeyboardFocus)
+      .focused(keyboardFocus, equals: page)
       .accessibilityFocused(focus, equals: page)
     return Group {
       if !place.hasPanes {

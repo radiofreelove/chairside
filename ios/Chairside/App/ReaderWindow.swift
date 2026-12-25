@@ -27,9 +27,11 @@ struct ReaderWindow: View {
       EditionScreen(model: model, isTyping: room.isTyping)
         .environment(\.theme, theme(in: room))
     }
-    .background(SystemLook(look: model.state.comfort.look))
-    .onAppear { model.open() }
-    .task { await model.refresh() }
+    .background(SystemLook(look: model.comfort.look))
+    .task {
+      await model.open()
+      await model.refresh()
+    }
     .onChange(of: scenePhase) { _, phase in
       switch phase {
       case .active: Task { await model.comeBack() }
@@ -40,7 +42,7 @@ struct ReaderWindow: View {
   }
 
   private func theme(in room: Room) -> ChairsideTheme {
-    let comfort = model.state.comfort
+    let comfort = model.comfort
     var theme = ChairsideTheme(room)
     theme.palette = .of(
       dark: comfort.isDark(onDarkDevice: colorScheme == .dark),

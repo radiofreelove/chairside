@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import '../generated/design_tokens.g.dart';
 import '../theme/reader_theme.dart';
 import '../theme/whole_words.dart';
+import 'focus_ring.dart';
 import 'line_drawing.dart';
 
 /// What a control is to assistive technology.
@@ -33,6 +34,7 @@ class Pressable extends StatefulWidget {
     required this.label,
     required this.onPressed,
     required this.child,
+    this.semanticsLabel,
     this.kind = ControlKind.button,
     this.isOn = false,
     this.hint,
@@ -42,6 +44,10 @@ class Pressable extends StatefulWidget {
 
   /// What it says. The same words are always visible too.
   final String label;
+
+  /// What assistive technology calls the control when it needs more context
+  /// than [label].
+  final String? semanticsLabel;
 
   /// What it does.
   final VoidCallback onPressed;
@@ -75,9 +81,45 @@ class _PressableState extends State<Pressable> {
   Widget build(BuildContext context) {
     final theme = ReaderTheme.of(context);
     final Pressable(:kind, :isOn, :order, :onPressed) = widget;
+    Widget control = FocusableActionDetector(
+      mouseCursor: SystemMouseCursors.click,
+      onShowFocusHighlight: (hasFocus) => setState(() => _hasFocus = hasFocus),
+      actions: {
+        ActivateIntent: CallbackAction<ActivateIntent>(
+          onInvoke: (_) {
+            onPressed();
+            return null;
+          },
+        ),
+      },
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        excludeFromSemantics: true,
+        onTap: onPressed,
+        onTapDown: (_) => _setPressed(true),
+        onTapUp: (_) => _setPressed(false),
+        onTapCancel: () => _setPressed(false),
+        child: ExcludeSemantics(
+          child: FocusRing(
+            isFocused: _hasFocus,
+            child: AnimatedOpacity(
+              opacity: _isPressed ? 0.7 : 1,
+              duration: theme.duration(MotionToken.press),
+              child: widget.child,
+            ),
+          ),
+        ),
+      ),
+    );
+    if (order != null) {
+      control = FocusTraversalOrder(
+        order: NumericFocusOrder(order.toDouble()),
+        child: control,
+      );
+    }
     return Semantics(
       container: true,
-      label: widget.label,
+      label: widget.semanticsLabel ?? widget.label,
       hint: widget.hint,
       sortKey: order == null ? null : OrdinalSortKey(order.toDouble()),
       button: switch (kind) {
@@ -90,62 +132,9 @@ class _PressableState extends State<Pressable> {
       checked: kind == ControlKind.choice ? isOn : null,
       expanded: kind == ControlKind.disclosure ? isOn : null,
       onTap: onPressed,
-      child: FocusableActionDetector(
-        mouseCursor: SystemMouseCursors.click,
-        onShowFocusHighlight: (hasFocus) =>
-            setState(() => _hasFocus = hasFocus),
-        actions: {
-          ActivateIntent: CallbackAction<ActivateIntent>(
-            onInvoke: (_) {
-              onPressed();
-              return null;
-            },
-          ),
-        },
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          excludeFromSemantics: true,
-          onTap: onPressed,
-          onTapDown: (_) => _setPressed(true),
-          onTapUp: (_) => _setPressed(false),
-          onTapCancel: () => _setPressed(false),
-          child: ExcludeSemantics(
-            child: CustomPaint(
-              foregroundPainter: _hasFocus
-                  ? _FocusRing(theme.palette.primaryText)
-                  : null,
-              child: AnimatedOpacity(
-                opacity: _isPressed ? 0.7 : 1,
-                duration: theme.duration(MotionToken.press),
-                child: widget.child,
-              ),
-            ),
-          ),
-        ),
-      ),
+      child: control,
     );
   }
-}
-
-class _FocusRing extends CustomPainter {
-  const _FocusRing(this.color);
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) => canvas.drawRRect(
-    RRect.fromRectAndRadius(
-      (Offset.zero & size).inflate(4.5),
-      const Radius.circular(ChairsideTokens.radiusControl + 4.5),
-    ),
-    Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 3,
-  );
-
-  @override
-  bool shouldRepaint(_FocusRing old) => old.color != color;
 }
 
 /// A round control with an outline. A chosen one is lit and has a check mark.
@@ -154,6 +143,7 @@ class Capsule extends StatelessWidget {
   const Capsule({
     required this.label,
     required this.onPressed,
+    this.semanticsLabel,
     this.kind = ControlKind.button,
     this.isOn = false,
     this.hasCheckMark = true,
@@ -164,6 +154,10 @@ class Capsule extends StatelessWidget {
 
   /// What it says.
   final String label;
+
+  /// What assistive technology calls the capsule when it needs more context
+  /// than [label].
+  final String? semanticsLabel;
 
   /// What it does.
   final VoidCallback onPressed;
@@ -193,6 +187,7 @@ class Capsule extends StatelessWidget {
     final iconSize = LineIcon.size * theme.drawingScale;
     return Pressable(
       label: label,
+      semanticsLabel: semanticsLabel,
       hint: hint,
       kind: kind,
       isOn: isOn,

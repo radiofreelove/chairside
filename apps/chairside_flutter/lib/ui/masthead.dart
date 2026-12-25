@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
 import 'package:chairside_core/chairside_core.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import '../generated/design_tokens.g.dart';
@@ -32,6 +33,17 @@ final class EditionPlace {
   ///
   /// An edition always has one. A long list of saved stories does not.
   bool get hasPanes => total > 0 && total <= Edition.maxStories;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is EditionPlace &&
+          current == other.current &&
+          total == other.total &&
+          words == other.words;
+
+  @override
+  int get hashCode => Object.hash(current, total, words);
 }
 
 /// The name of the edition and the reader's place in it.
@@ -41,7 +53,7 @@ final class EditionPlace {
 /// start with that strip.
 class Masthead extends StatelessWidget {
   /// Creates a header that is [shrunkBy] points shorter than its full size.
-  const Masthead(this.layout, {this.shrunkBy = 0, super.key});
+  const Masthead(this.layout, {this.shrunkBy = 0, this.focusNode, super.key});
 
   /// Finds the outside of the header.
   static const shapeKey = Key('masthead');
@@ -51,6 +63,9 @@ class Masthead extends StatelessWidget {
 
   /// How far it has folded already.
   final double shrunkBy;
+
+  /// Receives keyboard focus when a page arrives.
+  final FocusNode? focusNode;
 
   @override
   Widget build(BuildContext context) {
@@ -92,13 +107,16 @@ class Masthead extends StatelessWidget {
                 top: nameTop,
                 left: side,
                 right: side,
-                child: Semantics(
-                  header: true,
-                  headingLevel: 1,
-                  child: Text(
-                    AppCopy.mastheadTitle,
-                    style: nameStyle,
-                    maxLines: 1,
+                child: _maybeAnchor(
+                  attach: layout.place == null,
+                  child: Semantics(
+                    header: true,
+                    headingLevel: 1,
+                    child: Text(
+                      AppCopy.mastheadTitle,
+                      style: nameStyle,
+                      maxLines: 1,
+                    ),
                   ),
                 ),
               ),
@@ -117,12 +135,23 @@ class Masthead extends StatelessWidget {
                   left: side,
                   right: side,
                   bottom: placeBottom,
-                  child: _Place(layout, place),
+                  child: _Place(layout, place, focusNode: focusNode),
                 ),
             ],
           ),
         ),
       ),
+    );
+  }
+
+  Widget _maybeAnchor({required bool attach, required Widget child}) {
+    final node = focusNode;
+    if (!attach || node == null) return child;
+    return Focus(
+      focusNode: node,
+      skipTraversal: true,
+      includeSemantics: false,
+      child: child,
     );
   }
 
@@ -154,17 +183,26 @@ class _HeaderLine extends StatelessWidget {
 
 /// The panes and the words that say where the reader is.
 class _Place extends StatelessWidget {
-  const _Place(this.layout, this.place);
+  const _Place(this.layout, this.place, {this.focusNode});
 
   final MastheadLayout layout;
   final EditionPlace place;
+  final FocusNode? focusNode;
 
   @override
   Widget build(BuildContext context) {
-    final words = Semantics(
+    Widget words = Semantics(
       liveRegion: true,
       child: Text(place.words, style: layout.placeStyle),
     );
+    if (focusNode case final node?) {
+      words = Focus(
+        focusNode: node,
+        skipTraversal: true,
+        includeSemantics: false,
+        child: words,
+      );
+    }
     if (!place.hasPanes) return words;
     final rail = ProgressRail(current: place.current, total: place.total);
     if (!layout.placeIsOneLine) {
@@ -394,26 +432,68 @@ final class MastheadLayout {
   /// Whether it leaves with the page. The header of a story folds and stays
   /// until text is very large.
   final bool scrollsAway;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is MastheadLayout &&
+          full == other.full &&
+          strip == other.strip &&
+          nameTop == other.nameTop &&
+          nameSize == other.nameSize &&
+          stripNameTop == other.stripNameTop &&
+          stripNameSize == other.stripNameSize &&
+          listEquals(lines, other.lines) &&
+          place == other.place &&
+          placeHeight == other.placeHeight &&
+          placeStyle == other.placeStyle &&
+          placeIsOneLine == other.placeIsOneLine &&
+          isClear == other.isClear &&
+          scrollsAway == other.scrollsAway;
+
+  @override
+  int get hashCode => Object.hash(
+    full,
+    strip,
+    nameTop,
+    nameSize,
+    stripNameTop,
+    stripNameSize,
+    Object.hashAll(lines),
+    place,
+    placeHeight,
+    placeStyle,
+    placeIsOneLine,
+    isClear,
+    scrollsAway,
+  );
 }
 
 /// A [Masthead] at the top of a page that scrolls.
 class MastheadSliver extends StatelessWidget {
   /// Creates the header with this [layout].
-  const MastheadSliver(this.layout, {super.key});
+  const MastheadSliver(this.layout, {this.focusNode, super.key});
 
   /// The sizes for this width and text.
   final MastheadLayout layout;
 
+  /// Receives keyboard focus when a page arrives.
+  final FocusNode? focusNode;
+
   @override
   Widget build(BuildContext context) => layout.scrollsAway
-      ? SliverToBoxAdapter(child: Masthead(layout))
-      : SliverPersistentHeader(pinned: true, delegate: _Folding(layout));
+      ? SliverToBoxAdapter(child: Masthead(layout, focusNode: focusNode))
+      : SliverPersistentHeader(
+          pinned: true,
+          delegate: _Folding(layout, focusNode: focusNode),
+        );
 }
 
 class _Folding extends SliverPersistentHeaderDelegate {
-  const _Folding(this.layout);
+  const _Folding(this.layout, {this.focusNode});
 
   final MastheadLayout layout;
+  final FocusNode? focusNode;
 
   @override
   double get maxExtent => layout.full;
@@ -423,8 +503,9 @@ class _Folding extends SliverPersistentHeaderDelegate {
 
   @override
   Widget build(BuildContext context, double shrinkOffset, bool _) =>
-      Masthead(layout, shrunkBy: shrinkOffset);
+      Masthead(layout, shrunkBy: shrinkOffset, focusNode: focusNode);
 
   @override
-  bool shouldRebuild(_Folding old) => old.layout != layout;
+  bool shouldRebuild(_Folding old) =>
+      old.layout != layout || old.focusNode != focusNode;
 }

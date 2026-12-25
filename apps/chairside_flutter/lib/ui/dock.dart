@@ -135,23 +135,26 @@ class Dock extends StatelessWidget {
       ),
       child: Padding(
         padding: EdgeInsets.all(dock.padding),
-        // A screen reader comes to the tools, Previous, and the main button,
-        // whichever hand holds the device.
-        child: Semantics(
-          container: true,
-          explicitChildNodes: true,
-          child: switch (shape.layout) {
-            DockLayout.oneRow => _oneRow(theme),
-            DockLayout.twoRows => Column(
-              mainAxisSize: MainAxisSize.min,
-              spacing: ChairsideTokens.target.gap,
-              children: [_tools(), if (actions.main != null) _turns(theme)],
-            ),
-            DockLayout.stacked => SizedBox(
-              height: shape.turnHeight,
-              child: _main(hasIcon: false),
-            ),
-          },
+        // A screen reader and a keyboard come to the tools, Previous, and the
+        // main button, whichever hand holds the device.
+        child: FocusTraversalGroup(
+          policy: OrderedTraversalPolicy(),
+          child: Semantics(
+            container: true,
+            explicitChildNodes: true,
+            child: switch (shape.layout) {
+              DockLayout.oneRow => _oneRow(theme),
+              DockLayout.twoRows => Column(
+                mainAxisSize: MainAxisSize.min,
+                spacing: ChairsideTokens.target.gap,
+                children: [_tools(), if (actions.main != null) _turns(theme)],
+              ),
+              DockLayout.stacked => SizedBox(
+                height: shape.turnHeight,
+                child: _main(hasIcon: false),
+              ),
+            },
+          ),
         ),
       ),
     );

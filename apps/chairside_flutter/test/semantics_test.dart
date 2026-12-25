@@ -1,5 +1,6 @@
 import 'package:chairside_core/chairside_core.dart';
 import 'package:chairside_core/samples.dart';
+import 'package:chairside_flutter/chairside_flutter.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -169,6 +170,44 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets('visit prep names each saved story field and remove button', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final first = sampleEdition.stories[0];
+    final second = sampleEdition.stories[1];
+    final reader = await _open(
+      tester,
+      state: ReaderState(
+        saved: [
+          SavedStory(story: first, savedOn: sampleEdition.editionDate),
+          SavedStory(story: second, savedOn: sampleEdition.editionDate),
+        ],
+      ),
+    );
+    await reader.press(AppCopy.dockVisitPrep);
+    expect(
+      reader.heard,
+      containsAllInOrder([
+        'heading 2: ${first.headline}',
+        'field: ${AppCopy.visitQuestionLabel(first.headline)}',
+        'button: ${AppCopy.visitRemoveStory(first.headline)}',
+        'heading 2: ${second.headline}',
+        'field: ${AppCopy.visitQuestionLabel(second.headline)}',
+        'button: ${AppCopy.visitRemoveStory(second.headline)}',
+      ]),
+    );
+    await tester.tap(
+      find.bySemanticsLabel(AppCopy.visitRemoveStory(first.headline)),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      reader.heard,
+      contains('news: ${AppCopy.visitRemoved(first.headline)}'),
+    );
+    semantics.dispose();
+  });
+
   testWidgets(
     'everything works from a keyboard, with a ring around the focus',
     (tester) async {
@@ -197,4 +236,174 @@ void main() {
       expect(find.text(AppCopy.storyPosition(2, 6)), findsOneWidget);
     },
   );
+
+  testWidgets('PrivateField shows a focus ring when focused by keyboard', (
+    tester,
+  ) async {
+    final reader = await Reader.open(tester);
+    await reader.press(AppCopy.saveOff);
+
+    FocusRing fieldRing() => tester.widget<FocusRing>(
+      find.descendant(
+        of: find.byType(PrivateField),
+        matching: find.byType(FocusRing),
+      ),
+    );
+
+    CustomPaint fieldPaint() => tester.widget<CustomPaint>(
+      find
+          .descendant(
+            of: find.byType(PrivateField),
+            matching: find.byType(CustomPaint),
+          )
+          .first,
+    );
+
+    expect(fieldRing().isFocused, isFalse);
+    expect(fieldPaint().foregroundPainter, isNull);
+
+    for (var i = 0; i < 40 && !fieldRing().isFocused; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pumpAndSettle();
+    }
+    expect(fieldRing().isFocused, isTrue);
+    expect(fieldPaint().foregroundPainter, isNotNull);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pumpAndSettle();
+    expect(fieldRing().isFocused, isFalse);
+    expect(fieldPaint().foregroundPainter, isNull);
+  });
+
+  for (final screen in [Screen.phone, Screen.tablet]) {
+    testWidgets('${screen.name}: Tab visits Dock in the same order for either '
+        'hand', (tester) async {
+      final reader = await Reader.open(tester, screen: screen);
+      await reader.turn();
+
+      const dockLabels = [
+        AppCopy.dockFilter,
+        AppCopy.dockComfort,
+        AppCopy.dockVisitPrep,
+        AppCopy.dockAbout,
+        AppCopy.dockPrevious,
+        AppCopy.dockNext,
+      ];
+
+      bool hasRing(String label) =>
+          tester
+              .widget<CustomPaint>(
+                find
+                    .descendant(
+                      of: reader.button(label),
+                      matching: find.byType(CustomPaint),
+                    )
+                    .first,
+              )
+              .foregroundPainter !=
+          null;
+
+      Future<List<String>> tabThroughDock() async {
+        FocusManager.instance.primaryFocus?.unfocus();
+        await tester.pumpAndSettle();
+        final visited = <String>[];
+        for (var i = 0; i < 40 && visited.length < dockLabels.length; i++) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+          await tester.pumpAndSettle();
+          for (final label in dockLabels) {
+            if (hasRing(label) && (visited.isEmpty || visited.last != label)) {
+              visited.add(label);
+            }
+          }
+        }
+        return visited;
+      }
+
+      expect(await tabThroughDock(), dockLabels);
+
+      reader.controller.updateComfort(thumbSide: ThumbSide.left);
+      await tester.pumpAndSettle();
+      expect(await tabThroughDock(), dockLabels);
+    });
+  }
+
+  testWidgets('Previous from story 2 hands keyboard focus to story 1', (
+    tester,
+  ) async {
+    final reader = await _open(tester);
+    await reader.turn();
+    expect(find.text(AppCopy.storyPosition(2, 6)), findsOneWidget);
+
+    bool hasRing(String label) =>
+        tester
+            .widget<CustomPaint>(
+              find
+                  .descendant(
+                    of: reader.button(label),
+                    matching: find.byType(CustomPaint),
+                  )
+                  .first,
+            )
+            .foregroundPainter !=
+        null;
+
+    for (var i = 0; i < 40 && !hasRing(AppCopy.dockPrevious); i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pumpAndSettle();
+    }
+    expect(hasRing(AppCopy.dockPrevious), isTrue);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+
+    expect(find.text(AppCopy.storyPosition(1, 6)), findsOneWidget);
+    expect(reader.button(AppCopy.dockPrevious), findsNothing);
+    final focused = FocusManager.instance.primaryFocus;
+    expect(focused, isNotNull);
+    expect(focused!.debugLabel, 'page');
+    expect(
+      focused.context?.findAncestorWidgetOfExactType<Masthead>(),
+      isNotNull,
+    );
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pumpAndSettle();
+    expect(hasRing(AppCopy.listenOff), isTrue);
+  });
+
+  testWidgets('opening a sheet right after a turn cancels page focus handoff', (
+    tester,
+  ) async {
+    final reader = await Reader.open(tester, reduceMotion: false);
+    await tester.tap(reader.button(AppCopy.dockNext));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    await tester.tap(reader.button(AppCopy.dockFilter));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(ReaderSheet.shapeKey), findsOneWidget);
+    final focused = FocusManager.instance.primaryFocus;
+    expect(focused?.debugLabel, isNot('page'));
+  });
+
+  testWidgets('rapid page turns cancel stale handoffs and land on final page', (
+    tester,
+  ) async {
+    final reader = await Reader.open(tester, reduceMotion: false);
+    await tester.tap(reader.button(AppCopy.dockNext));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(reader.button(AppCopy.dockNext));
+    await tester.pumpAndSettle();
+
+    expect(find.text(AppCopy.storyPosition(3, 6)), findsOneWidget);
+    final focused = FocusManager.instance.primaryFocus;
+    expect(focused, isNotNull);
+    expect(focused!.debugLabel, 'page');
+    expect(
+      focused.context?.findAncestorWidgetOfExactType<Masthead>(),
+      isNotNull,
+    );
+  });
 }
