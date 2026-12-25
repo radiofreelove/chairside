@@ -104,6 +104,19 @@ final class StoryRetraction {
   final String note;
 }
 
+/// A waiting [story] to turn down with its [integrity] status.
+@immutable
+final class StoryTurnDown {
+  /// Creates a turn-down update.
+  const StoryTurnDown({required this.story, required this.integrity});
+
+  /// The waiting story to take out for good.
+  final StoredStory story;
+
+  /// The integrity status recorded for the story's study.
+  final IntegrityStatus integrity;
+}
+
 /// Remembers approved stories and signed editions.
 final class StoryStore {
   /// Creates a store in [_database].
@@ -172,19 +185,6 @@ final class StoryStore {
   Future<List<StoredStory>> rehearsed() => _find(
     '$_stories ORDER BY p.edition_date DESC, p.story_id LIMIT 200',
     [_rehearsal],
-  );
-
-  /// Published stories from [day] on that have not been retracted.
-  Future<List<StoredStory>> publishedSince(CalendarDate day) => _find(
-    '$_stories AND s.pipeline_status = ? AND p.edition_date >= ? '
-    'AND p.retraction_status IN (?, ?) ORDER BY p.edition_date, p.story_id',
-    [
-      _live,
-      StudyStatus.published.wire,
-      '$day',
-      RetractionStatus.clear.wire,
-      RetractionStatus.flagged.wire,
-    ],
   );
 
   /// Published stories from [day] on that have not been retracted, with only
@@ -285,19 +285,43 @@ final class StoryStore {
     StoredStory story,
     IntegrityStatus integrity, {
     required DateTime now,
-  }) => _database.run(
-    'UPDATE studies SET pipeline_status = ?, integrity_status = ?, '
-    'decision_at = ? WHERE cluster_key = ?',
-    [
-      if (integrity == IntegrityStatus.clear)
-        StudyStatus.rejected.wire
-      else
-        StudyStatus.quarantined.wire,
-      integrity.name,
-      formatUtcTimestamp(now),
-      story.clusterKey,
-    ],
-  );
+  }) => turnDownMany([
+    StoryTurnDown(story: story, integrity: integrity),
+  ], now: now);
+
+  /// Takes every waiting story in [stories] out for good in one transaction.
+  Future<void> turnDownMany(
+    List<StoryTurnDown> stories, {
+    required DateTime now,
+  }) async {
+    if (stories.isEmpty) return;
+    final at = formatUtcTimestamp(now);
+    await _database.batch([
+      for (final some in stories.slices(_storiesPerStatement))
+        Sql(
+          'UPDATE studies SET '
+          "pipeline_status = json_extract(v.value, '\$[1]'), "
+          "integrity_status = json_extract(v.value, '\$[2]'), "
+          'decision_at = ? '
+          'FROM json_each(?) AS v '
+          "WHERE studies.cluster_key = json_extract(v.value, '\$[0]')",
+          [
+            at,
+            jsonEncode([
+              for (final it in some)
+                [
+                  it.story.clusterKey,
+                  if (it.integrity == IntegrityStatus.clear)
+                    StudyStatus.rejected.wire
+                  else
+                    StudyStatus.quarantined.wire,
+                  it.integrity.name,
+                ],
+            ]),
+          ],
+        ),
+    ]);
+  }
 
   /// What the newest edition says, or null when there is none.
   Future<Edition?> latestEdition() async => (await latest())?.edition;

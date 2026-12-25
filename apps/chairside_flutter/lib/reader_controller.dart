@@ -41,9 +41,54 @@ final class ReaderController extends ChangeNotifier {
   late EditionDeck _deck;
   String? _speakingId;
   var _isSpeechPaused = false;
+  var _storiesRevision = 0;
+  var _deckRevision = 0;
+  var _editionRevision = 0;
+  var _filterRevision = 0;
+  var _savedRevision = 0;
+  var _questionsRevision = 0;
+  var _visitNoteRevision = 0;
+  var _nodsRevision = 0;
+  var _comfortRevision = 0;
+  var _openNotesRevision = 0;
+  var _speechRevision = 0;
 
   /// What the app can ask of the device.
   final ReaderDevice device;
+
+  /// Increments whenever the visible story list may have changed.
+  int get storiesRevision => _storiesRevision;
+
+  /// Increments whenever the open deck position or story count changes.
+  int get deckRevision => _deckRevision;
+
+  /// Increments whenever the edition or its fetch status changes.
+  int get editionRevision => _editionRevision;
+
+  /// Increments whenever the active topic or saved-only filter changes.
+  int get filterRevision => _filterRevision;
+
+  /// Increments whenever saved stories, their retractions, or edition counts
+  /// change.
+  int get savedRevision => _savedRevision;
+
+  /// Increments whenever a saved story's private question may have changed.
+  int get questionsRevision => _questionsRevision;
+
+  /// Increments whenever the visit note text changes.
+  int get visitNoteRevision => _visitNoteRevision;
+
+  /// Increments whenever quiet nods change.
+  int get nodsRevision => _nodsRevision;
+
+  /// Increments whenever comfort preferences change.
+  int get comfortRevision => _comfortRevision;
+
+  /// Increments whenever open study-note disclosures change.
+  int get openNotesRevision => _openNotesRevision;
+
+  /// Increments whenever read-aloud playback state changes.
+  int get speechRevision => _speechRevision;
 
   /// What the app remembers.
   ReaderState get state => _machine.state;
@@ -106,6 +151,7 @@ final class ReaderController extends ChangeNotifier {
     _isAsking = true;
     _isManualRefresh = manual;
     _request = EditionRequest.running;
+    _editionRevision++;
     notifyListeners();
     try {
       final file = await _fetch();
@@ -130,6 +176,10 @@ final class ReaderController extends ChangeNotifier {
       _machine.setOpenStoryId(_deck.markerFor(after));
       if (_openStory != open) _stopSpeaking();
       _request = EditionRequest.accepted;
+      _storiesRevision++;
+      _deckRevision++;
+      _savedRevision++;
+      _questionsRevision++;
     } on NoConnectionException {
       _request = EditionRequest.offline;
     } on Exception {
@@ -137,6 +187,7 @@ final class ReaderController extends ChangeNotifier {
     } finally {
       _isManualRefresh = false;
       _isAsking = false;
+      _editionRevision++;
       notifyListeners();
     }
   }
@@ -156,6 +207,8 @@ final class ReaderController extends ChangeNotifier {
     if (!_storyIds.contains(storyId)) {
       if (!state.isSaved(storyId)) return;
       _machine.showSavedOnly();
+      _filterRevision++;
+      _storiesRevision++;
     }
     _turnTo(_deck.jumpTo(storyId, _storyIds));
   }
@@ -165,6 +218,7 @@ final class ReaderController extends ChangeNotifier {
     _machine.clearLastRemoved();
     _deck = deck;
     _machine.setOpenStoryId(_deck.markerFor(_storyIds));
+    _deckRevision++;
     notifyListeners();
   }
 
@@ -185,6 +239,9 @@ final class ReaderController extends ChangeNotifier {
     final after = _storyIds;
     _deck = EditionDeck(storyCount: after.length);
     _machine.setOpenStoryId(_deck.markerFor(after));
+    _filterRevision++;
+    _storiesRevision++;
+    _deckRevision++;
     notifyListeners();
   }
 
@@ -211,28 +268,47 @@ final class ReaderController extends ChangeNotifier {
   }
 
   /// Sets the private question on a saved story.
-  void updateQuestion(String storyId, String text) =>
-      _change(() => _machine.updateQuestion(storyId, text));
+  void updateQuestion(String storyId, String text) {
+    final existing = state.savedStory(storyId);
+    if (existing == null) return;
+    _machine.updateQuestion(storyId, text);
+    if (state.savedStory(storyId)?.question == existing.question) return;
+    _questionsRevision++;
+    notifyListeners();
+  }
 
   /// Leaves a quiet nod, or takes it back.
-  void toggleNod(String storyId) => _change(() => _machine.toggleNod(storyId));
+  void toggleNod(String storyId) {
+    _machine.toggleNod(storyId);
+    _nodsRevision++;
+    notifyListeners();
+  }
 
   /// Sets the note for the next visit.
-  void updateVisitNote(String text) =>
-      _change(() => _machine.updateVisitNote(text));
+  void updateVisitNote(String text) {
+    final previous = state.visitNote;
+    _machine.updateVisitNote(text);
+    if (state.visitNote == previous) return;
+    _visitNoteRevision++;
+    notifyListeners();
+  }
 
   /// Changes how the reader likes to read.
   void updateComfort({
     ReaderLook? look,
     ComfortSize? textSize,
     ThumbSide? thumbSide,
-  }) => _change(
-    () => _machine.updateComfort(
+  }) {
+    final previous = state.comfort;
+    _machine.updateComfort(
       look: look,
       textSize: textSize,
       thumbSide: thumbSide,
-    ),
-  );
+    );
+    if (state.comfort == previous) return;
+    _comfortRevision++;
+    notifyListeners();
+  }
 
   void _change(void Function() change, {String? preferredStoryId}) {
     final before = _storyIds;
@@ -244,6 +320,10 @@ final class ReaderController extends ChangeNotifier {
         : _deck.follow(before, after);
     _machine.setOpenStoryId(_deck.markerFor(after));
     if (_openStory?.id != open) _stopSpeaking();
+    _savedRevision++;
+    _questionsRevision++;
+    if (!listEquals(before, after)) _storiesRevision++;
+    _deckRevision++;
     notifyListeners();
   }
 
@@ -256,6 +336,7 @@ final class ReaderController extends ChangeNotifier {
   /// Opens the study notes of a story, or folds them away.
   void toggleNotes(String storyId) {
     if (!_openNotes.remove(storyId)) _openNotes.add(storyId);
+    _openNotesRevision++;
     notifyListeners();
   }
 
@@ -278,6 +359,7 @@ final class ReaderController extends ChangeNotifier {
     } else {
       _speakingId = story.id;
       _isSpeechPaused = false;
+      _speechRevision++;
       device.speak(
         listenScript(
           story,
@@ -287,6 +369,7 @@ final class ReaderController extends ChangeNotifier {
         whenDone: () {
           _speakingId = null;
           _isSpeechPaused = false;
+          _speechRevision++;
           notifyListeners();
         },
       );
@@ -298,6 +381,7 @@ final class ReaderController extends ChangeNotifier {
   void pauseListening() {
     if (_speakingId == null || _isSpeechPaused) return;
     _isSpeechPaused = true;
+    _speechRevision++;
     device.pauseSpeaking();
     notifyListeners();
   }
@@ -306,6 +390,7 @@ final class ReaderController extends ChangeNotifier {
   void resumeListening() {
     if (_speakingId == null || !_isSpeechPaused) return;
     _isSpeechPaused = false;
+    _speechRevision++;
     device.resumeSpeaking();
     notifyListeners();
   }
@@ -324,6 +409,7 @@ final class ReaderController extends ChangeNotifier {
     if (_speakingId == null) return;
     _speakingId = null;
     _isSpeechPaused = false;
+    _speechRevision++;
     device.stopSpeaking();
   }
 

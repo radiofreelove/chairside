@@ -53,7 +53,8 @@ class DeviceStudio extends StatelessComponent {
     [
       WindowWash(tokens, WindowLightPlace.endCard),
       const div(classes: 'rest', [
-        h3([.text(AppCopy.endCardHeadline)]),
+        h3(classes: 'rest-all', [.text(AppCopy.endCardHeadline)]),
+        h3(classes: 'rest-filtered', [.text(AppCopy.endCardFilteredHeadline)]),
         p([.text(AppCopy.endCardReminder)]),
       ]),
     ],
@@ -63,9 +64,35 @@ class DeviceStudio extends StatelessComponent {
   /// edition. The style sheet shows the two that fit the open page.
   static Component _dock() => div(classes: 'dock', [
     div(classes: 'tools', [
-      _tool(LineIcon.filter, AppCopy.dockFilter, _filterSheet()),
+      _tool(
+        LineIcon.filter,
+        AppCopy.dockFilter,
+        _filterSheet(),
+        toolClass: 'tool-filter',
+        stateLabels: [
+          span(classes: 'when-closed filter-one', [
+            .text(AppCopy.dockFilterCount(1)),
+          ]),
+          span(classes: 'when-closed filter-two', [
+            .text(AppCopy.dockFilterCount(2)),
+          ]),
+        ],
+      ),
       _tool(LineIcon.comfort, AppCopy.dockComfort, _comfortSheet()),
-      _tool(LineIcon.visitPrep, AppCopy.dockVisitPrep, _visitSheet()),
+      _tool(
+        LineIcon.visitPrep,
+        AppCopy.dockVisitPrep,
+        _visitSheet(),
+        toolClass: 'tool-visit',
+        stateLabels: [
+          span(classes: 'when-closed visit-one', [
+            .text(AppCopy.dockVisitPrepCount(1)),
+          ]),
+          span(classes: 'when-closed visit-two', [
+            .text(AppCopy.dockVisitPrepCount(2)),
+          ]),
+        ],
+      ),
       _tool(LineIcon.about, AppCopy.dockAbout, _aboutSheet()),
     ]),
     nav(
@@ -94,30 +121,37 @@ class DeviceStudio extends StatelessComponent {
   /// A tool and the sheet that it opens.
   ///
   /// The tools share one name, so opening one closes another.
-  static Component _tool(LineIcon icon, String name, List<Component> sheet) =>
-      details(
-        classes: 'tool',
-        attributes: const {'name': 'studio-tool'},
-        [
-          summary([
-            icon.draw(classes: 'when-closed'),
-            span(classes: 'when-closed', [.text(name)]),
-            const span(classes: 'when-open', [.text(AppCopy.sheetClose)]),
-          ]),
-          div(classes: 'tool-sheet', [
-            // The body scrolls, so a keyboard has to be able to reach it.
-            div(
-              classes: 'sheet-body',
-              attributes: {
-                'role': 'region',
-                'aria-label': name,
-                'tabindex': '0',
-              },
-              sheet,
-            ),
-          ]),
-        ],
-      );
+  static Component _tool(
+    LineIcon icon,
+    String name,
+    List<Component> sheet, {
+    String? toolClass,
+    List<Component> stateLabels = const [],
+  }) => details(
+    classes: toolClass == null ? 'tool' : 'tool $toolClass',
+    attributes: const {'name': 'studio-tool'},
+    [
+      summary([
+        icon.draw(classes: 'when-closed'),
+        span(
+          classes: stateLabels.isEmpty
+              ? 'when-closed'
+              : 'when-closed tool-default',
+          [.text(name)],
+        ),
+        ...stateLabels,
+        const span(classes: 'when-open', [.text(AppCopy.sheetClose)]),
+      ]),
+      div(classes: 'tool-sheet', [
+        // The body scrolls, so a keyboard has to be able to reach it.
+        div(
+          classes: 'sheet-body',
+          attributes: {'role': 'region', 'aria-label': name, 'tabindex': '0'},
+          sheet,
+        ),
+      ]),
+    ],
+  );
 
   static List<Component> _filterSheet() => [
     const h3([.text(AppCopy.filterTitle)]),
@@ -298,7 +332,10 @@ class _StoryPage extends StatelessComponent {
     const h4([.text(AppCopy.whatsMissing)]),
     p([.text(story.whatsMissing)]),
     const h4([.text(AppCopy.sourceHeading)]),
-    p([.text('${story.primarySource.title} ${story.primarySource.publisher}')]),
+    p([.text(story.primarySource.title)]),
+    p(classes: 'note', [
+      .text(formatSourceCitation(story.primarySource, nonBreakingDots: true)),
+    ]),
     p([
       a(href: story.primarySource.url, classes: 'capsule', [
         .text('${AppCopy.sourceLink} at ${story.primarySource.publisher}'),

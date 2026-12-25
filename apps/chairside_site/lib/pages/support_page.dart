@@ -43,7 +43,8 @@ class SupportPage extends StatelessComponent {
         _answer(
           "Why does the app say that an edition couldn't be checked?",
           'The app checks a signature on every edition. When that check '
-              'fails, it keeps the last edition that passed. Try again later. '
+              'fails, it keeps the last edition that passed. Press '
+              '${AppCopy.retry} in the app to check again, or try again later. '
               'If it keeps happening, update the app, and then write to us.',
         ),
         _answer(
@@ -71,8 +72,12 @@ class SupportPage extends StatelessComponent {
         ),
         _answer(
           'Can the app read to me?',
-          'Yes. Press ${AppCopy.listenOff} on a story. The voice is on your '
-              'device, and nothing is sent anywhere.',
+          'Yes. Press ${AppCopy.listenOff} on a story. While it reads, you '
+              'can press ${AppCopy.listenPause}, ${AppCopy.listenResume} from '
+              'the same place, or ${AppCopy.listenOn}. If you leave the app, '
+              'reading pauses on its own and does not start again until you '
+              'press ${AppCopy.listenResume}. The voice is on your device, and '
+              'nothing is sent anywhere.',
         ),
       ]),
       PageSection('visits', 'Getting ready for a visit', [
@@ -91,7 +96,11 @@ class SupportPage extends StatelessComponent {
         _answer(
           'How do I delete them?',
           'Press ${AppCopy.visitRemove} next to a story under '
-              '${AppCopy.dockVisitPrep}. Deleting the app deletes everything.',
+              '${AppCopy.dockVisitPrep}. If a story has a private question or '
+              'came from an earlier edition, the app asks you to confirm right '
+              'there before removing it. After a story is removed, you can '
+              'press ${AppCopy.visitUndo} to bring it back. Deleting the app '
+              'deletes everything.',
         ),
       ]),
       PageSection('app', 'About the app', [

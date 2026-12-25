@@ -227,7 +227,6 @@ class _EditionScreenState extends State<EditionScreen> {
       _schedulePageFocus(theme);
     }
     _lastPageKey = key;
-    final isTyping = MediaQuery.viewInsetsOf(context).bottom > 0;
     return FocusTraversalGroup(
       policy: OrderedTraversalPolicy(),
       child: Stack(
@@ -249,87 +248,191 @@ class _EditionScreenState extends State<EditionScreen> {
                   ),
                 ),
               ),
-              if (dock.height == 0)
-                Center(
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(maxWidth: theme.columnWidth),
-                    child: FocusTraversalOrder(
-                      order: const NumericFocusOrder(0.5),
-                      child: InlineUndoBar(
-                        isVisible: !isTyping && _openSheets == 0,
-                        padding: EdgeInsets.fromLTRB(
-                          ChairsideTokens.dock.margin,
-                          ChairsideTokens.spaceS,
-                          ChairsideTokens.dock.margin,
-                          theme.bottomMargin,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
+              if (dock.height == 0) _StackedUndoBar(openSheets: _openSheets),
             ],
           ),
-          if (dock.height > 0) ...[
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              height: math.max(
-                0,
-                dock.height + theme.bottomMargin - ChairsideTokens.spaceXxl,
-              ),
-              child: IgnorePointer(
-                child: DecoratedBox(
-                  key: EditionScreen.fadeKey,
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      stops: const [0, 0.6],
-                      colors: [
-                        theme.palette.canvas.withValues(alpha: 0),
-                        theme.palette.canvas,
-                      ],
-                    ),
-                  ),
-                ),
-              ),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: _BottomChrome(
+              dock: dock,
+              actions: actions,
+              openSheets: _openSheets,
             ),
-            Positioned(
-              left: ChairsideTokens.dock.margin,
-              right: ChairsideTokens.dock.margin,
-              bottom: theme.bottomMargin,
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: theme.columnWidth),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      FocusTraversalOrder(
-                        order: const NumericFocusOrder(0.5),
-                        child: InlineUndoBar(
-                          isVisible: !isTyping && _openSheets == 0,
-                          padding: const EdgeInsets.only(
-                            bottom: ChairsideTokens.spaceS,
-                          ),
-                        ),
-                      ),
-                      FocusTraversalOrder(
-                        order: const NumericFocusOrder(1),
-                        child: SizedBox(
-                          height: dock.height,
-                          child: Dock(shape: dock, actions: actions),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ],
+          ),
         ],
       ),
+    );
+  }
+}
+
+/// Pins [InlineUndoBar] at the bottom of the stacked layout when the dock
+/// scrolls with the page, isolating focus and inset rebuilds from
+/// [EditionScreen].
+class _StackedUndoBar extends StatelessWidget {
+  const _StackedUndoBar({required this.openSheets});
+
+  final int openSheets;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = ReaderTheme.of(context);
+    final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
+    return ValueListenableBuilder<bool>(
+      valueListenable: DoneBar.editableFocusListenable,
+      builder: (context, hasEditable, _) {
+        final isTyping = keyboardInset > 0 || hasEditable;
+        return Center(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: theme.columnWidth),
+            child: FocusTraversalOrder(
+              order: const NumericFocusOrder(0.5),
+              child: InlineUndoBar(
+                isVisible: !isTyping && openSheets == 0,
+                padding: EdgeInsets.fromLTRB(
+                  ChairsideTokens.dock.margin,
+                  ChairsideTokens.spaceS,
+                  ChairsideTokens.dock.margin,
+                  theme.bottomMargin,
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Renders either the keyboard-first [DoneBar] while typing on the page or the
+/// floating [Dock] with a pinned [InlineUndoBar], isolating focus and inset
+/// rebuilds from [EditionScreen].
+class _BottomChrome extends StatefulWidget {
+  const _BottomChrome({
+    required this.dock,
+    required this.actions,
+    required this.openSheets,
+  });
+
+  final DockShape dock;
+  final DockActions actions;
+  final int openSheets;
+
+  @override
+  State<_BottomChrome> createState() => _BottomChromeState();
+}
+
+class _BottomChromeState extends State<_BottomChrome> {
+  var _hasEditableFocus = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _hasEditableFocus = DoneBar.hasEditableFocus();
+    DoneBar.editableFocusListenable.addListener(_onFocusChanged);
+  }
+
+  @override
+  void dispose() {
+    DoneBar.editableFocusListenable.removeListener(_onFocusChanged);
+    super.dispose();
+  }
+
+  void _onFocusChanged() {
+    if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
+    final hasEditable = DoneBar.hasEditableFocus();
+    if (hasEditable != _hasEditableFocus) {
+      setState(() => _hasEditableFocus = hasEditable);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = ReaderTheme.of(context);
+    final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
+    final isCurrentRoute = ModalRoute.of(context)?.isCurrent ?? true;
+    final isTypingOnPage =
+        isCurrentRoute && (keyboardInset > 0 || _hasEditableFocus);
+    if (isTypingOnPage) {
+      return Padding(
+        padding: EdgeInsets.only(bottom: keyboardInset),
+        child: FocusTraversalOrder(
+          order: const NumericFocusOrder(1),
+          child: DoneBar(
+            surface: theme.palette.canvas,
+            isTyping: true,
+            onPressed: DoneBar.hideKeyboard,
+          ),
+        ),
+      );
+    }
+    final dock = widget.dock;
+    if (dock.height <= 0) return const SizedBox.shrink();
+    return Stack(
+      alignment: Alignment.bottomCenter,
+      children: [
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          height: math.max(
+            0,
+            dock.height + theme.bottomMargin - ChairsideTokens.spaceXxl,
+          ),
+          child: IgnorePointer(
+            child: DecoratedBox(
+              key: EditionScreen.fadeKey,
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  stops: const [0, 0.6],
+                  colors: [
+                    theme.palette.canvas.withValues(alpha: 0),
+                    theme.palette.canvas,
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        Padding(
+          padding: EdgeInsets.fromLTRB(
+            ChairsideTokens.dock.margin,
+            0,
+            ChairsideTokens.dock.margin,
+            theme.bottomMargin,
+          ),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: theme.columnWidth),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  FocusTraversalOrder(
+                    order: const NumericFocusOrder(0.5),
+                    child: InlineUndoBar(
+                      isVisible: widget.openSheets == 0,
+                      padding: const EdgeInsets.only(
+                        bottom: ChairsideTokens.spaceS,
+                      ),
+                    ),
+                  ),
+                  FocusTraversalOrder(
+                    order: const NumericFocusOrder(1),
+                    child: SizedBox(
+                      height: dock.height,
+                      child: Dock(shape: dock, actions: widget.actions),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -468,54 +571,30 @@ class _ScrollingPageState extends State<_ScrollingPage> {
   }
 
   void _revealFocused(BuildContext target) {
-    if (!mounted || !_scroll.hasClients) return;
-    final targetBox = target.findRenderObject();
-    final viewportBox = Scrollable.maybeOf(target)?.context.findRenderObject();
-    if (targetBox is! RenderBox ||
-        viewportBox is! RenderBox ||
-        !targetBox.attached ||
-        !viewportBox.attached) {
-      return;
-    }
+    if (!mounted) return;
     final theme = ReaderTheme.of(context);
     final topClearance =
         (widget.header.scrollsAway ? theme.safeArea.top : widget.header.strip) +
         ChairsideTokens.spaceS;
-    final visibleBottom = viewportBox.size.height - widget.bottomClearance;
-    final targetTop = targetBox
-        .localToGlobal(Offset.zero, ancestor: viewportBox)
-        .dy;
-    final targetBottom = targetTop + targetBox.size.height;
-
-    final double delta;
-    if (targetBottom > visibleBottom) {
-      delta = targetBottom - visibleBottom;
-    } else if (targetTop < topClearance &&
-        targetBox.size.height <= visibleBottom - topClearance) {
-      delta = targetTop - topClearance;
-    } else {
-      return;
-    }
-
-    final position = _scroll.position;
-    final nextOffset = (position.pixels + delta).clamp(
-      position.minScrollExtent,
-      position.maxScrollExtent,
+    final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
+    final doneBarClearance =
+        keyboardInset +
+        ChairsideTokens.spaceXl +
+        ChairsideTokens.spaceS +
+        ChairsideTokens.target.dockPrimary +
+        ChairsideTokens.dock.margin +
+        ChairsideTokens.dock.padding +
+        ChairsideTokens.spaceS;
+    final bottomClearance = keyboardInset > 0 || DoneBar.hasEditableFocus()
+        ? math.max(widget.bottomClearance, doneBarClearance)
+        : widget.bottomClearance;
+    FocusReveal.scrollIntoView(
+      target: target,
+      controller: _scroll,
+      theme: theme,
+      topClearance: topClearance,
+      bottomClearance: bottomClearance,
     );
-    if ((nextOffset - position.pixels).abs() < 0.5) return;
-
-    final duration = theme.duration(MotionToken.press);
-    if (theme.reduceMotion || duration == Duration.zero) {
-      position.jumpTo(nextOffset);
-    } else {
-      unawaited(
-        position.animateTo(
-          nextOffset,
-          duration: duration,
-          curve: Curves.easeOut,
-        ),
-      );
-    }
   }
 
   @override
@@ -530,6 +609,7 @@ class _ScrollingPageState extends State<_ScrollingPage> {
           reveal: _revealFocused,
           child: CustomScrollView(
             controller: _scroll,
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             slivers: [
               MastheadSliver(widget.header, focusNode: _pageFocus),
               SliverToBoxAdapter(child: widget.child),

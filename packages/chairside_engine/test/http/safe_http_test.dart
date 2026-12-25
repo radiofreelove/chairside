@@ -482,5 +482,158 @@ void main() {
       await client.fetch(Uri.parse('https://www.ema.europa.eu/a'));
       expect(connections, hasLength(1));
     });
+
+    for (final status in [401, 403]) {
+      test('remembers IPv4 after $status, skips IPv6, takes one spacing turn, '
+          'and reuses the IPv4 pool', () async {
+        final client = await start(
+          (request) => connections.last.address == _public6.address
+              ? reply(status, null)
+              : reply(200, request.uri.path),
+          hosts: {
+            'www.fda.gov': [_public6, _public4],
+          },
+        );
+        final first = await client.fetch(Uri.parse('https://www.fda.gov/a'));
+        final second = await client.fetch(Uri.parse('https://www.fda.gov/b'));
+        final third = await client.fetch(Uri.parse('https://www.fda.gov/c'));
+
+        expect(first.statusCode, 200);
+        expect(first.text, '/a');
+        expect(second.statusCode, 200);
+        expect(second.text, '/b');
+        expect(third.statusCode, 200);
+        expect(third.text, '/c');
+        expect(server.requests, hasLength(4));
+        expect(
+          [for (final connection in connections) connection.address],
+          [_public6.address, _public4.address],
+        );
+        expect(waits, [defaultSpacing, defaultSpacing, defaultSpacing]);
+      });
+    }
+
+    test('returns the fallback and does not remember IPv4 when no IPv4 address '
+        'exists', () async {
+      final client = await start(
+        (request) =>
+            request.uri.path == '/a' ? reply(403, null) : reply(200, 'ok'),
+        hosts: {
+          'www.fda.gov': [_public6],
+        },
+      );
+      final first = await client.fetch(Uri.parse('https://www.fda.gov/a'));
+      final second = await client.fetch(Uri.parse('https://www.fda.gov/b'));
+
+      expect(first.statusCode, 403);
+      expect(second.statusCode, 200);
+      expect(
+        [for (final connection in connections) connection.address],
+        [_public6.address],
+      );
+    });
+
+    test('rejects private IPv4 addresses on pooled IPv4 connections', () async {
+      final localServer = await FakeApiServer.start(
+        (request) => connections.last.address == _public6.address
+            ? reply(403, null)
+            : reply(200, request.uri.path, headers: {'connection': 'close'}),
+      );
+      addTearDown(localServer.close);
+      connections = [];
+      var answers = [_public6, _public4];
+      final client = SafeHttpClient(
+        lookup: (_) async => answers,
+        connect: (address, host) {
+          connections.add((address: address.address, host: host));
+          return Socket.startConnect(
+            localServer.base.host,
+            localServer.base.port,
+          );
+        },
+        wait: (_) async {},
+        elapsed: () => Duration.zero,
+      );
+      addTearDown(client.close);
+
+      final first = await client.fetch(Uri.parse('https://www.fda.gov/a'));
+      expect(first.statusCode, 200);
+      expect(connections, hasLength(2));
+
+      answers = [_public6, InternetAddress('10.0.0.5')];
+      await expectLater(
+        client.fetch(Uri.parse('https://www.fda.gov/b')),
+        refuses('www.fda.gov has an address that is not public'),
+      );
+      expect(connections, hasLength(2));
+    });
+
+    test('closes the pooled IPv4 client cleanly on close()', () async {
+      final client = await start(
+        (request) => connections.last.address == _public6.address
+            ? reply(403, null)
+            : reply(200, request.uri.path),
+        hosts: {
+          'www.fda.gov': [_public6, _public4],
+        },
+      );
+      final first = await client.fetch(Uri.parse('https://www.fda.gov/a'));
+      expect(first.statusCode, 200);
+
+      client.close();
+
+      final second = await client.fetch(Uri.parse('https://www.fda.gov/b'));
+      expect(second.statusCode, 200);
+      expect(second.text, '/b');
+      expect(
+        [for (final connection in connections) connection.address],
+        [_public6.address, _public4.address, _public4.address],
+      );
+      client.close();
+    });
+
+    test(
+      'benchmark: reduces HTTP attempts, spacing turns, and connections across '
+      '63 sequential FDA requests',
+      () async {
+        const requestCount = 63;
+        const beforeHttpAttempts = requestCount * 2;
+        const beforeSpacingTurns = requestCount * 2;
+        const beforeConnections = 1 + requestCount;
+
+        final client = await start(
+          (request) => connections.last.address == _public6.address
+              ? reply(403, null)
+              : reply(200, request.uri.path),
+          hosts: {
+            'www.fda.gov': [_public6, _public4],
+          },
+        );
+
+        for (var i = 1; i <= requestCount; i++) {
+          final page = await client.fetch(
+            Uri.parse('https://www.fda.gov/item-$i'),
+          );
+          expect(page.statusCode, 200);
+          expect(page.text, '/item-$i');
+        }
+
+        final afterHttpAttempts = server.requests.length;
+        final afterSpacingTurns = 1 + waits.length;
+        final afterConnections = connections.length;
+
+        expect(afterHttpAttempts, requestCount + 1);
+        expect(afterHttpAttempts, lessThan(beforeHttpAttempts));
+        expect(afterSpacingTurns, requestCount + 1);
+        expect(afterSpacingTurns, lessThan(beforeSpacingTurns));
+        expect(afterConnections, 2);
+        expect(afterConnections, lessThan(beforeConnections));
+        expect(
+          [for (final connection in connections) connection.address],
+          [_public6.address, _public4.address],
+        );
+        expect(now, defaultSpacing * requestCount);
+      },
+    );
   });
 }

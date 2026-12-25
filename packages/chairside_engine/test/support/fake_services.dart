@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -12,7 +13,7 @@ const testGeminiKey = 'gemini-test-key-0123456789';
 
 /// What a fake model answers with: a map for a good answer, or a response for
 /// anything else.
-typedef FakeAnswer = Object Function(String input);
+typedef FakeAnswer = FutureOr<Object> Function(String input);
 
 /// Every service that the pipeline calls with a key, inside this process.
 ///
@@ -54,7 +55,7 @@ final class FakeServices {
   FakeAnswer onEditorial = (_) => verdictJson();
 
   /// What a model says when somebody only tests the connection to it.
-  Object Function(String modelId) onSmoke = (_) => {'ok': true};
+  FutureOr<Object> Function(String modelId) onSmoke = (_) => {'ok': true};
 
   /// The file that readers get.
   Uint8List? liveEdition;
@@ -95,7 +96,7 @@ final class FakeServices {
     };
   }
 
-  http.Response _gemini(http.Request request) {
+  Future<http.Response> _gemini(http.Request request) async {
     if (request.headers['x-goog-api-key'] != testGeminiKey) {
       return _json({'error': <String, Object?>{}}, 403);
     }
@@ -111,7 +112,7 @@ final class FakeServices {
         : isRepair
         ? ('repair', onRepair)
         : ('draft', onDraft);
-    final answer = _ask(name, input, reply);
+    final answer = await _ask(name, input, reply);
     if (answer is http.Response) return answer;
     return _json({
       'status': 'completed',
@@ -132,7 +133,7 @@ final class FakeServices {
     });
   }
 
-  http.Response _auditor(http.Request request) {
+  Future<http.Response> _auditor(http.Request request) async {
     final body = jsonDecode(request.body) as Map<String, Object?>;
     final [system, user] = (body['messages']! as List<Object?>)
         .cast<Map<String, Object?>>();
@@ -143,7 +144,7 @@ final class FakeServices {
         : task.contains('Quote audit prompt')
         ? ('quotes', onQuotes)
         : ('editorial', onEditorial);
-    final answer = _ask(name, '${user['content']}', reply);
+    final answer = await _ask(name, '${user['content']}', reply);
     if (answer is http.Response) return answer;
     return _json({
       'success': true,
@@ -154,10 +155,10 @@ final class FakeServices {
     });
   }
 
-  Object _ask(String name, String input, FakeAnswer reply) {
+  Future<Object> _ask(String name, String input, FakeAnswer reply) async {
     aiCalls.add(name);
     aiInputs.putIfAbsent(name, () => []).add(input);
-    return reply(input);
+    return await reply(input);
   }
 
   http.Response _upload(http.Request request) {

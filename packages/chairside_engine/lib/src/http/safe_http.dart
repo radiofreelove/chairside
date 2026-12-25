@@ -129,7 +129,9 @@ final class SafeHttpClient implements PageFetcher {
   final Duration Function() _elapsed;
   final Map<String, Duration> _nextTurn = {};
   final Map<String, InternetAddress> _hostAddress = {};
+  final Set<String> _ipv4Hosts = {};
   HttpClient? _client;
+  HttpClient? _ipv4Client;
 
   /// How long one request may take, with its whole answer.
   final Duration timeout;
@@ -143,6 +145,8 @@ final class SafeHttpClient implements PageFetcher {
   }
 
   HttpClient get _pool => _client ??= _newClient(_connectAny);
+
+  HttpClient get _ipv4Pool => _ipv4Client ??= _newClient(_connectIPv4);
 
   HttpClient _newClient(
     Future<ConnectionTask<Socket>> Function(
@@ -161,6 +165,8 @@ final class SafeHttpClient implements PageFetcher {
   void close() {
     _client?.close(force: true);
     _client = null;
+    _ipv4Client?.close(force: true);
+    _ipv4Client = null;
   }
 
   @override
@@ -203,6 +209,9 @@ final class SafeHttpClient implements PageFetcher {
       throw PageFetchException('A link was refused because $problem.');
     }
     await _takeTurn(url.host, spacing);
+    if (_ipv4Hosts.contains(url.host)) {
+      return _send(_ipv4Pool, url);
+    }
     final page = await _send(_pool, url);
     final isRefusedOverIPv6 =
         _hostAddress[url.host]?.type == InternetAddressType.IPv6 &&
@@ -220,23 +229,35 @@ final class SafeHttpClient implements PageFetcher {
   }) async {
     await _takeTurn(url.host, spacing);
     final addresses = await _checkedAddresses(url);
-    final older = [
-      for (final other in addresses)
-        if (other.type == InternetAddressType.IPv4) other,
-    ];
-    if (older.isEmpty) return fallback;
-    final client = _newClient((_, _, _) => _connectFirst(older, url.host));
-    try {
-      return await _send(client, url);
-    } finally {
-      client.close(force: true);
-    }
+    final hasIPv4 = addresses.any(
+      (address) => address.type == InternetAddressType.IPv4,
+    );
+    if (!hasIPv4) return fallback;
+    _ipv4Hosts.add(url.host);
+    return _send(_ipv4Pool, url);
   }
 
   Future<ConnectionTask<Socket>> _connectAny(Uri url, String? _, int? _) async {
     final addresses = await _checkedAddresses(url);
     return _connectFirst(
       addresses,
+      url.host,
+      onConnected: (address) => _hostAddress[url.host] = address,
+    );
+  }
+
+  Future<ConnectionTask<Socket>> _connectIPv4(
+    Uri url,
+    String? _,
+    int? _,
+  ) async {
+    final addresses = await _checkedAddresses(url);
+    final older = [
+      for (final other in addresses)
+        if (other.type == InternetAddressType.IPv4) other,
+    ];
+    return _connectFirst(
+      older,
       url.host,
       onConnected: (address) => _hostAddress[url.host] = address,
     );
