@@ -132,20 +132,23 @@ List<String> wikiExamplesLiveTest(RepositoryFiles files) {
   ];
 }
 
+final _leftover = RegExp(r'\b(?:TODO|TBD|FIXME)\b');
+// An address holds two slashes too, but never after a space.
+final _comment = RegExp(r'(?:^|\s)//.*$');
+final _inlineCode = RegExp('`[^`]*`');
+
 /// Every place where a page or a comment breaks house style.
-List<String> houseStyleDocs(RepositoryFiles files) {
-  final leftover = RegExp(r'\b(?:TODO|TBD|FIXME)\b');
-  return [
-    for (final path in files.paths)
-      if (_proseLines(path, files) case final lines?)
-        for (final (index, line) in lines.indexed)
+List<String> houseStyleDocs(RepositoryFiles files) => [
+  for (final path in files.paths)
+    if (_proseLines(path, files) case final lines?)
+      for (final (index, line) in lines.indexed)
+        if (line.isNotEmpty)
           for (final problem in [
             ...houseStyleProblems(line),
-            ?leftover.firstMatch(line)?[0],
+            ?_leftover.firstMatch(line)?[0],
           ])
             '$path:${index + 1}: $problem',
-  ];
-}
+];
 
 /// The lines that people read in the file at [path], or null when it is a file
 /// of another kind.
@@ -156,14 +159,12 @@ List<String>? _proseLines(String path, RepositoryFiles files) {
     case '.md':
       return files.page(path).prose.split('\n');
     case '.dart' || '.swift':
-      // An address holds two slashes too, but never after a space.
-      final comment = RegExp(r'(?:^|\s)//.*$');
       return [
         for (final line in files.text(path).split('\n'))
-          (comment.firstMatch(line)?[0] ?? '').replaceAll(
-            RegExp('`[^`]*`'),
-            '',
-          ),
+          switch (_comment.firstMatch(line)?[0]) {
+            final text? => text.replaceAll(_inlineCode, ''),
+            null => '',
+          },
       ];
     default:
       return null;

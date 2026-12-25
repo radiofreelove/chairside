@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:chairside_core/chairside_core.dart';
+import 'package:chairside_engine/src/docs/repository_files.dart';
 import 'package:crypto/crypto.dart';
 import 'package:test/test.dart';
 
@@ -380,6 +381,36 @@ if (!isCalm) print('Wow!'); // Leftover: ${'TO'
         ],
       );
     });
+
+    test(
+      'line numbers stay exact across empty and non-comment lines',
+      () async {
+        expect(
+          await check({
+            'docs/b.md':
+                '\n\nCalm line.\n\nFifth line!\n\n\nEighth \u2014 dash\n',
+            'lib/b.dart':
+                'import "dart:io";\n'
+                '\n'
+                'void main() {\n'
+                '  final x = 1;\n'
+                '  /'
+                '/ Fifth line!\n'
+                '}\n'
+                '\n'
+                '// Eighth \u2014 dash\n',
+            'ios/B.swift': '\nlet x = 1\n\n// Fourth!\n',
+          }),
+          [
+            'docs/b.md:5: exclamation mark',
+            'docs/b.md:8: long dash',
+            'ios/B.swift:4: exclamation mark',
+            'lib/b.dart:5: exclamation mark',
+            'lib/b.dart:8: long dash',
+          ],
+        );
+      },
+    );
   });
 
   group('design_token_and_swift_codegen_parity', () {
@@ -876,6 +907,43 @@ jobs:
           'THIRD_PARTY_NOTICES.md lists the package args, which is not used.',
         ],
       );
+    });
+  });
+
+  group('RepositoryFiles', () {
+    test('returns consistent content across repeated bytes and text calls', () {
+      final root = newRepository({'README.md': 'Calm words.\n'});
+      final files = RepositoryFiles.of(root);
+
+      final firstBytes = files.bytes('README.md');
+      final secondBytes = files.bytes('README.md');
+      expect(secondBytes, orderedEquals(firstBytes));
+      expect(identical(firstBytes, secondBytes), isTrue);
+
+      final firstText = files.text('README.md');
+      final secondText = files.text('README.md');
+      expect(firstText, 'Calm words.\n');
+      expect(identical(firstText, secondText), isTrue);
+
+      expect(
+        () => files.bytes('missing.md'),
+        throwsA(
+          isA<RepositoryException>().having(
+            (e) => e.message,
+            'message',
+            'missing.md is missing.',
+          ),
+        ),
+      );
+      expect(
+        () => files.text('missing.md'),
+        throwsA(isA<RepositoryException>()),
+      );
+
+      // A new instance reads fresh content from disk.
+      File('${root.path}/README.md').writeAsStringSync('Updated words.\n');
+      final fresh = RepositoryFiles.of(root);
+      expect(fresh.text('README.md'), 'Updated words.\n');
     });
   });
 }

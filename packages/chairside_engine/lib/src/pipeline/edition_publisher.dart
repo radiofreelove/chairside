@@ -117,11 +117,12 @@ final class EditionPublisher {
   /// Whether readers get the newest edition on record.
   ///
   /// They do not when its upload failed. Without an answer it counts as
-  /// missing, because sending it once more does no harm.
-  Future<bool> hasArrived() async {
-    final latest = await _stories.latest();
-    return latest == null ||
-        await _comesBack(_fileOf(latest.envelope), looks: _looksBeforeWork);
+  /// missing, because sending it once more does no harm. Pass [latest] when
+  /// the newest edition was already loaded from the store.
+  Future<bool> hasArrived({SignedEdition? latest}) async {
+    final current = latest ?? await _stories.latest();
+    return current == null ||
+        await _comesBack(_fileOf(current.envelope), looks: _looksBeforeWork);
   }
 
   /// Publishes the newest edition again when one of its stories was retracted
@@ -129,13 +130,16 @@ final class EditionPublisher {
   /// it, and returns whether it did.
   ///
   /// The edition keeps its date. It also carries every retracted id, so an app
-  /// learns of a retraction in a story that it saved long ago.
-  Future<bool> refresh() async {
-    final latest = await _stories.latest();
-    if (latest == null) return false;
-    final (:envelope, :edition) = latest;
+  /// learns of a retraction in a story that it saved long ago. Pass [latest]
+  /// when the newest edition was already loaded from the store.
+  Future<bool> refresh({SignedEdition? latest}) async {
+    final current = latest ?? await _stories.latest();
+    if (current == null) return false;
+    final (:envelope, :edition) = current;
     final revised = await _stories.revise(edition);
-    if (revised == edition && envelope.keyId == _keyId && await hasArrived()) {
+    if (revised == edition &&
+        envelope.keyId == _keyId &&
+        await hasArrived(latest: current)) {
       return false;
     }
     await publish(

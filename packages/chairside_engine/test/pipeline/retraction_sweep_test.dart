@@ -43,6 +43,114 @@ void main() {
     expect(room.services.liveEdition, isNull);
   });
 
+  test(
+    'uses narrow projection and reads editions once when all stories are clear',
+    () async {
+      await publishTwoStudies();
+      room.database.statements.clear();
+
+      await room.sweep();
+      expect(
+        room.database.statements.where(
+          (sql) => sql.contains('p.story_id, p.cluster_key,'),
+        ),
+        hasLength(1),
+      );
+      expect(
+        room.database.statements.where(
+          (sql) =>
+              sql.startsWith('SELECT p.* FROM published_stories p') &&
+              sql.contains(
+                's.pipeline_status = ? AND p.story_id IN '
+                '(SELECT value FROM json_each(?))',
+              ),
+        ),
+        isEmpty,
+      );
+      expect(
+        room.database.statements.where(
+          (sql) => sql.startsWith(
+            'SELECT payload_sha256, envelope_json FROM editions',
+          ),
+        ),
+        hasLength(1),
+      );
+    },
+  );
+
+  test(
+    'loads full stories via byIds only for stories with actionable notices',
+    () async {
+      await publishTwoStudies();
+      room.notices[doi(1)] = ['expression_of_concern'];
+      room.database.statements.clear();
+
+      await room.sweep();
+      expect(
+        room.database.statements.where(
+          (sql) =>
+              sql.startsWith('SELECT p.* FROM published_stories p') &&
+              sql.contains(
+                's.pipeline_status = ? AND p.story_id IN '
+                '(SELECT value FROM json_each(?))',
+              ),
+        ),
+        hasLength(1),
+      );
+    },
+  );
+
+  test(
+    'bounds concurrent registry checks to four and preserves story order',
+    () async {
+      // Publish 10 stories across two days so the sweep checks more than 4.
+      for (var number = 1; number <= 5; number++) {
+        room.listStudy(number);
+      }
+      await room.run();
+      room.now = room.now.add(const Duration(days: 1));
+      for (var number = 6; number <= 10; number++) {
+        room.listStudy(number);
+      }
+      await room.run();
+      room.now = room.now.add(const Duration(days: 2));
+
+      final retractedId = await storyAbout(2);
+      final flaggedId = await storyAbout(8);
+      room.notices[doi(2)] = ['retraction'];
+      room.notices[doi(8)] = ['expression_of_concern'];
+
+      var active = 0;
+      var peak = 0;
+      room.onRegistry = (url) async {
+        active++;
+        if (active > peak) peak = active;
+        final studyNumber = int.parse(url.path.split('.').last);
+        // Earlier studies finish slower so out-of-order completion would
+        // misattribute results if order were not preserved.
+        await Future<void>.delayed(
+          Duration(milliseconds: (11 - studyNumber) * 4),
+        );
+        active--;
+      };
+
+      await room.sweep();
+      expect(peak, 4);
+      expect(
+        (await room.stores.stories.byId(retractedId))!.status,
+        RetractionStatus.retracted,
+      );
+      expect(
+        (await room.stores.stories.byId(flaggedId))!.status,
+        RetractionStatus.flagged,
+      );
+      expect(
+        lastRun()['counts_json'],
+        '{"checked":10,"retracted":1,"flagged":1,"refreshed":1}',
+      );
+    },
+  );
+
   test('leaves sound studies alone', () async {
     await publishTwoStudies();
     final before = room.services.liveEdition;
@@ -225,5 +333,73 @@ void main() {
     ]) {
       expect(log, isNot(contains(secret)));
     }
+  });
+
+  group('batched sweep writes', () {
+    Future<(int requests, List<Object?> alerts)> runMultiSweep(
+      int storyCount,
+    ) async {
+      final local = NewsRoom();
+      addTearDown(local.close);
+      for (var i = 1; i <= storyCount; i++) {
+        local.listStudy(i);
+      }
+      await local.run();
+      local.now = DateTime.utc(2027, 1, 18, 9, 24);
+      final published = await local.stores.stories.publishedSince(
+        CalendarDate.parse('2026-01-01'),
+      );
+      expect(published, hasLength(storyCount));
+      for (final (index, item) in published.indexed) {
+        final doi = item.story.primarySource.identifiers.doi!;
+        local.notices[doi] = index.isEven
+            ? ['retraction']
+            : ['expression_of_concern'];
+      }
+      local.database.requests = 0;
+      await local.sweep();
+      expect(local.alerts(), [
+        for (final (index, item) in published.indexed)
+          if (index.isEven)
+            'Took down story ${item.story.id}'
+          else
+            'Read a notice about story ${item.story.id}: the journal '
+                'published an expression of concern',
+      ]);
+      return (local.database.requests, local.alerts());
+    }
+
+    test(
+      'flagging and retracting multiple stories uses constant D1 requests',
+      () async {
+        final (twoRequests, _) = await runMultiSweep(2);
+        final (fourRequests, _) = await runMultiSweep(4);
+        expect(fourRequests, twoRequests);
+      },
+    );
+
+    test('a failing sweep batch rolls back and raises no alerts', () async {
+      await publishTwoStudies();
+      final firstId = await storyAbout(1);
+      final secondId = await storyAbout(2);
+      room.notices[doi(1)] = ['expression_of_concern'];
+      room.notices[doi(2)] = ['retraction'];
+      room.database.execute(
+        'CREATE TRIGGER fail_second_sweep BEFORE UPDATE ON published_stories '
+        "WHEN NEW.story_id = '$secondId' "
+        "BEGIN SELECT RAISE(ABORT, 'simulated failure'); END",
+      );
+
+      await expectLater(room.sweep(), throwsA(isA<CloudflareException>()));
+      expect(room.alerts(), isEmpty);
+      expect(
+        (await room.stores.stories.byId(firstId))!.status,
+        RetractionStatus.clear,
+      );
+      expect(
+        (await room.stores.stories.byId(secondId))!.status,
+        RetractionStatus.clear,
+      );
+    });
   });
 }
