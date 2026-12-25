@@ -395,6 +395,41 @@ void main() {
     },
   );
 
+  test('keeps the desktop hero pinned during sample phone page turns', () {
+    final desktopTall = RegExp(
+      r'@media \(min-width: 60rem\) and \(min-height: 46rem\) '
+      r'\{((?:[^{}]*\{[^{}]*\})*[^{}]*)\}',
+    ).firstMatch(code)?[1];
+    expect(
+      desktopTall,
+      isNotNull,
+      reason:
+          'site.css must include '
+          '@media (min-width: 60rem) and (min-height: 46rem)',
+    );
+
+    final heroSheetPage = RegExp(r'\.hero \.sheet-page\s*\{([^{}]*)\}')
+        .firstMatch(desktopTall!)?[1];
+    expect(
+      heroSheetPage,
+      isNotNull,
+      reason:
+          '.hero .sheet-page must be styled inside '
+          '@media (min-width: 60rem) and (min-height: 46rem)',
+    );
+    expect(heroSheetPage, contains('scroll-margin-top: 100vh;'));
+    expect(heroSheetPage, contains('scroll-margin-top: 100svh;'));
+
+    final baseSheetPage = RegExp(r'(?:^|\n)\.sheet-page\s*\{([^{}]*)\}')
+        .firstMatch(code)?[1];
+    expect(
+      baseSheetPage,
+      isNotNull,
+      reason: 'site.css must keep the base .sheet-page rule',
+    );
+    expect(baseSheetPage, contains('scroll-margin-top: var(--space-xxl);'));
+  });
+
   test(
     'styles only classes that a page uses, and every class it uses',
     () async {
