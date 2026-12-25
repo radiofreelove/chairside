@@ -319,6 +319,52 @@ void main() {
       expect(found.notices, isEmpty);
       expect(found.dismissed, notices);
     });
+
+    test('retractedIds selects only p.story_id', () async {
+      await store.retract(
+        (await store.byId(story.id))!,
+        RetractionStatus.retracted,
+        note: 'The journal retracted the paper.',
+        now: now,
+      );
+      database.statements.clear();
+
+      expect(await store.retractedIds(), [story.id]);
+      final sql = database.statements.single;
+      expect(sql, startsWith('SELECT p.story_id FROM published_stories p'));
+      expect(sql, isNot(contains('p.*')));
+    });
+
+    test(
+      'publishedForSweepSince projects only identifiers and notices',
+      () async {
+        const notices = {IntegritySignal.expressionOfConcern};
+        const dismissed = {IntegritySignal.trialSuspended};
+        var found = (await store.byId(story.id))!;
+        await store.flag(found, {...notices, ...dismissed}, now: now);
+        found = (await store.byId(story.id))!;
+        await store.dismiss(found, dismissed, now: now);
+        database.statements.clear();
+
+        final [sweep] = await store.publishedForSweepSince(day('2027-01-15'));
+        expect(sweep.storyId, story.id);
+        expect(sweep.clusterKey, 'doi:10.5555/example.1');
+        expect(sweep.identifiers, story.primarySource.identifiers);
+        expect(sweep.notices, notices);
+        expect(sweep.dismissed, dismissed);
+
+        final sql = database.statements.single;
+        expect(sql, isNot(contains('p.*')));
+        expect(
+          sql,
+          contains(
+            "json_extract(p.story_json, '\$.primary_source.identifiers')",
+          ),
+        );
+        expect(sql, contains("json_extract(p.audit_json, '\$.notices')"));
+        expect(sql, contains("json_extract(p.audit_json, '\$.dismissed')"));
+      },
+    );
   });
 
   test('the purge also deletes the quotes of the auditor', () async {

@@ -49,10 +49,9 @@ final class RetractionSweep {
 
   Future<Map<String, int>> _sweep() async {
     final since = CalendarDate.fromInstant(_now()).addDays(-days);
-    final stories = await _stores.stories.publishedSince(since);
+    final stories = await _stores.stories.publishedForSweepSince(since);
     final answers = await Future.wait([
-      for (final it in stories)
-        _integrity.signalsFor(it.story.primarySource.identifiers),
+      for (final it in stories) _integrity.signalsFor(it.identifiers),
     ]);
     final counts = {'checked': stories.length};
     for (final (index, it) in stories.indexed) {
@@ -68,33 +67,37 @@ final class RetractionSweep {
   }
 
   /// Acts on what the registries said about a story and names what happened.
-  Future<String?> _handle(StoredStory it, Set<IntegritySignal> signals) async {
+  Future<String?> _handle(SweepStory it, Set<IntegritySignal> signals) async {
     final open = signals.difference(it.dismissed);
     final status = retractionStatusFor(open);
     switch (status) {
       case RetractionStatus.clear:
         return null;
       case RetractionStatus.flagged:
+        final full = await _stores.stories.byId(it.storyId);
+        if (full == null) return null;
         final waiting = {
-          ...it.notices,
+          ...full.notices,
           ...open.difference(const {IntegritySignal.unreachable}),
         };
-        if (waiting.length > it.notices.length) {
-          await _stores.stories.flag(it, waiting, now: _now());
+        if (waiting.length > full.notices.length) {
+          await _stores.stories.flag(full, waiting, now: _now());
         }
         await _alerts.raise(
-          Alert.needsHumanReview(story: it.story, notices: waiting),
+          Alert.needsHumanReview(story: full.story, notices: waiting),
         );
         return 'flagged';
       case RetractionStatus.retracted || RetractionStatus.withdrawn:
+        final full = await _stores.stories.byId(it.storyId);
+        if (full == null) return null;
         await _stores.stories.retract(
-          it,
+          full,
           status,
           note: noteFor(status),
           now: _now(),
         );
         await _alerts.raise(
-          Alert.retractionExecuted(story: it.story, status: status),
+          Alert.retractionExecuted(story: full.story, status: status),
         );
         return 'retracted';
     }
@@ -103,10 +106,11 @@ final class RetractionSweep {
   /// Brings the live edition up to date. This also delivers a retraction from
   /// an earlier run that could not publish.
   Future<bool> _refresh() async {
-    if (await _stores.stories.latestEdition() == null) return false;
+    final latest = await _stores.stories.latest();
+    if (latest == null) return false;
     final publisher = await _newPublisher();
     try {
-      return await publisher.refresh();
+      return await publisher.refresh(latest: latest);
     } on ReadBackException {
       await _alerts.raise(Alert.pipelineHealth(PipelineProblem.readBackFailed));
       rethrow;

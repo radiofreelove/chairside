@@ -171,7 +171,42 @@ final class StudyStore {
     return [for (final row in rows) ?_studyFrom(JsonObject.of(row))];
   }
 
-  Study? _studyFrom(JsonObject row) {
+  /// The pending studies without their source text, newest first.
+  ///
+  /// Call [sourceTexts] for the selected [Study.clusterKey] values once stale
+  /// or excess studies have been filtered out.
+  Future<List<Study>> pendingMetadata() async {
+    final rows = await _database.run(
+      'SELECT cluster_key, primary_source_id, primary_url, title, '
+      'published_on, doi, nct, pmid, registry_metadata_json, '
+      'source_fetched_at FROM studies WHERE pipeline_status = ? '
+      'AND source_text IS NOT NULL '
+      'ORDER BY published_on DESC, cluster_key LIMIT $maxPendingStudies',
+      [StudyStatus.pending.wire],
+    );
+    return [for (final row in rows) ?_studyFrom(JsonObject.of(row), text: '')];
+  }
+
+  /// The stored source text for each study in [clusterKeys], keyed by cluster
+  /// key.
+  Future<Map<String, String>> sourceTexts(Iterable<String> clusterKeys) async {
+    final keys = {...clusterKeys};
+    if (keys.isEmpty) return const {};
+    final rows = await _database.run(
+      'SELECT cluster_key, source_text FROM studies '
+      'WHERE cluster_key IN (SELECT value FROM json_each(?)) '
+      'AND source_text IS NOT NULL',
+      [
+        jsonEncode([...keys]),
+      ],
+    );
+    return {
+      for (final row in rows.map(JsonObject.of))
+        row.text('cluster_key'): row.text('source_text'),
+    };
+  }
+
+  Study? _studyFrom(JsonObject row, {String? text}) {
     final config = _sources[row.text('primary_source_id')];
     if (config == null) return null;
     final metadata = JsonObject.of(
@@ -186,7 +221,7 @@ final class StudyStore {
         sourceId: config.id,
         authority: config.authority,
         title: row.text('title'),
-        text: row.text('source_text'),
+        text: text ?? row.text('source_text'),
         url: row.text('primary_url'),
         publishedOn: row.date('published_on'),
         identifiers: SourceIdentifiers(

@@ -43,6 +43,57 @@ void main() {
     expect(room.services.liveEdition, isNull);
   });
 
+  test(
+    'uses narrow projection and reads editions once when all stories are clear',
+    () async {
+      await publishTwoStudies();
+      room.database.statements.clear();
+
+      await room.sweep();
+      expect(
+        room.database.statements.where(
+          (sql) => sql.contains('p.story_id, p.cluster_key,'),
+        ),
+        hasLength(1),
+      );
+      expect(
+        room.database.statements.where(
+          (sql) =>
+              sql.startsWith('SELECT p.* FROM published_stories p') &&
+              sql.contains('p.story_id = ?'),
+        ),
+        isEmpty,
+      );
+      expect(
+        room.database.statements.where(
+          (sql) => sql.startsWith(
+            'SELECT payload_sha256, envelope_json FROM editions',
+          ),
+        ),
+        hasLength(1),
+      );
+    },
+  );
+
+  test(
+    'loads full story via byId only for stories with actionable notices',
+    () async {
+      await publishTwoStudies();
+      room.notices[doi(1)] = ['expression_of_concern'];
+      room.database.statements.clear();
+
+      await room.sweep();
+      expect(
+        room.database.statements.where(
+          (sql) =>
+              sql.startsWith('SELECT p.* FROM published_stories p') &&
+              sql.contains('p.story_id = ?'),
+        ),
+        hasLength(1),
+      );
+    },
+  );
+
   test('leaves sound studies alone', () async {
     await publishTwoStudies();
     final before = room.services.liveEdition;

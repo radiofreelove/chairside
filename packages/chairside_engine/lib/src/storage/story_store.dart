@@ -40,6 +40,34 @@ final class StoredStory {
   final Set<IntegritySignal> dismissed;
 }
 
+/// The identifiers and notices of a published story, for a retraction sweep.
+@immutable
+final class SweepStory {
+  /// Creates a sweep record.
+  const SweepStory({
+    required this.storyId,
+    required this.clusterKey,
+    required this.identifiers,
+    required this.notices,
+    required this.dismissed,
+  });
+
+  /// The id of the published story.
+  final String storyId;
+
+  /// The study that it was written from.
+  final String clusterKey;
+
+  /// Public identifiers for the study.
+  final SourceIdentifiers identifiers;
+
+  /// Notices that wait for a person.
+  final Set<IntegritySignal> notices;
+
+  /// Notices that a person has read and dismissed.
+  final Set<IntegritySignal> dismissed;
+}
+
 /// An edition together with the signed envelope around it.
 typedef SignedEdition = ({SignedEditionEnvelope envelope, Edition edition});
 
@@ -90,10 +118,12 @@ final class StoryStore {
   static const _live = 'live';
   static const _rehearsal = 'shadow';
 
-  static const _stories =
-      'SELECT p.* FROM published_stories p '
+  static const _storiesFrom =
+      'FROM published_stories p '
       'JOIN studies s ON s.cluster_key = p.cluster_key '
       "WHERE json_extract(p.audit_json, '\$.mode') = ?";
+
+  static const _stories = 'SELECT p.* $_storiesFrom';
 
   /// Stories that passed every gate and are not in an edition, oldest first.
   Future<List<StoredStory>> waiting() => _find(
@@ -120,6 +150,28 @@ final class StoryStore {
       RetractionStatus.flagged.wire,
     ],
   );
+
+  /// Published stories from [day] on that have not been retracted, with only
+  /// the fields a retraction sweep checks.
+  Future<List<SweepStory>> publishedForSweepSince(CalendarDate day) async {
+    final rows = await _database.run(
+      'SELECT p.story_id, p.cluster_key, '
+      "json_extract(p.story_json, '\$.primary_source.identifiers') "
+      'AS identifiers_json, '
+      "json_extract(p.audit_json, '\$.notices') AS notices_json, "
+      "json_extract(p.audit_json, '\$.dismissed') AS dismissed_json "
+      '$_storiesFrom AND s.pipeline_status = ? AND p.edition_date >= ? '
+      'AND p.retraction_status IN (?, ?) ORDER BY p.edition_date, p.story_id',
+      [
+        _live,
+        StudyStatus.published.wire,
+        '$day',
+        RetractionStatus.clear.wire,
+        RetractionStatus.flagged.wire,
+      ],
+    );
+    return [for (final row in rows) _sweepStoryFrom(JsonObject.of(row))];
+  }
 
   /// The published story [id], or null when there is none.
   Future<StoredStory?> byId(String id) async => (await _find(
@@ -152,6 +204,30 @@ final class StoryStore {
       status: row.choice('retraction_status', RetractionStatus.tryParse),
       notices: signals('notices'),
       dismissed: signals('dismissed'),
+    );
+  }
+
+  static SweepStory _sweepStoryFrom(JsonObject row) {
+    Set<IntegritySignal> signals(String column) {
+      final raw = row.optionalText(column);
+      if (raw == null) return const {};
+      final list = JsonObject.of({
+        'values': jsonDecode(raw),
+      }, path: column).texts('values');
+      return {for (final name in list) IntegritySignal.values.byName(name)};
+    }
+
+    return SweepStory(
+      storyId: row.text('story_id'),
+      clusterKey: row.text('cluster_key'),
+      identifiers: SourceIdentifiers.fromJson(
+        JsonObject.of(
+          jsonDecode(row.text('identifiers_json')),
+          path: 'identifiers_json',
+        ),
+      ),
+      notices: signals('notices_json'),
+      dismissed: signals('dismissed_json'),
     );
   }
 
@@ -262,7 +338,8 @@ final class StoryStore {
   /// Every story id that was published and later retracted, oldest first.
   Future<List<String>> retractedIds() async => [
     for (final row in await _database.run(
-      '$_stories AND s.pipeline_status = ? AND p.retraction_status IN (?, ?) '
+      'SELECT p.story_id $_storiesFrom '
+      'AND s.pipeline_status = ? AND p.retraction_status IN (?, ?) '
       'ORDER BY p.retracted_at, p.story_id',
       [
         _live,

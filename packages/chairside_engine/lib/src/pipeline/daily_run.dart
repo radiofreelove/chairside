@@ -141,7 +141,7 @@ final class DailyRun {
   Future<List<Study>> _nextStudies(EditorialDesk desk) async {
     final today = CalendarDate.fromInstant(_now());
     final fresh = <Study>[];
-    for (final study in await _stores.studies.pending()) {
+    for (final study in await _stores.studies.pendingMetadata()) {
       final findings = checkFreshness(study.source, today: today);
       if (findings.isEmpty) {
         fresh.add(study);
@@ -149,7 +149,7 @@ final class DailyRun {
         await _turnDown(study, TurnedDown.by(findings, StudyStatus.rejected));
       }
     }
-    return fresh
+    final selected = fresh
         .sorted(
           (a, b) => _firstDifference([
             a.tries.compareTo(b.tries),
@@ -159,6 +159,14 @@ final class DailyRun {
         )
         .take(await desk.triageCallsLeft())
         .toList();
+    if (selected.isEmpty) return const [];
+    final texts = await _stores.studies.sourceTexts([
+      for (final study in selected) study.clusterKey,
+    ]);
+    return [
+      for (final study in selected)
+        if (texts[study.clusterKey] case final text?) study.withText(text),
+    ];
   }
 
   static int _firstDifference(List<int> comparisons) =>
@@ -416,10 +424,11 @@ final class DailyRun {
   /// retraction or a correction has not reached it yet.
   Future<void> _publish(EditionPublisher publisher) async {
     try {
-      final added = await _publishNew(publisher);
+      final latest = await _stores.stories.latest();
+      final added = await _publishNew(publisher, latest);
       if (added > 0) {
         _count('published', added);
-      } else if (await publisher.refresh()) {
+      } else if (latest != null && await publisher.refresh(latest: latest)) {
         _count('refreshed');
       }
     } on ReadBackException {
@@ -429,7 +438,10 @@ final class DailyRun {
   }
 
   /// Publishes the stories that are ready and returns how many are new.
-  Future<int> _publishNew(EditionPublisher publisher) async {
+  Future<int> _publishNew(
+    EditionPublisher publisher,
+    SignedEdition? latest,
+  ) async {
     final stories = _stores.stories;
     final today = CalendarDate.fromInstant(_now());
     final waiting = await stories.waiting();
@@ -440,13 +452,14 @@ final class DailyRun {
       for (final (index, it) in waiting.indexed)
         if (areReady[index]) it.story,
     ];
-    final latest = await stories.latestEdition();
+    final latestEdition = latest?.edition;
     // The stories of an edition that never reached readers come with this one.
     final isOpen =
         latest != null &&
-        (latest.editionDate == today || !await publisher.hasArrived());
+        (latest.edition.editionDate == today ||
+            !await publisher.hasArrived(latest: latest));
     final alreadyLive = isOpen
-        ? (await stories.revise(latest)).stories
+        ? (await stories.revise(latest.edition)).stories
         : const <Story>[];
     final chosen = selectStories(approved: approved, alreadyLive: alreadyLive);
     final added = chosen.skip(alreadyLive.length).toList();
@@ -454,7 +467,7 @@ final class DailyRun {
 
     final edition = Edition(
       editionDate: today,
-      publishedAt: publishTimeAfter(latest, _now()),
+      publishedAt: publishTimeAfter(latestEdition, _now()),
       stories: chosen,
       retractedIds: await stories.retractedIds(),
     );

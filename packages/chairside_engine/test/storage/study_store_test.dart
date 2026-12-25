@@ -317,6 +317,66 @@ void main() {
     expect(await store.pending(), isEmpty);
   });
 
+  group('deferred source text loading', () {
+    test('pendingMetadata omits source_text from the SELECT list', () async {
+      final source = studyRecord(
+        identifiers: const SourceIdentifiers(
+          doi: '10.5555/Example.1',
+          nct: 'NCT01234567',
+          pmid: '40000001',
+        ),
+        publicationTypes: const ['Randomized Controlled Trial'],
+      );
+      await save([study(source)]);
+      database.statements.clear();
+
+      final [loaded] = await store.pendingMetadata();
+      expect(loaded.clusterKey, 'doi:10.5555/example.1');
+      expect(loaded.source.title, source.title);
+      expect(loaded.source.text, isEmpty);
+      expect(loaded.source.identifiers, source.identifiers);
+      expect(loaded.source.publicationTypes, source.publicationTypes);
+
+      final selectClause = database.statements.single.split('FROM').first;
+      expect(selectClause, isNot(contains('*')));
+      expect(selectClause, isNot(contains('source_text')));
+    });
+
+    test(
+      'sourceTexts loads only requested studies and skips empty lists',
+      () async {
+        final first = study(
+          studyRecord(
+            url: 'https://doi.org/10.5555/first',
+            identifiers: const SourceIdentifiers(doi: '10.5555/first'),
+            text: 'First abstract text.',
+          ),
+        );
+        final second = study(
+          studyRecord(
+            url: 'https://doi.org/10.5555/second',
+            identifiers: const SourceIdentifiers(doi: '10.5555/second'),
+            text: 'Second abstract text.',
+          ),
+        );
+        await save([first, second]);
+        database.statements.clear();
+        final requestsBefore = database.requests;
+
+        expect(await store.sourceTexts(const []), isEmpty);
+        expect(database.requests, requestsBefore);
+
+        final texts = await store.sourceTexts([second.clusterKey]);
+        expect(texts, {second.clusterKey: 'Second abstract text.'});
+        expect(database.statements.single, contains('json_each(?)'));
+        expect(
+          database.statements.single,
+          startsWith('SELECT cluster_key, source_text FROM studies'),
+        );
+      },
+    );
+  });
+
   test('sorts integrity signals into the words of the database', () {
     for (final (signals, status) in [
       (<IntegritySignal>{}, IntegrityStatus.clear),

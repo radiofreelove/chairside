@@ -114,6 +114,122 @@ void main() {
       expect(services.aiCalls, isEmpty);
       expect(services.liveEdition, isNull);
     });
+
+    test('queries editions only once per cycle', () async {
+      room.listStudy(1);
+      await room.run();
+      addDays(1);
+      room.database.statements.clear();
+
+      expect(await room.run(), RunStatus.succeeded);
+      final editionReads = room.database.statements.where(
+        (sql) => sql.startsWith(
+          'SELECT payload_sha256, envelope_json FROM editions',
+        ),
+      );
+      expect(editionReads, hasLength(1));
+    });
+
+    test('queries editions once when no edition exists yet', () async {
+      room.database.statements.clear();
+      expect(await room.run(), RunStatus.succeeded);
+      final editionReads = room.database.statements.where(
+        (sql) => sql.startsWith(
+          'SELECT payload_sha256, envelope_json FROM editions',
+        ),
+      );
+      expect(editionReads, hasLength(1));
+    });
+  });
+
+  group('deferred source_text loading in daily run', () {
+    test(
+      'skips source_text lookup when all pending studies are stale',
+      () async {
+        room.listFdaNotice(1);
+        await room.run(hasModels: false);
+        room.sources.listings.clear();
+        addDays(26);
+        room.database.statements.clear();
+
+        expect(await room.run(), RunStatus.succeeded);
+        expect(
+          room.database.statements.where(
+            (sql) => sql.startsWith('SELECT * FROM studies'),
+          ),
+          isEmpty,
+        );
+        expect(
+          room.database.statements.where(
+            (sql) =>
+                sql.startsWith('SELECT cluster_key, source_text FROM studies'),
+          ),
+          isEmpty,
+        );
+      },
+    );
+
+    test('skips source_text lookup when triage cap is exhausted', () async {
+      room.listStudy(1);
+      await room.run(hasModels: false);
+      room.sources.listings.clear();
+      for (var i = 0; i < 40; i++) {
+        room.database.execute(
+          'INSERT INTO ai_spend_ledger (utc_month, utc_day, run_id, provider, '
+          'stage, model_id, thinking_level, store_flag, input_tokens, '
+          'output_tokens, thought_tokens, billable_output_tokens, '
+          'cost_micro_usd, status, created_at) '
+          "VALUES ('2027-01', '2027-01-15', 'x', 'google_gemini', 'triage', "
+          "'x', 'low', 0, 0, 0, 0, 0, 1, 'completed', 'x')",
+        );
+      }
+      room.database.statements.clear();
+
+      expect(await room.run(), RunStatus.succeeded);
+      expect(services.aiCalls, isEmpty);
+      expect(
+        room.database.statements.where(
+          (sql) =>
+              sql.startsWith('SELECT cluster_key, source_text FROM studies'),
+        ),
+        isEmpty,
+      );
+    });
+
+    test(
+      'hydrates source_text only for selected fresh studies in sorted order',
+      () async {
+        room
+          ..listStudy(1, publishedOn: '2027-01-08')
+          ..listStudy(2, publishedOn: '2027-01-12')
+          ..listFdaNotice(3);
+        await room.run(hasModels: false);
+        room.sources.listings.clear();
+        room.database.statements.clear();
+
+        expect(await room.run(), RunStatus.succeeded);
+        expect(
+          room.database.statements.where(
+            (sql) => sql.startsWith('SELECT * FROM studies'),
+          ),
+          isEmpty,
+        );
+        expect(
+          room.database.statements.where(
+            (sql) =>
+                sql.startsWith('SELECT cluster_key, source_text FROM studies'),
+          ),
+          hasLength(1),
+        );
+        expect(
+          [
+            for (final input in services.aiInputs['triage']!)
+              RegExp(r'<title>(\w+ \d+)').firstMatch(input)![1]!,
+          ],
+          ['Notice 3', 'Study 2', 'Study 1'],
+        );
+      },
+    );
   });
 
   test('a rehearsal goes through every gate and publishes nothing', () async {
