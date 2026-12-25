@@ -72,10 +72,6 @@ const unknownDatabaseAnswer = CloudflareException(
   'The database gave an answer in an unknown shape.',
 );
 
-/// Creates every table and index in [schema] that does not exist yet.
-Future<void> applySchema(D1Client database, String schema) =>
-    applySchemas(database, [schema]);
-
 /// Creates every table and index across [schemas] in order, in one batch.
 Future<void> applySchemas(D1Client database, Iterable<String> schemas) =>
     database.batch([

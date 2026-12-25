@@ -66,6 +66,22 @@ void main() {
     }
   });
 
+  test('shows full source citations inside study notes', () {
+    final articles = studio.querySelectorAll('article.story');
+    expect(articles, hasLength(sampleStudies.length));
+    for (var i = 0; i < sampleStudies.length; i++) {
+      final story = sampleStudies[i];
+      final notes = articles[i].querySelector('details.notes')!;
+      final paragraphs = notes.querySelectorAll('p').map(wordsOf).toList();
+      final citation = formatSourceCitation(
+        story.primarySource,
+        nonBreakingDots: true,
+      );
+      expect(paragraphs, contains(story.primarySource.title));
+      expect(notes.querySelectorAll('p.note').map(wordsOf), contains(citation));
+    }
+  });
+
   test('shows stories that pass every editorial rule', () {
     for (final story in sampleStudies) {
       final source = sampleSources[story.id]!;
@@ -119,6 +135,24 @@ void main() {
         AppCopy.dockVisitPrep,
         AppCopy.dockAbout,
       ],
+    );
+    final filterSummary = dock.querySelector('.tool-filter > summary')!;
+    expect(
+      wordsOf(filterSummary.querySelector('.filter-one')),
+      AppCopy.dockFilterCount(1),
+    );
+    expect(
+      wordsOf(filterSummary.querySelector('.filter-two')),
+      AppCopy.dockFilterCount(2),
+    );
+    final visitSummary = dock.querySelector('.tool-visit > summary')!;
+    expect(
+      wordsOf(visitSummary.querySelector('.visit-one')),
+      AppCopy.dockVisitPrepCount(1),
+    );
+    expect(
+      wordsOf(visitSummary.querySelector('.visit-two')),
+      AppCopy.dockVisitPrepCount(2),
     );
     final turns = dock.querySelector('nav.turns')!;
     expect(turns.attributes['aria-label'], 'Sample edition pages');
@@ -208,7 +242,13 @@ void main() {
     final end = studio.querySelector('#studio-page-end')!;
     final words = wordsOf(end);
     expect(words, contains(AppCopy.endCardHeadline));
+    expect(words, contains(AppCopy.endCardFilteredHeadline));
     expect(words, contains(AppCopy.endCardReminder));
+    expect(wordsOf(end.querySelector('h3.rest-all')), AppCopy.endCardHeadline);
+    expect(
+      wordsOf(end.querySelector('h3.rest-filtered')),
+      AppCopy.endCardFilteredHeadline,
+    );
     expect(
       end.querySelectorAll(
         'a, button, input, summary, label, select, textarea, [tabindex]',

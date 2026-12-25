@@ -34,6 +34,29 @@ final class NoSourceException implements PublicException {
 /// A study that is worth a card.
 typedef _Candidate = ({Study study, EditorialDecision decision});
 
+/// The outcome of trying to publish new stories, carrying any publish state
+/// already computed so [EditionPublisher.refresh] does not repeat it.
+typedef _PublishResult = ({int added, Edition? revised, bool? arrived});
+
+/// Whether a waiting story is ready to publish, should wait, or is turned down.
+sealed class _Readiness {
+  const _Readiness();
+}
+
+final class _Ready extends _Readiness {
+  const _Ready();
+}
+
+final class _Wait extends _Readiness {
+  const _Wait();
+}
+
+final class _TurnDown extends _Readiness {
+  const _TurnDown(this.integrity);
+
+  final IntegrityStatus integrity;
+}
+
 /// Takes every waiting study through the seven gates and publishes what passes.
 ///
 /// The log is public. It holds counts and the names of rules, and never a
@@ -182,11 +205,9 @@ final class DailyRun {
   /// Gate 2. A study that nobody could check stays where it is.
   Future<List<Study>> _checkIntegrity(List<Study> studies) async {
     if (studies.isEmpty) return const [];
-    final reports = await runBounded(
-      studies,
-      (study) => _integrity.check(study.source),
-      limit: _studiesAtOnce,
-    );
+    final reports = await _integrity.checkAll([
+      for (final study in studies) study.source,
+    ]);
     final clear = <Study>[];
     final checks = <StudyCheck>[];
     final quarantined = <({Study study, TurnedDown answer})>[];
@@ -473,10 +494,15 @@ final class DailyRun {
   Future<void> _publish(EditionPublisher publisher) async {
     try {
       final latest = await _stores.stories.latest();
-      final added = await _publishNew(publisher, latest);
-      if (added > 0) {
-        _count('published', added);
-      } else if (latest != null && await publisher.refresh(latest: latest)) {
+      final result = await _publishNew(publisher, latest);
+      if (result.added > 0) {
+        _count('published', result.added);
+      } else if (latest != null &&
+          await publisher.refresh(
+            latest: latest,
+            revised: result.revised,
+            arrived: result.arrived,
+          )) {
         _count('refreshed');
       }
     } on ReadBackException {
@@ -485,34 +511,79 @@ final class DailyRun {
     }
   }
 
-  /// Publishes the stories that are ready and returns how many are new.
-  Future<int> _publishNew(
+  /// Publishes the stories that are ready and returns how many are new along
+  /// with any publish state already computed for [latest].
+  Future<_PublishResult> _publishNew(
     EditionPublisher publisher,
     SignedEdition? latest,
   ) async {
     final stories = _stores.stories;
     final today = CalendarDate.fromInstant(_now());
     final waiting = await stories.waiting();
-    final areReady = await runBounded(
-      waiting,
-      (it) => _isReady(it, today),
-      limit: _studiesAtOnce,
-    );
-    final approved = [
-      for (final (index, it) in waiting.indexed)
-        if (areReady[index]) it.story,
-    ];
+    final outcomes = List<_Readiness>.filled(waiting.length, const _Ready());
+    final overnightIndexes = <int>[];
+    for (final (index, it) in waiting.indexed) {
+      if (it.approvedOn == today) continue;
+      final Story(:primarySource, :evidenceStage) = it.story;
+      final isOld = checkAge(
+        primarySource.publishedOn,
+        isReview: const {
+          EvidenceStage.clinicalGuideline,
+          EvidenceStage.systematicReview,
+        }.contains(evidenceStage),
+        today: today,
+      ).isNotEmpty;
+      if (isOld) {
+        outcomes[index] = const _TurnDown(IntegrityStatus.clear);
+      } else {
+        overnightIndexes.add(index);
+      }
+    }
+    if (overnightIndexes.isNotEmpty) {
+      final overnightSignals = await _integrity.signalsForAll([
+        for (final index in overnightIndexes)
+          waiting[index].story.primarySource.identifiers,
+      ]);
+      for (final (pos, index) in overnightIndexes.indexed) {
+        final status = IntegrityStatus.of(overnightSignals[pos]);
+        outcomes[index] = switch (status) {
+          IntegrityStatus.unavailable => const _Wait(),
+          IntegrityStatus.clear => const _Ready(),
+          _ => _TurnDown(status),
+        };
+      }
+    }
+    final approved = <Story>[];
+    final turnedDown = <StoryTurnDown>[];
+    for (final (index, it) in waiting.indexed) {
+      switch (outcomes[index]) {
+        case _Ready():
+          approved.add(it.story);
+        case _Wait():
+          break;
+        case _TurnDown(:final integrity):
+          turnedDown.add(StoryTurnDown(story: it, integrity: integrity));
+      }
+    }
+    if (turnedDown.isNotEmpty) {
+      await stories.turnDownMany(turnedDown, now: _now());
+      _count('turned_down', turnedDown.length);
+    }
     final latestEdition = latest?.edition;
     // The stories of an edition that never reached readers come with this one.
-    final isOpen =
-        latest != null &&
-        (latest.edition.editionDate == today ||
-            !await publisher.hasArrived(latest: latest));
-    final revised = isOpen ? await stories.revise(latest.edition) : null;
+    bool? arrived;
+    final isOpen = switch (latest) {
+      null => false,
+      final current when current.edition.editionDate == today => true,
+      final current => !(arrived = await publisher.hasArrived(latest: current)),
+    };
+    final revised = isOpen ? await stories.revise(latest!.edition) : null;
     final alreadyLive = revised?.stories ?? const <Story>[];
     final chosen = selectStories(approved: approved, alreadyLive: alreadyLive);
     final added = chosen.skip(alreadyLive.length).toList();
-    if (added.isEmpty) return 0;
+    if (added.isEmpty) {
+      return (added: 0, revised: revised, arrived: arrived);
+    }
 
     final edition = Edition(
       editionDate: today,
@@ -530,32 +601,7 @@ final class DailyRun {
     );
     if (problems.isNotEmpty) throw StateError(problems.first.message);
     await publisher.publish(edition);
-    return added.length;
-  }
-
-  /// Whether a story can go out [today].
-  ///
-  /// A story that waited overnight is checked again. A bad notice or old age
-  /// ends its wait. When nobody answers, it waits another day.
-  Future<bool> _isReady(StoredStory it, CalendarDate today) async {
-    if (it.approvedOn == today) return true;
-    final Story(:primarySource, :evidenceStage) = it.story;
-    final status = IntegrityStatus.of(
-      await _integrity.signalsFor(primarySource.identifiers),
-    );
-    if (status == IntegrityStatus.unavailable) return false;
-    final isOld = checkAge(
-      primarySource.publishedOn,
-      isReview: const {
-        EvidenceStage.clinicalGuideline,
-        EvidenceStage.systematicReview,
-      }.contains(evidenceStage),
-      today: today,
-    ).isNotEmpty;
-    if (status == IntegrityStatus.clear && !isOld) return true;
-    await _stores.stories.turnDown(it, status, now: _now());
-    _count('turned_down');
-    return false;
+    return (added: added.length, revised: revised, arrived: arrived);
   }
 
   Future<void> _finish(RunStatus status, {String? problem}) async {
