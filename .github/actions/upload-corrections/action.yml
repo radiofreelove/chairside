@@ -20,3 +20,4 @@ runs:
         name: corrections
         path: config/corrections.json
         if-no-files-found: error
+        overwrite: true

@@ -240,6 +240,7 @@ void main() {
       'name': 'corrections',
       'path': 'config/corrections.json',
       'if-no-files-found': 'error',
+      'overwrite': true,
     });
   });
 
@@ -352,6 +353,7 @@ void main() {
     );
     expect((upload['with'] as YamlMap)['name'], 'ios-test-products');
     expect((upload['with'] as YamlMap)['retention-days'], 1);
+    expect((upload['with'] as YamlMap)['overwrite'], isTrue);
 
     expect(
       screenRuns.where((it) => it.contains('xcodebuild build-for-testing')),
@@ -647,6 +649,51 @@ void main() {
     expect(pubGetIndex, greaterThan(flutterIndex));
     expect(steps[flutterIndex]['with'], containsPair('cache', isTrue));
     expect(duplicateCacheSteps, isEmpty);
+  });
+
+  test('every artifact upload enables overwrite so re-runs do not collide', () {
+    var uploads = 0;
+
+    for (final MapEntry(key: name, value: workflow) in workflows.entries) {
+      for (final step in stepsOf(workflow)) {
+        if ('${step['uses'] ?? ''}'.startsWith('actions/upload-artifact@')) {
+          uploads++;
+          final inputs = step['with'] as YamlMap?;
+          expect(
+            inputs,
+            containsPair('overwrite', true),
+            reason: '$name (${inputs?['name']})',
+          );
+        }
+      }
+    }
+
+    final actionsFolder = Directory(
+      p.join(repositoryRoot(), '.github', 'actions'),
+    );
+    for (final entity in actionsFolder.listSync(recursive: true)) {
+      if (entity is! File) continue;
+      final base = p.basename(entity.path);
+      if (base != 'action.yml' && base != 'action.yaml') continue;
+      final action = loadYaml(entity.readAsStringSync()) as YamlMap;
+      final runs = action['runs'] as YamlMap?;
+      final steps = (runs?['steps'] as YamlList? ?? const <Object?>[])
+          .cast<YamlMap>();
+      final relative = p.relative(entity.path, from: repositoryRoot());
+      for (final step in steps) {
+        if ('${step['uses'] ?? ''}'.startsWith('actions/upload-artifact@')) {
+          uploads++;
+          final inputs = step['with'] as YamlMap?;
+          expect(
+            inputs,
+            containsPair('overwrite', true),
+            reason: '$relative (${inputs?['name']})',
+          );
+        }
+      }
+    }
+
+    expect(uploads, greaterThan(0));
   });
 }
 
