@@ -160,7 +160,10 @@ final class StoryStore {
 
   /// Stories that passed every gate and are not in an edition, oldest first.
   Future<List<StoredStory>> waiting() => _find(
-    '$_stories AND s.pipeline_status = ? AND p.retraction_status = ? '
+    'SELECT p.* FROM studies s '
+    'CROSS JOIN published_stories p ON p.cluster_key = s.cluster_key '
+    "WHERE json_extract(p.audit_json, '\$.mode') = ? "
+    'AND s.pipeline_status = ? AND p.retraction_status = ? '
     'ORDER BY p.edition_date, p.story_id',
     [_live, StudyStatus.approved.wire, RetractionStatus.clear.wire],
   );

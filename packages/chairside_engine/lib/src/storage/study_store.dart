@@ -475,8 +475,9 @@ final class StudyStore {
         'UPDATE published_stories '
         "SET audit_json = json_remove(audit_json, '\$.quotes') "
         "WHERE json_type(audit_json, '\$.quotes') IS NOT NULL "
-        'AND cluster_key IN (SELECT cluster_key FROM studies '
-        'WHERE source_text_purged_at IS NOT NULL)',
+        'AND EXISTS (SELECT 1 FROM studies s '
+        'WHERE s.cluster_key = published_stories.cluster_key '
+        'AND s.source_text_purged_at IS NOT NULL)',
       ),
     ]);
     return results[0].length + results[1].length;
