@@ -362,5 +362,49 @@ esac''');
         expect(result.stdout, contains(name));
       });
     }
+
+    test('fails when otool fails', () async {
+      await tool('otool', 'exit 1');
+      final result = await run('check_release.sh', [app]);
+      expect(result.exitCode, isNot(0));
+    });
+
+    test('fails when otool lists no libraries', () async {
+      await tool('otool', r'printf "%s:\n" "$2"');
+      final result = await run('check_release.sh', [app]);
+      expect(result.exitCode, isNot(0));
+      expect(result.stderr, isNotEmpty);
+    });
+
+    test('fails when nm fails', () async {
+      await tool('nm', 'exit 1');
+      final result = await run('check_release.sh', [app]);
+      expect(result.exitCode, isNot(0));
+    });
+
+    test('fails when strings fails', () async {
+      await tool('strings', 'exit 1');
+      final result = await run('check_release.sh', [app]);
+      expect(result.exitCode, isNot(0));
+    });
+
+    test('fails when jq fails while reading samples', () async {
+      await tool('jq', r'''case "$*" in
+  *edition_retracted.json*) exit 1 ;;
+  *) PATH="${PATH#"$HOME/tools:"}" exec jq "$@" ;;
+esac''');
+      final result = await run('check_release.sh', [app]);
+      expect(result.exitCode, isNot(0));
+    });
+
+    test('fails when jq returns no samples', () async {
+      await tool('jq', r'''case "$*" in
+  *edition_retracted.json*) exit 0 ;;
+  *) PATH="${PATH#"$HOME/tools:"}" exec jq "$@" ;;
+esac''');
+      final result = await run('check_release.sh', [app]);
+      expect(result.exitCode, isNot(0));
+      expect(result.stderr, isNotEmpty);
+    });
   });
 }
