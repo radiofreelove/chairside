@@ -128,8 +128,19 @@ struct EditionScreen: View {
   // MARK: Buttons
 
   private var dockActions: DockActions {
+    let filter = model.filter
+    let filterLabel: String
+    if filter.savedOnly {
+      filterLabel = ChairsideCopy.filterSaved
+    } else if !filter.topics.isEmpty {
+      filterLabel = ChairsideCopy.dockFilterCount(count: filter.topics.count)
+    } else {
+      filterLabel = ChairsideCopy.dockFilter
+    }
     var actions = DockActions(tools: [
-      DockAction(label: ChairsideCopy.dockFilter, symbol: .filter) { sheet = .filter },
+      DockAction(label: filterLabel, symbol: .filter, isActive: !filter.isEverything) {
+        sheet = .filter
+      },
       DockAction(label: ChairsideCopy.dockComfort, symbol: .comfort) { sheet = .comfort },
       DockAction(label: ChairsideCopy.dockVisitPrep, symbol: .visitPrep) { sheet = .visitPrep },
       DockAction(label: ChairsideCopy.dockAbout, symbol: .about) { sheet = .about },
@@ -354,15 +365,61 @@ private struct StoryPage: View {
 
   var body: some View {
     let isFirst = place.current == 1
+    let filter = model.filter
     let header =
       isFirst
-      ? MastheadLayout.opening(theme, date: model.editionDate, place: place)
+      ? MastheadLayout.opening(
+        theme, date: model.editionDate, savedOnly: filter.savedOnly, place: place)
       : MastheadLayout.strip(theme, place: place)
+    let notice = isFirst ? model.editionNotice : nil
+    let showFilterBanner = isFirst && !filter.isEverything
     SheetPage(header: header, frame: frame) {
-      if isFirst, let notice = model.editionNotice {
-        ShadedPart { NoticeText(notice: notice, model: model) }
+      if notice != nil || showFilterBanner {
+        ShadedPart {
+          VStack(alignment: .leading, spacing: ChairsideLayoutTokens.Space.l) {
+            if let notice { NoticeText(notice: notice, model: model) }
+            if showFilterBanner {
+              FilterBanner(filter: filter, count: place.total, model: model)
+            }
+          }
+        }
       }
       StoryView(story: story, model: model, openWord: openWord)
+    }
+  }
+}
+
+/// Names the active filter on the first page and offers a one-tap reset.
+private struct FilterBanner: View {
+  let filter: StoryFilter
+  let count: Int
+  let model: ReaderModel
+
+  private var summary: String {
+    if filter.savedOnly {
+      return count == 1
+        ? ChairsideCopy.filterBannerSavedOne
+        : ChairsideCopy.filterBannerSaved(count: count)
+    }
+    let topics = CancerTag.allCases
+      .filter { filter.topics.contains($0) }
+      .map(\.rawValue)
+      .joined(separator: ", ")
+    return count == 1
+      ? ChairsideCopy.filterBannerTopicsOne(topics: topics)
+      : ChairsideCopy.filterBannerTopics(count: count, topics: topics)
+  }
+
+  private var buttonLabel: String {
+    filter.savedOnly ? ChairsideCopy.backToToday : ChairsideCopy.filterClear
+  }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: ChairsideLayoutTokens.Space.m) {
+      Words(summary, ChairsideType.note)
+      CapsuleGroup {
+        CapsuleButton(label: buttonLabel) { model.showEverything() }
+      }
     }
   }
 }
@@ -376,7 +433,7 @@ private struct NoticePage: View {
 
   var body: some View {
     let header = MastheadLayout.opening(
-      theme, date: model.editionDate, place: nil)
+      theme, date: model.editionDate, savedOnly: model.filter.savedOnly, place: nil)
     let notices = [model.editionNotice, model.emptyNotice].compactMap { $0 }
     SheetPage(header: header, frame: frame) {
       ForEach(notices, id: \.self) { notice in
@@ -403,9 +460,13 @@ private struct NoticeText: View {
         CapsuleGroup {
           CapsuleButton(label: ChairsideCopy.retry) { Task { await model.refresh() } }
         }
-      } else if notice == .filterEmpty || notice == .nothingSaved {
+      } else if notice == .filterEmpty {
         CapsuleGroup {
           CapsuleButton(label: ChairsideCopy.filterClear) { model.showEverything() }
+        }
+      } else if notice == .nothingSaved {
+        CapsuleGroup {
+          CapsuleButton(label: ChairsideCopy.backToToday) { model.showEverything() }
         }
       }
     }
@@ -426,9 +487,25 @@ private struct RestingPage: View {
   @Environment(\.requestReview) private var requestReview
 
   var body: some View {
+    let filter = model.filter
+    let isNoStories = model.emptyNotice == .noStories
+    let railWords: String
+    let headline: String
+    if let emptyNotice = model.emptyNotice {
+      railWords = ChairsideCopy.railEnd
+      headline = emptyNotice.text
+    } else if filter.savedOnly {
+      railWords = ChairsideCopy.railEndSaved
+      headline = ChairsideCopy.endCardSavedHeadline
+    } else if !filter.topics.isEmpty {
+      railWords = ChairsideCopy.railEndFiltered
+      headline = ChairsideCopy.endCardFilteredHeadline
+    } else {
+      railWords = ChairsideCopy.railEnd
+      headline = ChairsideCopy.endCardHeadline
+    }
     let header = MastheadLayout.strip(
-      theme, place: .end(of: model.stories.count), isClear: true)
-    let headline = model.emptyNotice?.text ?? ChairsideCopy.endCardHeadline
+      theme, place: .end(of: model.stories.count, words: railWords), isClear: true)
     ScrollingPage(header: header, frame: frame) {
       WindowLight(panes: ChairsideLayoutTokens.endCardLight)
     } content: {
@@ -439,6 +516,12 @@ private struct RestingPage: View {
           .inside(top: Space.xxxl)
         Words(ChairsideCopy.endCardReminder, ChairsideType.body)
           .inside(top: Space.l)
+        if !isNoStories && !filter.isEverything {
+          CapsuleGroup {
+            CapsuleButton(label: ChairsideCopy.backToToday) { model.showEverything() }
+          }
+          .inside(top: Space.xl)
+        }
         if let rows = frame.rows {
           DockRows(actions: rows).inside(top: Space.xxl)
         }

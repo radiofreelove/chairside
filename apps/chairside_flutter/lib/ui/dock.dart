@@ -14,7 +14,12 @@ import 'pressable.dart';
 @immutable
 final class DockAction {
   /// Creates a button that says [label].
-  const DockAction(this.label, this.icon, this.onPressed);
+  const DockAction(
+    this.label,
+    this.icon,
+    this.onPressed, {
+    this.isActive = false,
+  });
 
   /// What it says.
   final String label;
@@ -24,6 +29,9 @@ final class DockAction {
 
   /// What it does.
   final VoidCallback onPressed;
+
+  /// Whether this button reflects an active mode.
+  final bool isActive;
 }
 
 /// The buttons of one page.
@@ -254,24 +262,35 @@ class _Tool extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = ReaderTheme.of(context);
+    Widget content = Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      spacing: DockShape._iconGap,
+      children: [
+        LineDrawing(action.icon, color: theme.palette.primaryText),
+        Text(
+          action.label,
+          maxLines: 1,
+          softWrap: false,
+          overflow: TextOverflow.visible,
+          style: theme.text(ChairsideType.dockLabel),
+        ),
+      ],
+    );
+    if (action.isActive) {
+      content = DecoratedBox(
+        decoration: BoxDecoration(
+          color: theme.palette.wash,
+          border: Border.all(color: theme.palette.controlBorder, width: 1.25),
+          borderRadius: BorderRadius.circular(ChairsideTokens.radiusControl),
+        ),
+        child: content,
+      );
+    }
     return Pressable(
       label: action.label,
       order: order,
       onPressed: action.onPressed,
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        spacing: DockShape._iconGap,
-        children: [
-          LineDrawing(action.icon, color: theme.palette.primaryText),
-          Text(
-            action.label,
-            maxLines: 1,
-            softWrap: false,
-            overflow: TextOverflow.visible,
-            style: theme.text(ChairsideType.dockLabel),
-          ),
-        ],
-      ),
+      child: content,
     );
   }
 }
@@ -334,6 +353,8 @@ class DockRows extends StatelessWidget {
         Capsule(
           label: action.label,
           icon: action.icon,
+          isOn: action.isActive,
+          hasCheckMark: false,
           onPressed: action.onPressed,
         ),
     ],

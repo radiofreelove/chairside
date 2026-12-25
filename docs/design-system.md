@@ -177,8 +177,11 @@ Every fixed string that a reader sees or hears. The source is [`app_copy.dart`](
 | `mastheadTitle` | Chairside |
 | `mastheadPresenceLine` | Quiet company in the chair |
 | `mastheadDisclaimer` | Automated cancer research news · Educational only, not medical advice |
+| `mastheadSaved` | Saved stories |
 | `storyPosition` | Story {current} of {total} |
 | `railEnd` | End of today's edition |
+| `railEndSaved` | End of saved stories |
+| `railEndFiltered` | End of filtered stories |
 | `whyItMatters` | Why it matters |
 | `evidenceStep` | {label}, step {step} of {steps} |
 | `saveOff` | Save for my oncologist |
@@ -204,6 +207,7 @@ Every fixed string that a reader sees or hears. The source is [`app_copy.dart`](
 | `questionCount` | {count} of {limit} characters |
 | `verificationFooter` | Source-checked by code and cross-family AI audit · Not medical advice |
 | `dockFilter` | Filter |
+| `dockFilterCount` | Filter ({count}) |
 | `dockComfort` | Comfort |
 | `dockVisitPrep` | Visit prep |
 | `dockAbout` | About |
@@ -211,6 +215,8 @@ Every fixed string that a reader sees or hears. The source is [`app_copy.dart`](
 | `dockNext` | Next story |
 | `dockTop` | Back to top |
 | `endCardHeadline` | You're all caught up for today. Rest easy. |
+| `endCardSavedHeadline` | You've reached the end of your saved stories. |
+| `endCardFilteredHeadline` | You've reached the end of your filtered stories. |
 | `endCardReminder` | Bring any questions to your care team. |
 | `loading` | Getting today's edition |
 | `offlineCached` | You're offline. This is the latest edition you have. |
@@ -225,6 +231,11 @@ Every fixed string that a reader sees or hears. The source is [`app_copy.dart`](
 | `filterAll` | All Cancer Advances |
 | `filterSaved` | Saved |
 | `filterClear` | Show every topic |
+| `backToToday` | Back to today's edition |
+| `filterBannerSavedOne` | Showing 1 saved story. |
+| `filterBannerSaved` | Showing {count} saved stories. |
+| `filterBannerTopicsOne` | Showing 1 story for {topics}. |
+| `filterBannerTopics` | Showing {count} stories for {topics}. |
 | `filterEmpty` | No story today matches your topics. |
 | `comfortTitle` | Comfort |
 | `comfortLook` | Look |

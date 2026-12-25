@@ -1324,12 +1324,15 @@ enum ChairsideCopy {
   static let mastheadTitle = "Chairside"
   static let mastheadPresenceLine = "Quiet company in the chair"
   static let mastheadDisclaimer = "Automated cancer research news\u{A0}· Educational only, not medical advice"
+  static let mastheadSaved = "Saved stories"
 
   static func storyPosition(current: Int, total: Int) -> String {
     "Story \(current) of \(total)"
   }
 
   static let railEnd = "End of today's edition"
+  static let railEndSaved = "End of saved stories"
+  static let railEndFiltered = "End of filtered stories"
   static let whyItMatters = "Why it matters"
 
   static func evidenceStep(label: String, step: Int, steps: Int) -> String {
@@ -1371,6 +1374,11 @@ enum ChairsideCopy {
 
   static let verificationFooter = "Source-checked by code and cross-family AI audit\u{A0}· Not medical advice"
   static let dockFilter = "Filter"
+
+  static func dockFilterCount(count: Int) -> String {
+    "Filter (\(count))"
+  }
+
   static let dockComfort = "Comfort"
   static let dockVisitPrep = "Visit prep"
   static let dockAbout = "About"
@@ -1378,6 +1386,8 @@ enum ChairsideCopy {
   static let dockNext = "Next story"
   static let dockTop = "Back to top"
   static let endCardHeadline = "You're all caught up for today. Rest easy."
+  static let endCardSavedHeadline = "You've reached the end of your saved stories."
+  static let endCardFilteredHeadline = "You've reached the end of your filtered stories."
   static let endCardReminder = "Bring any questions to your care team."
   static let loading = "Getting today's edition"
   static let offlineCached = "You're offline. This is the latest edition you have."
@@ -1392,6 +1402,23 @@ enum ChairsideCopy {
   static let filterAll = "All Cancer Advances"
   static let filterSaved = "Saved"
   static let filterClear = "Show every topic"
+  static let backToToday = "Back to today's edition"
+  static let filterBannerSavedOne = "Showing 1 saved story."
+
+  static func filterBannerSaved(count: Int) -> String {
+    "Showing \(count) saved stories."
+  }
+
+
+  static func filterBannerTopicsOne(topics: String) -> String {
+    "Showing 1 story for \(topics)."
+  }
+
+
+  static func filterBannerTopics(count: Int, topics: String) -> String {
+    "Showing \(count) stories for \(topics)."
+  }
+
   static let filterEmpty = "No story today matches your topics."
   static let comfortTitle = "Comfort"
   static let comfortLook = "Look"

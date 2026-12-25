@@ -17,8 +17,9 @@ final class EditionPlace {
   EditionPlace.story(int this.current, this.total)
     : words = AppCopy.storyPosition(current, total);
 
-  /// The end of an edition of [total] stories.
-  const EditionPlace.end(this.total) : current = null, words = AppCopy.railEnd;
+  /// The end of a list of [total] stories.
+  const EditionPlace.end(this.total, {this.words = AppCopy.railEnd})
+    : current = null;
 
   /// The open story, or null at the end.
   final int? current;
@@ -273,16 +274,19 @@ final class MastheadLayout {
     required this.scrollsAway,
   });
 
-  /// The header of the first page, with the day of the edition.
+  /// The header of the first page, with the day of the edition or saved mode.
   factory MastheadLayout.opening(
     ReaderThemeData theme, {
     required CalendarDate? date,
+    bool savedOnly = false,
     EditionPlace? place,
   }) => MastheadLayout._measured(
     theme,
     place: place,
     words: [
-      if (date != null)
+      if (savedOnly)
+        (text: AppCopy.mastheadSaved, style: theme.text(ChairsideType.date))
+      else if (date != null)
         (text: formatEditionDate(date), style: theme.text(ChairsideType.date)),
       (
         text: AppCopy.mastheadPresenceLine,

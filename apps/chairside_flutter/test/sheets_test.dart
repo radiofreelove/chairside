@@ -51,7 +51,7 @@ void main() {
         tester,
         state: const ReaderState(filter: StoryFilter(topics: {CancerTag.lung})),
       );
-      await reader.press(AppCopy.dockFilter);
+      await reader.press(AppCopy.dockFilterCount(1));
       await reader.press(AppCopy.filterAll);
       await reader.press(AppCopy.sheetClose);
       expect(find.text(AppCopy.storyPosition(1, 6)), findsOneWidget);

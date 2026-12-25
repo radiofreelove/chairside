@@ -72,6 +72,17 @@ void main() {
 
   test('fills the blanks of a template', () {
     expect(AppCopy.storyPosition(2, 6), 'Story 2 of 6');
+    expect(AppCopy.dockFilterCount(2), 'Filter (2)');
+    expect(AppCopy.filterBannerSaved(1), 'Showing 1 saved story.');
+    expect(AppCopy.filterBannerSaved(3), 'Showing 3 saved stories.');
+    expect(
+      AppCopy.filterBannerTopics(1, 'Breast'),
+      'Showing 1 story for Breast.',
+    );
+    expect(
+      AppCopy.filterBannerTopics(3, 'Breast, Lung'),
+      'Showing 3 stories for Breast, Lung.',
+    );
     expect(
       AppCopy.evidenceStep('Strong evidence', 3, 4),
       'Strong evidence, step 3 of 4',

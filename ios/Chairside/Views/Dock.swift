@@ -8,6 +8,9 @@ struct DockAction {
   /// The symbol beside or above the words.
   let symbol: Symbol
 
+  /// Whether this button reflects an active mode.
+  var isActive = false
+
   /// What it does.
   let perform: @MainActor () -> Void
 }
@@ -172,7 +175,8 @@ struct Dock: View {
   }
 
   private var tools: some View {
-    HStack(spacing: Tokens.Target.gap) {
+    let shape = RoundedRectangle(cornerRadius: Tokens.Radius.control)
+    return HStack(spacing: Tokens.Target.gap) {
       ForEach(Array(actions.tools.enumerated()), id: \.offset) { index, action in
         Button(action: action.perform) {
           VStack(spacing: DockShape.symbolGap) {
@@ -182,6 +186,13 @@ struct Dock: View {
               .fixedSize()
           }
           .frame(maxWidth: .infinity, maxHeight: .infinity)
+          .background(action.isActive ? Color(token: theme.palette.wash) : .clear, in: shape)
+          .overlay {
+            if action.isActive {
+              shape.strokeBorder(
+                Color(token: theme.palette.controlBorder), lineWidth: Outline.width)
+            }
+          }
         }
         .buttonStyle(PressStyle())
         .accessibilitySortPriority(order(index))
@@ -291,6 +302,8 @@ struct DockRows: View {
   }
 
   private func row(_ action: DockAction) -> some View {
-    CapsuleButton(label: action.label, symbol: action.symbol, action: action.perform)
+    CapsuleButton(
+      label: action.label, symbol: action.symbol, isLit: action.isActive, hasCheckMark: false,
+      action: action.perform)
   }
 }

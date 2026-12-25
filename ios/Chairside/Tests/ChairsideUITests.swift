@@ -169,12 +169,14 @@ final class ReaderJourneyTests: XCTestCase {
     XCTAssertEqual(reader.toggle(ChairsideCopy.filterAll).value as? String, "0")
     reader.closeSheet()
     reader.expect(reader.text(ChairsideCopy.storyPosition(current: 1, total: 1)))
+    reader.expect(reader.text(ChairsideCopy.filterBannerTopicsOne(topics: CancerTag.lung.rawValue)))
 
-    reader.press(ChairsideCopy.dockFilter)
+    reader.press(ChairsideCopy.dockFilterCount(count: 1))
     reader.press(reader.toggle(ChairsideCopy.filterSaved))
     reader.closeSheet()
+    reader.expect(reader.text(ChairsideCopy.mastheadSaved))
     reader.expect(reader.text(ChairsideCopy.visitEmpty))
-    reader.press(ChairsideCopy.filterClear)
+    reader.press(ChairsideCopy.backToToday)
     reader.expect(reader.text(ChairsideCopy.storyPosition(current: 1, total: 6)))
   }
 

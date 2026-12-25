@@ -93,13 +93,24 @@ class _EditionScreenState extends State<EditionScreen> {
   Widget build(BuildContext context) {
     final theme = ReaderTheme.of(context);
     final controller = ReaderScope.of(context, aspect: ReaderAspect.navigation);
+    final filter = ReaderScope.of(
+      context,
+      aspect: ReaderAspect.filter,
+    ).state.filter;
     final ReaderController(:deck, :stories) = controller;
+    final filterLabel = switch (filter) {
+      StoryFilter(savedOnly: true) => AppCopy.filterSaved,
+      StoryFilter(:final topics) when topics.isNotEmpty =>
+        AppCopy.dockFilterCount(topics.length),
+      _ => AppCopy.dockFilter,
+    };
     final actions = DockActions(
       tools: [
         DockAction(
-          AppCopy.dockFilter,
+          filterLabel,
           LineIcon.filter,
           () => _openSheet(const FilterSheet()),
+          isActive: !filter.isEverything,
         ),
         DockAction(
           AppCopy.dockComfort,
@@ -146,12 +157,24 @@ class _EditionScreenState extends State<EditionScreen> {
     final (key, page) = switch (controller.emptyNote) {
       ReaderNotice.noStories => (
         'end',
-        _RestingPage(after: after, headline: ReaderNotice.noStories.text),
+        _RestingPage(
+          after: after,
+          headline: ReaderNotice.noStories.text,
+          isNoStories: true,
+        ),
       ),
       _ when stories.isEmpty => ('notice', _NoticePage(after: after)),
       _ when deck.isAtEnd => (
         'end',
-        _RestingPage(after: after, headline: AppCopy.endCardHeadline),
+        _RestingPage(
+          after: after,
+          headline: switch (filter) {
+            StoryFilter(savedOnly: true) => AppCopy.endCardSavedHeadline,
+            StoryFilter(:final topics) when topics.isNotEmpty =>
+              AppCopy.endCardFilteredHeadline,
+            _ => AppCopy.endCardHeadline,
+          },
+        ),
       ),
       _ => (
         stories[deck.index].id,
@@ -442,23 +465,77 @@ class _StoryPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = ReaderTheme.of(context);
     final controller = ReaderScope.of(context, aspect: ReaderAspect.edition);
+    final filter = ReaderScope.of(
+      context,
+      aspect: ReaderAspect.filter,
+    ).state.filter;
     final isFirst = place.current == 1;
     final note = isFirst ? controller.editionNote : null;
+    final showFilterBanner = isFirst && !filter.isEverything;
     return _SheetPage(
       header: isFirst
           ? MastheadLayout.opening(
               theme,
               date: controller.state.edition?.editionDate,
+              savedOnly: filter.savedOnly,
               place: place,
             )
           : MastheadLayout.strip(theme, place: place),
       after: after,
       children: [
-        if (note != null) ShadedPart(child: _Notice(note)),
+        if (note != null || showFilterBanner)
+          ShadedPart(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: ChairsideTokens.spaceL,
+              children: [
+                if (note != null) _Notice(note),
+                if (showFilterBanner)
+                  _FilterBanner(filter: filter, count: place.total),
+              ],
+            ),
+          ),
         StorySheet(
           story: story,
           controller: controller,
           onOpenWord: onOpenWord,
+        ),
+      ],
+    );
+  }
+}
+
+/// Names the active filter on the first page and offers a one-tap reset.
+class _FilterBanner extends StatelessWidget {
+  const _FilterBanner({required this.filter, required this.count});
+
+  final StoryFilter filter;
+  final int count;
+
+  String get _summary {
+    if (filter.savedOnly) return AppCopy.filterBannerSaved(count);
+    final topics = [
+      for (final tag in CancerTag.values)
+        if (filter.topics.contains(tag)) tag.wire,
+    ].join(', ');
+    return AppCopy.filterBannerTopics(count, topics);
+  }
+
+  String get _buttonLabel =>
+      filter.savedOnly ? AppCopy.backToToday : AppCopy.filterClear;
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = ReaderScope.read(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: ChairsideTokens.spaceM,
+      children: [
+        Text(_summary, style: ReaderTheme.of(context).text(ChairsideType.note)),
+        CapsuleGroup(
+          children: [
+            Capsule(label: _buttonLabel, onPressed: controller.showEverything),
+          ],
         ),
       ],
     );
@@ -480,8 +557,12 @@ class _Notice extends StatelessWidget {
         AppCopy.retry,
         () => unawaited(controller.refresh()),
       ),
-      ReaderNotice.filterEmpty || ReaderNotice.nothingSaved => (
+      ReaderNotice.filterEmpty => (
         AppCopy.filterClear,
+        controller.showEverything,
+      ),
+      ReaderNotice.nothingSaved => (
+        AppCopy.backToToday,
         controller.showEverything,
       ),
       _ => null,
@@ -512,10 +593,15 @@ class _NoticePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final controller = ReaderScope.of(context, aspect: ReaderAspect.edition);
+    final filter = ReaderScope.of(
+      context,
+      aspect: ReaderAspect.filter,
+    ).state.filter;
     return _SheetPage(
       header: MastheadLayout.opening(
         ReaderTheme.of(context),
         date: controller.state.edition?.editionDate,
+        savedOnly: filter.savedOnly,
       ),
       after: after,
       children: [
@@ -531,19 +617,34 @@ class _NoticePage extends StatelessWidget {
 
 /// The last page. It has nothing left to do.
 class _RestingPage extends StatelessWidget {
-  const _RestingPage({required this.after, required this.headline});
+  const _RestingPage({
+    required this.after,
+    required this.headline,
+    this.isNoStories = false,
+  });
 
   final _AfterPage after;
   final String headline;
+  final bool isNoStories;
 
   @override
   Widget build(BuildContext context) {
     final theme = ReaderTheme.of(context);
+    final controller = ReaderScope.of(context, aspect: ReaderAspect.navigation);
+    final filter = ReaderScope.of(
+      context,
+      aspect: ReaderAspect.filter,
+    ).state.filter;
+    final railWords = switch (filter) {
+      _ when isNoStories => AppCopy.railEnd,
+      StoryFilter(savedOnly: true) => AppCopy.railEndSaved,
+      StoryFilter(:final topics) when topics.isNotEmpty =>
+        AppCopy.railEndFiltered,
+      _ => AppCopy.railEnd,
+    };
     final header = MastheadLayout.strip(
       theme,
-      place: EditionPlace.end(
-        ReaderScope.of(context, aspect: ReaderAspect.navigation).stories.length,
-      ),
+      place: EditionPlace.end(controller.stories.length, words: railWords),
       isClear: true,
     );
     return _ScrollingPage(
@@ -575,6 +676,18 @@ class _RestingPage extends StatelessWidget {
                   style: theme.text(ChairsideType.body),
                 ),
               ),
+              if (!isNoStories && !filter.isEverything)
+                Inside(
+                  top: ChairsideTokens.spaceXl,
+                  child: CapsuleGroup(
+                    children: [
+                      Capsule(
+                        label: AppCopy.backToToday,
+                        onPressed: controller.showEverything,
+                      ),
+                    ],
+                  ),
+                ),
               if (after.rows case final rows?)
                 Inside(top: ChairsideTokens.spaceXxl, child: rows),
               SizedBox(height: after.room),

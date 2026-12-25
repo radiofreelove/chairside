@@ -10,7 +10,7 @@ It is not in the App Store yet. The [roadmap](roadmap.md) shows what is missing.
 | --- | --- |
 | Story | One page for each story, six at most, then a resting page |
 | Study notes | How the treatment works, what is still unknown, and words to know, folded away until someone wants them |
-| Filter | 13 topics, saved stories, or everything |
+| Filter | 13 topics, saved stories, or everything. When a topic or saved filter is active, the dock button names it (`Saved` or `Filter (N)`), the first page opens with a shaded summary banner and reset button, saved mode replaces today's date in the masthead with `Saved stories`, and the resting page names the end of the filtered or saved list with a button back to today's edition. |
 | Comfort | Light or evening colors, three steps of text size on top of the device's own, and the side of the thumb |
 | Visit prep | Saved stories with a private question each, a note for the visit, and one page to share or print |
 | About | How stories are made, links to the method, the corrections, and the privacy policy, and a way to report an error |

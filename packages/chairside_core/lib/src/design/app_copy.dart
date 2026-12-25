@@ -20,11 +20,20 @@ abstract final class AppCopy {
       'Automated cancer research news\u00A0· Educational only, not medical '
       'advice';
 
+  /// The mode line under the name when showing saved stories.
+  static const mastheadSaved = 'Saved stories';
+
   /// Where the reader is in the edition.
   static const storyPositionTemplate = 'Story {current} of {total}';
 
   /// The rail text on the resting end card.
   static const railEnd = "End of today's edition";
+
+  /// The rail text on the resting end card in saved mode.
+  static const railEndSaved = 'End of saved stories';
+
+  /// The rail text on the resting end card when topic filters are active.
+  static const railEndFiltered = 'End of filtered stories';
 
   /// What the voice says before the first paragraph.
   ///
@@ -107,6 +116,9 @@ abstract final class AppCopy {
   /// The dock button for topics.
   static const dockFilter = 'Filter';
 
+  /// The dock button for topics when one or more topics are active.
+  static const dockFilterCountTemplate = 'Filter ({count})';
+
   /// The dock button for reading comfort.
   static const dockComfort = 'Comfort';
 
@@ -127,6 +139,14 @@ abstract final class AppCopy {
 
   /// The resting headline at the end of the edition.
   static const endCardHeadline = "You're all caught up for today. Rest easy.";
+
+  /// The resting headline at the end of saved stories.
+  static const endCardSavedHeadline =
+      "You've reached the end of your saved stories.";
+
+  /// The resting headline at the end of topic-filtered stories.
+  static const endCardFilteredHeadline =
+      "You've reached the end of your filtered stories.";
 
   /// The reminder at the end of the edition.
   static const endCardReminder = 'Bring any questions to your care team.';
@@ -177,6 +197,22 @@ abstract final class AppCopy {
 
   /// The button that clears every topic.
   static const filterClear = 'Show every topic';
+
+  /// The button that returns from saved or filtered views to today's edition.
+  static const backToToday = "Back to today's edition";
+
+  /// Shown on the first page when one saved story is active.
+  static const filterBannerSavedOne = 'Showing 1 saved story.';
+
+  /// Shown on the first page when multiple saved stories are active.
+  static const filterBannerSavedTemplate = 'Showing {count} saved stories.';
+
+  /// Shown on the first page when one story matches active topic filters.
+  static const filterBannerTopicsOneTemplate = 'Showing 1 story for {topics}.';
+
+  /// Shown on the first page when multiple stories match active topic filters.
+  static const filterBannerTopicsTemplate =
+      'Showing {count} stories for {topics}.';
 
   /// Shown when no story matches the chosen topics.
   static const filterEmpty = 'No story today matches your topics.';
@@ -320,6 +356,27 @@ abstract final class AppCopy {
     {'current': '$current', 'total': '$total'},
   );
 
+  /// The dock Filter label when [count] topics are active.
+  static String dockFilterCount(int count) =>
+      fillCopy(dockFilterCountTemplate, {'count': '$count'});
+
+  /// The active banner text when [count] saved stories are shown.
+  static String filterBannerSaved(int count) => count == 1
+      ? filterBannerSavedOne
+      : fillCopy(filterBannerSavedTemplate, {'count': '$count'});
+
+  /// The active banner text when 1 story matches [topics].
+  static String filterBannerTopicsOne(String topics) =>
+      fillCopy(filterBannerTopicsOneTemplate, {'topics': topics});
+
+  /// The active banner text when [count] stories match [topics].
+  static String filterBannerTopics(int count, String topics) => count == 1
+      ? filterBannerTopicsOne(topics)
+      : fillCopy(filterBannerTopicsTemplate, {
+          'count': '$count',
+          'topics': topics,
+        });
+
   /// The evidence meter in words, such as `Strong evidence, step 3 of 4`.
   static String evidenceStep(String label, int step, int steps) => fillCopy(
     evidenceStepTemplate,
@@ -372,8 +429,11 @@ abstract final class AppCopy {
     'mastheadTitle': mastheadTitle,
     'mastheadPresenceLine': mastheadPresenceLine,
     'mastheadDisclaimer': mastheadDisclaimer,
+    'mastheadSaved': mastheadSaved,
     'storyPosition': storyPositionTemplate,
     'railEnd': railEnd,
+    'railEndSaved': railEndSaved,
+    'railEndFiltered': railEndFiltered,
     'whyItMatters': whyItMatters,
     'evidenceStep': evidenceStepTemplate,
     'saveOff': saveOff,
@@ -399,6 +459,7 @@ abstract final class AppCopy {
     'questionCount': questionCountTemplate,
     'verificationFooter': verificationFooter,
     'dockFilter': dockFilter,
+    'dockFilterCount': dockFilterCountTemplate,
     'dockComfort': dockComfort,
     'dockVisitPrep': dockVisitPrep,
     'dockAbout': dockAbout,
@@ -406,6 +467,8 @@ abstract final class AppCopy {
     'dockNext': dockNext,
     'dockTop': dockTop,
     'endCardHeadline': endCardHeadline,
+    'endCardSavedHeadline': endCardSavedHeadline,
+    'endCardFilteredHeadline': endCardFilteredHeadline,
     'endCardReminder': endCardReminder,
     'loading': loading,
     'offlineCached': offlineCached,
@@ -420,6 +483,11 @@ abstract final class AppCopy {
     'filterAll': filterAll,
     'filterSaved': filterSaved,
     'filterClear': filterClear,
+    'backToToday': backToToday,
+    'filterBannerSavedOne': filterBannerSavedOne,
+    'filterBannerSaved': filterBannerSavedTemplate,
+    'filterBannerTopicsOne': filterBannerTopicsOneTemplate,
+    'filterBannerTopics': filterBannerTopicsTemplate,
     'filterEmpty': filterEmpty,
     'comfortTitle': comfortTitle,
     'comfortLook': comfortLook,

@@ -191,8 +191,13 @@ void main() {
       tester,
       state: const ReaderState(filter: StoryFilter(savedOnly: true)),
     );
+    expect(find.text(AppCopy.mastheadSaved), findsOneWidget);
+    expect(
+      find.text(formatEditionDate(sampleEdition.editionDate)),
+      findsNothing,
+    );
     expect(find.text(AppCopy.visitEmpty), findsOneWidget);
-    await reader.press(AppCopy.filterClear);
+    await reader.press(AppCopy.backToToday);
     expect(find.text(AppCopy.storyPosition(1, 6)), findsOneWidget);
   });
 
