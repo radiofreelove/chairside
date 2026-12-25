@@ -23,19 +23,6 @@ void main() {
     ],
   );
 
-  BoxDecoration? activeDockDecoration(WidgetTester tester, String label) {
-    final button = find.byWidgetPredicate(
-      (widget) => widget is Pressable && widget.label == label,
-    );
-    final boxes = find.descendant(
-      of: button,
-      matching: find.byType(DecoratedBox),
-    );
-    if (boxes.evaluate().isEmpty) return null;
-    return tester.widget<DecoratedBox>(boxes.first).decoration
-        as BoxDecoration?;
-  }
-
   testWidgets('topic filter shows banner on every story page, worded active '
       'dock button, and filtered resting page', (tester) async {
     final topics = {CancerTag.breast, CancerTag.lung};

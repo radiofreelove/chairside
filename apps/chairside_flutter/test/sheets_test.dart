@@ -534,7 +534,7 @@ void main() {
         expect(find.text(AppCopy.visitRemoveConfirmQuestion), findsOneWidget);
         expect(
           FocusManager.instance.primaryFocus?.debugLabel,
-          'keepSaved:${story.id}',
+          'keep:${story.id}',
         );
 
         await reader.press(AppCopy.visitKeepSaved);
@@ -573,8 +573,18 @@ void main() {
           );
           await tester.scrollUntilVisible(
             removeLast,
-            200,
-            scrollable: find.byType(Scrollable).last,
+            250,
+            maxScrolls: 200,
+            scrollable: find
+                .descendant(
+                  of: find.byType(ReaderSheet),
+                  matching: find.byType(Scrollable),
+                )
+                .first,
+          );
+          await Scrollable.ensureVisible(
+            tester.element(removeLast),
+            alignment: 0.5,
           );
           await tester.pumpAndSettle();
           await tester.tap(removeLast);
