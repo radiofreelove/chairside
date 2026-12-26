@@ -111,8 +111,13 @@ abstract final class AppCopy {
   static const privateNoteLabel =
       'Question for my oncologist (up to 280 characters, private)';
 
-  /// How much of the question field is used.
+  /// How much of a private text field is used.
   static const questionCountTemplate = '{count} of {limit} characters';
+
+  /// Shown below a private text field when typed or pasted text is trimmed to
+  /// its limit.
+  static const textTrimmedTemplate =
+      'Text past {limit} characters was trimmed.';
 
   /// The line at the foot of every story.
   static const verificationFooter =
@@ -134,9 +139,15 @@ abstract final class AppCopy {
   /// retracted.
   static const dockVisitPrepCountTemplate = 'Visit ({count})';
 
-  /// The accessible label of the Visit prep dock button when a saved story was
+  /// The accessible label of the Visit prep dock button when 1 saved story was
   /// retracted.
-  static const dockVisitPrepRetracted = 'Visit prep, retracted story to review';
+  static const dockVisitPrepRetractedOne =
+      'Visit (1), retracted story to review';
+
+  /// The accessible label of the Visit prep dock button when multiple saved
+  /// stories were retracted.
+  static const dockVisitPrepRetractedManyTemplate =
+      'Visit ({count}), retracted stories to review';
 
   /// The dock button for the publication's own facts.
   static const dockAbout = 'About';
@@ -217,16 +228,16 @@ abstract final class AppCopy {
   /// The button that returns from saved or filtered views to today's edition.
   static const backToToday = "Back to today's edition";
 
-  /// Shown on the first page when one saved story is active.
+  /// Shown on each story page when one saved story is active.
   static const filterBannerSavedOne = 'Showing 1 saved story.';
 
-  /// Shown on the first page when multiple saved stories are active.
+  /// Shown on each story page when multiple saved stories are active.
   static const filterBannerSavedTemplate = 'Showing {count} saved stories.';
 
-  /// Shown on the first page when one story matches active topic filters.
+  /// Shown on each story page when one story matches active topic filters.
   static const filterBannerTopicsOneTemplate = 'Showing 1 story for {topics}.';
 
-  /// Shown on the first page when multiple stories match active topic filters.
+  /// Shown on each story page when multiple stories match active topic filters.
   static const filterBannerTopicsTemplate =
       'Showing {count} stories for {topics}.';
 
@@ -305,7 +316,8 @@ abstract final class AppCopy {
       'Nothing saved yet. Save a story to bring it to your next visit.';
 
   /// The label of the free-text visit note.
-  static const visitNoteLabel = 'Notes for this visit (private)';
+  static const visitNoteLabel =
+      'Notes for this visit (up to 4,000 characters, private)';
 
   /// The button that shares visit prep as text.
   static const visitShare = 'Share';
@@ -344,11 +356,17 @@ abstract final class AppCopy {
   /// The accessible label of the button that opens a specific saved story.
   static const visitReadStoryLabelTemplate = '$visitReadStory: {headline}';
 
+  /// The accessible label of the source link for a specific saved story.
+  static const visitSourceLinkLabelTemplate = '$sourceLink: {headline}';
+
   /// The accessible label of the button that removes a specific saved story.
   static const visitRemoveStoryTemplate = '$visitRemove {headline}';
 
   /// Announced after a saved story is removed from visit prep.
   static const visitRemovedTemplate = 'Removed from visit prep: {headline}';
+
+  /// Announced after a removed saved story is restored to visit prep.
+  static const visitRestoredTemplate = 'Restored to visit prep: {headline}';
 
   /// When a story was saved, shown on its visit prep card.
   static const visitSavedTemplate = 'Saved {date}';
@@ -381,6 +399,16 @@ abstract final class AppCopy {
   /// Shown above Share and Print in visit prep when retracted stories exist.
   static const visitRetractedExcluded =
       'Retracted stories are left out when you share or print.';
+
+  /// Shown in visit prep when only retracted stories remain and the visit note
+  /// is empty.
+  static const visitRetractedOnly =
+      'Retracted stories are left out when you share or print. Add a visit '
+      'note or save an active story to share or print.';
+
+  /// Label above a saved question on a retracted story.
+  static const retractedQuestionLabel =
+      'Saved question (not included when you share or print)';
 
   /// The title of the about sheet.
   static const aboutTitle = 'About Chairside';
@@ -443,6 +471,12 @@ abstract final class AppCopy {
   static String dockVisitPrepCount(int count) =>
       fillCopy(dockVisitPrepCountTemplate, {'count': '$count'});
 
+  /// The accessible label of the dock Visit prep button when [count] saved
+  /// stories were retracted.
+  static String dockVisitPrepRetracted(int count) => count == 1
+      ? dockVisitPrepRetractedOne
+      : fillCopy(dockVisitPrepRetractedManyTemplate, {'count': '$count'});
+
   /// The active banner text when [count] saved stories are shown.
   static String filterBannerSaved(int count) => count == 1
       ? filterBannerSavedOne
@@ -482,6 +516,10 @@ abstract final class AppCopy {
   static String visitReadStoryLabel(String headline) =>
       fillCopy(visitReadStoryLabelTemplate, {'headline': headline});
 
+  /// The accessible label of the source link for [headline].
+  static String visitSourceLinkLabel(String headline) =>
+      fillCopy(visitSourceLinkLabelTemplate, {'headline': headline});
+
   /// The accessible label of the remove button for [headline].
   static String visitRemoveStory(String headline) =>
       fillCopy(visitRemoveStoryTemplate, {'headline': headline});
@@ -490,15 +528,21 @@ abstract final class AppCopy {
   static String visitRemoved(String headline) =>
       fillCopy(visitRemovedTemplate, {'headline': headline});
 
+  /// What assistive technology announces after [headline] is restored.
+  static String visitRestored(String headline) =>
+      fillCopy(visitRestoredTemplate, {'headline': headline});
+
   /// When a story was saved, such as `Saved 15 January 2027`.
   static String visitSaved(String date) =>
       fillCopy(visitSavedTemplate, {'date': date});
 
-  /// How many characters of the question are used.
-  static String questionCount(int count) => fillCopy(questionCountTemplate, {
-    'count': '$count',
-    'limit': '$maxQuestionLength',
-  });
+  /// How many characters of a private text field are used.
+  static String questionCount(int count, {int limit = maxQuestionLength}) =>
+      fillCopy(questionCountTemplate, {'count': '$count', 'limit': '$limit'});
+
+  /// Shown when text typed or pasted into a private field exceeds [limit].
+  static String textTrimmed(int limit) =>
+      fillCopy(textTrimmedTemplate, {'limit': '$limit'});
 
   /// A filter toggle label with its inline story count, such as `Breast (2)`.
   static String filterCount(String label, int count) =>
@@ -574,13 +618,15 @@ abstract final class AppCopy {
     'auditStamp': auditStampTemplate,
     'privateNoteLabel': privateNoteLabel,
     'questionCount': questionCountTemplate,
+    'textTrimmed': textTrimmedTemplate,
     'verificationFooter': verificationFooter,
     'dockFilter': dockFilter,
     'dockFilterCount': dockFilterCountTemplate,
     'dockComfort': dockComfort,
     'dockVisitPrep': dockVisitPrep,
     'dockVisitPrepCount': dockVisitPrepCountTemplate,
-    'dockVisitPrepRetracted': dockVisitPrepRetracted,
+    'dockVisitPrepRetractedOne': dockVisitPrepRetractedOne,
+    'dockVisitPrepRetractedMany': dockVisitPrepRetractedManyTemplate,
     'dockAbout': dockAbout,
     'dockPrevious': dockPrevious,
     'dockNext': dockNext,
@@ -644,8 +690,10 @@ abstract final class AppCopy {
     'visitReadStory': visitReadStory,
     'visitQuestionLabel': visitQuestionLabelTemplate,
     'visitReadStoryLabel': visitReadStoryLabelTemplate,
+    'visitSourceLinkLabel': visitSourceLinkLabelTemplate,
     'visitRemoveStory': visitRemoveStoryTemplate,
     'visitRemoved': visitRemovedTemplate,
+    'visitRestored': visitRestoredTemplate,
     'visitSaved': visitSavedTemplate,
     'visitStories': visitStories,
     'visitQuestion': visitQuestion,
@@ -655,6 +703,8 @@ abstract final class AppCopy {
     'retractedSavedNotice': retractedSavedNotice,
     'reviewVisitPrep': reviewVisitPrep,
     'visitRetractedExcluded': visitRetractedExcluded,
+    'visitRetractedOnly': visitRetractedOnly,
+    'retractedQuestionLabel': retractedQuestionLabel,
     'aboutTitle': aboutTitle,
     'aboutWhat': aboutWhat,
     'aboutMethod': aboutMethod,

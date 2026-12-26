@@ -240,6 +240,7 @@ void main() {
       'name': 'corrections',
       'path': 'config/corrections.json',
       'if-no-files-found': 'error',
+      'overwrite': true,
     });
   });
 
@@ -352,6 +353,7 @@ void main() {
     );
     expect((upload['with'] as YamlMap)['name'], 'ios-test-products');
     expect((upload['with'] as YamlMap)['retention-days'], 1);
+    expect((upload['with'] as YamlMap)['overwrite'], isTrue);
 
     expect(
       screenRuns.where((it) => it.contains('xcodebuild build-for-testing')),
@@ -572,6 +574,106 @@ void main() {
     );
   });
 
+  test('only the website deploy and corrections caller jobs have site provenance permissions', () {
+    final siteDeploy = workflows['site-deploy.yml']!;
+    expect(siteDeploy['permissions'], {'contents': 'read'});
+    final siteJobs = siteDeploy['jobs'] as YamlMap;
+    expect((siteJobs['deploy'] as YamlMap)['permissions'], {
+      'contents': 'read',
+      'id-token': 'write',
+      'attestations': 'write',
+    });
+
+    final publishCorrections = workflows['publish-corrections.yml']!;
+    expect(publishCorrections['permissions'], {'contents': 'read'});
+    final publishJobs = publishCorrections['jobs'] as YamlMap;
+    expect((publishJobs['website'] as YamlMap)['permissions'], {
+      'actions': 'read',
+      'contents': 'read',
+      'id-token': 'write',
+      'attestations': 'write',
+    });
+    expect((publishJobs['branch'] as YamlMap)['permissions'], {
+      'actions': 'read',
+      'contents': 'write',
+    });
+
+    for (final name in _publishing) {
+      final workflow = workflows[name]!;
+      expect(workflow['permissions'], {'contents': 'read'}, reason: name);
+      final jobs = workflow['jobs'] as YamlMap;
+      for (final MapEntry(key: jobName, value: job) in jobs.entries) {
+        final rights = (job as YamlMap)['permissions'];
+        if (jobName == 'corrections') {
+          expect(rights, {
+            'actions': 'read',
+            'contents': 'write',
+            'id-token': 'write',
+            'attestations': 'write',
+          }, reason: '$name.$jobName');
+        } else if (rights is YamlMap) {
+          expect(
+            rights.keys,
+            isNot(anyElement(isIn(['id-token', 'attestations']))),
+            reason: '$name.$jobName',
+          );
+        }
+      }
+    }
+  });
+
+  test('website deploy jobs record a sorted SHA-256 manifest and attest provenance before publishing', () {
+    const targets = {
+      'site-deploy.yml': 'deploy',
+      'publish-corrections.yml': 'website',
+    };
+    for (final MapEntry(key: workflowName, value: jobName) in targets.entries) {
+      final jobs = workflows[workflowName]!['jobs'] as YamlMap;
+      final steps = ((jobs[jobName] as YamlMap)['steps'] as YamlList)
+          .cast<YamlMap>()
+          .toList();
+      final build = steps.indexWhere(
+        (step) => step['name'] == 'Build the website',
+      );
+      final manifest = steps.indexWhere(
+        (step) => '${step['run']}'.contains('GITHUB_STEP_SUMMARY'),
+      );
+      final attest = steps.indexWhere(
+        (step) =>
+            '${step['uses']}'.startsWith('actions/attest-build-provenance@'),
+      );
+      final publish = steps.indexWhere(
+        (step) => '${step['run']}'.contains('deploy-site'),
+      );
+
+      expect(build, greaterThanOrEqualTo(0), reason: workflowName);
+      expect(manifest, greaterThan(build), reason: workflowName);
+      expect(attest, greaterThan(manifest), reason: workflowName);
+      expect(publish, greaterThan(attest), reason: workflowName);
+
+      expect(
+        '${steps[manifest]['run']}',
+        allOf(
+          contains('LC_ALL=C'),
+          contains('sha256sum'),
+          contains('build/site-manifest.sha256'),
+          contains('GITHUB_STEP_SUMMARY'),
+        ),
+        reason: workflowName,
+      );
+      expect(
+        steps[attest]['uses'],
+        matches(RegExp(r'^actions/attest-build-provenance@[0-9a-f]{40}$')),
+        reason: workflowName,
+      );
+      expect(
+        steps[attest]['with'],
+        containsPair('subject-path', 'build/site-manifest.sha256'),
+        reason: workflowName,
+      );
+    }
+  });
+
   test('the last check waits for every other one', () {
     final jobs = workflows['ci.yml']!['jobs'] as YamlMap;
     final last = jobs['passed'] as YamlMap;
@@ -647,6 +749,51 @@ void main() {
     expect(pubGetIndex, greaterThan(flutterIndex));
     expect(steps[flutterIndex]['with'], containsPair('cache', isTrue));
     expect(duplicateCacheSteps, isEmpty);
+  });
+
+  test('every artifact upload enables overwrite so re-runs do not collide', () {
+    var uploads = 0;
+
+    for (final MapEntry(key: name, value: workflow) in workflows.entries) {
+      for (final step in stepsOf(workflow)) {
+        if ('${step['uses'] ?? ''}'.startsWith('actions/upload-artifact@')) {
+          uploads++;
+          final inputs = step['with'] as YamlMap?;
+          expect(
+            inputs,
+            containsPair('overwrite', true),
+            reason: '$name (${inputs?['name']})',
+          );
+        }
+      }
+    }
+
+    final actionsFolder = Directory(
+      p.join(repositoryRoot(), '.github', 'actions'),
+    );
+    for (final entity in actionsFolder.listSync(recursive: true)) {
+      if (entity is! File) continue;
+      final base = p.basename(entity.path);
+      if (base != 'action.yml' && base != 'action.yaml') continue;
+      final action = loadYaml(entity.readAsStringSync()) as YamlMap;
+      final runs = action['runs'] as YamlMap?;
+      final steps = (runs?['steps'] as YamlList? ?? const <Object?>[])
+          .cast<YamlMap>();
+      final relative = p.relative(entity.path, from: repositoryRoot());
+      for (final step in steps) {
+        if ('${step['uses'] ?? ''}'.startsWith('actions/upload-artifact@')) {
+          uploads++;
+          final inputs = step['with'] as YamlMap?;
+          expect(
+            inputs,
+            containsPair('overwrite', true),
+            reason: '$relative (${inputs?['name']})',
+          );
+        }
+      }
+    }
+
+    expect(uploads, greaterThan(0));
   });
 }
 

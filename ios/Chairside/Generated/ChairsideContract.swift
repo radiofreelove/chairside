@@ -142,6 +142,12 @@ enum ChairsideEditionRejection: String, CaseIterable, Error, Hashable, Sendable 
   case rolledBack = "rolled_back"
 }
 
+/// Where the reader removed a saved story from.
+enum ChairsideRemovalOrigin: String, CaseIterable, Codable, Hashable, Sendable {
+  case story = "story"
+  case visitPrep = "visit_prep"
+}
+
 /// A calendar day with no time and no time zone, written `YYYY-MM-DD`.
 struct ChairsideDate: Comparable, Hashable, Sendable {
   /// The four-digit year.
@@ -1374,6 +1380,11 @@ enum ChairsideCopy {
     "\(count) of \(limit) characters"
   }
 
+
+  static func textTrimmed(limit: Int) -> String {
+    "Text past \(limit) characters was trimmed."
+  }
+
   static let verificationFooter = "Checked against the original source\u{A0}· Not medical advice"
   static let dockFilter = "Filter"
 
@@ -1388,7 +1399,12 @@ enum ChairsideCopy {
     "Visit (\(count))"
   }
 
-  static let dockVisitPrepRetracted = "Visit prep, retracted story to review"
+  static let dockVisitPrepRetractedOne = "Visit (1), retracted story to review"
+
+  static func dockVisitPrepRetractedMany(count: Int) -> String {
+    "Visit (\(count)), retracted stories to review"
+  }
+
   static let dockAbout = "About"
   static let dockPrevious = "Previous"
   static let dockNext = "Next story"
@@ -1467,7 +1483,7 @@ enum ChairsideCopy {
   static let visitTitle = "Visit prep"
   static let visitIntro = "Stories you saved and questions you wrote. Everything here stays on this device unless you share or print it."
   static let visitEmpty = "Nothing saved yet. Save a story to bring it to your next visit."
-  static let visitNoteLabel = "Notes for this visit (private)"
+  static let visitNoteLabel = "Notes for this visit (up to 4,000 characters, private)"
   static let visitShare = "Share"
   static let visitPrint = "Print"
   static let visitRemove = "Remove"
@@ -1489,6 +1505,11 @@ enum ChairsideCopy {
   }
 
 
+  static func visitSourceLinkLabel(headline: String) -> String {
+    "Read the original source: \(headline)"
+  }
+
+
   static func visitRemoveStory(headline: String) -> String {
     "Remove \(headline)"
   }
@@ -1496,6 +1517,11 @@ enum ChairsideCopy {
 
   static func visitRemoved(headline: String) -> String {
     "Removed from visit prep: \(headline)"
+  }
+
+
+  static func visitRestored(headline: String) -> String {
+    "Restored to visit prep: \(headline)"
   }
 
 
@@ -1515,6 +1541,8 @@ enum ChairsideCopy {
   static let retractedSavedNotice = "A story you saved for Visit prep was retracted. It will not be included when you share or print."
   static let reviewVisitPrep = "Review Visit prep"
   static let visitRetractedExcluded = "Retracted stories are left out when you share or print."
+  static let visitRetractedOnly = "Retracted stories are left out when you share or print. Add a visit note or save an active story to share or print."
+  static let retractedQuestionLabel = "Saved question (not included when you share or print)"
   static let aboutTitle = "About Chairside"
   static let aboutWhat = "Chairside is a short daily edition of cancer research news for people in treatment and the people beside them. It holds six stories at most, and then it ends."
   static let aboutMethod = "Google Gemini drafts each story from public source text. Automated checks verify every number, unit, study outcome, and comparison against that source. Two independent AI models from other companies check the claims and the balance. A story is published only when every check passes."

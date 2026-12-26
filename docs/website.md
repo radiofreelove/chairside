@@ -45,7 +45,7 @@ Every page has one main heading, a language, a description, a working outline, a
 
 ## Publishing
 
-[`site-deploy.yml`](../.github/workflows/site-deploy.yml) tests, builds, and publishes the website from `main`. It runs when someone starts it, and also after every merge once the repository variable `SITE_AUTODEPLOY_ENABLED` is `true`.
+[`site-deploy.yml`](../.github/workflows/site-deploy.yml) tests, builds, and publishes the website from `main`. It runs when someone starts it, and also after every merge once the repository variable `SITE_AUTODEPLOY_ENABLED` is `true`. Before publishing, both `site-deploy.yml` and [`publish-corrections.yml`](../.github/workflows/publish-corrections.yml) hash every file in `build/site` in deterministic `LC_ALL=C` order into `build/site-manifest.sha256`, write the file count and manifest SHA-256 digest to the workflow summary, and generate a signed GitHub build provenance attestation with a commit-pinned `actions/attest-build-provenance` step.
 
 `dart run chairside_engine deploy-site` does the work:
 

@@ -23,6 +23,22 @@ void main() {
     }
   });
 
+  test('sets permissions policy without interest-cohort on every page', () {
+    for (final path in ['/', '/privacy', '/no-such-page', '/assets/a.css']) {
+      final policy = headers(
+        'https://readchairside.com$path',
+      )['permissions-policy'];
+      expect(
+        policy,
+        allOf(
+          equals('camera=(), microphone=(), geolocation=()'),
+          isNot(contains('interest-cohort')),
+        ),
+        reason: path,
+      );
+    }
+  });
+
   test('caches hashed files for a year and fonts for 30 days', () {
     expect(
       headers('https://readchairside.com/assets/styles.0123.css'),

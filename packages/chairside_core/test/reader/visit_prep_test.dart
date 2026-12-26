@@ -14,7 +14,7 @@ void main() {
     visitNote: 'Ask about the next scan.\nBring the pill list.',
   );
 
-  test('plain text lists stories, findings, citations, questions, notes, and the reminder', () {
+  test('plain text lists stories, certainty, findings, questions, citations, notes, and the reminder', () {
     expect(formatVisitPrepPlainText(ready, today: today), '''
 Visit prep
 Made with Chairside on 15 January 2027
@@ -23,12 +23,13 @@ Saved stories
 
 1. Adding olanzapine lowered severe nausea after chemotherapy in a randomized trial.
 Phase 3 trial · Nausea prevention
+Strong evidence, step 3 of 4
 ${story.whyItMatters}
 - ${story.keyTakeaways[0].label}: ${story.keyTakeaways[0].text}
 - ${story.keyTakeaways[1].label}: ${story.keyTakeaways[1].text}
 - ${story.keyTakeaways[2].label}: ${story.keyTakeaways[2].text}
-Source: The New England Journal of Medicine · Published 10 January 2027 · NCT02116530 · PMID 27411234 · DOI 10.1056/NEJMoa1515725, https://doi.org/10.1056/NEJMoa1515725
 My question: Could this help me?
+Source: The New England Journal of Medicine · Published 10 January 2027 · NCT02116530 · PMID 27411234 · DOI 10.1056/NEJMoa1515725, https://doi.org/10.1056/NEJMoa1515725
 
 Notes for this visit
 
@@ -137,6 +138,8 @@ Chairside is educational and is not medical advice. Bring any questions to your 
     expect(html, contains('<title>Visit prep</title>'));
     expect(html, contains('<h1>Visit prep</h1>'));
     expect(html, contains('<h2>Saved stories</h2>'));
+    expect(html, contains('<p>Phase 3 trial · Nausea prevention</p>'));
+    expect(html, contains('<p>Strong evidence, step 3 of 4</p>'));
     expect(html, contains('<h2>Notes for this visit</h2>'));
     expect(html, contains('Ask about the next scan.<br>Bring the pill list.'));
     final sizes = RegExp(r'(\d+)pt').allMatches(html).map((m) => m[1]!);
@@ -234,6 +237,133 @@ Chairside is educational and is not medical advice. Bring any questions to your 
         '&#39;quotes&#39;',
       ),
     );
+  });
+
+  test('both formats include evidence certainty and unify section order '
+      'across evidence stages', () {
+    Story stageStory({
+      required String id,
+      required String headline,
+      required String stage,
+      required String pathway,
+      required String jurisdiction,
+      required String badge,
+      String? correctionNote,
+    }) {
+      final json = specificationStory()
+        ..['id'] = id
+        ..['headline'] = headline
+        ..['evidence_stage'] = stage
+        ..['approval_pathway'] = pathway
+        ..['jurisdiction'] = jurisdiction
+        ..['badge'] = badge
+        ..['correction_note'] = correctionNote;
+      return Story.fromJson(json);
+    }
+
+    final cases = [
+      (
+        story: stageStory(
+          id: '00000000-0000-4000-8000-000000000011',
+          headline: 'Phase 2 study headline.',
+          stage: 'phase2_trial',
+          pathway: 'none',
+          jurisdiction: 'international',
+          badge: 'Phase 2 trial · Lung cancer',
+        ),
+        question: 'Is a phase 3 trial underway?',
+        certainty: 'Early evidence, step 1 of 4',
+      ),
+      (
+        story: stageStory(
+          id: '00000000-0000-4000-8000-000000000012',
+          headline: 'Accelerated approval headline.',
+          stage: 'regulatory_decision',
+          pathway: 'accelerated',
+          jurisdiction: 'us',
+          badge: 'FDA accelerated approval · Breast cancer',
+          correctionNote: 'Clarified confirmatory trial timing.',
+        ),
+        question: 'What follow-up proof is still needed?',
+        certainty: 'Promising, more proof needed, step 2 of 4',
+      ),
+      (
+        story: stageStory(
+          id: '00000000-0000-4000-8000-000000000013',
+          headline: 'Phase 3 trial headline.',
+          stage: 'phase3_trial',
+          pathway: 'none',
+          jurisdiction: 'international',
+          badge: 'Phase 3 trial · Colon cancer',
+        ),
+        question: 'Does this match my treatment plan?',
+        certainty: 'Strong evidence, step 3 of 4',
+      ),
+      (
+        story: stageStory(
+          id: '00000000-0000-4000-8000-000000000014',
+          headline: 'Regular FDA approval headline.',
+          stage: 'regulatory_decision',
+          pathway: 'regular',
+          jurisdiction: 'us',
+          badge: 'FDA approval · Prostate cancer',
+        ),
+        question: 'Is this already standard care here?',
+        certainty: 'Well-established evidence, step 4 of 4',
+      ),
+    ];
+
+    final state = ReaderState(
+      saved: [
+        for (final entry in cases)
+          SavedStory(
+            story: entry.story,
+            savedOn: today,
+            question: entry.question,
+          ),
+      ],
+    );
+    final plain = formatVisitPrepPlainText(state, today: today);
+    final html = formatVisitPrepPrintHtml(state, today: today);
+
+    void expectInOrder(String text, List<String> parts) {
+      var cursor = 0;
+      for (final part in parts) {
+        final found = text.indexOf(part, cursor);
+        expect(found, isNot(-1), reason: 'Missing "$part" after index $cursor');
+        cursor = found + part.length;
+      }
+    }
+
+    for (final (index, entry) in cases.indexed) {
+      final item = entry.story;
+      final number = index + 1;
+      expectInOrder(plain, [
+        '$number. ${item.headline}\n${item.badge}\n${entry.certainty}\n',
+        if (item.correctionNote case final note?)
+          '${AppCopy.correctionLabel}: $note\n',
+        '${item.whyItMatters}\n',
+        '- ${item.keyTakeaways.first.label}: ${item.keyTakeaways.first.text}\n',
+        '${AppCopy.visitQuestion}: ${entry.question}\n',
+        '${AppCopy.sourceHeading}: ${formatSourceCitation(item.primarySource)}, '
+            '${item.primarySource.url}\n',
+      ]);
+      expectInOrder(html, [
+        '<h3>$number. ${item.headline}</h3>\n'
+            '<p>${item.badge}</p>\n'
+            '<p>${entry.certainty}</p>',
+        if (item.correctionNote case final note?)
+          '<p><strong>${AppCopy.correctionLabel}:</strong> $note</p>',
+        '<p>${item.whyItMatters}</p>',
+        '<li><strong>${item.keyTakeaways.first.label}:</strong> '
+            '${item.keyTakeaways.first.text}</li>',
+        '<p class="question"><strong>${AppCopy.visitQuestion}:</strong> '
+            '${entry.question}</p>',
+        '<p>${AppCopy.sourceHeading}: '
+            '${formatSourceCitation(item.primarySource)}, '
+            '${item.primarySource.url}</p>',
+      ]);
+    }
   });
 
   group('reading aloud', () {

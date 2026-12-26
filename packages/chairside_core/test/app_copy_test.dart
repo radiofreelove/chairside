@@ -22,6 +22,7 @@ const _contract = {
   'layerTwoToggle': 'Go deeper: study notes',
   'privateNoteLabel':
       'Question for my oncologist (up to 280 characters, private)',
+  'visitNoteLabel': 'Notes for this visit (up to 4,000 characters, private)',
   'verificationFooter':
       'Checked against the original source\u00A0· Not medical advice',
   'dockFilter': 'Filter',
@@ -76,6 +77,24 @@ void main() {
     expect(AppCopy.dockFilterCount(2), 'Filter (2)');
     expect(AppCopy.dockVisitPrepCount(1), 'Visit (1)');
     expect(AppCopy.dockVisitPrepCount(3), 'Visit (3)');
+    expect(
+      AppCopy.dockVisitPrepRetracted(1),
+      'Visit (1), retracted story to review',
+    );
+    expect(
+      AppCopy.dockVisitPrepRetracted(2),
+      'Visit (2), retracted stories to review',
+    );
+    expect(
+      AppCopy.dockVisitPrepRetracted(3),
+      'Visit (3), retracted stories to review',
+    );
+    for (final count in [1, 2, 3]) {
+      expect(
+        AppCopy.dockVisitPrepRetracted(count),
+        startsWith(AppCopy.dockVisitPrepCount(count)),
+      );
+    }
     expect(AppCopy.filterBannerSaved(1), 'Showing 1 saved story.');
     expect(AppCopy.filterBannerSaved(3), 'Showing 3 saved stories.');
     expect(
@@ -91,6 +110,9 @@ void main() {
       'Strong evidence, step 3 of 4',
     );
     expect(AppCopy.questionCount(12), '12 of 280 characters');
+    expect(AppCopy.questionCount(42, limit: 4000), '42 of 4000 characters');
+    expect(AppCopy.textTrimmed(280), 'Text past 280 characters was trimmed.');
+    expect(AppCopy.textTrimmed(4000), 'Text past 4000 characters was trimmed.');
     expect(AppCopy.filterCount('Breast', 2), 'Breast (2)');
     expect(AppCopy.filterCount('Lung', 0), 'Lung (0)');
     expect(AppCopy.filterCountAccessible('Lung', 0), 'Lung, 0 stories');
@@ -113,12 +135,20 @@ void main() {
       '${AppCopy.visitReadStory}: Exercise after treatment.',
     );
     expect(
+      AppCopy.visitSourceLinkLabel('Exercise after treatment.'),
+      '${AppCopy.sourceLink}: Exercise after treatment.',
+    );
+    expect(
       AppCopy.visitRemoveStory('Exercise after treatment.'),
       '${AppCopy.visitRemove} Exercise after treatment.',
     );
     expect(
       AppCopy.visitRemoved('Exercise after treatment.'),
       'Removed from visit prep: Exercise after treatment.',
+    );
+    expect(
+      AppCopy.visitRestored('Exercise after treatment.'),
+      'Restored to visit prep: Exercise after treatment.',
     );
     expect(AppCopy.visitSaved('15 January 2027'), 'Saved 15 January 2027');
     expect(

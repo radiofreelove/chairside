@@ -104,96 +104,111 @@ final _patterns = <(Endpoint, RegExp)>[
   (
     Endpoint.progressionFree,
     anyCase(
-      '\\b(?:hazard ratio for )?(?:disease )?progression\\b$_orDeath\\b|'
-      r'\bhazard ratio for (?:disease )?progression\b|'
-      '\\bwithout $_few(?:growing|growth|getting worse|progress\\w*|spreading|'
+      r'\b(?:'
+      'hazard ratio for (?:disease )?progression\\b(?:$_orDeath\\b)?|'
+      'disease progression\\b$_orDeath\\b|'
+      'progression\\b$_orDeath\\b|'
+      'without $_few(?:growing|growth|getting worse|progress\\w*|spreading|'
       'worsening)\\b|'
-      '\\b(?:stay(?:ed|s|ing)?|kept|keeps?|keeping|held|holds?) $_few'
+      '(?:stay(?:ed|s|ing)?|kept|keeps?|keeping|held|holds?) $_few'
       '(?:in check|under control|stable|at bay|from growing|from getting worse|'
       'from spreading)\\b|'
-      '\\bbefore $_few$_disease $_few(?:grew|grows?|spread|progressed|'
+      'before $_few$_disease $_few(?:grew|grows?|spread|progressed|'
       'got worse|worsened)\\b|'
-      '\\b$_disease $_few(?:grew|got worse|progressed|worsened|growing|'
+      '$_disease $_few(?:grew|got worse|progressed|worsened|growing|'
       'getting worse|not grown)\\b|'
-      '\\b(?:alive (?:and|but) )?(?:still )?free (?:of|from) (?:\\w+ ){0,2}?'
+      'alive (?:and|but) (?:still )?free (?:of|from) (?:\\w+ ){0,2}?'
       r'progression\b|'
-      r'\b(?:disease )?progression (?:occurred|happened|'
+      r'still free (?:of|from) (?:\w+ ){0,2}?progression\b|'
+      r'free (?:of|from) (?:\w+ ){0,2}?progression\b|'
+      r'disease progression (?:occurred|happened|'
       r'was (?:seen|reported|observed)|rates?)\b|'
-      '\\bcontroll?(?:ed|s|ing)? (?:the |their )?$_disease\\b|'
-      '\\bslowed $_few$_disease\\b|'
-      '\\b(?:delayed|slowed|halted|postponed) (?:the )?(?:$_few)?'
-      '(?:growth|spread|progression|worsening)\\b',
+      r'progression (?:occurred|happened|'
+      r'was (?:seen|reported|observed)|rates?)\b|'
+      'controll?(?:ed|s|ing)? (?:the |their )?$_disease\\b|'
+      'slowed $_few$_disease\\b|'
+      '(?:delayed|slowed|halted|postponed) (?:the )?$_few'
+      '(?:growth|spread|progression|worsening)\\b)',
     ),
   ),
   (
     Endpoint.eventFree,
     anyCase(
-      '\\b(?:hazard ratio for )?(?:disease )?$_event\\b$_orDeath\\b|'
-      r'\balive (?:and|but) (?:still )?(?:cancer|disease)[- ]free\b|'
-      r'\b(?:alive (?:(?:and|but) )?)?(?:still )?free (?:of|from) '
+      r'\b(?:'
+      'hazard ratio for (?:disease )?$_event\\b$_orDeath\\b|'
+      'disease $_event\\b$_orDeath\\b|'
+      '$_event\\b$_orDeath\\b|'
+      r'alive (?:and|but) (?:still )?(?:cancer|disease)[- ]free\b|'
+      'alive (?:(?:and|but) )?(?:still )?free (?:of|from) '
       '$_noTrace$_disease\\b|'
-      '\\balive (?:(?:and|but) )?(?:with no|without) $_noTrace$_disease\\b|'
-      r'\b(?:invasive |distant )?(?:disease|event|relapse|recurrence|'
-      r'metastasis|cancer)[- ]free(?: survival)?\b|\b[DEIR]*(?:DFS|EFS|RFS)\b|'
-      '\\bwithout $_few(?:returning|coming back|recurr\\w*|relaps\\w*)\\b|'
-      '\\b$_disease $_few(?:came back|come back|coming back|returned|'
+      'still free (?:of|from) $_noTrace$_disease\\b|'
+      'free (?:of|from) $_noTrace$_disease\\b|'
+      'alive (?:(?:and|but) )?(?:with no|without) $_noTrace$_disease\\b|'
+      r'(?:invasive|distant) (?:disease|event|relapse|recurrence|'
+      r'metastasis|cancer)[- ]free(?: survival)?\b|'
+      r'(?:disease|event|relapse|recurrence|'
+      r'metastasis|cancer)[- ]free(?: survival)?\b|[DEIR]*(?:DFS|EFS|RFS)\b|'
+      'without $_few(?:returning|coming back|recurr\\w*|relaps\\w*)\\b|'
+      '$_disease $_few(?:came back|come back|coming back|returned|'
       'returning|recurred|stay(?:ed|s|ing)? away)\\b|'
-      r'\bcome back\b|\bcoming back\b|\brecurrences?\b|\brelapses?\b',
+      r'come back\b|coming back\b|recurrences?\b|relapses?\b)',
     ),
   ),
   (
     Endpoint.progressionFree,
-    RegExp(r'\b[Pp]rogression-free(?: survival)?\b|\br?PFS\b'),
+    RegExp(r'\b(?:[Pp]rogression-free(?: survival)?|r?PFS)\b'),
   ),
   (
     Endpoint.overallSurvival,
     RegExp(
-      r'\b[Oo]verall [Ss]urvival\b|\bOS\b|\b[Ss]till alive\b|\balive\b|'
-      r'\b[Dd]ied\b|\bdying\b|\b[Dd]eaths?(?: from any cause)?\b|'
-      r'\b[Ll]ived\b(?! (?:with|in|near|alone|at home)\b)|'
-      r'\b[Ll]iv(?:e|es|ing) (?:for |at least |about |around |up to |'
+      r'\b(?:[Oo]verall [Ss]urvival\b|OS\b|[Ss]till alive\b|alive\b|'
+      r'[Dd]ied\b|dying\b|[Dd]eaths?(?: from any cause)?\b|'
+      r'[Ll]ived\b(?! (?:with|in|near|alone|at home)\b)|'
+      r'[Ll]iv(?:e|es|ing) (?:for |at least |about |around |up to |'
       r'more than |over |past |beyond |an? )*'
       r'(?:(?:median|average|mean) (?:of )?)?'
       r'(?:\d|one|two|three|four|five|six|seven|eight|nine|ten)\b|'
-      r'\b(?:live|living) (?:\w+ ){0,3}?longer\b|\b[Ss]urvived?\b|'
-      r'\bmortality\b|\b[Ll]ife expectancy\b|'
-      r'\b[Ss]till living\b(?! (?:with|in|near|alone|at home)\b)|'
-      r'(?<!-(?:free|specific) |\bgraft )\b[Ss]urvival\b'
-      r'(?! (?:without|free)\b)',
+      r'(?:live|living) (?:\w+ ){0,3}?longer\b|[Ss]urvived?\b|'
+      r'mortality\b|[Ll]ife expectancy\b|'
+      r'[Ss]till living\b(?! (?:with|in|near|alone|at home)\b)|'
+      r'(?<!-(?:free|specific) |\bgraft )[Ss]urvival\b'
+      r'(?! (?:without|free)\b))',
     ),
   ),
   (
     Endpoint.completeResponse,
     RegExp(
-      r'\b(?:[Pp]athologic(?:al)? )?[Cc]omplete (?:tumou?r |metabolic |'
-      r'molecular )?(?:response|remission)s?(?: rates?)?\b|\b(?:pCR|CRR?)\b|'
-      r'\b[Pp]athologic(?:al)? (?:response|remission)s?\b|'
-      r'(?<!\b(?:objective|overall|partial) )\b[Rr]emissions?\b|'
-      '\\b$_disease $_few(?:gone|disappeared|vanished|undetectable)\\b|'
-      '\\bno (?:\\w+ )?(?:signs?|trace|evidence) of (?:\\w+ )?'
+      r'\b(?:[Pp]athologic(?:al)? [Cc]omplete (?:tumou?r |metabolic |'
+      r'molecular )?(?:response|remission)s?(?: rates?)?\b|'
+      r'[Cc]omplete (?:tumou?r |metabolic |'
+      r'molecular )?(?:response|remission)s?(?: rates?)?\b|(?:pCR|CRR?)\b|'
+      r'[Pp]athologic(?:al)? (?:response|remission)s?\b|'
+      r'(?<!\b(?:objective|overall|partial) )[Rr]emissions?\b|'
+      '$_disease $_few(?:gone|disappeared|vanished|undetectable)\\b|'
+      'no (?:\\w+ )?(?:signs?|trace|evidence) of (?:\\w+ )?'
       '(?:$_disease|it)\\b|'
-      '\\bno (?:detectable|visible|remaining|residual) $_disease\\b|'
-      '\\bno $_disease (?:(?:was|were|could be) )?(?:left|found|seen|detected)\\b|'
-      '\\bfound no $_disease\\b',
+      'no (?:detectable|visible|remaining|residual) $_disease\\b|'
+      'no $_disease (?:(?:was|were|could be) )?(?:left|found|seen|detected)\\b|'
+      'found no $_disease\\b)',
     ),
   ),
   (
     Endpoint.response,
     RegExp(
-      r'\b(?:[Oo]bjective|[Oo]verall|[Pp]artial) (?:tumou?r )?'
+      r'\b(?:(?:[Oo]bjective|[Oo]verall|[Pp]artial) (?:tumou?r )?'
       r'(?:remission|response)s?(?: rates?)?\b|'
-      r'\b[Rr]espon(?:ses?|ded|ders?)\b(?: rates?)?|\b(?:ORR|PR)\b|'
-      '\\b$_disease (?:\\w+ ){0,3}?(?:shrank|shrunk|shrink|shrinking|shrinks)\\b|'
-      r'\bshr[aiu]nk(?:s|ing|age)?\b',
+      r'[Rr]espon(?:ses?|ded|ders?)\b(?: rates?)?|(?:ORR|PR)\b|'
+      '$_disease (?:\\w+ ){0,3}?(?:shrank|shrunk|shrink|shrinking|shrinks)\\b|'
+      r'shr[aiu]nk(?:s|ing|age)?\b)',
     ),
   ),
   (
     Endpoint.safety,
     anyCase(
-      r'\badverse (?:events?|effects?|reactions?)\b|\bside effects?\b|'
-      r'\btoxicit(?:y|ies)\b|\btoxic effects?\b|\bgrade [3-5]\b|'
-      r'\bstopped (?:\w+ ){0,3}?because of\b|'
-      r'\bdiscontinu\w+ (?:\w+ ){0,3}?(?:due to|because of)\b',
+      r'\b(?:adverse (?:events?|effects?|reactions?)|side effects?|'
+      r'toxicit(?:y|ies)|toxic effects?|grade [3-5]|'
+      r'stopped (?:\w+ ){0,3}?because of|'
+      r'discontinu\w+ (?:\w+ ){0,3}?(?:due to|because of))\b',
     ),
   ),
 ];
@@ -211,13 +226,17 @@ List<AttributedQuantity> attributeEndpoints(String sentence) =>
     attributeEndpointsForQuantities(sentence, parseQuantities(sentence));
 
 /// Links pre-parsed [quantities] in a normalized [sentence] to the outcomes
-/// they report.
+/// they report, optionally reusing precomputed [mentions].
 List<AttributedQuantity> attributeEndpointsForQuantities(
   String sentence,
-  List<Quantity> quantities,
-) {
+  List<Quantity> quantities, {
+  List<EndpointMention>? mentions,
+}) {
   if (quantities.isEmpty) return const [];
-  final groups = _groupMentions(endpointMentions(sentence), sentence);
+  final groups = _groupMentions(
+    mentions ?? endpointMentions(sentence),
+    sentence,
+  );
   final cuts = _cuts(sentence, groups, quantities);
   final clauseCuts = _clauseCuts(sentence, groups);
 
@@ -450,16 +469,22 @@ Map<String, Set<Endpoint>> sourceOutcomes(SourceRecord source) {
 }
 
 /// Builds the source outcome map from pre-split source [sentences] and their
-/// parsed [sentenceQuantities].
+/// parsed [sentenceQuantities], optionally reusing precomputed
+/// [sentenceMentions].
 Map<String, Set<Endpoint>> sourceOutcomesFromParsed(
   List<String> sentences,
-  List<List<Quantity>> sentenceQuantities,
-) {
+  List<List<Quantity>> sentenceQuantities, {
+  List<List<EndpointMention>?>? sentenceMentions,
+}) {
   final outcomes = <String, Set<Endpoint>>{};
   for (var i = 0; i < sentences.length; i++) {
+    final precomputed = sentenceMentions != null && i < sentenceMentions.length
+        ? sentenceMentions[i]
+        : null;
     for (final (:quantity, :endpoints) in attributeEndpointsForQuantities(
       sentences[i],
       sentenceQuantities[i],
+      mentions: precomputed,
     )) {
       outcomes.putIfAbsent(quantity.key, () => {}).addAll(endpoints);
       if (quantity.isInherited) {
@@ -485,33 +510,8 @@ Set<Endpoint>? _outcomesOf(
 
 /// Checks that every result in the story keeps the outcome it has in the
 /// source.
-List<Finding> checkEndpoints(StoryDraft draft, SourceRecord source) {
-  final sourceSentences = clinicalSentences(source.groundingText);
-  final sourceQuantities = [
-    for (final sentence in sourceSentences) parseQuantities(sentence),
-  ];
-  final numbers = sourceNumbersFromParsed(sourceSentences, sourceQuantities);
-  final outcomes = sourceOutcomesFromParsed(sourceSentences, sourceQuantities);
-
-  return [
-    for (final MapEntry(key: field, value: text) in draft.claimFields.entries)
-      for (final sentence in clinicalSentences(text))
-        for (final (:quantity, :endpoints) in attributeEndpoints(sentence))
-          if (_isResult(quantity, sentence))
-            if (_outcomesOf(quantity, outcomes, numbers)
-                case final sourceOutcomes?)
-              for (final claimed in endpoints)
-                if (_conflicts(claimed, sourceOutcomes, endpoints))
-                  Finding(
-                    RuleId.endpointMismatch,
-                    'The source does not report this number as '
-                    '${claimed.description}. It belongs to '
-                    '${_describe(sourceOutcomes)}.',
-                    field: field,
-                    excerpt: quantity.text,
-                  ),
-  ];
-}
+List<Finding> checkEndpoints(StoryDraft draft, SourceRecord source) =>
+    checkEndpointsWithContext(ParsedDraftContext.of(draft, source));
 
 /// Checks endpoints using pre-parsed call-scoped [context].
 List<Finding> checkEndpointsWithContext(ParsedDraftContext context) {

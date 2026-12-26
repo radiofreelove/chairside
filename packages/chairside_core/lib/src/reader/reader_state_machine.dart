@@ -117,11 +117,29 @@ String cleanReaderText(String text, {required int limit}) {
 
 final _controlCharacters = RegExp('[\u0000-\u0008\u000b-\u001f\u007f]');
 
+/// Where the reader removed a saved story from.
+enum RemovalOrigin {
+  /// Removed from a story page in the main deck.
+  story('story'),
+
+  /// Removed from the Visit prep sheet.
+  visitPrep('visit_prep');
+
+  const RemovalOrigin(this.wire);
+
+  /// The wire name used in shared test vectors.
+  final String wire;
+}
+
 /// A saved story removed during this session, kept in memory for undo.
 @immutable
 final class RemovedSavedStory {
-  /// Creates a record of [saved] removed from [index].
-  const RemovedSavedStory({required this.saved, required this.index});
+  /// Creates a record of [saved] removed from [index] on [origin].
+  const RemovedSavedStory({
+    required this.saved,
+    required this.index,
+    this.origin = RemovalOrigin.story,
+  });
 
   /// The saved story snapshot, including its question and retraction flag.
   final SavedStory saved;
@@ -129,15 +147,19 @@ final class RemovedSavedStory {
   /// The position in [ReaderState.saved] before removal.
   final int index;
 
+  /// The surface where the story was removed.
+  final RemovalOrigin origin;
+
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is RemovedSavedStory &&
           other.saved == saved &&
-          other.index == index;
+          other.index == index &&
+          other.origin == origin;
 
   @override
-  int get hashCode => Object.hash(saved, index);
+  int get hashCode => Object.hash(saved, index, origin);
 }
 
 /// The whole behavior of the reader app, without a screen or a network.
@@ -208,6 +230,7 @@ final class ReaderStateMachine {
       _lastRemoved = RemovedSavedStory(
         saved: _refresh(removed.saved, edition),
         index: removed.index,
+        origin: removed.origin,
       );
     }
   }
@@ -259,7 +282,11 @@ final class ReaderStateMachine {
   }
 
   /// Saves the story with [storyId], or removes it with its question.
-  void toggleSave(String storyId, {required CalendarDate on}) {
+  void toggleSave(
+    String storyId, {
+    required CalendarDate on,
+    RemovalOrigin origin = RemovalOrigin.story,
+  }) {
     final existingIndex = state.saved.indexWhere(
       (item) => item.story.id == storyId,
     );
@@ -267,6 +294,7 @@ final class ReaderStateMachine {
       _lastRemoved = RemovedSavedStory(
         saved: state.saved[existingIndex],
         index: existingIndex,
+        origin: origin,
       );
       state = state.copyWith(
         saved: [
@@ -306,7 +334,10 @@ final class ReaderStateMachine {
   }
 
   /// Clears the in-memory undo record for the last removed saved story.
-  void clearLastRemoved() {
+  ///
+  /// When [origin] is given, clears the record only if it originated there.
+  void clearLastRemoved({RemovalOrigin? origin}) {
+    if (origin != null && _lastRemoved?.origin != origin) return;
     _lastRemoved = null;
   }
 

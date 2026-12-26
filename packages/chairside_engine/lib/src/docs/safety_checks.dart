@@ -224,14 +224,16 @@ Map<String, String> _packages(String lock) {
 ///
 /// Issues carry alerts. Pushing is for the copy of the wiki, and for the branch
 /// that offers a change to the public list of corrections. Build provenance
-/// uses `id-token` and `attestations` on the TestFlight release job.
+/// uses `id-token` and `attestations` on the TestFlight release job and on the
+/// website publishing workflows.
 const _mayWrite = {
   'wiki-sync.yml': {'contents'},
-  'daily-edition.yml': {'issues', 'contents'},
-  'retraction-sweep.yml': {'issues', 'contents'},
+  'daily-edition.yml': {'issues', 'contents', 'id-token', 'attestations'},
+  'retraction-sweep.yml': {'issues', 'contents', 'id-token', 'attestations'},
   'spend-watchdog.yml': {'issues'},
-  'editorial-override.yml': {'contents'},
-  'publish-corrections.yml': {'contents'},
+  'editorial-override.yml': {'contents', 'id-token', 'attestations'},
+  'publish-corrections.yml': {'contents', 'id-token', 'attestations'},
+  'site-deploy.yml': {'id-token', 'attestations'},
   'ios-ci-release.yml': {'id-token', 'attestations'},
 };
 

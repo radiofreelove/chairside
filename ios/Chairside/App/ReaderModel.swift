@@ -103,6 +103,9 @@ final class ReaderModel {
   /// Saved stories in display order, without their private questions.
   private(set) var savedStories: [SavedStorySummary] = []
 
+  /// Whether visit prep has active saved stories or note text to export.
+  private(set) var hasVisitPrepExport = false
+
   /// The most recently removed saved story in this session, or nil.
   private(set) var lastRemoved: RemovedSavedStory?
 
@@ -114,7 +117,6 @@ final class ReaderModel {
   private var request = EditionRequest.running
   private var isManualRefresh = false
   private var openNotes: Set<String> = []
-  private var visitPrepRevision: UInt64 = 0
 
   @ObservationIgnored private var machine: ReaderStateMachine
   @ObservationIgnored private var questionNotes: [String: NoteDraft] = [:]
@@ -194,8 +196,7 @@ final class ReaderModel {
 
   /// The page for the next visit, dated with the reader's own day.
   var visitPrep: VisitPrep {
-    _ = visitPrepRevision
-    return VisitPrep(state: machine.state, today: today)
+    VisitPrep(state: machine.state, today: today)
   }
 
   /// Private free text for the next visit.
@@ -418,7 +419,9 @@ final class ReaderModel {
   }
 
   /// Saves a story, or removes it with its question.
-  func toggleSave(_ storyID: String) { change { $0.toggleSave(storyID, on: today) } }
+  func toggleSave(_ storyID: String, origin: ChairsideRemovalOrigin = .story) {
+    change { $0.toggleSave(storyID, on: today, origin: origin) }
+  }
 
   /// Restores the most recently removed saved story to its previous position.
   func undoRemove() {
@@ -427,19 +430,20 @@ final class ReaderModel {
   }
 
   /// Clears the in-memory undo record for the last removed saved story.
-  func clearLastRemoved() {
+  ///
+  /// When `origin` is given, clears the record only if it originated there.
+  func clearLastRemoved(origin: ChairsideRemovalOrigin? = nil) {
     guard machine.lastRemoved != nil || lastRemoved != nil else { return }
-    machine.clearLastRemoved()
-    lastRemoved = nil
+    machine.clearLastRemoved(origin: origin)
+    if lastRemoved != machine.lastRemoved {
+      lastRemoved = machine.lastRemoved
+    }
   }
 
   /// Sets the private question on a saved story.
   func updateQuestion(_ storyID: String, _ text: String) {
-    let before = machine.state.savedStory(storyID)?.question
-    machine.updateQuestion(storyID, text)
-    guard let after = machine.state.savedStory(storyID)?.question, after != before else { return }
-    questionDraft(for: storyID).text = after
-    visitPrepRevision &+= 1
+    guard let updated = machine.updateQuestion(storyID, text) else { return }
+    questionDraft(for: storyID).text = updated
     store.scheduleStateWrite(machine.state)
   }
 
@@ -456,7 +460,9 @@ final class ReaderModel {
     let after = machine.state.visitNote
     guard after != before else { return }
     visitNoteDraft.text = after
-    visitPrepRevision &+= 1
+    if before.isEmpty != after.isEmpty {
+      updateVisitPrepExportAvailability()
+    }
     store.scheduleStateWrite(machine.state)
   }
 
@@ -511,7 +517,6 @@ final class ReaderModel {
       savedStories = summaries
       savedIDs = Set(summaries.map(\.id))
       retractedSavedIDs = Set(summaries.filter(\.isRetracted).map(\.id))
-      visitPrepRevision &+= 1
     }
     if lastRemoved != machine.lastRemoved {
       lastRemoved = machine.lastRemoved
@@ -522,7 +527,6 @@ final class ReaderModel {
       if let draft = questionNotes[saved.id] {
         if draft.text != saved.question {
           draft.text = saved.question
-          visitPrepRevision &+= 1
         }
       } else {
         questionNotes[saved.id] = NoteDraft(text: saved.question)
@@ -534,7 +538,16 @@ final class ReaderModel {
     }
     if visitNoteDraft.text != current.visitNote {
       visitNoteDraft.text = current.visitNote
-      visitPrepRevision &+= 1
+    }
+    updateVisitPrepExportAvailability()
+  }
+
+  private func updateVisitPrepExportAvailability() {
+    let available =
+      !machine.state.visitNote.isEmpty
+      || machine.state.saved.contains { !$0.isRetracted }
+    if hasVisitPrepExport != available {
+      hasVisitPrepExport = available
     }
   }
 
@@ -544,7 +557,12 @@ final class ReaderModel {
   subscript(hasOpenNotes storyID: String) -> Bool {
     get { openNotes.contains(storyID) }
     set {
+      let wasOpen = openNotes.contains(storyID)
+      guard newValue != wasOpen else { return }
       if newValue { openNotes.insert(storyID) } else { openNotes.remove(storyID) }
+      if isReadingAloud(storyID) || isPausedReading(storyID) {
+        stopReading()
+      }
     }
   }
 

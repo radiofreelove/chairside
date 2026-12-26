@@ -68,7 +68,7 @@ final class ReaderJourneyTests: XCTestCase {
     second.press(ChairsideCopy.visitRemoveStory(headline: headline))
     second.press(ChairsideCopy.visitConfirmRemove)
     second.expect(second.text(ChairsideCopy.visitEmpty))
-    second.expect(second.text(ChairsideCopy.visitUndoNotice))
+    second.expect(second.text(ChairsideCopy.visitRemoved(headline: headline)))
 
     second.press(ChairsideCopy.visitUndo)
     second.expect(saved)
@@ -81,8 +81,10 @@ final class ReaderJourneyTests: XCTestCase {
     let firstHeadline = reader.headlines[0]
     let secondHeadline = reader.headlines[1]
     reader.press(ChairsideCopy.saveOff)
+    reader.expect(reader.button(ChairsideCopy.saveOn))
     reader.turn(to: 2)
     reader.press(ChairsideCopy.saveOff)
+    reader.expect(reader.button(ChairsideCopy.saveOn))
 
     reader.press(ChairsideCopy.dockVisitPrep)
     let firstField = reader.field(ChairsideCopy.visitQuestionLabel(headline: firstHeadline))
@@ -108,8 +110,13 @@ final class ReaderJourneyTests: XCTestCase {
     let reader = try AppUnderTest()
     reader.press(ChairsideCopy.dockVisitPrep)
     let field = reader.field(ChairsideCopy.visitNoteLabel)
+    reader.expect(
+      reader.text(ChairsideCopy.questionCount(count: 0, limit: ChairsideLimits.maxVisitNoteLength)))
     reader.press(field)
     field.typeText(notes)
+    reader.expect(
+      reader.text(
+        ChairsideCopy.questionCount(count: notes.count, limit: ChairsideLimits.maxVisitNoteLength)))
     let keyboard = reader.app.keyboards.firstMatch
     reader.expect(keyboard)
     reader.press(ChairsideCopy.sheetClose)
@@ -122,6 +129,31 @@ final class ReaderJourneyTests: XCTestCase {
     reader.press(ChairsideCopy.dockVisitPrep)
     reader.expect(field)
     XCTAssertEqual(field.value as? String, notes)
+    reader.expect(
+      reader.text(
+        ChairsideCopy.questionCount(count: notes.count, limit: ChairsideLimits.maxVisitNoteLength)))
+  }
+
+  /// Typing past a private field's limit shows a trim notice that clears below the limit.
+  func testPrivateFieldShowsAndClearsTrimNotice() throws {
+    let reader = try AppUnderTest()
+    reader.press(ChairsideCopy.saveOff)
+    let field = reader.field(ChairsideCopy.privateNoteLabel)
+    reader.press(field)
+    let overLimit = String(repeating: "a", count: ChairsideLimits.maxQuestionLength + 1)
+    field.typeText(overLimit)
+    let notice = reader.text(ChairsideCopy.textTrimmed(limit: ChairsideLimits.maxQuestionLength))
+    reader.expect(notice)
+    reader.expect(
+      reader.text(
+        ChairsideCopy.questionCount(
+          count: ChairsideLimits.maxQuestionLength, limit: ChairsideLimits.maxQuestionLength)))
+    field.typeText(XCUIKeyboardKey.delete.rawValue)
+    reader.expectGone(notice)
+    reader.expect(
+      reader.text(
+        ChairsideCopy.questionCount(
+          count: ChairsideLimits.maxQuestionLength - 1, limit: ChairsideLimits.maxQuestionLength)))
   }
 
   /// A saved story brings a field onto the page below the sheets.
@@ -256,7 +288,7 @@ final class ReaderJourneyTests: XCTestCase {
     reader.expect(reader.text(firstHeadline))
     reader.press(ChairsideCopy.saveOn)
     reader.expect(reader.text(ChairsideCopy.endCardSavedHeadline))
-    reader.expect(reader.text(ChairsideCopy.visitUndoNotice))
+    reader.expect(reader.text(ChairsideCopy.visitRemoved(headline: firstHeadline)))
 
     reader.press(ChairsideCopy.visitUndo)
     reader.expect(reader.text(firstHeadline))
@@ -268,11 +300,97 @@ final class ReaderJourneyTests: XCTestCase {
     reader.expect(reader.text(secondHeadline))
     reader.press(ChairsideCopy.saveOn)
     reader.expect(reader.text(ChairsideCopy.visitEmpty))
-    reader.expect(reader.text(ChairsideCopy.visitUndoNotice))
+    reader.expect(reader.text(ChairsideCopy.visitRemoved(headline: secondHeadline)))
 
     reader.press(ChairsideCopy.visitUndo)
     reader.expect(reader.text(secondHeadline))
     reader.expect(reader.text(ChairsideCopy.storyPosition(current: 1, total: 1)))
+  }
+
+  /// Retracted-only Visit prep shows the exclusion notice while hiding Share
+  /// and Print, keeps previously saved questions read-only on both Visit prep
+  /// and the story page, and reveals Share and Print once a visit note exists.
+  func testRetractedVisitPrepShowsNoticeAndLocksQuestion() throws {
+    let question = "Saved before retraction"
+    let first = try AppUnderTest()
+    let headline = first.headlines[0]
+    first.press(ChairsideCopy.saveOff)
+    let field = first.field(ChairsideCopy.privateNoteLabel)
+    first.press(field)
+    field.typeText(question)
+    first.closeSheet()
+    first.app.terminate()
+
+    let second = try AppUnderTest(answer: .retractedEdition, remembers: true)
+    second.press(ChairsideCopy.dockVisitPrepRetractedOne)
+    second.expect(second.text(ChairsideCopy.retractedSaved))
+    second.expect(second.text(ChairsideCopy.retractedQuestionLabel))
+    second.expect(second.text(question))
+    XCTAssertFalse(second.field(ChairsideCopy.visitQuestionLabel(headline: headline)).exists)
+    second.expect(second.text(ChairsideCopy.visitRetractedOnly))
+    XCTAssertFalse(second.button(ChairsideCopy.visitShare).exists)
+    XCTAssertFalse(second.button(ChairsideCopy.visitPrint).exists)
+
+    let noteField = second.field(ChairsideCopy.visitNoteLabel)
+    second.press(noteField)
+    noteField.typeText("Bring blood work")
+    if second.app.keyboards.firstMatch.exists {
+      second.press(ChairsideCopy.sheetClose)
+      second.wait(1)
+    }
+    if !noteField.exists {
+      second.press(ChairsideCopy.dockVisitPrepRetractedOne)
+    }
+    second.expect(second.text(ChairsideCopy.visitRetractedExcluded))
+    second.expect(second.button(ChairsideCopy.visitShare))
+    second.expect(second.button(ChairsideCopy.visitPrint))
+
+    // Removing the retracted story still asks for confirmation because it has a saved question.
+    second.press(ChairsideCopy.visitRemoveStory(headline: headline))
+    second.expect(second.text(ChairsideCopy.visitRemoveConfirmQuestion))
+    second.press(ChairsideCopy.visitKeepSaved)
+
+    // Jumping to the retracted story page shows the read-only question and no editable field.
+    second.press(ChairsideCopy.visitReadStoryLabel(headline: headline))
+    second.expect(second.text(ChairsideCopy.retractedSaved))
+    second.expect(second.text(ChairsideCopy.retractedQuestionLabel))
+    second.expect(second.text(question))
+    XCTAssertFalse(second.field(ChairsideCopy.privateNoteLabel).exists)
+  }
+
+  /// Non-first pages in topic-filtered and Saved modes keep the mode banner and one-tap reset.
+  func testFilteredAndSavedLaterPagesShowModeBanner() throws {
+    let reader = try AppUnderTest()
+    let breastLabel = ChairsideCopy.filterCountAccessibleOne(label: CancerTag.breast.rawValue)
+    let lungLabel = ChairsideCopy.filterCountAccessibleOne(label: CancerTag.lung.rawValue)
+
+    reader.press(ChairsideCopy.dockFilter)
+    reader.press(reader.toggle(breastLabel))
+    reader.press(reader.toggle(lungLabel))
+    reader.closeSheet()
+
+    reader.turn(to: 2, of: 2)
+    reader.expect(
+      reader.text(
+        ChairsideCopy.filterBannerTopics(
+          count: 2, topics: "\(CancerTag.breast.rawValue), \(CancerTag.lung.rawValue)")))
+    reader.press(ChairsideCopy.filterClear)
+    reader.expect(reader.text(ChairsideCopy.storyPosition(current: 1, total: 6)))
+
+    reader.press(ChairsideCopy.saveOff)
+    reader.turn(to: 2)
+    reader.press(ChairsideCopy.saveOff)
+    reader.press(ChairsideCopy.dockFilter)
+    let savedLabel = ChairsideCopy.filterCountAccessibleMany(
+      label: ChairsideCopy.filterSaved, count: 2)
+    reader.press(reader.toggle(savedLabel))
+    reader.closeSheet()
+
+    reader.turn(to: 2, of: 2)
+    reader.expect(reader.text(ChairsideCopy.mastheadSaved))
+    reader.expect(reader.text(ChairsideCopy.filterBannerSaved(count: 2)))
+    reader.press(ChairsideCopy.backToToday)
+    reader.expect(reader.text(ChairsideCopy.storyPosition(current: 1, total: 6)))
   }
 }
 

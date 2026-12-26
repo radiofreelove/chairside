@@ -135,20 +135,20 @@ final _silentEnding = RegExp(
 final _voicedEnding = RegExp(r'(?:[^aeiouyl]le|[^aeiouyl]les|[cs]hes)$');
 final _silentInside = RegExp(r'[^aeiouy]e(?:ly|ment|ments|ful|less|ness)$');
 final _quietEty = RegExp(r'[^aeiouy]ety$');
-final _splitVowels = [
-  // Two spoken vowels in one written group.
-  RegExp(r'(?<![tcsgx])ia'),
-  RegExp(r'(?<![tcsgxln])io'),
-  RegExp('iu'),
-  RegExp('(?<![qg])ua'),
-  RegExp('(?<![tc])ien'),
-  RegExp('scien'),
-  RegExp('iet'),
-  RegExp('[eoy]ing'),
-  RegExp('crea(?=t)'),
-  RegExp('react'),
-  RegExp(r'(?<=[aeiouy].*[^aeiouy])ea$'),
-];
+// Two spoken vowels in one written group.
+final _splitVowels = RegExp(
+  r'(?<![tcsgx])ia|'
+  r'(?<![tcsgxln])io|'
+  r'i(?=u)|'
+  r'(?<![qg])ua|'
+  r'(?<![tc])ien|'
+  r'scien|'
+  r'iet|'
+  r'(?<=[eoy])ing|'
+  r'crea(?=t)|'
+  r'react|'
+  r'(?<=[aeiouy].*[^aeiouy])ea$',
+);
 final _contraction = RegExp(r"[dst]n't$");
 final _outerApostrophes = RegExp(r"^'+|'+$");
 
@@ -177,9 +177,7 @@ int _syllablesInPart(String word) {
   }
   if (word.length > 4 && _silentInside.hasMatch(word)) count--;
   if (word.length > 4 && _quietEty.hasMatch(word)) count--;
-  for (final pattern in _splitVowels) {
-    count += pattern.allMatches(word).length;
-  }
+  count += _splitVowels.allMatches(word).length;
   if (_contraction.hasMatch(word)) count++;
   return math.max(1, count);
 }

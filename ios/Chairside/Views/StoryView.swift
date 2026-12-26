@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// One story: what happened, what it means, and what to do with it.
 ///
@@ -16,8 +17,10 @@ struct StoryView: View {
   /// Opens the meaning of a word.
   let openWord: @MainActor (ChairsideGlossaryItem) -> Void
 
-  /// Whether the inline undo bar may appear on this page.
-  var showsInlineUndo = true
+  /// Builds the queued VoiceOver announcement spoken when a story is unsaved.
+  static func removalAnnouncement(headline: String) -> NSAttributedString {
+    EditionScreen.queuedAnnouncement(ChairsideCopy.visitRemoved(headline: headline))
+  }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
@@ -33,7 +36,6 @@ struct StoryView: View {
       StoryGlossary(story: story, openWord: openWord)
       StoryActions(story: story, model: model)
         .inside(top: Space.xxl)
-      InlineUndoSection(model: model, isVisible: showsInlineUndo)
       StoryQuestionSection(storyID: story.id, model: model)
       ShadedPart {
         StudyNotes(story: story, model: model)
@@ -131,12 +133,32 @@ private struct StoryGlossary: View {
   }
 }
 
+/// Where assistive technology and keyboard focus move during story-page removal
+/// confirmation.
+enum StoryActionFocus: Hashable, Sendable {
+  case save
+  case keepSaved
+
+  /// Focus target when inline removal confirmation opens.
+  static func onRequestConfirmation() -> StoryActionFocus {
+    .keepSaved
+  }
+
+  /// Focus target when inline removal confirmation is canceled.
+  static func onCancelConfirmation() -> StoryActionFocus {
+    .save
+  }
+}
+
 /// Interactive listen, save, and nod buttons for a single story.
 private struct StoryActions: View {
   let story: ChairsideStory
   let model: ReaderModel
 
   @Environment(\.accessibilityVoiceOverEnabled) private var hearsVoiceOver
+  @AccessibilityFocusState private var focusedTarget: StoryActionFocus?
+  @FocusState private var keyboardFocus: StoryActionFocus?
+  @State private var focusGeneration = 0
   @State private var isConfirmingRemoval = false
 
   var body: some View {
@@ -174,11 +196,14 @@ private struct StoryActions: View {
         ) {
           if model.needsRemovalConfirmation(story.id) {
             isConfirmingRemoval = true
+            scheduleFocus(StoryActionFocus.onRequestConfirmation())
           } else {
             isConfirmingRemoval = false
-            model.toggleSave(story.id)
+            model.toggleSave(story.id, origin: .story)
           }
         }
+        .focused($keyboardFocus, equals: .save)
+        .accessibilityFocused($focusedTarget, equals: .save)
         .sensoryFeedback(.impact(weight: .light), trigger: isSaved)
         CapsuleButton(
           label: hasNod ? ChairsideCopy.nodOn : ChairsideCopy.nodOff, isLit: hasNod
@@ -188,27 +213,76 @@ private struct StoryActions: View {
       if showConfirm {
         RemovalConfirmation(
           hasQuestion: !(model.state.savedStory(story.id)?.question.isEmpty ?? true),
-          onKeep: { isConfirmingRemoval = false },
+          keepFocusTarget: StoryActionFocus.keepSaved,
+          focus: $focusedTarget,
+          keyboardFocus: $keyboardFocus,
+          onKeep: {
+            isConfirmingRemoval = false
+            scheduleFocus(StoryActionFocus.onCancelConfirmation())
+          },
           onConfirm: {
             isConfirmingRemoval = false
-            model.toggleSave(story.id)
+            model.toggleSave(story.id, origin: .story)
+            scheduleFocus(StoryActionFocus.onCancelConfirmation())
           })
       }
     }
-    .onChange(of: story.id) { isConfirmingRemoval = false }
-    .onChange(of: isSaved) { if !isSaved { isConfirmingRemoval = false } }
+    .onChange(of: story.id) {
+      focusGeneration += 1
+      isConfirmingRemoval = false
+    }
+    .onChange(of: isSaved) {
+      if !isSaved {
+        focusGeneration += 1
+        isConfirmingRemoval = false
+      }
+    }
+  }
+
+  @MainActor
+  private func scheduleFocus(_ target: StoryActionFocus) {
+    focusGeneration += 1
+    let handoff = focusGeneration
+    Task { @MainActor in
+      await Task.yield()
+      guard focusGeneration == handoff else { return }
+      focusedTarget = target
+      keyboardFocus = target
+    }
   }
 }
 
-/// Shows the private question field when `storyID` is saved.
+/// Shows the private question field when `storyID` is saved, or a read-only
+/// block when the saved story has been retracted.
 private struct StoryQuestionSection: View {
   let storyID: String
   let model: ReaderModel
 
   var body: some View {
     if model.isSaved(storyID) {
-      StoryQuestionField(storyID: storyID, model: model)
-        .inside(top: ChairsideLayoutTokens.Space.xl)
+      if model.isRetracted(storyID) {
+        let question = model.question(for: storyID)
+        if !question.isEmpty {
+          RetractedQuestionBlock(question: question)
+            .inside(top: ChairsideLayoutTokens.Space.xl)
+        }
+      } else {
+        StoryQuestionField(storyID: storyID, model: model)
+          .inside(top: ChairsideLayoutTokens.Space.xl)
+      }
+    }
+  }
+}
+
+/// Read-only display of a private question saved before a story was retracted.
+struct RetractedQuestionBlock: View {
+  /// The saved question text.
+  let question: String
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: ChairsideLayoutTokens.Space.xs) {
+      Words(ChairsideCopy.retractedQuestionLabel, ChairsideType.note, .secondary)
+      Words(question, ChairsideType.body)
     }
   }
 }

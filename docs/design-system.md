@@ -207,13 +207,15 @@ Every fixed string that a reader sees or hears. The source is [`app_copy.dart`](
 | `auditStamp` | Drafted by {drafter}. Checked by {rules} automated checks, {auditors}. |
 | `privateNoteLabel` | Question for my oncologist (up to 280 characters, private) |
 | `questionCount` | {count} of {limit} characters |
+| `textTrimmed` | Text past {limit} characters was trimmed. |
 | `verificationFooter` | Checked against the original source · Not medical advice |
 | `dockFilter` | Filter |
 | `dockFilterCount` | Filter ({count}) |
 | `dockComfort` | Comfort |
 | `dockVisitPrep` | Visit prep |
 | `dockVisitPrepCount` | Visit ({count}) |
-| `dockVisitPrepRetracted` | Visit prep, retracted story to review |
+| `dockVisitPrepRetractedOne` | Visit (1), retracted story to review |
+| `dockVisitPrepRetractedMany` | Visit ({count}), retracted stories to review |
 | `dockAbout` | About |
 | `dockPrevious` | Previous |
 | `dockNext` | Next story |
@@ -264,7 +266,7 @@ Every fixed string that a reader sees or hears. The source is [`app_copy.dart`](
 | `visitTitle` | Visit prep |
 | `visitIntro` | Stories you saved and questions you wrote. Everything here stays on this device unless you share or print it. |
 | `visitEmpty` | Nothing saved yet. Save a story to bring it to your next visit. |
-| `visitNoteLabel` | Notes for this visit (private) |
+| `visitNoteLabel` | Notes for this visit (up to 4,000 characters, private) |
 | `visitShare` | Share |
 | `visitPrint` | Print |
 | `visitRemove` | Remove |
@@ -277,8 +279,10 @@ Every fixed string that a reader sees or hears. The source is [`app_copy.dart`](
 | `visitReadStory` | Read story |
 | `visitQuestionLabel` | Question for my oncologist (up to 280 characters, private): {headline} |
 | `visitReadStoryLabel` | Read story: {headline} |
+| `visitSourceLinkLabel` | Read the original source: {headline} |
 | `visitRemoveStory` | Remove {headline} |
 | `visitRemoved` | Removed from visit prep: {headline} |
+| `visitRestored` | Restored to visit prep: {headline} |
 | `visitSaved` | Saved {date} |
 | `visitStories` | Saved stories |
 | `visitQuestion` | My question |
@@ -288,6 +292,8 @@ Every fixed string that a reader sees or hears. The source is [`app_copy.dart`](
 | `retractedSavedNotice` | A story you saved for Visit prep was retracted. It will not be included when you share or print. |
 | `reviewVisitPrep` | Review Visit prep |
 | `visitRetractedExcluded` | Retracted stories are left out when you share or print. |
+| `visitRetractedOnly` | Retracted stories are left out when you share or print. Add a visit note or save an active story to share or print. |
+| `retractedQuestionLabel` | Saved question (not included when you share or print) |
 | `aboutTitle` | About Chairside |
 | `aboutWhat` | Chairside is a short daily edition of cancer research news for people in treatment and the people beside them. It holds six stories at most, and then it ends. |
 | `aboutMethod` | Google Gemini drafts each story from public source text. Automated checks verify every number, unit, study outcome, and comparison against that source. Two independent AI models from other companies check the claims and the balance. A story is published only when every check passes. |

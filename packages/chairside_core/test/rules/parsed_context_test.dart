@@ -376,5 +376,140 @@ void main() {
         reason: '_sameStem in grounding.dart must not construct RegExp',
       );
     });
+
+    test('ParsedDraftContext.of keeps sourceBodySentences scoped to title and text', () {
+      final withRegistry = trialSource.withRegistry(
+        const TrialRegistryRecord(
+          nct: 'NCT01234567',
+          status: 'COMPLETED',
+          phases: ['PHASE3'],
+          allocation: 'RANDOMIZED',
+          enrollment: 612,
+          title: 'Zelvorafine in colon cancer',
+        ),
+      );
+      final draft = quietStory(headline: 'Zelvorafine in colon cancer');
+      final context = ParsedDraftContext.of(draft, withRegistry);
+
+      expect(
+        context.sourceBodySentences,
+        clinicalSentences('${withRegistry.title}\n${withRegistry.text}'),
+      );
+      expect(
+        context.sourceSentences,
+        clinicalSentences(withRegistry.groundingText),
+      );
+      expect(
+        context.sourceBodySentences.length,
+        lessThan(context.sourceSentences.length),
+      );
+      expect(
+        context.sourceBodyMentions.length,
+        context.sourceBodySentences.length,
+      );
+    });
+
+    test('checkDraftWithContext reuses sourceBodySentences for survival and direction', () {
+      final provenSource = record(
+        title: 'Zelvorafine in colon cancer',
+        text:
+            'In this randomized trial, zelvorafine significantly improved '
+            'overall survival compared with placebo (P=0.002) and was '
+            'superior to placebo.',
+      );
+      final draft = quietStory(
+        headline:
+            'Zelvorafine worked better than placebo and helped people live '
+            'longer',
+      );
+      final realContext = ParsedDraftContext.of(draft, provenSource);
+      final canaryContext = ParsedDraftContext(
+        sourceSentences: realContext.sourceSentences,
+        sourceBodySentences: const [],
+        sourceBodyMentions: const [],
+        sourceNumbers: realContext.sourceNumbers,
+        sourceOutcomes: realContext.sourceOutcomes,
+        allFieldSentences: realContext.allFieldSentences,
+        claimSentences: realContext.claimSentences,
+      );
+
+      final realFindings = checkDraftWithContext(
+        draft,
+        provenSource,
+        realContext,
+      );
+      expect(
+        realFindings.where(
+          (f) =>
+              f.rule == RuleId.survivalClaimUnsupported ||
+              f.rule == RuleId.superiorityDirection,
+        ),
+        isEmpty,
+      );
+
+      // With empty sourceBodySentences, survival and direction checks must
+      // read from the context instead of re-splitting provenSource.
+      final canaryFindings = checkDraftWithContext(
+        draft,
+        provenSource,
+        canaryContext,
+      );
+      expect(
+        canaryFindings.map((f) => f.rule),
+        containsAll([
+          RuleId.survivalClaimUnsupported,
+          RuleId.superiorityDirection,
+        ]),
+      );
+    });
+
+    test(
+      'survival and direction context helpers do not re-split or rescan',
+      () {
+        final root = repositoryRoot();
+        final rulesDir = '$root/packages/chairside_core/lib/src/rules';
+
+        final survivalSrc = File('$rulesDir/survival.dart').readAsStringSync();
+        final survivalCtx = _functionBody(
+          survivalSrc,
+          'Iterable<Finding> checkSurvivalClaimsWithContext(',
+        );
+        expect(survivalCtx, isNot(contains('provesLongerSurvival(')));
+        expect(survivalCtx, contains('provesLongerSurvivalWithContext('));
+
+        final provesStart = survivalSrc.indexOf(
+          'bool _provesLongerSurvivalFromSentences(',
+        );
+        final provesEnd = survivalSrc.indexOf(
+          'bool _hasOverallSurvivalMention(',
+          provesStart,
+        );
+        expect(provesStart, isNonNegative);
+        expect(provesEnd, greaterThan(provesStart));
+        final provesBody = survivalSrc.substring(provesStart, provesEnd);
+        expect(RegExp(r'endpointMentions\(').allMatches(provesBody).length, 1);
+
+        final splitStart = survivalSrc.indexOf(
+          'List<({String text, List<EndpointMention> mentions})> _splitEndpointAnd(',
+        );
+        final splitEnd = survivalSrc.indexOf('int _parenDelta(', splitStart);
+        expect(splitStart, isNonNegative);
+        expect(splitEnd, greaterThan(splitStart));
+        final splitAndBody = survivalSrc.substring(splitStart, splitEnd);
+        expect(splitAndBody, isNot(contains('endpointMentions(')));
+
+        final groundingSrc = File('$rulesDir/grounding.dart')
+            .readAsStringSync();
+        final dirStart = groundingSrc.indexOf(
+          'Iterable<Finding> _checkDirectionWithContext(',
+        );
+        final dirEnd = groundingSrc.indexOf(';', dirStart);
+        expect(dirStart, isNonNegative);
+        expect(dirEnd, greaterThan(dirStart));
+        final dirCtx = groundingSrc.substring(dirStart, dirEnd);
+        expect(dirCtx, contains('context.sourceBodySentences'));
+        expect(dirCtx, isNot(contains('clinicalSentences(')));
+      },
+    );
   });
 }

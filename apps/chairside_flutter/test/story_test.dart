@@ -1,6 +1,7 @@
 import 'package:chairside_core/chairside_core.dart';
 import 'package:chairside_core/samples.dart';
 import 'package:chairside_flutter/chairside_flutter.dart';
+import 'package:chairside_flutter/ui/sheets.dart';
 import 'package:chairside_flutter/ui/study_notes.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -349,6 +350,90 @@ void main() {
     },
   );
 
+  testWidgets(
+    'story-page removal confirmation moves focus to Keep saved and returns '
+    'focus to Save on cancel',
+    (tester) async {
+      final reader = await Reader.open(
+        tester,
+        state: ReaderState(
+          saved: [
+            SavedStory(
+              story: story,
+              savedOn: sampleEdition.editionDate,
+              question: 'Should I ask about this?',
+            ),
+          ],
+        ),
+      );
+
+      await reader.press(AppCopy.saveOn);
+      expect(find.text(AppCopy.visitRemoveConfirmQuestion), findsOneWidget);
+      expect(FocusManager.instance.primaryFocus?.debugLabel, 'storyKeepSaved');
+
+      await reader.press(AppCopy.visitKeepSaved);
+      expect(find.text(AppCopy.visitRemoveConfirmQuestion), findsNothing);
+      expect(FocusManager.instance.primaryFocus?.debugLabel, 'storySave');
+    },
+  );
+
+  testWidgets(
+    'unsaving Story 1 in Saved mode pins InlineUndoBar in the viewport without '
+    'scrolling, including at 320x568 and 3.1x text scale',
+    (tester) async {
+      final first = sampleEdition.stories[0];
+      final second = sampleEdition.stories[1];
+      for (final (screen, scale) in [
+        (Screen.phone, 1.0),
+        (Screen.small, 3.1),
+      ]) {
+        final reader = await Reader.open(
+          tester,
+          screen: screen,
+          textScale: scale,
+          state: ReaderState(
+            filter: const StoryFilter(savedOnly: true),
+            saved: [
+              SavedStory(story: first, savedOn: sampleEdition.editionDate),
+              SavedStory(story: second, savedOn: sampleEdition.editionDate),
+            ],
+          ),
+        );
+        reader.controller.toggleSave(first.id);
+        await tester.pumpAndSettle();
+
+        expect(reader.controller.stories.single.id, second.id);
+        expect(reader.controller.deck.index, 0);
+        final undoBar = tester.getRect(find.byType(UndoRemovalBar));
+        expect(undoBar.top, greaterThanOrEqualTo(0));
+        expect(undoBar.bottom, lessThanOrEqualTo(screen.size.height + 0.01));
+        if (find.byType(Dock).evaluate().isNotEmpty) {
+          final dockRect = tester.getRect(find.byType(Dock));
+          expect(undoBar.bottom, lessThanOrEqualTo(dockRect.top - 8 + 0.01));
+        }
+        expectEverythingFits(tester, screen);
+        await tester.pumpWidget(const SizedBox());
+      }
+    },
+  );
+
+  testWidgets('pinned InlineUndoBar hides while the keyboard is visible', (
+    tester,
+  ) async {
+    final reader = await Reader.open(tester);
+    await reader.press(AppCopy.saveOff);
+    await reader.press(AppCopy.saveOn);
+    expect(find.byType(UndoRemovalBar), findsOneWidget);
+
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    await tester.pumpAndSettle();
+    expect(find.byType(UndoRemovalBar), findsNothing);
+
+    tester.view.viewInsets = FakeViewPadding.zero;
+    await tester.pumpAndSettle();
+    expect(find.byType(UndoRemovalBar), findsOneWidget);
+  });
+
   testWidgets('a question ends at 280 characters', (tester) async {
     final reader = await Reader.open(tester);
     await reader.press(AppCopy.saveOff);
@@ -450,6 +535,112 @@ void main() {
     reader.device.finishSpeaking();
     await tester.pumpAndSettle();
     expect(reader.button(AppCopy.listenOff), findsOneWidget);
+  });
+
+  testWidgets('toggling study notes stops speaking or paused playback so the '
+      'next Listen reads the visible text', (tester) async {
+    final reader = await Reader.open(tester);
+    final otherStory = sampleEdition.stories[1];
+
+    // Opening study notes while speaking stops speech and resets to Listen.
+    await reader.press(AppCopy.listenOff);
+    expect(
+      reader.device.speaking,
+      listenScript(story, withNotes: false, isRetracted: false),
+    );
+    await reader.press(AppCopy.layerTwoToggle);
+    expect(reader.device.speaking, isNull);
+    expect(reader.device.isPaused, isFalse);
+    expect(reader.controller.speakingStoryId, isNull);
+    expect(reader.button(AppCopy.listenOff), findsOneWidget);
+    expect(reader.button(AppCopy.listenPause), findsNothing);
+
+    // Tapping Listen again reads the story with study notes included.
+    await reader.press(AppCopy.listenOff);
+    expect(
+      reader.device.speaking,
+      listenScript(story, withNotes: true, isRetracted: false),
+    );
+
+    // Toggling study notes on a different story does not interrupt playback.
+    reader.controller.toggleNotes(otherStory.id);
+    await tester.pumpAndSettle();
+    expect(reader.controller.isSpeaking(story.id), isTrue);
+    expect(reader.device.speaking, isNotNull);
+
+    // Closing study notes while paused also stops speech and resets to Listen.
+    await reader.press(AppCopy.listenPause);
+    expect(reader.controller.isPaused(story.id), isTrue);
+    await reader.press(AppCopy.layerTwoToggle);
+    expect(reader.device.speaking, isNull);
+    expect(reader.device.isPaused, isFalse);
+    expect(reader.controller.speakingStoryId, isNull);
+    expect(reader.button(AppCopy.listenOff), findsOneWidget);
+    expect(reader.button(AppCopy.listenResume), findsNothing);
+
+    // Next Listen omits study notes again.
+    await reader.press(AppCopy.listenOff);
+    expect(
+      reader.device.speaking,
+      listenScript(story, withNotes: false, isRetracted: false),
+    );
+  });
+
+  testWidgets('Listen controls stay hidden when accessibleNavigation is on', (
+    tester,
+  ) async {
+    final reader = await Reader.open(tester, accessibleNavigation: true);
+    expect(reader.button(AppCopy.listenOff), findsNothing);
+    expect(reader.button(AppCopy.listenPause), findsNothing);
+    expect(reader.button(AppCopy.listenResume), findsNothing);
+    expect(reader.button(AppCopy.listenOn), findsNothing);
+    expect(reader.button(AppCopy.saveOff), findsOneWidget);
+    expect(reader.button(AppCopy.nodOff), findsOneWidget);
+  });
+
+  testWidgets('enabling accessibleNavigation during playback stops speech and '
+      'hides Listen controls', (tester) async {
+    final reader = await Reader.open(tester);
+    await reader.press(AppCopy.listenOff);
+    expect(reader.controller.isSpeaking(story.id), isTrue);
+    expect(reader.device.speaking, isNotNull);
+
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(
+          reduceMotion: true,
+          accessibleNavigation: true,
+        );
+    await tester.pumpAndSettle();
+
+    expect(reader.device.speaking, isNull);
+    expect(reader.controller.speakingStoryId, isNull);
+    expect(reader.button(AppCopy.listenOff), findsNothing);
+    expect(reader.button(AppCopy.listenPause), findsNothing);
+    expect(reader.button(AppCopy.listenOn), findsNothing);
+
+    // Disabling accessibleNavigation restores Listen, and enabling it while
+    // paused also stops speech.
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(reduceMotion: true);
+    await tester.pumpAndSettle();
+    expect(reader.button(AppCopy.listenOff), findsOneWidget);
+
+    await reader.press(AppCopy.listenOff);
+    await reader.press(AppCopy.listenPause);
+    expect(reader.controller.isPaused(story.id), isTrue);
+
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(
+          reduceMotion: true,
+          accessibleNavigation: true,
+        );
+    await tester.pumpAndSettle();
+
+    expect(reader.device.speaking, isNull);
+    expect(reader.device.isPaused, isFalse);
+    expect(reader.controller.speakingStoryId, isNull);
+    expect(reader.button(AppCopy.listenResume), findsNothing);
+    expect(reader.button(AppCopy.listenOn), findsNothing);
   });
 
   testWidgets('pause and resume controls stay accessible on small and large '
@@ -607,8 +798,53 @@ void main() {
       ),
     );
     expect(find.text(AppCopy.retractedSaved), findsOneWidget);
+    expect(find.byType(CupertinoTextField), findsNothing);
+    expect(find.text(AppCopy.retractedQuestionLabel), findsNothing);
     await reader.press(AppCopy.listenOff);
     expect(reader.device.speaking?.first, AppCopy.retractedSaved);
+  });
+
+  testWidgets('a retracted saved story shows a previously saved question read-only '
+      'and locks it immediately when retracted on refresh', (tester) async {
+    var retract = false;
+    final reader = await Reader.open(
+      tester,
+      fetch: () => signed(
+        Edition(
+          editionDate: sampleEdition.editionDate,
+          publishedAt: retract
+              ? sampleEdition.publishedAt.add(const Duration(minutes: 5))
+              : sampleEdition.publishedAt,
+          stories: retract
+              ? sampleEdition.stories.sublist(1)
+              : sampleEdition.stories,
+          retractedIds: retract ? [story.id] : const [],
+        ),
+      ),
+    );
+    await reader.press(AppCopy.saveOff);
+    final field = find.byType(CupertinoTextField);
+    expect(field, findsOneWidget);
+    await tester.ensureVisible(field);
+    await tester.enterText(field, 'Question written before retraction.');
+    await tester.pumpAndSettle();
+
+    // Switch to Saved mode so the story remains visible after retraction.
+    reader.controller.showSavedOnly();
+    await tester.pumpAndSettle();
+
+    retract = true;
+    await reader.controller.refresh();
+    await tester.pumpAndSettle();
+
+    expect(find.text(AppCopy.retractedSaved), findsOneWidget);
+    expect(find.byType(CupertinoTextField), findsNothing);
+    expect(find.text(AppCopy.retractedQuestionLabel), findsOneWidget);
+    expect(find.text('Question written before retraction.'), findsOneWidget);
+
+    // Removal confirmation still appears for a retracted story with a question.
+    await reader.press(AppCopy.saveOn);
+    expect(find.text(AppCopy.visitRemoveConfirmQuestion), findsOneWidget);
   });
 
   testWidgets('a correction stands before the story', (tester) async {

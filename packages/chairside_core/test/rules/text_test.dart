@@ -195,6 +195,29 @@ void main() {
         expect(countSyllables(word), count, reason: word);
       });
     });
+
+    test('counts words with one or more split-vowel patterns accurately', () {
+      const expected = {
+        'create': 2,
+        'reaction': 3,
+        'radiotherapy': 6,
+        'leukemia': 4,
+        'diarrhea': 4,
+        'peritoneal': 4,
+        'radioing': 4,
+        'radiobiological': 8,
+        'scientific': 4,
+        'sodium': 3,
+        'unusual': 4,
+        'client': 2,
+        'quiet': 2,
+        'going': 2,
+        'dying': 2,
+      };
+      expected.forEach((word, count) {
+        expect(countSyllables(word), count, reason: word);
+      });
+    });
   });
 
   group('fleschKincaidGrade', () {

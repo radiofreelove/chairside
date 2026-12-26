@@ -1,8 +1,8 @@
 import 'package:chairside_core/chairside_core.dart';
 import 'package:chairside_core/samples.dart';
 import 'package:chairside_flutter/chairside_flutter.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/reader.dart';
@@ -193,6 +193,40 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets('visit note announces its limit, live count, and trim notice', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final reader = await _open(tester);
+    await reader.press(AppCopy.dockVisitPrep);
+    expect(
+      reader.heard,
+      containsAllInOrder([
+        'field: ${AppCopy.visitNoteLabel}',
+        'text: ${AppCopy.questionCount(0, limit: maxVisitNoteLength)}',
+      ]),
+    );
+
+    final field = find.descendant(
+      of: find.byType(ReaderSheet),
+      matching: find.byType(CupertinoTextField),
+    );
+    await tester.enterText(field, 'a' * (maxVisitNoteLength + 10));
+    await tester.pumpAndSettle();
+    expect(
+      reader.heard,
+      contains('news: ${AppCopy.textTrimmed(maxVisitNoteLength)}'),
+    );
+
+    await tester.enterText(field, 'a' * (maxVisitNoteLength - 1));
+    await tester.pumpAndSettle();
+    expect(
+      reader.heard,
+      isNot(contains('news: ${AppCopy.textTrimmed(maxVisitNoteLength)}')),
+    );
+    semantics.dispose();
+  });
+
   testWidgets('visit prep names each saved story field and remove button', (
     tester,
   ) async {
@@ -215,12 +249,14 @@ void main() {
         'heading 2: ${first.headline}',
         'field: ${AppCopy.visitQuestionLabel(first.headline)}',
         'button: ${AppCopy.visitReadStoryLabel(first.headline)}',
-        'link: ${AppCopy.sourceLink} (${AppCopy.sourceLinkHint})',
+        'link: ${AppCopy.visitSourceLinkLabel(first.headline)} '
+            '(${AppCopy.sourceLinkHint})',
         'button: ${AppCopy.visitRemoveStory(first.headline)}',
         'heading 2: ${second.headline}',
         'field: ${AppCopy.visitQuestionLabel(second.headline)}',
         'button: ${AppCopy.visitReadStoryLabel(second.headline)}',
-        'link: ${AppCopy.sourceLink} (${AppCopy.sourceLinkHint})',
+        'link: ${AppCopy.visitSourceLinkLabel(second.headline)} '
+            '(${AppCopy.sourceLinkHint})',
         'button: ${AppCopy.visitRemoveStory(second.headline)}',
       ]),
     );
@@ -234,6 +270,45 @@ void main() {
     );
     semantics.dispose();
   });
+
+  testWidgets(
+    'RemovalConfirmation exposes its prompt as a live region in Visit prep '
+    'and StorySheet',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      final first = sampleEdition.stories[0];
+      final reader = await _open(
+        tester,
+        state: ReaderState(
+          saved: [
+            SavedStory(
+              story: first,
+              savedOn: sampleEdition.editionDate,
+              question: 'Should we discuss this?',
+            ),
+          ],
+        ),
+      );
+
+      await reader.press(AppCopy.saveOn);
+      expect(
+        reader.heard,
+        contains('news: ${AppCopy.visitRemoveConfirmQuestion}'),
+      );
+      await reader.press(AppCopy.visitKeepSaved);
+
+      await reader.press(AppCopy.dockVisitPrep);
+      await tester.tap(
+        find.bySemanticsLabel(AppCopy.visitRemoveStory(first.headline)),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        reader.heard,
+        contains('news: ${AppCopy.visitRemoveConfirmQuestion}'),
+      );
+      semantics.dispose();
+    },
+  );
 
   testWidgets(
     'everything works from a keyboard, with a ring around the focus',
@@ -398,8 +473,8 @@ void main() {
   });
 
   testWidgets(
-    'a retracted saved story adds a live notice and updates the visit prep '
-    'dock label without moving the dock',
+    'a retracted saved story adds a live notice and prefixes the visit prep '
+    'dock accessible name with the visible count label',
     (tester) async {
       final semantics = tester.ensureSemantics();
       final reader = await _open(
@@ -414,15 +489,69 @@ void main() {
           ],
         ),
       );
+      final visible = AppCopy.dockVisitPrepCount(1);
+      final spoken = AppCopy.dockVisitPrepRetracted(1);
+      expect(spoken, startsWith(visible));
+      expect(find.text(visible), findsOneWidget);
       expect(
         reader.heard,
         containsAllInOrder([
           'news: ${AppCopy.retractedSavedNotice}',
           'button: ${AppCopy.reviewVisitPrep}',
-          'button: ${AppCopy.dockVisitPrepRetracted}',
+          'button: $spoken',
         ]),
       );
       expect(reader.heard, isNot(contains('button: ${AppCopy.dockVisitPrep}')));
+      semantics.dispose();
+    },
+  );
+
+  testWidgets(
+    'multiple retracted saved stories expose the plural count prefix on both '
+    'the floating dock and stacked dock rows',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      final retractedState = ReaderState(
+        saved: [
+          SavedStory(
+            story: sampleEdition.stories.first,
+            savedOn: CalendarDate.parse('2027-01-10'),
+            isRetracted: true,
+          ),
+          SavedStory(
+            story: sampleEdition.stories.last,
+            savedOn: CalendarDate.parse('2027-01-10'),
+            isRetracted: true,
+          ),
+        ],
+      );
+      final visible = AppCopy.dockVisitPrepCount(2);
+      final spoken = AppCopy.dockVisitPrepRetracted(2);
+      expect(spoken, startsWith(visible));
+
+      final compact = await _open(tester, state: retractedState);
+      expect(find.byType(Dock), findsOneWidget);
+      expect(find.text(visible), findsOneWidget);
+      expect(compact.heard, contains('button: $spoken'));
+      expect(
+        compact.heard,
+        isNot(contains('button: ${AppCopy.dockVisitPrep}')),
+      );
+
+      final stacked = await Reader.open(
+        tester,
+        state: retractedState,
+        textScale: 3.1,
+      );
+      expect(find.byType(DockRows), findsOneWidget);
+      await tester.ensureVisible(find.byType(DockRows));
+      await tester.pumpAndSettle();
+      expect(find.text(visible), findsOneWidget);
+      expect(stacked.heard, contains('button: $spoken'));
+      expect(
+        stacked.heard,
+        isNot(contains('button: ${AppCopy.dockVisitPrep}')),
+      );
       semantics.dispose();
     },
   );
@@ -450,6 +579,42 @@ void main() {
       final retractedVisit = retracted.place(AppCopy.dockVisitPrepCount(1));
       expect(retractedDock, normalDock);
       expect(retractedVisit, normalVisit);
+    },
+  );
+
+  testWidgets(
+    'a non-first saved story reads Saved stories and the filter banner before the story',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      final reader = await _open(
+        tester,
+        state: ReaderState(
+          filter: const StoryFilter(savedOnly: true),
+          saved: [
+            SavedStory(
+              story: scalpCoolingStory,
+              savedOn: sampleEdition.editionDate,
+            ),
+            SavedStory(
+              story: exerciseColonStory,
+              savedOn: sampleEdition.editionDate,
+            ),
+          ],
+        ),
+      );
+      await reader.turn();
+      expect(
+        reader.heard,
+        containsAllInOrder([
+          'heading 1: ${AppCopy.mastheadTitle}',
+          'text: ${AppCopy.mastheadSaved}',
+          'news: ${AppCopy.storyPosition(2, 2)}',
+          'text: ${AppCopy.filterBannerSaved(2)}',
+          'button: ${AppCopy.backToToday}',
+          'heading 2: ${exerciseColonStory.headline}',
+        ]),
+      );
+      semantics.dispose();
     },
   );
 }

@@ -161,6 +161,42 @@ extension SpeechController: AVSpeechSynthesizerDelegate {
   }
 }
 
+/// Shares plain text with the system's own share sheet.
+///
+/// Nothing leaves the device until the reader chooses a destination.
+@MainActor
+enum PageSharer {
+  /// Offers to share `text`. On an iPad the sheet points at `button`.
+  static func shareText(_ text: String, from button: UIView?) {
+    guard let presenter = topPresenter(from: button) else { return }
+    let controller = UIActivityViewController(activityItems: [text], applicationActivities: nil)
+    if let popover = controller.popoverPresentationController {
+      if let button {
+        popover.sourceView = button
+        popover.sourceRect = button.bounds
+      } else if let view = presenter.view {
+        popover.sourceView = view
+        popover.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 0, height: 0)
+      }
+    }
+    presenter.present(controller, animated: true)
+  }
+
+  private static func topPresenter(from view: UIView?) -> UIViewController? {
+    var current =
+      view?.window?.rootViewController
+      ?? UIApplication.shared.connectedScenes
+        .compactMap { $0 as? UIWindowScene }
+        .flatMap(\.windows)
+        .first(where: \.isKeyWindow)?
+        .rootViewController
+    while let next = current?.presentedViewController {
+      current = next
+    }
+    return current
+  }
+}
+
 /// Prints one page with the system's own print sheet.
 ///
 /// The page goes only to the printer that the reader chooses.

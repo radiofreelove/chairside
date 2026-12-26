@@ -137,6 +137,23 @@ Future<Map<String, Object?>> readerVectors() async {
         ..undoRemove();
     },
   );
+  await scenario('closing visit prep preserves a story-page removal for undo', (
+    script,
+  ) {
+    script
+      ..save(scalpCoolingStory.id, on: _day)
+      ..question(scalpCoolingStory.id, 'Does our center offer scalp cooling?')
+      ..save(scalpCoolingStory.id, on: _day, origin: RemovalOrigin.story)
+      ..clearLastRemoved(origin: RemovalOrigin.visitPrep)
+      ..undoRemove();
+  });
+  await scenario('closing visit prep clears a visit-prep removal', (script) {
+    script
+      ..save(scalpCoolingStory.id, on: _day)
+      ..save(scalpCoolingStory.id, on: _day, origin: RemovalOrigin.visitPrep)
+      ..clearLastRemoved(origin: RemovalOrigin.visitPrep)
+      ..undoRemove();
+  });
   await scenario(
     'undo restores a prior-edition story that is no longer in the edition',
     (script) {

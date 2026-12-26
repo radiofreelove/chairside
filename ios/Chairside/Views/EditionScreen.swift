@@ -76,11 +76,19 @@ struct EditionScreen: View {
       .safeAreaInset(edge: .bottom, spacing: 0) {
         if isTypingOnPage {
           DoneBar(surface: theme.palette.canvas, isTyping: true) { Keyboard.hide() }
-        } else if dock.height > 0 {
-          ZStack(alignment: .bottom) {
-            DockFade(height: dock.height + theme.bottomMargin - Tokens.Space.xxl)
-            Dock(shape: dock, actions: buttons)
-              .padding(.bottom, theme.bottomMargin)
+        } else {
+          VStack(spacing: Tokens.Space.s) {
+            if sheet == nil, model.lastRemoved != nil {
+              InlineUndoSection(model: model, isVisible: true)
+                .padding(.bottom, dock.height > 0 ? 0 : theme.bottomMargin)
+            }
+            if dock.height > 0 {
+              ZStack(alignment: .bottom) {
+                DockFade(height: dock.height + theme.bottomMargin - Tokens.Space.xxl)
+                Dock(shape: dock, actions: buttons)
+                  .padding(.bottom, theme.bottomMargin)
+              }
+            }
           }
         }
       }
@@ -89,6 +97,9 @@ struct EditionScreen: View {
     .ignoresSafeArea(sheet == nil ? .container : .all)
     .sheet(item: $sheet) {
       SheetView(sheet: $0, model: model) { jumpToStory($0) }
+    }
+    .onChange(of: sheet) { _, next in
+      Self.handleSheetPresentation(next, model: model)
     }
     .task(id: FocusHandoff(page: page.name, turn: turnCount, hasSheet: sheet != nil)) {
       if sheet != nil {
@@ -116,6 +127,15 @@ struct EditionScreen: View {
       ) {
         postNoticeAnnouncement(announcement)
       }
+    }
+  }
+
+  /// Pauses active read-aloud whenever a modal sheet opens and leaves it paused
+  /// when the sheet closes.
+  @MainActor
+  static func handleSheetPresentation(_ sheet: OpenSheet?, model: ReaderModel) {
+    if sheet != nil {
+      model.pauseListening()
     }
   }
 
@@ -211,7 +231,11 @@ struct EditionScreen: View {
       DockAction(label: ChairsideCopy.dockComfort, symbol: .comfort) { sheet = .comfort },
       DockAction(
         label: visitPrepLabel, symbol: .visitPrep, isAttention: model.hasRetractedSaved,
-        accessibilityLabel: model.hasRetractedSaved ? ChairsideCopy.dockVisitPrepRetracted : nil
+        accessibilityLabel: model.hasRetractedSaved
+          ? (model.retractedSavedCount == 1
+            ? ChairsideCopy.dockVisitPrepRetractedOne
+            : ChairsideCopy.dockVisitPrepRetractedMany(count: model.retractedSavedCount))
+          : nil
       ) { sheet = .visitPrep },
       DockAction(label: ChairsideCopy.dockAbout, symbol: .about) { sheet = .about },
     ])
@@ -449,12 +473,12 @@ private struct StoryPage: View {
       isFirst
       ? MastheadLayout.opening(
         theme, date: model.editionDate, savedOnly: filter.savedOnly, place: place)
-      : MastheadLayout.strip(theme, place: place)
+      : MastheadLayout.strip(theme, place: place, savedOnly: filter.savedOnly)
     let notices = [
       model.editionNotice,
       model.retractedSavedNotice,
     ].compactMap { $0 }
-    let showFilterBanner = isFirst && !filter.isEverything
+    let showFilterBanner = !filter.isEverything
     SheetPage(header: header, frame: frame) {
       if !notices.isEmpty || showFilterBanner {
         ShadedPart {
@@ -468,13 +492,12 @@ private struct StoryPage: View {
           }
         }
       }
-      StoryView(
-        story: story, model: model, openWord: openWord, showsInlineUndo: !frame.hasSheet)
+      StoryView(story: story, model: model, openWord: openWord)
     }
   }
 }
 
-/// Names the active filter on the first page and offers a one-tap reset.
+/// Names the active filter on each story page and offers a one-tap reset.
 private struct FilterBanner: View {
   let filter: StoryFilter
   let count: Int
@@ -527,8 +550,6 @@ private struct NoticePage: View {
           NoticeText(notice: retracted, model: model, openVisitPrep: openVisitPrep)
         }
       }
-      InlineUndoSection(
-        model: model, isVisible: !frame.hasSheet, top: ChairsideLayoutTokens.Space.xl)
       ForEach(notices, id: \.self) { notice in
         NoticeText(
           notice: notice, style: ChairsideType.lead, model: model, openVisitPrep: openVisitPrep
@@ -623,7 +644,6 @@ private struct RestingPage: View {
             }
           }
         }
-        InlineUndoSection(model: model, isVisible: !frame.hasSheet, top: Space.xl)
         WholeWords(headline, ChairsideType.endHeadline, room: theme.textWidth)
           .accessibilityAddTraits(.isHeader)
           .accessibilityHeading(.h2)

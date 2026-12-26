@@ -450,8 +450,8 @@
         },
         "today": "2027-01-15",
         "visit_prep_is_empty": false,
-        "plain_text": "Visit prep\nMade with Chairside on 15 January 2027\n\nSaved stories\n\n1. The FDA granted accelerated approval to neladalkib for some adults with ALK-positive lung cancer.\nFDA accelerated approval · Lung\nNeladalkib is for adults whose ALK-positive lung cancer has spread and was already treated with similar drugs. Tumors shrank in 49% of 67 people who had taken one of them, alectinib. The trial did not have a comparison group.\n- By the numbers: Tumors shrank in 32% of 155 people who had taken two or more similar drugs and platinum chemotherapy.\n- The catch: The FDA notice does not say how long people lived.\n- Side effects: The label warns of liver, kidney, and eye damage, and of harm to an unborn baby.\nSource: US Food and Drug Administration · Published 17 November 2026 · NCT05384626, https://www.fda.gov/drugs/cancer-approvals/fda-grants-accelerated-approval-neladalkib-previously-treated-locally-advanced-or-metastatic-alk\n\n2. A three-year exercise program helped more people stay cancer-free after colon cancer treatment.\nPhase 3 trial · Colon\nEveryone in this trial had finished surgery and chemotherapy for colon cancer. After 5 years, 80.3% of people in an exercise program were alive and cancer-free, compared with 73.9% of people who got only health information.\n- By the numbers: The trial followed 889 people at 55 centers for a median of 7.9 years.\n- Side effects: Muscle and joint problems were more common with exercise: 18.5% of people, compared with 11.5%.\n- Who took part: Everyone had colon cancer removed by surgery and had finished chemotherapy.\nSource: The New England Journal of Medicine · Published 1 June 2025 · NCT00819208 · PMID 40450658 · DOI 10.1056/NEJMoa2502760, https://doi.org/10.1056/NEJMoa2502760\nMy question: Is a walking plan safe for me <now>?\n\nNotes for this visit\n\nBring the pill list.\nAsk about \"chemo\" & Friday's scan.\n\nChairside is educational and is not medical advice. Bring any questions to your care team.\n",
-        "print_html": "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Visit prep</title>\n<style>body{margin:0;color:#1C121D;font:16pt/1.5 Georgia,serif}h1{margin:0;font-size:26pt;line-height:1.2}h2{margin:24pt 0 8pt;font-size:20pt}h3{margin:18pt 0 4pt;font-size:17pt;line-height:1.3}p{margin:0 0 8pt}ul{margin:0 0 8pt;padding-left:20pt}li{margin:0 0 4pt}.question{padding-left:12pt;border-left:3pt solid #58495A}</style>\n</head>\n<body>\n<h1>Visit prep</h1>\n<p>Made with Chairside on 15 January 2027</p>\n<h2>Saved stories</h2>\n<h3>1. The FDA granted accelerated approval to neladalkib for some adults with ALK-positive lung cancer.</h3>\n<p>FDA accelerated approval · Lung</p>\n<p>Neladalkib is for adults whose ALK-positive lung cancer has spread and was already treated with similar drugs. Tumors shrank in 49% of 67 people who had taken one of them, alectinib. The trial did not have a comparison group.</p>\n<ul>\n<li><strong>By the numbers:</strong> Tumors shrank in 32% of 155 people who had taken two or more similar drugs and platinum chemotherapy.</li>\n<li><strong>The catch:</strong> The FDA notice does not say how long people lived.</li>\n<li><strong>Side effects:</strong> The label warns of liver, kidney, and eye damage, and of harm to an unborn baby.</li>\n</ul>\n<p>Source: US Food and Drug Administration · Published 17 November 2026 · NCT05384626, https://www.fda.gov/drugs/cancer-approvals/fda-grants-accelerated-approval-neladalkib-previously-treated-locally-advanced-or-metastatic-alk</p>\n<h3>2. A three-year exercise program helped more people stay cancer-free after colon cancer treatment.</h3>\n<p>Phase 3 trial · Colon</p>\n<p>Everyone in this trial had finished surgery and chemotherapy for colon cancer. After 5 years, 80.3% of people in an exercise program were alive and cancer-free, compared with 73.9% of people who got only health information.</p>\n<ul>\n<li><strong>By the numbers:</strong> The trial followed 889 people at 55 centers for a median of 7.9 years.</li>\n<li><strong>Side effects:</strong> Muscle and joint problems were more common with exercise: 18.5% of people, compared with 11.5%.</li>\n<li><strong>Who took part:</strong> Everyone had colon cancer removed by surgery and had finished chemotherapy.</li>\n</ul>\n<p class=\"question\"><strong>My question:</strong> Is a walking plan safe for me &lt;now&gt;?</p>\n<p>Source: The New England Journal of Medicine · Published 1 June 2025 · NCT00819208 · PMID 40450658 · DOI 10.1056/NEJMoa2502760, https://doi.org/10.1056/NEJMoa2502760</p>\n<h2>Notes for this visit</h2>\n<p>Bring the pill list.<br>Ask about &quot;chemo&quot; &amp; Friday&#39;s scan.</p>\n<p>Chairside is educational and is not medical advice. Bring any questions to your care team.</p>\n</body>\n</html>\n"
+        "plain_text": "Visit prep\nMade with Chairside on 15 January 2027\n\nSaved stories\n\n1. The FDA granted accelerated approval to neladalkib for some adults with ALK-positive lung cancer.\nFDA accelerated approval · Lung\nPromising, more proof needed, step 2 of 4\nNeladalkib is for adults whose ALK-positive lung cancer has spread and was already treated with similar drugs. Tumors shrank in 49% of 67 people who had taken one of them, alectinib. The trial did not have a comparison group.\n- By the numbers: Tumors shrank in 32% of 155 people who had taken two or more similar drugs and platinum chemotherapy.\n- The catch: The FDA notice does not say how long people lived.\n- Side effects: The label warns of liver, kidney, and eye damage, and of harm to an unborn baby.\nSource: US Food and Drug Administration · Published 17 November 2026 · NCT05384626, https://www.fda.gov/drugs/cancer-approvals/fda-grants-accelerated-approval-neladalkib-previously-treated-locally-advanced-or-metastatic-alk\n\n2. A three-year exercise program helped more people stay cancer-free after colon cancer treatment.\nPhase 3 trial · Colon\nStrong evidence, step 3 of 4\nEveryone in this trial had finished surgery and chemotherapy for colon cancer. After 5 years, 80.3% of people in an exercise program were alive and cancer-free, compared with 73.9% of people who got only health information.\n- By the numbers: The trial followed 889 people at 55 centers for a median of 7.9 years.\n- Side effects: Muscle and joint problems were more common with exercise: 18.5% of people, compared with 11.5%.\n- Who took part: Everyone had colon cancer removed by surgery and had finished chemotherapy.\nMy question: Is a walking plan safe for me <now>?\nSource: The New England Journal of Medicine · Published 1 June 2025 · NCT00819208 · PMID 40450658 · DOI 10.1056/NEJMoa2502760, https://doi.org/10.1056/NEJMoa2502760\n\nNotes for this visit\n\nBring the pill list.\nAsk about \"chemo\" & Friday's scan.\n\nChairside is educational and is not medical advice. Bring any questions to your care team.\n",
+        "print_html": "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Visit prep</title>\n<style>body{margin:0;color:#1C121D;font:16pt/1.5 Georgia,serif}h1{margin:0;font-size:26pt;line-height:1.2}h2{margin:24pt 0 8pt;font-size:20pt}h3{margin:18pt 0 4pt;font-size:17pt;line-height:1.3}p{margin:0 0 8pt}ul{margin:0 0 8pt;padding-left:20pt}li{margin:0 0 4pt}.question{padding-left:12pt;border-left:3pt solid #58495A}</style>\n</head>\n<body>\n<h1>Visit prep</h1>\n<p>Made with Chairside on 15 January 2027</p>\n<h2>Saved stories</h2>\n<h3>1. The FDA granted accelerated approval to neladalkib for some adults with ALK-positive lung cancer.</h3>\n<p>FDA accelerated approval · Lung</p>\n<p>Promising, more proof needed, step 2 of 4</p>\n<p>Neladalkib is for adults whose ALK-positive lung cancer has spread and was already treated with similar drugs. Tumors shrank in 49% of 67 people who had taken one of them, alectinib. The trial did not have a comparison group.</p>\n<ul>\n<li><strong>By the numbers:</strong> Tumors shrank in 32% of 155 people who had taken two or more similar drugs and platinum chemotherapy.</li>\n<li><strong>The catch:</strong> The FDA notice does not say how long people lived.</li>\n<li><strong>Side effects:</strong> The label warns of liver, kidney, and eye damage, and of harm to an unborn baby.</li>\n</ul>\n<p>Source: US Food and Drug Administration · Published 17 November 2026 · NCT05384626, https://www.fda.gov/drugs/cancer-approvals/fda-grants-accelerated-approval-neladalkib-previously-treated-locally-advanced-or-metastatic-alk</p>\n<h3>2. A three-year exercise program helped more people stay cancer-free after colon cancer treatment.</h3>\n<p>Phase 3 trial · Colon</p>\n<p>Strong evidence, step 3 of 4</p>\n<p>Everyone in this trial had finished surgery and chemotherapy for colon cancer. After 5 years, 80.3% of people in an exercise program were alive and cancer-free, compared with 73.9% of people who got only health information.</p>\n<ul>\n<li><strong>By the numbers:</strong> The trial followed 889 people at 55 centers for a median of 7.9 years.</li>\n<li><strong>Side effects:</strong> Muscle and joint problems were more common with exercise: 18.5% of people, compared with 11.5%.</li>\n<li><strong>Who took part:</strong> Everyone had colon cancer removed by surgery and had finished chemotherapy.</li>\n</ul>\n<p class=\"question\"><strong>My question:</strong> Is a walking plan safe for me &lt;now&gt;?</p>\n<p>Source: The New England Journal of Medicine · Published 1 June 2025 · NCT00819208 · PMID 40450658 · DOI 10.1056/NEJMoa2502760, https://doi.org/10.1056/NEJMoa2502760</p>\n<h2>Notes for this visit</h2>\n<p>Bring the pill list.<br>Ask about &quot;chemo&quot; &amp; Friday&#39;s scan.</p>\n<p>Chairside is educational and is not medical advice. Bring any questions to your care team.</p>\n</body>\n</html>\n"
       }
     },
     {
@@ -1046,6 +1046,186 @@
               "is_retracted": false
             }
           ],
+          "nods": [],
+          "visit_note": "",
+          "comfort": {
+            "look": "match",
+            "text_size": "standard",
+            "thumb_side": "right"
+          },
+          "open_story_id": null
+        }
+      }
+    },
+    {
+      "name": "closing visit prep preserves a story-page removal for undo",
+      "steps": [
+        {
+          "do": "open",
+          "envelope": "sample"
+        },
+        {
+          "do": "save",
+          "story": "c41a9e03-5d68-4b92-b1f7-0a7e5d2c8f03",
+          "on": "2027-01-15"
+        },
+        {
+          "do": "question",
+          "story": "c41a9e03-5d68-4b92-b1f7-0a7e5d2c8f03",
+          "text": "Does our center offer scalp cooling?"
+        },
+        {
+          "do": "save",
+          "story": "c41a9e03-5d68-4b92-b1f7-0a7e5d2c8f03",
+          "on": "2027-01-15",
+          "origin": "story"
+        },
+        {
+          "do": "clear_last_removed",
+          "origin": "visit_prep"
+        },
+        {
+          "do": "undo_remove"
+        }
+      ],
+      "expected": {
+        "visible": [
+          "5b0e6c52-7a1f-4d0e-9c1b-2f6a8d3e4b01",
+          "8d2f41c7-0b3a-4e6d-8a57-91c4e2b7f602",
+          "c41a9e03-5d68-4b92-b1f7-0a7e5d2c8f03",
+          "1e7c5a94-3f20-4c8b-a6d9-7b41f0c3e204",
+          "94b3d6f1-82ce-4a17-9e40-c5d8a1b7e605",
+          "e06f2b8d-4c71-4395-8d2a-6f9b3e1c5a06"
+        ],
+        "notice": null,
+        "retracted_saved_notice": null,
+        "state": {
+          "watermark": {
+            "edition_date": "2027-01-15",
+            "published_at": "2027-01-15T08:21:04Z"
+          },
+          "topics": [],
+          "saved_only": false,
+          "saved": [
+            {
+              "story": {
+                "id": "c41a9e03-5d68-4b92-b1f7-0a7e5d2c8f03",
+                "cancer_tag": "Breast",
+                "evidence_stage": "phase3_trial",
+                "jurisdiction": "international",
+                "approval_pathway": "none",
+                "is_supportive_care": true,
+                "badge": "Randomized trial · Hair loss",
+                "headline": "Scalp cooling helped about half of women keep most of their hair during chemotherapy.",
+                "why_it_matters": "Chemotherapy can cause hair loss. In this trial, 48 of 95 women who used scalp cooling kept most of their hair after 4 cycles, compared with 0 of 47 women who did not use it.",
+                "key_takeaways": [
+                  {
+                    "label": "By the numbers",
+                    "text": "Hair loss stayed below half for 50.5% of women with cooling and 0% without it."
+                  },
+                  {
+                    "label": "The catch",
+                    "text": "Quality-of-life scores did not differ between the two groups after 4 cycles."
+                  },
+                  {
+                    "label": "Side effects",
+                    "text": "Women reported 54 side effects from the device, and none were serious."
+                  }
+                ],
+                "how_it_works": "Researchers at 7 sites in the United States split 182 women with breast cancer at random. In one group, 119 women used a scalp cooling device, and 63 women in the other group did not. A clinician who did not know who used the device judged hair loss after 4 cycles of chemotherapy.",
+                "whats_missing": "The results come from an early check of 142 women, and the trial stopped after that. Only side effects from the device were counted. More research is needed on lasting benefits and side effects.",
+                "glossary": [
+                  {
+                    "term": "Cycle",
+                    "definition": "One round of treatment, followed by time to recover."
+                  }
+                ],
+                "primary_source": {
+                  "title": "Effect of a Scalp Cooling Device on Alopecia in Women Undergoing Chemotherapy for Breast Cancer: The SCALP Randomized Clinical Trial.",
+                  "publisher": "JAMA",
+                  "url": "https://doi.org/10.1001/jama.2016.20939",
+                  "published_on": "2017-02-14",
+                  "credit": null,
+                  "identifiers": {
+                    "doi": "10.1001/jama.2016.20939",
+                    "nct": "NCT01986140",
+                    "pmid": "28196254"
+                  }
+                },
+                "audit": {
+                  "rules_passed": 58,
+                  "composite_score": 88,
+                  "verified_claims": 14,
+                  "drafter_model": "gemini-helium",
+                  "auditor_models": [
+                    "@cf/meta/llama-4-scout-17b-16e-instruct",
+                    "@cf/mistralai/mistral-small-3.1-24b-instruct"
+                  ]
+                },
+                "correction_note": null,
+                "updated_at": "2027-01-15T08:21:04Z"
+              },
+              "saved_on": "2027-01-15",
+              "question": "Does our center offer scalp cooling?",
+              "is_retracted": false
+            }
+          ],
+          "nods": [],
+          "visit_note": "",
+          "comfort": {
+            "look": "match",
+            "text_size": "standard",
+            "thumb_side": "right"
+          },
+          "open_story_id": null
+        }
+      }
+    },
+    {
+      "name": "closing visit prep clears a visit-prep removal",
+      "steps": [
+        {
+          "do": "open",
+          "envelope": "sample"
+        },
+        {
+          "do": "save",
+          "story": "c41a9e03-5d68-4b92-b1f7-0a7e5d2c8f03",
+          "on": "2027-01-15"
+        },
+        {
+          "do": "save",
+          "story": "c41a9e03-5d68-4b92-b1f7-0a7e5d2c8f03",
+          "on": "2027-01-15",
+          "origin": "visit_prep"
+        },
+        {
+          "do": "clear_last_removed",
+          "origin": "visit_prep"
+        },
+        {
+          "do": "undo_remove"
+        }
+      ],
+      "expected": {
+        "visible": [
+          "5b0e6c52-7a1f-4d0e-9c1b-2f6a8d3e4b01",
+          "8d2f41c7-0b3a-4e6d-8a57-91c4e2b7f602",
+          "c41a9e03-5d68-4b92-b1f7-0a7e5d2c8f03",
+          "1e7c5a94-3f20-4c8b-a6d9-7b41f0c3e204",
+          "94b3d6f1-82ce-4a17-9e40-c5d8a1b7e605",
+          "e06f2b8d-4c71-4395-8d2a-6f9b3e1c5a06"
+        ],
+        "notice": null,
+        "retracted_saved_notice": null,
+        "state": {
+          "watermark": {
+            "edition_date": "2027-01-15",
+            "published_at": "2027-01-15T08:21:04Z"
+          },
+          "topics": [],
+          "saved_only": false,
+          "saved": [],
           "nods": [],
           "visit_note": "",
           "comfort": {

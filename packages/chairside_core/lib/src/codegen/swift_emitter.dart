@@ -211,6 +211,11 @@ void _writeVocabularies(StringBuffer swift) {
     EditionRejection.values.map((reason) => (reason.name, reason.wire)),
     conformances: 'String, CaseIterable, Error, Hashable, Sendable',
   );
+  vocabulary(
+    'Where the reader removed a saved story from.',
+    'ChairsideRemovalOrigin',
+    RemovalOrigin.values.map((origin) => (origin.name, origin.wire)),
+  );
 }
 
 void _writeCertainty(StringBuffer swift) {

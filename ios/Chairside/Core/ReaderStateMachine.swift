@@ -7,6 +7,16 @@ struct RemovedSavedStory: Hashable, Sendable {
 
   /// The position in `ReaderState.saved` before removal.
   let index: Int
+
+  /// The surface where the story was removed.
+  let origin: ChairsideRemovalOrigin
+
+  /// Creates a record of `saved` removed from `index` on `origin`.
+  init(saved: SavedStory, index: Int, origin: ChairsideRemovalOrigin = .story) {
+    self.saved = saved
+    self.index = index
+    self.origin = origin
+  }
 }
 
 /// The whole behavior of the reader app, without a screen or a network.
@@ -60,11 +70,14 @@ struct ReaderStateMachine: Sendable {
       if let removed = lastRemoved {
         lastRemoved = RemovedSavedStory(
           saved: removed.saved.refreshed(retractedIDs: retractedIDs, storiesByID: storiesByID),
-          index: removed.index)
+          index: removed.index,
+          origin: removed.origin)
       }
     } else if let removed = lastRemoved {
       lastRemoved = RemovedSavedStory(
-        saved: removed.saved.refreshed(by: edition), index: removed.index)
+        saved: removed.saved.refreshed(by: edition),
+        index: removed.index,
+        origin: removed.origin)
     }
   }
 
@@ -104,9 +117,12 @@ struct ReaderStateMachine: Sendable {
   }
 
   /// Saves the story with `storyID`, or removes it with its question.
-  mutating func toggleSave(_ storyID: String, on day: ChairsideDate) {
+  mutating func toggleSave(
+    _ storyID: String, on day: ChairsideDate, origin: ChairsideRemovalOrigin = .story
+  ) {
     if let existingIndex = state.saved.firstIndex(where: { $0.id == storyID }) {
-      lastRemoved = RemovedSavedStory(saved: state.saved[existingIndex], index: existingIndex)
+      lastRemoved = RemovedSavedStory(
+        saved: state.saved[existingIndex], index: existingIndex, origin: origin)
       state.saved.remove(at: existingIndex)
     } else if let story = state.edition?.stories.first(where: { $0.id == storyID }) {
       if lastRemoved?.saved.id == storyID {
@@ -128,18 +144,25 @@ struct ReaderStateMachine: Sendable {
   }
 
   /// Clears the in-memory undo record for the last removed saved story.
-  mutating func clearLastRemoved() {
+  ///
+  /// When `origin` is given, clears the record only if it originated there.
+  mutating func clearLastRemoved(origin: ChairsideRemovalOrigin? = nil) {
+    if let origin, lastRemoved?.origin != origin { return }
     lastRemoved = nil
   }
 
   /// Sets the private question on a saved story.
   ///
-  /// Keeps the first 280 characters. Does nothing when the story is not saved.
-  mutating func updateQuestion(_ storyID: String, _ text: String) {
+  /// Keeps the first 280 characters. Returns the cleaned question when it
+  /// changed, or `nil` when the story is not saved or its question is already
+  /// identical.
+  @discardableResult
+  mutating func updateQuestion(_ storyID: String, _ text: String) -> String? {
+    guard let index = state.saved.firstIndex(where: { $0.id == storyID }) else { return nil }
     let question = ReaderText.clean(text, limit: ChairsideLimits.maxQuestionLength)
-    for index in state.saved.indices where state.saved[index].id == storyID {
-      state.saved[index].question = question
-    }
+    guard state.saved[index].question != question else { return nil }
+    state.saved[index].question = question
+    return question
   }
 
   /// Leaves a quiet nod on a story, or takes it back.

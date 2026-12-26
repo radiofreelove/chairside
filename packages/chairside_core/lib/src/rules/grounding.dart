@@ -13,13 +13,12 @@ import 'trial_design.dart';
 
 /// Checks how the story words its results against the source: hazard ratio
 /// arithmetic, absolute numbers, comparators, direction, and survival claims.
-List<Finding> checkGrounding(StoryDraft draft, SourceRecord source) => [
-  ..._checkRatioFraming(draft, source),
-  ..._checkAbsoluteMeasures(draft, source),
-  ..._checkComparators(draft, source),
-  ..._checkDirection(draft, source),
-  ...checkSurvivalClaims(draft, source),
-];
+List<Finding> checkGrounding(StoryDraft draft, SourceRecord source) =>
+    checkGroundingWithContext(
+      draft,
+      source,
+      ParsedDraftContext.of(draft, source),
+    );
 
 /// Checks grounding rules using pre-parsed call-scoped [context].
 List<Finding> checkGroundingWithContext(
@@ -33,14 +32,6 @@ List<Finding> checkGroundingWithContext(
   ..._checkDirectionWithContext(source, context),
   ...checkSurvivalClaimsWithContext(source, context),
 ];
-
-Iterable<({String field, String sentence})> _sentences(StoryDraft draft) sync* {
-  for (final MapEntry(key: field, value: text) in draft.claimFields.entries) {
-    for (final sentence in clinicalSentences(text)) {
-      yield (field: field, sentence: sentence);
-    }
-  }
-}
 
 Iterable<({String field, String sentence})> _contextSentences(
   ParsedDraftContext context,
@@ -83,21 +74,6 @@ final _lowered = anyCase(
 final _raised = anyCase(
   r'\b(?:rais(?:ed|es|ing)|higher|increas\w*|greater|more|rose)\b',
 );
-
-Iterable<Finding> _checkRatioFraming(
-  StoryDraft draft,
-  SourceRecord source,
-) sync* {
-  final numbers = SourceNumbers.of(source);
-  for (final (:field, :sentence) in _sentences(draft)) {
-    yield* _ratioFramingFindings(
-      field,
-      sentence,
-      parseQuantities(sentence),
-      numbers,
-    );
-  }
-}
 
 Iterable<Finding> _checkRatioFramingWithContext(
   ParsedDraftContext context,
@@ -217,36 +193,12 @@ bool givesAbsoluteMeasure(
   SourceNumbers numbers, {
   Set<Endpoint> wanted = const {},
   Map<String, Set<Endpoint>> sourceOutcomes = const {},
-}) {
-  for (final sentence in clinicalSentences(text)) {
-    for (final (:quantity, :endpoints) in attributeEndpoints(sentence)) {
-      final isAbsolute = switch (quantity.unit) {
-        QuantityUnit.percentagePoint || QuantityUnit.pair => true,
-        QuantityUnit.percent =>
-          !_isRelative(quantity, sentence) &&
-              numbers.contains(quantity, sentence),
-        final unit when QuantityUnit.time.contains(unit) =>
-          endpoints.any((endpoint) => endpoint.isTimeToEvent) &&
-              !isTimeOrTreatmentMarker(quantity, sentence),
-        _ => false,
-      };
-      if (!isAbsolute) continue;
-      if (endpoints.length == 1 &&
-          endpoints.contains(Endpoint.safety) &&
-          !wanted.contains(Endpoint.safety)) {
-        continue;
-      }
-      if (wanted.isNotEmpty) {
-        final resolved = endpoints.isNotEmpty
-            ? endpoints
-            : (sourceOutcomes[quantity.key] ?? const <Endpoint>{});
-        if (!resolved.any(wanted.contains)) continue;
-      }
-      return true;
-    }
-  }
-  return false;
-}
+}) => _givesAbsoluteMeasureInParsed(
+  [for (final sentence in clinicalSentences(text)) ParsedSentence.of(sentence)],
+  numbers,
+  wanted: wanted,
+  sourceOutcomes: sourceOutcomes,
+);
 
 bool _givesAbsoluteMeasureInParsed(
   List<ParsedSentence> sentences,
@@ -321,9 +273,8 @@ Iterable<Finding> _checkAbsoluteMeasuresWithContext(
       if (!_sentenceUsesRelativeFraming(parsed.text, parsed.quantities)) {
         continue;
       }
-      final endpoints = [
-        for (final mention in endpointMentions(parsed.text)) mention.endpoint,
-      ];
+      final mentions = parsed.mentions ?? endpointMentions(parsed.text);
+      final endpoints = [for (final mention in mentions) mention.endpoint];
       final nonSafety = endpoints.where((it) => it != Endpoint.safety);
       wanted.addAll(nonSafety.isNotEmpty ? nonSafety : endpoints);
     }
@@ -333,60 +284,6 @@ Iterable<Finding> _checkAbsoluteMeasuresWithContext(
     if (scope.any(
       (otherField) => _givesAbsoluteMeasureInParsed(
         context.claimSentences[otherField]!,
-        numbers,
-        wanted: wanted,
-        sourceOutcomes: resolvedOutcomes,
-      ),
-    )) {
-      continue;
-    }
-    yield Finding(
-      RuleId.absoluteMeasureMissing,
-      field == 'why_it_matters'
-          ? 'Give the plain group numbers in this same field, or remove the '
-                'relative number.'
-          : 'Give the plain group numbers near this relative number, or remove '
-                'it.',
-      field: field,
-    );
-  }
-}
-
-Iterable<Finding> _checkAbsoluteMeasures(
-  StoryDraft draft,
-  SourceRecord source,
-) sync* {
-  final numbers = SourceNumbers.of(source);
-  Map<String, Set<Endpoint>>? outcomes;
-  final takeaways = [for (final item in draft.keyTakeaways) item.text];
-  final layerOne = [draft.headline, draft.whyItMatters, ...takeaways];
-  final everything = [...layerOne, draft.howItWorks, draft.whatsMissing];
-
-  final scopes = {
-    'headline': (draft.headline, layerOne),
-    'why_it_matters': (draft.whyItMatters, [draft.whyItMatters]),
-    for (final (index, text) in takeaways.indexed)
-      'key_takeaways[$index].text': (text, layerOne),
-    'how_it_works': (draft.howItWorks, everything),
-    'whats_missing': (draft.whatsMissing, everything),
-  };
-  for (final MapEntry(key: field, value: (text, scope)) in scopes.entries) {
-    if (!usesRelativeFraming(text)) continue;
-    final wanted = <Endpoint>{};
-    for (final sentence in clinicalSentences(text)) {
-      if (!usesRelativeFraming(sentence)) continue;
-      final endpoints = [
-        for (final mention in endpointMentions(sentence)) mention.endpoint,
-      ];
-      final nonSafety = endpoints.where((it) => it != Endpoint.safety);
-      wanted.addAll(nonSafety.isNotEmpty ? nonSafety : endpoints);
-    }
-    final resolvedOutcomes = wanted.isEmpty
-        ? const <String, Set<Endpoint>>{}
-        : (outcomes ??= sourceOutcomes(source));
-    if (scope.any(
-      (other) => givesAbsoluteMeasure(
-        other,
         numbers,
         wanted: wanted,
         sourceOutcomes: resolvedOutcomes,
@@ -508,9 +405,6 @@ final _standardCareRef = anyCase(
   r'\b(?:standard (?:treatment|care|therapy)|usual (?:treatment|care|therapy)|'
   r'control (?:group|arm))\b',
 );
-
-Iterable<Finding> _checkComparators(StoryDraft draft, SourceRecord source) =>
-    _checkComparatorsIn(_sentences(draft), source);
 
 Iterable<Finding> _checkComparatorsWithContext(
   SourceRecord source,
@@ -641,25 +535,25 @@ enum _Direction {
 }
 
 final _claimsSimilar = anyCase(
-  r'\b(?:not|no|never) (?:any )?(?:worse|less effective|inferior)(?: than| to)?\b|'
-  r'\bnon-?inferior(?:ity)?\b|'
-  r'\b(?:work\w*|did|do|does|perform\w*|just|about|help\w*) (?:just |about )?'
-  r'as well as\b|\bas (?:effective|good|safe) as\b|\bno better than\b|'
-  r'\bequivalent to\b|\babout the same as\b',
+  r'\b(?:(?:not|no|never) (?:any )?(?:worse|less effective|inferior)(?: than| to)?\b|'
+  r'non-?inferior(?:ity)?\b|'
+  r'(?:work\w*|did|do|does|perform\w*|just|about|help\w*) (?:just |about )?'
+  r'as well as\b|as (?:effective|good|safe) as\b|no better than\b|'
+  r'equivalent to\b|about the same as\b)',
 );
 final _claimsBetter = anyCase(
-  r'\bsuperior to\b|\bbetter than\b|\boutperform\w*\b|\bmore effective\b|'
-  r'\b(?:more|higher|greater|longer) than with (?:the |an? )?'
+  r'\b(?:superior to\b|better than\b|outperform\w*\b|more effective\b|'
+  r'(?:more|higher|greater|longer) than with (?:the |an? )?'
   r'(?:standard|usual|routine|current|older|control|placebo|dummy|chemo)\b|'
-  r'\bcame out ahead\b|'
-  r'\bahead of (?=(?:the |an? )?(?:usual|standard|routine|current|older|'
+  r'came out ahead\b|'
+  r'ahead of (?=(?:the |an? )?(?:usual|standard|routine|current|older|'
   r'other|control|placebo|dummy|chemo)\b)|'
-  r'\b(?:clear |overall )?winner\b|\bwon out\b|\bedged out\b|'
-  r'\b(?:beats?|topped) (?=(?:the |an? )?(?:standard|usual|routine|current|'
-  r'older|chemo|placebo|dummy|control))',
+  r'(?:clear|overall) winner\b|winner\b|won out\b|edged out\b|'
+  r'(?:beats?|topped) (?=(?:the |an? )?(?:standard|usual|routine|current|'
+  r'older|chemo|placebo|dummy|control)))',
 );
 final _claimsWorse = anyCase(
-  r'\b(?:worse|less effective) than\b|\binferior to\b',
+  r'\b(?:(?:worse|less effective) than|inferior to)\b',
 );
 
 final _saysSimilar = anyCase(
@@ -699,13 +593,20 @@ final _singleArm = anyCase(
 );
 final _randomized = anyCase(r'(?<!non)(?<!non-)\brandomi[sz](?:ed|ation)\b');
 
-Set<_Direction> _sourceDirections(SourceRecord source) {
-  final text = [source.title, source.text].join('\n');
-  if (_singleArm.hasMatch(text) && !_randomized.hasMatch(text)) return {};
+Set<_Direction> _sourceDirections(
+  SourceRecord source, {
+  List<String>? bodySentences,
+}) {
+  final sentences =
+      bodySentences ?? clinicalSentences('${source.title}\n${source.text}');
+  if (sentences.any(_singleArm.hasMatch) &&
+      !sentences.any(_randomized.hasMatch)) {
+    return {};
+  }
   final directions = <_Direction>{};
   var isNoninferiority = false;
   var isSuperior = false;
-  for (final sentence in clinicalSentences(text)) {
+  for (final sentence in sentences) {
     if (_saysSimilar.hasMatch(sentence)) directions.add(_Direction.similar);
     isNoninferiority |= _saysNoninferior.hasMatch(sentence);
     if (_saysWorse.hasMatch(sentence)) directions.add(_Direction.worse);
@@ -724,19 +625,21 @@ Set<_Direction> _sourceDirections(SourceRecord source) {
   return directions;
 }
 
-Iterable<Finding> _checkDirection(StoryDraft draft, SourceRecord source) =>
-    _checkDirectionIn(_sentences(draft), source);
-
 Iterable<Finding> _checkDirectionWithContext(
   SourceRecord source,
   ParsedDraftContext context,
-) => _checkDirectionIn(_contextSentences(context), source);
+) => _checkDirectionIn(
+  _contextSentences(context),
+  source,
+  bodySentences: context.sourceBodySentences,
+);
 
 Iterable<Finding> _checkDirectionIn(
   Iterable<({String field, String sentence})> sentences,
-  SourceRecord source,
-) sync* {
-  final directions = _sourceDirections(source);
+  SourceRecord source, {
+  List<String>? bodySentences,
+}) sync* {
+  Set<_Direction>? directions;
   for (final (:field, :sentence) in sentences) {
     final similar = _claimsSimilar.firstMatch(sentence);
     final claim = similar != null
@@ -757,7 +660,11 @@ Iterable<Finding> _checkDirectionIn(
           };
     if (claim == null) continue;
     final (direction, excerpt) = claim;
-    if (directions.contains(direction)) continue;
+    final allowed = directions ??= _sourceDirections(
+      source,
+      bodySentences: bodySentences,
+    );
+    if (allowed.contains(direction)) continue;
     if (_comparesWithExpectation.hasMatch(sentence)) continue;
     yield Finding(
       RuleId.superiorityDirection,

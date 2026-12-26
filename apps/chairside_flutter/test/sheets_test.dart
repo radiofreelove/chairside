@@ -1,10 +1,12 @@
 import 'package:chairside_core/chairside_core.dart';
 import 'package:chairside_core/samples.dart';
 import 'package:chairside_flutter/chairside_flutter.dart';
+import 'package:chairside_flutter/ui/sheets.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/fit.dart';
 import 'support/reader.dart';
 
 Future<void> _removeStory(WidgetTester tester, Story story) async {
@@ -169,6 +171,88 @@ void main() {
       expect(find.text(AppCopy.visitEmpty), findsOneWidget);
     });
 
+    testWidgets(
+      'shows visit note limit, live count, and clears trim notice below limit',
+      (tester) async {
+        final reader = await Reader.open(tester);
+        await reader.press(AppCopy.dockVisitPrep);
+
+        expect(find.text(AppCopy.visitNoteLabel), findsOneWidget);
+        expect(
+          find.text(AppCopy.questionCount(0, limit: maxVisitNoteLength)),
+          findsOneWidget,
+        );
+        expect(
+          find.text(AppCopy.textTrimmed(maxVisitNoteLength)),
+          findsNothing,
+        );
+
+        final field = find.descendant(
+          of: find.byType(ReaderSheet),
+          matching: find.byType(CupertinoTextField),
+        );
+
+        // Line-ending normalization under the limit does not show a trim notice.
+        await tester.enterText(field, 'First line\r\nSecond line');
+        await tester.pumpAndSettle();
+        expect(
+          find.text(AppCopy.questionCount(22, limit: maxVisitNoteLength)),
+          findsOneWidget,
+        );
+        expect(
+          find.text(AppCopy.textTrimmed(maxVisitNoteLength)),
+          findsNothing,
+        );
+
+        // Reaching the exact limit does not show a trim notice.
+        final atLimit = 'a' * maxVisitNoteLength;
+        await tester.enterText(field, atLimit);
+        await tester.pumpAndSettle();
+        expect(
+          find.text(
+            AppCopy.questionCount(
+              maxVisitNoteLength,
+              limit: maxVisitNoteLength,
+            ),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.text(AppCopy.textTrimmed(maxVisitNoteLength)),
+          findsNothing,
+        );
+
+        // Typing or pasting past the limit trims and shows an attention notice.
+        await tester.enterText(field, '${atLimit}extra');
+        await tester.pumpAndSettle();
+        expect(
+          reader.controller.state.visitNote.runes.length,
+          maxVisitNoteLength,
+        );
+        final noticeFinder = find.text(AppCopy.textTrimmed(maxVisitNoteLength));
+        expect(noticeFinder, findsOneWidget);
+        final noticeText = tester.widget<Text>(noticeFinder);
+        expect(
+          noticeText.style?.color,
+          ChairsidePalette.daylight.accentAttention,
+        );
+
+        // Editing below the limit clears the trim notice.
+        await tester.enterText(field, 'a' * (maxVisitNoteLength - 1));
+        await tester.pumpAndSettle();
+        expect(
+          find.text(
+            AppCopy.questionCount(
+              maxVisitNoteLength - 1,
+              limit: maxVisitNoteLength,
+            ),
+          ),
+          findsOneWidget,
+        );
+        expect(noticeFinder, findsNothing);
+      },
+    );
+
     testWidgets('holds saved stories, questions, and a note', (tester) async {
       final reader = await Reader.open(tester);
       final story = sampleEdition.stories.first;
@@ -308,6 +392,113 @@ void main() {
       },
     );
 
+    testWidgets(
+      'hands focus to Keep saved, back to Remove, and to restored heading on '
+      'Undo with restoration announcement',
+      (tester) async {
+        final story = sampleEdition.stories.first;
+        final reader = await Reader.open(
+          tester,
+          state: ReaderState(
+            saved: [
+              SavedStory(
+                story: story,
+                savedOn: sampleEdition.editionDate,
+                question: 'Could this help me?',
+              ),
+            ],
+          ),
+        );
+        await reader.press(AppCopy.dockVisitPrep);
+
+        await reader.press(AppCopy.visitRemove);
+        expect(find.text(AppCopy.visitRemoveConfirmQuestion), findsOneWidget);
+        expect(
+          FocusManager.instance.primaryFocus?.debugLabel,
+          'keep:${story.id}',
+        );
+
+        await reader.press(AppCopy.visitKeepSaved);
+        expect(find.text(AppCopy.visitRemoveConfirmQuestion), findsNothing);
+        expect(
+          FocusManager.instance.primaryFocus?.debugLabel,
+          'remove:${story.id}',
+        );
+
+        await reader.press(AppCopy.visitRemove);
+        expect(
+          FocusManager.instance.primaryFocus?.debugLabel,
+          'keep:${story.id}',
+        );
+        await reader.press(AppCopy.visitConfirmRemove);
+        expect(FocusManager.instance.primaryFocus?.debugLabel, 'visitEmpty');
+
+        tester.takeAnnouncements();
+        await reader.press(AppCopy.visitUndo);
+        expect(
+          FocusManager.instance.primaryFocus?.debugLabel,
+          'story:${story.id}',
+        );
+        expect(
+          tester.takeAnnouncements(),
+          contains(
+            isAccessibilityAnnouncement(AppCopy.visitRestored(story.headline)),
+          ),
+        );
+      },
+    );
+
+    testWidgets(
+      'StorySheet hands focus to Keep saved and restores focus to save button '
+      'on cancel, confirm, and Undo with announcement',
+      (tester) async {
+        final story = sampleEdition.stories.first;
+        final reader = await Reader.open(
+          tester,
+          state: ReaderState(
+            saved: [
+              SavedStory(
+                story: story,
+                savedOn: sampleEdition.editionDate,
+                question: 'Could this help me?',
+              ),
+            ],
+          ),
+        );
+
+        await reader.press(AppCopy.saveOn);
+        expect(find.text(AppCopy.visitRemoveConfirmQuestion), findsOneWidget);
+        expect(
+          FocusManager.instance.primaryFocus?.debugLabel,
+          'storyKeepSaved',
+        );
+
+        await reader.press(AppCopy.visitKeepSaved);
+        expect(find.text(AppCopy.visitRemoveConfirmQuestion), findsNothing);
+        expect(FocusManager.instance.primaryFocus?.debugLabel, 'storySave');
+
+        await reader.press(AppCopy.saveOn);
+        expect(
+          FocusManager.instance.primaryFocus?.debugLabel,
+          'storyKeepSaved',
+        );
+        await reader.press(AppCopy.visitConfirmRemove);
+        expect(find.text(AppCopy.visitUndoNotice), findsOneWidget);
+        expect(FocusManager.instance.primaryFocus?.debugLabel, 'storySave');
+
+        tester.takeAnnouncements();
+        await reader.press(AppCopy.visitUndo);
+        expect(find.text(AppCopy.visitUndoNotice), findsNothing);
+        expect(FocusManager.instance.primaryFocus?.debugLabel, 'storySave');
+        expect(
+          tester.takeAnnouncements(),
+          contains(
+            isAccessibilityAnnouncement(AppCopy.visitRestored(story.headline)),
+          ),
+        );
+      },
+    );
+
     testWidgets('clears the undo bar when Visit prep closes', (tester) async {
       final reader = await Reader.open(tester);
       await reader.press(AppCopy.saveOff);
@@ -319,6 +510,118 @@ void main() {
       expect(reader.controller.lastRemoved, isNull);
       expect(find.text(AppCopy.visitUndoNotice), findsNothing);
     });
+
+    testWidgets(
+      'hands off focus to Keep saved on confirmation open and returns to '
+      'Remove on cancel',
+      (tester) async {
+        final story = sampleEdition.stories.first;
+        final reader = await Reader.open(
+          tester,
+          state: ReaderState(
+            saved: [
+              SavedStory(
+                story: story,
+                savedOn: sampleEdition.editionDate,
+                question: 'Could this apply to my stage?',
+              ),
+            ],
+          ),
+        );
+        await reader.press(AppCopy.dockVisitPrep);
+
+        await reader.press(AppCopy.visitRemove);
+        expect(find.text(AppCopy.visitRemoveConfirmQuestion), findsOneWidget);
+        expect(
+          FocusManager.instance.primaryFocus?.debugLabel,
+          'keep:${story.id}',
+        );
+
+        await reader.press(AppCopy.visitKeepSaved);
+        expect(find.text(AppCopy.visitRemoveConfirmQuestion), findsNothing);
+        expect(
+          FocusManager.instance.primaryFocus?.debugLabel,
+          'remove:${story.id}',
+        );
+      },
+    );
+
+    testWidgets(
+      'pins UndoRemovalBar above Done in the viewport when removing from the '
+      'bottom of a long list, including at 320x568 and 3.1x text scale',
+      (tester) async {
+        for (final (screen, scale) in [
+          (Screen.phone, 1.0),
+          (Screen.small, 3.1),
+        ]) {
+          final reader = await Reader.open(
+            tester,
+            screen: screen,
+            textScale: scale,
+            state: ReaderState(
+              saved: [
+                for (final story in sampleEdition.stories.take(4))
+                  SavedStory(story: story, savedOn: sampleEdition.editionDate),
+              ],
+            ),
+          );
+          await reader.scroll(20000);
+          await reader.press(AppCopy.dockVisitPrep);
+          final last = sampleEdition.stories[3];
+          final removeLast = find.bySemanticsLabel(
+            AppCopy.visitRemoveStory(last.headline),
+          );
+          await tester.scrollUntilVisible(
+            removeLast,
+            250,
+            maxScrolls: 200,
+            scrollable: find
+                .descendant(
+                  of: find.byType(ReaderSheet),
+                  matching: find.byType(Scrollable),
+                )
+                .first,
+          );
+          await Scrollable.ensureVisible(
+            tester.element(removeLast),
+            alignment: 0.5,
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(removeLast);
+          await tester.pumpAndSettle();
+
+          final undoBar = tester.getRect(find.byType(UndoRemovalBar));
+          final done = reader.place(AppCopy.sheetClose);
+          expect(undoBar.top, greaterThanOrEqualTo(0));
+          expect(undoBar.bottom, lessThanOrEqualTo(done.top - 8 + 0.01));
+          expect(done.bottom, lessThanOrEqualTo(screen.size.height + 0.01));
+          expectEverythingFits(tester, screen);
+          await tester.pumpWidget(const SizedBox());
+        }
+      },
+    );
+
+    testWidgets(
+      'opening and closing Visit prep preserves a pending story-page undo',
+      (tester) async {
+        final reader = await Reader.open(tester);
+        await reader.press(AppCopy.saveOff);
+        await reader.press(AppCopy.saveOn);
+        expect(reader.controller.lastRemoved?.origin, RemovalOrigin.story);
+        expect(find.text(AppCopy.visitUndoNotice), findsOneWidget);
+
+        await reader.press(AppCopy.dockVisitPrep);
+        expect(find.text(AppCopy.visitUndoNotice), findsOneWidget);
+        await reader.press(AppCopy.sheetClose);
+
+        expect(reader.controller.lastRemoved?.origin, RemovalOrigin.story);
+        expect(find.text(AppCopy.visitUndoNotice), findsOneWidget);
+
+        await reader.press(AppCopy.visitUndo);
+        expect(reader.controller.state.saved, hasLength(1));
+        expect(reader.controller.lastRemoved, isNull);
+      },
+    );
 
     testWidgets(
       'Tab traversal in an empty sheet skips visitEmpty and shows a ring on '
@@ -520,6 +823,24 @@ void main() {
       );
       expect(
         find.bySemanticsLabel(AppCopy.visitQuestionLabel(retracted.headline)),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(ReaderSheet),
+          matching: find.text(AppCopy.retractedQuestionLabel),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(ReaderSheet),
+          matching: find.text('Old question?'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.bySemanticsLabel(AppCopy.visitQuestionLabel(active.headline)),
         findsOneWidget,
       );
 
@@ -540,7 +861,8 @@ void main() {
     });
 
     testWidgets(
-      'hides share and print when only retracted stories remain without a note',
+      'shows exclusion notice and hides share/print when only retracted '
+      'stories remain without a note, and locks retracted story questions',
       (tester) async {
         final retracted = sampleEdition.stories.last;
         final reader = await Reader.open(
@@ -557,18 +879,24 @@ void main() {
         );
         await reader.press(AppCopy.dockVisitPrepCount(1));
         expect(find.text(AppCopy.retractedSaved), findsOneWidget);
+        expect(find.text(AppCopy.visitRetractedOnly), findsOneWidget);
         expect(find.text(AppCopy.visitRetractedExcluded), findsNothing);
+        expect(find.text(AppCopy.retractedQuestionLabel), findsNothing);
         expect(reader.button(AppCopy.visitShare), findsNothing);
         expect(reader.button(AppCopy.visitPrint), findsNothing);
 
+        // Only the general visit note field is editable; the retracted story
+        // has no question field.
         final noteField = find.descendant(
           of: find.byType(ReaderSheet),
           matching: find.byType(CupertinoTextField),
         );
-        await tester.ensureVisible(noteField.last);
-        await tester.enterText(noteField.last, 'Ask about lab timing.');
+        expect(noteField, findsOneWidget);
+        await tester.ensureVisible(noteField);
+        await tester.enterText(noteField, 'Ask about lab timing.');
         await tester.pumpAndSettle();
 
+        expect(find.text(AppCopy.visitRetractedOnly), findsNothing);
         expect(find.text(AppCopy.visitRetractedExcluded), findsOneWidget);
         expect(reader.button(AppCopy.visitShare), findsOneWidget);
         expect(reader.button(AppCopy.visitPrint), findsOneWidget);
@@ -579,6 +907,73 @@ void main() {
           reader.device.shared.single,
           isNot(contains(retracted.headline)),
         );
+      },
+    );
+
+    testWidgets(
+      'shows read-only saved question on retracted card, preserves removal '
+      'confirmation, and fits at 320x568 with 3.1x text scale',
+      (tester) async {
+        final retracted = sampleEdition.stories.first;
+        final reader = await Reader.open(
+          tester,
+          screen: Screen.small,
+          textScale: 3.1,
+          state: ReaderState(
+            saved: [
+              SavedStory(
+                story: retracted,
+                savedOn: sampleEdition.editionDate,
+                question: 'Could this fit my current infusion schedule?',
+                isRetracted: true,
+              ),
+            ],
+          ),
+        );
+        await reader.scroll(20000);
+        await reader.press(AppCopy.dockVisitPrepCount(1));
+        expect(
+          find.descendant(
+            of: find.byType(ReaderSheet),
+            matching: find.text(AppCopy.retractedSaved),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byType(ReaderSheet),
+            matching: find.text(AppCopy.retractedQuestionLabel),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byType(ReaderSheet),
+            matching: find.text('Could this fit my current infusion schedule?'),
+          ),
+          findsOneWidget,
+        );
+        expect(find.text(AppCopy.visitRetractedOnly), findsOneWidget);
+        expect(reader.button(AppCopy.visitShare), findsNothing);
+        expect(reader.button(AppCopy.visitPrint), findsNothing);
+        expect(
+          find.descendant(
+            of: find.byType(ReaderSheet),
+            matching: find.byType(CupertinoTextField),
+          ),
+          findsOneWidget,
+        );
+        expectEverythingFits(tester, Screen.small);
+
+        final removeButton = find.bySemanticsLabel(
+          AppCopy.visitRemoveStory(retracted.headline),
+        );
+        await tester.ensureVisible(removeButton);
+        await tester.pumpAndSettle();
+        await tester.tap(removeButton);
+        await tester.pumpAndSettle();
+        expect(find.text(AppCopy.visitRemoveConfirmQuestion), findsOneWidget);
+        expect(reader.controller.state.saved, hasLength(1));
       },
     );
 
@@ -674,6 +1069,185 @@ void main() {
       expect(find.text(earlier.headline), findsOneWidget);
       expect(FocusManager.instance.primaryFocus?.debugLabel, 'page');
     });
+
+    testWidgets(
+      'lazily builds large saved lists and keeps undo, confirmation, and focus '
+      'handoff intact',
+      (tester) async {
+        final baseJson = sampleEdition.stories.first.toJson();
+        final saved = [
+          SavedStory(
+            story: sampleEdition.stories[0],
+            savedOn: sampleEdition.editionDate,
+          ),
+          SavedStory(
+            story: sampleEdition.stories[1],
+            savedOn: sampleEdition.editionDate,
+            question: 'Ask about side effects?',
+          ),
+          for (var i = 2; i < 25; i++)
+            SavedStory(
+              story: Story.fromJson({
+                ...baseJson,
+                'id':
+                    '7d3f6f0e-0000-4000-8000-'
+                    '${(i + 1).toString().padLeft(12, '0')}',
+                'headline': 'Saved study number ${i + 1} headline.',
+              }),
+              savedOn: sampleEdition.editionDate,
+            ),
+        ];
+        final reader = await Reader.open(
+          tester,
+          state: ReaderState(saved: saved),
+        );
+        await reader.press(AppCopy.dockVisitPrep);
+
+        expect(
+          find.descendant(
+            of: find.byType(ReaderSheet),
+            matching: find.byType(ListView),
+          ),
+          findsOneWidget,
+        );
+        final builtHeadlines = find.descendant(
+          of: find.byType(ReaderSheet),
+          matching: find.byType(WholeWords),
+        );
+        // Only the sheet title and the visible/cached cards build up front.
+        expect(builtHeadlines.evaluate().length, lessThan(10));
+        expect(
+          find.descendant(
+            of: find.byType(ReaderSheet),
+            matching: find.text(saved.first.story.headline),
+          ),
+          findsOneWidget,
+        );
+        expect(find.text(saved.last.story.headline), findsNothing);
+
+        // Removing the first card moves focus to the second and exposes Undo at
+        // the top of the sheet.
+        final removeFirst = find.bySemanticsLabel(
+          AppCopy.visitRemoveStory(saved[0].story.headline),
+        );
+        await tester.ensureVisible(removeFirst);
+        await tester.pumpAndSettle();
+        await tester.tap(removeFirst);
+        await tester.pumpAndSettle();
+        expect(reader.controller.state.saved, hasLength(24));
+        expect(
+          FocusManager.instance.primaryFocus?.debugLabel,
+          'story:${saved[1].story.id}',
+        );
+        final sheetScrollable = find
+            .descendant(
+              of: find.byType(ListView),
+              matching: find.byType(Scrollable),
+            )
+            .first;
+        await tester.drag(find.byType(ListView), const Offset(0, 600));
+        await tester.pumpAndSettle();
+        expect(find.text(AppCopy.visitUndoNotice), findsOneWidget);
+
+        // Removing a card with a question asks for inline confirmation.
+        final removeSecond = find.bySemanticsLabel(
+          AppCopy.visitRemoveStory(saved[1].story.headline),
+        );
+        await Scrollable.ensureVisible(
+          tester.element(removeSecond),
+          alignment: 0.5,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(removeSecond);
+        await tester.pumpAndSettle();
+        expect(find.text(AppCopy.visitRemoveConfirmQuestion), findsOneWidget);
+        await reader.press(AppCopy.visitConfirmRemove);
+        expect(
+          FocusManager.instance.primaryFocus?.debugLabel,
+          'story:${saved[2].story.id}',
+        );
+
+        // Scrolling down lazily materializes the last saved card.
+        await tester.scrollUntilVisible(
+          find.text(saved.last.story.headline),
+          600,
+          scrollable: sheetScrollable,
+        );
+        expect(find.text(saved.last.story.headline), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'keeps natural height sizing with spare room for a single saved story',
+      (tester) async {
+        final reader = await Reader.open(
+          tester,
+          screen: Screen.tablet,
+          state: ReaderState(
+            saved: [
+              SavedStory(
+                story: sampleEdition.stories.first,
+                savedOn: sampleEdition.editionDate,
+              ),
+            ],
+          ),
+        );
+        await reader.press(AppCopy.dockVisitPrep);
+        final sheet = tester.getRect(find.byKey(ReaderSheet.shapeKey));
+        final words = tester.getRect(
+          find.descendant(
+            of: find.byType(ReaderSheet),
+            matching: find.byType(SingleChildScrollView),
+          ),
+        );
+        expect(words.top, sheet.top);
+        final end = reader.place(AppCopy.sheetClose).top - 8;
+        expect(end - sheet.top, closeTo(words.height * 1.125, 0.01));
+      },
+    );
+
+    testWidgets(
+      'preserves focus handoff and undo bar when dropping from lazy to eager',
+      (tester) async {
+        final saved = [
+          for (final story in sampleEdition.stories.take(4))
+            SavedStory(story: story, savedOn: sampleEdition.editionDate),
+        ];
+        final reader = await Reader.open(
+          tester,
+          state: ReaderState(saved: saved),
+        );
+        await reader.press(AppCopy.dockVisitPrep);
+        expect(
+          find.descendant(
+            of: find.byType(ReaderSheet),
+            matching: find.byType(ListView),
+          ),
+          findsOneWidget,
+        );
+
+        final removeFirst = find.bySemanticsLabel(
+          AppCopy.visitRemoveStory(saved[0].story.headline),
+        );
+        await tester.ensureVisible(removeFirst);
+        await tester.pumpAndSettle();
+        await tester.tap(removeFirst);
+        await tester.pumpAndSettle();
+
+        expect(
+          find.descendant(
+            of: find.byType(ReaderSheet),
+            matching: find.byType(SingleChildScrollView),
+          ),
+          findsOneWidget,
+        );
+        expect(find.text(AppCopy.visitUndoNotice), findsOneWidget);
+        expect(
+          FocusManager.instance.primaryFocus?.debugLabel,
+          'story:${saved[1].story.id}',
+        );
+      },
+    );
   });
 
   testWidgets('About says what Chairside is and opens the longer pages', (
@@ -786,4 +1360,55 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(ReaderSheet), findsNothing);
   });
+
+  testWidgets(
+    'opening any modal sheet pauses active speech and leaves it paused on close',
+    (tester) async {
+      final reader = await Reader.open(tester);
+      final story = sampleEdition.stories.first;
+      final sheets = <(String, String)>[
+        (story.glossary.first.term, AppCopy.sheetClose),
+        (AppCopy.dockVisitPrep, AppCopy.sheetClose),
+        (AppCopy.dockFilter, AppCopy.filterDone(6)),
+        (AppCopy.dockComfort, AppCopy.sheetClose),
+        (AppCopy.dockAbout, AppCopy.sheetClose),
+      ];
+
+      await reader.press(AppCopy.listenOff);
+      expect(reader.controller.isSpeaking(story.id), isTrue);
+
+      for (final (index, (openLabel, closeLabel)) in sheets.indexed) {
+        await reader.press(openLabel);
+        expect(find.byType(ReaderSheet), findsOneWidget, reason: openLabel);
+        expect(reader.controller.isPaused(story.id), isTrue, reason: openLabel);
+        expect(reader.device.isPaused, isTrue, reason: openLabel);
+        expect(reader.device.pauses, index + 1, reason: openLabel);
+        expect(reader.device.resumes, index, reason: openLabel);
+
+        await reader.press(closeLabel);
+        expect(find.byType(ReaderSheet), findsNothing, reason: openLabel);
+        expect(reader.controller.isPaused(story.id), isTrue, reason: openLabel);
+        expect(reader.device.isPaused, isTrue, reason: openLabel);
+        expect(reader.device.resumes, index, reason: openLabel);
+        expect(
+          reader.button(AppCopy.listenResume),
+          findsOneWidget,
+          reason: openLabel,
+        );
+        expect(
+          reader.button(AppCopy.listenOn),
+          findsOneWidget,
+          reason: openLabel,
+        );
+
+        await reader.press(AppCopy.listenResume);
+        expect(
+          reader.controller.isSpeaking(story.id),
+          isTrue,
+          reason: openLabel,
+        );
+        expect(reader.device.resumes, index + 1, reason: openLabel);
+      }
+    },
+  );
 }

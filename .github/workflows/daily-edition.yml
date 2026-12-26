@@ -74,4 +74,6 @@ jobs:
     permissions:
       actions: read
       contents: write
+      id-token: write
+      attestations: write
     uses: ./.github/workflows/publish-corrections.yml

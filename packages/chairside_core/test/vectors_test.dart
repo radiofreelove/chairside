@@ -728,9 +728,21 @@ Future<void> _run(
       case 'saved_only':
         machine.showSavedOnly();
       case 'save':
-        machine.toggleSave(text('story'), on: CalendarDate.parse(text('on')));
+        final origin = RemovalOrigin.values.firstWhereOrNull(
+          (value) => value.wire == step['origin'],
+        );
+        machine.toggleSave(
+          text('story'),
+          on: CalendarDate.parse(text('on')),
+          origin: origin ?? RemovalOrigin.story,
+        );
       case 'undo_remove':
         machine.undoRemove();
+      case 'clear_last_removed':
+        final origin = RemovalOrigin.values.firstWhereOrNull(
+          (value) => value.wire == step['origin'],
+        );
+        machine.clearLastRemoved(origin: origin);
       case 'question':
         machine.updateQuestion(text('story'), text('text'));
       case 'nod':

@@ -128,34 +128,113 @@ private struct Choices<Value: Hashable>: View {
   }
 }
 
-/// Where assistive technology and keyboard focus move after a saved story is
-/// removed.
-private enum VisitPrepFocus: Hashable, Sendable {
+/// Where assistive technology and keyboard focus move inside Visit prep.
+enum VisitPrepFocus: Hashable, Sendable {
   case story(String)
+  case remove(String)
+  case keepSaved(String)
   case empty
+
+  /// Focus target when inline removal confirmation opens for `storyID`.
+  static func onRequestConfirmation(for storyID: String) -> VisitPrepFocus {
+    .keepSaved(storyID)
+  }
+
+  /// Focus target when inline removal confirmation is canceled for `storyID`.
+  static func onCancelConfirmation(for storyID: String) -> VisitPrepFocus {
+    .remove(storyID)
+  }
+
+  /// Focus target after removing the story at `index` from `savedIDs`.
+  static func afterRemoval(of storyID: String, at index: Int, from savedIDs: [String])
+    -> VisitPrepFocus
+  {
+    let remaining = savedIDs.filter { $0 != storyID }
+    return remaining.isEmpty ? .empty : .story(remaining[min(index, remaining.count - 1)])
+  }
 }
 
 /// Inline confirmation shown before removing a saved story with a question
 /// or from an earlier edition.
-struct RemovalConfirmation: View {
+struct RemovalConfirmation<FocusTarget: Hashable>: View {
   let hasQuestion: Bool
+  let keepFocusTarget: FocusTarget?
+  let focus: AccessibilityFocusState<FocusTarget?>.Binding?
+  let keyboardFocus: FocusState<FocusTarget?>.Binding?
   let onKeep: @MainActor () -> Void
   let onConfirm: @MainActor () -> Void
 
+  private var prompt: String {
+    hasQuestion
+      ? ChairsideCopy.visitRemoveConfirmQuestion
+      : ChairsideCopy.visitRemoveConfirmPrior
+  }
+
+  /// Creates a removal confirmation that binds `Keep saved` to focus targets.
+  init(
+    hasQuestion: Bool,
+    keepFocusTarget: FocusTarget? = nil,
+    focus: AccessibilityFocusState<FocusTarget?>.Binding? = nil,
+    keyboardFocus: FocusState<FocusTarget?>.Binding? = nil,
+    onKeep: @escaping @MainActor () -> Void,
+    onConfirm: @escaping @MainActor () -> Void
+  ) {
+    self.hasQuestion = hasQuestion
+    self.keepFocusTarget = keepFocusTarget
+    self.focus = focus
+    self.keyboardFocus = keyboardFocus
+    self.onKeep = onKeep
+    self.onConfirm = onConfirm
+  }
+
   var body: some View {
     VStack(alignment: .leading, spacing: ChairsideLayoutTokens.Space.m) {
-      Words(
-        hasQuestion
-          ? ChairsideCopy.visitRemoveConfirmQuestion
-          : ChairsideCopy.visitRemoveConfirmPrior,
-        ChairsideType.bodyStrong,
-        .attention)
+      Words(prompt, ChairsideType.bodyStrong, .attention)
       CapsuleGroup {
-        CapsuleButton(label: ChairsideCopy.visitKeepSaved, action: onKeep)
+        keepButton
         CapsuleButton(
           label: ChairsideCopy.visitConfirmRemove, isAttention: true, action: onConfirm)
       }
     }
+    .onAppear {
+      UIAccessibility.post(
+        notification: .announcement,
+        argument: EditionScreen.queuedAnnouncement(prompt))
+    }
+  }
+
+  @ViewBuilder
+  private var keepButton: some View {
+    if let target = keepFocusTarget, let focus, let keyboardFocus {
+      CapsuleButton(label: ChairsideCopy.visitKeepSaved, action: onKeep)
+        .focused(keyboardFocus, equals: target)
+        .accessibilityFocused(focus, equals: target)
+    } else if let target = keepFocusTarget, let focus {
+      CapsuleButton(label: ChairsideCopy.visitKeepSaved, action: onKeep)
+        .accessibilityFocused(focus, equals: target)
+    } else if let target = keepFocusTarget, let keyboardFocus {
+      CapsuleButton(label: ChairsideCopy.visitKeepSaved, action: onKeep)
+        .focused(keyboardFocus, equals: target)
+    } else {
+      CapsuleButton(label: ChairsideCopy.visitKeepSaved, action: onKeep)
+    }
+  }
+}
+
+extension RemovalConfirmation where FocusTarget == Never {
+  /// Creates a removal confirmation without explicit focus handoff bindings.
+  init(
+    hasQuestion: Bool,
+    onKeep: @escaping @MainActor () -> Void,
+    onConfirm: @escaping @MainActor () -> Void
+  ) {
+    self.init(
+      hasQuestion: hasQuestion,
+      keepFocusTarget: nil,
+      focus: nil,
+      keyboardFocus: nil,
+      onKeep: onKeep,
+      onConfirm: onConfirm)
   }
 }
 
@@ -163,22 +242,33 @@ struct RemovalConfirmation: View {
 struct UndoRemovalBar: View {
   private typealias Tokens = ChairsideLayoutTokens
 
+  /// Headline of the removed story, used for notice text and VoiceOver
+  /// removal and restoration announcements.
+  let headline: String
+
+  /// Restores the most recently removed saved story.
   let onUndo: @MainActor () -> Void
 
   @Environment(\.theme) private var theme
 
+  /// Shared notice copy naming the removed story headline.
+  static func noticeText(for headline: String) -> String {
+    ChairsideCopy.visitRemoved(headline: headline)
+  }
+
   var body: some View {
+    let notice = Self.noticeText(for: headline)
     Group {
       if theme.stacksRows {
         VStack(alignment: .leading, spacing: Tokens.Space.s) {
-          Words(ChairsideCopy.visitUndoNotice, ChairsideType.note)
-          CapsuleButton(label: ChairsideCopy.visitUndo, action: onUndo)
+          Words(notice, ChairsideType.note)
+          CapsuleButton(label: ChairsideCopy.visitUndo, action: performUndo)
         }
       } else {
         HStack(spacing: Tokens.Space.m) {
-          Words(ChairsideCopy.visitUndoNotice, ChairsideType.note)
+          Words(notice, ChairsideType.note)
             .frame(maxWidth: .infinity, alignment: .leading)
-          CapsuleButton(label: ChairsideCopy.visitUndo, action: onUndo)
+          CapsuleButton(label: ChairsideCopy.visitUndo, action: performUndo)
         }
       }
     }
@@ -187,6 +277,22 @@ struct UndoRemovalBar: View {
     .background(
       Color(token: theme.palette.inset), in: RoundedRectangle(cornerRadius: Tokens.Radius.paper))
     .environment(\.theme, themeOnBar)
+    .onChange(of: headline, initial: true) { _, removedHeadline in
+      UIAccessibility.post(
+        notification: .announcement,
+        argument: EditionScreen.queuedAnnouncement(
+          ChairsideCopy.visitRemoved(headline: removedHeadline)))
+    }
+  }
+
+  @MainActor
+  private func performUndo() {
+    let restoredHeadline = headline
+    onUndo()
+    UIAccessibility.post(
+      notification: .announcement,
+      argument: EditionScreen.queuedAnnouncement(
+        ChairsideCopy.visitRestored(headline: restoredHeadline)))
   }
 
   private var themeOnBar: ChairsideTheme {
@@ -196,19 +302,27 @@ struct UndoRemovalBar: View {
   }
 }
 
-/// Inline undo bar shared by story, notice, and resting pages.
+/// Inline undo bar pinned above the dock on story, notice, and resting pages.
 ///
 /// Hidden while a modal sheet covers the screen so background pages never show
 /// a duplicate active undo control behind Visit prep.
 struct InlineUndoSection: View {
   let model: ReaderModel
   var isVisible = true
-  var top = ChairsideLayoutTokens.Space.m
+
+  @Environment(\.theme) private var theme
+
+  /// Optional callback run right after undo restores the removed story.
+  var onAfterUndo: @MainActor () -> Void = {}
 
   var body: some View {
-    if isVisible, model.lastRemoved != nil {
-      UndoRemovalBar { model.undoRemove() }
-        .inside(top: top)
+    if isVisible, let removed = model.lastRemoved {
+      UndoRemovalBar(headline: removed.saved.story.headline) {
+        model.undoRemove()
+        onAfterUndo()
+      }
+      .frame(maxWidth: theme.columnWidth)
+      .padding(.horizontal, ChairsideLayoutTokens.Dock.margin)
     }
   }
 }
@@ -224,16 +338,25 @@ private struct VisitPrepSheet: View {
   @AccessibilityFocusState private var focusedTarget: VisitPrepFocus?
   @FocusState private var keyboardFocus: VisitPrepFocus?
   @State private var pendingKeyboardFocus: VisitPrepFocus?
-  @State private var removalCount = 0
+  @State private var focusGeneration = 0
   @State private var confirmingIDs: Set<String> = []
 
   var body: some View {
     let savedStories = model.savedStories
-    ReaderSheet(title: ChairsideCopy.visitTitle) {
-      Words(ChairsideCopy.visitIntro, ChairsideType.note)
-      if model.lastRemoved != nil {
-        UndoRemovalBar { model.undoRemove() }
+    ReaderSheet(
+      title: ChairsideCopy.visitTitle,
+      isLazy: savedStories.count > 3,
+      footer: {
+        if let removed = model.lastRemoved {
+          UndoRemovalBar(headline: removed.saved.story.headline) {
+            let restoredID = removed.saved.story.id
+            model.undoRemove()
+            scheduleFocus(.story(restoredID))
+          }
+        }
       }
+    ) {
+      Words(ChairsideCopy.visitIntro, ChairsideType.note)
       if savedStories.isEmpty {
         Words(ChairsideCopy.visitEmpty, ChairsideType.body)
           .focusable(allowsKeyboardFocus(for: .empty))
@@ -250,17 +373,31 @@ private struct VisitPrepSheet: View {
           isConfirmingRemoval: confirmingIDs.contains(saved.id),
           onReadStory: { onJumpToStory(saved.story.id) },
           onRemove: { requestRemove(saved, at: index, from: savedStories) },
-          onKeepSaved: { confirmingIDs.remove(saved.id) },
+          onKeepSaved: { keepSaved(saved.id) },
           onConfirmRemove: { remove(saved, at: index, from: savedStories) })
       }
       VisitNoteField(model: model)
       VisitPrepActions(model: model)
     }
-    .onDisappear { model.clearLastRemoved() }
+    .onDisappear { model.clearLastRemoved(origin: .visitPrep) }
   }
 
   private func allowsKeyboardFocus(for target: VisitPrepFocus) -> Bool {
     pendingKeyboardFocus == target || keyboardFocus == target
+  }
+
+  @MainActor
+  private func scheduleFocus(_ target: VisitPrepFocus) {
+    focusGeneration += 1
+    let handoff = focusGeneration
+    pendingKeyboardFocus = target
+    Task { @MainActor in
+      await Task.yield()
+      guard focusGeneration == handoff else { return }
+      focusedTarget = target
+      keyboardFocus = target
+      pendingKeyboardFocus = nil
+    }
   }
 
   @MainActor
@@ -269,9 +406,16 @@ private struct VisitPrepSheet: View {
   ) {
     if model.needsRemovalConfirmation(saved.id) {
       confirmingIDs.insert(saved.id)
+      scheduleFocus(VisitPrepFocus.onRequestConfirmation(for: saved.id))
       return
     }
     remove(saved, at: index, from: savedStories)
+  }
+
+  @MainActor
+  private func keepSaved(_ storyID: String) {
+    confirmingIDs.remove(storyID)
+    scheduleFocus(VisitPrepFocus.onCancelConfirmation(for: storyID))
   }
 
   @MainActor
@@ -279,23 +423,10 @@ private struct VisitPrepSheet: View {
     _ saved: SavedStorySummary, at index: Int, from savedStories: [SavedStorySummary]
   ) {
     confirmingIDs.remove(saved.id)
-    let remaining = savedStories.filter { $0.id != saved.id }
-    let nextTarget: VisitPrepFocus =
-      remaining.isEmpty ? .empty : .story(remaining[min(index, remaining.count - 1)].id)
-    removalCount += 1
-    let handoff = removalCount
-    pendingKeyboardFocus = nextTarget
-    model.toggleSave(saved.story.id)
-    UIAccessibility.post(
-      notification: .announcement,
-      argument: ChairsideCopy.visitRemoved(headline: saved.story.headline))
-    Task { @MainActor in
-      await Task.yield()
-      guard removalCount == handoff else { return }
-      focusedTarget = nextTarget
-      keyboardFocus = nextTarget
-      pendingKeyboardFocus = nil
-    }
+    let nextTarget = VisitPrepFocus.afterRemoval(
+      of: saved.id, at: index, from: savedStories.map(\.id))
+    model.toggleSave(saved.story.id, origin: .visitPrep)
+    scheduleFocus(nextTarget)
   }
 }
 
@@ -306,65 +437,84 @@ private struct VisitNoteField: View {
   var body: some View {
     PrivateField(
       label: ChairsideCopy.visitNoteLabel, text: model.visitNote,
-      limit: ChairsideLimits.maxVisitNoteLength
+      limit: ChairsideLimits.maxVisitNoteLength, showsCount: true
     ) { model.updateVisitNote($0) }
   }
 }
 
-/// Share and print actions that stay synchronized with the latest visit prep text.
+/// Share and print actions that appear only when visit prep has exportable content.
 private struct VisitPrepActions: View {
   let model: ReaderModel
 
   var body: some View {
-    let prep = model.visitPrep
-    if !prep.isEmpty {
+    let hasExport = model.hasVisitPrepExport
+    let hasRetracted = model.hasRetractedSaved
+    if hasExport || hasRetracted {
       VStack(alignment: .leading, spacing: ChairsideLayoutTokens.Space.m) {
-        if model.hasRetractedSaved {
-          Words(ChairsideCopy.visitRetractedExcluded, ChairsideType.note)
+        if hasRetracted {
+          Words(
+            hasExport
+              ? ChairsideCopy.visitRetractedExcluded
+              : ChairsideCopy.visitRetractedOnly,
+            ChairsideType.note)
         }
-        CapsuleGroup {
-          ShareLink(item: prep.plainText) {
-            CapsuleFace(label: ChairsideCopy.visitShare)
+        if hasExport {
+          CapsuleGroup {
+            ShareButton(model: model)
+            PrintButton(model: model)
           }
-          .buttonStyle(PressStyle())
-          PrintButton(model: model)
         }
       }
     }
   }
 }
 
-/// Prints visit prep in large type.
-private struct PrintButton: View {
-  /// Where the button is, because the print sheet of an iPad points at it.
-  @MainActor
-  final class Place {
-    weak var view: UIView?
+/// Where an action button sits, so share and print sheets on iPad can point at it.
+@MainActor
+private final class ButtonPlace {
+  weak var view: UIView?
+}
+
+/// Captures the backing `UIView` of a button without blocking touches.
+private struct ButtonPlaceReader: UIViewRepresentable {
+  let place: ButtonPlace
+
+  func makeUIView(context: Context) -> UIView {
+    let view = UIView()
+    view.isUserInteractionEnabled = false
+    place.view = view
+    return view
   }
 
+  func updateUIView(_ view: UIView, context: Context) {}
+}
+
+/// Shares visit prep plain text on demand.
+private struct ShareButton: View {
   let model: ReaderModel
 
-  @State private var place = Place()
+  @State private var place = ButtonPlace()
+
+  var body: some View {
+    CapsuleButton(label: ChairsideCopy.visitShare) {
+      PageSharer.shareText(model.visitPrep.plainText, from: place.view)
+    }
+    .background(ButtonPlaceReader(place: place))
+  }
+}
+
+/// Prints visit prep in large type.
+private struct PrintButton: View {
+  let model: ReaderModel
+
+  @State private var place = ButtonPlace()
 
   var body: some View {
     CapsuleButton(label: ChairsideCopy.visitPrint) {
       PagePrinter.printPage(
         model.visitPrep.printHTML, named: ChairsideCopy.visitTitle, from: place.view)
     }
-    .background(PlaceReader(place: place))
-  }
-
-  private struct PlaceReader: UIViewRepresentable {
-    let place: Place
-
-    func makeUIView(context: Context) -> UIView {
-      let view = UIView()
-      view.isUserInteractionEnabled = false
-      place.view = view
-      return view
-    }
-
-    func updateUIView(_ view: UIView, context: Context) {}
+    .background(ButtonPlaceReader(place: place))
   }
 }
 
@@ -407,12 +557,22 @@ private struct SavedStoryCard: View {
         LabeledParagraph(
           label: ChairsideCopy.correctionLabel, words: note, labelInk: .attention)
       }
-      StoryQuestionField(
-        storyID: story.id, model: model,
-        accessibilityLabel: ChairsideCopy.visitQuestionLabel(headline: story.headline))
+      if saved.isRetracted {
+        let question = model.question(for: story.id)
+        if !question.isEmpty {
+          RetractedQuestionBlock(question: question)
+        }
+      } else {
+        StoryQuestionField(
+          storyID: story.id, model: model,
+          accessibilityLabel: ChairsideCopy.visitQuestionLabel(headline: story.headline))
+      }
       if isConfirmingRemoval {
         RemovalConfirmation(
           hasQuestion: !(model.state.savedStory(story.id)?.question.isEmpty ?? true),
+          keepFocusTarget: VisitPrepFocus.keepSaved(story.id),
+          focus: focus,
+          keyboardFocus: keyboardFocus,
           onKeep: onKeepSaved,
           onConfirm: onConfirmRemove)
       } else {
@@ -421,11 +581,16 @@ private struct SavedStoryCard: View {
             label: ChairsideCopy.visitReadStory,
             accessibilityLabel: ChairsideCopy.visitReadStoryLabel(headline: story.headline),
             action: onReadStory)
-          CapsuleLink(label: ChairsideCopy.sourceLink, address: story.primarySource.url)
+          CapsuleLink(
+            label: ChairsideCopy.sourceLink,
+            address: story.primarySource.url,
+            accessibilityLabel: ChairsideCopy.visitSourceLinkLabel(headline: story.headline))
           CapsuleButton(
             label: ChairsideCopy.visitRemove,
             accessibilityLabel: ChairsideCopy.visitRemoveStory(headline: story.headline),
             action: onRemove)
+          .focused(keyboardFocus, equals: .remove(story.id))
+          .accessibilityFocused(focus, equals: .remove(story.id))
         }
       }
     }

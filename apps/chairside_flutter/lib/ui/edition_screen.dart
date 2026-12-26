@@ -39,8 +39,25 @@ class _EditionScreenState extends State<EditionScreen> {
   var _handoffGeneration = 0;
   var _openSheets = 0;
   var _pendingJumpFocus = false;
+  var _accessibleNavigation = false;
   String? _lastPageKey;
   FocusNode? _activePageFocus;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final accessibleNavigation = MediaQuery.accessibleNavigationOf(context);
+    if (accessibleNavigation && !_accessibleNavigation) {
+      if (ReaderScope.read(context).speakingStoryId != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _accessibleNavigation) {
+            ReaderScope.read(context).stopListening();
+          }
+        });
+      }
+    }
+    _accessibleNavigation = accessibleNavigation;
+  }
 
   void _cancelHandoff() {
     _handoffGeneration++;
@@ -76,10 +93,15 @@ class _EditionScreenState extends State<EditionScreen> {
 
   void _openSheet(Widget sheet, {VoidCallback? onClose}) {
     _cancelHandoff();
-    _openSheets++;
+    ReaderScope.read(context).pauseListening();
+    setState(() => _openSheets++);
     unawaited(
       ReaderSheet.open(context, (_) => sheet).whenComplete(() {
-        _openSheets--;
+        if (mounted) {
+          setState(() => _openSheets--);
+        } else {
+          _openSheets--;
+        }
         onClose?.call();
         if (_pendingJumpFocus && _openSheets == 0 && mounted) {
           _pendingJumpFocus = false;
@@ -118,7 +140,8 @@ class _EditionScreenState extends State<EditionScreen> {
     };
     void openVisitPrep() => _openSheet(
       VisitPrepSheet(onJumpToStory: _jumpToStory),
-      onClose: controller.clearLastRemoved,
+      onClose: () =>
+          controller.clearLastRemoved(origin: RemovalOrigin.visitPrep),
     );
     final visitPrepLabel = controller.hasRetractedSaved
         ? AppCopy.dockVisitPrepCount(controller.retractedSavedCount)
@@ -142,7 +165,7 @@ class _EditionScreenState extends State<EditionScreen> {
           openVisitPrep,
           isAttention: controller.hasRetractedSaved,
           semanticsLabel: controller.hasRetractedSaved
-              ? AppCopy.dockVisitPrepRetracted
+              ? AppCopy.dockVisitPrepRetracted(controller.retractedSavedCount)
               : null,
         ),
         DockAction(
@@ -222,27 +245,57 @@ class _EditionScreenState extends State<EditionScreen> {
       _schedulePageFocus(theme);
     }
     _lastPageKey = key;
+    final isTyping = MediaQuery.viewInsetsOf(context).bottom > 0;
     return FocusTraversalGroup(
       policy: OrderedTraversalPolicy(),
       child: Stack(
         fit: StackFit.expand,
         children: [
           ColoredBox(color: theme.palette.canvas),
-          FocusTraversalOrder(
-            order: const NumericFocusOrder(0),
-            child: FocusTraversalGroup(
-              policy: ReadingOrderTraversalPolicy(),
-              child: _TurningPages(
-                index: deck.index,
-                child: KeyedSubtree(key: ValueKey(key), child: page),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: FocusTraversalOrder(
+                  order: const NumericFocusOrder(0),
+                  child: FocusTraversalGroup(
+                    policy: ReadingOrderTraversalPolicy(),
+                    child: _TurningPages(
+                      index: deck.index,
+                      child: KeyedSubtree(key: ValueKey(key), child: page),
+                    ),
+                  ),
+                ),
               ),
-            ),
+              if (dock.height == 0)
+                Center(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: theme.columnWidth),
+                    child: FocusTraversalOrder(
+                      order: const NumericFocusOrder(0.5),
+                      child: InlineUndoBar(
+                        isVisible: !isTyping && _openSheets == 0,
+                        padding: EdgeInsets.fromLTRB(
+                          ChairsideTokens.dock.margin,
+                          ChairsideTokens.spaceS,
+                          ChairsideTokens.dock.margin,
+                          theme.bottomMargin,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
           ),
           Positioned(
             left: 0,
             right: 0,
             bottom: 0,
-            child: _BottomChrome(dock: dock, actions: actions),
+            child: _BottomChrome(
+              dock: dock,
+              actions: actions,
+              showUndoBar: _openSheets == 0,
+            ),
           ),
         ],
       ),
@@ -253,10 +306,15 @@ class _EditionScreenState extends State<EditionScreen> {
 /// Renders either the keyboard-first [DoneBar] while typing on the page or the
 /// floating [Dock], isolating focus and inset rebuilds from [EditionScreen].
 class _BottomChrome extends StatefulWidget {
-  const _BottomChrome({required this.dock, required this.actions});
+  const _BottomChrome({
+    required this.dock,
+    required this.actions,
+    required this.showUndoBar,
+  });
 
   final DockShape dock;
   final DockActions actions;
+  final bool showUndoBar;
 
   @override
   State<_BottomChrome> createState() => _BottomChromeState();
@@ -343,15 +401,30 @@ class _BottomChromeState extends State<_BottomChrome> {
             ChairsideTokens.dock.margin,
             theme.bottomMargin,
           ),
-          child: FocusTraversalOrder(
-            order: const NumericFocusOrder(1),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: theme.columnWidth),
-                child: SizedBox(
-                  height: dock.height,
-                  child: Dock(shape: dock, actions: widget.actions),
-                ),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: theme.columnWidth),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  FocusTraversalOrder(
+                    order: const NumericFocusOrder(0.5),
+                    child: InlineUndoBar(
+                      isVisible: widget.showUndoBar,
+                      padding: const EdgeInsets.only(
+                        bottom: ChairsideTokens.spaceS,
+                      ),
+                    ),
+                  ),
+                  FocusTraversalOrder(
+                    order: const NumericFocusOrder(1),
+                    child: SizedBox(
+                      height: dock.height,
+                      child: Dock(shape: dock, actions: widget.actions),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -628,7 +701,7 @@ class _StoryPage extends StatelessWidget {
     ).state.filter;
     final isFirst = place.current == 1;
     final notes = [?controller.editionNote, ?controller.retractedSavedNote];
-    final showFilterBanner = isFirst && !filter.isEverything;
+    final showFilterBanner = !filter.isEverything;
     return _SheetPage(
       header: isFirst
           ? MastheadLayout.opening(
@@ -637,7 +710,11 @@ class _StoryPage extends StatelessWidget {
               savedOnly: filter.savedOnly,
               place: place,
             )
-          : MastheadLayout.strip(theme, place: place),
+          : MastheadLayout.strip(
+              theme,
+              place: place,
+              savedOnly: filter.savedOnly,
+            ),
       after: after,
       children: [
         if (notes.isNotEmpty || showFilterBanner)
@@ -663,7 +740,7 @@ class _StoryPage extends StatelessWidget {
   }
 }
 
-/// Names the active filter on the first page and offers a one-tap reset.
+/// Names the active filter on each story page and offers a one-tap reset.
 class _FilterBanner extends StatelessWidget {
   const _FilterBanner({required this.filter, required this.count});
 
@@ -782,7 +859,6 @@ class _NoticePage extends StatelessWidget {
           ShadedPart(
             child: _Notice(retracted, onReviewVisitPrep: onReviewVisitPrep),
           ),
-        const InlineUndoBar(top: ChairsideTokens.spaceXl),
         for (final notice in [?controller.editionNote, ?controller.emptyNote])
           Inside(
             top: ChairsideTokens.spaceXxl,
@@ -867,7 +943,6 @@ class _RestingPage extends StatelessWidget {
                     ],
                   ),
                 ),
-              const InlineUndoBar(top: ChairsideTokens.spaceXl),
               Inside(
                 top: ChairsideTokens.spaceXxxl,
                 child: Semantics(

@@ -10,27 +10,11 @@ import 'text.dart';
 
 /// Checks that the story says people lived longer only when the source proves
 /// it.
-Iterable<Finding> checkSurvivalClaims(
-  StoryDraft draft,
-  SourceRecord source,
-) sync* {
-  bool? isProven;
-  for (final MapEntry(key: field, value: text) in draft.claimFields.entries) {
-    for (final sentence in clinicalSentences(text)) {
-      final claim = survivalClaimIn(sentence);
-      if (claim == null) continue;
-      if (isProven ??= provesLongerSurvival(source)) return;
-      yield Finding(
-        RuleId.survivalClaimUnsupported,
-        'Say that people lived longer only when the source reports a mature, '
-        'statistically significant gain in overall survival. Otherwise say '
-        'that it is not yet known.',
-        field: field,
-        excerpt: claim,
-      );
-    }
-  }
-}
+Iterable<Finding> checkSurvivalClaims(StoryDraft draft, SourceRecord source) =>
+    checkSurvivalClaimsWithContext(
+      source,
+      ParsedDraftContext.of(draft, source),
+    );
 
 /// Checks survival claims using pre-parsed call-scoped [context].
 Iterable<Finding> checkSurvivalClaimsWithContext(
@@ -46,7 +30,7 @@ Iterable<Finding> checkSurvivalClaimsWithContext(
         attributedEndpoints: parsed.attributedEndpoints,
       );
       if (claim == null) continue;
-      if (isProven ??= provesLongerSurvival(source)) return;
+      if (isProven ??= provesLongerSurvivalWithContext(context)) return;
       yield Finding(
         RuleId.survivalClaimUnsupported,
         'Say that people lived longer only when the source reports a mature, '
@@ -500,8 +484,22 @@ bool _namesWorseSurvival(String clause) {
 /// confidence interval below 1), with no sign that the result is early,
 /// exploratory, limited to a subgroup, or in doubt. A key secondary outcome
 /// counts when it meets the same bar.
-bool provesLongerSurvival(SourceRecord source) {
-  final sentences = clinicalSentences('${source.title}\n${source.text}');
+bool provesLongerSurvival(SourceRecord source) =>
+    _provesLongerSurvivalFromSentences(
+      clinicalSentences('${source.title}\n${source.text}'),
+    );
+
+/// Whether the source body in [context] proves that people lived longer.
+bool provesLongerSurvivalWithContext(ParsedDraftContext context) =>
+    _provesLongerSurvivalFromSentences(
+      context.sourceBodySentences,
+      sentenceMentions: context.sourceBodyMentions,
+    );
+
+bool _provesLongerSurvivalFromSentences(
+  List<String> sentences, {
+  List<List<EndpointMention>?>? sentenceMentions,
+}) {
   final hasOverallPopulation = sentences.any(_overallPopulation.hasMatch);
   final clauses = <({String text, bool inSubgroup})>[];
   for (final (index, sentence) in sentences.indexed) {
@@ -514,13 +512,20 @@ bool provesLongerSurvival(SourceRecord source) {
         hasOverallPopulation &&
         _restrictedGroup.hasMatch(sentence) &&
         !_overallPopulation.hasMatch(sentence);
-    if (_namesOverallSurvival(sentence) && _notTested.hasMatch(sentence)) {
+    final precomputed =
+        sentenceMentions != null && index < sentenceMentions.length
+        ? sentenceMentions[index]
+        : null;
+    final mentions = precomputed ?? endpointMentions(sentence);
+    final hasOverallSurvival = _hasOverallSurvivalMention(sentence, mentions);
+    if (hasOverallSurvival && _notTested.hasMatch(sentence)) {
       return false;
     }
-    for (final clause in _clauses(sentence)) {
-      if (_namesOverallSurvival(clause)) {
+    if (!hasOverallSurvival) continue;
+    for (final clause in _clausesWithMentions(sentence, mentions)) {
+      if (_hasOverallSurvivalMention(sentence, clause.mentions)) {
         clauses.add((
-          text: clause,
+          text: clause.text,
           inSubgroup: inheritsSubgroup || isRestricted,
         ));
       }
@@ -567,21 +572,29 @@ bool provesLongerSurvival(SourceRecord source) {
   return false;
 }
 
-/// Whether [clause] names overall survival or death.
+/// Whether [mentions] in [sentence] name overall survival or death.
 ///
 /// The word `survival` alone is not enough, because it could stand for any
 /// kind of survival that the article named before.
-bool _namesOverallSurvival(String clause) => endpointMentions(clause).any(
+bool _hasOverallSurvivalMention(
+  String sentence,
+  List<EndpointMention> mentions,
+) => mentions.any(
   (mention) =>
       mention.endpoint == Endpoint.overallSurvival &&
-      clause.substring(mention.start, mention.end).toLowerCase() != 'survival',
+      sentence.substring(mention.start, mention.end).toLowerCase() !=
+          'survival',
 );
 
 /// Splits a sentence at semicolons, contrasting words, and coordinate `and`
 /// clauses that introduce a second endpoint with its own verb or value,
-/// outside parentheses.
-List<String> _clauses(String sentence) {
-  final clauses = <String>[];
+/// outside parentheses, carrying forward sliced [mentions] in sentence
+/// coordinates.
+List<({String text, List<EndpointMention> mentions})> _clausesWithMentions(
+  String sentence,
+  List<EndpointMention> mentions,
+) {
+  final rough = <({int start, int end})>[];
   var start = 0;
   var cursor = 0;
   var depth = 0;
@@ -589,17 +602,28 @@ List<String> _clauses(String sentence) {
     depth += _parenDelta(sentence, cursor, match.start);
     cursor = match.start;
     if (depth > 0) continue;
-    clauses.add(sentence.substring(start, match.start));
+    rough.add((start: start, end: match.start));
     start = match.start;
   }
-  final rough = [...clauses, sentence.substring(start)];
-  return [for (final part in rough) ..._splitEndpointAnd(part)];
+  rough.add((start: start, end: sentence.length));
+  return [
+    for (final span in rough)
+      ..._splitEndpointAnd(sentence, span.start, span.end, [
+        for (final mention in mentions)
+          if (mention.start >= span.start && mention.end <= span.end) mention,
+      ]),
+  ];
 }
 
-List<String> _splitEndpointAnd(String clause) {
-  final mentions = endpointMentions(clause);
-  if (mentions.length < 2) return [clause];
-  final pieces = <String>[];
+List<({String text, List<EndpointMention> mentions})> _splitEndpointAnd(
+  String sentence,
+  int spanStart,
+  int spanEnd,
+  List<EndpointMention> mentions,
+) {
+  final clause = sentence.substring(spanStart, spanEnd);
+  if (mentions.length < 2) return [(text: clause, mentions: mentions)];
+  final pieces = <({String text, List<EndpointMention> mentions})>[];
   var start = 0;
   var cursor = 0;
   var depth = 0;
@@ -607,13 +631,16 @@ List<String> _splitEndpointAnd(String clause) {
     depth += _parenDelta(clause, cursor, match.start);
     cursor = match.start;
     if (depth > 0) continue;
+    final absStart = spanStart + start;
+    final absMatchStart = spanStart + match.start;
+    final absMatchEnd = spanStart + match.end;
     final beforeMentions = [
       for (final mention in mentions)
-        if (mention.start >= start && mention.end <= match.start) mention,
+        if (mention.start >= absStart && mention.end <= absMatchStart) mention,
     ];
     final afterMentions = [
       for (final mention in mentions)
-        if (mention.start >= match.end) mention,
+        if (mention.start >= absMatchEnd) mention,
     ];
     if (beforeMentions.isEmpty || afterMentions.isEmpty) continue;
     final before = clause.substring(start, match.start);
@@ -622,17 +649,25 @@ List<String> _splitEndpointAnd(String clause) {
         _finiteVerb.hasMatch(before) && _finiteVerb.hasMatch(after);
     final beforeEnds = {for (final mention in beforeMentions) mention.endpoint};
     final afterEnds = {for (final mention in afterMentions) mention.endpoint};
-    final afterLastEndpoint = beforeMentions.last.end - start;
+    final afterLastEndpoint = beforeMentions.last.end - absStart;
     final hasValueAfterEndpoint =
         afterLastEndpoint < before.length &&
         _valueAfterEndpoint.hasMatch(before.substring(afterLastEndpoint));
     final distinctWithValues =
         !beforeEnds.any(afterEnds.contains) && hasValueAfterEndpoint;
     if (!bothHaveVerbs && !distinctWithValues) continue;
-    pieces.add(before);
+    pieces.add((text: before, mentions: beforeMentions));
     start = match.end;
   }
-  return [...pieces, clause.substring(start)];
+  final absStart = spanStart + start;
+  final remainingMentions = [
+    for (final mention in mentions)
+      if (mention.start >= absStart) mention,
+  ];
+  return [
+    ...pieces,
+    (text: clause.substring(start), mentions: remainingMentions),
+  ];
 }
 
 int _parenDelta(String text, int from, int to) {

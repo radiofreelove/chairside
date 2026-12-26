@@ -68,20 +68,6 @@ int estimateMaxInputTokens(int requestUtf8Bytes) {
   return _ceilDivide(requestUtf8Bytes, 2);
 }
 
-/// The most that a call could cost, worked out before it is sent.
-///
-/// The whole request body counts as input, and the full [maxOutputTokens]
-/// ceiling counts as output and thinking.
-int estimateMaxGeminiCostMicroUsd({
-  required int requestUtf8Bytes,
-  required int maxOutputTokens,
-  GeminiPricing pricing = GeminiPricing.helium,
-}) => calculateGeminiCostMicroUsd(
-  inputTokens: estimateMaxInputTokens(requestUtf8Bytes),
-  billableOutputTokens: maxOutputTokens,
-  pricing: pricing,
-);
-
 /// The token counts Google reports for one call. Any of them may be missing.
 @immutable
 final class GeminiUsage {
