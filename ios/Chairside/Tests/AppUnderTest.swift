@@ -154,7 +154,10 @@ final class AppUnderTest {
         // snapshot can tell: in a small window of an iPad, `frame` never agrees with
         // the first one (seen 2026-12-24).
         wait(0.2)
-        if let next = try? element.snapshot(), abs(next.frame.midY - goal.frame.midY) < 0.5 {
+        if let next = try? element.snapshot(),
+          abs(next.frame.midY - goal.frame.midY) < 0.5,
+          abs(next.frame.midX - goal.frame.midX) < 0.5
+        {
           return
         }
         restless += 1
@@ -368,6 +371,7 @@ final class AppUnderTest {
     let window = all.children.first { $0.elementType == .window }
     var page = CoveredPage(window: window?.frame ?? all.frame)
     var done: (frame: CGRect, label: String)?
+    var sheetBar: (frame: CGRect, labels: Set<String>)?
     // The scroll bar of a page starts below whatever stays at the top.
     var top: CGFloat?
     func search(_ node: any XCUIElementSnapshot) {
@@ -378,6 +382,9 @@ final class AppUnderTest {
         {
           done = (node.frame, node.label)
         }
+      }
+      if sheetBar == nil, node.identifier == "sheetBottomBar", !node.frame.isEmpty {
+        sheetBar = (node.frame, Self.labels(in: node))
       }
       if Self.covers.contains(node.identifier) {
         var frame = node.frame
@@ -394,12 +401,15 @@ final class AppUnderTest {
     if let top { page.coverClock(downTo: top) }
     if let done {
       // A sheet lies over the header and the dock as well. Its words fade out above
-      // the bar with `Done`.
-      let top = done.frame.minY - ChairsideLayoutTokens.Space.s - ChairsideLayoutTokens.Space.xl
+      // the pinned bottom bar, which holds any footer control above `Done`.
+      let barTop = sheetBar?.frame.minY ?? (done.frame.minY - ChairsideLayoutTokens.Space.s)
+      let top = barTop - ChairsideLayoutTokens.Space.xl
       let bar = CGRect(
         x: 0, y: top, width: page.window.maxX, height: page.window.maxY - top)
+      var labels = sheetBar?.labels ?? []
+      labels.insert(done.label)
       page.hasSheet = true
-      page.covers = [CoveredPage.Cover(frame: bar, labels: [done.label])]
+      page.covers = [CoveredPage.Cover(frame: bar, labels: labels)]
     }
     return page
   }

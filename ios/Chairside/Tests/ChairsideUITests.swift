@@ -81,8 +81,10 @@ final class ReaderJourneyTests: XCTestCase {
     let firstHeadline = reader.headlines[0]
     let secondHeadline = reader.headlines[1]
     reader.press(ChairsideCopy.saveOff)
+    reader.expect(reader.button(ChairsideCopy.saveOn))
     reader.turn(to: 2)
     reader.press(ChairsideCopy.saveOff)
+    reader.expect(reader.button(ChairsideCopy.saveOn))
 
     reader.press(ChairsideCopy.dockVisitPrep)
     let firstField = reader.field(ChairsideCopy.visitQuestionLabel(headline: firstHeadline))

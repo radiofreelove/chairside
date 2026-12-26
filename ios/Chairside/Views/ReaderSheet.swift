@@ -124,6 +124,8 @@ struct ReaderSheet<Content: View, Footer: View>: View {
           if isTyping { Keyboard.hide() } else { dismiss() }
         }
       }
+      .accessibilityElement(children: .contain)
+      .accessibilityIdentifier("sheetBottomBar")
       .overlay(alignment: .top) {
         LinearGradient(colors: [color.opacity(0), color], startPoint: .top, endPoint: .bottom)
           .frame(height: Tokens.Space.xl)
