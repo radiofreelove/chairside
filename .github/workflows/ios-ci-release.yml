@@ -1,18 +1,10 @@
 name: iOS
 
 on:
-  push:
-    branches: [main, "claude/**"]
-    paths:
-      - ios/**
-      - test_vectors/**
-      - .github/workflows/ios-ci-release.yml
-      - .github/actions/generate-xcode-project/**
   pull_request:
     paths:
       - ios/**
       - test_vectors/**
-      - .github/workflows/ios-ci-release.yml
       - .github/actions/generate-xcode-project/**
   workflow_dispatch:
     inputs:
@@ -24,11 +16,10 @@ on:
 permissions:
   contents: read
 
-# A pull request takes two Macs, and a run on main takes five, while GitHub
-# gives out only a few at a time. On a feature branch and in a pull request a
-# newer commit therefore stops the older run. On main every commit is tested to
-# the end, and nothing stops a run that a person has started, such as a
-# release: each of them is in a group of its own.
+# A consolidated pull request takes two Macs, and a manual run takes five,
+# while GitHub gives out only a few at a time. On a pull request a newer commit
+# therefore stops the older run. Nothing stops a run that a person has started,
+# such as a release: each of them is in a group of its own.
 concurrency:
   group: ios-${{ github.event_name != 'workflow_dispatch' && github.ref != 'refs/heads/main' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' && github.ref != 'refs/heads/main' }}
@@ -36,6 +27,7 @@ concurrency:
 jobs:
   generated:
     name: Generated Swift
+    if: "!startsWith(github.head_ref, 'stitch/')"
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -49,6 +41,7 @@ jobs:
 
   parity:
     name: Shared vectors and the release build
+    if: "!startsWith(github.head_ref, 'stitch/')"
     runs-on: macos-26
     # Some of GitHub's Macs are ten times slower than others (seen 2026-12-23).
     timeout-minutes: 90
@@ -59,15 +52,14 @@ jobs:
         with:
           persist-credentials: false
 
-      # Pull requests and feature branches audit the smallest phone; main and
-      # manual runs verify all four devices and produce App Store screenshots.
+      # Consolidated pull requests audit the smallest phone; manual runs verify
+      # all four devices and produce App Store screenshots.
       - name: Choose the test devices
         id: matrix
         env:
           EVENT_NAME: ${{ github.event_name }}
-          GIT_REF: ${{ github.ref }}
         run: |
-          if [ "$EVENT_NAME" = "workflow_dispatch" ] || [ "$GIT_REF" = "refs/heads/main" ]; then
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             echo 'matrix={"include":[{"device":"iPhone SE (3rd generation)","window":"320x568","audit":"yes"},{"device":"iPad Pro 13-inch (M5)","audit":"yes","store":"yes"},{"device":"iPhone 17","store":"yes"},{"device":"iPhone 17 Pro Max","store":"yes"}]}' >> "$GITHUB_OUTPUT"
           else
             echo 'matrix={"include":[{"device":"iPhone SE (3rd generation)","window":"320x568","audit":"yes"}]}' >> "$GITHUB_OUTPUT"
@@ -141,6 +133,7 @@ jobs:
   # The devices start only when the code compiles and passes its tests.
   screens:
     name: Screens on ${{ matrix.device }}
+    if: "!startsWith(github.head_ref, 'stitch/')"
     needs: parity
     runs-on: macos-26
     # On a slow Mac the first pass alone took 99 minutes (seen 2026-12-24).
@@ -151,9 +144,9 @@ jobs:
       # it rarely has four of them at once (seen 2026-12-24). So the devices take
       # turns on two, the slowest ones first.
       max-parallel: 2
-      # On pull requests and feature branches this holds only the smallest phone.
-      # On main and manual runs it holds all four devices, with accessibility
-      # audits at the boundaries and App Store screenshots on the three store sizes.
+      # On consolidated pull requests this holds only the smallest phone.
+      # On manual runs it holds all four devices, with accessibility audits at
+      # the boundaries and App Store screenshots on the three store sizes.
       matrix: ${{ fromJSON(needs.parity.outputs.matrix) }}
     env:
       DEVICE: ${{ matrix.device }}

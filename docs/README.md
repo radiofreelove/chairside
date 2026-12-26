@@ -80,6 +80,7 @@ Each record says what was decided, why, and what was turned down. A decision is 
 | [ADR-0018](decisions/0018-daylight-lit-pane-contrast-and-validator-rule.md) | Recalibrate daylight lit panes and enforce non-text contrast |
 | [ADR-0019](decisions/0019-ios-single-build-and-split-pr-matrix.md) | Build iOS test products once and split pull request simulators from main |
 | [ADR-0020](decisions/0020-auditor-output-limits-and-rehearsal-rule-fixes.md) | Raise auditor output limits and fix shadow rehearsal rule gaps |
+| [ADR-0021](decisions/0021-ios-ci-on-consolidated-prs-and-manual-runs.md) | Run macOS iOS checks on consolidated pull requests and manual runs only |
 
 ## Rules for these pages
 

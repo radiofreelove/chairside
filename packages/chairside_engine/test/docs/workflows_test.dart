@@ -400,45 +400,56 @@ void main() {
     expect(release['needs'], ['generated', 'parity', 'screens']);
   });
 
-  test(
-    'pull requests audit one phone while main and releases test all four',
-    () {
-      final jobs = workflows['ios-ci-release.yml']!['jobs'] as YamlMap;
-      final parity = jobs['parity'] as YamlMap;
+  test('consolidated pull requests audit one phone while manual runs test all four', () {
+    final jobs = workflows['ios-ci-release.yml']!['jobs'] as YamlMap;
+    final parity = jobs['parity'] as YamlMap;
+    expect(
+      (parity['outputs'] as YamlMap)['matrix'],
+      r'${{ steps.matrix.outputs.matrix }}',
+    );
+    final steps = (parity['steps'] as YamlList).cast<YamlMap>();
+    final step = steps.singleWhere((it) => it['id'] == 'matrix');
+    final script = '${step['run']}';
+    final payloads = [
+      for (final match in RegExp(r"matrix=(\{[^\n']+\})").allMatches(script))
+        jsonDecode(match[1]!) as Map<String, Object?>,
+    ];
+    expect(payloads, hasLength(2));
+
+    final full = (payloads[0]['include']! as List<Object?>)
+        .cast<Map<String, Object?>>();
+    expect(full.map((it) => it['device']), [
+      'iPhone SE (3rd generation)',
+      'iPad Pro 13-inch (M5)',
+      'iPhone 17',
+      'iPhone 17 Pro Max',
+    ]);
+    expect(full.where((it) => it['store'] == 'yes'), hasLength(3));
+
+    final branch = (payloads[1]['include']! as List<Object?>)
+        .cast<Map<String, Object?>>();
+    expect(branch, [
+      {
+        'device': 'iPhone SE (3rd generation)',
+        'window': '320x568',
+        'audit': 'yes',
+      },
+    ]);
+  });
+
+  test('ios workflow skips main pushes and raw stitch pull requests', () {
+    final workflow = workflows['ios-ci-release.yml']!;
+    final events = workflow['on'] as YamlMap;
+    expect(events.keys.toSet(), {'pull_request', 'workflow_dispatch'});
+    final jobs = workflow['jobs'] as YamlMap;
+    for (final name in ['generated', 'parity', 'screens']) {
       expect(
-        (parity['outputs'] as YamlMap)['matrix'],
-        r'${{ steps.matrix.outputs.matrix }}',
+        (jobs[name] as YamlMap)['if'],
+        "!startsWith(github.head_ref, 'stitch/')",
+        reason: name,
       );
-      final steps = (parity['steps'] as YamlList).cast<YamlMap>();
-      final step = steps.singleWhere((it) => it['id'] == 'matrix');
-      final script = '${step['run']}';
-      final payloads = [
-        for (final match in RegExp(r"matrix=(\{[^\n']+\})").allMatches(script))
-          jsonDecode(match[1]!) as Map<String, Object?>,
-      ];
-      expect(payloads, hasLength(2));
-
-      final full = (payloads[0]['include']! as List<Object?>)
-          .cast<Map<String, Object?>>();
-      expect(full.map((it) => it['device']), [
-        'iPhone SE (3rd generation)',
-        'iPad Pro 13-inch (M5)',
-        'iPhone 17',
-        'iPhone 17 Pro Max',
-      ]);
-      expect(full.where((it) => it['store'] == 'yes'), hasLength(3));
-
-      final branch = (payloads[1]['include']! as List<Object?>)
-          .cast<Map<String, Object?>>();
-      expect(branch, [
-        {
-          'device': 'iPhone SE (3rd generation)',
-          'window': '320x568',
-          'audit': 'yes',
-        },
-      ]);
-    },
-  );
+    }
+  });
 
   test('every run on a Mac names the complaints that do not count', () {
     final jobs = workflows['ios-ci-release.yml']!['jobs'] as YamlMap;
@@ -467,18 +478,15 @@ void main() {
   test('xcodegen jobs use the pinned composite action', () {
     final workflow = workflows['ios-ci-release.yml']!;
     final events = workflow['on'] as YamlMap;
+    expect(events.containsKey('push'), isFalse);
+    final paths = (events['pull_request'] as YamlMap)['paths'] as YamlList;
     expect(
-      (events['push'] as YamlMap)['paths'],
+      paths,
       allOf(
         contains('ios/**'),
+        contains('test_vectors/**'),
         contains('.github/actions/generate-xcode-project/**'),
-      ),
-    );
-    expect(
-      (events['pull_request'] as YamlMap)['paths'],
-      allOf(
-        contains('ios/**'),
-        contains('.github/actions/generate-xcode-project/**'),
+        isNot(contains('.github/workflows/ios-ci-release.yml')),
       ),
     );
     final jobs = workflow['jobs'] as YamlMap;

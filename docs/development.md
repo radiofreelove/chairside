@@ -88,7 +88,7 @@ If you changed a screen, also run `flutter test` in `apps/chairside_flutter`. If
 | Workflow | When | What |
 | --- | --- | --- |
 | [`ci.yml`](../.github/workflows/ci.yml) | Every push and pull request | Everything above, plus `shellcheck` on shell scripts and `.githooks/*` hooks and `actionlint` on all `.yml` and `.yaml` workflows, on Linux |
-| [`ios-ci-release.yml`](../.github/workflows/ios-ci-release.yml) | Changes to the app or the shared files | Builds and uses the app on simulators |
+| [`ios-ci-release.yml`](../.github/workflows/ios-ci-release.yml) | Consolidated pull requests that change the app or the shared vectors, or by hand | Builds and uses the app on simulators |
 | [`daily-edition.yml`](../.github/workflows/daily-edition.yml) | 10:17 UTC every day, or by hand with a mode | [The daily run](autonomous-pipeline.md) |
 | [`spend-watchdog.yml`](../.github/workflows/spend-watchdog.yml) | 22:07 UTC every day | Looks at costs and schedules |
 | [`retraction-sweep.yml`](../.github/workflows/retraction-sweep.yml) | Mondays at 09:23 UTC | Looks for retractions |
@@ -101,7 +101,7 @@ Workflows with secrets work only from `main`. The branch rules should ask for on
 
 The shared [`set-up-dart`](../.github/actions/set-up-dart/action.yml) action caches both the Flutter SDK and `~/.pub-cache` across runs through `subosito/flutter-action` built-in caching, keyed by the runner operating system, Flutter SDK version, and `pubspec.lock`.
 
-The iOS workflow first builds the app and all test targets once in `parity` on one of GitHub's Macs, runs the parity tests and release inspection, and hands the packed test products to `screens`. On pull requests and feature branches, `screens` runs on `iPhone SE (3rd generation)` (`320x568`) with the full accessibility audit, taking two Macs total. On `main` and manual `workflow_dispatch` runs, all four devices take turns on two Macs without recompiling and produce all three App Store screenshot sets before `release` can send a build to TestFlight. When no Mac is free for a quarter of an hour, GitHub cancels the job that waits, with the note "The job was not acquired by Runner" (seen on 2026-12-24). The code is not at fault then. Wait until the run has ended, and choose **Re-run failed jobs**. After a real failure, the step "Show every problem" lists all of them.
+The iOS workflow first builds the app and all test targets once in `parity` on one of GitHub's Macs, runs the parity tests and release inspection, and hands the packed test products to `screens`. On consolidated pull requests that change `ios/**`, `test_vectors/**`, or `.github/actions/generate-xcode-project/**`, `screens` runs on `iPhone SE (3rd generation)` (`320x568`) with the full accessibility audit, taking two Macs total. Raw `stitch/*` pull requests skip the macOS jobs until consolidated, and merges to `main` do not start a second macOS run. On manual `workflow_dispatch` runs, all four devices take turns on two Macs without recompiling and produce all three App Store screenshot sets before `release` can send a build to TestFlight. When no Mac is free for a quarter of an hour, GitHub cancels the job that waits, with the note "The job was not acquired by Runner" (seen on 2026-12-24). The code is not at fault then. Wait until the run has ended, and choose **Re-run failed jobs**. After a real failure, the step "Show every problem" lists all of them.
 
 ## Settings
 
