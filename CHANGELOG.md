@@ -4,6 +4,12 @@ What has changed, newest first. Dates are in UTC. The form follows [Keep a Chang
 
 Until the first build goes to TestFlight, changes are grouped by day. From 1.0 (1) on, each version with its build number gets its own part. **Retracted** lists stories that were withdrawn. The full list of corrections is at [readchairside.com/corrections](https://readchairside.com/corrections).
 
+## 2026-12-26
+
+### Changed
+
+- `.github/workflows/ios-ci-release.yml` no longer runs on `push` (including merges to `main`), skips raw `stitch/*` pull requests, and removes `.github/workflows/ios-ci-release.yml` from `pull_request.paths` while keeping `ios/**`, `test_vectors/**`, and `.github/actions/generate-xcode-project/**`. Consolidated pull requests still run `parity` and the `iPhone SE (3rd generation)` audit, and manual `workflow_dispatch` runs still test all four simulators and produce all three App Store screenshot sets before `release`. See [ADR-0021](docs/decisions/0021-ios-ci-on-consolidated-prs-and-manual-runs.md).
+
 ## 2026-12-25
 
 ### Added
