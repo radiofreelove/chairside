@@ -1,0 +1,21 @@
+name: chairside_site
+description: Zero-JavaScript 9-route Jaspr 0.23.5 static website for readchairside.com.
+version: 0.1.0
+publish_to: none
+resolution: workspace
+
+environment:
+  sdk: ^3.14.0
+
+executables:
+  chairside_site:
+
+dependencies:
+  chairside_a2ui: any
+  chairside_core: any
+  jaspr: ^0.23.5
+  path: ^1.9.1
+
+dev_dependencies:
+  lints: ^6.1.0
+  test: ^1.25.0

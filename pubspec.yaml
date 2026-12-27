@@ -1,0 +1,18 @@
+name: chairside_workspace
+description: Unified Dart 3.14, Flutter 3.50, Jaspr 0.23.5, and A2UI v1.0 workspace for Chairside.
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+
+workspace:
+  - packages/chairside_core
+  - packages/chairside_a2ui
+  - packages/chairside_engine
+  - apps/chairside_site
+  - apps/chairside_app
+
+dev_dependencies:
+  chairside_engine: any
+  chairside_site: any
+  lints: ^6.1.0

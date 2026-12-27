@@ -1,0 +1,16 @@
+## Chairside Wiki
+
+- [Home](Home)
+- [How Chairside works](How-Chairside-works)
+- [Research edition standards](Research-edition-standards)
+- [Practical lifelines and watchdog](Practical-lifelines-and-watchdog)
+- [Grounded resets and audio](Grounded-resets-and-audio)
+- [Visit prep and bandwidth shield](Visit-prep-and-bandwidth-shield)
+- [A2UI surface architecture](A2UI-surface-architecture)
+- [Rules explained](Rules-explained)
+- [Gemini pipeline and auditing](Gemini-pipeline-and-auditing)
+- [Spending caps and costs](Spending-caps-and-costs)
+- [Verify an edition](Verify-an-edition)
+- [Why no analytics](Why-no-analytics)
+- [Accessibility](Accessibility)
+- [FAQ](FAQ)

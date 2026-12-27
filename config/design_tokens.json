@@ -1,0 +1,128 @@
+{
+  "version": "1.0.0",
+  "typography": {
+    "display_family": "Newsreader",
+    "body_family": "Plus Jakarta Sans",
+    "mono_family": "JetBrains Mono",
+    "display_title_cap_dp": 52,
+    "text_scale_min": 0.85,
+    "text_scale_max": 3.1,
+    "comfort_scales": [1.0, 1.2, 1.4]
+  },
+  "layout": {
+    "pill_min_height_dp": 52,
+    "dock_tab_min_dp": 56,
+    "utility_button_min_dp": 48,
+    "control_gap_min_dp": 8,
+    "reading_column_max_dp": 680,
+    "ipad_split_breakpoint_dp": 840
+  },
+  "haptic_bounds": {
+    "cycles_min": 3,
+    "cycles_max": 24,
+    "segment_ms_min": 500,
+    "segment_ms_max": 8000,
+    "intensity_milli_min": 200,
+    "intensity_milli_max": 850,
+    "duration_tolerance_seconds": 15
+  },
+  "surface_invariants": {
+    "max_blue_excess": 0.08,
+    "primary_text_min_contrast": 7.0,
+    "secondary_text_min_contrast": 6.0,
+    "secondary_text_hc_min_contrast": 7.0,
+    "control_border_min_contrast": 3.0,
+    "accent_min_contrast": 4.5,
+    "cta_text_min_contrast": 7.0
+  },
+  "palettes": {
+    "daylight": {
+      "label": "Daylight",
+      "is_dark": false,
+      "is_high_contrast": false,
+      "surfaces": {
+        "canvas": "#F6F1E7",
+        "card": "#FBF8F1",
+        "inset": "#EFE8DA",
+        "dock": "#F3ECE0",
+        "sheet": "#FAF6EE"
+      },
+      "primary_text": "#1C1915",
+      "secondary_text": "#463F36",
+      "control_border": "#7A7062",
+      "accent_primary": "#7C3F00",
+      "accent_secondary": "#1F573A",
+      "primary_cta_text": "#FBF8F1",
+      "status_open": "#1D5B3B",
+      "status_waitlist": "#7A4300",
+      "status_paused": "#822727",
+      "status_verify": "#3E4A3D"
+    },
+    "evening": {
+      "label": "Evening",
+      "is_dark": true,
+      "is_high_contrast": false,
+      "surfaces": {
+        "canvas": "#171614",
+        "card": "#201E1B",
+        "inset": "#282521",
+        "dock": "#1B1917",
+        "sheet": "#23201D"
+      },
+      "primary_text": "#F2ECE1",
+      "secondary_text": "#CFC6B6",
+      "control_border": "#948A7B",
+      "accent_primary": "#F0B26A",
+      "accent_secondary": "#8CC9A3",
+      "primary_cta_text": "#171614",
+      "status_open": "#8AD0A5",
+      "status_waitlist": "#F2B872",
+      "status_paused": "#F49B96",
+      "status_verify": "#C5CEBE"
+    },
+    "daylight_high_contrast": {
+      "label": "Daylight High Contrast",
+      "is_dark": false,
+      "is_high_contrast": true,
+      "surfaces": {
+        "canvas": "#FAF7F0",
+        "card": "#FDFBF6",
+        "inset": "#F3EDE1",
+        "dock": "#F7F2E8",
+        "sheet": "#FCF9F2"
+      },
+      "primary_text": "#12100E",
+      "secondary_text": "#2D2822",
+      "control_border": "#595045",
+      "accent_primary": "#5E2E00",
+      "accent_secondary": "#124229",
+      "primary_cta_text": "#FDFBF6",
+      "status_open": "#12442A",
+      "status_waitlist": "#5E3100",
+      "status_paused": "#661717",
+      "status_verify": "#283227"
+    },
+    "evening_high_contrast": {
+      "label": "Evening High Contrast",
+      "is_dark": true,
+      "is_high_contrast": true,
+      "surfaces": {
+        "canvas": "#100F0D",
+        "card": "#171513",
+        "inset": "#1E1C18",
+        "dock": "#131210",
+        "sheet": "#1A1815"
+      },
+      "primary_text": "#FAF5EC",
+      "secondary_text": "#E3DACB",
+      "control_border": "#A59B8C",
+      "accent_primary": "#F7C383",
+      "accent_secondary": "#A2DFB8",
+      "primary_cta_text": "#100F0D",
+      "status_open": "#A2E2BA",
+      "status_waitlist": "#F8C88A",
+      "status_paused": "#F9B1AD",
+      "status_verify": "#DCE4D5"
+    }
+  }
+}

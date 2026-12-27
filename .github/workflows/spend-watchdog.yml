@@ -1,0 +1,22 @@
+name: Spend Watchdog
+
+on:
+  schedule:
+    - cron: "15 22 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit-spend:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: publish
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91
+        with:
+          sdk: "3.14.0"
+      - run: dart pub get
+      - run: dart run chairside_engine spend-report --enforce-caps

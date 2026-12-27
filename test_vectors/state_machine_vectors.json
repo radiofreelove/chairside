@@ -1,0 +1,24 @@
+{
+  "cases": [
+    {
+      "name": "jump_to_active_story_clears_topic_filter",
+      "active_topic_filter": "thoracic",
+      "active_edition_story_ids": ["s-1", "s-2"],
+      "saved_story_ids": ["s-old"],
+      "jump_to": "s-2",
+      "expected_view": "active_edition",
+      "expected_topic_filter": null,
+      "expected_focused_story_id": "s-2"
+    },
+    {
+      "name": "jump_to_saved_older_story_switches_to_saved",
+      "active_topic_filter": "supportive",
+      "active_edition_story_ids": ["s-1", "s-2"],
+      "saved_story_ids": ["s-old"],
+      "jump_to": "s-old",
+      "expected_view": "saved",
+      "expected_topic_filter": "supportive",
+      "expected_focused_story_id": "s-old"
+    }
+  ]
+}

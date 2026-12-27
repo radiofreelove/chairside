@@ -1,0 +1,53 @@
+{
+  "license": "OFL-1.1",
+  "families": {
+    "Newsreader": {
+      "ttf": "Newsreader-Variable.ttf",
+      "woff2": "Newsreader-Variable.woff2",
+      "role": "display_editorial",
+      "weights": "200..800"
+    },
+    "Plus Jakarta Sans": {
+      "ttf": "PlusJakartaSans-Variable.ttf",
+      "woff2": "PlusJakartaSans-Variable.woff2",
+      "role": "body_ui",
+      "weights": "200..800"
+    },
+    "JetBrains Mono": {
+      "ttf": "JetBrainsMono-Variable.ttf",
+      "woff2": "JetBrainsMono-Variable.woff2",
+      "role": "tabular_meta",
+      "weights": "100..800"
+    }
+  },
+  "files": {
+    "JetBrainsMono-Variable.ttf": {
+      "bytes": 187208,
+      "sha256": "48715a42ec242c21e9f02692891e147d022299a52e48d5e413e1a942193ffeda"
+    },
+    "JetBrainsMono-Variable.woff2": {
+      "bytes": 39032,
+      "sha256": "3dd26ab0ef2222413cd6a03210da3a7a74277ebeea8a74ebac286310187545c8"
+    },
+    "Newsreader-Variable.ttf": {
+      "bytes": 451664,
+      "sha256": "8a08d13f8a6c0d51be379a60af84f945f65369a67e509ee3c3bdcc421254d7c1"
+    },
+    "Newsreader-Variable.woff2": {
+      "bytes": 132656,
+      "sha256": "713d4dad8e9abdc8bb90bca461d78dd6b20da50eb443ab4ae573ead01f133da7"
+    },
+    "OFL.txt": {
+      "bytes": 4394,
+      "sha256": "fdfad38143ec470553cae82a1e45320bdd1b9ec70415d37bd0171051d8a4ded8"
+    },
+    "PlusJakartaSans-Variable.ttf": {
+      "bytes": 176288,
+      "sha256": "89b3fb38aa0d275d7a731d0d817a4f1622b316b4d7fbdedcf02ee9099ff68bc8"
+    },
+    "PlusJakartaSans-Variable.woff2": {
+      "bytes": 31316,
+      "sha256": "a5b2972c1078db0a92d2a84fe19e168ad8e154cd3adeadaad16ffbbf04a0f7c5"
+    }
+  }
+}

@@ -1,0 +1,229 @@
+{
+  "version": "1.0.0",
+  "blocked_commercial_wire_hosts": [
+    "prnewswire.com",
+    "businesswire.com",
+    "globenewswire.com",
+    "accesswire.com",
+    "newswire.ca",
+    "einpresswire.com",
+    "prweb.com",
+    "newsfilecorp.com",
+    "newsdirect.com"
+  ],
+  "safe_http_limits": {
+    "port": 443,
+    "max_redirects": 5,
+    "timeout_seconds": 30,
+    "max_body_bytes": 5242880,
+    "source_text_max_chars": 12000,
+    "ncbi_spacing_ms": 400,
+    "lifeline_spacing_ms": 1000,
+    "non_public_domain_purge_days": 14
+  },
+  "sources": [
+    {
+      "id": "fda_oncology_approvals",
+      "kind": "html_listing",
+      "stream": "research",
+      "url": "https://www.fda.gov/drugs/cancer-approvals/oncology-cancerhematologic-malignancies-approval-notifications",
+      "license_tier": "public_domain",
+      "max_items": 15,
+      "region": "US",
+      "credit": "Source: U.S. Food and Drug Administration."
+    },
+    {
+      "id": "fda_press_releases",
+      "kind": "rss",
+      "stream": "research",
+      "url": "https://www.fda.gov/about-fda/contact-fda/stay-informed/rss-feeds/press-releases/rss.xml",
+      "license_tier": "public_domain",
+      "max_items": 20,
+      "filter": "oncology_screen",
+      "credit": "Source: U.S. Food and Drug Administration."
+    },
+    {
+      "id": "fda_medwatch",
+      "kind": "rss",
+      "stream": "safety",
+      "url": "https://www.fda.gov/about-fda/contact-fda/stay-informed/rss-feeds/medwatch/rss.xml",
+      "license_tier": "public_domain",
+      "max_items": 25,
+      "filter": "oncology_screen",
+      "credit": "Source: U.S. Food and Drug Administration MedWatch."
+    },
+    {
+      "id": "ema_news",
+      "kind": "rss",
+      "stream": "research",
+      "url": "https://www.ema.europa.eu/en/news.xml",
+      "license_tier": "open_access",
+      "max_items": 20,
+      "filter": "oncology_screen",
+      "credit": "Source: European Medicines Agency."
+    },
+    {
+      "id": "mhra_cancer",
+      "kind": "govuk_json",
+      "stream": "research",
+      "url": "https://www.gov.uk/api/search.json?filter_organisations=medicines-and-healthcare-products-regulatory-agency&q=cancer",
+      "license_tier": "open_access",
+      "max_items": 15,
+      "credit": "Source: Medicines and Healthcare products Regulatory Agency. Contains public sector information licensed under the Open Government Licence v3.0."
+    },
+    {
+      "id": "pubmed_major_journals",
+      "kind": "ncbi_eutils",
+      "stream": "research",
+      "url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi",
+      "license_tier": "abstract_only",
+      "lookback_days": 10,
+      "max_items": 40,
+      "tool": "chairside",
+      "email": "editorial@readchairside.com",
+      "query": "(\"N Engl J Med\"[ta] OR \"Lancet\"[ta] OR \"JAMA\"[ta] OR \"BMJ\"[ta] OR \"Lancet Oncol\"[ta] OR \"J Clin Oncol\"[ta] OR \"JAMA Oncol\"[ta] OR \"Ann Oncol\"[ta] OR \"Blood\"[ta] OR \"Nat Med\"[ta] OR \"J Natl Cancer Inst\"[ta] OR \"Eur J Cancer\"[ta] OR \"Lancet Haematol\"[ta] OR \"NEJM Evid\"[ta] OR \"J Thorac Oncol\"[ta] OR \"Neuro Oncol\"[ta] OR \"Clin Cancer Res\"[ta] OR \"Cancer\"[ta]) AND (cancer[tiab] OR cancers[tiab] OR carcinoma[tiab] OR tumor[tiab] OR tumour[tiab] OR leukemia[tiab] OR leukaemia[tiab] OR lymphoma[tiab] OR myeloma[tiab] OR melanoma[tiab] OR sarcoma[tiab] OR glioma[tiab] OR oncology[tiab] OR neoplasms[mh]) AND (randomized[tiab] OR randomised[tiab] OR \"phase 3\"[tiab] OR \"phase III\"[tiab] OR \"phase 2\"[tiab] OR \"phase II\"[tiab] OR guideline[ti] OR \"Randomized Controlled Trial\"[pt] OR \"Practice Guideline\"[pt]) NOT (mice[tiab] OR rats[tiab] OR \"cell line\"[tiab] OR \"study protocol\"[tiab] OR \"trial protocol\"[tiab] OR \"published erratum\"[pt] OR comment[pt] OR editorial[pt] OR letter[pt])"
+    },
+    {
+      "id": "pubmed_supportive_care",
+      "kind": "ncbi_eutils",
+      "stream": "supportive",
+      "url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi",
+      "license_tier": "abstract_only",
+      "lookback_days": 10,
+      "max_items": 25,
+      "tool": "chairside",
+      "email": "editorial@readchairside.com",
+      "query": "(\"Support Care Cancer\"[ta] OR \"J Pain Symptom Manage\"[ta] OR \"JCO Oncol Pract\"[ta] OR \"Psychooncology\"[ta] OR \"J Cancer Surviv\"[ta] OR \"BMJ Support Palliat Care\"[ta] OR \"Oncol Nurs Forum\"[ta] OR \"J Palliat Med\"[ta] OR \"Cancer Nurs\"[ta]) AND (cancer[tiab] OR cancers[tiab] OR carcinoma[tiab] OR tumor[tiab] OR tumour[tiab] OR leukemia[tiab] OR leukaemia[tiab] OR lymphoma[tiab] OR myeloma[tiab] OR melanoma[tiab] OR sarcoma[tiab] OR glioma[tiab] OR oncology[tiab] OR neoplasms[mh]) AND (randomized[tiab] OR randomised[tiab] OR \"phase 3\"[tiab] OR \"phase III\"[tiab] OR \"systematic review\"[tiab] OR \"meta-analysis\"[tiab] OR guideline[ti] OR \"Randomized Controlled Trial\"[pt] OR \"Practice Guideline\"[pt]) NOT (mice[tiab] OR rats[tiab] OR \"cell line\"[tiab] OR \"study protocol\"[tiab] OR \"trial protocol\"[tiab] OR \"published erratum\"[pt] OR comment[pt] OR editorial[pt] OR letter[pt])"
+    },
+    {
+      "id": "pubmed_cochrane",
+      "kind": "ncbi_eutils",
+      "stream": "research",
+      "url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi",
+      "license_tier": "abstract_only",
+      "lookback_days": 30,
+      "max_items": 10,
+      "tool": "chairside",
+      "email": "editorial@readchairside.com",
+      "query": "\"Cochrane Database Syst Rev\"[ta] AND (cancer[tiab] OR cancers[tiab] OR carcinoma[tiab] OR tumor[tiab] OR tumour[tiab] OR leukemia[tiab] OR leukaemia[tiab] OR lymphoma[tiab] OR myeloma[tiab] OR melanoma[tiab] OR sarcoma[tiab] OR glioma[tiab] OR oncology[tiab] OR neoplasms[mh]) NOT protocol[ti] NOT withdrawn[ti]"
+    },
+    {
+      "id": "europe_pmc_open_access",
+      "kind": "europe_pmc",
+      "stream": "research",
+      "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/search",
+      "license_tier": "abstract_only",
+      "lookback_days": 10,
+      "max_items": 25,
+      "query": "OPEN_ACCESS:y AND SRC:MED AND (PUB_TYPE:\"Randomized Controlled Trial\" OR PUB_TYPE:\"Clinical Trial, Phase III\" OR PUB_TYPE:\"Practice Guideline\") AND (TITLE:(cancer OR cancers OR oncology OR carcinoma OR lymphoma OR leukemia OR leukaemia OR myeloma OR melanoma OR sarcoma OR tumor OR tumour OR chemotherapy) OR ABSTRACT:(cancer OR cancers OR oncology OR carcinoma OR lymphoma OR leukemia OR leukaemia OR myeloma OR melanoma OR sarcoma OR tumor OR tumour OR chemotherapy)) NOT TITLE:protocol"
+    },
+    {
+      "id": "clinicaltrials_phase3_results",
+      "kind": "clinicaltrials_v2",
+      "stream": "research",
+      "url": "https://clinicaltrials.gov/api/v2/studies",
+      "license_tier": "public_domain",
+      "lookback_days": 10,
+      "max_items": 20,
+      "credit": "Trial details from ClinicalTrials.gov record, summarized by Chairside."
+    },
+    {
+      "id": "nci_news_releases",
+      "kind": "rss",
+      "stream": "research",
+      "url": "https://www.cancer.gov/publishedcontent/rss/syndication/rss/ncinewsreleases.rss",
+      "license_tier": "public_domain",
+      "max_items": 15,
+      "credit": "Based on material from the National Cancer Institute."
+    },
+    {
+      "id": "nci_cancer_currents",
+      "kind": "rss",
+      "stream": "research",
+      "url": "https://www.cancer.gov/publishedcontent/rss/news-events/cancer-currents-blog.rss",
+      "license_tier": "public_domain",
+      "max_items": 15,
+      "credit": "Based on material from the National Cancer Institute."
+    },
+    {
+      "id": "triage_cancer_rss",
+      "kind": "rss",
+      "stream": "drop",
+      "url": "https://triagecancer.org/feed",
+      "license_tier": "open_access",
+      "max_items": 15,
+      "credit": "Source: Triage Cancer."
+    },
+    {
+      "id": "pubmed_psycho_oncology",
+      "kind": "ncbi_eutils",
+      "stream": "supportive",
+      "url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi",
+      "license_tier": "abstract_only",
+      "lookback_days": 30,
+      "max_items": 25,
+      "tool": "chairside",
+      "email": "editorial@readchairside.com",
+      "query": "(\"Psychooncology\"[ta] OR \"Support Care Cancer\"[ta] OR \"J Pain Symptom Manage\"[ta] OR \"JCO Oncol Pract\"[ta] OR \"J Cancer Surviv\"[ta] OR \"Cancer Nurs\"[ta] OR \"JAMA\"[ta] OR \"J Clin Oncol\"[ta]) AND (caregiver[tiab] OR caregivers[tiab] OR \"care partner\"[tiab] OR spouse[tiab] OR partner[tiab] OR dyadic[tiab] OR scanxiety[tiab]) AND (cancer[tiab] OR oncology[tiab] OR neoplasms[mh]) AND (randomized[tiab] OR randomised[tiab] OR \"systematic review\"[tiab] OR \"meta-analysis\"[tiab] OR ACT[tiab] OR mindfulness[tiab] OR \"breathing\"[tiab] OR \"financial toxicity\"[tiab] OR respite[tiab]) NOT (mice[tiab] OR rats[tiab] OR protocol[ti] OR \"published erratum\"[pt] OR letter[pt])"
+    },
+    {
+      "id": "pubmed_caregiver_supportive",
+      "kind": "ncbi_eutils",
+      "stream": "drop",
+      "url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi",
+      "license_tier": "abstract_only",
+      "lookback_days": 30,
+      "max_items": 20,
+      "tool": "chairside",
+      "email": "editorial@readchairside.com",
+      "query": "(caregiver[tiab] OR caregivers[tiab] OR \"care partner\"[tiab] OR \"family caregiver\"[tiab]) AND (cancer[tiab] OR oncology[tiab] OR neoplasms[mh]) AND (\"financial toxicity\"[tiab] OR navigation[tiab] OR distress[tiab] OR palliative[tiab] OR respite[tiab]) AND (randomized[tiab] OR randomised[tiab] OR \"systematic review\"[tiab] OR guideline[ti]) NOT (mice[tiab] OR rats[tiab] OR protocol[ti] OR \"published erratum\"[pt] OR letter[pt])"
+    },
+    {
+      "id": "europe_pmc_caregiver_oa",
+      "kind": "europe_pmc",
+      "stream": "drop",
+      "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/search",
+      "license_tier": "abstract_only",
+      "lookback_days": 30,
+      "max_items": 20,
+      "query": "OPEN_ACCESS:y AND SRC:MED AND (TITLE:(caregiver OR \"care partner\" OR spouse OR dyadic OR scanxiety) OR ABSTRACT:(caregiver OR \"care partner\" OR dyadic)) AND (ABSTRACT:(cancer OR oncology OR chemotherapy)) AND (PUB_TYPE:\"Randomized Controlled Trial\" OR PUB_TYPE:\"Systematic Review\" OR ABSTRACT:mindfulness OR ABSTRACT:ACT OR ABSTRACT:\"financial toxicity\") NOT TITLE:protocol"
+    },
+    {
+      "id": "nci_caregiver_updates",
+      "kind": "rss",
+      "stream": "drop",
+      "url": "https://www.cancer.gov/publishedcontent/rss/news-events/cancer-currents-blog.rss",
+      "license_tier": "public_domain",
+      "max_items": 15,
+      "filter": "caregiver_financial_distress",
+      "credit": "Based on material from the National Cancer Institute."
+    },
+    {
+      "id": "pan_fund_status",
+      "kind": "fund_tracker",
+      "stream": "lifeline",
+      "url": "https://www.panfoundation.org/",
+      "license_tier": "open_access",
+      "max_items": 5,
+      "credit": "Source: PAN Foundation."
+    },
+    {
+      "id": "healthwell_fund_status",
+      "kind": "fund_tracker",
+      "stream": "lifeline",
+      "url": "https://www.healthwellfoundation.org/",
+      "license_tier": "open_access",
+      "max_items": 5,
+      "credit": "Source: HealthWell Foundation."
+    },
+    {
+      "id": "lifelines_intake_probe",
+      "kind": "lifeline_watchdog",
+      "stream": "lifeline",
+      "url": "https://readchairside.com/field-guide",
+      "license_tier": "open_access",
+      "max_items": 24,
+      "spacing_ms": 1000
+    }
+  ]
+}

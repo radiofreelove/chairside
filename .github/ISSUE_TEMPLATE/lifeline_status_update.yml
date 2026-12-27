@@ -1,0 +1,31 @@
+name: Lifeline status update
+description: Report a closed, waitlisted, moved, or reopened US assistance program.
+labels: ["lifelines"]
+body:
+  - type: input
+    id: program_name
+    attributes:
+      label: Program name
+    validations:
+      required: true
+  - type: input
+    id: url
+    attributes:
+      label: Verified program URL
+    validations:
+      required: true
+  - type: dropdown
+    id: status
+    attributes:
+      label: Observed status
+      options:
+        - open
+        - waitlist_seasonal
+        - paused
+        - verify_on_site
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Eligibility or catch update

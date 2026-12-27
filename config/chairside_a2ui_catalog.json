@@ -1,0 +1,271 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://readchairside.com/a2ui/v1/catalog.json",
+  "catalogId": "https://readchairside.com/a2ui/v1/catalog.json",
+  "protocolVersion": "1.0",
+  "title": "Chairside A2UI v1.0 Catalog",
+  "description": "Sixteen calm editorial components shared between Flutter 3.50 (iOS/iPadOS) and Jaspr 0.23.5 (zero-JS web).",
+  "components": {
+    "EditionMasthead": {
+      "type": "object",
+      "properties": {
+        "component": { "const": "EditionMasthead" },
+        "editionDate": { "type": "string" },
+        "summary": { "type": "string" },
+        "statusLabel": { "type": "string" }
+      },
+      "required": ["component", "editionDate", "summary"]
+    },
+    "PerspectiveLensBar": {
+      "type": "object",
+      "properties": {
+        "component": { "const": "PerspectiveLensBar" },
+        "selectedLens": {
+          "type": "string",
+          "enum": ["both_chairs", "in_treatment", "beside_someone"]
+        },
+        "options": { "type": "array", "items": { "type": "object" } }
+      },
+      "required": ["component", "selectedLens"]
+    },
+    "EvidenceStageMeter": {
+      "type": "object",
+      "properties": {
+        "component": { "const": "EvidenceStageMeter" },
+        "stage": {
+          "type": "string",
+          "enum": ["phase_2", "phase_3_rct", "guideline_review", "approved"]
+        },
+        "label": { "type": "string" },
+        "stepIndex": { "type": "integer", "minimum": 1, "maximum": 4 }
+      },
+      "required": ["component", "stage", "label", "stepIndex"]
+    },
+    "StorySurface": {
+      "type": "object",
+      "properties": {
+        "component": { "const": "StorySurface" },
+        "storyId": { "type": "string" },
+        "badge": { "type": "string" },
+        "headline": { "type": "string" },
+        "whyItMatters": { "type": "string" },
+        "evidenceStage": { "type": "string" },
+        "takeaways": { "type": "array", "items": { "type": "object" } },
+        "howItWorks": { "type": "string" },
+        "whatsMissing": { "type": "string" },
+        "sourceUrl": { "type": "string" },
+        "sourceCredit": { "type": "string" },
+        "glossary": { "type": "array", "items": { "type": "object" } },
+        "retracted": { "type": "boolean" },
+        "correctionNote": { "type": "string" }
+      },
+      "required": ["component", "storyId", "badge", "headline", "whyItMatters", "sourceUrl"]
+    },
+    "DisclosurePanel": {
+      "type": "object",
+      "properties": {
+        "component": { "const": "DisclosurePanel" },
+        "summary": { "type": "string" },
+        "body": { "type": "string" },
+        "defaultOpen": { "type": "boolean" }
+      },
+      "required": ["component", "summary", "body"]
+    },
+    "GlossaryChipRow": {
+      "type": "object",
+      "properties": {
+        "component": { "const": "GlossaryChipRow" },
+        "entries": { "type": "array", "items": { "type": "object" } }
+      },
+      "required": ["component", "entries"]
+    },
+    "LifelineFilterBar": {
+      "type": "object",
+      "properties": {
+        "component": { "const": "LifelineFilterBar" },
+        "categories": { "type": "array", "items": { "type": "object" } },
+        "selectedCategory": { "type": "string" },
+        "includeKidsPrograms": { "type": "boolean" }
+      },
+      "required": ["component", "categories", "selectedCategory", "includeKidsPrograms"]
+    },
+    "LifelineSurface": {
+      "type": "object",
+      "properties": {
+        "component": { "const": "LifelineSurface" },
+        "lifelineId": { "type": "string" },
+        "name": { "type": "string" },
+        "category": { "type": "string" },
+        "kidsOnly": { "type": "boolean" },
+        "tagline": { "type": "string" },
+        "whatItActuallyIs": { "type": "string" },
+        "whoReallyQualifies": { "type": "string" },
+        "theCatch": { "type": "string" },
+        "applyMinutes": { "type": "integer", "minimum": 1 },
+        "url": { "type": "string" },
+        "liveStatus": {
+          "type": "string",
+          "enum": ["open", "waitlist_seasonal", "paused", "verify_on_site"]
+        },
+        "statusNote": { "type": "string" }
+      },
+      "required": ["component", "lifelineId", "name", "category", "theCatch", "url", "liveStatus"]
+    },
+    "StatusPill": {
+      "type": "object",
+      "properties": {
+        "component": { "const": "StatusPill" },
+        "status": {
+          "type": "string",
+          "enum": ["open", "waitlist_seasonal", "paused", "verify_on_site"]
+        },
+        "label": { "type": "string" }
+      },
+      "required": ["component", "status", "label"]
+    },
+    "SituationPicker": {
+      "type": "object",
+      "properties": {
+        "component": { "const": "SituationPicker" },
+        "selectedResetId": { "type": "string" },
+        "items": { "type": "array", "items": { "type": "object" } }
+      },
+      "required": ["component", "items"]
+    },
+    "BreathHorizonSurface": {
+      "type": "object",
+      "properties": {
+        "component": { "const": "BreathHorizonSurface" },
+        "title": { "type": "string" },
+        "durationSeconds": { "type": "integer", "minimum": 30 },
+        "cycles": { "type": "integer", "minimum": 3, "maximum": 24 },
+        "inhaleMs": { "type": "integer", "minimum": 500, "maximum": 8000 },
+        "topUpInhaleMs": { "type": "integer", "minimum": 0, "maximum": 8000 },
+        "exhaleMs": { "type": "integer", "minimum": 500, "maximum": 8000 },
+        "pauseMs": { "type": "integer", "minimum": 500, "maximum": 8000 },
+        "intensityMilli": { "type": "integer", "minimum": 200, "maximum": 850 }
+      },
+      "required": ["component", "title", "durationSeconds", "cycles", "inhaleMs", "exhaleMs", "pauseMs"]
+    },
+    "SpokenResetPlayer": {
+      "type": "object",
+      "properties": {
+        "component": { "const": "SpokenResetPlayer" },
+        "resetId": { "type": "string" },
+        "title": { "type": "string" },
+        "transcript": { "type": "string" },
+        "citationUrl": { "type": "string" },
+        "skepticNote": { "type": "string" },
+        "audioUrl": { "type": "string" },
+        "audioSha256": { "type": "string" },
+        "durationSeconds": { "type": "integer" }
+      },
+      "required": ["component", "resetId", "title", "transcript", "citationUrl"]
+    },
+    "VisitPrepSurface": {
+      "type": "object",
+      "properties": {
+        "component": { "const": "VisitPrepSurface" },
+        "heading": { "type": "string" },
+        "savedStoryCount": { "type": "integer", "minimum": 0 },
+        "questions": { "type": "array", "items": { "type": "string" } },
+        "notes": { "type": "string" }
+      },
+      "required": ["component", "heading", "questions"]
+    },
+    "TwoThingsTriageSurface": {
+      "type": "object",
+      "properties": {
+        "component": { "const": "TwoThingsTriageSurface" },
+        "urgentItems": { "type": "array", "items": { "type": "string" }, "maxItems": 2 },
+        "delegateItem": { "type": "string" },
+        "leaveUndoneItem": { "type": "string" }
+      },
+      "required": ["component", "urgentItems", "delegateItem", "leaveUndoneItem"]
+    },
+    "BoundaryScriptCard": {
+      "type": "object",
+      "properties": {
+        "component": { "const": "BoundaryScriptCard" },
+        "scriptId": { "type": "string" },
+        "category": { "type": "string" },
+        "title": { "type": "string" },
+        "promptHint": { "type": "string" },
+        "body": { "type": "string" }
+      },
+      "required": ["component", "scriptId", "title", "body"]
+    },
+    "StillUsCard": {
+      "type": "object",
+      "properties": {
+        "component": { "const": "StillUsCard" },
+        "variant": {
+          "type": "string",
+          "enum": ["still_us", "resting_end", "crisis_banner"]
+        },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "minutes": { "type": "integer", "minimum": 0 },
+        "primaryActionUrl": { "type": "string" },
+        "primaryActionLabel": { "type": "string" },
+        "secondaryActionUrl": { "type": "string" },
+        "secondaryActionLabel": { "type": "string" }
+      },
+      "required": ["component", "variant", "title", "body"]
+    }
+  },
+  "functions": {
+    "formatString": {
+      "returnType": "string",
+      "description": "Formats a template string safely with bound values.",
+      "args": {
+        "type": "object",
+        "properties": {
+          "value": { "type": "string" }
+        }
+      }
+    },
+    "pluralize": {
+      "returnType": "string",
+      "description": "Selects a singular or plural form from a numeric count.",
+      "args": {
+        "type": "object",
+        "properties": {
+          "value": { "type": "number" },
+          "one": { "type": "string" },
+          "other": { "type": "string" }
+        }
+      }
+    },
+    "and": {
+      "returnType": "boolean",
+      "description": "Logical conjunction across boolean values.",
+      "args": {
+        "type": "object",
+        "properties": {
+          "values": { "type": "array", "items": { "type": "boolean" } }
+        }
+      }
+    },
+    "or": {
+      "returnType": "boolean",
+      "description": "Logical disjunction across boolean values.",
+      "args": {
+        "type": "object",
+        "properties": {
+          "values": { "type": "array", "items": { "type": "boolean" } }
+        }
+      }
+    },
+    "not": {
+      "returnType": "boolean",
+      "description": "Logical negation of a boolean value.",
+      "args": {
+        "type": "object",
+        "properties": {
+          "value": { "type": "boolean" }
+        }
+      }
+    }
+  }
+}

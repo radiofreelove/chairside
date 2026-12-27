@@ -1,0 +1,24 @@
+name: Accessibility or UI issue
+description: Report contrast, Dynamic Type, VoiceOver, Reduce Motion, or layout clipping issues.
+labels: ["a11y"]
+body:
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Surface
+      options:
+        - iOS app (iPhone)
+        - iPadOS app (iPad)
+        - readchairside.com zero-JS web
+    validations:
+      required: true
+  - type: input
+    id: text_scale
+    attributes:
+      label: Device and text scale (for example iPhone SE at 3.1x)
+  - type: textarea
+    id: details
+    attributes:
+      label: Steps and observed behavior
+    validations:
+      required: true

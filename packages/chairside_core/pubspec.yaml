@@ -1,0 +1,16 @@
+name: chairside_core
+description: Pure-Dart domain models, Ed25519/SHA-256 verification, 82 deterministic rules, integer spend math, WCAG math, and canonical state machine for Chairside.
+version: 0.1.0
+publish_to: none
+resolution: workspace
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  cryptography: ^2.9.0
+  meta: ^1.16.0
+
+dev_dependencies:
+  lints: ^6.1.0
+  test: ^1.25.0

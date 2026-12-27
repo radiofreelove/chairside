@@ -1,0 +1,193 @@
+import 'dart:convert';
+
+import 'package:chairside_core/chairside_core.dart';
+import 'package:http/http.dart' as http;
+
+/// Error thrown when D1 fails closed or rejects a query.
+final class D1Exception implements Exception {
+  /// Creates a D1 exception.
+  const D1Exception(this.message);
+
+  /// Human-readable error detail.
+  final String message;
+
+  @override
+  String toString() => 'D1Exception: $message';
+}
+
+/// Abstract query interface implemented by [CloudflareD1Client] and in-memory fakes.
+abstract interface class D1Queryable {
+  /// Executes parameterized SQL against Cloudflare D1.
+  Future<List<Map<String, Object?>>> query(
+    String sql, [
+    List<Object?> params = const [],
+  ]);
+}
+
+/// REST client for Cloudflare D1 (`POST /accounts/{account_id}/d1/database/{db_id}/query`).
+final class CloudflareD1Client implements D1Queryable {
+  /// Creates a D1 client.
+  CloudflareD1Client({
+    required this.accountId,
+    required this.databaseId,
+    required this.apiToken,
+    http.Client? httpClient,
+  }) : _http = httpClient ?? http.Client();
+
+  /// Cloudflare account ID.
+  final String accountId;
+
+  /// Cloudflare D1 database UUID.
+  final String databaseId;
+
+  /// Scoped API token (`D1: Edit`).
+  final String apiToken;
+
+  final http.Client _http;
+
+  @override
+  Future<List<Map<String, Object?>>> query(
+    String sql, [
+    List<Object?> params = const [],
+  ]) async {
+    final uri = Uri.parse(
+      'https://api.cloudflare.com/client/v4/accounts/$accountId/d1/database/$databaseId/query',
+    );
+    final resp = await _http.post(
+      uri,
+      headers: {
+        'Authorization': 'Bearer $apiToken',
+        'Content-Type': 'application/json',
+      },
+      body: jsonEncode({'sql': sql, 'params': params}),
+    );
+    if (resp.statusCode < 200 || resp.statusCode >= 300) {
+      throw D1Exception('D1 HTTP ${resp.statusCode} failure.');
+    }
+    final decoded = jsonDecode(resp.body) as Map<String, Object?>;
+    if (decoded['success'] != true) {
+      throw const D1Exception('D1 query envelope returned success=false.');
+    }
+    final results = decoded['result'] as List<Object?>? ?? const [];
+    if (results.isEmpty) return const [];
+    final first = results.first! as Map<String, Object?>;
+    final rows = first['results'] as List<Object?>? ?? const [];
+    return rows
+        .map((r) => Map<String, Object?>.from(r! as Map<Object?, Object?>))
+        .toList(growable: false);
+  }
+
+  /// Purges non-public-domain `source_text` rows older than 14 days.
+  Future<void> purgeExpiredSourceText(DateTime nowUtc) async {
+    final cutoff = nowUtc
+        .toUtc()
+        .subtract(const Duration(days: 14))
+        .toIso8601String();
+    await query(
+      'UPDATE candidates SET source_text = NULL, source_text_purged_at = ? '
+      "WHERE license_tier != 'public_domain' AND source_text IS NOT NULL AND decision_at < ?",
+      [nowUtc.toUtc().toIso8601String(), cutoff],
+    );
+  }
+}
+
+/// Fail-closed pre-debit budget guard backed by Cloudflare D1 `ai_spend_ledger`.
+final class SpendBudgetGuard {
+  /// Creates a budget guard.
+  const SpendBudgetGuard({
+    required this.d1,
+    this.isBootstrapDay = false,
+    this.dailyHardCap = SpendCalculator.dailyHardStopMicroUsd,
+    this.monthlyWarnThreshold = SpendCalculator.monthlyWarnMicroUsd,
+    this.monthlyHardCap = SpendCalculator.monthlyHardStopMicroUsd,
+  });
+
+  /// D1 backend storing `ai_spend_ledger` rows.
+  final D1Queryable d1;
+
+  /// Enables the USD 1.50 bootstrap-day ceiling when synthesizing initial audio.
+  final bool isBootstrapDay;
+
+  /// Daily hard stop in `micro_usd`.
+  final int dailyHardCap;
+
+  /// Monthly warn threshold in `micro_usd`.
+  final int monthlyWarnThreshold;
+
+  /// Monthly hard stop in `micro_usd`.
+  final int monthlyHardCap;
+
+  /// Reserves worst-case [reservedMicroUsd] in D1 before sending a Gemini request.
+  ///
+  /// Returns the inserted reservation ledger ID, or throws [D1Exception] /
+  /// [StateError] if D1 is unreachable or any cap would be exceeded.
+  Future<int> reserveBeforeCall({
+    required String runId,
+    required String stage,
+    required String modelId,
+    required int reservedMicroUsd,
+    required int perCallCapMicroUsd,
+    required DateTime nowUtc,
+  }) async {
+    final utc = nowUtc.toUtc();
+    final utcMonth =
+        '${utc.year.toString().padLeft(4, '0')}-${utc.month.toString().padLeft(2, '0')}';
+    final utcDay = '$utcMonth-${utc.day.toString().padLeft(2, '0')}';
+
+    final totals = await d1.query(
+      'SELECT '
+      "COALESCE(SUM(CASE WHEN utc_day = ? THEN CASE WHEN status = 'reserved' THEN reserved_micro_usd ELSE cost_micro_usd END ELSE 0 END), 0) AS daily_total, "
+      "COALESCE(SUM(CASE WHEN utc_month = ? THEN CASE WHEN status = 'reserved' THEN reserved_micro_usd ELSE cost_micro_usd END ELSE 0 END), 0) AS monthly_total "
+      'FROM ai_spend_ledger WHERE utc_month = ?',
+      [utcDay, utcMonth, utcMonth],
+    );
+    final row = totals.isEmpty ? const <String, Object?>{} : totals.first;
+    final dailyTotal = (row['daily_total'] as num?)?.toInt() ?? 0;
+    final monthlyTotal = (row['monthly_total'] as num?)?.toInt() ?? 0;
+
+    final decision = SpendCalculator.evaluateReservation(
+      reservedMicroUsd: reservedMicroUsd,
+      currentDailyMicroUsd: dailyTotal,
+      currentMonthlyMicroUsd: monthlyTotal,
+      perCallCapMicroUsd: perCallCapMicroUsd,
+      isBootstrapDay: isBootstrapDay,
+      monthlyWarnThreshold: monthlyWarnThreshold,
+      monthlyHardCap: monthlyHardCap,
+      dailyHardCap: dailyHardCap,
+    );
+    if (!decision.allowed) {
+      throw StateError('SpendBudgetGuard denied call: ${decision.reason}');
+    }
+
+    final inserted = await d1.query(
+      'INSERT INTO ai_spend_ledger '
+      '(utc_month, utc_day, run_id, provider, stage, model_id, store_flag, input_tokens, output_tokens, thought_tokens, reserved_micro_usd, cost_micro_usd, status, created_at) '
+      "VALUES (?, ?, ?, 'google_gemini', ?, ?, 0, 0, 0, 0, ?, ?, 'reserved', ?) RETURNING id",
+      [
+        utcMonth,
+        utcDay,
+        runId,
+        stage,
+        modelId,
+        reservedMicroUsd,
+        reservedMicroUsd,
+        utc.toIso8601String(),
+      ],
+    );
+    return (inserted.first['id']! as num).toInt();
+  }
+
+  /// Reconciles a completed HTTP 200 Gemini call downward to its actual token cost.
+  Future<void> reconcileSuccess({
+    required int ledgerId,
+    required int inputTokens,
+    required int outputTokens,
+    required int thoughtTokens,
+    required int actualCostMicroUsd,
+  }) async {
+    await d1.query(
+      "UPDATE ai_spend_ledger SET input_tokens = ?, output_tokens = ?, thought_tokens = ?, cost_micro_usd = ?, status = 'settled' WHERE id = ?",
+      [inputTokens, outputTokens, thoughtTokens, actualCostMicroUsd, ledgerId],
+    );
+  }
+}
