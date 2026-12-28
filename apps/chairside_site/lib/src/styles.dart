@@ -16,15 +16,24 @@ String generateSiteStylesheet(
   final eveHc = tokens.palettes['evening_high_contrast']!;
 
   final pacerDurationRules = StringBuffer();
+  final pacerKeyframes = StringBuffer();
   for (final reset in resets) {
-    final cycleMs =
-        reset.hapticPattern.inhaleMs +
-        reset.hapticPattern.topUpInhaleMs +
-        reset.hapticPattern.exhaleMs +
-        reset.hapticPattern.pauseMs;
+    final p = reset.hapticPattern;
+    final inhaleTotal = p.inhaleMs + p.topUpInhaleMs;
+    final cycleMs = inhaleTotal + p.exhaleMs + p.pauseMs;
     if (cycleMs > 0) {
+      final peakPct = ((inhaleTotal / cycleMs) * 100.0).clamp(10.0, 90.0);
+      final exhaleEndPct = (((inhaleTotal + p.exhaleMs) / cycleMs) * 100.0)
+          .clamp(peakPct + 2.0, 100.0);
+      pacerKeyframes.writeln('''
+@keyframes breath-${reset.id} {
+  0%, 100% { transform: scaleX(0.22); }
+  ${peakPct.toStringAsFixed(1)}% { transform: scaleX(0.94); }
+  ${exhaleEndPct.toStringAsFixed(1)}% { transform: scaleX(0.22); }
+}''');
       pacerDurationRules.writeln(
         '  #reset-${reset.id} .pacer-fill { '
+        'animation-name: breath-${reset.id}; '
         'animation-duration: ${_formatCycleSeconds(cycleMs)}s; }',
       );
     }
@@ -1136,6 +1145,7 @@ details[open] .detail-chevron {
   45% { transform: scaleX(0.92); }
 }
 
+$pacerKeyframes
 @media (prefers-reduced-motion: no-preference) {
   .pacer-fill {
     animation: breath-track 8s cubic-bezier(0.42, 0, 0.58, 1) infinite;
@@ -1222,7 +1232,7 @@ $pacerDurationRules}
   background-color: var(--inset);
   border-radius: var(--radius-sm);
   padding: var(--space-sm) var(--space-md);
-  white-space: pre-wrap;
+  white-space: normal;
   margin: 0;
   font-family: var(--font-body);
   font-size: 0.875rem;
@@ -1414,6 +1424,24 @@ $pacerDurationRules}
   .disclosure-body {
     display: flex;
   }
+  details::details-content {
+    content-visibility: visible;
+    block-size: auto;
+    display: block;
+  }
+  .dispatch-card a[href^="http"]::after,
+  .drop-grid a[href^="http"]::after,
+  .lifeline-card a[href^="http"]::after,
+  .recorder-card a[href^="http"]::after {
+    content: " (" attr(href) ")";
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    word-break: break-all;
+  }
+  .lifeline-card .btn-primary,
+  .lifeline-card .btn-secondary {
+    display: inline-flex;
+  }
   .dispatch-card,
   .paper-card,
   .lifeline-card,
@@ -1421,6 +1449,44 @@ $pacerDurationRules}
   .bookplate-outer {
     break-inside: avoid;
     border-color: ${day.secondaryText};
+  }
+}
+
+@media (forced-colors: active) {
+  .lens-pill,
+  .filter-pill,
+  .pacer-pause-label,
+  .evidence-seg,
+  .pacer-track {
+    forced-color-adjust: none;
+    border: 2px solid ButtonText;
+    background-color: Canvas;
+    color: CanvasText;
+  }
+  .reading-stage:has(#lens-both:checked) label[for="lens-both"],
+  .reading-stage:has(#lens-patient:checked) label[for="lens-patient"],
+  .reading-stage:has(#lens-caregiver:checked) label[for="lens-caregiver"],
+  .field-guide-stage:has(#cat-all:checked) .filter-bar label[for="cat-all"],
+  .field-guide-stage:has(#cat-house:checked) .filter-bar label[for="cat-house"],
+  .field-guide-stage:has(#cat-money:checked) .filter-bar label[for="cat-money"],
+  .field-guide-stage:has(#cat-work:checked) .filter-bar label[for="cat-work"],
+  .field-guide-stage:has(#cat-travel:checked) .filter-bar label[for="cat-travel"],
+  .field-guide-stage:has(#cat-resets:checked) .filter-bar label[for="cat-resets"],
+  .field-guide-stage:has(#cat-peer:checked) .filter-bar label[for="cat-peer"],
+  .field-guide-stage:has(#cat-kids:checked) .filter-bar label[for="cat-kids"],
+  .field-guide-stage:has(#kids-toggle:checked) .filter-bar label[for="kids-toggle"],
+  .pacer-pause-input:checked + .pacer-controls .pacer-pause-label {
+    background-color: Highlight;
+    color: HighlightText;
+    border: 2px solid Highlight;
+    outline: 3px double CanvasText;
+    outline-offset: 2px;
+  }
+  .evidence-seg-filled,
+  .pacer-fill {
+    forced-color-adjust: none;
+    background-color: Highlight;
+    border-color: Highlight;
   }
 }
 ''';

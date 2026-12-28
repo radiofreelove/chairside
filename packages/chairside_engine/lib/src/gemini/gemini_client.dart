@@ -1,9 +1,23 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:chairside_core/chairside_core.dart';
 import 'package:http/http.dart' as http;
 
 import '../d1/d1_client.dart';
+
+/// Error thrown for retryable/transient Gemini failures (`timeout`, socket, `429`, `5xx`).
+final class GeminiTransientException implements Exception {
+  /// Creates a transient Gemini exception.
+  const GeminiTransientException(this.message);
+
+  /// Human-readable transient failure detail.
+  final String message;
+
+  @override
+  String toString() => 'GeminiTransientException: $message';
+}
 
 /// Parsed token usage returned by the Google Gemini Interactions API.
 final class GeminiUsage {
@@ -90,7 +104,7 @@ final class GeminiPipelineClient {
     this.budgetGuard,
     http.Client? httpClient,
     this.minSpacing = const Duration(seconds: 6),
-    this.timeout = const Duration(seconds: 30),
+    this.timeout = const Duration(seconds: 180),
     DateTime Function()? clock,
   }) : _http = httpClient ?? http.Client(),
        _clock = clock ?? DateTime.now;
@@ -104,7 +118,7 @@ final class GeminiPipelineClient {
   /// Minimum spacing between calls enforcing `10 RPM` (`6s` default).
   final Duration minSpacing;
 
-  /// Per-request HTTP timeout (`30s` default).
+  /// Per-request HTTP timeout (`180s` default).
   final Duration timeout;
 
   final http.Client _http;
@@ -297,18 +311,40 @@ final class GeminiPipelineClient {
     }
     _lastCallAt = _clock();
 
-    final resp = await _http
-        .post(
-          endpoint,
-          headers: {
-            'x-goog-api-key': apiKey,
-            'Content-Type': 'application/json',
-          },
-          body: encodedBody,
-        )
-        .timeout(timeout);
+    final http.Response resp;
+    try {
+      resp = await _http
+          .post(
+            endpoint,
+            headers: {
+              'x-goog-api-key': apiKey,
+              'Content-Type': 'application/json',
+            },
+            body: encodedBody,
+          )
+          .timeout(timeout);
+    } on TimeoutException catch (e) {
+      // Keep worst-case reservation debited on timeout so retries cannot overrun caps.
+      throw GeminiTransientException(
+        'Gemini API timed out for $stage after ${timeout.inSeconds}s: $e',
+      );
+    } on SocketException catch (e) {
+      throw GeminiTransientException(
+        'Gemini API socket failure for $stage: $e',
+      );
+    } on http.ClientException catch (e) {
+      throw GeminiTransientException(
+        'Gemini API transport failure for $stage: $e',
+      );
+    }
+    if (resp.statusCode == 429 ||
+        (resp.statusCode >= 500 && resp.statusCode < 600)) {
+      throw GeminiTransientException(
+        'Gemini API returned HTTP ${resp.statusCode} for $stage.',
+      );
+    }
     if (resp.statusCode != 200) {
-      // Keep worst-case reservation debited on timeout/error so retries cannot overrun caps.
+      // Keep worst-case reservation debited on error so retries cannot overrun caps.
       throw StateError(
         'Gemini API returned HTTP ${resp.statusCode} for $stage.',
       );

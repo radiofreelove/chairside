@@ -269,6 +269,8 @@ final class PracticalDrop {
     required this.body,
     required this.skepticNote,
     required this.sourceUrl,
+    this.retracted = false,
+    this.correctionNote,
   });
 
   /// Parses a practical drop from JSON.
@@ -279,6 +281,8 @@ final class PracticalDrop {
     body: json['body']! as String,
     skepticNote: json['skeptic_note']! as String,
     sourceUrl: json['source_url']! as String,
+    retracted: json['retracted'] as bool? ?? false,
+    correctionNote: json['correction_note'] as String?,
   );
 
   /// Stable drop identifier.
@@ -299,6 +303,12 @@ final class PracticalDrop {
   /// Verified HTTPS source URL.
   final String sourceUrl;
 
+  /// Whether an owner retraction removed this drop body.
+  final bool retracted;
+
+  /// Public retraction or correction note (`<= 80` words).
+  final String? correctionNote;
+
   /// Serializes this drop to JSON.
   Map<String, Object?> toJson() => {
     'id': id,
@@ -307,6 +317,8 @@ final class PracticalDrop {
     'body': body,
     'skeptic_note': skepticNote,
     'source_url': sourceUrl,
+    if (retracted) 'retracted': retracted,
+    if (correctionNote != null) 'correction_note': correctionNote,
   };
 }
 

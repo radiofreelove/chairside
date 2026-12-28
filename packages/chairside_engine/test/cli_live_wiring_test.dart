@@ -738,9 +738,11 @@ void main() {
       ),
     );
     expect(overrideExit, equals(0), reason: overrideErr.toString());
-    expect(d1.corrections.length, equals(1));
+    expect(d1.corrections.length, equals(3));
     expect(
-      d1.corrections.values.single['target_title'],
+      d1.corrections.values.firstWhere(
+        (r) => r['target_id'] == storyId,
+      )['target_title'],
       equals(payload.stories.first.headline),
     );
     expect(d1.publishedItems[storyId]!['status'], equals('retracted'));
@@ -758,7 +760,7 @@ void main() {
       retractedPayload.stories.first.correctionNote,
       equals('Retracted after follow-up review found missing dose context.'),
     );
-    expect(retractedPayload.corrections.length, equals(1));
+    expect(retractedPayload.corrections.length, equals(3));
     expect(lastCfMetadata?['observability'], equals({'enabled': false}));
     expect(uploadedEditionFiles['upload_called'], equals('true'));
 
@@ -873,4 +875,427 @@ void main() {
       );
     },
   );
+
+  test('run aborts after 3 consecutive GeminiTransientExceptions without writing seen_urls', () async {
+    final d1 = InMemoryD1Database();
+    var geminiCalls = 0;
+    final discoveryHttp = SafeHttpClient(
+      lookup: (_) async => [InternetAddress('93.184.216.34')],
+      client: MockClient((req) async {
+        if (req.url.host == 'eutils.ncbi.nlm.nih.gov' &&
+            req.url.path.endsWith('esearch.fcgi')) {
+          return http.Response(
+            jsonEncode({
+              'esearchresult': {
+                'idlist': ['9100001', '9100002', '9100003', '9100004'],
+              },
+            }),
+            200,
+          );
+        }
+        if (req.url.host == 'eutils.ncbi.nlm.nih.gov' &&
+            req.url.path.endsWith('efetch.fcgi')) {
+          return http.Response(
+            '<PubmedArticleSet>'
+            '${['9100001', '9100002', '9100003', '9100004'].map((id) => '<PubmedArticle><MedlineCitation><PMID>$id</PMID><Article><ArticleTitle>Transient trial $id</ArticleTitle><Abstract><AbstractText>Phase 3 trial randomized 300 adults with survival follow-up.</AbstractText></Abstract><Journal><JournalIssue><PubDate><Year>2026</Year><Month>Dec</Month><Day>28</Day></PubDate></JournalIssue><Title>Example</Title></Journal></Article></MedlineCitation></PubmedArticle>').join()}'
+            '</PubmedArticleSet>',
+            200,
+          );
+        }
+        if (req.url.host == 'clinicaltrials.gov') {
+          return http.Response(jsonEncode({'studies': <Object?>[]}), 200);
+        }
+        if (req.url.host == 'www.ebi.ac.uk') {
+          return http.Response(
+            jsonEncode({
+              'resultList': {'result': <Object?>[]},
+            }),
+            200,
+          );
+        }
+        if (req.url.host == 'www.gov.uk') {
+          return http.Response(jsonEncode({'results': <Object?>[]}), 200);
+        }
+        return http.Response('<rss><channel></channel></rss>', 200);
+      }),
+    );
+    final geminiHttp = MockClient((_) async {
+      geminiCalls++;
+      return http.Response('rate limited', 429);
+    });
+    final exit = await runEngineCli(
+      ['run', '--dry-run'],
+      repoRoot: root,
+      out: StringBuffer(),
+      err: StringBuffer(),
+      dependencies: EngineDependencies(
+        d1: d1,
+        safeHttp: discoveryHttp,
+        geminiHttpClient: geminiHttp,
+        clock: () => fixedNow,
+        apiSpacing: Duration.zero,
+        ncbiSpacing: Duration.zero,
+        maxItemsPerSource: 4,
+        environment: const {'GEMINI_API_KEY': 'gemini-test-key'},
+      ),
+    );
+    expect(exit, equals(0));
+    expect(geminiCalls, equals(3));
+    expect(d1.seenUrls, isEmpty);
+    expect(d1.candidates, isEmpty);
+  });
+
+  test('spend-report exits 78 without D1 on --enforce-caps, exits 0 with --offline, and warns on stale edition', () async {
+    final errNoD1 = StringBuffer();
+    final exitNoD1 = await runEngineCli(
+      ['spend-report', '--enforce-caps'],
+      repoRoot: root,
+      out: StringBuffer(),
+      err: errNoD1,
+      dependencies: const EngineDependencies(environment: {}),
+    );
+    expect(exitNoD1, equals(78));
+
+    final outOffline = StringBuffer();
+    final exitOffline = await runEngineCli(
+      ['spend-report', '--offline'],
+      repoRoot: root,
+      out: outOffline,
+      err: StringBuffer(),
+      dependencies: const EngineDependencies(environment: {}),
+    );
+    expect(exitOffline, equals(0));
+
+    final d1 = InMemoryD1Database();
+    d1.editions['2026-12-26'] = {
+      'edition_date': '2026-12-26',
+      'published_at': fixedNow
+          .subtract(const Duration(hours: 48))
+          .toIso8601String(),
+      'key_id': 'test-key-1',
+      'payload_sha256': 'a' * 64,
+      'envelope_json': '{}',
+    };
+    final staleErr = StringBuffer();
+    final staleExit = await runEngineCli(
+      ['spend-report', '--enforce-caps'],
+      repoRoot: root,
+      out: StringBuffer(),
+      err: staleErr,
+      dependencies: EngineDependencies(
+        d1: d1,
+        clock: () => fixedNow,
+        environment: const {'AUTOPUBLISH_ENABLED': 'true'},
+      ),
+    );
+    expect(staleExit, equals(0));
+    expect(staleErr.toString(), contains('WARNING stale-edition:'));
+  });
+
+  test('retract-item strips PracticalDrop body fields and SpendBudgetGuard enforces per-stage daily_call_cap', () async {
+    final d1 = InMemoryD1Database();
+    final repo = ChairsideD1Repository(d1);
+    await repo.ensureSchemaAndSeeds(repoRoot: root, nowUtc: fixedNow);
+    d1.publishedItems['drop-1'] = {
+      'item_id': 'drop-1',
+      'item_kind': 'drop',
+      'edition_date': '2026-12-28',
+      'item_json': jsonEncode(
+        const PracticalDrop(
+          id: 'drop-1',
+          badge: 'Daily rhythm',
+          headline: 'Evening tea ritual',
+          body: 'Sit quietly for five minutes after infusion day.',
+          skepticNote: 'Does not treat cancer symptoms.',
+          sourceUrl: 'https://www.cancer.gov/about-cancer/coping',
+        ).toJson(),
+      ),
+      'a2ui_surface_json': '{}',
+      'audit_json': '{}',
+      'status': 'active',
+      'updated_at': fixedNow.toIso8601String(),
+    };
+    final cfHttp = MockClient((req) async {
+      if (req.url.path.endsWith('/settings')) {
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'result': {
+              'observability': {'enabled': false},
+            },
+          }),
+          200,
+        );
+      }
+      if (req.method == 'POST' && req.url.path.contains('assets-upload')) {
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'result': {'jwt': 'tok', 'buckets': <Object?>[]},
+          }),
+          200,
+        );
+      }
+      if (req.method == 'PUT' && req.url.path.contains('/workers/scripts/')) {
+        return http.Response(jsonEncode({'success': true}), 200);
+      }
+      return http.Response('not found', 404);
+    });
+    final overrideOut = StringBuffer();
+    final exit = await runEngineCli(
+      [
+        'override',
+        '--action',
+        'retract-item',
+        '--target-id',
+        'drop-1',
+        '--note',
+        'Retracted after editorial review.',
+      ],
+      repoRoot: root,
+      out: overrideOut,
+      err: StringBuffer(),
+      dependencies: EngineDependencies(
+        d1: d1,
+        cloudflareHttpClient: cfHttp,
+        keySet: testKeySet,
+        clock: () => fixedNow,
+        environment: {
+          'EDITION_SIGNING_KEY': testPem,
+          'CLOUDFLARE_ACCOUNT_ID': 'acct-test',
+          'CLOUDFLARE_API_TOKEN': 'cf-token-test',
+        },
+      ),
+    );
+    expect(exit, equals(0));
+    expect(overrideOut.toString(), contains('Exportable correction entry:'));
+    final updatedDrop = jsonDecode(
+      d1.publishedItems['drop-1']!['item_json']! as String,
+    ) as Map<String, Object?>;
+    expect(updatedDrop['retracted'], isTrue);
+    expect(updatedDrop['body'], equals('Retracted after editorial review.'));
+    expect(updatedDrop['body'], isNot(contains('Sit quietly')));
+    expect(updatedDrop['skeptic_note'], equals(''));
+
+    final guard = SpendBudgetGuard(
+      d1: d1,
+      stageDailyCallCaps: const {'stage_3_triage': 1},
+    );
+    await guard.reserveBeforeCall(
+      runId: 'run-cap-test',
+      stage: 'stage_3_triage',
+      modelId: 'gemini-3.5-flash-lite',
+      reservedMicroUsd: 1000,
+      perCallCapMicroUsd: SpendCalculator.perCallTextHardStopMicroUsd,
+      nowUtc: fixedNow,
+    );
+    await expectLater(
+      () => guard.reserveBeforeCall(
+        runId: 'run-cap-test',
+        stage: 'stage_3_triage',
+        modelId: 'gemini-3.5-flash-lite',
+        reservedMicroUsd: 1000,
+        perCallCapMicroUsd: SpendCalculator.perCallTextHardStopMicroUsd,
+        nowUtc: fixedNow,
+      ),
+      throwsA(isA<SpendCapReachedException>()),
+    );
+  });
+
+  test('runDailyEdition breaks cleanly on SpendCapReachedException and publishes already-accepted story', () async {
+    final d1 = InMemoryD1Database();
+    const sourceAbstract =
+        'Phase 3 trial randomized 420 adults to drug A plus standard care versus standard care alone. '
+        'Median progression-free survival was 9.4 months versus 6.1 months. Serious adverse events occurred more often with drug A.';
+    final discoveryHttp = SafeHttpClient(
+      lookup: (_) async => [InternetAddress('93.184.216.34')],
+      client: MockClient((req) async {
+        if (req.url.host == 'eutils.ncbi.nlm.nih.gov' &&
+            req.url.path.endsWith('esearch.fcgi')) {
+          return http.Response(
+            jsonEncode({
+              'esearchresult': {
+                'idlist': ['9200001', '9200002'],
+              },
+            }),
+            200,
+          );
+        }
+        if (req.url.host == 'eutils.ncbi.nlm.nih.gov' &&
+            req.url.path.endsWith('efetch.fcgi')) {
+          return http.Response(
+            '<PubmedArticleSet>'
+            '<PubmedArticle><MedlineCitation><PMID>9200001</PMID>'
+            '<Article><ArticleTitle>Accepted study before cap</ArticleTitle>'
+            '<Abstract><AbstractText>$sourceAbstract</AbstractText></Abstract>'
+            '<Journal><JournalIssue><PubDate><Year>2026</Year><Month>Dec</Month><Day>28</Day></PubDate></JournalIssue><Title>Example Oncology Journal</Title></Journal>'
+            '</Article></MedlineCitation></PubmedArticle>'
+            '<PubmedArticle><MedlineCitation><PMID>9200002</PMID>'
+            '<Article><ArticleTitle>Second study after cap</ArticleTitle>'
+            '<Abstract><AbstractText>$sourceAbstract</AbstractText></Abstract>'
+            '<Journal><JournalIssue><PubDate><Year>2026</Year><Month>Dec</Month><Day>28</Day></PubDate></JournalIssue><Title>Example Oncology Journal</Title></Journal>'
+            '</Article></MedlineCitation></PubmedArticle>'
+            '</PubmedArticleSet>',
+            200,
+          );
+        }
+        if (req.url.host == 'clinicaltrials.gov') {
+          return http.Response(jsonEncode({'studies': <Object?>[]}), 200);
+        }
+        if (req.url.host == 'www.ebi.ac.uk') {
+          return http.Response(
+            jsonEncode({
+              'resultList': {'result': <Object?>[]},
+            }),
+            200,
+          );
+        }
+        if (req.url.host == 'www.gov.uk') {
+          return http.Response(jsonEncode({'results': <Object?>[]}), 200);
+        }
+        return http.Response('<rss><channel></channel></rss>', 200);
+      }),
+    );
+
+    final geminiHttp = MockClient((req) async {
+      final body = jsonDecode(req.body) as Map<String, Object?>;
+      final sys = body['system_instruction']! as String;
+      if (sys.contains('Stage 3 Triage')) {
+        return _geminiTextResponse({
+          'keep': true,
+          'stream': 'research',
+          'evidence_stage': 'phase_3_rct',
+          'supportive_care': false,
+          'relevance_score': 88,
+          'drop_reason': null,
+          'topic_tags': ['thoracic'],
+        });
+      }
+      if (sys.contains('Stage 4A Research Story')) {
+        return _geminiTextResponse({
+          'badge': 'Phase 3 trial',
+          'headline': 'Drug A lengthened scan stability time compared with standard care.',
+          'why_it_matters': 'People had extra months before growth on scans, while survival data stays open.',
+          'evidence_stage': 'phase_3_rct',
+          'takeaways': [
+            {
+              'label': 'Main finding',
+              'text': 'Median time grew from 6.1 to 9.4 months.',
+            },
+            {
+              'label': 'Side effects',
+              'text': 'Serious side effects rose in the drug A group.',
+            },
+          ],
+          'how_it_works': 'Researchers placed 420 adults on drug A plus standard care or standard care alone.',
+          'whats_missing':
+              'Long-term overall survival results are not ready yet.',
+          'glossary': [
+            {
+              'term': 'Standard care',
+              'definition': 'The usual treatment given for this illness.',
+            },
+          ],
+        });
+      }
+      if (sys.contains('Stage 6A Isolated Grounding')) {
+        return _geminiTextResponse({
+          'pass': true,
+          'findings': <Object?>[],
+          'source_quotes': [
+            {
+              'claim': '9.4 versus 6.1 months',
+              'source_quote': 'Median progression-free survival was 9.4 months versus 6.1 months',
+            },
+          ],
+        });
+      }
+      if (sys.contains('Stage 6B Isolated Clinical Safety')) {
+        // Push daily spend right up to the cap after candidate 1 passes all stages
+        // so candidate 2 triggers SpendCapReachedException cleanly in triage.
+        d1.spendLedger.add({
+          'id': 9999,
+          'utc_month': '2026-12',
+          'utc_day': '2026-12-28',
+          'run_id': 'cap-fill',
+          'provider': 'google_gemini',
+          'stage': 'stage_3_triage',
+          'model_id': 'gemini-3.5-flash-lite',
+          'store_flag': 0,
+          'input_tokens': 0,
+          'output_tokens': 0,
+          'thought_tokens': 0,
+          'reserved_micro_usd': 749000,
+          'cost_micro_usd': 749000,
+          'status': 'settled',
+          'created_at': fixedNow.toIso8601String(),
+        });
+        return _geminiTextResponse({
+          'pass': true,
+          'composite_score': 89,
+          'evidence_stage_score': 23,
+          'constructive_hope_score': 20,
+          'clarity_score': 23,
+          'safety_and_honesty_score': 23,
+          'findings': <Object?>[],
+        });
+      }
+      return _geminiTextResponse({'keep': false, 'drop_reason': 'test_skip'});
+    });
+
+    final cfHttp = MockClient((req) async {
+      if (req.url.path.endsWith('/settings')) {
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'result': {
+              'observability': {'enabled': false},
+            },
+          }),
+          200,
+        );
+      }
+      if (req.method == 'POST' && req.url.path.contains('assets-upload')) {
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'result': {'jwt': 'tok', 'buckets': <Object?>[]},
+          }),
+          200,
+        );
+      }
+      if (req.method == 'PUT' && req.url.path.contains('/workers/scripts/')) {
+        return http.Response(jsonEncode({'success': true}), 200);
+      }
+      return http.Response('not found', 404);
+    });
+
+    final runErr = StringBuffer();
+    final exit = await runEngineCli(
+      ['run', '--no-dry-run'],
+      repoRoot: root,
+      out: StringBuffer(),
+      err: runErr,
+      dependencies: EngineDependencies(
+        d1: d1,
+        safeHttp: discoveryHttp,
+        geminiHttpClient: geminiHttp,
+        cloudflareHttpClient: cfHttp,
+        keySet: testKeySet,
+        clock: () => fixedNow,
+        apiSpacing: Duration.zero,
+        ncbiSpacing: Duration.zero,
+        maxItemsPerSource: 2,
+        environment: {
+          'GEMINI_API_KEY': 'gemini-test-key',
+          'EDITION_SIGNING_KEY': testPem,
+          'CLOUDFLARE_ACCOUNT_ID': 'acct-test',
+          'CLOUDFLARE_API_TOKEN': 'cf-token-test',
+        },
+      ),
+    );
+    expect(exit, equals(0), reason: runErr.toString());
+    expect(d1.publishedItems.length, equals(1));
+    expect(d1.editions.containsKey('2026-12-28'), isTrue);
+  });
 }

@@ -129,7 +129,8 @@ final class SourceRegistry {
       );
     }
     if (httpStatus != null && httpStatus >= 200 && httpStatus < 300) {
-      if (_closedGrantRegex.hasMatch(body)) {
+      final visibleBody = _stripHtmlToVisibleText(body);
+      if (_closedGrantRegex.hasMatch(visibleBody)) {
         return WatchdogProbeResult(
           lifelineId: lifelineId,
           status: LifelineLiveStatus.paused,
@@ -198,6 +199,21 @@ final class SourceRegistry {
     return lower.contains('cf-browser-verification') ||
         lower.contains('just a moment') ||
         lower.contains('attention required');
+  }
+
+  String _stripHtmlToVisibleText(String raw) {
+    return raw
+        .replaceAll(
+          RegExp(r'<script\b[^>]*>[\s\S]*?</script>', caseSensitive: false),
+          ' ',
+        )
+        .replaceAll(
+          RegExp(r'<style\b[^>]*>[\s\S]*?</style>', caseSensitive: false),
+          ' ',
+        )
+        .replaceAll(RegExp(r'<[^>]+>'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
   }
 
   String _stripCdata(String raw) {

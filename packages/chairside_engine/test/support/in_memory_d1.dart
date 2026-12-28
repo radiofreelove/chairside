@@ -77,6 +77,11 @@ final class InMemoryD1Database implements D1Queryable {
         {'ok': 1},
       ];
     }
+    if (normalized == 'SELECT 1 FROM ai_spend_ledger LIMIT 1' ||
+        normalized == 'SELECT 1 FROM seen_urls LIMIT 1' ||
+        normalized == 'SELECT 1 FROM pipeline_runs LIMIT 1') {
+      return const [];
+    }
     if (normalized.contains('FROM ai_spend_ledger WHERE utc_month = ?') &&
         !upper.startsWith('INSERT INTO AI_SPEND_LEDGER')) {
       final utcDay = params[0]! as String;
@@ -103,12 +108,14 @@ final class InMemoryD1Database implements D1Queryable {
     if (upper.startsWith('INSERT INTO AI_SPEND_LEDGER')) {
       final utcMonth = params[0]! as String;
       final utcDay = params[1]! as String;
+      final stage = params[3]! as String;
       final reserved = params[5]! as int;
       if (params.length >= 15) {
         final effectiveDailyCap = params[11]! as int;
         final monthlyCap = params[14]! as int;
         var daily = 0;
         var monthly = 0;
+        var stageCalls = 0;
         for (final row in spendLedger) {
           if (row['utc_month'] == utcMonth) {
             final amount = row['status'] == 'reserved'
@@ -117,12 +124,21 @@ final class InMemoryD1Database implements D1Queryable {
             monthly += amount;
             if (row['utc_day'] == utcDay) {
               daily += amount;
+              if (row['stage'] == stage) {
+                stageCalls++;
+              }
             }
           }
         }
         if (daily + reserved > effectiveDailyCap ||
             monthly + reserved > monthlyCap) {
           return const [];
+        }
+        if (params.length >= 19) {
+          final stageCallCap = params[15]! as int;
+          if (stageCallCap > 0 && stageCalls >= stageCallCap) {
+            return const [];
+          }
         }
       }
       final id = _nextSpendId++;
@@ -132,7 +148,7 @@ final class InMemoryD1Database implements D1Queryable {
         'utc_day': utcDay,
         'run_id': params[2],
         'provider': 'google_gemini',
-        'stage': params[3],
+        'stage': stage,
         'model_id': params[4],
         'store_flag': 0,
         'input_tokens': 0,
@@ -205,6 +221,16 @@ final class InMemoryD1Database implements D1Queryable {
         }
       }
       return const [];
+    }
+    if (normalized.contains('COUNT(*) AS total_count') &&
+        normalized.contains('FROM lifelines')) {
+      final total = lifelines.length;
+      final active = lifelines.values
+          .where((r) => r['retired_at'] == null)
+          .length;
+      return [
+        {'total_count': total, 'active_count': active},
+      ];
     }
     if (normalized == 'SELECT id FROM lifelines WHERE id = ?') {
       final row = lifelines[params[0]! as String];

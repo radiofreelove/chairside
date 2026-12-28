@@ -315,12 +315,14 @@ final class _OverrideCommand extends Command<int> {
         allowed: [
           'retract-story',
           'correct-story',
+          'retract-item',
+          'correct-item',
           'retire-lifeline',
           'publish-edition',
         ],
         mandatory: true,
       )
-      ..addOption('target-id', help: 'Target story or lifeline ID.')
+      ..addOption('target-id', help: 'Target story, drop, or lifeline ID.')
       ..addOption('note', help: 'Public note recorded in corrections ledger.')
       ..addOption(
         'out-envelope',
@@ -348,11 +350,17 @@ final class _OverrideCommand extends Command<int> {
 
 final class _SpendReportCommand extends Command<int> {
   _SpendReportCommand(this._pipeline) {
-    argParser.addFlag(
-      'enforce-caps',
-      negatable: false,
-      help: 'Fails if daily or monthly spend exceeds configured hard caps.',
-    );
+    argParser
+      ..addFlag(
+        'enforce-caps',
+        negatable: false,
+        help: 'Fails if daily or monthly spend exceeds configured hard caps.',
+      )
+      ..addFlag(
+        'offline',
+        negatable: false,
+        help: 'Prints configured caps locally without connecting to D1.',
+      );
   }
 
   final ChairsidePipelineService _pipeline;
@@ -365,8 +373,10 @@ final class _SpendReportCommand extends Command<int> {
       'Queries D1 Gemini spend totals and enforces USD 15/mo hard stop.';
 
   @override
-  Future<int> run() =>
-      _pipeline.runSpendReport(enforceCaps: argResults!.flag('enforce-caps'));
+  Future<int> run() => _pipeline.runSpendReport(
+    enforceCaps: argResults!.flag('enforce-caps'),
+    offline: argResults!.flag('offline'),
+  );
 }
 
 final class _SmokeCommand extends Command<int> {

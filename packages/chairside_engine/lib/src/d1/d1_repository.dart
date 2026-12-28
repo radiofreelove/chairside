@@ -207,13 +207,35 @@ final class ChairsideD1Repository {
     return rows.isNotEmpty;
   }
 
-  /// Applies idempotent schema and seeds all 24 default lifelines from [repoRoot].
+  /// Ensures tables exist for read-only dry-runs without mutating seeded lifelines or corrections.
+  Future<void> ensureTablesForDryRun({required String repoRoot}) async {
+    try {
+      await d1.query('SELECT 1 FROM ai_spend_ledger LIMIT 1');
+      await d1.query('SELECT 1 FROM seen_urls LIMIT 1');
+      await d1.query('SELECT 1 FROM pipeline_runs LIMIT 1');
+      return;
+    } on D1Exception {
+      final sqlText = File(
+        p.join(repoRoot, 'migrations', '0001_initial_d1.sql'),
+      ).readAsStringSync();
+      for (final raw in sqlText.split(';')) {
+        final stmt = raw.trim();
+        if (stmt.isEmpty) {
+          continue;
+        }
+        await d1.query(stmt);
+      }
+    }
+  }
+
+  /// Applies idempotent schema and seeds default lifelines and corrections from [repoRoot].
   Future<void> ensureSchemaAndSeeds({
     required String repoRoot,
     DateTime? nowUtc,
   }) => ensureSchemaAndSeedsFromPaths(
     migrationSqlPath: p.join(repoRoot, 'migrations', '0001_initial_d1.sql'),
     lifelinesSeedPath: p.join(repoRoot, 'config', 'lifelines_seed.json'),
+    correctionsSeedPath: p.join(repoRoot, 'config', 'corrections.json'),
     nowUtc: nowUtc,
   );
 
@@ -221,6 +243,7 @@ final class ChairsideD1Repository {
   Future<void> ensureSchemaAndSeedsFromPaths({
     required String migrationSqlPath,
     required String lifelinesSeedPath,
+    String? correctionsSeedPath,
     DateTime? nowUtc,
   }) async {
     final sqlText = File(migrationSqlPath).readAsStringSync();
@@ -322,6 +345,19 @@ final class ChairsideD1Repository {
         ],
       );
     }
+
+    if (correctionsSeedPath != null) {
+      final corrFile = File(correctionsSeedPath);
+      if (corrFile.existsSync()) {
+        final decoded =
+            jsonDecode(corrFile.readAsStringSync()) as Map<String, Object?>;
+        final entries = decoded['entries'] as List<Object?>? ?? const [];
+        for (final raw in entries) {
+          final entry = CorrectionEntry.fromJson(raw! as Map<String, Object?>);
+          await insertCorrection(entry);
+        }
+      }
+    }
   }
 
   /// Queries settled plus reserved spend totals for the current UTC day and month.
@@ -375,6 +411,23 @@ final class ChairsideD1Repository {
           ),
         )
         .toList(growable: false);
+  }
+
+  /// Returns active (non-retired) and total seeded lifeline row counts.
+  Future<({int active, int total})> countLifelines() async {
+    final rows = await d1.query(
+      'SELECT COUNT(*) AS total_count, '
+      'COALESCE(SUM(CASE WHEN retired_at IS NULL THEN 1 ELSE 0 END), 0) AS active_count '
+      'FROM lifelines',
+    );
+    if (rows.isEmpty) {
+      return (active: 0, total: 0);
+    }
+    final row = rows.first;
+    return (
+      active: (row['active_count'] as num?)?.toInt() ?? 0,
+      total: (row['total_count'] as num?)?.toInt() ?? 0,
+    );
   }
 
   /// Reads prior consecutive fetch failure counts keyed by active lifeline ID.
@@ -516,7 +569,7 @@ final class ChairsideD1Repository {
     );
   }
 
-  /// Lists all active or corrected published items.
+  /// Lists all active, corrected, or retracted published items.
   Future<List<StoredPublishedItem>> listActivePublishedItems() async {
     final rows = await d1.query(
       'SELECT item_id, item_kind, edition_date, item_json, a2ui_surface_json, '
@@ -538,8 +591,8 @@ final class ChairsideD1Repository {
     return StoredPublishedItem.fromRow(rows.first);
   }
 
-  /// Updates a stored story JSON and status after retraction or correction.
-  Future<void> updatePublishedStoryStatus({
+  /// Updates a stored story or drop JSON and status, stripping body fields when retracted.
+  Future<void> updatePublishedItemStatus({
     required String itemId,
     required bool retracted,
     required String note,
@@ -552,6 +605,18 @@ final class ChairsideD1Repository {
     final decoded = jsonDecode(existing.itemJson) as Map<String, Object?>;
     decoded['retracted'] = retracted;
     decoded['correction_note'] = note;
+    if (retracted) {
+      if (existing.itemKind == 'drop') {
+        decoded['body'] = note;
+        decoded['skeptic_note'] = '';
+      } else {
+        decoded['why_it_matters'] = note;
+        decoded['takeaways'] = const <Object?>[];
+        decoded['how_it_works'] = '';
+        decoded['whats_missing'] = '';
+        decoded['glossary'] = const <Object?>[];
+      }
+    }
     final nextStatus = retracted ? 'retracted' : 'corrected';
     await d1.query(
       'UPDATE published_items SET item_json = ?, status = ?, updated_at = ? WHERE item_id = ?',
@@ -563,6 +628,19 @@ final class ChairsideD1Repository {
       ],
     );
   }
+
+  /// Alias for [updatePublishedItemStatus] kept for existing callers.
+  Future<void> updatePublishedStoryStatus({
+    required String itemId,
+    required bool retracted,
+    required String note,
+    required DateTime nowUtc,
+  }) => updatePublishedItemStatus(
+    itemId: itemId,
+    retracted: retracted,
+    note: note,
+    nowUtc: nowUtc,
+  );
 
   /// Appends a correction or retraction record to `corrections_ledger`.
   Future<void> insertCorrection(CorrectionEntry entry) async {

@@ -266,34 +266,99 @@ final class SourceDiscoveryAdapter {
     if (resp.statusCode < 200 || resp.statusCode >= 300) {
       throw StateError('HTTP ${resp.statusCode}');
     }
+    final out = <DiscoveredCandidate>[];
+    final seen = <String>{};
+
+    // Parse 3-column FDA oncology approvals table rows directly (newest first)
+    // to avoid crawling 200+ historical detail pages on every run.
+    final rowMatches = RegExp(
+      r'<tr\b[^>]*>([\s\S]*?)</tr>',
+      caseSensitive: false,
+    ).allMatches(resp.body);
+    final cellRegex = RegExp(
+      r'<td\b[^>]*>([\s\S]*?)</td>',
+      caseSensitive: false,
+    );
     final anchorRegex = RegExp(
       r'<a\b[^>]*href="([^"]+)"[^>]*>([\s\S]*?)</a>',
       caseSensitive: false,
     );
-    final out = <DiscoveredCandidate>[];
-    final seen = <String>{};
-    for (final match in anchorRegex.allMatches(resp.body)) {
-      if (out.length >= limit) {
-        break;
+    var sawThreeColRows = false;
+    for (final rowMatch in rowMatches) {
+      final cells = cellRegex
+          .allMatches(rowMatch.group(1)!)
+          .map((m) => m.group(1)!)
+          .toList(growable: false);
+      if (cells.length < 3) {
+        continue;
       }
-      final rawHref = match.group(1)!.trim();
+      final linkMatch = anchorRegex.firstMatch(cells[0]);
+      if (linkMatch == null) {
+        continue;
+      }
+      final rawHref = _cleanXmlText(linkMatch.group(1)).trim();
       final resolved = baseUri.resolve(rawHref);
       final normalizedUrl = _upgradeTrustedHttps(resolved.toString());
       final checkedUri = Uri.tryParse(normalizedUrl);
       if (checkedUri == null || checkedUri.scheme != 'https') {
         continue;
       }
-      final pathLower = checkedUri.path.toLowerCase();
-      final isFdaApprovalDetail =
-          pathLower.startsWith(
-            '/drugs/resources-information-approved-drugs/',
-          ) &&
-          pathLower.length >
-              '/drugs/resources-information-approved-drugs/'.length + 4 &&
-          !pathLower.endsWith(
-            '/oncology-cancerhematologic-malignancies-approval-notifications',
-          );
-      if (!isFdaApprovalDetail || !seen.add(normalizedUrl)) {
+      if (!_isFdaApprovalDetailPath(checkedUri.path)) {
+        continue;
+      }
+      sawThreeColRows = true;
+      final pubDate = _parseDateStrict(_cleanXmlText(cells[2]));
+      if (pubDate != null) {
+        final pubUtc = pubDate.toUtc();
+        if (todayUtc.difference(pubUtc).inDays > source.lookbackDays) {
+          break;
+        }
+      }
+      if (!_withinLookback(pubDate, todayUtc, source.lookbackDays)) {
+        continue;
+      }
+      if (!seen.add(normalizedUrl)) {
+        continue;
+      }
+      final title = _cleanXmlText(linkMatch.group(2));
+      if (title.isEmpty) {
+        continue;
+      }
+      final description = _cleanXmlText(cells[1]);
+      out.add(
+        DiscoveredCandidate(
+          clusterKey: await sha256Hex(utf8.encode(normalizedUrl)),
+          stream: source.stream,
+          sourceId: source.id,
+          url: normalizedUrl,
+          title: title,
+          publishedOn: _isoDate(pubDate!),
+          sourceText: _capSourceText(description.isEmpty ? title : description),
+          licenseTier: source.licenseTier,
+          sourceCredit: source.credit,
+        ),
+      );
+      if (out.length >= limit) {
+        break;
+      }
+    }
+    if (sawThreeColRows) {
+      return out;
+    }
+
+    for (final match in anchorRegex.allMatches(resp.body)) {
+      if (out.length >= limit) {
+        break;
+      }
+      final rawHref = _cleanXmlText(match.group(1)).trim();
+      final resolved = baseUri.resolve(rawHref);
+      final normalizedUrl = _upgradeTrustedHttps(resolved.toString());
+      final checkedUri = Uri.tryParse(normalizedUrl);
+      if (checkedUri == null || checkedUri.scheme != 'https') {
+        continue;
+      }
+      if (!_isFdaApprovalDetailPath(checkedUri.path) ||
+          !seen.add(normalizedUrl)) {
         continue;
       }
       final title = _cleanXmlText(match.group(2));
@@ -354,6 +419,26 @@ final class SourceDiscoveryAdapter {
       );
     }
     return out;
+  }
+
+  bool _isFdaApprovalDetailPath(String rawPath) {
+    final pathLower = rawPath.toLowerCase();
+    if (pathLower.endsWith(
+      '/oncology-cancerhematologic-malignancies-approval-notifications',
+    )) {
+      return false;
+    }
+    const prefixes = [
+      '/drugs/resources-information-approved-drugs/',
+      '/drugs/cancer-approvals/',
+    ];
+    for (final prefix in prefixes) {
+      if (pathLower.startsWith(prefix) &&
+          pathLower.length > prefix.length + 4) {
+        return true;
+      }
+    }
+    return false;
   }
 
   Future<List<DiscoveredCandidate>> _discoverGovUk(
@@ -643,7 +728,11 @@ final class SourceDiscoveryAdapter {
       if (!_withinLookback(pubDate, todayUtc, source.lookbackDays)) {
         continue;
       }
-      final summary = (descMod?['briefSummary'] as String? ?? title).trim();
+      final summaryBase = (descMod?['briefSummary'] as String? ?? title).trim();
+      final outcomeSummary = _extractPrimaryOutcomes(raw['resultsSection']);
+      final summary = outcomeSummary.isEmpty
+          ? summaryBase
+          : '$summaryBase Primary outcomes: $outcomeSummary';
       final status = statusMod?['overallStatus'] as String?;
       final url = 'https://clinicaltrials.gov/study/$nctId';
       out.add(
@@ -662,6 +751,77 @@ final class SourceDiscoveryAdapter {
       );
     }
     return out;
+  }
+
+  String _extractPrimaryOutcomes(Object? resultsSectionRaw) {
+    if (resultsSectionRaw is! Map<Object?, Object?>) return '';
+    final mod = resultsSectionRaw['outcomeMeasuresModule'];
+    if (mod is! Map<Object?, Object?>) return '';
+    final rawMeasures = mod['outcomeMeasures'];
+    if (rawMeasures is! List<Object?> || rawMeasures.isEmpty) return '';
+    final typedMeasures = rawMeasures.whereType<Map<Object?, Object?>>().toList(
+      growable: false,
+    );
+    final primaries = typedMeasures
+        .where((m) => (m['type'] as String? ?? '').toUpperCase() == 'PRIMARY')
+        .toList(growable: false);
+    final selected = (primaries.isNotEmpty ? primaries : typedMeasures)
+        .take(2)
+        .toList(growable: false);
+    final parts = <String>[];
+    for (final m in selected) {
+      final mTitle = (m['title'] as String? ?? '').trim();
+      final mTime = (m['timeFrame'] as String? ?? '').trim();
+      final mDesc = (m['description'] as String? ?? '').trim();
+      final unit = (m['unitOfMeasure'] as String? ?? '').trim();
+      final groupTitles = <String, String>{};
+      final rawGroups = m['groups'];
+      if (rawGroups is List<Object?>) {
+        for (final g in rawGroups.whereType<Map<Object?, Object?>>()) {
+          final gid = (g['id'] as String? ?? '').trim();
+          final gt = (g['title'] as String? ?? '').trim();
+          if (gid.isNotEmpty && gt.isNotEmpty) {
+            groupTitles[gid] = gt;
+          }
+        }
+      }
+      final measurements = <String>[];
+      final rawClasses = m['classes'];
+      if (rawClasses is List<Object?>) {
+        for (final cls in rawClasses.whereType<Map<Object?, Object?>>()) {
+          final cats = cls['categories'];
+          if (cats is! List<Object?>) continue;
+          for (final cat in cats.whereType<Map<Object?, Object?>>()) {
+            final ms = cat['measurements'];
+            if (ms is! List<Object?>) continue;
+            for (final mv in ms.whereType<Map<Object?, Object?>>()) {
+              final val = (mv['value'] as String? ?? '').trim();
+              if (val.isEmpty) continue;
+              final gid = (mv['groupId'] as String? ?? '').trim();
+              final gName = groupTitles[gid];
+              measurements.add(
+                gName != null && gName.isNotEmpty
+                    ? '$gName: $val${unit.isNotEmpty ? " $unit" : ""}'
+                    : '$val${unit.isNotEmpty ? " $unit" : ""}',
+              );
+              if (measurements.length >= 4) break;
+            }
+            if (measurements.length >= 4) break;
+          }
+          if (measurements.length >= 4) break;
+        }
+      }
+      final pieces = <String>[
+        if (mTitle.isNotEmpty) mTitle,
+        if (mTime.isNotEmpty) '($mTime)',
+        if (mDesc.isNotEmpty) mDesc,
+        if (measurements.isNotEmpty) measurements.join('; '),
+      ];
+      if (pieces.isNotEmpty) {
+        parts.add(pieces.join(' '));
+      }
+    }
+    return parts.join(' | ');
   }
 
   String _upgradeTrustedHttps(String rawUrl) {
@@ -749,6 +909,23 @@ final class SourceDiscoveryAdapter {
       final y = int.tryParse(isoMatch.group(1)!);
       final m = int.tryParse(isoMatch.group(2)!);
       final d = int.tryParse(isoMatch.group(3)!);
+      if (y != null &&
+          m != null &&
+          d != null &&
+          m >= 1 &&
+          m <= 12 &&
+          d >= 1 &&
+          d <= 31) {
+        return DateTime.utc(y, m, d);
+      }
+    }
+    // US slash date: e.g. "12/28/2026"
+    final slashMatch = RegExp(r'^(\d{1,2})/(\d{1,2})/(\d{4})$')
+        .firstMatch(text);
+    if (slashMatch != null) {
+      final m = int.tryParse(slashMatch.group(1)!);
+      final d = int.tryParse(slashMatch.group(2)!);
+      final y = int.tryParse(slashMatch.group(3)!);
       if (y != null &&
           m != null &&
           d != null &&

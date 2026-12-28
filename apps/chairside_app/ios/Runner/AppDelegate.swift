@@ -6,7 +6,7 @@ import MediaPlayer
 import UIKit
 
 @main
-@objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+@objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate, AVAudioPlayerDelegate, AVSpeechSynthesizerDelegate {
   private var audioPlayer: AVAudioPlayer?
   private let synthesizer = AVSpeechSynthesizer()
   private var hapticEngine: CHHapticEngine?
@@ -17,6 +17,7 @@ import UIKit
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
+    synthesizer.delegate = self
     NotificationCenter.default.addObserver(
       self,
       selector: #selector(handleVoiceOverChanged),
@@ -96,7 +97,7 @@ import UIKit
     case "openUrl":
       let args = call.arguments as? [String: Any]
       let rawUrl = args?["url"] as? String ?? ""
-      result(openExternalUrl(rawUrl))
+      openExternalUrl(rawUrl, completion: result)
     case "share":
       let args = call.arguments as? [String: Any]
       let text = args?["text"] as? String ?? ""
@@ -175,6 +176,7 @@ import UIKit
       )
       try session.setActive(true)
       let player = try AVAudioPlayer(contentsOf: url)
+      player.delegate = self
       player.prepareToPlay()
       audioPlayer = player
       MPNowPlayingInfoCenter.default().nowPlayingInfo = [
@@ -195,6 +197,21 @@ import UIKit
     utterance.prefersAssistiveTechnologySettings = true
     synthesizer.speak(utterance)
     return true
+  }
+
+  nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+    Task { @MainActor [weak self] in
+      guard let self = self else { return }
+      self.audioPlayer = nil
+      MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+      self.channel?.invokeMethod("audioFinished", arguments: nil)
+    }
+  }
+
+  nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+    Task { @MainActor [weak self] in
+      self?.channel?.invokeMethod("audioFinished", arguments: nil)
+    }
   }
 
   private func startBreathHaptic(
@@ -275,24 +292,37 @@ import UIKit
     }
   }
 
-  private func openExternalUrl(_ raw: String) -> Bool {
+  private func openExternalUrl(_ raw: String, completion: @escaping FlutterResult) {
     let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !trimmed.isEmpty,
       !trimmed.contains(where: { $0.isWhitespace || $0.isNewline }),
       let url = URL(string: trimmed),
       let scheme = url.scheme?.lowercased()
-    else { return false }
+    else {
+      completion(false)
+      return
+    }
 
     switch scheme {
     case "https":
-      guard let host = url.host, !host.isEmpty else { return false }
+      guard let host = url.host, !host.isEmpty else {
+        completion(false)
+        return
+      }
     case "tel", "sms":
-      guard !trimmed.dropFirst(scheme.count + 1).isEmpty else { return false }
+      guard !trimmed.dropFirst(scheme.count + 1).isEmpty else {
+        completion(false)
+        return
+      }
     default:
-      return false
+      completion(false)
+      return
     }
-    UIApplication.shared.open(url, options: [:], completionHandler: nil)
-    return true
+    UIApplication.shared.open(url, options: [:]) { opened in
+      Task { @MainActor in
+        completion(opened)
+      }
+    }
   }
 
   private func activeTopController() -> UIViewController? {
@@ -349,6 +379,9 @@ import UIKit
       return false
     }
     let controller = UIActivityViewController(activityItems: [fileUrl], applicationActivities: nil)
+    controller.completionWithItemsHandler = { _, _, _, _ in
+      try? FileManager.default.removeItem(at: fileUrl)
+    }
     configurePopover(for: controller, source: top)
     top.present(controller, animated: true)
     return true

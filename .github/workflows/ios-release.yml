@@ -45,7 +45,7 @@ jobs:
           flutter-version: "3.50.0"
           channel: stable
           cache: true
-      - run: flutter pub get
+      - run: flutter pub get --enforce-lockfile
       - run: flutter build ios --simulator --no-codesign
         working-directory: apps/chairside_app
 
@@ -62,7 +62,7 @@ jobs:
           flutter-version: "3.50.0"
           channel: stable
           cache: true
-      - run: flutter pub get
+      - run: flutter pub get --enforce-lockfile
       - name: Build IPA and upload via App Store Connect API
         working-directory: apps/chairside_app
         env:
@@ -81,18 +81,43 @@ jobs:
             echo "ERROR: App Store Connect API secrets must be configured in the ios-release environment."
             exit 1
           fi
+          KEY_PATH="$HOME/.appstoreconnect/private_keys/AuthKey_${APP_STORE_CONNECT_KEY_ID}.p8"
           install -d -m 700 "$HOME/.appstoreconnect/private_keys"
-          printf '%s' "$APP_STORE_CONNECT_PRIVATE_KEY" > "$HOME/.appstoreconnect/private_keys/AuthKey_${APP_STORE_CONNECT_KEY_ID}.p8"
-          chmod 600 "$HOME/.appstoreconnect/private_keys/AuthKey_${APP_STORE_CONNECT_KEY_ID}.p8"
+          printf '%s' "$APP_STORE_CONNECT_PRIVATE_KEY" > "$KEY_PATH"
+          chmod 600 "$KEY_PATH"
           sed "s/__APPLE_TEAM_ID__/${APPLE_TEAM_ID}/g" ios/ExportOptions.plist > /tmp/ExportOptions.plist
-          flutter build ipa --release --build-number="$BUILD_NUMBER" --export-options-plist=/tmp/ExportOptions.plist
+          flutter build ios --release --config-only --no-codesign --build-number="$BUILD_NUMBER"
+          xcodebuild -workspace ios/Runner.xcworkspace -scheme Runner -configuration Release \
+            -archivePath build/ios/archive/Runner.xcarchive \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$KEY_PATH" \
+            -authenticationKeyID "$APP_STORE_CONNECT_KEY_ID" \
+            -authenticationKeyIssuerID "$APP_STORE_CONNECT_ISSUER_ID" \
+            archive
+          xcodebuild -exportArchive \
+            -archivePath build/ios/archive/Runner.xcarchive \
+            -exportOptionsPlist /tmp/ExportOptions.plist \
+            -exportPath build/ios/ipa \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$KEY_PATH" \
+            -authenticationKeyID "$APP_STORE_CONNECT_KEY_ID" \
+            -authenticationKeyIssuerID "$APP_STORE_CONNECT_ISSUER_ID"
           shopt -s nullglob
           ipas=(build/ios/ipa/*.ipa)
           if [ "${#ipas[@]}" -ne 1 ]; then
             echo "ERROR: Expected exactly 1 generated IPA, found ${#ipas[@]}."
             exit 1
           fi
-          xcrun altool --upload-app --type ios --file "${ipas[0]}" --apiKey "$APP_STORE_CONNECT_KEY_ID" --apiIssuer "$APP_STORE_CONNECT_ISSUER_ID"
+          set +e
+          upload_out=$(xcrun altool --upload-package "${ipas[0]}" --type ios --apiKey "$APP_STORE_CONNECT_KEY_ID" --apiIssuer "$APP_STORE_CONNECT_ISSUER_ID" 2>&1)
+          upload_rc=$?
+          set -e
+          printf '%s\n' "$upload_out"
+          if [ "$upload_rc" -ne 0 ] || printf '%s\n' "$upload_out" | grep -qE 'UPLOAD FAILED|ERROR:'; then
+            echo "ERROR: TestFlight upload failed (exit=${upload_rc})."
+            exit 1
+          fi
       - name: Shred App Store Connect private key
         if: always()
         run: |

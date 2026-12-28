@@ -10,6 +10,7 @@ permissions:
 
 concurrency:
   group: chairside-edge-state
+  queue: max
 
 jobs:
   audit-spend:
@@ -24,8 +25,10 @@ jobs:
           flutter-version: "3.50.0"
           channel: stable
           cache: true
-      - run: flutter pub get
-      - env:
+      - run: flutter pub get --enforce-lockfile
+      - name: Enforce USD 15.00/mo hard stop
+        env:
+          AUTOPUBLISH_ENABLED: ${{ vars.AUTOPUBLISH_ENABLED }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_D1_DATABASE_ID: ${{ vars.CLOUDFLARE_D1_DATABASE_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

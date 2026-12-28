@@ -1,5 +1,22 @@
 {
   "version": 1,
-  "updated_at": "2026-12-27T00:00:00Z",
-  "entries": []
+  "updated_at": "2026-12-28T00:00:01Z",
+  "entries": [
+    {
+      "id": "hist-2025-12-lazarex-retired",
+      "target_id": "lazarex-cancer-foundation",
+      "target_title": "Lazarex Cancer Foundation",
+      "action_kind": "retire-lifeline",
+      "public_note": "Removed Lazarex Cancer Foundation after the organization closed patient operations in December 2025; added Mercy Medical Angels for treatment travel assistance.",
+      "created_at": "2026-12-28T00:00:00Z"
+    },
+    {
+      "id": "hist-2026-07-pan-totalassist",
+      "target_id": "pan-foundation",
+      "target_title": "PAN Foundation",
+      "action_kind": "retire-lifeline",
+      "public_note": "Replaced standalone PAN Foundation entry with TotalAssist following the July 2026 Patient Advocate Foundation and PAN Foundation grant portal merger.",
+      "created_at": "2026-12-28T00:00:01Z"
+    }
+  ]
 }

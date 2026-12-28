@@ -24,7 +24,7 @@ abstract final class AppCopy {
 
   /// Accurate staffed hours for the Cancer Support Helpline.
   static const String cancerHelplineHours =
-      'Monday through Thursday 9 a.m. to 7 p.m. ET, Friday 9 a.m. to 5 p.m. ET '
+      'Monday through Thursday 9 a.m. to 7 p.m. ET, Friday 9 a.m. to 6 p.m. ET '
       '(closed weekends and holidays).';
 
   /// Canonical emergency 911 and oncology on-call nurse line guidance.
