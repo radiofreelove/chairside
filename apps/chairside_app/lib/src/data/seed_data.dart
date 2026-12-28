@@ -33,10 +33,10 @@ final class ChairsideSeedBundle {
   /// Initial sample practical drops.
   final List<PracticalDrop> drops;
 
-  /// Seeded US lifeline entries.
+  /// Seeded US lifeline entries across all 7 categories.
   final List<LifelineProgram> lifelines;
 
-  /// Seeded grounded resets.
+  /// Seeded grounded resets across clinic and evening situations.
   final List<GroundedReset> resets;
 
   /// Seeded boundary text scripts.
@@ -221,8 +221,8 @@ final class ChairsideSeedBundle {
       theCatch: 'General cleaning only; local partner slots vary by ZIP code.',
       applyMinutes: 10,
       url: 'https://cleaningforareason.org/patients/learn-more-apply-now/',
-      liveStatus: LifelineLiveStatus.verifyOnSite,
-      statusNote: 'Check local slots on site.',
+      liveStatus: LifelineLiveStatus.open,
+      statusNote: 'Partner slots vary by ZIP code.',
     ),
     LifelineProgram(
       id: 'dollar-for',
@@ -237,7 +237,7 @@ final class ChairsideSeedBundle {
           'Applies only to nonprofit hospitals within the lookback window.',
       applyMinutes: 15,
       url: 'https://dollarfor.org/',
-      liveStatus: LifelineLiveStatus.verifyOnSite,
+      liveStatus: LifelineLiveStatus.open,
       statusNote: 'Verify hospital status online.',
     ),
     LifelineProgram(
@@ -252,8 +252,51 @@ final class ChairsideSeedBundle {
       theCatch: 'Legal navigation only, not courtroom representation.',
       applyMinutes: 10,
       url: 'https://triagecancer.org/',
-      liveStatus: LifelineLiveStatus.verifyOnSite,
+      liveStatus: LifelineLiveStatus.open,
       statusNote: 'Guides open year-round.',
+    ),
+    LifelineProgram(
+      id: 'corporate-angel-network',
+      name: 'Corporate Angel Network',
+      category: 'travel_and_flights',
+      kidsOnly: false,
+      tagline: 'Empty seats on business jets to specialty cancer centers.',
+      whatItActuallyIs: 'Matches patients and one companion to donated seats on corporate flights.',
+      whoReallyQualifies: 'Ambulatory patients traveling to recognized cancer care with no income test.',
+      theCatch: 'Schedules are not firm until 24 to 48 hours before departure; keep a backup.',
+      applyMinutes: 10,
+      url: 'https://www.corpangelnetwork.org/',
+      liveStatus: LifelineLiveStatus.verifyOnSite,
+      statusNote: 'Confirm aircraft availability.',
+    ),
+    LifelineProgram(
+      id: 'first-descents',
+      name: 'First Descents',
+      category: 'resets_and_retreats',
+      kidsOnly: false,
+      tagline: 'Free outdoor adventure weeks for young adults.',
+      whatItActuallyIs: 'Fully covered kayaking, climbing, or surfing programs with peer crews.',
+      whoReallyQualifies:
+          'Young adults diagnosed with cancer between ages 18 and 39.',
+      theCatch: 'Seasonal lotteries fill quickly; waitlist timing varies.',
+      applyMinutes: 15,
+      url: 'https://firstdescents.org/',
+      liveStatus: LifelineLiveStatus.waitlistSeasonal,
+      statusNote: 'Check seasonal trip dates.',
+    ),
+    LifelineProgram(
+      id: 'imerman-angels',
+      name: 'Imerman Angels',
+      category: 'peer_low_pressure',
+      kidsOnly: false,
+      tagline: 'Free one-on-one mentor matched to your exact situation.',
+      whatItActuallyIs: 'Pairs patients or caregivers with a peer mentor who faced a similar diagnosis.',
+      whoReallyQualifies: 'Any adult patient, survivor, or caregiver seeking private peer talk.',
+      theCatch: 'Not medical advice or crisis care; matching rare diagnoses can take extra days.',
+      applyMinutes: 8,
+      url: 'https://imermanangels.org/',
+      liveStatus: LifelineLiveStatus.open,
+      statusNote: 'Open for mentor requests.',
     ),
     LifelineProgram(
       id: 'kesem',
@@ -295,6 +338,73 @@ final class ChairsideSeedBundle {
           'Breathe in through your nose for two counts, add one small top-up '
           'sip of air, and exhale slowly for six counts. Pause for one beat.',
     ),
+    GroundedReset(
+      id: 'waiting-on-scan-results',
+      situation: 'waiting_on_scan_results',
+      title: 'MyChart is open, breath is shallow',
+      subtitle: '2.5 minutes to step back from worst-case loops',
+      durationSeconds: 144,
+      evidenceMechanism: 'act_cognitive_defusion',
+      skepticNote: 'Does not pretend the scan is fine; helps step back from rehearsing twelve imagined outcomes.',
+      citationUrl: 'https://doi.org/10.1038/s41598-025-07280-3',
+      hapticPattern: HapticPattern(
+        cycles: 12,
+        inhaleMs: 4000,
+        topUpInhaleMs: 0,
+        exhaleMs: 6000,
+        pauseMs: 2000,
+        intensityMilli: 480,
+      ),
+      transcript:
+          'Lock the screen for two minutes or lay the phone face down beside you. '
+          'Breathe in quietly through your nose for four counts. Let the air out '
+          'slowly for six. Rest for two. Label the thought plainly: my mind is '
+          'writing a worst-case draft again.',
+    ),
+    GroundedReset(
+      id: 'infusion-bay-restless',
+      situation: 'infusion_bay_restless',
+      title: 'Two hours left on the pump',
+      subtitle: 'Quiet eyes-open exhale pacing in the chair',
+      durationSeconds: 150,
+      evidenceMechanism: 'cyclic_sighing_rct',
+      skepticNote: 'It will not shorten the infusion bag, but steady exhales lower jittery tension.',
+      citationUrl: 'https://doi.org/10.1016/j.xcrm.2022.100895',
+      hapticPattern: HapticPattern(
+        cycles: 12,
+        inhaleMs: 3000,
+        topUpInhaleMs: 1000,
+        exhaleMs: 6000,
+        pauseMs: 2500,
+        intensityMilli: 420,
+      ),
+      transcript:
+          'Keep your eyes open and let the arm with the line stay supported. '
+          'Take one normal breath in through your nose, add a short second sip '
+          'at the top, and let the exhale fall out slowly without forcing it.',
+    ),
+    GroundedReset(
+      id: 'before-sleep',
+      situation: 'before_sleep',
+      title: 'After everyone goes to sleep',
+      subtitle: 'Three quiet minutes for late-night racing thoughts',
+      durationSeconds: 180,
+      evidenceMechanism: 'cbt_i_stimulus_control',
+      skepticNote: 'Evidence comes mainly from insomnia trials; useful as a steady off-ramp, not a sedative.',
+      citationUrl: 'https://doi.org/10.1001/jamanetworkopen.2024.1650',
+      hapticPattern: HapticPattern(
+        cycles: 15,
+        inhaleMs: 4000,
+        topUpInhaleMs: 0,
+        exhaleMs: 6000,
+        pauseMs: 2000,
+        intensityMilli: 360,
+      ),
+      transcript:
+          'Dim the screen and let the clock face away from the bed. In for four, '
+          'out for six, rest for two. Tomorrow holds the clinic calendar. Tonight '
+          'only asks for one dark, quiet room.',
+    ),
   ];
 
   static const List<BoundaryScript> _scripts = [
@@ -306,6 +416,25 @@ final class ChairsideSeedBundle {
       body:
           'Quick update on [Partner]: we made it through today and [Partner] is resting. '
           'We will share more once we have energy on [Day]. No need to reply with questions.',
+    ),
+    BoundaryScript(
+      id: 'scan-week-quiet',
+      category: 'holding_boundaries_rest',
+      title: 'Scan week quiet mode',
+      promptHint:
+          'When waiting on portal results and notifications spike stress.',
+      body:
+          'It is scan week here, so we are keeping phones quiet until [Day]. '
+          'We will send one group update once we have actual news.',
+    ),
+    BoundaryScript(
+      id: 'no-advice-please',
+      category: 'shutting_down_unsolicited_cures',
+      title: 'No advice please',
+      promptHint: 'When relatives forward supplement or diet articles.',
+      body:
+          'Thank you for checking on us. Our oncology team is handling the protocol '
+          'decisions, so we are skipping outside articles and supplements right now.',
     ),
   ];
 
