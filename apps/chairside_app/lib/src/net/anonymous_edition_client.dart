@@ -42,12 +42,24 @@ final class AnonymousEditionHttpClient {
   Future<EditionPayload> fetchLatestEdition({
     DateTime? lastAcceptedPublishedAt,
   }) async {
+    final (payload, _) = await fetchLatestEditionWithRaw(
+      lastAcceptedPublishedAt: lastAcceptedPublishedAt,
+    );
+    return payload;
+  }
+
+  /// Fetches, Ed25519-verifies, and returns both the decoded payload and raw
+  /// signed envelope bytes so the app can cache and re-verify offline.
+  Future<(EditionPayload, Uint8List)> fetchLatestEditionWithRaw({
+    DateTime? lastAcceptedPublishedAt,
+  }) async {
     final uri = Uri.parse(editionEndpoint);
     final raw = await _fetchBytes(uri, maxEditionBytes);
-    return verifier.verifyAndDecode(
+    final payload = await verifier.verifyAndDecode(
       rawEnvelopeBytes: raw,
       lastAcceptedPublishedAt: lastAcceptedPublishedAt,
     );
+    return (payload, raw);
   }
 
   /// Fetches a user-requested reset `.m4a` and checks SHA-256 before returning bytes.

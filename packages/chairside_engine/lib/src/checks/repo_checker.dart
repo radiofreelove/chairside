@@ -613,6 +613,32 @@ final class RepoChecker {
       if (digest != meta['sha256']) {
         errors.add('SHA-256 mismatch for ${entry.key}.');
       }
+      if (entry.key.endsWith('.ttf')) {
+        final appFont = File(
+          p.join(
+            repoRoot,
+            'apps',
+            'chairside_app',
+            'assets',
+            'fonts',
+            entry.key,
+          ),
+        );
+        if (!appFont.existsSync()) {
+          errors.add(
+            'Missing bundled app font apps/chairside_app/assets/fonts/${entry.key}.',
+          );
+          continue;
+        }
+        final appBytes = appFont.readAsBytesSync();
+        if (appBytes.length != (meta['bytes']! as num).toInt()) {
+          errors.add('Byte count mismatch for bundled app font ${entry.key}.');
+        }
+        final appDigest = await sha256Hex(appBytes);
+        if (appDigest != meta['sha256']) {
+          errors.add('SHA-256 mismatch for bundled app font ${entry.key}.');
+        }
+      }
     }
     if (!File(p.join(repoRoot, 'THIRD_PARTY_NOTICES.md')).existsSync()) {
       errors.add('Missing THIRD_PARTY_NOTICES.md.');

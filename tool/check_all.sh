@@ -11,4 +11,4 @@ dart run chairside_engine check-sentence --example
 dart run chairside_engine wiki-export --out /tmp/chairside-wiki-check
 dart run chairside_site --offline-seed
 dart test apps/chairside_site
-flutter test apps/chairside_app/test
+(cd apps/chairside_app && flutter test)

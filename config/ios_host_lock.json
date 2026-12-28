@@ -5,6 +5,7 @@
   "targeted_device_family": "1,2",
   "files": {
     "apps/chairside_app/ios/.gitignore": "37380775aeb2499662b7aca80f4ac4c95ae827c3ba2bfa179aa3e9af4812c623",
+    "apps/chairside_app/ios/ExportOptions.plist": "5331eaf5671d53f6d05fb20898884b4cda84df2db41d874158662e3c16e67888",
     "apps/chairside_app/ios/Flutter/AppFrameworkInfo.plist": "da12038f9b2688a8a26160fea2609fa8fcb11421448c109f09c0f573efe7698d",
     "apps/chairside_app/ios/Flutter/Debug.xcconfig": "a82d7765b37116ee4821d2cd1d65942febf8032353757ffb0826eabde785b4a6",
     "apps/chairside_app/ios/Flutter/Release.xcconfig": "a82d7765b37116ee4821d2cd1d65942febf8032353757ffb0826eabde785b4a6",
@@ -16,7 +17,7 @@
     "apps/chairside_app/ios/Runner.xcworkspace/contents.xcworkspacedata": "46c3c9702ff7c5584e11c954d943cfb6e07fb26e3fbd072ddbc0f388aa352de1",
     "apps/chairside_app/ios/Runner.xcworkspace/xcshareddata/IDEWorkspaceChecks.plist": "dfa0f9bb85b95ccba9c6811adadf8cb407fb5d52088e89db83ebc308ec448542",
     "apps/chairside_app/ios/Runner.xcworkspace/xcshareddata/WorkspaceSettings.xcsettings": "11b247bc6796892d67c9a821d18604db4dd6a880981b34f38460b9866e6b247f",
-    "apps/chairside_app/ios/Runner/AppDelegate.swift": "3a2b52e0c494d17f7b9fd14052be3015d7a9ae91ddad7424ff7adc121ddd75a0",
+    "apps/chairside_app/ios/Runner/AppDelegate.swift": "bd08b5e53f8773a07f1cbe76d6a89f79533c378abaada4acb268e63db962e292",
     "apps/chairside_app/ios/Runner/Assets.xcassets/AppIcon.appiconset/Contents.json": "3b1e214f466ffedff74baa5598ad5c4421130eea6bc8d57b8fe23435e8280ae4",
     "apps/chairside_app/ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-1024x1024@1x.png": "7770183009e914112de7d8ef1d235a6a30c5834424858e0d2f8253f6b8d31926",
     "apps/chairside_app/ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-20x20@1x.png": "cab10a0d391ec5bc09ef50ce49e8ad401cee7ef03707ec0923a222c5c2b3d212",
