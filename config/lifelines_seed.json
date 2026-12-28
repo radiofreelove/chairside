@@ -19,7 +19,7 @@
       "kids_only": false,
       "tagline": "Two free home cleanings during active cancer care.",
       "what_it_actually_is": "Pairs households in active treatment with a local cleaning service for two free home visits.",
-      "who_really_qualifies": "Anyone currently in active cancer treatment in the US or Canada. No income cap applies.",
+      "who_really_qualifies": "People in active cancer treatment, surgery recovery, or hospice care in the US or Canada. No income cap applies.",
       "the_catch": "Covers general cleaning only, and partner spots depend on your ZIP code.",
       "apply_minutes": 10,
       "url": "https://cleaningforareason.org/patients/learn-more-apply-now/",
@@ -87,28 +87,28 @@
       "name": "Patient Advocate Foundation",
       "category": "money_and_bills",
       "kids_only": false,
-      "tagline": "Free case help for denials and co-pay aid.",
-      "what_it_actually_is": "Pairs you with a case guide for bill fights and co-pay aid.",
-      "who_really_qualifies": "US patients with major illness who meet set pay limits.",
-      "the_catch": "Single co-pay funds open and close fast when cash runs low.",
+      "tagline": "Free one-on-one case help and insurance appeals.",
+      "what_it_actually_is": "Gives you a free case guide to help fight bill errors and plan denials. Co-pay grants moved to TotalAssist.",
+      "who_really_qualifies": "US patients with a major health issue who need help with care bills or plan rules.",
+      "the_catch": "Case lines can get busy, and co-pay grants are run on the separate TotalAssist site.",
       "apply_minutes": 20,
       "url": "https://www.patientadvocate.org/",
       "live_status": "verify_on_site",
-      "status_note": "Check disease fund openings on the co-pay page."
+      "status_note": "Ask for case management; check TotalAssist for co-pay grants."
     },
     {
-      "id": "pan-foundation",
-      "name": "PAN Foundation",
+      "id": "totalassist",
+      "name": "TotalAssist (PAF & PAN Grant Portal)",
       "category": "money_and_bills",
       "kids_only": false,
-      "tagline": "Co-pay and ride grants for specialty cancer drugs.",
-      "what_it_actually_is": "Helps pay drug co-pays and clinic rides for insured people.",
-      "who_really_qualifies": "US patients under 400% to 500% of the federal poverty line.",
-      "the_catch": "Strict pay caps apply, and funds open and close fast.",
+      "tagline": "Shared grant site for PAF and PAN co-pay aid.",
+      "what_it_actually_is": "Single web site for drug co-pay and ride grants from the merged PAF and PAN groups.",
+      "who_really_qualifies": "US patients with valid plans who meet pay limits and fit an open grant fund.",
+      "the_catch": "Funds open and close fast when money runs low. Check your own health group on site.",
       "apply_minutes": 15,
-      "url": "https://www.panfoundation.org/",
+      "url": "https://totalassist.org/",
       "live_status": "verify_on_site",
-      "status_note": "Check live disease fund availability before applying."
+      "status_note": "Check specific disease fund on site"
     },
     {
       "id": "healthwell-foundation",
@@ -122,7 +122,7 @@
       "apply_minutes": 15,
       "url": "https://www.healthwellfoundation.org/",
       "live_status": "verify_on_site",
-      "status_note": "Confirm fund status directly on HealthWell."
+      "status_note": "Check specific disease fund on site"
     },
     {
       "id": "good-days",
@@ -181,18 +181,18 @@
       "status_note": "Submit requests as soon as clinic dates are set."
     },
     {
-      "id": "lazarex-cancer-foundation",
-      "name": "Lazarex Cancer Foundation",
+      "id": "mercy-medical-angels",
+      "name": "Mercy Medical Angels",
       "category": "travel_and_flights",
       "kids_only": false,
-      "tagline": "Travel and hotel payback for trial visits.",
-      "what_it_actually_is": "Pays back trip and hotel costs for a patient and guest.",
-      "who_really_qualifies": "Patients in FDA drug trials who pass a pay check.",
-      "the_catch": "Covers only FDA trial trips, not routine local clinic care.",
+      "tagline": "Free flights, gas cards, and rail help for care trips.",
+      "what_it_actually_is": "Arranges free plane seats, volunteer flights, gas cards, and train rides for far cancer care.",
+      "who_really_qualifies": "US patients who must travel for care and meet set pay and trip rules.",
+      "the_catch": "Needs lead time before your visit, and trip caps and income rules apply.",
       "apply_minutes": 25,
-      "url": "https://lazarex.org/",
+      "url": "https://www.mercymedical.org/",
       "live_status": "verify_on_site",
-      "status_note": "Check trial travel eligibility before booking."
+      "status_note": "Check travel lead-time rules and income caps on site."
     },
     {
       "id": "joes-house",

@@ -90,6 +90,7 @@ final class GeminiPipelineClient {
     this.budgetGuard,
     http.Client? httpClient,
     this.minSpacing = const Duration(seconds: 6),
+    this.timeout = const Duration(seconds: 30),
     DateTime Function()? clock,
   }) : _http = httpClient ?? http.Client(),
        _clock = clock ?? DateTime.now;
@@ -102,6 +103,9 @@ final class GeminiPipelineClient {
 
   /// Minimum spacing between calls enforcing `10 RPM` (`6s` default).
   final Duration minSpacing;
+
+  /// Per-request HTTP timeout (`30s` default).
+  final Duration timeout;
 
   final http.Client _http;
   final DateTime Function() _clock;
@@ -138,10 +142,11 @@ final class GeminiPipelineClient {
     String? thinkingLevel,
     double? temperature,
   }) {
+    final effectiveTemp = thinkingLevel == 'high' ? null : temperature;
     final genConfig = <String, Object?>{
       'max_output_tokens': maxOutputTokens,
       'thinking_level': ?thinkingLevel,
-      'temperature': ?temperature,
+      'temperature': ?effectiveTemp,
     };
     return <String, Object?>{
       'model': modelId,
@@ -292,11 +297,16 @@ final class GeminiPipelineClient {
     }
     _lastCallAt = _clock();
 
-    final resp = await _http.post(
-      endpoint,
-      headers: {'x-goog-api-key': apiKey, 'Content-Type': 'application/json'},
-      body: encodedBody,
-    );
+    final resp = await _http
+        .post(
+          endpoint,
+          headers: {
+            'x-goog-api-key': apiKey,
+            'Content-Type': 'application/json',
+          },
+          body: encodedBody,
+        )
+        .timeout(timeout);
     if (resp.statusCode != 200) {
       // Keep worst-case reservation debited on timeout/error so retries cannot overrun caps.
       throw StateError(
@@ -305,15 +315,36 @@ final class GeminiPipelineClient {
     }
 
     final decoded = jsonDecode(resp.body) as Map<String, Object?>;
-    final usage = GeminiUsage.fromJson(
-      decoded['usage'] as Map<String, Object?>?,
-    );
-    final actualCost = SpendCalculator.costForModel(
-      modelId: modelId,
-      inputTokens: usage.inputTokens,
-      billableOutputTokens: usage.billableOutputTokens,
-      audioSeconds: estimatedAudioSeconds,
-    );
+    final status = decoded['status'];
+    if (status != null && status != 'completed') {
+      throw StateError(
+        'Gemini interaction did not complete cleanly for $stage (status=$status).',
+      );
+    }
+
+    final rawUsage = decoded['usage'] as Map<String, Object?>?;
+    final usage = GeminiUsage.fromJson(rawUsage);
+    final int actualCost;
+    if (rawUsage == null || usage.totalTokens <= 0) {
+      // Keep worst-case reservation debited when usage metadata is missing or zero.
+      actualCost = worstCaseMicroUsd;
+    } else if (modelId == 'gemini-3.8-flash-tts') {
+      actualCost = usage.outputTokens > 0
+          ? SpendCalculator.flashTtsTokensMicroUsd(
+              usage.inputTokens,
+              usage.outputTokens,
+            )
+          : worstCaseMicroUsd;
+    } else if (usage.inputTokens <= 0) {
+      actualCost = worstCaseMicroUsd;
+    } else {
+      actualCost = SpendCalculator.costForModel(
+        modelId: modelId,
+        inputTokens: usage.inputTokens,
+        billableOutputTokens: usage.billableOutputTokens,
+        audioSeconds: estimatedAudioSeconds,
+      );
+    }
 
     if (budgetGuard != null && ledgerId != null) {
       await budgetGuard!.reconcileSuccess(

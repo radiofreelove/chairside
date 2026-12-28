@@ -17,9 +17,10 @@ final Uri liveEditionEndpoint = Uri.parse(
 /// Runs the `chairside_site` static builder CLI and returns a POSIX exit code.
 ///
 /// Supports `--edition-envelope <path>` (fail-closed Ed25519 verification of a
-/// local signed envelope), `--from-live-edge` (fetches `latest.json` via
-/// [SafeHttpClient], verifies HTTP 200 payloads fail-closed, and falls back to
-/// `config/` seeds only when offline or non-200), and optional `--out <dir>`.
+/// local signed envelope), `--from-live-edge` (fail-closed fetch and Ed25519
+/// verification of `latest.json` via [SafeHttpClient]), `--offline-seed`
+/// (explicit local seed build for tests and offline previews), and optional
+/// `--out <dir>`.
 Future<int> runSiteCli(
   List<String> args, {
   String? repoRoot,
@@ -41,7 +42,14 @@ Future<int> runSiteCli(
       negatable: false,
       help:
           'Fetch and verify https://readchairside.com/edition/v1/latest.json '
-          'before rendering the site.',
+          'before rendering the site (fails closed on error).',
+    )
+    ..addFlag(
+      'offline-seed',
+      negatable: false,
+      help:
+          'Render explicitly from local config/ seeds without live stories '
+          '(intended for local checks and unit tests).',
     )
     ..addOption(
       'out',
@@ -60,9 +68,14 @@ Future<int> runSiteCli(
 
   final envelopePath = parsed.option('edition-envelope')?.trim() ?? '';
   final fromLiveEdge = parsed.flag('from-live-edge');
-  if (envelopePath.isNotEmpty && fromLiveEdge) {
+  final offlineSeed = parsed.flag('offline-seed');
+  final modeCount =
+      (envelopePath.isNotEmpty ? 1 : 0) +
+      (fromLiveEdge ? 1 : 0) +
+      (offlineSeed ? 1 : 0);
+  if (modeCount != 1) {
     errSink.writeln(
-      'Pass either --edition-envelope or --from-live-edge, not both.',
+      'Pass exactly one of --edition-envelope, --from-live-edge, or --offline-seed.',
     );
     return 64;
   }
@@ -105,50 +118,48 @@ Future<int> runSiteCli(
     } else {
       final client = safeHttp ?? SafeHttpClient();
       final ownsClient = safeHttp == null;
-      ({
+      final ({
         int statusCode,
         Uri finalUrl,
         List<int> bytes,
         Map<String, String> headers,
-      })?
+      })
       response;
       try {
         response = await client.getBytes(liveEditionEndpoint);
       } catch (e) {
-        outSink.writeln(
-          'Live edition unavailable ($e); falling back to config/ seeds.',
-        );
+        errSink.writeln('Live edition fetch failed (fail-closed): $e');
+        return 1;
       } finally {
         if (ownsClient) {
           client.close();
         }
       }
 
-      if (response != null) {
-        if (response.statusCode != 200) {
-          outSink.writeln(
-            'Live edition returned HTTP ${response.statusCode}; '
-            'falling back to config/ seeds.',
-          );
-        } else {
-          try {
-            verifiedEdition = await verifier.verifyAndDecode(
-              rawEnvelopeBytes: Uint8List.fromList(response.bytes),
-            );
-            outSink.writeln(
-              'Verified live edition ${verifiedEdition.editionDate} '
-              '(${verifiedEdition.lifelines.length} lifelines, '
-              '${verifiedEdition.resets.length} resets).',
-            );
-          } catch (e) {
-            errSink.writeln(
-              'Live edition HTTP 200 failed Ed25519 verification: $e',
-            );
-            return 1;
-          }
-        }
+      if (response.statusCode != 200) {
+        errSink.writeln(
+          'Live edition returned HTTP ${response.statusCode} (fail-closed).',
+        );
+        return 1;
+      }
+      try {
+        verifiedEdition = await verifier.verifyAndDecode(
+          rawEnvelopeBytes: Uint8List.fromList(response.bytes),
+        );
+        outSink.writeln(
+          'Verified live edition ${verifiedEdition.editionDate} '
+          '(${verifiedEdition.lifelines.length} lifelines, '
+          '${verifiedEdition.resets.length} resets).',
+        );
+      } catch (e) {
+        errSink.writeln(
+          'Live edition HTTP 200 failed Ed25519 verification: $e',
+        );
+        return 1;
       }
     }
+  } else {
+    outSink.writeln('Rendering explicitly from offline config/ seeds.');
   }
 
   await ChairsideSiteBuilder(

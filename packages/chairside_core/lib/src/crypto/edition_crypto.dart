@@ -173,12 +173,52 @@ final class EditionSigner {
         .map((line) => line.trim())
         .where((line) => line.isNotEmpty && !line.startsWith('-----'))
         .join();
-    final der = base64Decode(body);
-    // RFC 8410 Ed25519 PKCS#8 private key encodes the 32-byte seed as its final 32 bytes.
-    if (der.length < 34) {
-      throw const FormatException('Invalid Ed25519 PKCS#8 DER key length.');
+    final Uint8List der;
+    try {
+      der = base64Decode(body);
+    } catch (_) {
+      throw const FormatException(
+        'Invalid RFC 8410 Ed25519 PKCS#8 private key.',
+      );
     }
-    final seed = der.sublist(der.length - 32);
+    // RFC 8410 Ed25519 PKCS#8 v1 (48 bytes) or v2 with optional attributes/publicKey:
+    // 30 <len> 02 01 <00|01> 30 05 06 03 2b 65 70 04 22 04 20 <32-byte seed>
+    if (der.length < 48 ||
+        der[0] != 0x30 ||
+        der[2] != 0x02 ||
+        der[3] != 0x01 ||
+        (der[4] != 0x00 && der[4] != 0x01)) {
+      throw const FormatException(
+        'Invalid RFC 8410 Ed25519 PKCS#8 private key.',
+      );
+    }
+    const ed25519AlgIdAndKeyHeader = <int>[
+      0x30,
+      0x05,
+      0x06,
+      0x03,
+      0x2b,
+      0x65,
+      0x70,
+      0x04,
+      0x22,
+      0x04,
+      0x20,
+    ];
+    for (var i = 0; i < ed25519AlgIdAndKeyHeader.length; i++) {
+      if (der[5 + i] != ed25519AlgIdAndKeyHeader[i]) {
+        throw const FormatException(
+          'Invalid RFC 8410 Ed25519 PKCS#8 private key.',
+        );
+      }
+    }
+    const seedOffset = 16;
+    if (der.length < seedOffset + 32) {
+      throw const FormatException(
+        'Invalid RFC 8410 Ed25519 PKCS#8 private key.',
+      );
+    }
+    final seed = der.sublist(seedOffset, seedOffset + 32);
     return EditionSigner._(keyId: keyId, seedBytes: seed);
   }
 

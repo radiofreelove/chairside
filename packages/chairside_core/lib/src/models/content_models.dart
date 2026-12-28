@@ -153,6 +153,7 @@ final class ResearchStory {
     this.caregiverRelevant = false,
     this.retracted = false,
     this.correctionNote,
+    this.publishedDate,
   });
 
   /// Parses a story from JSON.
@@ -181,6 +182,7 @@ final class ResearchStory {
       caregiverRelevant: json['caregiver_relevant'] as bool? ?? false,
       retracted: json['retracted'] as bool? ?? false,
       correctionNote: json['correction_note'] as String?,
+      publishedDate: json['published_date'] as String?,
     );
   }
 
@@ -232,6 +234,9 @@ final class ResearchStory {
   /// Public correction or retraction notice (`<= 80` words).
   final String? correctionNote;
 
+  /// Calendar publication date (`YYYY-MM-DD`) when known.
+  final String? publishedDate;
+
   /// Serializes this story to JSON.
   Map<String, Object?> toJson() => {
     'id': id,
@@ -250,6 +255,7 @@ final class ResearchStory {
     'caregiver_relevant': caregiverRelevant,
     'retracted': retracted,
     if (correctionNote != null) 'correction_note': correctionNote,
+    if (publishedDate != null) 'published_date': publishedDate,
   };
 }
 
@@ -695,6 +701,7 @@ final class CorrectionEntry {
     required this.actionKind,
     required this.publicNote,
     required this.createdAt,
+    this.targetTitle,
   });
 
   /// Parses a correction entry from JSON.
@@ -705,6 +712,7 @@ final class CorrectionEntry {
         actionKind: json['action_kind']! as String,
         publicNote: json['public_note']! as String,
         createdAt: json['created_at']! as String,
+        targetTitle: json['target_title'] as String?,
       );
 
   /// Entry ID.
@@ -722,6 +730,9 @@ final class CorrectionEntry {
   /// ISO-8601 UTC timestamp.
   final String createdAt;
 
+  /// Optional human-readable story headline or lifeline name.
+  final String? targetTitle;
+
   /// Serializes this entry to JSON.
   Map<String, Object?> toJson() => {
     'id': id,
@@ -729,6 +740,7 @@ final class CorrectionEntry {
     'action_kind': actionKind,
     'public_note': publicNote,
     'created_at': createdAt,
+    if (targetTitle != null) 'target_title': targetTitle,
   };
 }
 

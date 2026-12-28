@@ -40,8 +40,8 @@ abstract final class SpendCalculator {
   /// Per-call ceiling for drafting and triage text calls (`USD 0.05`).
   static const int perCallTextHardStopMicroUsd = 50000;
 
-  /// Per-call ceiling for auditor calls (`USD 0.06`).
-  static const int perCallAuditorHardStopMicroUsd = 60000;
+  /// Per-call ceiling for auditor calls (`USD 0.12`).
+  static const int perCallAuditorHardStopMicroUsd = 120000;
 
   /// Per-call ceiling for TTS audio calls (`USD 0.15`).
   static const int perCallTtsHardStopMicroUsd = 150000;
@@ -81,6 +81,16 @@ abstract final class SpendCalculator {
       throw ArgumentError('Token and duration counts must be non-negative.');
     }
     return textInTok + (audioSeconds * 25 * 18);
+  }
+
+  /// Integer cost for `gemini-3.8-flash-tts` from actual reported tokens.
+  ///
+  /// Uses USD 1.00/1M text input and USD 18.00/1M audio output tokens.
+  static int flashTtsTokensMicroUsd(int textInTok, int audioOutTok) {
+    if (textInTok < 0 || audioOutTok < 0) {
+      throw ArgumentError('Token counts must be non-negative.');
+    }
+    return textInTok + (audioOutTok * 18);
   }
 
   /// Computes billable output tokens defensively so hidden thought tokens count.

@@ -90,6 +90,11 @@ final class SourceRegistry {
     return items;
   }
 
+  static const Set<String> _umbrellaMultiFundHosts = {
+    'healthwellfoundation.org',
+    'totalassist.org',
+  };
+
   /// Classifies a lifeline HTTP probe without false-alarming on WAF/403/429 challenges.
   WatchdogProbeResult classifyLifelineProbe({
     required String lifelineId,
@@ -97,6 +102,8 @@ final class SourceRegistry {
     required bool dnsFailed,
     required String body,
     required int priorFailures,
+    String? configuredUrl,
+    String? finalUrl,
   }) {
     if (dnsFailed || httpStatus == 404 || httpStatus == 410) {
       final failures = priorFailures + 1;
@@ -131,10 +138,35 @@ final class SourceRegistry {
           shouldOpenBrokenIssue: false,
         );
       }
+      final configuredRoot = _registrableRoot(configuredUrl);
+      final finalRoot = _registrableRoot(finalUrl);
+      if (configuredRoot != null &&
+          finalRoot != null &&
+          configuredRoot != finalRoot) {
+        return WatchdogProbeResult(
+          lifelineId: lifelineId,
+          status: LifelineLiveStatus.verifyOnSite,
+          statusNote:
+              'Site redirected to $finalRoot; check live fund availability on site.',
+          consecutiveFetchFailures: 0,
+          shouldOpenBrokenIssue: false,
+        );
+      }
+      if ((finalRoot != null && _umbrellaMultiFundHosts.contains(finalRoot)) ||
+          (configuredRoot != null &&
+              _umbrellaMultiFundHosts.contains(configuredRoot))) {
+        return WatchdogProbeResult(
+          lifelineId: lifelineId,
+          status: LifelineLiveStatus.verifyOnSite,
+          statusNote: 'Site reachable; check live fund availability on site.',
+          consecutiveFetchFailures: 0,
+          shouldOpenBrokenIssue: false,
+        );
+      }
       return WatchdogProbeResult(
         lifelineId: lifelineId,
         status: LifelineLiveStatus.open,
-        statusNote: 'Checked live; no closed-grant notice found.',
+        statusNote: 'Site checked; no closed-grant notice found.',
         consecutiveFetchFailures: 0,
         shouldOpenBrokenIssue: false,
       );
@@ -146,6 +178,19 @@ final class SourceRegistry {
       consecutiveFetchFailures: 0,
       shouldOpenBrokenIssue: false,
     );
+  }
+
+  String? _registrableRoot(String? rawUrl) {
+    if (rawUrl == null || rawUrl.trim().isEmpty) return null;
+    final uri = Uri.tryParse(rawUrl.trim());
+    if (uri == null || uri.host.isEmpty) return null;
+    var host = uri.host.toLowerCase();
+    while (host.endsWith('.')) {
+      host = host.substring(0, host.length - 1);
+    }
+    final parts = host.split('.');
+    if (parts.length <= 2) return host;
+    return '${parts[parts.length - 2]}.${parts[parts.length - 1]}';
   }
 
   bool _looksLikeBotChallenge(String body) {

@@ -113,4 +113,32 @@ void main() {
       isFalse,
     );
   });
+
+  test(
+    'EditionSigner rejects non-Ed25519 PKCS#8 PEM without echoing raw secret',
+    () {
+      final bogusDer = List<int>.filled(48, 0x11)
+        ..[0] = 0x30
+        ..[1] = 0x2e
+        ..[2] = 0x02
+        ..[3] = 0x01
+        ..[4] = 0x00;
+      final bogusB64 = base64Encode(bogusDer);
+      final bogusPem =
+          '-----BEGIN PRIVATE KEY-----\n$bogusB64\n-----END PRIVATE KEY-----\n';
+      expect(
+        () => EditionSigner.fromPkcs8Pem(keyId: 'bad-oid', pem: bogusPem),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'message',
+            allOf(
+              contains('RFC 8410'),
+              isNot(contains(bogusB64.substring(0, 12))),
+            ),
+          ),
+        ),
+      );
+    },
+  );
 }
