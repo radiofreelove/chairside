@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -1069,6 +1070,143 @@ void main() {
       await tester.tap(find.text('Stop pacer'));
       await tester.pumpAndSettle();
       expect(find.text('Stop pacer'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'switching resets mid-download caches verified audio without playing over newly selected reset',
+    (tester) async {
+      final tmpDir = Directory.systemTemp.createTempSync('chairside_r4_audio_');
+      addTearDown(() {
+        if (tmpDir.existsSync()) tmpDir.deleteSync(recursive: true);
+      });
+
+      final fakeAudioBytes = Uint8List.fromList(
+        List<int>.generate(128, (i) => (i * 11) & 0xFF),
+      );
+      final fakeAudioSha = (await tester.runAsync(
+        () => sha256Hex(fakeAudioBytes),
+      ))!;
+      const audioUrl =
+          'https://readchairside.com/audio/v1/parked-car-before-clinic.abcdef123456.m4a';
+      final audioCompleter = Completer<Uint8List>();
+
+      final builtInResets = ChairsideSeedBundle.builtIn().resets;
+      final first = builtInResets.first;
+      final resetsWithAudio = <GroundedReset>[
+        GroundedReset(
+          id: first.id,
+          situation: first.situation,
+          title: first.title,
+          subtitle: first.subtitle,
+          durationSeconds: first.durationSeconds,
+          evidenceMechanism: first.evidenceMechanism,
+          skepticNote: first.skepticNote,
+          citationUrl: first.citationUrl,
+          hapticPattern: first.hapticPattern,
+          transcript: first.transcript,
+          audio: ResetAudioAsset(
+            url: audioUrl,
+            sha256: fakeAudioSha,
+            bytes: fakeAudioBytes.length,
+            durationSeconds: 93,
+            voiceId: 'gemini-3.8-vindemiatrix-v1',
+          ),
+        ),
+        ...builtInResets.skip(1),
+      ];
+
+      final client = (await tester.runAsync(() async {
+        final signer = EditionSigner.fromSeed(
+          keyId: '2027-01',
+          seedBytes: List<int>.generate(32, (i) => i + 23),
+        );
+        final pub = await signer.publicKeyBase64();
+        final env = await signer.signPayload(
+          EditionPayload(
+            editionDate: '2026-12-28',
+            publishedAt: DateTime.utc(2026, 12, 28, 12),
+            summary: 'Mid-download switch test edition.',
+            stories: const [],
+            drops: const [],
+            lifelines: ChairsideSeedBundle.builtIn().lifelines,
+            resets: resetsWithAudio,
+            corrections: const [],
+          ),
+        );
+        final rawEnv = Uint8List.fromList(
+          utf8.encode(jsonEncode(env.toJson())),
+        );
+        final verifier = EditionVerifier(
+          keySet: EditionKeySet(activeKeyId: '2027-01', keys: {'2027-01': pub}),
+        );
+        return AnonymousEditionHttpClient(
+          verifier: verifier,
+          fetchBytes: (uri, _) {
+            if (uri.toString() == audioUrl) {
+              return audioCompleter.future;
+            }
+            return Future<Uint8List>.value(rawEnv);
+          },
+        );
+      }))!;
+
+      final bridge = FakeHostBridge(
+        cachesDir: '${tmpDir.path}/caches',
+        supportDir: '${tmpDir.path}/support',
+      );
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(
+            size: Size(390, 844),
+            textScaler: TextScaler.linear(1.0),
+            disableAnimations: true,
+          ),
+          child: ChairsideApp(
+            key: const ValueKey('r4-audio-switch'),
+            hostBridge: bridge,
+            seedBundle: ChairsideSeedBundle.builtIn(),
+            editionClient: client,
+            initialPillarIndex: 2,
+          ),
+        ),
+      );
+      await _settleIo(tester);
+
+      await tester.ensureVisible(find.text('Play voice'));
+      await tester.tap(find.text('Play voice'));
+      for (var i = 0; i < 40; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 15)),
+        );
+        await tester.pump();
+        if (find.text('Downloading verified audio...').evaluate().isNotEmpty) {
+          break;
+        }
+      }
+      expect(find.text('Downloading verified audio...'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Before sleep'));
+      await tester.tap(find.text('Before sleep'));
+      await tester.pump();
+
+      await tester.runAsync(() async {
+        audioCompleter.complete(fakeAudioBytes);
+      });
+      await _settleIo(tester);
+
+      final cachedFile = File(
+        '${tmpDir.path}/caches/audio/parked-car-before-clinic.abcdef123456.m4a',
+      );
+      expect(cachedFile.existsSync(), isTrue);
+      expect(bridge.playedPaths, isEmpty);
+      expect(bridge.spokenTexts, isEmpty);
+      expect(find.text('Play voice'), findsOneWidget);
+      expect(find.text('Stop voice'), findsNothing);
     },
   );
 }

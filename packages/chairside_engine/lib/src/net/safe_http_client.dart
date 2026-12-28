@@ -123,6 +123,7 @@ final class SafeHttpClient {
     this.maxRedirects = 5,
     this.maxBodyBytes = 5 * 1024 * 1024,
     this.timeout = const Duration(seconds: 30),
+    this.perAddressConnectTimeout = const Duration(seconds: 5),
     this.maxSourceChars = 12000,
     Set<String>? blockedHosts,
   }) : _lookup = lookup ?? InternetAddress.lookup,
@@ -143,6 +144,7 @@ final class SafeHttpClient {
   }
 
   static final Object _pinnedZoneKey = Object();
+  static final Object _deadlineZoneKey = Object();
 
   late final http.Client _client;
   final Future<List<InternetAddress>> Function(String host) _lookup;
@@ -164,6 +166,9 @@ final class SafeHttpClient {
 
   /// Total request deadline across DNS, redirects, headers, and body (`30s`).
   final Duration timeout;
+
+  /// Maximum connect and TLS handshake time allowed per resolved IP address (`5s`).
+  final Duration perAddressConnectTimeout;
 
   /// Character cap applied when reading public source text (`12,000` chars).
   final int maxSourceChars;
@@ -191,20 +196,58 @@ final class SafeHttpClient {
           final pinned = (zonePinned != null && zonePinned.host == normalized)
               ? zonePinned
               : await validateUri(uri);
+          final effectiveDeadline =
+              (Zone.current[_deadlineZoneKey] as DateTime?) ??
+              DateTime.now().add(timeout);
           Object? lastError;
           StackTrace? lastStack;
           for (final addr in pinned.addresses) {
             if (cancelled) {
               throw const SocketException('Connection cancelled.');
             }
+            final remainingDeadline = effectiveDeadline.difference(
+              DateTime.now(),
+            );
+            if (remainingDeadline <= Duration.zero) {
+              throw const SafeHttpException('Request exceeded total deadline.');
+            }
+            final attemptBudget = remainingDeadline < perAddressConnectTimeout
+                ? remainingDeadline
+                : perAddressConnectTimeout;
+            final sw = Stopwatch()..start();
             try {
               final Socket socket;
               if (socketConnector != null) {
-                socket = await socketConnector!(addr, 443, pinned.host);
-              } else {
-                final tcp = await Socket.connect(addr, 443, timeout: timeout);
+                final connectFuture = socketConnector!(addr, 443, pinned.host);
                 try {
-                  socket = await SecureSocket.secure(tcp, host: pinned.host);
+                  socket = await connectFuture.timeout(attemptBudget);
+                } on TimeoutException {
+                  unawaited(
+                    connectFuture.then(
+                      (lateSocket) => lateSocket.destroy(),
+                      onError: (_) {},
+                    ),
+                  );
+                  rethrow;
+                }
+              } else {
+                final tcp = await Socket.connect(
+                  addr,
+                  443,
+                  timeout: attemptBudget,
+                );
+                try {
+                  final tlsRemaining = attemptBudget - sw.elapsed;
+                  if (tlsRemaining <= Duration.zero) {
+                    throw TimeoutException(
+                      'TLS handshake budget exhausted for ${addr.address}.',
+                      attemptBudget,
+                    );
+                  }
+                  socket = await SecureSocket.secure(
+                    tcp,
+                    host: pinned.host,
+                  ).timeout(tlsRemaining);
                 } catch (_) {
                   tcp.destroy();
                   rethrow;
@@ -218,6 +261,11 @@ final class SafeHttpClient {
               return socket;
             } on SocketException catch (e, st) {
               lastError = e;
+              lastStack = st;
+            } on TimeoutException catch (e, st) {
+              lastError = SocketException(
+                'Connect timed out for ${addr.address}: $e',
+              );
               lastStack = st;
             }
           }
@@ -332,7 +380,7 @@ final class SafeHttpClient {
           'ChairsideBot/1.0 (+https://readchairside.com/support)';
       final streamed = await runZoned(
         () => _client.send(req),
-        zoneValues: {_pinnedZoneKey: pinned},
+        zoneValues: {_pinnedZoneKey: pinned, _deadlineZoneKey: deadline},
       ).timeout(_remaining(deadline));
       if (streamed.statusCode >= 300 && streamed.statusCode < 400) {
         final loc = streamed.headers['location'];

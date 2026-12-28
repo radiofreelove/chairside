@@ -125,6 +125,13 @@ final class _ChairsideAppState extends State<ChairsideApp>
       ? _liveEdition!.resets
       : widget.seedBundle.resets;
 
+  String? get _currentSelectedResetId {
+    final resets = _activeResets;
+    if (resets.isEmpty) return null;
+    final idx = _selectedResetIndex < resets.length ? _selectedResetIndex : 0;
+    return resets[idx].id;
+  }
+
   List<CorrectionEntry> get _activeCorrections =>
       _liveEdition?.corrections ?? const [];
 
@@ -468,6 +475,7 @@ final class _ChairsideAppState extends State<ChairsideApp>
       return;
     }
 
+    final requestedResetId = reset.id;
     var fellBackOffline = false;
     final audio = reset.audio;
     if (audio != null) {
@@ -480,7 +488,7 @@ final class _ChairsideAppState extends State<ChairsideApp>
         );
       }
       if (localPath == null && widget.editionClient != null) {
-        if (mounted) {
+        if (mounted && _currentSelectedResetId == requestedResetId) {
           setState(() => _voiceStatus = 'Downloading verified audio...');
         }
         try {
@@ -501,12 +509,20 @@ final class _ChairsideAppState extends State<ChairsideApp>
       } else if (localPath == null) {
         fellBackOffline = true;
       }
+      if (!mounted || _currentSelectedResetId != requestedResetId) {
+        return;
+      }
       if (localPath != null) {
         final ok = await widget.hostBridge.audioPlay(
           path: localPath,
           title: reset.title,
         );
-        if (!mounted) return;
+        if (!mounted || _currentSelectedResetId != requestedResetId) {
+          if (ok) {
+            unawaited(widget.hostBridge.audioStop());
+          }
+          return;
+        }
         setState(() {
           _voicePlaying = ok;
           _voiceUsedAudioFile = ok;
@@ -521,8 +537,16 @@ final class _ChairsideAppState extends State<ChairsideApp>
       }
     }
 
+    if (!mounted || _currentSelectedResetId != requestedResetId) {
+      return;
+    }
     final ok = await widget.hostBridge.ttsSpeak(reset.transcript);
-    if (!mounted) return;
+    if (!mounted || _currentSelectedResetId != requestedResetId) {
+      if (ok) {
+        unawaited(widget.hostBridge.ttsStop());
+      }
+      return;
+    }
     setState(() {
       _voicePlaying = ok;
       _voiceUsedAudioFile = false;

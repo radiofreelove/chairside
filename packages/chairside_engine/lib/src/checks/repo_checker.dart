@@ -691,7 +691,12 @@ final class RepoChecker {
     }
     final ref = headRef ?? Platform.environment['GITHUB_HEAD_REF'] ?? '';
     if (ref.startsWith('stitch/')) {
-      final diff = _runGit(['diff', '--name-only', 'origin/main...HEAD']);
+      final diff = _runGit([
+        'diff',
+        '--no-renames',
+        '--name-only',
+        'origin/main...HEAD',
+      ]);
       String? diffStdout;
       if (diff.exitCode == 0) {
         diffStdout = diff.stdout as String;
@@ -703,7 +708,12 @@ final class RepoChecker {
           'origin/main',
         ]);
         if (hasOriginMain.exitCode != 0) {
-          final fallback = _runGit(['diff', '--name-only', 'HEAD~1...HEAD']);
+          final fallback = _runGit([
+            'diff',
+            '--no-renames',
+            '--name-only',
+            'HEAD~1...HEAD',
+          ]);
           if (fallback.exitCode == 0) {
             diffStdout = fallback.stdout as String;
           } else {
