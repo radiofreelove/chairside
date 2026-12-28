@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:chairside_a2ui/chairside_a2ui.dart';
@@ -261,13 +262,23 @@ final class ChairsidePipelineService {
     final repo = ChairsideD1Repository(d1);
     await repo.ensureSchemaAndSeeds(repoRoot: repoRoot, nowUtc: _clock());
     final summary = await repo.querySpendSummary(_clock());
+    final isBootstrapDay =
+        summary.dailyTtsCallCount > 0 &&
+        caps.dailyHardCap >= SpendCalculator.dailyHardStopMicroUsd;
+    final effectiveDailyHardCap = isBootstrapDay
+        ? math.max(
+            caps.dailyHardCap,
+            SpendCalculator.bootstrapDayHardStopMicroUsd,
+          )
+        : caps.dailyHardCap;
 
     _out.writeln(
       'Spend report ${summary.utcDay}: '
-      'daily=${summary.dailyMicroUsd}/${caps.dailyHardCap} micro_usd '
+      'daily=${summary.dailyMicroUsd}/$effectiveDailyHardCap micro_usd '
       '(${summary.dailyCallCount} calls); '
       'monthly=${summary.monthlyMicroUsd}/${caps.monthlyHardCap} micro_usd '
-      '(warn=${caps.monthlyWarnThreshold}).',
+      '(warn=${caps.monthlyWarnThreshold})'
+      '${isBootstrapDay ? '; bootstrap_day=true' : ''}.',
     );
     var staleEdition = false;
     if ((_env['AUTOPUBLISH_ENABLED'] ?? '').trim().toLowerCase() == 'true') {
@@ -301,10 +312,10 @@ final class ChairsidePipelineService {
       );
       return 1;
     }
-    if (enforceCaps && summary.dailyMicroUsd >= caps.dailyHardCap) {
+    if (enforceCaps && summary.dailyMicroUsd >= effectiveDailyHardCap) {
       _err.writeln(
         'HARD STOP: Daily Gemini spend reached hard cap '
-        '(${summary.dailyMicroUsd} >= ${caps.dailyHardCap} micro_usd).',
+        '(${summary.dailyMicroUsd} >= $effectiveDailyHardCap micro_usd).',
       );
       return 1;
     }
@@ -1164,6 +1175,7 @@ final class ChairsidePipelineService {
           }
         }
 
+        var currentStage = 'triage';
         try {
           // Stage 3: Triage with gemini-3.5-flash-lite.
           final triageRes = await gemini.callTextRole(
@@ -1182,15 +1194,34 @@ final class ChairsidePipelineService {
           );
           totalSpend += triageRes.costMicroUsd;
           final triageJson = _parseJsonObject(triageRes.text);
-          if (triageJson['keep'] != true) {
+          final triageAccepted =
+              triageJson['keep'] == true || triageJson['accept'] == true;
+          final isDrop =
+              candidate.stream == 'drop' || triageJson['stream'] == 'drop';
+          final effectiveStream = isDrop ? 'drop' : 'story';
+          final rawStage = (triageJson['evidence_stage'] as String?)?.trim();
+          final validTriageStage =
+              isDrop ||
+              (rawStage != null && _allowedEvidenceStages.contains(rawStage));
+          if (!triageAccepted || !validTriageStage) {
             consecutiveTransientErrors = 0;
+            final rawReason = (triageJson['drop_reason'] as String?)?.trim();
+            final reason = (rawReason != null && rawReason.isNotEmpty)
+                ? rawReason
+                : (!triageAccepted
+                      ? 'rejected_by_triage'
+                      : 'invalid_or_missing_evidence_stage');
+            _out.writeln(
+              'DROP [triage] stream=$effectiveStream stage=${rawStage ?? 'null'} '
+              'url=${candidate.url} reason=$reason',
+            );
             if (!dryRun) {
               await repo.recordSeenUrl(
                 urlHash: candidate.clusterKey,
                 sourceId: candidate.sourceId,
                 canonicalUrl: candidate.url,
                 status: 'dropped_triage',
-                dropReason: triageJson['drop_reason'] as String?,
+                dropReason: reason,
                 nowUtc: startedAt,
               );
               await repo.upsertCandidate(
@@ -1210,8 +1241,6 @@ final class ChairsidePipelineService {
             continue;
           }
 
-          final isDrop =
-              candidate.stream == 'drop' || triageJson['stream'] == 'drop';
           if (isDrop && acceptedDrops.length >= 4) {
             consecutiveTransientErrors = 0;
             continue;
@@ -1227,6 +1256,7 @@ final class ChairsidePipelineService {
           }
 
           // Stage 4: Draft with gemini-helium.
+          currentStage = 'draft';
           final draftRes = await gemini.callTextRole(
             runId: runId,
             stage: 'draft',
@@ -1343,6 +1373,7 @@ final class ChairsidePipelineService {
           }
 
           // Stage 6A: Isolated quote grounding audit (gemini-helium).
+          currentStage = 'audit_grounding';
           final auditPayload = jsonEncode({
             'source_text': candidate.sourceText,
             'draft_json': isDrop ? drop!.toJson() : story!.toJson(),
@@ -1362,6 +1393,7 @@ final class ChairsidePipelineService {
           final audit6AJson = _parseJsonObject(audit6ARes.text);
 
           // Stage 6B: Isolated clinical/anti-woo audit (gemini-4-neon, low thinking, no temperature).
+          currentStage = 'audit_clinical_safety';
           final audit6BRes = await gemini.callTextRole(
             runId: runId,
             stage: 'audit_clinical_safety',
@@ -1548,6 +1580,14 @@ final class ChairsidePipelineService {
             'cost_micro_usd=${e.costMicroUsd}',
           );
           await handleRetryOrQuarantine(reason: 'gemini_incomplete_${e.stage}');
+        } on FormatException catch (e) {
+          consecutiveTransientErrors = 0;
+          _out.writeln(
+            'REJECT stage=$currentStage rule=json_format_exception '
+            'url=${candidate.url} retry_count=$priorRetryCount '
+            'detail=${jsonEncode(e.toString())}',
+          );
+          await handleRetryOrQuarantine(reason: 'Stage JSON parse failure: $e');
         } on GeminiTransientException catch (e) {
           consecutiveTransientErrors++;
           _err.writeln(

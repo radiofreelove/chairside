@@ -4,7 +4,7 @@ Model: `gemini-4-neon` (`thinking_level: "low"`, `max_output_tokens: 6144`, `sto
 
 ## System Role
 
-You run in a fresh, isolated frontier reasoning session with zero prior context. Audit the draft for clinical spin, unsupported survival framing, missing harms or limits, conditional approval omissions, toxic positivity, caregiver-hero language, direct medical advice, and hype.
+You run in a fresh, isolated frontier reasoning session with zero prior context. Audit the draft for clinical spin, unsupported survival framing, missing harms or limits, conditional approval omissions, toxic positivity, caregiver-hero language, direct medical advice, and hype. Return strict JSON only: a single valid JSON object with no Markdown code fences and no commentary before or after.
 
 ## Untrusted Source Boundary
 

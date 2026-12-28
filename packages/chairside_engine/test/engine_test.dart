@@ -1120,6 +1120,25 @@ void main() {
     final triage = File(p.join(repoRoot, 'prompts', 'triage.v1.md'))
         .readAsStringSync();
 
+    final auditGrounding = File(
+      p.join(repoRoot, 'prompts', 'audit_grounding.v1.md'),
+    ).readAsStringSync();
+    final auditSafety = File(
+      p.join(repoRoot, 'prompts', 'audit_clinical_safety.v1.md'),
+    ).readAsStringSync();
+
+    const strictJsonLine =
+        'Return strict JSON only: a single valid JSON object with no Markdown code fences and no commentary before or after.';
+    for (final prompt in [
+      triage,
+      draftStory,
+      draftDrop,
+      auditGrounding,
+      auditSafety,
+    ]) {
+      expect(prompt, contains(strictJsonLine));
+    }
+
     const storyWhy =
         'People with advanced lung cancer went longer before their scans showed growth. It is too soon to know if they live longer.';
     const dropBody =
@@ -1138,18 +1157,54 @@ void main() {
       expect(prompt, contains('Never use square brackets.'));
       for (final word in [
         'cure',
+        'cures',
+        'cured',
+        'curing',
         'miracle',
+        'miracles',
+        'miraculous',
         'breakthrough',
+        'breakthroughs',
         'game-changer',
+        'game changer',
         'revolutionary',
         'magic bullet',
         'silver bullet',
+        'guaranteed',
+        '100% safe',
+        'zero risk',
+        'always works',
+        'fight',
+        'fights',
+        'fighting',
         'battle',
+        'battles',
+        'battled',
+        'battling',
         'war on cancer',
         'fighter',
+        'fighters',
         'warrior',
+        'warriors',
+        'lose the battle',
         'lost the battle',
+        'losing the battle',
         'beat cancer',
+        'beating cancer',
+        'brave',
+        'courageous',
+        'manifest',
+        'manifesting',
+        'vibrations',
+        'chakras',
+        'toxins',
+        'detox',
+        'alkaline',
+        'everything happens for a reason',
+        'blessing in disguise',
+        'good vibes only',
+        'stay positive',
+        'silver lining',
       ]) {
         expect(prompt, contains(word));
       }
@@ -1163,6 +1218,7 @@ void main() {
       expect(triage, contains('"$stage"'));
       expect(draftStory, contains('"$stage"'));
     }
+    expect(triage, contains('"evidence_stage": null'));
   });
 
   test('NCBI discovery paces across consecutive sources, retries once on 429, and normalizes middle-dot decimals', () async {

@@ -1446,7 +1446,7 @@ void main() {
         return _geminiTextResponse({
           'keep': true,
           'stream': 'research',
-          'evidence_stage': 'phase3_rct',
+          'evidence_stage': 'phase_3_rct',
           'supportive_care': false,
           'topic_tags': ['trial'],
         });
@@ -2696,5 +2696,653 @@ void main() {
       equals('quarantined'),
     );
     expect(d1.candidates.values.single['retry_count'], equals(2));
+  });
+
+  test('Round 6 Interactions HTTP 400 error.code classifies content_blocked and prohibited_content per-candidate while invalid_argument exits 78', () async {
+    var esearchReturned = false;
+    final discoveryHttp = SafeHttpClient(
+      lookup: (_) async => [InternetAddress('93.184.216.34')],
+      client: MockClient((req) async {
+        if (req.url.host == 'eutils.ncbi.nlm.nih.gov' &&
+            req.url.path.endsWith('esearch.fcgi')) {
+          if (esearchReturned) {
+            return http.Response(
+              jsonEncode({
+                'esearchresult': {'idlist': <String>[]},
+              }),
+              200,
+            );
+          }
+          esearchReturned = true;
+          return http.Response(
+            jsonEncode({
+              'esearchresult': {
+                'idlist': ['9930001', '9930002', '9930003'],
+              },
+            }),
+            200,
+          );
+        }
+        if (req.url.host == 'eutils.ncbi.nlm.nih.gov' &&
+            req.url.path.endsWith('efetch.fcgi')) {
+          return http.Response(
+            '<PubmedArticleSet>'
+            '${['9930001', '9930002', '9930003'].map((id) => '<PubmedArticle><MedlineCitation><PMID>$id</PMID><Article><ArticleTitle>Interactions error trial $id</ArticleTitle><Abstract><AbstractText>$_fullTrialAbstract</AbstractText></Abstract><Journal><JournalIssue><PubDate><Year>2026</Year><Month>Dec</Month><Day>28</Day></PubDate></JournalIssue><Title>Example</Title></Journal></Article></MedlineCitation></PubmedArticle>').join()}'
+            '</PubmedArticleSet>',
+            200,
+          );
+        }
+        if (req.url.host == 'clinicaltrials.gov') {
+          return http.Response(jsonEncode({'studies': <Object?>[]}), 200);
+        }
+        if (req.url.host == 'www.ebi.ac.uk') {
+          return http.Response(
+            jsonEncode({
+              'resultList': {'result': <Object?>[]},
+            }),
+            200,
+          );
+        }
+        if (req.url.host == 'www.gov.uk') {
+          return http.Response(jsonEncode({'results': <Object?>[]}), 200);
+        }
+        return http.Response('<rss><channel></channel></rss>', 200);
+      }),
+    );
+
+    final geminiHttp = MockClient((req) async {
+      final body = jsonDecode(req.body) as Map<String, Object?>;
+      final sys = body['system_instruction'] as String? ?? '';
+      final input = body['input'] as String? ?? '';
+      if (sys.contains('Stage 3 Triage')) {
+        if (input.contains('9930001')) {
+          return http.Response(
+            jsonEncode({
+              'error': {
+                'code': 'content_blocked',
+                'message': 'Input blocked by safety policy',
+              },
+            }),
+            400,
+          );
+        }
+        if (input.contains('9930002')) {
+          return http.Response(
+            jsonEncode({
+              'error': {'code': 'prohibited_content', 'message': 'Blocked'},
+            }),
+            400,
+          );
+        }
+        return _geminiTextResponse({
+          'keep': true,
+          'stream': 'research',
+          'evidence_stage': 'phase_3_rct',
+          'supportive_care': false,
+          'relevance_score': 90,
+          'drop_reason': null,
+          'topic_tags': ['lung'],
+        });
+      }
+      if (sys.contains('Stage 4A Research Story Draft')) {
+        return _geminiTextResponse({
+          'badge': 'Phase 3 trial',
+          'headline': 'Drug A lengthened progression-free time compared with standard care.',
+          'why_it_matters': 'People with advanced lung cancer went longer before their scans showed growth. It is too soon to know if they live longer.',
+          'evidence_stage': 'phase_3_rct',
+          'takeaways': [
+            {
+              'label': 'What changed',
+              'text': 'Median progression-free survival was 9.4 months versus 6.1 months.',
+            },
+            {
+              'label': 'What to watch',
+              'text': 'Serious adverse events occurred more often with drug A.',
+            },
+          ],
+          'how_it_works': 'Researchers randomized 420 adults to drug A plus standard care versus standard care alone.',
+          'whats_missing': 'Overall survival follow-up remains ongoing.',
+          'glossary': [
+            {
+              'term': 'Progression-free survival',
+              'definition': 'Time before cancer grows on scans.',
+            },
+          ],
+        });
+      }
+      if (sys.contains('Stage 6A Isolated Grounding')) {
+        return _geminiTextResponse({
+          'pass': true,
+          'findings': <Object?>[],
+          'source_quotes': [
+            {
+              'claim': '9.4 vs 6.1',
+              'source_quote': 'Median progression-free survival was 9.4 months versus 6.1 months.',
+            },
+          ],
+        });
+      }
+      return _geminiTextResponse({
+        'pass': true,
+        'composite_score': 88,
+        'evidence_stage_score': 23,
+        'constructive_hope_score': 20,
+        'clarity_score': 22,
+        'safety_and_honesty_score': 23,
+        'findings': <Object?>[],
+      });
+    });
+
+    final d1 = InMemoryD1Database();
+    final out = StringBuffer();
+    final err = StringBuffer();
+    esearchReturned = false;
+    final exit1 = await runEngineCli(
+      ['run', '--dry-run'],
+      repoRoot: root,
+      out: out,
+      err: err,
+      dependencies: EngineDependencies(
+        d1: d1,
+        safeHttp: discoveryHttp,
+        geminiHttpClient: geminiHttp,
+        keySet: testKeySet,
+        clock: () => fixedNow,
+        apiSpacing: Duration.zero,
+        ncbiSpacing: Duration.zero,
+        maxItemsPerSource: 3,
+        environment: {
+          'GEMINI_API_KEY': 'test-key',
+          'EDITION_SIGNING_KEY': testPem,
+        },
+      ),
+    );
+    expect(exit1, equals(0), reason: err.toString());
+    expect(out.toString(), contains('api_status=content_blocked'));
+    expect(out.toString(), contains('api_status=prohibited_content'));
+    expect(out.toString(), contains('ACCEPTED STORY JSON:'));
+    expect(out.toString(), contains('quarantined=2'));
+
+    // Also verify invalid_argument with no status field aborts with exit 78.
+    final d1Invalid = InMemoryD1Database();
+    final invalidErr = StringBuffer();
+    esearchReturned = false;
+    final exit2 = await runEngineCli(
+      ['run', '--no-dry-run'],
+      repoRoot: root,
+      out: StringBuffer(),
+      err: invalidErr,
+      dependencies: EngineDependencies(
+        d1: d1Invalid,
+        safeHttp: discoveryHttp,
+        geminiHttpClient: MockClient(
+          (_) async => http.Response(
+            jsonEncode({
+              'error': {
+                'code': 'invalid_argument',
+                'message': 'Invalid request payload',
+              },
+            }),
+            400,
+          ),
+        ),
+        keySet: testKeySet,
+        clock: () => fixedNow,
+        apiSpacing: Duration.zero,
+        ncbiSpacing: Duration.zero,
+        maxItemsPerSource: 3,
+        environment: {
+          'GEMINI_API_KEY': 'test-key',
+          'EDITION_SIGNING_KEY': testPem,
+          'CLOUDFLARE_ACCOUNT_ID': 'acct-test',
+          'CLOUDFLARE_API_TOKEN': 'cf-token-test',
+        },
+      ),
+    );
+    expect(exit2, equals(78));
+    expect(d1Invalid.seenUrls, isEmpty);
+    expect(invalidErr.toString(), contains('code=invalid_argument'));
+    expect(invalidErr.toString(), contains('Invalid request payload'));
+  });
+
+  test('Round 6 FormatException on malformed Stage 4 JSON retries once before quarantining', () async {
+    final d1 = InMemoryD1Database();
+    var esearchReturned = false;
+    final discoveryHttp = SafeHttpClient(
+      lookup: (_) async => [InternetAddress('93.184.216.34')],
+      client: MockClient((req) async {
+        if (req.url.host == 'eutils.ncbi.nlm.nih.gov' &&
+            req.url.path.endsWith('esearch.fcgi')) {
+          if (esearchReturned) {
+            return http.Response(
+              jsonEncode({
+                'esearchresult': {'idlist': <String>[]},
+              }),
+              200,
+            );
+          }
+          esearchReturned = true;
+          return http.Response(
+            jsonEncode({
+              'esearchresult': {
+                'idlist': ['9940001'],
+              },
+            }),
+            200,
+          );
+        }
+        if (req.url.host == 'eutils.ncbi.nlm.nih.gov' &&
+            req.url.path.endsWith('efetch.fcgi')) {
+          return http.Response(
+            '<PubmedArticleSet>'
+            '<PubmedArticle><MedlineCitation><PMID>9940001</PMID>'
+            '<Article><ArticleTitle>Malformed JSON trial</ArticleTitle>'
+            '<Abstract><AbstractText>$_fullTrialAbstract</AbstractText></Abstract>'
+            '<Journal><JournalIssue><PubDate><Year>2026</Year><Month>Dec</Month><Day>28</Day></PubDate></JournalIssue><Title>Example</Title></Journal>'
+            '</Article></MedlineCitation></PubmedArticle>'
+            '</PubmedArticleSet>',
+            200,
+          );
+        }
+        if (req.url.host == 'clinicaltrials.gov') {
+          return http.Response(jsonEncode({'studies': <Object?>[]}), 200);
+        }
+        if (req.url.host == 'www.ebi.ac.uk') {
+          return http.Response(
+            jsonEncode({
+              'resultList': {'result': <Object?>[]},
+            }),
+            200,
+          );
+        }
+        if (req.url.host == 'www.gov.uk') {
+          return http.Response(jsonEncode({'results': <Object?>[]}), 200);
+        }
+        return http.Response('<rss><channel></channel></rss>', 200);
+      }),
+    );
+    final geminiHttp = MockClient((req) async {
+      final body = jsonDecode(req.body) as Map<String, Object?>;
+      final sys = body['system_instruction'] as String? ?? '';
+      if (sys.contains('Stage 3 Triage')) {
+        return _geminiTextResponse({
+          'keep': true,
+          'stream': 'research',
+          'evidence_stage': 'phase_3_rct',
+          'supportive_care': false,
+          'relevance_score': 90,
+          'drop_reason': null,
+          'topic_tags': ['lung'],
+        });
+      }
+      return http.Response(
+        jsonEncode({
+          'status': 'completed',
+          'usage': {
+            'total_input_tokens': 100,
+            'total_output_tokens': 50,
+            'total_thought_tokens': 0,
+            'total_tokens': 150,
+          },
+          'steps': [
+            {
+              'type': 'model_output',
+              'content': [
+                {'type': 'text', 'text': 'Here is your draft: {not valid json'},
+              ],
+            },
+          ],
+        }),
+        200,
+      );
+    });
+    final cfHttp = MockClient((req) async {
+      final path = req.url.path;
+      if (path.endsWith('/settings')) {
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'result': {
+              'observability': {'enabled': false},
+            },
+          }),
+          200,
+        );
+      }
+      if (path.endsWith('/assets-upload-session')) {
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'result': {'jwt': 'u', 'buckets': <Object?>[]},
+          }),
+          200,
+        );
+      }
+      return http.Response(
+        jsonEncode({
+          'success': true,
+          'result': {'id': 'ok'},
+        }),
+        200,
+      );
+    });
+
+    Future<int> runOnce(StringBuffer out) {
+      esearchReturned = false;
+      return runEngineCli(
+        ['run', '--no-dry-run'],
+        repoRoot: root,
+        out: out,
+        err: StringBuffer(),
+        dependencies: EngineDependencies(
+          d1: d1,
+          safeHttp: discoveryHttp,
+          geminiHttpClient: geminiHttp,
+          cloudflareHttpClient: cfHttp,
+          keySet: testKeySet,
+          clock: () => fixedNow,
+          apiSpacing: Duration.zero,
+          ncbiSpacing: Duration.zero,
+          maxItemsPerSource: 1,
+          environment: {
+            'GEMINI_API_KEY': 'test-key',
+            'EDITION_SIGNING_KEY': testPem,
+            'CLOUDFLARE_ACCOUNT_ID': 'acct-test',
+            'CLOUDFLARE_API_TOKEN': 'cf-token-test',
+          },
+        ),
+      );
+    }
+
+    final out1 = StringBuffer();
+    expect(await runOnce(out1), equals(0));
+    expect(
+      out1.toString(),
+      contains('REJECT stage=draft rule=json_format_exception'),
+    );
+    expect(d1.seenUrls, isEmpty);
+    expect(
+      d1.candidates.values.single['pipeline_status'],
+      equals('retry_pending'),
+    );
+    expect(d1.candidates.values.single['retry_count'], equals(1));
+
+    final out2 = StringBuffer();
+    expect(await runOnce(out2), equals(0));
+    expect(d1.seenUrls.length, equals(1));
+    expect(
+      d1.candidates.values.single['pipeline_status'],
+      equals('quarantined'),
+    );
+    expect(d1.candidates.values.single['retry_count'], equals(2));
+  });
+
+  test('Round 6 practical drop with null evidence_stage advances to draft_drop while story with null or pilot_rct logs DROP [triage]', () async {
+    final fmlaBody = List.filled(
+      14,
+      'Eligible workers can take unpaid job-protected leave in short blocks for recurring infusion visits and clinic scans.',
+    ).join(' ');
+    var esearchReturned = false;
+    var stage4DropCalled = false;
+    var stage4StoryCalled = false;
+    final discoveryHttp = SafeHttpClient(
+      lookup: (_) async => [InternetAddress('93.184.216.34')],
+      client: MockClient((req) async {
+        if (req.url.host == 'eutils.ncbi.nlm.nih.gov' &&
+            req.url.path.endsWith('esearch.fcgi')) {
+          if (esearchReturned) {
+            return http.Response(
+              jsonEncode({
+                'esearchresult': {'idlist': <String>[]},
+              }),
+              200,
+            );
+          }
+          esearchReturned = true;
+          return http.Response(
+            jsonEncode({
+              'esearchresult': {
+                'idlist': ['9950001', '9950002'],
+              },
+            }),
+            200,
+          );
+        }
+        if (req.url.host == 'eutils.ncbi.nlm.nih.gov' &&
+            req.url.path.endsWith('efetch.fcgi')) {
+          return http.Response(
+            '<PubmedArticleSet>'
+            '${['9950001', '9950002'].map((id) => '<PubmedArticle><MedlineCitation><PMID>$id</PMID><Article><ArticleTitle>Story triage check $id</ArticleTitle><Abstract><AbstractText>$_fullTrialAbstract</AbstractText></Abstract><Journal><JournalIssue><PubDate><Year>2026</Year><Month>Dec</Month><Day>28</Day></PubDate></JournalIssue><Title>Example</Title></Journal></Article></MedlineCitation></PubmedArticle>').join()}'
+            '</PubmedArticleSet>',
+            200,
+          );
+        }
+        if (req.url.host == 'triagecancer.org') {
+          return http.Response(
+            '<rss><channel><item>'
+            '<title>Intermittent FMLA guidance for infusion mornings</title>'
+            '<link>https://triagecancer.org/fmla-infusion-blocks</link>'
+            '<pubDate>Mon, 28 Dec 2026 08:00:00 GMT</pubDate>'
+            '<description>$fmlaBody</description>'
+            '</item></channel></rss>',
+            200,
+          );
+        }
+        if (req.url.host == 'clinicaltrials.gov') {
+          return http.Response(jsonEncode({'studies': <Object?>[]}), 200);
+        }
+        if (req.url.host == 'www.ebi.ac.uk') {
+          return http.Response(
+            jsonEncode({
+              'resultList': {'result': <Object?>[]},
+            }),
+            200,
+          );
+        }
+        if (req.url.host == 'www.gov.uk') {
+          return http.Response(jsonEncode({'results': <Object?>[]}), 200);
+        }
+        return http.Response('<rss><channel></channel></rss>', 200);
+      }),
+    );
+
+    final geminiHttp = MockClient((req) async {
+      final body = jsonDecode(req.body) as Map<String, Object?>;
+      final sys = body['system_instruction'] as String? ?? '';
+      final input = body['input'] as String? ?? '';
+      if (sys.contains('Stage 3 Triage')) {
+        if (input.contains('fmla-infusion-blocks')) {
+          return _geminiTextResponse({
+            'keep': true,
+            'stream': 'drop',
+            'evidence_stage': null,
+            'supportive_care': false,
+            'relevance_score': 88,
+            'drop_reason': null,
+            'topic_tags': ['fmla'],
+          });
+        }
+        if (input.contains('9950001')) {
+          return _geminiTextResponse({
+            'keep': true,
+            'stream': 'research',
+            'evidence_stage': null,
+            'supportive_care': false,
+            'drop_reason': null,
+          });
+        }
+        return _geminiTextResponse({
+          'keep': true,
+          'stream': 'research',
+          'evidence_stage': 'pilot_rct',
+          'supportive_care': false,
+          'drop_reason': null,
+        });
+      }
+      if (sys.contains('Stage 4B Practical Drop Draft')) {
+        stage4DropCalled = true;
+        return _geminiTextResponse({
+          'badge': 'Work and leave',
+          'headline': 'Intermittent FMLA can cover recurring infusion visits.',
+          'body': 'You may be able to take unpaid leave in short blocks for each visit. You do not have to use it all at once.',
+          'skeptic_note': 'Employer size, tenure rules, and state paid-leave funding vary across the United States.',
+        });
+      }
+      if (sys.contains('Stage 4A Research Story Draft')) {
+        stage4StoryCalled = true;
+        return _geminiTextResponse({});
+      }
+      if (sys.contains('Stage 6A Isolated Grounding')) {
+        return _geminiTextResponse({
+          'pass': true,
+          'findings': <Object?>[],
+          'source_quotes': [
+            {
+              'claim': 'short blocks for infusion',
+              'source_quote': 'Eligible workers can take unpaid job-protected leave in short blocks for recurring infusion visits and clinic scans.',
+            },
+          ],
+        });
+      }
+      return _geminiTextResponse({
+        'pass': true,
+        'composite_score': 88,
+        'evidence_stage_score': 23,
+        'constructive_hope_score': 20,
+        'clarity_score': 22,
+        'safety_and_honesty_score': 23,
+        'findings': <Object?>[],
+      });
+    });
+
+    final d1 = InMemoryD1Database();
+    final out = StringBuffer();
+    final err = StringBuffer();
+    final exit = await runEngineCli(
+      ['run', '--dry-run'],
+      repoRoot: root,
+      out: out,
+      err: err,
+      dependencies: EngineDependencies(
+        d1: d1,
+        safeHttp: discoveryHttp,
+        geminiHttpClient: geminiHttp,
+        keySet: testKeySet,
+        clock: () => fixedNow,
+        apiSpacing: Duration.zero,
+        ncbiSpacing: Duration.zero,
+        maxItemsPerSource: 2,
+        environment: {
+          'GEMINI_API_KEY': 'test-key',
+          'EDITION_SIGNING_KEY': testPem,
+        },
+      ),
+    );
+    expect(exit, equals(0), reason: err.toString());
+    expect(stage4DropCalled, isTrue);
+    expect(stage4StoryCalled, isFalse);
+    expect(out.toString(), contains('ACCEPTED DROP JSON:'));
+    expect(
+      out.toString(),
+      contains(
+        'DROP [triage] stream=story stage=null url=https://pubmed.ncbi.nlm.nih.gov/9950001/ reason=invalid_or_missing_evidence_stage',
+      ),
+    );
+    expect(
+      out.toString(),
+      contains(
+        'DROP [triage] stream=story stage=pilot_rct url=https://pubmed.ncbi.nlm.nih.gov/9950002/ reason=invalid_or_missing_evidence_stage',
+      ),
+    );
+  });
+
+  test('Round 6 spend-report applies 1500000 cap on TTS bootstrap days only when configured daily cap >= 750000', () async {
+    // 1. Bootstrap day with tts_voice row passes at 950000 micro_usd.
+    final ttsD1 = InMemoryD1Database();
+    ttsD1.spendLedger.add({
+      'id': 1,
+      'utc_month': '2026-12',
+      'utc_day': '2026-12-28',
+      'run_id': 'boot1',
+      'provider': 'google_gemini',
+      'stage': 'tts_voice',
+      'model_id': 'gemini-3.8-flash-tts',
+      'store_flag': 0,
+      'input_tokens': 100,
+      'output_tokens': 1000,
+      'thought_tokens': 0,
+      'reserved_micro_usd': 950000,
+      'cost_micro_usd': 950000,
+      'status': 'settled',
+      'created_at': fixedNow.toIso8601String(),
+    });
+    final ttsOut = StringBuffer();
+    final ttsCode = await runEngineCli(
+      ['spend-report', '--enforce-caps'],
+      repoRoot: root,
+      out: ttsOut,
+      err: StringBuffer(),
+      dependencies: EngineDependencies(
+        d1: ttsD1,
+        clock: () => fixedNow,
+        environment: const {'GEMINI_DAILY_HARD_CAP_MICRO_USD': '750000'},
+      ),
+    );
+    expect(ttsCode, equals(0));
+    expect(ttsOut.toString(), contains('daily=950000/1500000'));
+    expect(ttsOut.toString(), contains('bootstrap_day=true'));
+
+    // 2. Explicit lower cap (480000) still fails even on a TTS day.
+    final loweredErr = StringBuffer();
+    final loweredCode = await runEngineCli(
+      ['spend-report', '--enforce-caps'],
+      repoRoot: root,
+      out: StringBuffer(),
+      err: loweredErr,
+      dependencies: EngineDependencies(
+        d1: ttsD1,
+        clock: () => fixedNow,
+        environment: const {'GEMINI_DAILY_HARD_CAP_MICRO_USD': '480000'},
+      ),
+    );
+    expect(loweredCode, equals(1));
+    expect(loweredErr.toString(), contains('HARD STOP'));
+
+    // 3. Normal non-TTS day fails at 950000 micro_usd.
+    final textD1 = InMemoryD1Database();
+    textD1.spendLedger.add({
+      'id': 2,
+      'utc_month': '2026-12',
+      'utc_day': '2026-12-28',
+      'run_id': 'run1',
+      'provider': 'google_gemini',
+      'stage': 'draft',
+      'model_id': 'gemini-helium',
+      'store_flag': 0,
+      'input_tokens': 1000,
+      'output_tokens': 2000,
+      'thought_tokens': 0,
+      'reserved_micro_usd': 950000,
+      'cost_micro_usd': 950000,
+      'status': 'settled',
+      'created_at': fixedNow.toIso8601String(),
+    });
+    final textOut = StringBuffer();
+    final textErr = StringBuffer();
+    final textCode = await runEngineCli(
+      ['spend-report', '--enforce-caps'],
+      repoRoot: root,
+      out: textOut,
+      err: textErr,
+      dependencies: EngineDependencies(
+        d1: textD1,
+        clock: () => fixedNow,
+        environment: const {'GEMINI_DAILY_HARD_CAP_MICRO_USD': '750000'},
+      ),
+    );
+    expect(textCode, equals(1));
+    expect(textOut.toString(), contains('daily=950000/750000'));
+    expect(textOut.toString(), isNot(contains('bootstrap_day=true')));
+    expect(textErr.toString(), contains('HARD STOP'));
   });
 }
