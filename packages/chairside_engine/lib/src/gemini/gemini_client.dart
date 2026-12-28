@@ -19,7 +19,7 @@ final class GeminiTransientException implements Exception {
   String toString() => 'GeminiTransientException: $message';
 }
 
-/// Error thrown for permanent Gemini API config, auth, or billing failures (any non-`200` status except `429` and `5xx`, including `402`).
+/// Error thrown for permanent Gemini API config, auth, or billing failures (any non-`200` status except `429`, `5xx`, and content-blocked `400`s, including `402`).
 final class GeminiConfigException implements Exception {
   /// Creates a permanent Gemini configuration, authentication, or billing exception.
   const GeminiConfigException(this.message, {this.statusCode});
@@ -32,6 +32,56 @@ final class GeminiConfigException implements Exception {
 
   @override
   String toString() => 'GeminiConfigException: $message';
+}
+
+/// Error thrown when Gemini rejects a single candidate on HTTP `400` due to content, safety, or recitation blocking.
+final class GeminiContentBlockedException implements Exception {
+  /// Creates a content-blocked exception.
+  const GeminiContentBlockedException({
+    required this.stage,
+    required this.statusCode,
+    required this.apiStatus,
+    required this.sanitizedMessage,
+  });
+
+  /// Pipeline stage that triggered the block.
+  final String stage;
+
+  /// HTTP status code (typically `400`).
+  final int statusCode;
+
+  /// Sanitized API error status string.
+  final String apiStatus;
+
+  /// Sanitized API error message with any secret-like values redacted.
+  final String sanitizedMessage;
+
+  @override
+  String toString() =>
+      'GeminiContentBlockedException($stage, HTTP $statusCode, $apiStatus): $sanitizedMessage';
+}
+
+/// Error thrown when an HTTP `200` Gemini response returns a status other than `'completed'`.
+final class GeminiIncompleteException implements Exception {
+  /// Creates an incomplete Gemini interaction exception.
+  const GeminiIncompleteException({
+    required this.stage,
+    required this.status,
+    this.costMicroUsd = 0,
+  });
+
+  /// Pipeline stage that ended incomplete.
+  final String stage;
+
+  /// Status string returned by the Gemini API.
+  final String status;
+
+  /// Settled `micro_usd` cost reconciled in D1 before raising.
+  final int costMicroUsd;
+
+  @override
+  String toString() =>
+      'GeminiIncompleteException($stage, status=$status, cost=$costMicroUsd micro_usd)';
 }
 
 /// Parsed token usage returned by the Google Gemini Interactions API.
@@ -121,8 +171,10 @@ final class GeminiPipelineClient {
     this.minSpacing = const Duration(seconds: 6),
     this.timeout = const Duration(seconds: 180),
     DateTime Function()? clock,
+    StringSink? errorSink,
   }) : _http = httpClient ?? http.Client(),
-       _clock = clock ?? DateTime.now;
+       _clock = clock ?? DateTime.now,
+       _errorSink = errorSink ?? stderr;
 
   /// Google AI Studio API key (`'Chairside'`), always passed via header.
   final String apiKey;
@@ -138,6 +190,7 @@ final class GeminiPipelineClient {
 
   final http.Client _http;
   final DateTime Function() _clock;
+  final StringSink _errorSink;
   DateTime? _lastCallAt;
 
   /// Default prebuilt Gemini TTS voice for grounded resets.
@@ -358,6 +411,57 @@ final class GeminiPipelineClient {
         'Gemini API returned HTTP ${resp.statusCode} for $stage.',
       );
     }
+    if (resp.statusCode == 400) {
+      var apiCode = '400';
+      var apiStatus = '';
+      var apiMessage = '';
+      var apiDetails = '';
+      try {
+        final decodedErr = jsonDecode(resp.body);
+        if (decodedErr is Map<Object?, Object?>) {
+          final errObj = decodedErr['error'];
+          if (errObj is Map<Object?, Object?>) {
+            apiCode = '${errObj['code'] ?? '400'}';
+            apiStatus = _sanitizeGeminiError(
+              '${errObj['status'] ?? ''}',
+              apiKey,
+            );
+            apiMessage = _sanitizeGeminiError(
+              '${errObj['message'] ?? ''}',
+              apiKey,
+            );
+            final details = errObj['details'];
+            if (details != null) {
+              apiDetails = _sanitizeGeminiError(jsonEncode(details), apiKey);
+            }
+          } else {
+            apiMessage = _sanitizeGeminiError(resp.body, apiKey);
+          }
+        }
+      } catch (_) {
+        apiMessage = _sanitizeGeminiError(resp.body, apiKey);
+      }
+      _errorSink.writeln(
+        'GEMINI HTTP 400 ($stage, model=$modelId): '
+        'code=$apiCode status=$apiStatus message=$apiMessage',
+      );
+      final combined = '$apiStatus $apiMessage $apiDetails'.toLowerCase();
+      if (RegExp(
+        r'(recitation|safety|content_blocked|prohibited_content|block_reason)',
+      ).hasMatch(combined)) {
+        throw GeminiContentBlockedException(
+          stage: stage,
+          statusCode: 400,
+          apiStatus: apiStatus.isEmpty ? 'CONTENT_BLOCKED' : apiStatus,
+          sanitizedMessage: apiMessage,
+        );
+      }
+      throw GeminiConfigException(
+        'Gemini API returned permanent config/auth/billing HTTP 400 for $stage '
+        '(model=$modelId, status=$apiStatus): $apiMessage',
+        statusCode: 400,
+      );
+    }
     if (resp.statusCode != 200) {
       // Keep worst-case reservation debited on error so retries cannot overrun caps.
       throw GeminiConfigException(
@@ -367,13 +471,6 @@ final class GeminiPipelineClient {
     }
 
     final decoded = jsonDecode(resp.body) as Map<String, Object?>;
-    final status = decoded['status'];
-    if (status != null && status != 'completed') {
-      throw StateError(
-        'Gemini interaction did not complete cleanly for $stage (status=$status).',
-      );
-    }
-
     final rawUsage = decoded['usage'] as Map<String, Object?>?;
     final usage = GeminiUsage.fromJson(rawUsage);
     final int actualCost;
@@ -408,6 +505,15 @@ final class GeminiPipelineClient {
       );
     }
 
+    final status = decoded['status'];
+    if (status != null && status != 'completed') {
+      throw GeminiIncompleteException(
+        stage: stage,
+        status: '$status',
+        costMicroUsd: actualCost,
+      );
+    }
+
     final steps = decoded['steps'] as List<Object?>? ?? const [];
     final textParts = <String>[];
     String? audioData;
@@ -432,5 +538,21 @@ final class GeminiPipelineClient {
       usage: usage,
       costMicroUsd: actualCost,
     );
+  }
+
+  static String _sanitizeGeminiError(String raw, String apiKey) {
+    var sanitized = raw;
+    if (apiKey.isNotEmpty) {
+      sanitized = sanitized.replaceAll(apiKey, '[REDACTED]');
+    }
+    sanitized = sanitized
+        .replaceAll(RegExp(r'AIza[0-9A-Za-z_-]{16,}'), '[REDACTED]')
+        .replaceAll(RegExp(r'''key=[^&\s"']+'''), 'key=[REDACTED]')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    if (sanitized.length > 240) {
+      return sanitized.substring(0, 240);
+    }
+    return sanitized;
   }
 }

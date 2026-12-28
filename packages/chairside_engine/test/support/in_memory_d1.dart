@@ -319,6 +319,14 @@ final class InMemoryD1Database implements D1Queryable {
       };
       return const [];
     }
+    if (normalized.contains('FROM candidates WHERE cluster_key = ?')) {
+      final row = candidates[params[0]! as String];
+      return row == null
+          ? const []
+          : [
+              {'retry_count': row['retry_count'] ?? 0},
+            ];
+    }
     if (upper.startsWith('INSERT OR REPLACE INTO CANDIDATES')) {
       final key = params[0]! as String;
       candidates[key] = {
@@ -330,9 +338,9 @@ final class InMemoryD1Database implements D1Queryable {
         'published_on': params[5],
         'source_text': params[6],
         'license_tier': params[7],
-        'retry_count': 0,
-        'pipeline_status': params[8],
-        'decision_at': params[9],
+        'retry_count': params[8],
+        'pipeline_status': params[9],
+        'decision_at': params[10],
         'source_text_purged_at': null,
       };
       return const [];

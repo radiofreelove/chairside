@@ -509,6 +509,18 @@ final class ChairsideD1Repository {
     );
   }
 
+  /// Returns the stored retry count for [clusterKey], or `0` if absent.
+  Future<int> getCandidateRetryCount(String clusterKey) async {
+    final rows = await d1.query(
+      'SELECT retry_count FROM candidates WHERE cluster_key = ?',
+      [clusterKey],
+    );
+    if (rows.isEmpty) {
+      return 0;
+    }
+    return (rows.first['retry_count'] as num?)?.toInt() ?? 0;
+  }
+
   /// Inserts or updates a candidate record in `candidates`.
   Future<void> upsertCandidate({
     required String clusterKey,
@@ -519,13 +531,14 @@ final class ChairsideD1Repository {
     required String publishedOn,
     required String? sourceText,
     required String licenseTier,
+    int retryCount = 0,
     required String pipelineStatus,
     required DateTime? decisionAt,
   }) async {
     await d1.query(
       'INSERT OR REPLACE INTO candidates '
       '(cluster_key, stream, source_id, url, title, published_on, source_text, license_tier, retry_count, pipeline_status, decision_at, source_text_purged_at) '
-      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, NULL)',
+      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)',
       [
         clusterKey,
         stream,
@@ -535,6 +548,7 @@ final class ChairsideD1Repository {
         publishedOn,
         sourceText,
         licenseTier,
+        retryCount,
         pipelineStatus,
         decisionAt?.toUtc().toIso8601String(),
       ],

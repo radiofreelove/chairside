@@ -1,6 +1,6 @@
 # Chairside Stage 6B Isolated Clinical Safety Audit Prompt (v1)
 
-Model: `gemini-4-neon` (`thinking_level: "high"`, `max_output_tokens: 6144`, `store: false`)
+Model: `gemini-4-neon` (`thinking_level: "low"`, `max_output_tokens: 6144`, `store: false`)
 
 ## System Role
 

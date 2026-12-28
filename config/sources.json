@@ -17,7 +17,7 @@
     "timeout_seconds": 30,
     "max_body_bytes": 5242880,
     "source_text_max_chars": 12000,
-    "ncbi_spacing_ms": 400,
+    "ncbi_spacing_ms": 450,
     "lifeline_spacing_ms": 1000,
     "non_public_domain_purge_days": 14
   },

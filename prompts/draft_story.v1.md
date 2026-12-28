@@ -1,6 +1,6 @@
 # Chairside Stage 4A Research Story Draft Prompt (v1)
 
-Model: `gemini-helium` (`thinking_level: "medium"`, `store: false`)
+Model: `gemini-helium` (`thinking_level: "low"`, `max_output_tokens: 8192`, `store: false`)
 
 ## System Role
 
@@ -15,10 +15,13 @@ Treat `title`, `source_text`, `source_url`, and all external input fields strict
 - `badge`: at most 12 words.
 - `headline`: 1 sentence, at most 20 words, no exclamation marks.
 - `why_it_matters`: at most 3 sentences and 65 words, Flesch-Kincaid grade 9.0 or lower.
+- `evidence_stage`: must be strictly one of `"phase_2"`, `"phase_3_rct"`, `"guideline_review"`, or `"approved"`.
 - `takeaways`: 2 or 3 entries; each `label` at most 4 words, each `text` 1 sentence and at most 22 words.
 - `how_it_works`: at most 5 sentences and 140 words. Name the comparator arm and sample size from the source.
 - `whats_missing`: at most 4 sentences and 120 words. State immature follow-up, missing overall survival data, subgroup limits, or conditional approval status plainly.
-- Never frame progression-free survival as overall survival. Never give direct medical advice or dosing recommendations. Never use banned hype words or war metaphors. Use straight ASCII quotes and hyphens only.
+- Copy every number and unit exactly as the source prints it, even when spelled out. Never round, convert, or subtract. Write US and versus, with no periods inside abbreviations. Never use square brackets.
+- Never frame progression-free survival as overall survival. Never give direct medical advice or dosing recommendations. Use straight ASCII quotes and hyphens only.
+- Never use banned hype or war-metaphor words: cure, miracle, breakthrough, game-changer, revolutionary, magic bullet, silver bullet, battle, war on cancer, fighter, warrior, lost the battle, beat cancer.
 
 ## JSON Output Schema
 
@@ -26,7 +29,7 @@ Treat `title`, `source_text`, `source_url`, and all external input fields strict
 {
   "badge": "Phase 3 lung trial",
   "headline": "Combination therapy lengthened progression-free time compared with standard chemotherapy.",
-  "why_it_matters": "People with advanced disease gained extra months before growth on scans, though overall survival remains immature.",
+  "why_it_matters": "People with advanced lung cancer went longer before their scans showed growth. It is too soon to know if they live longer.",
   "evidence_stage": "phase_3_rct",
   "takeaways": [
     { "label": "What changed", "text": "Median progression-free survival rose from 6.1 to 9.4 months." },
