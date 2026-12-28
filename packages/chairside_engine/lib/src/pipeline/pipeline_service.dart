@@ -152,10 +152,10 @@ final class ChairsidePipelineService {
       return 1;
     }
     await repo.ensureSchemaAndSeeds(repoRoot: repoRoot, nowUtc: _clock());
-    final lifelines = await repo.listLifelines();
-    if (lifelines.length < 24) {
+    final lifelineCounts = await repo.countLifelines();
+    if (lifelineCounts.total < 24 || lifelineCounts.active < 20) {
       _err.writeln(
-        'Expected at least 24 seeded lifelines in D1, found ${lifelines.length}.',
+        'Expected at least 24 seeded lifelines (20 active) in D1, found total=${lifelineCounts.total}, active=${lifelineCounts.active}.',
       );
       return 1;
     }
@@ -199,7 +199,7 @@ final class ChairsidePipelineService {
           modelId: ping.modelId,
           systemInstruction: 'Return strict JSON: {"ok": true}',
           prompt: 'Health check ping.',
-          maxOutputTokens: 32,
+          maxOutputTokens: 256,
           thinkingLevel: ping.thinking,
           perCallCapMicroUsd: ping.cap,
         );
@@ -209,21 +209,39 @@ final class ChairsidePipelineService {
     }
 
     _out.writeln(
-      'Smoke OK. Key=${keySet.activeKeyId}, lifelines=${lifelines.length}, '
+      'Smoke OK. Key=${keySet.activeKeyId}, lifelines=${lifelineCounts.active}/${lifelineCounts.total}, '
       'monthlyCap=${caps.monthlyHardCap}, geminiLive=$liveSummary.',
     );
     return 0;
   }
 
   /// Queries D1 spend ledger totals and enforces daily/monthly hard caps.
-  Future<int> runSpendReport({required bool enforceCaps}) async {
+  Future<int> runSpendReport({
+    required bool enforceCaps,
+    bool offline = false,
+  }) async {
     final caps = _resolveSpendCaps();
-    final d1 = _buildD1OrNull();
-    if (d1 == null) {
+    if (offline) {
       if (enforceCaps &&
           caps.monthlyHardCap > SpendCalculator.monthlyHardStopMicroUsd) {
         _err.writeln('Monthly hard cap exceeds USD 15.00.');
         return 1;
+      }
+      _out.writeln(
+        'Monthly warn: ${caps.monthlyWarnThreshold} micro_usd; '
+        'Monthly hard stop: ${caps.monthlyHardCap} micro_usd; '
+        'Daily hard stop: ${caps.dailyHardCap} micro_usd (offline check).',
+      );
+      return 0;
+    }
+
+    final d1 = _buildD1OrNull();
+    if (d1 == null) {
+      if (enforceCaps) {
+        _err.writeln(
+          'Missing CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_D1_DATABASE_ID, or CLOUDFLARE_API_TOKEN for spend-report --enforce-caps.',
+        );
+        return 78;
       }
       _out.writeln(
         'Monthly warn: ${caps.monthlyWarnThreshold} micro_usd; '
@@ -245,6 +263,19 @@ final class ChairsidePipelineService {
       'monthly=${summary.monthlyMicroUsd}/${caps.monthlyHardCap} micro_usd '
       '(warn=${caps.monthlyWarnThreshold}).',
     );
+    if ((_env['AUTOPUBLISH_ENABLED'] ?? '').trim().toLowerCase() == 'true') {
+      final latest = await repo.getLatestEdition();
+      final latestDt = latest == null
+          ? null
+          : DateTime.tryParse(latest.publishedAt)?.toUtc();
+      if (latestDt == null ||
+          _clock().toUtc().difference(latestDt) > const Duration(hours: 36)) {
+        _err.writeln(
+          'WARNING stale-edition: AUTOPUBLISH_ENABLED is true and newest edition is older than 36 hours '
+          '(last=${latest?.publishedAt ?? "none"}).',
+        );
+      }
+    }
     if (summary.monthlyMicroUsd >= caps.monthlyWarnThreshold) {
       _err.writeln(
         'WARNING: Monthly Gemini spend reached warn threshold '
@@ -327,7 +358,7 @@ final class ChairsidePipelineService {
         try {
           final resp = await safeHttp.getText(
             Uri.parse(item.url),
-            enforceSourceCharCap: true,
+            enforceSourceCharCap: false,
           );
           statusCode = resp.statusCode;
           body = resp.body;
@@ -734,46 +765,65 @@ final class ChairsidePipelineService {
           })
         >[];
     String? targetTitle;
-    if (action == 'retract-story' || action == 'correct-story') {
-      final isRetract = action == 'retract-story';
+    CorrectionEntry? createdEntry;
+    if (action == 'retract-story' ||
+        action == 'correct-story' ||
+        action == 'retract-item' ||
+        action == 'correct-item') {
+      final isRetract = action == 'retract-story' || action == 'retract-item';
       final existingItem = await repo.getPublishedItem(cleanTarget);
-      if (existingItem != null && existingItem.itemKind == 'story') {
+      if (existingItem != null) {
         final decodedItem =
             jsonDecode(existingItem.itemJson) as Map<String, Object?>;
         targetTitle = decodedItem['headline'] as String?;
       }
-      await repo.updatePublishedStoryStatus(
+      await repo.updatePublishedItemStatus(
         itemId: cleanTarget,
         retracted: isRetract,
         note: cleanNote,
         nowUtc: now,
       );
-      await repo.insertCorrection(
-        CorrectionEntry(
-          id: 'corr-${now.millisecondsSinceEpoch}',
-          targetId: cleanTarget,
-          actionKind: action,
-          publicNote: cleanNote,
-          createdAt: now.toIso8601String(),
-          targetTitle: targetTitle,
-        ),
+      createdEntry = CorrectionEntry(
+        id: 'corr-${now.millisecondsSinceEpoch}',
+        targetId: cleanTarget,
+        actionKind: action,
+        publicNote: cleanNote,
+        createdAt: now.toIso8601String(),
+        targetTitle: targetTitle,
       );
+      await repo.insertCorrection(createdEntry);
 
       // Re-sign any archived editions containing cleanTarget so old JSON files
-      // never continue serving retracted text.
+      // never continue serving retracted text. Fail closed if re-signing fails.
       final keySet = _loadKeySet();
       final signer = EditionSigner.fromPkcs8Pem(
         keyId: keySet.activeKeyId,
         pem: signingPem,
       );
       final verifier = EditionVerifier(keySet: keySet);
+      final catalog = ChairsideA2uiCatalog.fromJson(
+        jsonDecode(
+          File(p.join(repoRoot, 'config', 'chairside_a2ui_catalog.json'))
+              .readAsStringSync(),
+        ) as Map<String, Object?>,
+      );
+      final correctionsNow = await repo.listCorrections();
       for (final ed in await repo.listAllEditions()) {
+        final EditionPayload parsed;
         try {
-          final parsed = await verifier.verifyAndDecode(
+          parsed = await verifier.verifyAndDecode(
             rawEnvelopeBytes: Uint8List.fromList(utf8.encode(ed.envelopeJson)),
           );
-          final hasTarget = parsed.stories.any((s) => s.id == cleanTarget);
-          if (!hasTarget) continue;
+        } catch (e) {
+          _err.writeln(
+            'ERROR: Failed to verify archive ${ed.editionDate} for re-signing: $e',
+          );
+          return 1;
+        }
+        final hasStory = parsed.stories.any((s) => s.id == cleanTarget);
+        final hasDrop = parsed.drops.any((d) => d.id == cleanTarget);
+        if (!hasStory && !hasDrop) continue;
+        try {
           final patchedStories = parsed.stories
               .map((s) {
                 if (s.id != cleanTarget) return s;
@@ -784,8 +834,8 @@ final class ChairsidePipelineService {
                   whyItMatters: isRetract ? cleanNote : s.whyItMatters,
                   evidenceStage: s.evidenceStage,
                   takeaways: isRetract ? const [] : s.takeaways,
-                  howItWorks: isRetract ? cleanNote : s.howItWorks,
-                  whatsMissing: isRetract ? cleanNote : s.whatsMissing,
+                  howItWorks: isRetract ? '' : s.howItWorks,
+                  whatsMissing: isRetract ? '' : s.whatsMissing,
                   sourceUrl: s.sourceUrl,
                   sourceCredit: s.sourceCredit,
                   glossary: isRetract ? const [] : s.glossary,
@@ -798,25 +848,34 @@ final class ChairsidePipelineService {
                 );
               })
               .toList(growable: false);
+          final patchedDrops = parsed.drops
+              .map((d) {
+                if (d.id != cleanTarget) return d;
+                return PracticalDrop(
+                  id: d.id,
+                  badge: d.badge,
+                  headline: d.headline,
+                  body: isRetract ? cleanNote : d.body,
+                  skepticNote: isRetract ? '' : d.skepticNote,
+                  sourceUrl: d.sourceUrl,
+                  retracted: isRetract,
+                  correctionNote: cleanNote,
+                );
+              })
+              .toList(growable: false);
           final priorTs = parsed.publishedAt.toUtc();
           final nextTs = now.isAfter(priorTs)
               ? now
               : priorTs.add(const Duration(seconds: 1));
-          final catalog = ChairsideA2uiCatalog.fromJson(
-            jsonDecode(
-              File(p.join(repoRoot, 'config', 'chairside_a2ui_catalog.json'))
-                  .readAsStringSync(),
-            ) as Map<String, Object?>,
-          );
           final updatedBase = EditionPayload(
             editionDate: parsed.editionDate,
             publishedAt: nextTs,
             summary: parsed.summary,
             stories: patchedStories,
-            drops: parsed.drops,
+            drops: patchedDrops,
             lifelines: parsed.lifelines,
             resets: parsed.resets,
-            corrections: await repo.listCorrections(),
+            corrections: correctionsNow,
           );
           final updatedPayload = EditionPayload(
             editionDate: updatedBase.editionDate,
@@ -842,8 +901,9 @@ final class ChairsidePipelineService {
           ));
         } catch (e) {
           _err.writeln(
-            'WARNING: Failed to re-sign archive ${ed.editionDate}: $e',
+            'ERROR: Failed to re-sign archive ${ed.editionDate}: $e',
           );
+          return 1;
         }
       }
     } else if (action == 'retire-lifeline') {
@@ -893,6 +953,11 @@ final class ChairsidePipelineService {
       },
     );
 
+    if (createdEntry != null) {
+      _out.writeln(
+        'Exportable correction entry: ${jsonEncode(createdEntry.toJson())}',
+      );
+    }
     _out.writeln(
       'Override $action applied and deployed to ${deployResult.scriptName} '
       '(${deployResult.assetCount} assets, observability=${deployResult.observabilityEnabled}).',
@@ -938,8 +1003,10 @@ final class ChairsidePipelineService {
     final editionDate = _isoDate(startedAt);
     final runId = 'daily-$editionDate-${startedAt.millisecondsSinceEpoch}';
     final repo = ChairsideD1Repository(d1!);
-    await repo.ensureSchemaAndSeeds(repoRoot: repoRoot, nowUtc: startedAt);
-    if (!dryRun) {
+    if (dryRun) {
+      await repo.ensureTablesForDryRun(repoRoot: repoRoot);
+    } else {
+      await repo.ensureSchemaAndSeeds(repoRoot: repoRoot, nowUtc: startedAt);
       await repo.purgeExpiredSourceText(startedAt);
     }
 
@@ -971,6 +1038,7 @@ final class ChairsidePipelineService {
     var prefilterDropped = 0;
     var quarantinedCount = 0;
     var supportiveCount = 0;
+    var consecutiveTransientErrors = 0;
 
     try {
       final discovery = await SourceDiscoveryAdapter(
@@ -1046,6 +1114,7 @@ final class ChairsidePipelineService {
             perCallCapMicroUsd: SpendCalculator.perCallTextHardStopMicroUsd,
           );
           totalSpend += triageRes.costMicroUsd;
+          consecutiveTransientErrors = 0;
           final triageJson = _parseJsonObject(triageRes.text);
           if (triageJson['keep'] != true) {
             if (!dryRun) {
@@ -1333,12 +1402,30 @@ final class ChairsidePipelineService {
               supportiveCount++;
             }
           }
+          consecutiveTransientErrors = 0;
         } on D1Exception {
           rethrow;
+        } on SpendCapReachedException catch (e) {
+          _err.writeln(
+            'WARNING spend-cap-reached: $e; stopping candidate loop and publishing accepted items.',
+          );
+          break;
+        } on GeminiTransientException catch (e) {
+          consecutiveTransientErrors++;
+          _err.writeln(
+            'WARNING transient-gemini ($consecutiveTransientErrors/3) for ${candidate.url}: $e',
+          );
+          if (consecutiveTransientErrors >= 3) {
+            _err.writeln(
+              'WARNING transient-abort: 3 consecutive transient Gemini errors; aborting candidate loop.',
+            );
+            break;
+          }
         } catch (e) {
           if (e is StateError && e.message.contains('SpendBudgetGuard')) {
             rethrow;
           }
+          consecutiveTransientErrors = 0;
           quarantinedCount++;
           _err.writeln('Quarantined candidate ${candidate.url}: $e');
           if (!dryRun) {
@@ -1470,10 +1557,8 @@ final class ChairsidePipelineService {
     final titleById = <String, String>{};
     for (final item in storedItems) {
       final decoded = jsonDecode(item.itemJson) as Map<String, Object?>;
-      if (item.itemKind == 'story' && decoded['headline'] is String) {
+      if (decoded['headline'] is String) {
         titleById[item.itemId] = decoded['headline']! as String;
-      } else if (item.itemKind == 'drop' && decoded['title'] is String) {
-        titleById[item.itemId] = decoded['title']! as String;
       }
       final itemDate = DateTime.tryParse(item.editionDate);
       if (itemDate == null || itemDate.isBefore(cutoffDay)) {
@@ -1486,14 +1571,37 @@ final class ChairsidePipelineService {
           stories.length < 6) {
         final patched = Map<String, Object?>.from(decoded);
         patched.putIfAbsent('published_date', () => item.editionDate);
-        if (item.status == 'retracted') {
+        if (item.status == 'retracted' || patched['retracted'] == true) {
+          final note = (patched['correction_note'] as String?)?.trim();
+          final notice = (note != null && note.isNotEmpty)
+              ? note
+              : 'This update has been retracted.';
           patched['retracted'] = true;
+          patched['correction_note'] = notice;
+          patched['why_it_matters'] = notice;
+          patched['takeaways'] = const <Object?>[];
+          patched['how_it_works'] = '';
+          patched['whats_missing'] = '';
+          patched['glossary'] = const <Object?>[];
         }
         stories.add(ResearchStory.fromJson(patched));
       } else if (item.itemKind == 'drop' &&
-          (item.status == 'active' || item.status == 'corrected') &&
+          (item.status == 'active' ||
+              item.status == 'corrected' ||
+              item.status == 'retracted') &&
           drops.length < 4) {
-        drops.add(PracticalDrop.fromJson(decoded));
+        final patched = Map<String, Object?>.from(decoded);
+        if (item.status == 'retracted' || patched['retracted'] == true) {
+          final note = (patched['correction_note'] as String?)?.trim();
+          final notice = (note != null && note.isNotEmpty)
+              ? note
+              : 'This item has been retracted.';
+          patched['retracted'] = true;
+          patched['correction_note'] = notice;
+          patched['body'] = notice;
+          patched['skeptic_note'] = '';
+        }
+        drops.add(PracticalDrop.fromJson(patched));
       }
     }
     final lifelines = await repo.listLifelines();
@@ -1726,10 +1834,15 @@ final class ChairsidePipelineService {
     return (String assetPath, String hash) async {
       final uri = Uri.parse('https://readchairside.com$assetPath');
       final resp = await safeHttp.getBytes(uri);
-      if (resp.statusCode != 200) {
+      if (resp.statusCode == 200) {
+        return resp.bytes;
+      }
+      if (resp.statusCode == 404 || resp.statusCode == 410) {
         return null;
       }
-      return resp.bytes;
+      throw StateError(
+        'Preserved asset fetch failed with HTTP ${resp.statusCode} for $assetPath.',
+      );
     };
   }
 
@@ -1834,6 +1947,23 @@ final class ChairsidePipelineService {
     );
   }
 
+  Map<String, int> _loadStageDailyCallCaps() {
+    final file = File(p.join(repoRoot, 'config', 'ai_models.json'));
+    if (!file.existsSync()) return const {};
+    final decoded = jsonDecode(file.readAsStringSync()) as Map<String, Object?>;
+    final roles = decoded['roles'] as Map<String, Object?>?;
+    if (roles == null) return const {};
+    final caps = <String, int>{};
+    for (final entry in roles.entries) {
+      final role = entry.value as Map<String, Object?>?;
+      final cap = (role?['daily_call_cap'] as num?)?.toInt();
+      if (cap != null && cap > 0) {
+        caps[entry.key] = cap;
+      }
+    }
+    return caps;
+  }
+
   SpendBudgetGuard _buildBudgetGuard(
     D1Queryable d1, {
     bool isBootstrapDay = false,
@@ -1845,6 +1975,7 @@ final class ChairsidePipelineService {
       dailyHardCap: caps.dailyHardCap,
       monthlyWarnThreshold: caps.monthlyWarnThreshold,
       monthlyHardCap: caps.monthlyHardCap,
+      stageDailyCallCaps: _loadStageDailyCallCaps(),
     );
   }
 

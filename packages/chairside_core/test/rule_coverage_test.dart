@@ -1451,4 +1451,54 @@ void main() {
       isTrue,
     );
   });
+
+  test('numberNotInSource normalizes middle-dot, hyphenated units, Roman phases, and sentence ends', () {
+    ResearchStory storyWith(String headline, String howItWorks) =>
+        ResearchStory(
+          id: 's-norm',
+          badge: 'Phase 3 trial',
+          headline: headline,
+          whyItMatters: validStory.whyItMatters,
+          evidenceStage: validStory.evidenceStage,
+          takeaways: const [
+            StoryTakeaway(
+              label: 'Main result',
+              text: 'Median follow-up was 23.5 months.',
+            ),
+            StoryTakeaway(
+              label: 'Side effects',
+              text: 'Side effects were tracked across arms.',
+            ),
+          ],
+          howItWorks: howItWorks,
+          whatsMissing: validStory.whatsMissing,
+          sourceUrl: validStory.sourceUrl,
+          sourceCredit: validStory.sourceCredit,
+          glossary: validStory.glossary,
+        );
+
+    final passNormalized = engine.evaluateStory(
+      storyWith(
+        'Phase 3 trial tracked 1 year survival at 23.5 months.',
+        'The study enrolled 950.',
+      ),
+      sourceText: 'Phase III randomized study enrolled 950 adults with 1-year survival and median 23\u00B75 months.',
+    );
+    expect(
+      passNormalized.any((f) => f.ruleId == RuleId.numberNotInSource),
+      isFalse,
+    );
+
+    final failSentenceEnd = engine.evaluateStory(
+      storyWith(
+        'Phase 3 trial tracked 1 year survival at 23.5 months.',
+        'The study enrolled 951.',
+      ),
+      sourceText: 'Phase III randomized study enrolled 950 adults with 1-year survival and median 23\u00B75 months.',
+    );
+    expect(
+      failSentenceEnd.any((f) => f.ruleId == RuleId.numberNotInSource),
+      isTrue,
+    );
+  });
 }

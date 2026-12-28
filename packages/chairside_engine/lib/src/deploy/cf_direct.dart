@@ -323,25 +323,34 @@ final class CloudflareDirectDeployer {
         'Cloudflare deploy response reported observability.enabled=true for $scriptName.',
       );
     }
-    final settingsResp = await _http
-        .get(
-          Uri.parse(
-            'https://api.cloudflare.com/client/v4/accounts/$accountId/workers/scripts/$scriptName/settings',
-          ),
-          headers: {'Authorization': 'Bearer $apiToken'},
-        )
-        .timeout(timeout);
-    if (settingsResp.statusCode >= 200 && settingsResp.statusCode < 300) {
-      final settingsObs = _extractObservabilityEnabled(settingsResp.body);
-      if (settingsObs == true) {
-        obsEnabled = true;
-        throw StateError(
-          'Cloudflare Worker settings reported observability.enabled=true for $scriptName.',
+    try {
+      final settingsResp = await _http
+          .get(
+            Uri.parse(
+              'https://api.cloudflare.com/client/v4/accounts/$accountId/workers/scripts/$scriptName/settings',
+            ),
+            headers: {'Authorization': 'Bearer $apiToken'},
+          )
+          .timeout(timeout);
+      if (settingsResp.statusCode >= 200 && settingsResp.statusCode < 300) {
+        final settingsObs = _extractObservabilityEnabled(settingsResp.body);
+        if (settingsObs == true) {
+          obsEnabled = true;
+          throw StateError(
+            'Cloudflare Worker settings reported observability.enabled=true for $scriptName.',
+          );
+        }
+      } else if (settingsResp.statusCode != 404) {
+        _warnings.writeln(
+          'WARNING: Worker settings verification returned HTTP ${settingsResp.statusCode} for $scriptName.',
         );
       }
-    } else if (settingsResp.statusCode != 404) {
+    } catch (e) {
+      if (e is StateError && e.message.contains('observability.enabled=true')) {
+        rethrow;
+      }
       _warnings.writeln(
-        'WARNING: Worker settings verification returned HTTP ${settingsResp.statusCode} for $scriptName.',
+        'WARNING: Worker settings verification failed after HTTP 200 deploy for $scriptName: $e',
       );
     }
 

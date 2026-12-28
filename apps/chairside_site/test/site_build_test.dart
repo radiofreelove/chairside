@@ -626,4 +626,69 @@ void main() {
     );
     expect(offlineErr.toString(), contains('fail-closed'));
   });
+
+  test('renders Round 2 CSS keyframes, forced-colors, print rules, updated hours/privacy, and retracted drop', () async {
+    final repoRoot = File('config/site.json').existsSync()
+        ? Directory.current.path
+        : p.normalize(p.join(Directory.current.path, '../..'));
+    final tempDir = Directory.systemTemp.createTempSync('chairside-r2-site-');
+    addTearDown(() => tempDir.deleteSync(recursive: true));
+
+    final payload = EditionPayload(
+      publishedAt: DateTime.utc(2026, 12, 28, 12),
+      editionDate: '2026-12-28',
+      summary: 'Round 2 verification edition.',
+      stories: const [],
+      drops: const [
+        PracticalDrop(
+          id: 'drop-retracted',
+          badge: 'Still Us',
+          headline: 'Withdrawn practical note',
+          body: 'Secret body text that must never display.',
+          skepticNote: 'Old skeptic note.',
+          sourceUrl: 'https://www.cancer.gov/about-cancer/coping',
+          retracted: true,
+          correctionNote: 'Retracted after review.',
+        ),
+      ],
+      lifelines: _loadSeedLifelines(repoRoot),
+      resets: _loadSeedResets(repoRoot),
+      corrections: const [],
+    );
+    final builder = ChairsideSiteBuilder(repoRoot: repoRoot, edition: payload);
+    await builder.build(tempDir.path);
+
+    final indexHtml = File(p.join(tempDir.path, 'index.html'))
+        .readAsStringSync();
+    expect(indexHtml, contains('Withdrawn practical note'));
+    expect(indexHtml, contains('Retracted after review.'));
+    expect(indexHtml, isNot(contains('Secret body text')));
+
+    final guideHtml = File(p.join(tempDir.path, 'field-guide', 'index.html'))
+        .readAsStringSync();
+    expect(
+      guideHtml,
+      contains('24 vetted programs (3 kids-at-home programs toggleable above)'),
+    );
+
+    final supportHtml = File(p.join(tempDir.path, 'support', 'index.html'))
+        .readAsStringSync();
+    expect(supportHtml, contains('Friday 9 a.m. to 6 p.m. ET'));
+
+    final privacyHtml = File(p.join(tempDir.path, 'privacy', 'index.html'))
+        .readAsStringSync();
+    expect(privacyHtml, contains('Google AI Studio and Cloud project logging'));
+
+    final cssFiles = Directory(p.join(tempDir.path, 'assets'))
+        .listSync()
+        .whereType<File>()
+        .where((f) => f.path.endsWith('.css'))
+        .toList();
+    expect(cssFiles, hasLength(1));
+    final css = cssFiles.single.readAsStringSync();
+    expect(css, contains('@keyframes breath-parked-car-before-clinic'));
+    expect(css, contains('@media (forced-colors: active)'));
+    expect(css, contains('details::details-content'));
+    expect(css, contains('attr(href)'));
+  });
 }

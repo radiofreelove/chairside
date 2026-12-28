@@ -6,10 +6,16 @@ on:
       action:
         description: "Override action"
         type: choice
-        options: [retract-story, correct-story, retire-lifeline, publish-edition]
+        options:
+          - retract-story
+          - correct-story
+          - retract-item
+          - correct-item
+          - retire-lifeline
+          - publish-edition
         required: true
       target_id:
-        description: "Story or lifeline ID"
+        description: "Story, drop, or lifeline ID"
         type: string
         required: false
       note:
@@ -22,6 +28,7 @@ permissions:
 
 concurrency:
   group: chairside-edge-state
+  queue: max
 
 jobs:
   override:
@@ -36,7 +43,7 @@ jobs:
           flutter-version: "3.50.0"
           channel: stable
           cache: true
-      - run: flutter pub get
+      - run: flutter pub get --enforce-lockfile
       - name: Apply editorial override and sync site from signed envelope
         env:
           ACTION: ${{ inputs.action }}

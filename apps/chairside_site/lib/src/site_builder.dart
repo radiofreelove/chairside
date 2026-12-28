@@ -640,43 +640,65 @@ final class ChairsideSiteBuilder {
             ])
           else
             for (final drop in activeDrops)
-              div(classes: 'drop-grid', [
-                div(classes: 'stack-sm', [
+              if (drop.retracted)
+                div(classes: 'paper-card-inset', [
+                  span(classes: 'text-label-sm ink-accent', [
+                    Component.text('Retracted'),
+                  ]),
                   h3(classes: 'text-headline-sm ink-primary', [
                     Component.text(drop.headline),
                   ]),
-                  p(classes: 'text-body-md ink-primary', [
-                    Component.text(drop.body),
+                  p(classes: 'text-body-sm ink-primary', [
+                    Component.text(
+                      (drop.correctionNote != null &&
+                              drop.correctionNote!.trim().isNotEmpty)
+                          ? drop.correctionNote!
+                          : 'This item has been retracted.',
+                    ),
                   ]),
-                  Component.element(
-                    tag: 'a',
-                    classes: 'inline-link text-mono-sm',
-                    attributes: {
-                      'href': drop.sourceUrl,
-                      'rel': 'noopener noreferrer',
-                    },
-                    children: [Component.text('Read primary source')],
-                  ),
-                ]),
-                div(classes: 'missing-callout', [
-                  div(classes: 'stack-xs', [
-                    span(classes: 'text-label-sm ink-accent', [
-                      Component.text('Skeptic note'),
+                ])
+              else
+                div(classes: 'drop-grid', [
+                  div(classes: 'stack-sm', [
+                    h3(classes: 'text-headline-sm ink-primary', [
+                      Component.text(drop.headline),
                     ]),
-                    p(classes: 'text-body-sm ink-primary', [
-                      Component.text(drop.skepticNote),
+                    p(classes: 'text-body-md ink-primary', [
+                      Component.text(drop.body),
                     ]),
+                    Component.element(
+                      tag: 'a',
+                      classes: 'inline-link text-mono-sm',
+                      attributes: {
+                        'href': drop.sourceUrl,
+                        'rel': 'noopener noreferrer',
+                      },
+                      children: [Component.text('Read primary source')],
+                    ),
                   ]),
-                  Component.element(
-                    tag: 'a',
-                    classes: 'inline-link text-label-md',
-                    attributes: const {'href': '/field-guide#boundary-shield'},
-                    children: [
-                      Component.text('Read the Boundary Shield reply scripts'),
-                    ],
-                  ),
+                  div(classes: 'missing-callout', [
+                    div(classes: 'stack-xs', [
+                      span(classes: 'text-label-sm ink-accent', [
+                        Component.text('Skeptic note'),
+                      ]),
+                      p(classes: 'text-body-sm ink-primary', [
+                        Component.text(drop.skepticNote),
+                      ]),
+                    ]),
+                    Component.element(
+                      tag: 'a',
+                      classes: 'inline-link text-label-md',
+                      attributes: const {
+                        'href': '/field-guide#boundary-shield',
+                      },
+                      children: [
+                        Component.text(
+                          'Read the Boundary Shield reply scripts',
+                        ),
+                      ],
+                    ),
+                  ]),
                 ]),
-              ]),
         ],
       ),
       div(classes: 'resting-strip', [
@@ -1089,8 +1111,8 @@ final class ChairsideSiteBuilder {
           ]),
           p(classes: 'filter-count-note text-mono-sm ink-secondary', [
             Component.text(
-              'Showing $nonKidsCount of ${lifelines.length} programs by default '
-              '(toggle kids-at-home to show all ${lifelines.length}).',
+              '${lifelines.length} vetted programs '
+              '(${lifelines.length - nonKidsCount} kids-at-home programs toggleable above).',
             ),
           ]),
         ],
@@ -1158,7 +1180,9 @@ final class ChairsideSiteBuilder {
                   p(classes: 'text-body-sm ink-secondary', [
                     Component.text(script.promptHint),
                   ]),
-                  p(classes: 'shield-script', [Component.text(script.body)]),
+                  p(classes: 'shield-script', [
+                    Component.text(script.body.trim()),
+                  ]),
                 ],
               ),
           ]),
@@ -1427,9 +1451,10 @@ final class ChairsideSiteBuilder {
           ]),
           p(classes: 'text-body-md ink-primary', [
             Component.text(
-              'Every research dispatch begins with the primary trial registry '
-              'or peer-reviewed manuscript, never a hospital press release or '
-              'supplement summary. We state the exact Evidence Stage and list '
+              'Every research dispatch begins with primary trial registries, '
+              'peer-reviewed journals, or public regulatory and nonprofit '
+              'announcements, never commercial wire press releases or '
+              'supplement pitches. We state the exact Evidence Stage and list '
               'what is still unknown in a dedicated margin box.',
             ),
           ]),
@@ -1678,7 +1703,7 @@ final class ChairsideSiteBuilder {
             '(disabling application and conversation storage). Google retains '
             'temporary Paid Tier abuse-monitoring logs for up to 55 days before '
             'automatic deletion, and these inputs are not used for model '
-            "training. Chairside's own GCP Cloud Logging retention is set to "
+            "training. Chairside's own Google AI Studio and Cloud project logging retention is set to "
             'the 7-day minimum with zero saved datasets.',
           ),
         ]),

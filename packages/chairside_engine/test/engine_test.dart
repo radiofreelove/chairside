@@ -533,4 +533,161 @@ void main() {
       isNotEmpty,
     );
   });
+
+  test('FDA 3-column HTML table parser extracts both link prefixes, stops past lookback, and skips subpage fetches', () async {
+    final requestedUrls = <String>[];
+    final safeHttp = SafeHttpClient(
+      lookup: (_) async => [InternetAddress('93.184.216.34')],
+      client: MockClient((req) async {
+        requestedUrls.add(req.url.toString());
+        if (req.url.host == 'www.fda.gov' &&
+            req.url.path.contains('oncology-cancer-approvals')) {
+          return http.Response(
+            '<table><tbody>'
+            '<tr><td><a href="/drugs/cancer-approvals/drug-a">Drug A</a></td>'
+            '<td>FDA approved Drug A in a randomized Phase 3 study of 400 patients.</td>'
+            '<td>12/26/2026</td></tr>'
+            '<tr><td><a href="/drugs/resources-information-approved-drugs/drug-b">Drug B</a></td>'
+            '<td>FDA granted approval for Drug B after progression-free survival improved.</td>'
+            '<td>12/22/2026</td></tr>'
+            '<tr><td><a href="/drugs/cancer-approvals/old-drug">Old Drug</a></td>'
+            '<td>Older approval outside lookback window.</td>'
+            '<td>09/01/2026</td></tr>'
+            '</tbody></table>',
+            200,
+          );
+        }
+        return http.Response('unexpected', 404);
+      }),
+    );
+    final registry = const SourceRegistry(
+      sources: [
+        SourceConfig(
+          id: 'fda_oncology_approvals',
+          stream: 'research',
+          kind: 'html_listing',
+          url: 'https://www.fda.gov/drugs/resources-information-approved-drugs/oncology-cancer-approvals-hematologic-malignancies',
+          licenseTier: 'public_domain',
+          credit: 'FDA Oncology Approvals',
+          lookbackDays: 14,
+          maxItems: 10,
+        ),
+      ],
+      blockedHosts: {},
+    );
+    final adapter = SourceDiscoveryAdapter(
+      safeHttp: safeHttp,
+      registry: registry,
+      ncbiSpacing: Duration.zero,
+    );
+    final batch = await adapter.discoverAll(
+      nowUtc: DateTime.utc(2026, 12, 28, 12),
+    );
+    expect(batch.sourceErrors, isEmpty);
+    expect(requestedUrls.length, equals(1));
+    expect(batch.candidates.length, equals(2));
+    expect(
+      batch.candidates[0].url,
+      equals('https://www.fda.gov/drugs/cancer-approvals/drug-a'),
+    );
+    expect(
+      batch.candidates[0].sourceText,
+      contains('randomized Phase 3 study of 400 patients'),
+    );
+    expect(
+      batch.candidates[1].url,
+      equals(
+        'https://www.fda.gov/drugs/resources-information-approved-drugs/drug-b',
+      ),
+    );
+  });
+
+  test('ClinicalTrials discovery includes primary outcome measures from resultsSection', () async {
+    final safeHttp = SafeHttpClient(
+      lookup: (_) async => [InternetAddress('93.184.216.34')],
+      client: MockClient((req) async {
+        return http.Response(
+          jsonEncode({
+            'studies': [
+              {
+                'protocolSection': {
+                  'identificationModule': {
+                    'nctId': 'NCT09999999',
+                    'briefTitle': 'Phase 3 trial with outcomes',
+                  },
+                  'statusModule': {
+                    'overallStatus': 'COMPLETED',
+                    'resultsFirstPostDateStruct': {'date': '2026-12-26'},
+                  },
+                  'descriptionModule': {
+                    'briefSummary': 'Randomized study of 310 adults.',
+                  },
+                },
+                'resultsSection': {
+                  'outcomeMeasuresModule': {
+                    'outcomeMeasures': [
+                      {
+                        'type': 'PRIMARY',
+                        'title': 'Progression-free survival',
+                        'timeFrame': '24 months',
+                        'description': 'Median progression-free survival was 11.4 months vs 7.2 months.',
+                      },
+                    ],
+                  },
+                },
+              },
+            ],
+          }),
+          200,
+        );
+      }),
+    );
+    final registry = const SourceRegistry(
+      sources: [
+        SourceConfig(
+          id: 'clinicaltrials_phase3_results',
+          stream: 'research',
+          kind: 'clinicaltrials_v2',
+          url: 'https://clinicaltrials.gov/api/v2/studies',
+          licenseTier: 'public_domain',
+          credit: 'ClinicalTrials.gov',
+          lookbackDays: 30,
+          maxItems: 5,
+        ),
+      ],
+      blockedHosts: {},
+    );
+    final adapter = SourceDiscoveryAdapter(
+      safeHttp: safeHttp,
+      registry: registry,
+      ncbiSpacing: Duration.zero,
+    );
+    final batch = await adapter.discoverAll(
+      nowUtc: DateTime.utc(2026, 12, 28, 12),
+    );
+    expect(batch.sourceErrors, isEmpty);
+    expect(batch.candidates.length, equals(1));
+    expect(
+      batch.candidates.single.sourceText,
+      contains('11.4 months vs 7.2 months'),
+    );
+  });
+
+  test('classifyLifelineProbe catches closed-grant wording past 15 KB of head and script markup', () {
+    final headPadding = 'x' * 16000;
+    final html =
+        '<html><head><script>$headPadding</script></head>'
+        '<body><p>Our grant fund is currently closed to new applications.</p></body></html>';
+    const registry = SourceRegistry(sources: [], blockedHosts: {});
+    final res = registry.classifyLifelineProbe(
+      lifelineId: 'test-fund',
+      httpStatus: 200,
+      dnsFailed: false,
+      body: html,
+      priorFailures: 0,
+      configuredUrl: 'https://example.org/apply',
+      finalUrl: 'https://example.org/apply',
+    );
+    expect(res.status, equals(LifelineLiveStatus.paused));
+  });
 }

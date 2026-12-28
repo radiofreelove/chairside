@@ -136,7 +136,9 @@ abstract final class SpendCalculator {
     int dailyHardCap = dailyHardStopMicroUsd,
   }) {
     final effectiveDailyCap = isBootstrapDay
-        ? math.max(dailyHardCap, bootstrapDayHardStopMicroUsd)
+        ? (dailyHardCap != dailyHardStopMicroUsd
+              ? math.min(dailyHardCap, bootstrapDayHardStopMicroUsd)
+              : bootstrapDayHardStopMicroUsd)
         : dailyHardCap;
     if (reservedMicroUsd <= 0) {
       return const SpendCheckResult(

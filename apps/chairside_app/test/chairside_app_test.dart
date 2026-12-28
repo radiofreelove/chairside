@@ -63,14 +63,19 @@ Future<AnonymousEditionHttpClient> _mockEditionClient(
   );
   return AnonymousEditionHttpClient(
     verifier: verifier,
-    fetchBytes: (_, _) async => raw,
+    fetchBytes: (uri, _) async {
+      if (uri.path.contains('/audio/v1/')) {
+        throw const SocketException('offline audio');
+      }
+      return raw;
+    },
   );
 }
 
 Future<void> _settleIo(WidgetTester tester) async {
-  for (var i = 0; i < 12; i++) {
+  for (var i = 0; i < 45; i++) {
     await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      () => Future<void>.delayed(const Duration(milliseconds: 15)),
     );
     await tester.pump();
   }
@@ -318,7 +323,13 @@ void main() {
 
       await tester.ensureVisible(find.text('Play voice'));
       await tester.tap(find.text('Play voice'));
-      await _settleIo(tester);
+      for (var i = 0; i < 80 && bridge.playedPaths.isEmpty; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump();
+      }
+      await tester.pump(const Duration(milliseconds: 50));
 
       expect(bridge.playedPaths.length, equals(1));
       expect(
@@ -674,4 +685,214 @@ void main() {
       equals(dl['status_waitlist']),
     );
   });
+
+  test(
+    'ChairsideLocalStore serializes 50 concurrent saves and recovers from .bak',
+    () async {
+      final tmpDir = Directory.systemTemp.createTempSync('chairside_store_');
+      addTearDown(() => tmpDir.deleteSync(recursive: true));
+      final store = ChairsideLocalStore(
+        supportDir: '${tmpDir.path}/support',
+        cachesDir: '${tmpDir.path}/caches',
+      );
+      const baseState = ChairsideState();
+
+      await Future.wait([
+        for (var i = 0; i < 50; i++)
+          store.saveState(
+            PersistedChairsideSnapshot(
+              state: baseState.copyWith(visitNotes: 'Note #$i'),
+              checkedQuestionIndices: {i % 3},
+              medsAndLogistics: 'Meds #$i',
+              paletteMode: 'auto',
+              savedStories: [_fixtureStory(id: 'saved-$i')],
+            ),
+          ),
+      ]);
+
+      final tmpLeftovers = Directory('${tmpDir.path}/support')
+          .listSync()
+          .where((e) => e.path.endsWith('.tmp'))
+          .toList();
+      expect(tmpLeftovers, isEmpty);
+
+      final loaded = await store.loadState(baseState);
+      expect(loaded, isNotNull);
+      expect(loaded!.state.visitNotes, equals('Note #49'));
+      expect(loaded.medsAndLogistics, equals('Meds #49'));
+      expect(loaded.savedStories.single.id, equals('saved-49'));
+
+      // Corrupt primary file; loadState must recover from .bak (#48).
+      File('${tmpDir.path}/support/visit_prep_state.json')
+          .writeAsStringSync('{corrupted json');
+      final recovered = await store.loadState(baseState);
+      expect(recovered, isNotNull);
+      expect(recovered!.state.visitNotes, equals('Note #48'));
+    },
+  );
+
+  testWidgets(
+    'shows Offline seed before verification, pins 988 at 1024x768 3.1x, handles Wi-Fi dial fallback, and preserves saved story snapshots',
+    (tester) async {
+      final tmpDir = Directory.systemTemp.createTempSync('chairside_r2_ipad_');
+      addTearDown(() => tmpDir.deleteSync(recursive: true));
+
+      tester.view.physicalSize = const Size(1024, 768);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final bridge = FakeHostBridge(
+        cachesDir: '${tmpDir.path}/caches',
+        supportDir: '${tmpDir.path}/support',
+      )..openUrlResult = false;
+
+      final seed = ChairsideSeedBundle.builtIn();
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(
+            size: Size(1024, 768),
+            textScaler: TextScaler.linear(3.1),
+            disableAnimations: true,
+          ),
+          child: ChairsideApp(hostBridge: bridge, seedBundle: seed),
+        ),
+      );
+      await _settleIo(tester);
+
+      expect(find.text('Offline seed'), findsWidgets);
+      expect(find.text('Verified offline'), findsNothing);
+      expect(find.text('988 & Support'), findsWidgets);
+      expect(tester.takeException(), isNull);
+
+      // Open 988 & Support sheet and tap Call 988 with openUrl returning false.
+      await tester.tap(find.text('988 & Support').first);
+      await tester.pump();
+      await tester.ensureVisible(find.text('Call 988'));
+      await tester.tap(find.text('Call 988'));
+      await tester.pump();
+      expect(
+        find.text(
+          'Direct dialing is unavailable on this device. Copy or dial this number:',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Copy number'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      // Unmount first so the prior state's dispose() runs before the new
+      // app instance registers its audioFinished listener (simulating relaunch).
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+
+      // Now verify live audioFinished callback and ttsSpeak offline fallback.
+      tester.view.physicalSize = const Size(390, 844);
+      final firstReset = seed.resets.first;
+      final resetsWithUncachedAudio = <GroundedReset>[
+        GroundedReset(
+          id: firstReset.id,
+          situation: firstReset.situation,
+          title: firstReset.title,
+          subtitle: firstReset.subtitle,
+          durationSeconds: firstReset.durationSeconds,
+          evidenceMechanism: firstReset.evidenceMechanism,
+          skepticNote: firstReset.skepticNote,
+          citationUrl: firstReset.citationUrl,
+          hapticPattern: firstReset.hapticPattern,
+          transcript: firstReset.transcript,
+          audio: ResetAudioAsset(
+            url: 'https://readchairside.com/audio/v1/parked-car-before-clinic.0123456789ab.m4a',
+            sha256: 'a' * 64,
+            bytes: 1024,
+            durationSeconds: 93,
+            voiceId: 'gemini-3.8-vindemiatrix-v1',
+          ),
+        ),
+        ...seed.resets.skip(1),
+      ];
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(
+            size: Size(390, 844),
+            textScaler: TextScaler.linear(1.0),
+            disableAnimations: true,
+          ),
+          child: ChairsideApp(
+            key: const ValueKey('r2-live-edition-1'),
+            hostBridge: bridge,
+            seedBundle: seed,
+            editionClient: await _mockEditionClient(
+              EditionPayload(
+                publishedAt: DateTime.utc(2026, 12, 28, 15),
+                editionDate: '2026-12-28',
+                summary: 'Live edition.',
+                stories: [
+                  _fixtureStory(
+                    id: 'story-expire-1',
+                    headline: 'Saved trial headline.',
+                  ),
+                ],
+                drops: const [],
+                lifelines: seed.lifelines,
+                resets: resetsWithUncachedAudio,
+                corrections: const [],
+              ),
+            ),
+          ),
+        ),
+      );
+      await _settleIo(tester);
+      expect(find.text('Verified offline'), findsWidgets);
+
+      // Bookmark the story, then verify Reset offline fallback & audioFinished.
+      await tester.ensureVisible(find.text('Save'));
+      await tester.tap(find.text('Save'));
+      await _settleIo(tester);
+
+      await tester.tap(find.text('Resets').last);
+      await tester.pump();
+      await tester.ensureVisible(find.text('Play voice').first);
+      await tester.tap(find.text('Play voice').first);
+      await _settleIo(tester);
+      expect(bridge.spokenTexts, isNotEmpty);
+      expect(find.text('Offline: reading transcript aloud.'), findsOneWidget);
+      expect(find.text('Stop voice'), findsOneWidget);
+      bridge.simulateAudioFinished();
+      await tester.pump();
+      expect(find.text('Play voice'), findsWidgets);
+
+      // Re-mount cleanly with a newer edition omitting story-expire-1; snapshot must remain in Visit Prep.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(
+            size: Size(390, 844),
+            textScaler: TextScaler.linear(1.0),
+            disableAnimations: true,
+          ),
+          child: ChairsideApp(
+            key: const ValueKey('r2-live-edition-2'),
+            hostBridge: bridge,
+            seedBundle: seed,
+            editionClient: await _mockEditionClient(
+              EditionPayload(
+                publishedAt: DateTime.utc(2026, 12, 29, 15),
+                editionDate: '2026-12-29',
+                summary: 'Next edition without old story.',
+                stories: const [],
+                drops: const [],
+                lifelines: seed.lifelines,
+                resets: seed.resets,
+                corrections: const [],
+              ),
+            ),
+          ),
+        ),
+      );
+      await _settleIo(tester);
+      await tester.tap(find.text(AppCopy.pillarPrepAndShield).last);
+      await tester.pump();
+      expect(find.text('Saved trial headline.'), findsOneWidget);
+    },
+  );
 }

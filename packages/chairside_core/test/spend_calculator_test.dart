@@ -65,5 +65,15 @@ void main() {
       perCallCapMicroUsd: SpendCalculator.perCallTextHardStopMicroUsd,
     );
     expect(blockedMonthly.allowed, isFalse);
+
+    final loweredBootstrap = SpendCalculator.evaluateReservation(
+      reservedMicroUsd: 100000,
+      currentDailyMicroUsd: 150000,
+      currentMonthlyMicroUsd: 1000000,
+      perCallCapMicroUsd: SpendCalculator.perCallTtsHardStopMicroUsd,
+      dailyHardCap: 200000,
+      isBootstrapDay: true,
+    );
+    expect(loweredBootstrap.allowed, isFalse);
   });
 }

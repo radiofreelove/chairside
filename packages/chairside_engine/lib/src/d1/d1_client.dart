@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:chairside_core/chairside_core.dart';
 import 'package:http/http.dart' as http;
@@ -15,6 +16,18 @@ final class D1Exception implements Exception {
 
   @override
   String toString() => 'D1Exception: $message';
+}
+
+/// Error thrown when a daily, monthly, or per-stage Gemini call cap is reached.
+final class SpendCapReachedException implements Exception {
+  /// Creates a spend-cap exception.
+  const SpendCapReachedException(this.message);
+
+  /// Human-readable budget cap detail.
+  final String message;
+
+  @override
+  String toString() => 'SpendCapReachedException: $message';
 }
 
 /// Abstract query interface implemented by [CloudflareD1Client] and in-memory fakes.
@@ -102,11 +115,13 @@ final class CloudflareD1Client implements D1Queryable {
   Future<void> initializeSchemaAndSeeds({
     required String migrationSqlPath,
     required String lifelinesSeedPath,
+    String? correctionsSeedPath,
     DateTime? nowUtc,
   }) async {
     await ChairsideD1Repository(this).ensureSchemaAndSeedsFromPaths(
       migrationSqlPath: migrationSqlPath,
       lifelinesSeedPath: lifelinesSeedPath,
+      correctionsSeedPath: correctionsSeedPath,
       nowUtc: nowUtc,
     );
   }
@@ -121,6 +136,7 @@ final class SpendBudgetGuard {
     this.dailyHardCap = SpendCalculator.dailyHardStopMicroUsd,
     this.monthlyWarnThreshold = SpendCalculator.monthlyWarnMicroUsd,
     this.monthlyHardCap = SpendCalculator.monthlyHardStopMicroUsd,
+    this.stageDailyCallCaps = const {},
   });
 
   /// D1 backend storing `ai_spend_ledger` rows.
@@ -138,10 +154,14 @@ final class SpendBudgetGuard {
   /// Monthly hard stop in `micro_usd`.
   final int monthlyHardCap;
 
+  /// Optional per-stage daily call caps loaded from `config/ai_models.json`.
+  final Map<String, int> stageDailyCallCaps;
+
   /// Reserves worst-case [reservedMicroUsd] atomically in D1 before calling Gemini.
   ///
-  /// Returns the inserted reservation ledger ID, or throws [D1Exception] /
-  /// [StateError] if D1 is unreachable or any cap would be exceeded.
+  /// Returns the inserted reservation ledger ID, or throws [D1Exception],
+  /// [SpendCapReachedException], or [StateError] if D1 is unreachable or any cap
+  /// would be exceeded.
   Future<int> reserveBeforeCall({
     required String runId,
     required String stage,
@@ -161,18 +181,27 @@ final class SpendBudgetGuard {
       dailyHardCap: dailyHardCap,
     );
     if (!preCheck.allowed) {
-      throw StateError('SpendBudgetGuard denied call: ${preCheck.reason}');
+      final reason = preCheck.reason ?? '';
+      if (reason.startsWith('Daily spend cap') ||
+          reason.startsWith('Monthly spend cap')) {
+        throw SpendCapReachedException('SpendBudgetGuard denied call: $reason');
+      }
+      throw StateError('SpendBudgetGuard denied call: $reason');
     }
 
     final utc = nowUtc.toUtc();
     final utcMonth =
         '${utc.year.toString().padLeft(4, '0')}-${utc.month.toString().padLeft(2, '0')}';
     final utcDay = '$utcMonth-${utc.day.toString().padLeft(2, '0')}';
-    final effectiveDailyCap =
-        isBootstrapDay &&
-            dailyHardCap < SpendCalculator.bootstrapDayHardStopMicroUsd
-        ? SpendCalculator.bootstrapDayHardStopMicroUsd
+    final effectiveDailyCap = isBootstrapDay
+        ? (dailyHardCap != SpendCalculator.dailyHardStopMicroUsd
+              ? math.min(
+                  dailyHardCap,
+                  SpendCalculator.bootstrapDayHardStopMicroUsd,
+                )
+              : SpendCalculator.bootstrapDayHardStopMicroUsd)
         : dailyHardCap;
+    final stageCallCap = stageDailyCallCaps[stage] ?? 0;
 
     final inserted = await d1.query(
       'INSERT INTO ai_spend_ledger '
@@ -180,6 +209,7 @@ final class SpendBudgetGuard {
       "SELECT ?, ?, ?, 'google_gemini', ?, ?, 0, 0, 0, 0, ?, ?, 'reserved', ? "
       "WHERE (SELECT COALESCE(SUM(CASE WHEN utc_day = ? THEN CASE WHEN status = 'reserved' THEN reserved_micro_usd ELSE cost_micro_usd END ELSE 0 END), 0) FROM ai_spend_ledger WHERE utc_month = ?) + ? <= ? "
       "AND (SELECT COALESCE(SUM(CASE WHEN status = 'reserved' THEN reserved_micro_usd ELSE cost_micro_usd END), 0) FROM ai_spend_ledger WHERE utc_month = ?) + ? <= ? "
+      'AND (? <= 0 OR (SELECT COUNT(*) FROM ai_spend_ledger WHERE utc_day = ? AND stage = ?) < ?) '
       'RETURNING id',
       [
         utcMonth,
@@ -197,11 +227,15 @@ final class SpendBudgetGuard {
         utcMonth,
         reservedMicroUsd,
         monthlyHardCap,
+        stageCallCap,
+        utcDay,
+        stage,
+        stageCallCap,
       ],
     );
     if (inserted.isEmpty) {
-      throw StateError(
-        'SpendBudgetGuard denied call: daily ($effectiveDailyCap) or monthly ($monthlyHardCap) cap would be exceeded.',
+      throw SpendCapReachedException(
+        'SpendBudgetGuard denied call: daily ($effectiveDailyCap), monthly ($monthlyHardCap), or stage call cap ($stage:$stageCallCap) would be exceeded.',
       );
     }
     return (inserted.first['id']! as num).toInt();

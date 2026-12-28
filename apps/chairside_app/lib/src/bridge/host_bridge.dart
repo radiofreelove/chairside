@@ -41,6 +41,9 @@ abstract interface class HostBridge {
 
   /// Opens native iOS AirPrint for formatted Visit Prep HTML.
   Future<void> printHtml(String html);
+
+  /// Registers a callback invoked when `.m4a` or `AVSpeechSynthesizer` playback finishes.
+  void setOnAudioFinished(void Function()? callback);
 }
 
 /// Production iOS bridge bound to `com.readchairside.app/host`.
@@ -51,6 +54,21 @@ final class MethodChannelHostBridge implements HostBridge {
   static const MethodChannel _channel = MethodChannel(
     'com.readchairside.app/host',
   );
+  static void Function()? _onAudioFinished;
+  static bool _handlerInstalled = false;
+
+  @override
+  void setOnAudioFinished(void Function()? callback) {
+    _onAudioFinished = callback;
+    if (!_handlerInstalled) {
+      _handlerInstalled = true;
+      _channel.setMethodCallHandler((call) async {
+        if (call.method == 'audioFinished') {
+          _onAudioFinished?.call();
+        }
+      });
+    }
+  }
 
   @override
   Future<Map<String, String>> storagePaths() async {
@@ -135,6 +153,7 @@ final class FakeHostBridge implements HostBridge {
     this.cachesDir = '/tmp/chairside-caches',
     this.supportDir = '/tmp/chairside-support',
     this.voiceOverRunning = false,
+    this.openUrlResult = true,
   });
 
   /// Simulated backup-excluded caches directory path.
@@ -145,6 +164,11 @@ final class FakeHostBridge implements HostBridge {
 
   /// Simulated VoiceOver state (blocks audio/TTS playback when true).
   bool voiceOverRunning;
+
+  /// Simulated return value for [openUrl] (set `false` to test Wi-Fi iPad fallback).
+  bool openUrlResult;
+
+  void Function()? _onAudioFinished;
 
   /// Recorded share sheet payloads.
   final List<String> sharedTexts = [];
@@ -172,6 +196,16 @@ final class FakeHostBridge implements HostBridge {
 
   /// Whether CoreHaptics is simulated as active.
   bool hapticActive = false;
+
+  @override
+  void setOnAudioFinished(void Function()? callback) {
+    _onAudioFinished = callback;
+  }
+
+  /// Simulates native audio or speech playback completing.
+  void simulateAudioFinished() {
+    _onAudioFinished?.call();
+  }
 
   @override
   Future<Map<String, String>> storagePaths() async => {
@@ -227,6 +261,9 @@ final class FakeHostBridge implements HostBridge {
       return false;
     }
     if (scheme == 'https' && uri.host.isEmpty) {
+      return false;
+    }
+    if (!openUrlResult) {
       return false;
     }
     openedUrls.add(url);

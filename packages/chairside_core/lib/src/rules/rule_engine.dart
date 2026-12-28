@@ -752,19 +752,18 @@ final class RuleEngine {
 
     // Group 4: Statistical, Clinical, Eligibility, and Quote Grounding (14)
     if (input.sourceText != null && input.text.isNotEmpty) {
-      final normSource = input.sourceText!
-          .replaceAll(RegExp(r'\s+'), ' ')
-          .toLowerCase();
+      final normDraft = _normalizeNumericText(input.text);
+      final normSource = _normalizeNumericText(input.sourceText!);
       final matches = RegExp(
-        r'(?<![\d.])(\d+(?:\.\d+)?%?)(?:\s+(months?|weeks?|years?|days?|percentage\s+points?|per\s+100))?(?![\d.])',
+        r'(?<![\d.])(\d+(?:\.\d+)?%?)(?:\s+(months?|weeks?|years?|days?|percentage\s+points?|per\s+100))?(?![\d]|\.\d)',
         caseSensitive: false,
-      ).allMatches(input.text);
+      ).allMatches(normDraft);
       for (final match in matches) {
         final numToken = match.group(1)!.toLowerCase();
         final unitToken = match.group(2)?.toLowerCase();
         final escapedNum = RegExp.escape(numToken);
         final numRegex = RegExp(
-          '(?<![\\d.])$escapedNum(?![\\d.])',
+          '(?<![\\d.])$escapedNum(?![\\d]|\\.\\d)',
           caseSensitive: false,
         );
         if (!numRegex.hasMatch(normSource)) {
@@ -1385,5 +1384,32 @@ final class RuleEngine {
     if (brackets.isEmpty && (text.contains('[') || text.contains(']'))) {
       add(RuleId.formPlaceholder, 'Unmatched bracket character.');
     }
+  }
+
+  static String _normalizeNumericText(String input) {
+    var out = input.replaceAllMapped(
+      RegExp(r'(\d)\u00B7(\d)'),
+      (m) => '${m.group(1)}.${m.group(2)}',
+    );
+    out = out.replaceAllMapped(
+      RegExp(r'\bphase\s+(iv|iii|ii|i)\b', caseSensitive: false),
+      (m) {
+        final roman = m.group(1)!.toLowerCase();
+        return switch (roman) {
+          'iv' => 'phase 4',
+          'iii' => 'phase 3',
+          'ii' => 'phase 2',
+          _ => 'phase 1',
+        };
+      },
+    );
+    out = out.replaceAllMapped(
+      RegExp(
+        r'(\d+(?:\.\d+)?%?)-(months?|weeks?|years?|days?|percentage-points?)\b',
+        caseSensitive: false,
+      ),
+      (m) => '${m.group(1)} ${m.group(2)!.replaceAll('-', ' ')}',
+    );
+    return out.replaceAll(RegExp(r'\s+'), ' ').toLowerCase();
   }
 }

@@ -31,6 +31,7 @@ permissions:
 
 concurrency:
   group: chairside-edge-state
+  queue: max
 
 jobs:
   audio:
@@ -46,7 +47,7 @@ jobs:
           channel: stable
           cache: true
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
-      - run: flutter pub get
+      - run: flutter pub get --enforce-lockfile
       - name: Run bootstrap-resets and sync site when edition envelope is written
         env:
           MODE: ${{ inputs.mode }}
