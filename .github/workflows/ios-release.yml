@@ -34,7 +34,7 @@ jobs:
     name: iOS simulator packaging smoke
     needs: scope
     if: github.event_name == 'pull_request' && !startsWith(github.head_ref, 'stitch/') && needs.scope.outputs.should_smoke == 'true'
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 20
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
