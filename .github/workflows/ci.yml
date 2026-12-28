@@ -1,0 +1,28 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  all-checks:
+    name: All checks
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc
+        with:
+          flutter-version: "3.50.0"
+          channel: stable
+          cache: true
+      - name: Install ffmpeg for audio tests
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Resolve workspace dependencies
+        run: flutter pub get
+      - name: Run full Linux verification suite
+        run: ./tool/check_all.sh

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Private Vulnerability Reporting
+    url: https://github.com/radiofreelove/chairside/security/advisories/new
+    about: Report security or privacy issues privately instead of opening a public issue.
+  - name: Immediate 988 Crisis Support
+    url: https://988lifeline.org/
+    about: Call or text 988 in the United States, or call Cancer Support Helpline at 888-793-9355.

@@ -1,0 +1,22 @@
+name: Story correction or retraction
+description: Flag a factual, statistical, comparator, or source error in a published story.
+labels: ["rules", "needs-human-review"]
+body:
+  - type: input
+    id: story_id
+    attributes:
+      label: Story ID or headline
+    validations:
+      required: true
+  - type: input
+    id: source_url
+    attributes:
+      label: Primary HTTPS source URL
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: What needs correction
+    validations:
+      required: true

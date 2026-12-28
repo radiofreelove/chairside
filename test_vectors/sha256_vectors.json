@@ -1,0 +1,14 @@
+{
+  "vectors": [
+    {
+      "name": "empty",
+      "input_utf8": "",
+      "sha256_hex": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "chairside",
+      "input_utf8": "chairside",
+      "sha256_hex": "70a526c14f9513f64bdf4d055949839db25ffab32377e6cf38655e340b0ea597"
+    }
+  ]
+}

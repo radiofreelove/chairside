@@ -1,0 +1,81 @@
+{
+  "verified_on": "2026-12-27",
+  "pricing_notes": "Uses post-2027-01-01 standard rates for gemini-3.8-flash-tts (USD 1.00/1M text in, USD 18.00/1M audio out at 25 tok/sec) from Day 1 so SpendBudgetGuard never under-counts.",
+  "gemini_spend_caps_micro_usd": {
+    "currency": "USD_MICRO_1E6",
+    "gcp_project_id": "gen-lang-client-0965078933",
+    "api_key_label": "Chairside",
+    "ultra_monthly_credit_micro_usd": 40000000,
+    "ai_studio_project_cap_micro_usd": 20000000,
+    "project_rpm_quota": 15,
+    "client_rpm_limit": 10,
+    "monthly_hard_stop_micro_usd": 15000000,
+    "monthly_warn_micro_usd": 12000000,
+    "daily_hard_stop_micro_usd": 750000,
+    "bootstrap_day_hard_stop_micro_usd": 1500000,
+    "per_call_text_hard_stop_micro_usd": 50000,
+    "per_call_auditor_hard_stop_micro_usd": 60000,
+    "per_call_tts_hard_stop_micro_usd": 150000,
+    "max_tts_clips_per_run": 3
+  },
+  "roles": {
+    "triage": {
+      "provider": "google_gemini",
+      "endpoint": "https://generativelanguage.googleapis.com/v1/interactions",
+      "model_id": "gemini-3.5-flash-lite",
+      "store": false,
+      "max_output_tokens": 1500,
+      "price_micro_usd_per_1m_input": 300000,
+      "price_micro_usd_per_1m_output_and_thought": 2500000,
+      "daily_call_cap": 35
+    },
+    "draft": {
+      "provider": "google_gemini",
+      "endpoint": "https://generativelanguage.googleapis.com/v1/interactions",
+      "model_id": "gemini-helium",
+      "store": false,
+      "thinking_level": "medium",
+      "max_output_tokens": 4096,
+      "price_micro_usd_per_1m_input": 1500000,
+      "price_micro_usd_per_1m_output_and_thought": 7500000,
+      "daily_call_cap": 12
+    },
+    "audit_grounding": {
+      "provider": "google_gemini",
+      "endpoint": "https://generativelanguage.googleapis.com/v1/interactions",
+      "model_id": "gemini-helium",
+      "store": false,
+      "temperature": 0.0,
+      "thinking_level": "low",
+      "max_output_tokens": 2048,
+      "price_micro_usd_per_1m_input": 1500000,
+      "price_micro_usd_per_1m_output_and_thought": 7500000,
+      "daily_call_cap": 10
+    },
+    "audit_clinical_safety": {
+      "provider": "google_gemini",
+      "endpoint": "https://generativelanguage.googleapis.com/v1/interactions",
+      "model_id": "gemini-4-neon",
+      "store": false,
+      "temperature": 0.0,
+      "thinking_level": "high",
+      "max_output_tokens": 2048,
+      "price_micro_usd_per_1m_input": 3000000,
+      "price_micro_usd_per_1m_output_and_thought": 15000000,
+      "daily_call_cap": 10
+    },
+    "tts_voice": {
+      "provider": "google_gemini",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta/interactions",
+      "model_id": "gemini-3.8-flash-tts",
+      "store": false,
+      "voice_id": "chairside-dry-warm-v1",
+      "prebuilt_voice_fallback": "Charon",
+      "audio_tokens_per_second": 25,
+      "price_micro_usd_per_1m_text_input": 1000000,
+      "price_micro_usd_per_1m_audio_output": 18000000,
+      "max_clip_seconds": 260,
+      "max_clip_bytes": 1500000
+    }
+  }
+}

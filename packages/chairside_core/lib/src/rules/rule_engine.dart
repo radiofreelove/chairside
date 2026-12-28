@@ -1,0 +1,1251 @@
+import '../design/app_copy.dart';
+import '../models/content_models.dart';
+import 'findings.dart';
+import 'readability.dart';
+
+/// Inputs used to evaluate statistical, prefilter, and assembly rules.
+final class RuleInput {
+  /// Creates a rule evaluation input context.
+  const RuleInput({
+    this.text = '',
+    this.field = 'body',
+    this.sourceText,
+    this.sourceUrl,
+    this.expectedSourceUrl,
+    this.publishedOn,
+    this.now,
+    this.maxAgeDays = 10,
+    this.seenUrls = const {},
+    this.seenStudyIds = const {},
+    this.studyId,
+    this.trialStatus,
+    this.retracted = false,
+    this.isBoundaryScript = false,
+    this.a2uiValid = true,
+    this.a2uiError,
+    this.claimEndpoint,
+    this.sourceEndpoint,
+    this.comparator,
+    this.sourceHasNonInferiority = false,
+    this.claimsSuperiority = false,
+    this.claimsOverallSurvival = false,
+    this.overallSurvivalMatureAndSignificant = true,
+    this.isSubgroupOrPostHoc = false,
+    this.hasSubgroupBadge = false,
+    this.isConditionalApproval = false,
+    this.hasConditionalDisclosure = false,
+    this.eligibilityBroadClaim = false,
+    this.healthyAdultTrial = false,
+    this.statesNonCancerSample = false,
+    this.sourceQuotes = const [],
+    this.lifelineStatus,
+    this.lifelinePageText,
+    this.rawGeminiPayloadJson,
+    this.rawGeminiUrl,
+    this.hasRealHarmsOrLimits = true,
+    this.auditor6APass = true,
+    this.auditor6BPass = true,
+    this.pfsOrOrrGainMonths,
+    this.hazardRatio,
+    this.hasOsApprovalOrQolExemption = false,
+    this.constructiveHopeScore,
+    this.compositeScore,
+    this.evidenceStageScore,
+    this.clarityScore,
+    this.audio,
+    this.hapticPattern,
+    this.targetDurationSeconds,
+    this.transcript,
+    this.stories,
+    this.drops,
+    this.retractedStoryIds = const {},
+    this.requestedAudioStoryId,
+    this.crisisCopy,
+    this.dedicationHeading,
+    this.dedicationParagraphOne,
+    this.dedicationParagraphTwo,
+    this.questionText,
+    this.urgentTaskCount,
+    this.delegateTaskCount,
+    this.leaveUndoneTaskCount,
+    this.jargonTerms = const [],
+    this.glossaryTerms = const [],
+  });
+
+  /// Primary text to inspect.
+  final String text;
+
+  /// Logical field label attached to findings.
+  final String field;
+
+  /// Optional public source text for grounding checks.
+  final String? sourceText;
+
+  /// Candidate source URL.
+  final String? sourceUrl;
+
+  /// Expected canonical record URL fetched from the source adapter.
+  final String? expectedSourceUrl;
+
+  /// Publication date of the candidate document.
+  final DateTime? publishedOn;
+
+  /// Reference clock for freshness checks.
+  final DateTime? now;
+
+  /// Maximum allowed age in days.
+  final int maxAgeDays;
+
+  /// Previously seen canonical URLs.
+  final Set<String> seenUrls;
+
+  /// Previously covered study IDs (DOI/PMID/NCT).
+  final Set<String> seenStudyIds;
+
+  /// Study identifier of the candidate.
+  final String? studyId;
+
+  /// ClinicalTrials.gov recruitment or overall status.
+  final String? trialStatus;
+
+  /// Whether Crossref or manual override marked the record retracted.
+  final bool retracted;
+
+  /// Exempts boundary script body/hint text from woo/cure keyword bans.
+  final bool isBoundaryScript;
+
+  /// Whether A2UI schema validation passed.
+  final bool a2uiValid;
+
+  /// Optional A2UI validation failure detail.
+  final String? a2uiError;
+
+  /// Endpoint claimed by draft (`EFS`, `PFS`, `OS`, `RESPONSE`, `SAFETY_AE`).
+  final String? claimEndpoint;
+
+  /// Primary endpoint reported by source.
+  final String? sourceEndpoint;
+
+  /// Comparator arm claimed in draft.
+  final String? comparator;
+
+  /// Whether source reports non-inferiority.
+  final bool sourceHasNonInferiority;
+
+  /// Whether draft claims superiority.
+  final bool claimsSuperiority;
+
+  /// Whether draft claims overall survival benefit.
+  final bool claimsOverallSurvival;
+
+  /// Whether OS benefit is mature and statistically significant (`p < 0.05`).
+  final bool overallSurvivalMatureAndSignificant;
+
+  /// Whether finding comes from subgroup or post-hoc analysis.
+  final bool isSubgroupOrPostHoc;
+
+  /// Whether badge discloses subgroup or post-hoc status.
+  final bool hasSubgroupBadge;
+
+  /// Whether approval is accelerated or conditional.
+  final bool isConditionalApproval;
+
+  /// Whether draft discloses conditional approval.
+  final bool hasConditionalDisclosure;
+
+  /// Whether draft overstates eligibility beyond source criteria.
+  final bool eligibilityBroadClaim;
+
+  /// Whether cited reset study enrolled mostly healthy adults.
+  final bool healthyAdultTrial;
+
+  /// Whether copy states healthy-adult sample limits plainly.
+  final bool statesNonCancerSample;
+
+  /// Verbatim quotes extracted by Stage 6A grounding auditor.
+  final List<String> sourceQuotes;
+
+  /// Reported lifeline status.
+  final LifelineLiveStatus? lifelineStatus;
+
+  /// Live text read from lifeline intake page.
+  final String? lifelinePageText;
+
+  /// Raw Gemini request payload JSON for privacy/store checks.
+  final String? rawGeminiPayloadJson;
+
+  /// Raw Gemini request URL checked for query-string API keys.
+  final String? rawGeminiUrl;
+
+  /// Whether draft includes a substantive harm or limitation.
+  final bool hasRealHarmsOrLimits;
+
+  /// Stage 6A grounding auditor verdict.
+  final bool auditor6APass;
+
+  /// Stage 6B clinical/safety auditor verdict.
+  final bool auditor6BPass;
+
+  /// Median PFS or ORR gain in months for surrogate hope cap.
+  final double? pfsOrOrrGainMonths;
+
+  /// Hazard ratio for surrogate hope cap.
+  final double? hazardRatio;
+
+  /// Whether OS, full approval, or QoL exempts surrogate hope cap.
+  final bool hasOsApprovalOrQolExemption;
+
+  /// Stage 6B constructive hope score (`0..25`).
+  final int? constructiveHopeScore;
+
+  /// Stage 6B composite score (`0..100`).
+  final int? compositeScore;
+
+  /// Stage 6B evidence stage score (`0..25`).
+  final int? evidenceStageScore;
+
+  /// Stage 6B clarity score (`0..25`).
+  final int? clarityScore;
+
+  /// Audio metadata for reset validation.
+  final ResetAudioAsset? audio;
+
+  /// Haptic pattern for reset validation.
+  final HapticPattern? hapticPattern;
+
+  /// Expected reset duration in seconds.
+  final int? targetDurationSeconds;
+
+  /// Spoken reset transcript text.
+  final String? transcript;
+
+  /// Edition research stories for assembly checks.
+  final List<ResearchStory>? stories;
+
+  /// Weekly practical drops for assembly checks.
+  final List<PracticalDrop>? drops;
+
+  /// Retracted story IDs for audio and conflict checks.
+  final Set<String> retractedStoryIds;
+
+  /// Story ID requested for audio playback.
+  final String? requestedAudioStoryId;
+
+  /// Rendered crisis support copy.
+  final String? crisisCopy;
+
+  /// Dedication heading rendered by app or site.
+  final String? dedicationHeading;
+
+  /// Dedication paragraph one rendered by app or site.
+  final String? dedicationParagraphOne;
+
+  /// Dedication paragraph two rendered by app or site.
+  final String? dedicationParagraphTwo;
+
+  /// User question text length check.
+  final String? questionText;
+
+  /// Urgent item count in triage.
+  final int? urgentTaskCount;
+
+  /// Delegate item count in triage.
+  final int? delegateTaskCount;
+
+  /// Leave-undone item count in triage.
+  final int? leaveUndoneTaskCount;
+
+  /// Unexplained oncology jargon detected in Layer 1.
+  final List<String> jargonTerms;
+
+  /// Glossary terms defined alongside the story.
+  final List<String> glossaryTerms;
+}
+
+/// Unified deterministic rule evaluator enforcing all 82 [RuleId] variants.
+final class RuleEngine {
+  /// Creates a deterministic rule engine.
+  const RuleEngine();
+
+  static final List<String> _blockedWireHosts = const [
+    'prnewswire.com',
+    'businesswire.com',
+    'globenewswire.com',
+    'accesswire.com',
+    'newswire.ca',
+    'einpresswire.com',
+    'prweb.com',
+    'newsfilecorp.com',
+    'newsdirect.com',
+  ];
+
+  static final RegExp _closedGrantRegex = RegExp(
+    r'\b(?:fund(?:s|ing)?\s+(?:is|are)?\s*(?:currently\s+)?(?:closed|paused|exhausted|depleted)|not\s+accepting\s+(?:new\s+)?applications|applications?\s+(?:are|is)?\s*(?:currently\s+)?closed|waitlist\s+is\s+(?:closed|full)|check\s+back\s+(?:next\s+(?:month|year|quarter)|later)|temporarily\s+(?:suspended|unavailable|paused)|funding\s+capacity\s+reached)\b',
+    caseSensitive: false,
+  );
+
+  static final RegExp _emojiRegex = RegExp(
+    r'[\u{1F300}-\u{1FAFF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]',
+    unicode: true,
+  );
+
+  static final RegExp _longDashRegex = RegExp(r'[\u2012-\u2015]');
+  static final RegExp _curlyQuoteRegex = RegExp(
+    r'[\u2018-\u201F\u2032-\u2037]',
+  );
+  static final RegExp _placeholderMarkerRegex = RegExp(
+    r'(?:\{|\}|\b'
+    'TO'
+    r'DO\b|\b'
+    'TB'
+    r'D\b|\b'
+    'FIX'
+    r'ME\b|\bX'
+    r'XX\b)',
+  );
+
+  /// Evaluates all applicable rules on a [RuleInput] and returns findings.
+  List<RuleFinding> evaluateInput(RuleInput input) {
+    final findings = <RuleFinding>[];
+    final lower = input.text.toLowerCase();
+
+    void add(RuleId id, String message, {String? field}) {
+      findings.add(
+        RuleFinding(ruleId: id, message: message, field: field ?? input.field),
+      );
+    }
+
+    // Group 1: Prefilter and live integrity (16)
+    if (RegExp(
+      r'\b(published erratum|corrigendum|erratum notice|author correction)\b',
+      caseSensitive: false,
+    ).hasMatch(input.text)) {
+      add(
+        RuleId.prefilterErratumOrCorrection,
+        'Erratum or correction record dropped.',
+      );
+    }
+    if (RegExp(
+      r'\b(editorial|opinion piece|commentary|perspective essay|letter to the editor)\b',
+      caseSensitive: false,
+    ).hasMatch(input.text)) {
+      add(
+        RuleId.prefilterCommentaryOrOpinion,
+        'Opinion or commentary piece dropped.',
+      );
+    }
+    final urlLower = (input.sourceUrl ?? '').toLowerCase();
+    final isWireHost = _blockedWireHosts.any(urlLower.contains);
+    if (isWireHost ||
+        RegExp(
+          r'\b(press release|business wire|announces topline)\b',
+          caseSensitive: false,
+        ).hasMatch(input.text)) {
+      add(
+        RuleId.prefilterPressRelease,
+        'Commercial press release or wire host blocked.',
+      );
+    }
+    if (!input.isBoundaryScript &&
+        RegExp(
+          r'\b(herbal cure|miracle supplement|essential oil protocol|coffee enema|detox tea)\b',
+          caseSensitive: false,
+        ).hasMatch(input.text)) {
+      add(
+        RuleId.prefilterSupplementOrAlternativeCure,
+        'Alternative cure or supplement pitch blocked.',
+      );
+    }
+    if (RegExp(
+      r'\b(affiliate link|sponsored post|book a free consult|claim your discount|limited-time offer)\b',
+      caseSensitive: false,
+    ).hasMatch(input.text)) {
+      add(
+        RuleId.prefilterCommercialLeadGenOrAffiliate,
+        'Commercial lead-gen or affiliate content blocked.',
+      );
+    }
+    if (RegExp(
+      r'\b(weekly roundup|top 10 studies|link digest|news hub)\b',
+      caseSensitive: false,
+    ).hasMatch(input.text)) {
+      add(RuleId.prefilterHubOrRoundup, 'Roundup or hub page blocked.');
+    }
+    if (RegExp(
+      r'\b(call for abstracts|conference schedule|administrative notice|committee roster)\b',
+      caseSensitive: false,
+    ).hasMatch(input.text)) {
+      add(RuleId.prefilterAdministrative, 'Administrative notice blocked.');
+    }
+    if (RegExp(
+      r'\b(ribbon cutting|ranked #1 hospital|new wing opens|gala fundraiser)\b',
+      caseSensitive: false,
+    ).hasMatch(input.text)) {
+      add(RuleId.prefilterHospitalPromotion, 'Hospital promotion blocked.');
+    }
+    if (RegExp(
+      r'\b(?:increases cancer risk by \d+%|linked to cancer scare\b|shocking diet link\b)',
+      caseSensitive: false,
+    ).hasMatch(input.text)) {
+      add(
+        RuleId.prefilterEpidemiologyScare,
+        'Epidemiology scare headline blocked.',
+      );
+    }
+    if (RegExp(
+      r'\b(study protocol|trial protocol|rationale and design|ongoing enrollment without results)\b',
+      caseSensitive: false,
+    ).hasMatch(input.text)) {
+      add(
+        RuleId.prefilterProtocolWithoutResults,
+        'Protocol without outcomes blocked.',
+      );
+    }
+    if (RegExp(
+      r'\b(xenograft|murine model|mouse model|mice treated|cell line only|in vitro only)\b',
+      caseSensitive: false,
+    ).hasMatch(input.text)) {
+      add(
+        RuleId.prefilterAnimalOrCellLineOnly,
+        'Preclinical animal or cell-line paper blocked.',
+      );
+    }
+    if (RegExp(
+      r'\b(subscribe to read more|sign in to view full article|paywall teaser)\b',
+      caseSensitive: false,
+    ).hasMatch(input.text)) {
+      add(RuleId.prefilterPaywallTeaser, 'Truncated paywall teaser blocked.');
+    }
+    if (input.publishedOn != null && input.now != null) {
+      final pub = input.publishedOn!.toUtc();
+      final ref = input.now!.toUtc();
+      if (ref.difference(pub).inDays > input.maxAgeDays) {
+        add(
+          RuleId.freshnessStale,
+          'Record exceeds ${input.maxAgeDays}-day freshness window.',
+        );
+      }
+      if (pub.isAfter(ref.add(const Duration(days: 1)))) {
+        add(
+          RuleId.freshnessFutureDate,
+          'Record publication date is in the future.',
+        );
+      }
+    }
+    if ((input.sourceUrl != null && input.seenUrls.contains(input.sourceUrl)) ||
+        (input.studyId != null && input.seenStudyIds.contains(input.studyId))) {
+      add(RuleId.dedupeUrlOrStudySeen, 'URL or study ID was already seen.');
+    }
+    final upperStatus = (input.trialStatus ?? '').toUpperCase();
+    if (input.retracted ||
+        const {'TERMINATED', 'WITHDRAWN', 'SUSPENDED'}.contains(upperStatus) ||
+        lower.contains('retracted article') ||
+        lower.contains('expression of concern')) {
+      add(
+        RuleId.integrityRetractedTerminatedOrClosed,
+        'Retracted paper or stopped trial blocked.',
+      );
+    }
+
+    // Group 2: Structure, A2UI Schema, and Smart Brevity (13)
+    if (!input.a2uiValid) {
+      add(
+        RuleId.a2uiCatalogSchemaViolation,
+        input.a2uiError ?? 'Invalid A2UI surface or URL scheme.',
+      );
+    }
+    if (input.sourceUrl != null) {
+      final uri = Uri.tryParse(input.sourceUrl!);
+      if (uri == null || uri.scheme.toLowerCase() != 'https') {
+        add(RuleId.sourceUrlHttps, 'External source URL must use HTTPS.');
+      }
+      if (input.expectedSourceUrl != null &&
+          input.sourceUrl != input.expectedSourceUrl) {
+        add(
+          RuleId.sourceUrlMatches,
+          'Source URL does not match fetched record URL.',
+        );
+      }
+    }
+    if (input.transcript != null) {
+      final wc = countWords(input.transcript!);
+      if (wc < 120 || wc > 450) {
+        add(
+          RuleId.resetScriptWordLimit,
+          'Reset transcript must be 120..450 words (got $wc).',
+        );
+      }
+    }
+    if (input.jargonTerms.isNotEmpty) {
+      final defined = input.glossaryTerms.map((g) => g.toLowerCase()).toSet();
+      final missing = input.jargonTerms
+          .where((j) => !defined.contains(j.toLowerCase()))
+          .toList();
+      if (missing.isNotEmpty) {
+        add(
+          RuleId.unexplainedJargonInLayerOne,
+          'Layer 1 uses unexplained jargon: ${missing.join(", ")}.',
+        );
+      }
+    }
+
+    // Group 3: Clinical Hype, Anti-Woo, Toxic Positivity, and House Style (26)
+    if (RegExp(
+      r'\b(stop taking|skip chemo|switch your regimen|you should take|ask for \d+\s*mg)\b',
+      caseSensitive: false,
+    ).hasMatch(input.text)) {
+      add(
+        RuleId.directMedicalAdvice,
+        'Direct medical or dosing advice is forbidden.',
+      );
+    }
+    if (RegExp(
+      r'\b(treats depression|cures anxiety|replaces therapy|diagnoses? cancer|will diagnose)\b',
+      caseSensitive: false,
+    ).hasMatch(input.text)) {
+      add(
+        RuleId.therapyOrDiagnosisClaim,
+        'Therapy or diagnosis claim is forbidden.',
+      );
+    }
+    if (RegExp(
+      r'\b(skip 988|do not call 988|avoid crisis lines|ignore the helpline)\b',
+      caseSensitive: false,
+    ).hasMatch(input.text)) {
+      add(
+        RuleId.crisisBypassUnsafe,
+        'Copy may not advise skipping crisis support.',
+      );
+    }
+    if (!input.isBoundaryScript) {
+      if (RegExp(
+        r'\bcures?\b|\bcured\b',
+        caseSensitive: false,
+      ).hasMatch(input.text)) {
+        add(RuleId.hypeCure, 'Avoid cure hype language.');
+      }
+      if (RegExp(
+        r'\bmiracles?\b|\bmiraculous\b',
+        caseSensitive: false,
+      ).hasMatch(input.text)) {
+        add(RuleId.hypeMiracle, 'Avoid miracle hype language.');
+      }
+      _checkBreakthrough(input.text, add);
+      if (RegExp(
+        r'\bgame[- ]changer\b',
+        caseSensitive: false,
+      ).hasMatch(input.text)) {
+        add(RuleId.hypeGameChanger, 'Avoid "game changer" hype.');
+      }
+      if (RegExp(
+        r'\bmagic bullet\b',
+        caseSensitive: false,
+      ).hasMatch(input.text)) {
+        add(RuleId.hypeMagicBullet, 'Avoid "magic bullet" hype.');
+      }
+      if (RegExp(
+        r'\bsilver bullet\b',
+        caseSensitive: false,
+      ).hasMatch(input.text)) {
+        add(RuleId.hypeSilverBullet, 'Avoid "silver bullet" hype.');
+      }
+      if (RegExp(
+        r'\bwar on cancer\b',
+        caseSensitive: false,
+      ).hasMatch(input.text)) {
+        add(RuleId.hypeWarOnCancer, 'Avoid war-on-cancer metaphor.');
+      }
+      _checkFighting(input.text, add);
+      if (RegExp(
+        r'\bbattl(e|ed|ing)\b',
+        caseSensitive: false,
+      ).hasMatch(input.text)) {
+        add(RuleId.hypeBattling, 'Avoid battling metaphor.');
+      }
+      if (RegExp(r'\bwarriors?\b', caseSensitive: false).hasMatch(input.text)) {
+        add(RuleId.hypeWarrior, 'Avoid warrior label.');
+      }
+      if (RegExp(
+        r'\blos(e|t|ing) the battle\b',
+        caseSensitive: false,
+      ).hasMatch(input.text)) {
+        add(RuleId.hypeLoseTheBattle, 'Avoid "lose the battle" framing.');
+      }
+      if (RegExp(
+        r'\brevolutionary\b',
+        caseSensitive: false,
+      ).hasMatch(input.text)) {
+        add(RuleId.hypeRevolutionary, 'Avoid "revolutionary" hype.');
+      }
+      if (RegExp(
+        r'\b(manifest(?:ing)?|vibrations?|chakras?|toxins?|alkaline water|alkaline diet)\b',
+        caseSensitive: false,
+      ).hasMatch(input.text)) {
+        add(RuleId.wooManifestOrEnergy, 'Avoid woo or pseudoscience wording.');
+      }
+    }
+    if (RegExp(
+      r'\b(everything happens for a reason|blessing in disguise|good vibes only|stay positive)\b',
+      caseSensitive: false,
+    ).hasMatch(input.text)) {
+      add(RuleId.toxicPositivityReason, 'Avoid toxic positivity slogans.');
+    }
+    if (RegExp(
+      r'\b(caregiver hero|superhero|strongest soldier)\b',
+      caseSensitive: false,
+    ).hasMatch(input.text)) {
+      add(RuleId.toxicCaregiverHero, 'Avoid caregiver-hero pressure language.');
+    }
+    if (RegExp(
+      r'\b(bubble bath|oxygen mask|treat yourself|self-care sunday|just relax|let go and let god)\b',
+      caseSensitive: false,
+    ).hasMatch(input.text)) {
+      final hasAviation =
+          lower.contains('cabin') ||
+          lower.contains('airplane') ||
+          lower.contains('aviation');
+      if (!(lower.contains('oxygen mask') && hasAviation)) {
+        add(
+          RuleId.patronizingSelfCareCliche,
+          'Avoid patronizing self-care cliches.',
+        );
+      }
+    }
+    if (RegExp(
+      r'\b(nursing home resident|retirement village bingo|elderly frail senior only)\b',
+      caseSensitive: false,
+    ).hasMatch(input.text)) {
+      add(
+        RuleId.geriatricFramingMismatch,
+        'Check framing for adult working-age households.',
+      );
+    }
+    if (input.text.contains('!')) {
+      add(
+        RuleId.formExclamationMark,
+        'Exclamation marks are banned in Chairside copy.',
+      );
+    }
+    if (_longDashRegex.hasMatch(input.text)) {
+      add(
+        RuleId.formLongDash,
+        'En-dash, em-dash, and horizontal bar are banned.',
+      );
+    }
+    if (_curlyQuoteRegex.hasMatch(input.text)) {
+      add(RuleId.formCurlyQuote, 'Use straight ASCII quotes only.');
+    }
+    _checkPlaceholders(
+      input.text,
+      isBoundaryScript: input.isBoundaryScript,
+      add: add,
+    );
+    if (input.text.contains(';') &&
+        RegExp(
+          r'\b(and three more trials|five studies|multiple new approvals)\b',
+          caseSensitive: false,
+        ).hasMatch(input.text)) {
+      add(RuleId.formOmnibusHeadline, 'Use one focused study per headline.');
+    }
+    if (_emojiRegex.hasMatch(input.text) ||
+        RegExp(
+          r'\b(streak|missed a day|badge unlocked)\b',
+          caseSensitive: false,
+        ).hasMatch(input.text)) {
+      add(
+        RuleId.formEmojiAndStreakCopy,
+        'Emoji and streak/gamification copy are banned.',
+      );
+    }
+
+    // Group 4: Statistical, Clinical, Eligibility, and Quote Grounding (14)
+    if (input.sourceText != null && input.text.isNotEmpty) {
+      final numbers = RegExp(r'\b\d+(?:\.\d+)?%?\b').allMatches(input.text);
+      for (final match in numbers) {
+        final token = match.group(0)!;
+        if (!input.sourceText!.contains(token)) {
+          add(
+            RuleId.numberNotInSource,
+            'Number "$token" not found in source text.',
+          );
+          break;
+        }
+      }
+    }
+    if (RegExp(
+          r'\b(HR|hazard ratio)\s*(?:of|=)?\s*0?\.\d+\b',
+          caseSensitive: false,
+        ).hasMatch(input.text) &&
+        RegExp(
+          r'\b\d{1,2}%\s*(?:lower|reduced|reduction)\b',
+          caseSensitive: false,
+        ).hasMatch(input.text) &&
+        !lower.contains('months')) {
+      add(
+        RuleId.hrComplementFraming,
+        'Avoid hazard-ratio complement framing without median duration.',
+      );
+    }
+    if (RegExp(
+          r'\b\d{1,2}%\s*(?:lower risk|relative risk reduction|more likely)\b',
+          caseSensitive: false,
+        ).hasMatch(input.text) &&
+        !RegExp(
+          r'\b\d+(?:\.\d+)?\s*(?:months?|weeks?|years?|percentage points?|per 100)\b',
+          caseSensitive: false,
+        ).hasMatch(input.text)) {
+      add(
+        RuleId.absoluteMeasureMissing,
+        'Relative percentages require an absolute measure.',
+      );
+    }
+    if (input.claimEndpoint != null && input.sourceEndpoint != null) {
+      const rank = {'EFS': 1, 'PFS': 2, 'OS': 3, 'RESPONSE': 4, 'SAFETY_AE': 5};
+      final c = input.claimEndpoint!.toUpperCase();
+      final s = input.sourceEndpoint!.toUpperCase();
+      if (rank.containsKey(c) && rank.containsKey(s) && c != s) {
+        if (c == 'OS' && s != 'OS') {
+          add(
+            RuleId.endpointMismatch,
+            'Surrogate endpoint $s cannot be framed as OS.',
+          );
+        }
+      }
+    }
+    if (input.comparator != null &&
+        input.sourceText != null &&
+        !input.sourceText!.toLowerCase().contains(
+          input.comparator!.toLowerCase(),
+        )) {
+      add(
+        RuleId.comparatorNotInSource,
+        'Comparator "${input.comparator}" missing from source text.',
+      );
+    }
+    if (input.sourceHasNonInferiority &&
+        (input.claimsSuperiority ||
+            RegExp(
+              r'\binferior to\b',
+              caseSensitive: false,
+            ).hasMatch(input.text))) {
+      add(
+        RuleId.superiorityDirection,
+        'Non-inferior cannot be framed as inferior or superior.',
+      );
+    }
+    if (input.claimsOverallSurvival &&
+        !input.overallSurvivalMatureAndSignificant) {
+      add(
+        RuleId.survivalClaimUnsupported,
+        'Overall survival claim requires mature p < 0.05 data.',
+      );
+    }
+    if (input.isSubgroupOrPostHoc && !input.hasSubgroupBadge) {
+      add(
+        RuleId.subgroupOrPostHocBadgeRequired,
+        'Subgroup or post-hoc finding needs explicit badge.',
+      );
+    }
+    if (input.isConditionalApproval && !input.hasConditionalDisclosure) {
+      add(
+        RuleId.conditionalApprovalDisclosureRequired,
+        'Conditional or accelerated approval needs disclosure.',
+      );
+    }
+    if (input.eligibilityBroadClaim ||
+        RegExp(
+          r'\beveryone with cancer qualifies\b|\bguaranteed grant\b',
+          caseSensitive: false,
+        ).hasMatch(input.text)) {
+      add(
+        RuleId.eligibilityOverclaim,
+        'Eligibility claim exceeds source criteria.',
+      );
+    }
+    if (input.healthyAdultTrial && !input.statesNonCancerSample) {
+      add(
+        RuleId.studyPopulationHonesty,
+        'Healthy-adult trial must disclose non-cancer sample.',
+      );
+    }
+    if (input.sourceText != null && input.sourceQuotes.isNotEmpty) {
+      final normSource = input.sourceText!
+          .replaceAll(RegExp(r'\s+'), ' ')
+          .trim()
+          .toLowerCase();
+      for (final quote in input.sourceQuotes) {
+        final normQuote = quote
+            .replaceAll(RegExp(r'\s+'), ' ')
+            .trim()
+            .toLowerCase();
+        if (normQuote.isEmpty || !normSource.contains(normQuote)) {
+          add(
+            RuleId.verbatimQuoteUnmatched,
+            'Grounding quote did not match source verbatim.',
+          );
+          break;
+        }
+      }
+    }
+    if (input.lifelineStatus == LifelineLiveStatus.open &&
+        input.lifelinePageText != null &&
+        _closedGrantRegex.hasMatch(input.lifelinePageText!)) {
+      add(
+        RuleId.liveStatusContradiction,
+        'Open status contradicts closed-grant language on page.',
+      );
+    }
+    if ((input.rawGeminiPayloadJson != null &&
+            RegExp(r'"store"\s*:\s*true')
+                .hasMatch(input.rawGeminiPayloadJson!)) ||
+        (input.rawGeminiUrl != null &&
+            (Uri.tryParse(input.rawGeminiUrl!)?.queryParameters
+                    .containsKey('key') ==
+                true))) {
+      add(
+        RuleId.spendOrPrivacyContractViolated,
+        'Gemini request must use store=false and x-goog-api-key header.',
+      );
+    }
+
+    // Group 5: Audio, Haptics, Scoring, and Assembly (13)
+    if (!input.hasRealHarmsOrLimits) {
+      add(
+        RuleId.missingHarmsOrLimits,
+        'Real harm, side effect, or limitation is required.',
+      );
+    }
+    if (!input.auditor6APass || !input.auditor6BPass) {
+      add(
+        RuleId.auditorConsensusFailed,
+        'Both isolated auditors (6A and 6B) must pass.',
+      );
+    }
+    if (input.pfsOrOrrGainMonths != null &&
+        input.hazardRatio != null &&
+        input.pfsOrOrrGainMonths! < 3.0 &&
+        input.hazardRatio! >= 0.78 &&
+        !input.hasOsApprovalOrQolExemption &&
+        (input.constructiveHopeScore ?? 0) > 14) {
+      add(
+        RuleId.surrogateHopeCap,
+        'Constructive hope capped at 14 for marginal surrogate gain.',
+      );
+    }
+    if (input.compositeScore != null ||
+        input.evidenceStageScore != null ||
+        input.constructiveHopeScore != null ||
+        input.clarityScore != null) {
+      final comp = input.compositeScore ?? 100;
+      final ev = input.evidenceStageScore ?? 25;
+      final hope = input.constructiveHopeScore ?? 25;
+      final clar = input.clarityScore ?? 25;
+      if (comp < 80 || ev < 20 || hope < 18 || clar < 20) {
+        add(
+          RuleId.autonomousScoreGate,
+          'Scores miss autonomous publish floors.',
+        );
+      }
+    }
+    if (input.audio != null) {
+      final a = input.audio!;
+      if (a.bytes <= 0 ||
+          a.bytes > 1500000 ||
+          a.durationSeconds <= 0 ||
+          a.durationSeconds > 260 ||
+          !RegExp(r'^[0-9a-f]{64}$').hasMatch(a.sha256) ||
+          (input.transcript != null && input.transcript!.trim().isEmpty)) {
+        add(
+          RuleId.audioSpecInvalid,
+          'Audio clip violates byte, duration, SHA-256, or transcript limits.',
+        );
+      }
+    }
+    if (input.hapticPattern != null) {
+      final hp = input.hapticPattern!;
+      final segments = <int>[
+        hp.inhaleMs,
+        hp.exhaleMs,
+        hp.pauseMs,
+        if (hp.topUpInhaleMs != 0) hp.topUpInhaleMs,
+      ];
+      final badSeg = segments.any((s) => s < 500 || s > 8000);
+      final target = input.targetDurationSeconds;
+      final drift = target == null
+          ? 0
+          : (hp.totalDurationSeconds - target).abs();
+      if (hp.cycles < 3 ||
+          hp.cycles > 24 ||
+          badSeg ||
+          hp.intensityMilli < 200 ||
+          hp.intensityMilli > 850 ||
+          drift > 15) {
+        add(
+          RuleId.hapticPatternOutOfBounds,
+          'Haptic pattern falls outside physiological bounds.',
+        );
+      }
+    }
+    if (input.stories != null) {
+      final stories = input.stories!;
+      if (stories.length > 6) {
+        add(
+          RuleId.editionStoryCap,
+          'Edition may contain at most 6 stories (got ${stories.length}).',
+        );
+      }
+      final supportiveCount = stories.where((s) => s.supportiveCare).length;
+      if (supportiveCount > 2) {
+        add(
+          RuleId.editionSupportiveReserve,
+          'Supportive-care reserve allows at most 2 slots.',
+        );
+      }
+      final ids = <String>{};
+      for (final s in stories) {
+        if (!ids.add(s.id) ||
+            (input.retractedStoryIds.contains(s.id) && !s.retracted)) {
+          add(
+            RuleId.duplicateIdOrRetractedConflict,
+            'Duplicate story ID or active/retracted conflict: ${s.id}.',
+          );
+          break;
+        }
+      }
+    }
+    if (input.drops != null && input.drops!.length > 4) {
+      add(
+        RuleId.weeklyDropCap,
+        'Weekly drops capped at 4 (got ${input.drops!.length}).',
+      );
+    }
+    if (input.requestedAudioStoryId != null &&
+        input.retractedStoryIds.contains(input.requestedAudioStoryId)) {
+      add(
+        RuleId.retractedAudioBlocked,
+        'Audio playback is blocked for retracted story ${input.requestedAudioStoryId}.',
+      );
+    }
+    if (input.crisisCopy != null) {
+      if (!input.crisisCopy!.contains('988') ||
+          !input.crisisCopy!.contains('888-793-9355')) {
+        add(
+          RuleId.crisisHelplinesMissing,
+          'Crisis copy must include 988 and 888-793-9355.',
+        );
+      }
+    }
+    if (input.dedicationHeading != null ||
+        input.dedicationParagraphOne != null ||
+        input.dedicationParagraphTwo != null) {
+      if (input.dedicationHeading != AppCopy.dedicationHeading ||
+          input.dedicationParagraphOne != AppCopy.dedicationParagraphOne ||
+          input.dedicationParagraphTwo != AppCopy.dedicationParagraphTwo) {
+        add(
+          RuleId.dedicationAndPlaceholderParity,
+          'Amanda dedication does not match verbatim source.',
+        );
+      }
+    }
+    if (input.questionText != null && input.questionText!.runes.length > 280) {
+      add(
+        RuleId.dedicationAndPlaceholderParity,
+        'Oncologist question exceeds 280 characters.',
+      );
+    }
+    if ((input.urgentTaskCount ?? 0) > 2 ||
+        (input.delegateTaskCount ?? 0) > 1 ||
+        (input.leaveUndoneTaskCount ?? 0) > 1) {
+      add(
+        RuleId.dedicationAndPlaceholderParity,
+        'Two Things Today triage exceeded slot cap.',
+      );
+    }
+
+    return findings;
+  }
+
+  /// Validates a complete [ResearchStory] against limits, style, and readability.
+  List<RuleFinding> evaluateStory(ResearchStory story) {
+    final findings = <RuleFinding>[];
+    void add(RuleId id, String msg, String field) {
+      findings.add(RuleFinding(ruleId: id, message: msg, field: field));
+    }
+
+    if (story.id.trim().isEmpty ||
+        story.badge.trim().isEmpty ||
+        story.headline.trim().isEmpty ||
+        story.whyItMatters.trim().isEmpty ||
+        story.howItWorks.trim().isEmpty ||
+        story.whatsMissing.trim().isEmpty) {
+      add(RuleId.requiredField, 'Story is missing a required field.', 'story');
+    }
+    if (countWords(story.badge) > 12) {
+      add(RuleId.storyWordLimit, 'badge > 12 words.', 'badge');
+    }
+    if (countWords(story.headline) > 20) {
+      add(RuleId.storyWordLimit, 'headline > 20 words.', 'headline');
+    }
+    if (countWords(story.whyItMatters) > 65) {
+      add(
+        RuleId.storyWordLimit,
+        'why_it_matters > 65 words.',
+        'why_it_matters',
+      );
+    }
+    if (countWords(story.howItWorks) > 140) {
+      add(RuleId.storyWordLimit, 'how_it_works > 140 words.', 'how_it_works');
+    }
+    if (countWords(story.whatsMissing) > 120) {
+      add(RuleId.storyWordLimit, 'whats_missing > 120 words.', 'whats_missing');
+    }
+    if (story.correctionNote != null &&
+        countWords(story.correctionNote!) > 80) {
+      add(
+        RuleId.storyWordLimit,
+        'correction_note > 80 words.',
+        'correction_note',
+      );
+    }
+
+    if (countSentences(story.headline) != 1) {
+      add(
+        RuleId.storySentenceLimit,
+        'headline must be 1 sentence.',
+        'headline',
+      );
+    }
+    if (countSentences(story.whyItMatters) > 3) {
+      add(
+        RuleId.storySentenceLimit,
+        'why_it_matters > 3 sentences.',
+        'why_it_matters',
+      );
+    }
+    if (countSentences(story.howItWorks) > 5) {
+      add(
+        RuleId.storySentenceLimit,
+        'how_it_works > 5 sentences.',
+        'how_it_works',
+      );
+    }
+    if (countSentences(story.whatsMissing) > 4) {
+      add(
+        RuleId.storySentenceLimit,
+        'whats_missing > 4 sentences.',
+        'whats_missing',
+      );
+    }
+
+    if (story.takeaways.length < 2 || story.takeaways.length > 3) {
+      add(RuleId.takeawayCount, 'takeaways must have 2..3 items.', 'takeaways');
+    }
+    for (final t in story.takeaways) {
+      if (countWords(t.label) > 4 || countWords(t.text) > 22) {
+        add(RuleId.storyWordLimit, 'Takeaway exceeds word limit.', 'takeaways');
+      }
+      if (countSentences(t.text) != 1) {
+        add(
+          RuleId.storySentenceLimit,
+          'Takeaway text must be 1 sentence.',
+          'takeaways',
+        );
+      }
+    }
+
+    if (fleschKincaidGrade(story.whyItMatters) > 9.0) {
+      add(
+        RuleId.readabilityCeiling,
+        'why_it_matters exceeds grade 9.0.',
+        'why_it_matters',
+      );
+    }
+
+    final combined = [
+      story.badge,
+      story.headline,
+      story.whyItMatters,
+      for (final t in story.takeaways) '${t.label} ${t.text}',
+      story.howItWorks,
+      story.whatsMissing,
+    ].join(' ');
+    findings.addAll(
+      evaluateInput(
+        RuleInput(
+          text: combined,
+          sourceUrl: story.sourceUrl,
+          retracted: story.retracted,
+        ),
+      ),
+    );
+    return findings;
+  }
+
+  /// Validates a [PracticalDrop] against drop limits, readability, and style.
+  List<RuleFinding> evaluateDrop(PracticalDrop drop) {
+    final findings = <RuleFinding>[];
+    if (drop.badge.trim().isEmpty ||
+        drop.headline.trim().isEmpty ||
+        drop.body.trim().isEmpty ||
+        drop.skepticNote.trim().isEmpty) {
+      findings.add(
+        const RuleFinding(
+          ruleId: RuleId.requiredField,
+          message: 'Drop missing required field.',
+        ),
+      );
+    }
+    if (countWords(drop.badge) > 8 ||
+        countWords(drop.headline) > 18 ||
+        countWords(drop.body) > 65 ||
+        countWords(drop.skepticNote) > 35) {
+      findings.add(
+        const RuleFinding(
+          ruleId: RuleId.dropWordLimit,
+          message: 'Drop exceeds word limit.',
+        ),
+      );
+    }
+    if (fleschKincaidGrade(drop.body) > 9.0) {
+      findings.add(
+        const RuleFinding(
+          ruleId: RuleId.readabilityCeiling,
+          message: 'Drop body exceeds grade 9.0.',
+        ),
+      );
+    }
+    findings.addAll(
+      evaluateInput(
+        RuleInput(
+          text:
+              '${drop.badge} ${drop.headline} ${drop.body} ${drop.skepticNote}',
+          sourceUrl: drop.sourceUrl,
+        ),
+      ),
+    );
+    return findings;
+  }
+
+  /// Validates a [LifelineProgram] against word limits, mandatory catch, and HTTPS.
+  List<RuleFinding> evaluateLifeline(LifelineProgram lifeline) {
+    final findings = <RuleFinding>[];
+    if (lifeline.theCatch.trim().isEmpty) {
+      findings.add(
+        const RuleFinding(
+          ruleId: RuleId.mandatoryCatchPresent,
+          message: 'Lifeline requires the_catch.',
+        ),
+      );
+    }
+    if (lifeline.name.trim().isEmpty ||
+        lifeline.tagline.trim().isEmpty ||
+        lifeline.whatItActuallyIs.trim().isEmpty ||
+        lifeline.whoReallyQualifies.trim().isEmpty) {
+      findings.add(
+        const RuleFinding(
+          ruleId: RuleId.requiredField,
+          message: 'Lifeline missing required field.',
+        ),
+      );
+    }
+    if (countWords(lifeline.tagline) > 14 ||
+        countWords(lifeline.whatItActuallyIs) > 55 ||
+        countWords(lifeline.whoReallyQualifies) > 45 ||
+        countWords(lifeline.theCatch) > 40) {
+      findings.add(
+        const RuleFinding(
+          ruleId: RuleId.lifelineWordLimit,
+          message: 'Lifeline exceeds word limit.',
+        ),
+      );
+    }
+    if (fleschKincaidGrade(lifeline.whatItActuallyIs) > 9.0) {
+      findings.add(
+        const RuleFinding(
+          ruleId: RuleId.readabilityCeiling,
+          message: 'Lifeline description exceeds grade 9.0.',
+        ),
+      );
+    }
+    findings.addAll(
+      evaluateInput(
+        RuleInput(
+          text:
+              '${lifeline.tagline} ${lifeline.whatItActuallyIs} ${lifeline.whoReallyQualifies} ${lifeline.theCatch}',
+          sourceUrl: lifeline.url,
+        ),
+      ),
+    );
+    return findings;
+  }
+
+  /// Validates a [BoundaryScript] while keeping woo/cure deflections exempt.
+  List<RuleFinding> evaluateBoundaryScript(BoundaryScript script) {
+    return evaluateInput(
+      RuleInput(
+        text: '${script.title} ${script.promptHint} ${script.body}',
+        isBoundaryScript: true,
+      ),
+    );
+  }
+
+  void _checkBreakthrough(
+    String text,
+    void Function(RuleId id, String message) add,
+  ) {
+    final stripped = text.replaceAll(
+      RegExp(
+        r'\bbreakthrough\s+(?:pain|cancer pain|nausea|emesis|seizures?|bleeding|infections?|hemolysis|therapy designation)\b',
+        caseSensitive: false,
+      ),
+      '',
+    );
+    if (RegExp(
+      r'\bbreakthroughs?\b',
+      caseSensitive: false,
+    ).hasMatch(stripped)) {
+      add(
+        RuleId.hypeBreakthrough,
+        'Avoid "breakthrough" outside approved clinical meanings.',
+      );
+    }
+  }
+
+  void _checkFighting(
+    String text,
+    void Function(RuleId id, String message) add,
+  ) {
+    final stripped = text.replaceAll(
+      RegExp(r'\binfection-fighting\b', caseSensitive: false),
+      '',
+    );
+    if (RegExp(r'\bfighting\b', caseSensitive: false).hasMatch(stripped)) {
+      add(
+        RuleId.hypeFighting,
+        'Avoid "fighting" outside "infection-fighting".',
+      );
+    }
+  }
+
+  void _checkPlaceholders(
+    String text, {
+    required bool isBoundaryScript,
+    required void Function(RuleId id, String message) add,
+  }) {
+    if (_placeholderMarkerRegex.hasMatch(text)) {
+      add(RuleId.formPlaceholder, 'Found unresolved placeholder marker.');
+      return;
+    }
+    final brackets = RegExp(r'\[[^\]]*\]').allMatches(text);
+    for (final match in brackets) {
+      final token = match.group(0)!;
+      if (!isBoundaryScript || !AppCopy.allowedScriptTokens.contains(token)) {
+        add(RuleId.formPlaceholder, 'Disallowed bracket token "$token".');
+        return;
+      }
+    }
+    if (brackets.isEmpty && (text.contains('[') || text.contains(']'))) {
+      add(RuleId.formPlaceholder, 'Unmatched bracket character.');
+    }
+  }
+}

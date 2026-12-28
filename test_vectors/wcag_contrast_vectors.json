@@ -1,0 +1,28 @@
+{
+  "vectors": [
+    {
+      "name": "daylight_primary_on_canvas",
+      "foreground": "#1C1915",
+      "background": "#F6F1E7",
+      "min_ratio": 7.0
+    },
+    {
+      "name": "evening_primary_on_canvas",
+      "foreground": "#F2ECE1",
+      "background": "#171614",
+      "min_ratio": 7.0
+    },
+    {
+      "name": "daylight_cta_on_accent",
+      "foreground": "#FBF8F1",
+      "background": "#7C3F00",
+      "min_ratio": 7.0
+    },
+    {
+      "name": "evening_cta_on_accent",
+      "foreground": "#171614",
+      "background": "#F0B26A",
+      "min_ratio": 7.0
+    }
+  ]
+}

@@ -1,0 +1,60 @@
+{
+  "catalogId": "https://readchairside.com/a2ui/v1/catalog.json",
+  "protocolVersion": "1.0",
+  "valid_messages": [
+    {
+      "version": "1.0",
+      "createSurface": {
+        "surfaceId": "edition-masthead",
+        "catalogId": "https://readchairside.com/a2ui/v1/catalog.json",
+        "components": [
+          {
+            "id": "masthead",
+            "component": "EditionMasthead",
+            "editionDate": "2026-12-27",
+            "summary": { "@path": "/edition/summary" },
+            "statusLabel": "Verified edition"
+          }
+        ],
+        "dataModel": {
+          "edition": {
+            "summary": "Calm daily reading for both chairs."
+          }
+        }
+      }
+    }
+  ],
+  "invalid_messages": [
+    {
+      "version": "1.0",
+      "createSurface": {
+        "surfaceId": "bad-component",
+        "catalogId": "https://readchairside.com/a2ui/v1/catalog.json",
+        "components": [
+          {
+            "id": "unknown",
+            "component": "ArbitraryScriptBox"
+          }
+        ]
+      }
+    },
+    {
+      "version": "1.0",
+      "createSurface": {
+        "surfaceId": "bad-url",
+        "catalogId": "https://readchairside.com/a2ui/v1/catalog.json",
+        "components": [
+          {
+            "id": "story-bad-url",
+            "component": "StorySurface",
+            "storyId": "s-bad",
+            "badge": "Test",
+            "headline": "Bad link test.",
+            "whyItMatters": "Testing URL allowlist fail-closed behavior.",
+            "sourceUrl": "javascript:alert(1)"
+          }
+        ]
+      }
+    }
+  ]
+}

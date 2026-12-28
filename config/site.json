@@ -1,0 +1,45 @@
+{
+  "app_name": "Chairside",
+  "home_screen_name": "Chairside",
+  "production_url": "https://readchairside.com",
+  "preview_url": "https://preview.readchairside.com",
+  "edition_endpoint": "https://readchairside.com/edition/v1/latest.json",
+  "audio_prefix": "https://readchairside.com/audio/v1/",
+  "bundle_id": "com.readchairside.app",
+  "app_store_region": "US",
+  "repository_url": "https://github.com/radiofreelove/chairside",
+  "license": "MIT",
+  "contacts": {
+    "editorial": "editorial@readchairside.com",
+    "security": "security@readchairside.com",
+    "privacy": "privacy@readchairside.com"
+  },
+  "cloudflare": {
+    "account_id": "92589f29386406d94475e596ed8c09b8",
+    "site_worker": "chairside-site",
+    "edition_worker": "chairside-edition",
+    "d1_database_name": "chairside-state",
+    "d1_database_id": "16952398-bdc0-47cb-8e64-175680585a3e"
+  },
+  "gcp_project_id": "gen-lang-client-0965078933",
+  "crisis_helplines": {
+    "lifeline_988": {
+      "label": "988 Suicide and Crisis Lifeline",
+      "phone": "988",
+      "sms": "988",
+      "url": "https://988lifeline.org/",
+      "description": "Free, confidential 24/7 support by call or text in the United States."
+    },
+    "cancer_support_helpline": {
+      "label": "Cancer Support Helpline",
+      "phone": "888-793-9355",
+      "url": "https://www.cancersupportcommunity.org/cancer-support-helpline",
+      "description": "Free navigation and emotional support for patients and caregivers."
+    }
+  },
+  "resting_end_copy": "You're all caught up for today. Rest easy.",
+  "non_medical_disclaimer": "Chairside summarizes public oncology research and practical support resources for reading and visit preparation. It does not provide medical advice, diagnosis, or therapy.",
+  "dedicationHeading": "For Amanda, and for everyone in both chairs",
+  "dedicationParagraphOne": "Chairside was made first for Amanda, with deep love, admiration, and steady company through every early clinic morning, every long wait between scans, and every ordinary evening reclaimed at home.",
+  "dedicationParagraphTwo": "It is dedicated as well to everyone moving through cancer treatment right now, and to the partners, spouses, family members, and friends sitting in the chair beside them: reading late to make sense of unfamiliar terms, keeping track of questions for the care team, fielding texts, protecting rest, and holding onto the humor and everyday life that still belong to you. You deserve clear facts without hype, practical help without runaround, and a quiet tool that respects how much you are already carrying."
+}

@@ -1,0 +1,38 @@
+name: Editorial Override
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "Override action"
+        type: choice
+        options: [retract-story, correct-story, retire-lifeline, publish-edition]
+        required: true
+      target_id:
+        description: "Story or lifeline ID"
+        type: string
+        required: false
+      note:
+        description: "Public ledger note"
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  override:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: publish
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91
+        with:
+          sdk: "3.14.0"
+      - run: dart pub get
+      - env:
+          ACTION: ${{ inputs.action }}
+          TARGET_ID: ${{ inputs.target_id }}
+          NOTE: ${{ inputs.note }}
+        run: dart run chairside_engine override --action "$ACTION" --target-id "$TARGET_ID" --note "$NOTE"

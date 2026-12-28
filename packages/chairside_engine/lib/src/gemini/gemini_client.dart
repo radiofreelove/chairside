@@ -1,0 +1,326 @@
+import 'dart:convert';
+
+import 'package:chairside_core/chairside_core.dart';
+import 'package:http/http.dart' as http;
+
+import '../d1/d1_client.dart';
+
+/// Parsed token usage returned by the Google Gemini Interactions API.
+final class GeminiUsage {
+  /// Creates a usage record.
+  const GeminiUsage({
+    required this.inputTokens,
+    required this.outputTokens,
+    required this.thoughtTokens,
+    required this.totalTokens,
+  });
+
+  /// Parses `usage` from an Interactions JSON response.
+  factory GeminiUsage.fromJson(Map<String, Object?>? json) {
+    if (json == null) {
+      return const GeminiUsage(
+        inputTokens: 0,
+        outputTokens: 0,
+        thoughtTokens: 0,
+        totalTokens: 0,
+      );
+    }
+    return GeminiUsage(
+      inputTokens: (json['total_input_tokens'] as num?)?.toInt() ?? 0,
+      outputTokens: (json['total_output_tokens'] as num?)?.toInt() ?? 0,
+      thoughtTokens: (json['total_thought_tokens'] as num?)?.toInt() ?? 0,
+      totalTokens: (json['total_tokens'] as num?)?.toInt() ?? 0,
+    );
+  }
+
+  /// Input prompt tokens.
+  final int inputTokens;
+
+  /// Generated output tokens.
+  final int outputTokens;
+
+  /// Internal reasoning/thought tokens.
+  final int thoughtTokens;
+
+  /// Total reported tokens across all modalities.
+  final int totalTokens;
+
+  /// Computes billable output tokens defensively so hidden thought tokens count.
+  int get billableOutputTokens => SpendCalculator.reconcileBillableOutput(
+    inTokens: inputTokens,
+    outTokens: outputTokens,
+    thoughtTokens: thoughtTokens,
+    totalTokens: totalTokens,
+  );
+}
+
+/// Response from a Gemini cross-tier Interactions call.
+final class GeminiResult {
+  /// Creates a Gemini result.
+  const GeminiResult({
+    required this.modelId,
+    required this.text,
+    required this.audioBase64,
+    required this.usage,
+    required this.costMicroUsd,
+  });
+
+  /// Model ID called.
+  final String modelId;
+
+  /// Trailing model output text, if any.
+  final String? text;
+
+  /// Trailing base64 WAV audio data (TTS only).
+  final String? audioBase64;
+
+  /// Token usage.
+  final GeminiUsage usage;
+
+  /// Settled integer `micro_usd` cost.
+  final int costMicroUsd;
+}
+
+/// 100% Google Gemini Interactions API client with `store: false`,
+/// `x-goog-api-key` headers, 10 RPM pacing, and pre-debited D1 spend gating.
+final class GeminiPipelineClient {
+  /// Creates a pipeline client.
+  GeminiPipelineClient({
+    required this.apiKey,
+    this.budgetGuard,
+    http.Client? httpClient,
+    this.minSpacing = const Duration(seconds: 6),
+    DateTime Function()? clock,
+  }) : _http = httpClient ?? http.Client(),
+       _clock = clock ?? DateTime.now;
+
+  /// Google AI Studio API key (`'Chairside'`), always passed via header.
+  final String apiKey;
+
+  /// Optional fail-closed D1 budget guard.
+  final SpendBudgetGuard? budgetGuard;
+
+  /// Minimum spacing between calls enforcing `10 RPM` (`6s` default).
+  final Duration minSpacing;
+
+  final http.Client _http;
+  final DateTime Function() _clock;
+  DateTime? _lastCallAt;
+
+  /// Builds a compliant Interactions request body with `store: false`.
+  static Map<String, Object?> buildTextRequestBody({
+    required String modelId,
+    required String systemInstruction,
+    required String prompt,
+    required int maxOutputTokens,
+    String? thinkingLevel,
+    double? temperature,
+  }) {
+    final genConfig = <String, Object?>{
+      'max_output_tokens': maxOutputTokens,
+      'thinking_level': ?thinkingLevel,
+      'temperature': ?temperature,
+    };
+    return <String, Object?>{
+      'model': modelId,
+      'store': false,
+      'system_instruction': systemInstruction,
+      'input': prompt,
+      'generation_config': genConfig,
+    };
+  }
+
+  /// Builds a compliant Gemini 3.8 TTS `v1beta` request body with `store: false`.
+  static Map<String, Object?> buildTtsRequestBody({
+    required String transcript,
+    String voice = 'Charon',
+    String style = 'calm, dry, warm, grounded, unhurried',
+  }) {
+    return <String, Object?>{
+      'model': 'gemini-3.8-flash-tts',
+      'store': false,
+      'input': [
+        {
+          'type': 'user_input',
+          'content': [
+            {
+              'type': 'text',
+              'text': transcript,
+              'annotations': [
+                {'type': 'speech_metadata', 'style': style},
+              ],
+            },
+          ],
+        },
+      ],
+      'response_format': {'type': 'audio'},
+      'generation_config': {
+        'speech_config': [
+          {'voice': voice},
+        ],
+      },
+    };
+  }
+
+  /// Invokes a text model role (`triage`, `draft`, `audit_grounding`, `audit_clinical_safety`).
+  Future<GeminiResult> callTextRole({
+    required String runId,
+    required String stage,
+    required String modelId,
+    required String systemInstruction,
+    required String prompt,
+    required int maxOutputTokens,
+    required int perCallCapMicroUsd,
+    String? thinkingLevel,
+    double? temperature,
+  }) async {
+    final endpoint = Uri.parse(
+      'https://generativelanguage.googleapis.com/v1/interactions',
+    );
+    final body = buildTextRequestBody(
+      modelId: modelId,
+      systemInstruction: systemInstruction,
+      prompt: prompt,
+      maxOutputTokens: maxOutputTokens,
+      thinkingLevel: thinkingLevel,
+      temperature: temperature,
+    );
+    final estInputTokens = (systemInstruction.length + prompt.length + 3) ~/ 4;
+    final worstCase = SpendCalculator.costForModel(
+      modelId: modelId,
+      inputTokens: estInputTokens + 256,
+      billableOutputTokens: maxOutputTokens,
+    );
+    return _execute(
+      runId: runId,
+      stage: stage,
+      modelId: modelId,
+      endpoint: endpoint,
+      body: body,
+      worstCaseMicroUsd: worstCase,
+      perCallCapMicroUsd: perCallCapMicroUsd,
+    );
+  }
+
+  /// Invokes `gemini-3.8-flash-tts` on `v1beta` with `store: false` and header auth.
+  Future<GeminiResult> callTts({
+    required String runId,
+    required String transcript,
+    required int maxEstimatedSeconds,
+    String voice = 'Charon',
+  }) async {
+    final endpoint = Uri.parse(
+      'https://generativelanguage.googleapis.com/v1beta/interactions',
+    );
+    final body = buildTtsRequestBody(transcript: transcript, voice: voice);
+    final estInTokens = (transcript.length + 3) ~/ 4;
+    final worstCase = SpendCalculator.flashTtsMicroUsd(
+      estInTokens + 64,
+      maxEstimatedSeconds,
+    );
+    return _execute(
+      runId: runId,
+      stage: 'tts_voice',
+      modelId: 'gemini-3.8-flash-tts',
+      endpoint: endpoint,
+      body: body,
+      worstCaseMicroUsd: worstCase,
+      perCallCapMicroUsd: SpendCalculator.perCallTtsHardStopMicroUsd,
+      estimatedAudioSeconds: maxEstimatedSeconds,
+    );
+  }
+
+  Future<GeminiResult> _execute({
+    required String runId,
+    required String stage,
+    required String modelId,
+    required Uri endpoint,
+    required Map<String, Object?> body,
+    required int worstCaseMicroUsd,
+    required int perCallCapMicroUsd,
+    int estimatedAudioSeconds = 0,
+  }) async {
+    final encodedBody = jsonEncode(body);
+    if (body['store'] != false || endpoint.queryParameters.containsKey('key')) {
+      throw StateError('Privacy contract violated on Gemini request.');
+    }
+
+    int? ledgerId;
+    if (budgetGuard != null) {
+      ledgerId = await budgetGuard!.reserveBeforeCall(
+        runId: runId,
+        stage: stage,
+        modelId: modelId,
+        reservedMicroUsd: worstCaseMicroUsd,
+        perCallCapMicroUsd: perCallCapMicroUsd,
+        nowUtc: _clock(),
+      );
+    }
+
+    if (_lastCallAt != null && minSpacing > Duration.zero) {
+      final elapsed = _clock().difference(_lastCallAt!);
+      if (elapsed < minSpacing) {
+        await Future<void>.delayed(minSpacing - elapsed);
+      }
+    }
+    _lastCallAt = _clock();
+
+    final resp = await _http.post(
+      endpoint,
+      headers: {'x-goog-api-key': apiKey, 'Content-Type': 'application/json'},
+      body: encodedBody,
+    );
+    if (resp.statusCode != 200) {
+      // Keep worst-case reservation debited on timeout/error so retries cannot overrun caps.
+      throw StateError(
+        'Gemini API returned HTTP ${resp.statusCode} for $stage.',
+      );
+    }
+
+    final decoded = jsonDecode(resp.body) as Map<String, Object?>;
+    final usage = GeminiUsage.fromJson(
+      decoded['usage'] as Map<String, Object?>?,
+    );
+    final actualCost = SpendCalculator.costForModel(
+      modelId: modelId,
+      inputTokens: usage.inputTokens,
+      billableOutputTokens: usage.billableOutputTokens,
+      audioSeconds: estimatedAudioSeconds,
+    );
+
+    if (budgetGuard != null && ledgerId != null) {
+      await budgetGuard!.reconcileSuccess(
+        ledgerId: ledgerId,
+        inputTokens: usage.inputTokens,
+        outputTokens: usage.outputTokens,
+        thoughtTokens: usage.thoughtTokens,
+        actualCostMicroUsd: actualCost,
+      );
+    }
+
+    final steps = decoded['steps'] as List<Object?>? ?? const [];
+    final textParts = <String>[];
+    String? audioData;
+    for (final rawStep in steps) {
+      if (rawStep is! Map<Object?, Object?>) continue;
+      if (rawStep['type'] != 'model_output') continue;
+      final content = rawStep['content'] as List<Object?>? ?? const [];
+      for (final item in content) {
+        if (item is! Map<Object?, Object?>) continue;
+        if (item['type'] == 'text' && item['text'] is String) {
+          textParts.add(item['text']! as String);
+        } else if (item['type'] == 'audio' && item['data'] is String) {
+          audioData = item['data']! as String;
+        }
+      }
+    }
+
+    return GeminiResult(
+      modelId: modelId,
+      text: textParts.isEmpty ? null : textParts.join('\n'),
+      audioBase64: audioData,
+      usage: usage,
+      costMicroUsd: actualCost,
+    );
+  }
+}

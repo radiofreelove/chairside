@@ -1,0 +1,13 @@
+name: Security or privacy notice (non-sensitive)
+description: Ask a general privacy question. For vulnerabilities, use Private Vulnerability Reporting or security@readchairside.com.
+labels: ["operations"]
+body:
+  - type: markdown
+    attributes:
+      value: Do not post secrets, tokens, or personal health information here. Use GitHub Private Vulnerability Reporting or email security@readchairside.com for security findings.
+  - type: textarea
+    id: question
+    attributes:
+      label: General question or documentation request
+    validations:
+      required: true

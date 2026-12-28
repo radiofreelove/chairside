@@ -1,0 +1,37 @@
+name: chairside_app
+description: Universal iOS and iPadOS Flutter 3.50 application for Chairside (com.readchairside.app).
+version: 1.0.0+1
+publish_to: none
+resolution: workspace
+
+environment:
+  sdk: ^3.14.0
+  flutter: '>=3.50.0'
+
+dependencies:
+  a2ui_core: ^0.12.0
+  chairside_a2ui: any
+  chairside_core: any
+  cryptography: ^2.9.0
+  cupertino_ui: ^1.1.8
+  flutter:
+    sdk: flutter
+  pdf: ^3.14.0
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: false
+  fonts:
+    - family: Newsreader
+      fonts:
+        - asset: ../../assets/fonts/Newsreader-Variable.ttf
+    - family: Plus Jakarta Sans
+      fonts:
+        - asset: ../../assets/fonts/PlusJakartaSans-Variable.ttf
+    - family: JetBrains Mono
+      fonts:
+        - asset: ../../assets/fonts/JetBrainsMono-Variable.ttf

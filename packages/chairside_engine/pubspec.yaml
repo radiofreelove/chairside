@@ -1,0 +1,27 @@
+name: chairside_engine
+description: Pure-Dart CLI engine for Chairside discovery, Gemini cross-tier auditing, D1 spend caps, ffmpeg audio, BLAKE3 Cloudflare Direct Upload, and 12 blocking repo checks.
+version: 0.1.0
+publish_to: none
+resolution: workspace
+
+environment:
+  sdk: ^3.14.0
+
+executables:
+  chairside_engine:
+
+dependencies:
+  args: ^2.7.0
+  chairside_a2ui: any
+  chairside_core: any
+  cli_util: ^0.5.2
+  crypto: ^3.0.6
+  cryptography: ^2.9.0
+  hashlib: ^4.2.6
+  http: ^1.7.0
+  path: ^1.9.1
+  yaml: ^3.1.4
+
+dev_dependencies:
+  lints: ^6.1.0
+  test: ^1.25.0
