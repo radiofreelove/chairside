@@ -10,7 +10,7 @@ if [[ "$HEAD_REF" == stitch/* ]]; then
 fi
 
 CHANGED=$(git diff --name-only "origin/${BASE_REF}...HEAD" 2>/dev/null || git diff --name-only HEAD~1...HEAD 2>/dev/null || true)
-if grep -qE '^(pubspec\.lock|apps/chairside_app/ios/|assets/)' <<< "$CHANGED"; then
+if grep -qE '^(pubspec\.lock|assets/|apps/chairside_app/|packages/chairside_core/|packages/chairside_a2ui/)' <<< "$CHANGED"; then
   echo "should_smoke=true"
 else
   echo "should_smoke=false"

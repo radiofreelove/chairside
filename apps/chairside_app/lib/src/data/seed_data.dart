@@ -45,6 +45,15 @@ final class ChairsideSeedBundle {
   /// Seeded Still Us partner prompts.
   final List<StillUsPrompt> stillUsPrompts;
 
+  /// Trusted Ed25519 public key ring matching `config/edition_keys.json`.
+  static const EditionKeySet editionKeySet = EditionKeySet(
+    activeKeyId: '2027-01',
+    keys: {
+      '2027-01': 'mM1symDrtL6r3ewzKJPO+q8IjjjdV5/NzJZdyVYRsmQ=',
+      '2027-02': 's6nqOt/msEu8z0BmYHrAJ6TztiyM919/OGpNPfYqnfY=',
+    },
+  );
+
   static const Map<String, ChairsidePalette> _palettes = {
     'daylight': ChairsidePalette(
       id: 'daylight',
@@ -59,11 +68,11 @@ final class ChairsideSeedBundle {
       primaryText: '#1C1915',
       secondaryText: '#463F36',
       controlBorder: '#7A7062',
-      accentPrimary: '#7C3F00',
-      accentSecondary: '#1F573A',
+      accentPrimary: '#773C00',
+      accentSecondary: '#1E5639',
       primaryCtaText: '#FBF8F1',
-      statusOpen: '#1D5B3B',
-      statusWaitlist: '#7A4300',
+      statusOpen: '#1A5436',
+      statusWaitlist: '#743F00',
       statusPaused: '#822727',
       statusVerify: '#3E4A3D',
     ),
@@ -132,81 +141,9 @@ final class ChairsideSeedBundle {
     ),
   };
 
-  static const List<ResearchStory> _stories = [
-    ResearchStory(
-      id: 'sample-phase3-lung',
-      badge: 'Phase 3 trial',
-      headline:
-          'Combination regimen slowed scan growth compared with standard care.',
-      whyItMatters: 'People got extra months before scans showed growth. Overall survival follow-up stays open.',
-      evidenceStage: EvidenceStage.phase3Rct,
-      takeaways: [
-        StoryTakeaway(
-          label: 'Main result',
-          text: 'Median time before scan growth rose from 6.1 to 9.4 months.',
-        ),
-        StoryTakeaway(
-          label: 'Side effects',
-          text: 'Serious events happened more often in the add-on group.',
-        ),
-      ],
-      howItWorks: 'The trial placed 420 adults into two groups by chance.',
-      whatsMissing: 'Long-term overall survival data is not mature yet.',
-      sourceUrl: 'https://www.cancer.gov/news-events/cancer-currents-blog',
-      sourceCredit: 'Based on material from the National Cancer Institute.',
-      glossary: [
-        GlossaryEntry(
-          term: 'Progression-free survival',
-          definition: 'Time before cancer grows on scans or worsens.',
-        ),
-      ],
-      topicTags: ['thoracic'],
-    ),
-    ResearchStory(
-      id: 'sample-caregiver-act',
-      badge: 'Supportive review',
-      headline: 'Brief ACT skills lowered caregiver distress in pooled trials.',
-      whyItMatters: 'Short values-based check-ins helped partners step back from scan-week dread without fake optimism.',
-      evidenceStage: EvidenceStage.guidelineReview,
-      takeaways: [
-        StoryTakeaway(
-          label: 'Who joined',
-          text: 'Eight cancer caregiver trials tested brief remote sessions.',
-        ),
-        StoryTakeaway(
-          label: 'Key limit',
-          text: 'Follow-up windows were short across most studies.',
-        ),
-      ],
-      howItWorks:
-          'Reviewers pooled randomized trials measuring distress and anxiety.',
-      whatsMissing:
-          'Long-term durability past six months needs larger studies.',
-      sourceUrl: 'https://doi.org/10.1038/s41598-025-07280-3',
-      sourceCredit: 'Source: Peer-reviewed systematic review.',
-      glossary: [
-        GlossaryEntry(
-          term: 'ACT',
-          definition: 'Acceptance and Commitment Therapy skills for stepping back from spiraling thoughts.',
-        ),
-      ],
-      topicTags: ['supportive'],
-      supportiveCare: true,
-      caregiverRelevant: true,
-    ),
-  ];
+  static const List<ResearchStory> _stories = [];
 
-  static const List<PracticalDrop> _drops = [
-    PracticalDrop(
-      id: 'drop-fmla-intermittent',
-      badge: 'Work and leave',
-      headline: 'Intermittent FMLA can cover recurring infusion mornings.',
-      body: 'Eligible workers at covered firms can take unpaid leave in short blocks for appointments.',
-      skepticNote:
-          'Employer size, tenure, and state paid-leave rules still apply.',
-      sourceUrl: 'https://triagecancer.org/',
-    ),
-  ];
+  static const List<PracticalDrop> _drops = [];
 
   static const List<LifelineProgram> _lifelines = [
     LifelineProgram(
@@ -798,29 +735,85 @@ final class ChairsideSeedBundle {
       id: 'update-no-questions',
       category: 'updates_no_interrogation',
       title: 'Share an update without starting a 40-question thread',
-      promptHint: "When everyone texts 'Any news?' after a scan or infusion.",
-      body:
-          'Quick update on [Partner]: we made it through today and [Partner] is resting. '
-          'We will share more once we have energy on [Day]. No need to reply with questions.',
+      promptHint: 'When everyone texts \'Any news?\' after a scan or infusion.',
+      body: 'Quick update on [Partner]: we made it through today and [Partner] is resting. We are still processing the details with the team and will share more once we have energy on [Day]. Please no need to reply with questions, just knowing you are pulling for us helps.',
     ),
     BoundaryScript(
-      id: 'scan-week-quiet',
-      category: 'holding_boundaries_rest',
-      title: 'Scan week quiet mode',
-      promptHint:
-          'When waiting on portal results and notifications spike stress.',
-      body:
-          'It is scan week here, so we are keeping phones quiet until [Day]. '
-          'We will send one group update once we have actual news.',
+      id: 'update-group-boundary',
+      category: 'updates_no_interrogation',
+      title: 'Delegate family updates to one trusted point person',
+      promptHint: 'When repeating the same update seven times wears you down.',
+      body: 'Hey [Name], we are stretched thin trying to reply individually after appointments. Going forward [Name] is going to pass along short updates when there is real news. Thank you for understanding why we are mostly offline right now.',
     ),
     BoundaryScript(
-      id: 'no-advice-please',
+      id: 'update-still-waiting',
+      category: 'updates_no_interrogation',
+      title: 'Still waiting on results',
+      promptHint: 'When portal limbo drags past 48 hours.',
+      body: 'Nothing new yet on [Partner]. We are in the waiting-room phase between tests and results, which is the hardest wait. We promise we will text when we actually know something.',
+    ),
+    BoundaryScript(
+      id: 'errands-tuesday',
+      category: 'concrete_errand_delegation',
+      title: 'Turn vague offers into real errands',
+      promptHint: 'When someone texts: \'Let me know if you need anything.\'',
+      body: 'Thank you for offering. Honestly the biggest help right now is picking one concrete job: dropping a bag of groceries on the porch [Day] after 5, or taking our trash bins to the curb. No need to knock or stay, we are resting quietly this week.',
+    ),
+    BoundaryScript(
+      id: 'errands-food-drop',
+      category: 'concrete_errand_delegation',
+      title: 'Porch-drop dinner without hosting',
+      promptHint: 'When you need real food, not a living-room visit.',
+      body: 'If you still want to bring dinner on [Day], leaving it on the porch and texting \'dropped\' would save us tonight. We love you, we just have zero hosting battery right now.',
+    ),
+    BoundaryScript(
+      id: 'errands-gift-card',
+      category: 'concrete_errand_delegation',
+      title: 'Redirect flowers toward something practical',
+      promptHint: 'When friends ask what to send.',
+      body: 'Thank you for thinking of us. We already have plenty of flowers to care for, so a grocery, coffee, or takeout card helps us much more on long clinic days.',
+    ),
+    BoundaryScript(
+      id: 'cures-polite-wall',
       category: 'shutting_down_unsolicited_cures',
-      title: 'No advice please',
-      promptHint: 'When relatives forward supplement or diet articles.',
-      body:
-          'Thank you for checking on us. Our oncology team is handling the protocol '
-          'decisions, so we are skipping outside articles and supplements right now.',
+      title: 'Close down unsolicited supplement or diet links',
+      promptHint: 'When a relative forwards an alkaline-water or miracle-berry article.',
+      body: 'I know you are sending this because you care about [Partner]. Right now we are sticking strictly with the oncology team\'s plan and pausing outside research so we do not wear ourselves out reading conflicting links.',
+    ),
+    BoundaryScript(
+      id: 'cures-firm-stop',
+      category: 'shutting_down_unsolicited_cures',
+      title: 'Firm reset after repeated cure pitches',
+      promptHint: 'Second or third time someone pushes unproven treatments.',
+      body: 'Thanks for caring, [Name]. I need to draw a clear line here: please stop sending alternative-treatment links or diet advice. What genuinely helps us is normal conversation and an ordinary laugh.',
+    ),
+    BoundaryScript(
+      id: 'cures-war-story',
+      category: 'shutting_down_unsolicited_cures',
+      title: 'Sidestep scary anecdote stories',
+      promptHint: 'When someone launches into a relative\'s hard outcome.',
+      body: 'I appreciate you sharing, though every diagnosis behaves so differently that hearing other people\'s medical stories spikes our stress right now. Mind if we switch gears to something lighter?',
+    ),
+    BoundaryScript(
+      id: 'boundary-no-visitors',
+      category: 'holding_boundaries_rest',
+      title: 'No visitors this week without guilt',
+      promptHint: 'When well-meaning guests want to drop by.',
+      body: 'We are keeping the house quiet and visitor-free through [Day] while [Partner] recovers energy. Thank you for rolling with it; we will reach out when we are up for company.',
+    ),
+    BoundaryScript(
+      id: 'boundary-work-flex',
+      category: 'holding_boundaries_rest',
+      title: 'Short work heads-up for clinic mornings',
+      promptHint: 'Quick Slack or email boundary for a manager or team.',
+      body: 'Heads up: I will be offline from 8:00 to 11:30 on [Day] for a medical appointment and will catch up asynchronously right after. Please message me directly if anything truly urgent comes up.',
+    ),
+    BoundaryScript(
+      id: 'boundary-off-topic-night',
+      category: 'holding_boundaries_rest',
+      title: 'Ask a friend for 20 minutes of zero-cancer talk',
+      promptHint: 'When you miss feeling like your ordinary self.',
+      body: 'Hey [Name], are you free for a quick call or walk on [Day]? Ground rule: zero medical talk for 20 minutes. Tell me the funniest or weirdest thing that happened in your week.',
     ),
   ];
 
@@ -828,10 +821,74 @@ final class ChairsideSeedBundle {
     StillUsPrompt(
       id: 'fake-trip-48h',
       title: 'Fake 48-hour getaway',
-      body:
-          'If we vanished Friday morning with zero medical bags and unlimited coffee, '
-          'pick one city we have never visited and talk only about dinner.',
+      body: 'If we vanished Friday morning with zero medical bags and unlimited coffee, pick one city we have never visited and only talk about what we are eating first.',
       minutes: 5,
+    ),
+    StillUsPrompt(
+      id: 'worst-movies',
+      title: 'Bottom three movies',
+      body: 'Rank the three worst movies you have ever watched together and defend number one in 60 seconds like a serious film critic.',
+      minutes: 4,
+    ),
+    StillUsPrompt(
+      id: 'lottery-boring',
+      title: 'Boring lottery win',
+      body: 'Skip yachts and mansions. What is the single pettiest, most unreasonably satisfying everyday convenience we would buy immediately?',
+      minutes: 4,
+    ),
+    StillUsPrompt(
+      id: 'early-2000s-album',
+      title: 'Embarrassing CD tower',
+      body: 'Name one album from 1998 to 2005 that you would still play loud in the car when nobody is judging you.',
+      minutes: 5,
+    ),
+    StillUsPrompt(
+      id: 'unpopular-food',
+      title: 'Defend one unpopular food hill',
+      body: 'Give your sharpest argument for a food opinion that gets you booed at family dinners.',
+      minutes: 3,
+    ),
+    StillUsPrompt(
+      id: 'dream-house-odd',
+      title: 'One unnecessary house feature',
+      body: 'If physics and budgets vanished, what weird room or built-in feature goes in our dream house first?',
+      minutes: 4,
+    ),
+    StillUsPrompt(
+      id: 'tiny-win-ordinary',
+      title: 'One ordinary win today',
+      body: 'Name one completely mundane good thing from the last 24 hours. No medical words allowed.',
+      minutes: 3,
+    ),
+    StillUsPrompt(
+      id: 'first-concert',
+      title: 'First concert confession',
+      body: 'Compare first concerts, who took you there, and whether the T-shirt survived.',
+      minutes: 5,
+    ),
+    StillUsPrompt(
+      id: 'boringly-good-saturday',
+      title: 'Boringly good Saturday',
+      body: 'Describe a wonderfully ordinary Saturday morning two years from now: coffee, weather, playlist, errand, dinner.',
+      minutes: 5,
+    ),
+    StillUsPrompt(
+      id: 'harmless-habit-roast',
+      title: 'Harmless habit roast',
+      body: 'Each person gets to gently tease one harmless, funny non-health quirk about the other (dishwasher loading counts).',
+      minutes: 4,
+    ),
+    StillUsPrompt(
+      id: 'dinner-draft',
+      title: 'Five-round takeout draft',
+      body: 'Draft your all-time ideal takeout order: appetizer, main, side, drink, dessert. No vetoes.',
+      minutes: 4,
+    ),
+    StillUsPrompt(
+      id: 'no-phone-song',
+      title: 'One full song',
+      body: 'Pick one song neither of you has played in years. Listen all the way through together without scrolling.',
+      minutes: 4,
     ),
   ];
 }

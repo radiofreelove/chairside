@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:chairside_core/chairside_core.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/services.dart';
 
 import 'bridge/host_bridge.dart';
+import 'data/local_store.dart';
 import 'data/seed_data.dart';
+import 'net/anonymous_edition_client.dart';
 import 'pdf/visit_prep_pdf.dart';
 
 /// Root universal iOS and iPadOS Flutter 3.50 application widget for Chairside.
@@ -12,6 +16,8 @@ final class ChairsideApp extends StatefulWidget {
   const ChairsideApp({
     required this.hostBridge,
     required this.seedBundle,
+    this.editionClient,
+    this.autoFetchEdition = true,
     this.initialPillarIndex = 0,
     super.key,
   });
@@ -21,6 +27,12 @@ final class ChairsideApp extends StatefulWidget {
 
   /// Offline seed content bundle and adaptive palettes.
   final ChairsideSeedBundle seedBundle;
+
+  /// Optional anonymous cookieless client for live signed editions and audio.
+  final AnonymousEditionHttpClient? editionClient;
+
+  /// Whether to fetch the latest signed edition automatically on launch.
+  final bool autoFetchEdition;
 
   /// Initial active pillar index (`0=Today, 1=Lifelines, 2=Resets, 3=Prep`).
   final int initialPillarIndex;
@@ -42,16 +54,37 @@ final class _ChairsideAppState extends State<ChairsideApp> {
 
   late ChairsideState _state;
   late int _pillarIndex;
+  ChairsideLocalStore? _localStore;
+  EditionPayload? _liveEdition;
+  DateTime? _lastAcceptedPublishedAt;
+  bool _refreshingEdition = false;
+  String? _editionStatus;
+
   _UtilitySheet _sheet = _UtilitySheet.none;
   _PaletteMode _paletteMode = _PaletteMode.auto;
   String _lifelineCategory = 'all';
   int _selectedResetIndex = 0;
+  int _stillUsIndex = 0;
   final Set<String> _expandedStoryIds = {};
   final Set<String> _copiedScriptIds = {};
+  final Set<int> _checkedQuestionIndices = {};
+  final Set<String> _cachedAudioUrls = {};
+
   final TextEditingController _questionController = TextEditingController();
+  final TextEditingController _visitNotesController = TextEditingController();
+  final TextEditingController _medsController = TextEditingController();
+  final TextEditingController _nameTokenController = TextEditingController();
+  final TextEditingController _partnerTokenController = TextEditingController();
+  final TextEditingController _dayTokenController = TextEditingController();
+
+  String _medsAndLogistics = '';
   bool _voicePlaying = false;
+  bool _voiceUsedAudioFile = false;
   bool _hapticEnabled = false;
+  String? _voiceStatus;
   String? _pdfStatus;
+  Timer? _pacerTimer;
+  int _pacerElapsedMs = 0;
 
   static const List<(String, String)> _lifelineCategories = [
     ('all', 'All'),
@@ -64,6 +97,29 @@ final class _ChairsideAppState extends State<ChairsideApp> {
     ('kids_at_home', 'Kids'),
   ];
 
+  EditionVerifier get _verifier =>
+      widget.editionClient?.verifier ??
+      EditionVerifier(keySet: ChairsideSeedBundle.editionKeySet);
+
+  List<ResearchStory> get _activeStories =>
+      _liveEdition?.stories ?? widget.seedBundle.stories;
+
+  List<PracticalDrop> get _activeDrops =>
+      _liveEdition?.drops ?? widget.seedBundle.drops;
+
+  List<LifelineProgram> get _activeLifelines =>
+      (_liveEdition != null && _liveEdition!.lifelines.isNotEmpty)
+      ? _liveEdition!.lifelines
+      : widget.seedBundle.lifelines;
+
+  List<GroundedReset> get _activeResets =>
+      (_liveEdition != null && _liveEdition!.resets.isNotEmpty)
+      ? _liveEdition!.resets
+      : widget.seedBundle.resets;
+
+  List<CorrectionEntry> get _activeCorrections =>
+      _liveEdition?.corrections ?? const [];
+
   @override
   void initState() {
     super.initState();
@@ -71,13 +127,343 @@ final class _ChairsideAppState extends State<ChairsideApp> {
     _state = ChairsideState(
       activeEditionStoryIds: widget.seedBundle.stories
           .map((s) => s.id)
-          .toList(),
+          .toList(growable: false),
+      retractedStoryIds: widget.seedBundle.stories
+          .where((s) => s.retracted)
+          .map((s) => s.id)
+          .toSet(),
+    );
+    _syncTokenControllers();
+    unawaited(_bootstrapLocalAndLive());
+  }
+
+  void _syncTokenControllers() {
+    _nameTokenController.text = _state.tokenValues['Name'] ?? 'Sam';
+    _partnerTokenController.text = _state.tokenValues['Partner'] ?? 'Amanda';
+    _dayTokenController.text = _state.tokenValues['Day'] ?? 'Tuesday';
+  }
+
+  Future<void> _bootstrapLocalAndLive() async {
+    final paths = await widget.hostBridge.storagePaths();
+    final support = paths['support'];
+    final caches = paths['caches'];
+    if (support != null &&
+        support.isNotEmpty &&
+        caches != null &&
+        caches.isNotEmpty) {
+      final store = ChairsideLocalStore(supportDir: support, cachesDir: caches);
+      _localStore = store;
+
+      final saved = await store.loadState(_state);
+      final cachedEdition = await store.loadCachedEdition(_verifier);
+      if (!mounted) return;
+
+      if (saved != null || cachedEdition != null) {
+        setState(() {
+          if (saved != null) {
+            _state = saved.state;
+            _checkedQuestionIndices
+              ..clear()
+              ..addAll(saved.checkedQuestionIndices);
+            _medsAndLogistics = saved.medsAndLogistics;
+            _paletteMode = _parsePaletteMode(saved.paletteMode);
+            _lastAcceptedPublishedAt = saved.lastAcceptedPublishedAt;
+            _visitNotesController.text = _state.visitNotes;
+            _medsController.text = _medsAndLogistics;
+            _syncTokenControllers();
+          }
+          if (cachedEdition != null) {
+            _applyEdition(cachedEdition);
+          }
+        });
+      }
+      await _scanCachedAudio();
+    }
+
+    if (widget.editionClient != null && widget.autoFetchEdition && mounted) {
+      await _refreshEdition();
+    }
+  }
+
+  Future<void> _scanCachedAudio() async {
+    final store = _localStore;
+    if (store == null) return;
+    final found = <String>{};
+    for (final reset in _activeResets) {
+      final audio = reset.audio;
+      if (audio == null) continue;
+      final path = await store.verifiedCachedAudioPath(
+        asset: audio,
+        verifier: _verifier,
+      );
+      if (path != null) found.add(audio.url);
+    }
+    if (mounted && found.isNotEmpty) {
+      setState(() => _cachedAudioUrls.addAll(found));
+    }
+  }
+
+  void _applyEdition(EditionPayload payload) {
+    _liveEdition = payload;
+    final newer = payload.publishedAt.toUtc();
+    if (_lastAcceptedPublishedAt == null ||
+        newer.isAfter(_lastAcceptedPublishedAt!)) {
+      _lastAcceptedPublishedAt = newer;
+    }
+    _state = _state.copyWith(
+      activeEditionStoryIds: payload.stories
+          .map((s) => s.id)
+          .toList(growable: false),
+      retractedStoryIds: payload.stories
+          .where((s) => s.retracted)
+          .map((s) => s.id)
+          .toSet(),
+    );
+  }
+
+  Future<void> _refreshEdition() async {
+    final client = widget.editionClient;
+    if (client == null || _refreshingEdition) return;
+    setState(() {
+      _refreshingEdition = true;
+      _editionStatus = 'Checking signed edition...';
+    });
+    try {
+      final (payload, rawBytes) = await client.fetchLatestEditionWithRaw(
+        lastAcceptedPublishedAt: _lastAcceptedPublishedAt,
+      );
+      if (!mounted) return;
+      setState(() {
+        _applyEdition(payload);
+        _refreshingEdition = false;
+        _editionStatus = 'Verified edition ${payload.editionDate}.';
+      });
+      await _localStore?.saveCachedEditionBytes(rawBytes);
+      await _persistState();
+      await _scanCachedAudio();
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _refreshingEdition = false;
+        _editionStatus = _liveEdition != null
+            ? 'Offline: showing verified cached edition ${_liveEdition!.editionDate}.'
+            : 'Offline: showing built-in field guide.';
+      });
+    }
+  }
+
+  Future<void> _persistState() async {
+    final store = _localStore;
+    if (store == null) return;
+    await store.saveState(
+      PersistedChairsideSnapshot(
+        state: _state,
+        checkedQuestionIndices: Set<int>.of(_checkedQuestionIndices),
+        medsAndLogistics: _medsAndLogistics,
+        paletteMode: _paletteMode.name,
+        lastAcceptedPublishedAt: _lastAcceptedPublishedAt,
+      ),
+    );
+  }
+
+  _PaletteMode _parsePaletteMode(String raw) {
+    for (final mode in _PaletteMode.values) {
+      if (mode.name == raw) return mode;
+    }
+    return _PaletteMode.auto;
+  }
+
+  void _syncPacerTimer(GroundedReset reset, bool reduceMotion) {
+    final shouldTick = !reduceMotion && (_voicePlaying || _hapticEnabled);
+    if (!shouldTick) {
+      _pacerTimer?.cancel();
+      _pacerTimer = null;
+      return;
+    }
+    if (_pacerTimer != null) return;
+    final totalMs = reset.durationSeconds * 1000;
+    _pacerTimer = Timer.periodic(const Duration(milliseconds: 100), (_) {
+      if (!mounted) {
+        _pacerTimer?.cancel();
+        _pacerTimer = null;
+        return;
+      }
+      setState(() {
+        _pacerElapsedMs += 100;
+        if (_pacerElapsedMs >= totalMs) {
+          _pacerElapsedMs = totalMs;
+          _pacerTimer?.cancel();
+          _pacerTimer = null;
+        }
+      });
+    });
+  }
+
+  void _stopResetPlayback({bool keepStatus = false}) {
+    _pacerTimer?.cancel();
+    _pacerTimer = null;
+    _pacerElapsedMs = 0;
+    _voicePlaying = false;
+    _voiceUsedAudioFile = false;
+    _hapticEnabled = false;
+    if (!keepStatus) _voiceStatus = null;
+  }
+
+  Future<void> _toggleResetVoice(GroundedReset reset, bool reduceMotion) async {
+    if (_voicePlaying) {
+      if (_voiceUsedAudioFile) {
+        await widget.hostBridge.audioStop();
+      } else {
+        await widget.hostBridge.ttsStop();
+      }
+      if (!mounted) return;
+      setState(() {
+        _voicePlaying = false;
+        _voiceUsedAudioFile = false;
+        _voiceStatus = null;
+        if (!_hapticEnabled) _pacerElapsedMs = 0;
+      });
+      _syncPacerTimer(reset, reduceMotion);
+      return;
+    }
+
+    final audio = reset.audio;
+    if (audio != null) {
+      String? localPath;
+      final store = _localStore;
+      if (store != null) {
+        localPath = await store.verifiedCachedAudioPath(
+          asset: audio,
+          verifier: _verifier,
+        );
+      }
+      if (localPath == null && widget.editionClient != null) {
+        if (mounted) {
+          setState(() => _voiceStatus = 'Downloading verified audio...');
+        }
+        try {
+          final bytes = await widget.editionClient!.fetchVerifiedAudio(
+            url: audio.url,
+            expectedSha256: audio.sha256,
+          );
+          if (store != null) {
+            localPath = await store.saveVerifiedAudio(
+              asset: audio,
+              bytes: bytes,
+            );
+          }
+          if (mounted) setState(() => _cachedAudioUrls.add(audio.url));
+        } catch (_) {
+          if (!mounted) return;
+          setState(() {
+            _voicePlaying = false;
+            _voiceUsedAudioFile = false;
+            _voiceStatus = 'Offline: audio clip not downloaded yet. Transcript is ready below.';
+          });
+          return;
+        }
+      }
+      if (localPath != null) {
+        final ok = await widget.hostBridge.audioPlay(
+          path: localPath,
+          title: reset.title,
+        );
+        if (!mounted) return;
+        setState(() {
+          _voicePlaying = ok;
+          _voiceUsedAudioFile = ok;
+          _voiceStatus = ok ? 'Playing verified audio.' : 'Muted for VoiceOver';
+          if (ok) _pacerElapsedMs = 0;
+        });
+        _syncPacerTimer(reset, reduceMotion);
+        return;
+      }
+    }
+
+    final ok = await widget.hostBridge.ttsSpeak(reset.transcript);
+    if (!mounted) return;
+    setState(() {
+      _voicePlaying = ok;
+      _voiceUsedAudioFile = false;
+      _voiceStatus = ok ? 'Reading transcript aloud.' : 'Muted for VoiceOver';
+      if (ok) _pacerElapsedMs = 0;
+    });
+    _syncPacerTimer(reset, reduceMotion);
+  }
+
+  Future<void> _toggleResetHaptic(
+    GroundedReset reset,
+    bool reduceMotion,
+  ) async {
+    final next = !_hapticEnabled;
+    if (next) {
+      final ok = await widget.hostBridge.hapticStart(
+        pattern: reset.hapticPattern,
+      );
+      if (!mounted) return;
+      setState(() {
+        _hapticEnabled = ok;
+        if (!ok) {
+          _voiceStatus = 'Haptics unavailable with current device settings.';
+        } else {
+          _pacerElapsedMs = 0;
+        }
+      });
+    } else {
+      await widget.hostBridge.hapticStop();
+      if (!mounted) return;
+      setState(() {
+        _hapticEnabled = false;
+        if (!_voicePlaying) _pacerElapsedMs = 0;
+      });
+    }
+    _syncPacerTimer(reset, reduceMotion);
+  }
+
+  Future<void> _openExternal(String url) async {
+    await widget.hostBridge.openUrl(url);
+  }
+
+  Future<void> _exportVisitPrepPdf() async {
+    ByteData? fontData;
+    try {
+      fontData = await rootBundle.load(
+        'assets/fonts/PlusJakartaSans-Variable.ttf',
+      );
+    } catch (_) {
+      fontData = null;
+    }
+    final bytes = await VisitPrepPdfBuilder().buildPdf(
+      savedStories: _activeStories
+          .where((s) => _state.savedStoryIds.contains(s.id))
+          .toList(growable: false),
+      questions: _state.questions,
+      visitNotes: _state.visitNotes,
+      medsAndLogistics: _medsAndLogistics,
+      triage: _state.triage,
+      fontData: fontData,
+    );
+    final shared = await widget.hostBridge.sharePdf(
+      bytes: bytes,
+      filename: 'chairside-visit-prep.pdf',
+    );
+    if (!mounted) return;
+    setState(
+      () => _pdfStatus = shared
+          ? 'Opened ${bytes.length} byte PDF sheet.'
+          : 'Prepared ${bytes.length} byte PDF locally.',
     );
   }
 
   @override
   void dispose() {
+    _pacerTimer?.cancel();
     _questionController.dispose();
+    _visitNotesController.dispose();
+    _medsController.dispose();
+    _nameTokenController.dispose();
+    _partnerTokenController.dispose();
+    _dayTokenController.dispose();
     super.dispose();
   }
 
@@ -113,6 +499,19 @@ final class _ChairsideAppState extends State<ChairsideApp> {
   }
 
   bool _stackCompact(double width, double scale) => width < 360 || scale > 1.4;
+
+  String _editionDateline() {
+    final raw = _liveEdition?.editionDate;
+    if (raw == null || raw.isEmpty) return 'Offline library';
+    return 'Edition $raw';
+  }
+
+  String _lifelineStatusLabel(LifelineLiveStatus status) => switch (status) {
+    LifelineLiveStatus.open => 'Site checked: Active',
+    LifelineLiveStatus.waitlistSeasonal => 'Waitlist / Seasonal',
+    LifelineLiveStatus.paused => 'Paused',
+    LifelineLiveStatus.verifyOnSite => 'Check fund on site',
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -165,7 +564,10 @@ final class _ChairsideAppState extends State<ChairsideApp> {
             else
               Column(
                 children: [
-                  if (!compact) _buildPhoneHeader(palette, compact),
+                  if (compact)
+                    _buildPinnedCompactEmergencyBar(palette)
+                  else
+                    _buildPhoneHeader(palette),
                   Expanded(
                     child: Center(
                       child: ConstrainedBox(
@@ -174,7 +576,7 @@ final class _ChairsideAppState extends State<ChairsideApp> {
                           palette,
                           scale,
                           compact,
-                          includeHeader: compact,
+                          includeCompactMeta: compact,
                         ),
                       ),
                     ),
@@ -185,6 +587,105 @@ final class _ChairsideAppState extends State<ChairsideApp> {
             if (_sheet != _UtilitySheet.none)
               _buildSheetOverlay(palette, compact),
           ],
+        ),
+      ),
+    );
+  }
+
+  /// Pinned slim top bar on compact phones/high text scales so `988 & Support`
+  /// and `About` remain permanently reachable without scrolling or overflow.
+  Widget _buildPinnedCompactEmergencyBar(ChairsidePalette palette) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: _hex(palette.dock),
+        border: Border(bottom: BorderSide(color: _hex(palette.controlBorder))),
+      ),
+      child: Row(
+        children: [
+          Flexible(
+            flex: 2,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                AppCopy.appName,
+                maxLines: 1,
+                style: TextStyle(
+                  fontFamily: 'Newsreader',
+                  fontSize: 20,
+                  fontWeight: FontWeight.w500,
+                  color: _hex(palette.primaryText),
+                  height: 1.0,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
+          Flexible(
+            flex: 3,
+            child: _compactChromeButton(
+              palette: palette,
+              label: '988 & Support',
+              icon: CupertinoIcons.phone,
+              onTap: () => setState(() => _sheet = _UtilitySheet.support),
+            ),
+          ),
+          const SizedBox(width: 6),
+          Flexible(
+            flex: 2,
+            child: _compactChromeButton(
+              palette: palette,
+              label: 'About',
+              icon: CupertinoIcons.book,
+              onTap: () => setState(() => _sheet = _UtilitySheet.aboutComfort),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _compactChromeButton({
+    required ChairsidePalette palette,
+    required String label,
+    required IconData icon,
+    required VoidCallback onTap,
+  }) {
+    return Semantics(
+      button: true,
+      label: label,
+      child: Container(
+        height: 48,
+        constraints: const BoxConstraints(minWidth: 48),
+        decoration: BoxDecoration(
+          color: _hex(palette.card),
+          borderRadius: BorderRadius.circular(_radiusSm),
+          border: Border.all(color: _hex(palette.controlBorder)),
+        ),
+        child: CupertinoButton(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+          onPressed: onTap,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 15, color: _hex(palette.primaryText)),
+                const SizedBox(width: 4),
+                Text(
+                  label,
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: _hex(palette.primaryText),
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -328,7 +829,7 @@ final class _ChairsideAppState extends State<ChairsideApp> {
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  'Mon, Dec 28, 2026',
+                  _editionDateline(),
                   style: TextStyle(
                     fontFamily: 'JetBrains Mono',
                     fontSize: 12,
@@ -394,11 +895,12 @@ final class _ChairsideAppState extends State<ChairsideApp> {
   }
 
   Widget _buildIpadMarginInspector(ChairsidePalette palette) {
-    final ordered = _sm.orderStoriesForLens(
-      widget.seedBundle.stories,
-      _state.lens,
-    );
+    final ordered = _sm.orderStoriesForLens(_activeStories, _state.lens);
     final leadStory = ordered.isNotEmpty ? ordered.first : null;
+    final leadRetracted =
+        leadStory != null &&
+        (leadStory.retracted ||
+            _state.retractedStoryIds.contains(leadStory.id));
     final secondaryText = _hex(palette.secondaryText);
 
     return Container(
@@ -427,7 +929,14 @@ final class _ChairsideAppState extends State<ChairsideApp> {
               ),
             ),
             const SizedBox(height: 16),
-            if (leadStory != null) ...[
+            if (leadStory != null && leadRetracted) ...[
+              _amberRuleInset(
+                palette: palette,
+                title: 'Retracted dispatch',
+                body: leadStory.correctionNote ?? 'This research summary was retracted and removed from active reading.',
+              ),
+              const SizedBox(height: 16),
+            ] else if (leadStory != null) ...[
               _amberRuleInset(
                 palette: palette,
                 title: 'What is still missing',
@@ -473,6 +982,14 @@ final class _ChairsideAppState extends State<ChairsideApp> {
                   ),
                 ),
               const SizedBox(height: 8),
+            ] else ...[
+              _amberRuleInset(
+                palette: palette,
+                title: 'Offline field guide ready',
+                body:
+                    '${_activeLifelines.length} programs, ${_activeResets.length} grounded resets, and ${widget.seedBundle.scripts.length} boundary scripts are stored on this device.',
+              ),
+              const SizedBox(height: 16),
             ],
             Container(
               padding: const EdgeInsets.only(top: 12),
@@ -496,7 +1013,7 @@ final class _ChairsideAppState extends State<ChairsideApp> {
                   const SizedBox(height: 8),
                   if (_state.questions.isEmpty)
                     Text(
-                      'Tap Add question to Visit Prep on any dispatch to collect notes for your next appointment.',
+                      'Tap Add question to Visit Prep on any dispatch or add notes inside Prep & Shield.',
                       style: TextStyle(fontSize: 13, color: secondaryText),
                     )
                   else
@@ -521,12 +1038,12 @@ final class _ChairsideAppState extends State<ChairsideApp> {
     );
   }
 
-  Widget _buildPhoneHeader(ChairsidePalette palette, bool compact) {
+  Widget _buildPhoneHeader(ChairsidePalette palette) {
     final (title, subtitleWidget) = switch (_pillarIndex) {
       0 => (
         AppCopy.appName,
         Text(
-          'Mon, Dec 28, 2026',
+          _editionDateline(),
           style: TextStyle(
             fontFamily: 'JetBrains Mono',
             fontSize: 12,
@@ -537,7 +1054,7 @@ final class _ChairsideAppState extends State<ChairsideApp> {
       1 => (
         'Pocket Index',
         Text(
-          '${widget.seedBundle.lifelines.length} checked US programs',
+          '${_activeLifelines.length} checked US programs',
           style: TextStyle(
             fontFamily: 'JetBrains Mono',
             fontSize: 12,
@@ -581,51 +1098,6 @@ final class _ChairsideAppState extends State<ChairsideApp> {
       ),
     };
 
-    final titleBlock = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Wrap(
-          spacing: 8,
-          runSpacing: 4,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Text(
-              title,
-              style: TextStyle(
-                fontFamily: 'Newsreader',
-                fontSize: 22,
-                fontWeight: FontWeight.w500,
-                color: _hex(palette.primaryText),
-                height: 1.05,
-              ),
-            ),
-            if (_pillarIndex == 0 && !compact) _verifiedOfflineBadge(palette),
-          ],
-        ),
-        const SizedBox(height: 3),
-        subtitleWidget,
-      ],
-    );
-
-    final actions = Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        _headerButton(
-          palette: palette,
-          label: '988 & Support',
-          icon: CupertinoIcons.phone,
-          onTap: () => setState(() => _sheet = _UtilitySheet.support),
-        ),
-        _headerButton(
-          palette: palette,
-          label: 'About',
-          icon: CupertinoIcons.book,
-          onTap: () => setState(() => _sheet = _UtilitySheet.aboutComfort),
-        ),
-      ],
-    );
-
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
@@ -633,19 +1105,58 @@ final class _ChairsideAppState extends State<ChairsideApp> {
         color: _hex(palette.dock),
         border: Border(bottom: BorderSide(color: _hex(palette.controlBorder))),
       ),
-      child: compact
-          ? Column(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(
+            child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              children: [titleBlock, const SizedBox(height: 8), actions],
-            )
-          : Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                Expanded(child: titleBlock),
-                const SizedBox(width: 8),
-                actions,
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        fontFamily: 'Newsreader',
+                        fontSize: 22,
+                        fontWeight: FontWeight.w500,
+                        color: _hex(palette.primaryText),
+                        height: 1.05,
+                      ),
+                    ),
+                    if (_pillarIndex == 0) _verifiedOfflineBadge(palette),
+                  ],
+                ),
+                const SizedBox(height: 3),
+                subtitleWidget,
               ],
             ),
+          ),
+          const SizedBox(width: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              _headerButton(
+                palette: palette,
+                label: '988 & Support',
+                icon: CupertinoIcons.phone,
+                onTap: () => setState(() => _sheet = _UtilitySheet.support),
+              ),
+              _headerButton(
+                palette: palette,
+                label: 'About',
+                icon: CupertinoIcons.book,
+                onTap: () =>
+                    setState(() => _sheet = _UtilitySheet.aboutComfort),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 
@@ -664,7 +1175,7 @@ final class _ChairsideAppState extends State<ChairsideApp> {
           const SizedBox(width: 4),
           Flexible(
             child: Text(
-              'Verified offline',
+              _liveEdition != null ? 'Verified signed' : 'Verified offline',
               style: TextStyle(
                 fontFamily: 'JetBrains Mono',
                 fontSize: 11,
@@ -723,7 +1234,7 @@ final class _ChairsideAppState extends State<ChairsideApp> {
     ChairsidePalette palette,
     double scale,
     bool compact, {
-    bool includeHeader = false,
+    bool includeCompactMeta = false,
   }) {
     final content = switch (_pillarIndex) {
       0 => _buildToday(palette, scale, compact),
@@ -732,29 +1243,37 @@ final class _ChairsideAppState extends State<ChairsideApp> {
       _ => _buildPrepAndShield(palette, compact),
     };
     return SingleChildScrollView(
-      padding: includeHeader
-          ? EdgeInsets.zero
-          : const EdgeInsets.fromLTRB(20, 18, 20, 28),
-      child: includeHeader
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (includeCompactMeta) ...[
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                _buildPhoneHeader(palette, compact),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
-                  child: content,
+                _verifiedOfflineBadge(palette),
+                Text(
+                  _editionDateline(),
+                  style: TextStyle(
+                    fontFamily: 'JetBrains Mono',
+                    fontSize: 12,
+                    color: _hex(palette.secondaryText),
+                  ),
                 ),
               ],
-            )
-          : content,
+            ),
+            const SizedBox(height: 10),
+          ],
+          content,
+        ],
+      ),
     );
   }
 
   Widget _buildToday(ChairsidePalette palette, double scale, bool compact) {
-    final ordered = _sm.orderStoriesForLens(
-      widget.seedBundle.stories,
-      _state.lens,
-    );
+    final ordered = _sm.orderStoriesForLens(_activeStories, _state.lens);
     final rawTitleSize = 28.0 * scale;
     final cappedTitle = rawTitleSize > 52.0 ? 52.0 : rawTitleSize;
 
@@ -775,12 +1294,124 @@ final class _ChairsideAppState extends State<ChairsideApp> {
             ),
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 8),
+        if (widget.editionClient != null) ...[
+          _outlinedActionButton(
+            palette: palette,
+            label: _refreshingEdition
+                ? 'Checking edition...'
+                : 'Refresh edition',
+            icon: CupertinoIcons.refresh,
+            minHeight: 48,
+            onTap: _refreshingEdition ? () {} : _refreshEdition,
+          ),
+          const SizedBox(height: 6),
+        ],
+        if (_editionStatus != null) ...[
+          Text(
+            _editionStatus!,
+            style: TextStyle(
+              fontFamily: 'JetBrains Mono',
+              fontSize: 12,
+              color: _hex(palette.secondaryText),
+            ),
+          ),
+          const SizedBox(height: 8),
+        ],
+        const SizedBox(height: 6),
         _buildLensSegmentedBar(palette, compact),
         const SizedBox(height: 18),
-        for (final story in ordered) _buildStoryCard(palette, story, compact),
-        for (final drop in widget.seedBundle.drops)
-          _buildDropCard(palette, drop),
+        if (ordered.isEmpty)
+          _paperCard(
+            palette,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'QUIET RESEARCH DAY',
+                  style: TextStyle(
+                    fontFamily: 'JetBrains Mono',
+                    fontSize: 12,
+                    color: _hex(palette.accentSecondary),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'No active research dispatches in the current window.',
+                  style: TextStyle(
+                    fontFamily: 'Newsreader',
+                    fontSize: 22,
+                    fontWeight: FontWeight.w500,
+                    color: _hex(palette.primaryText),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Vetted US lifelines (${_activeLifelines.length} programs), '
+                  'grounded resets (${_activeResets.length} tracks), and '
+                  '${widget.seedBundle.scripts.length} boundary scripts are ready offline right now.',
+                  style: TextStyle(
+                    fontSize: 15,
+                    height: 1.55,
+                    color: _hex(palette.secondaryText),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    _outlinedActionButton(
+                      palette: palette,
+                      label: 'Open Lifelines',
+                      icon: CupertinoIcons.archivebox,
+                      onTap: () => setState(() => _pillarIndex = 1),
+                    ),
+                    _outlinedActionButton(
+                      palette: palette,
+                      label: 'Open Resets',
+                      icon: CupertinoIcons.waveform_path,
+                      onTap: () => setState(() => _pillarIndex = 2),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          )
+        else
+          for (final story in ordered) _buildStoryCard(palette, story, compact),
+        for (final drop in _activeDrops) _buildDropCard(palette, drop),
+        if (_activeCorrections.isNotEmpty)
+          _paperCard(
+            palette,
+            inset: true,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'CORRECTIONS LEDGER',
+                  style: TextStyle(
+                    fontFamily: 'JetBrains Mono',
+                    fontSize: 12,
+                    color: _hex(palette.accentPrimary),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                for (final c in _activeCorrections.take(5))
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text(
+                      '${c.targetTitle ?? c.targetId} (${c.actionKind}): ${c.publicNote}',
+                      style: TextStyle(
+                        fontSize: 14,
+                        height: 1.45,
+                        color: _hex(palette.primaryText),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
         _paperCard(
           palette,
           inset: true,
@@ -855,8 +1486,10 @@ final class _ChairsideAppState extends State<ChairsideApp> {
         ),
         child: CupertinoButton(
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-          onPressed: () =>
-              setState(() => _state = _sm.selectLens(_state, lens)),
+          onPressed: () {
+            setState(() => _state = _sm.selectLens(_state, lens));
+            unawaited(_persistState());
+          },
           child: Text(
             lens.label,
             textAlign: TextAlign.center,
@@ -880,9 +1513,17 @@ final class _ChairsideAppState extends State<ChairsideApp> {
   ) {
     final expanded = _expandedStoryIds.contains(story.id);
     final saved = _state.savedStoryIds.contains(story.id);
+    final isRetracted =
+        story.retracted || _state.retractedStoryIds.contains(story.id);
     final defaultQuestion =
         'How does "${story.headline}" apply to our treatment plan?';
     final alreadyAdded = _state.questions.contains(defaultQuestion);
+    final lensHighlightsStory = switch (_state.lens) {
+      PerspectiveLens.bothChairs => false,
+      PerspectiveLens.besideSomeone =>
+        story.caregiverRelevant || story.supportiveCare,
+      PerspectiveLens.inTreatment => !story.supportiveCare,
+    };
 
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
@@ -896,7 +1537,12 @@ final class _ChairsideAppState extends State<ChairsideApp> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Container(height: 2, color: _hex(palette.primaryText)),
+            Container(
+              height: 2,
+              color: isRetracted
+                  ? _hex(palette.statusPaused)
+                  : _hex(palette.primaryText),
+            ),
             Padding(
               padding: const EdgeInsets.all(18),
               child: Column(
@@ -909,11 +1555,15 @@ final class _ChairsideAppState extends State<ChairsideApp> {
                     runSpacing: 6,
                     children: [
                       _stampBadge(
-                        label: story.badge,
-                        color: _hex(palette.accentSecondary),
+                        label: isRetracted ? 'Retracted' : story.badge,
+                        color: isRetracted
+                            ? _hex(palette.statusPaused)
+                            : _hex(palette.accentSecondary),
                       ),
                       Text(
-                        'STAGE ${story.evidenceStage.stepIndex} / 4',
+                        story.publishedDate != null
+                            ? '${story.publishedDate} - STAGE ${story.evidenceStage.stepIndex}/4'
+                            : 'STAGE ${story.evidenceStage.stepIndex} / 4',
                         style: TextStyle(
                           fontFamily: 'JetBrains Mono',
                           fontSize: 12,
@@ -934,184 +1584,207 @@ final class _ChairsideAppState extends State<ChairsideApp> {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  _buildEvidenceMeter(palette, story.evidenceStage),
-                  const SizedBox(height: 14),
-                  Text(
-                    story.whyItMatters,
-                    style: TextStyle(
-                      fontSize: 16,
-                      height: 1.55,
-                      color: _hex(palette.primaryText),
+                  if (isRetracted) ...[
+                    _amberRuleInset(
+                      palette: palette,
+                      title: 'Retraction notice',
+                      body: story.correctionNote ?? 'This research summary was retracted and removed from active reading.',
                     ),
-                  ),
-                  const SizedBox(height: 10),
-                  for (var i = 0; i < story.takeaways.length; i++)
-                    Container(
-                      margin: const EdgeInsets.only(bottom: 6),
-                      padding: EdgeInsets.only(
-                        left:
-                            (_state.lens != PerspectiveLens.bothChairs &&
-                                i == 0)
-                            ? 10
-                            : 0,
-                      ),
-                      decoration:
-                          (_state.lens != PerspectiveLens.bothChairs && i == 0)
-                          ? BoxDecoration(
-                              border: Border(
-                                left: BorderSide(
-                                  color:
-                                      _state.lens ==
-                                          PerspectiveLens.besideSomeone
-                                      ? _hex(palette.accentSecondary)
-                                      : _hex(palette.accentPrimary),
-                                  width: 3,
-                                ),
-                              ),
-                            )
-                          : null,
-                      child: Text(
-                        '${story.takeaways[i].label}: ${story.takeaways[i].text}',
-                        style: TextStyle(
-                          color: _hex(palette.secondaryText),
-                          fontSize: 14,
-                          height: 1.5,
-                        ),
-                      ),
-                    ),
-                  const SizedBox(height: 10),
-                  _amberRuleInset(
-                    palette: palette,
-                    title: 'What is still missing',
-                    body: story.whatsMissing,
-                  ),
-                  const SizedBox(height: 12),
-                  Container(
-                    decoration: BoxDecoration(
-                      color: _hex(palette.sheet),
-                      borderRadius: BorderRadius.circular(_radiusSm),
-                      border: Border.all(color: _hex(palette.controlBorder)),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
                       children: [
-                        CupertinoButton(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 12,
+                        _outlinedActionButton(
+                          palette: palette,
+                          label: 'View source record',
+                          icon: CupertinoIcons.arrow_up_right_square,
+                          onTap: () => _openExternal(story.sourceUrl),
+                        ),
+                        if (saved)
+                          _outlinedActionButton(
+                            palette: palette,
+                            label: 'Remove saved',
+                            icon: CupertinoIcons.bookmark_fill,
+                            onTap: () {
+                              setState(
+                                () => _state = _sm.toggleSavedStory(
+                                  _state,
+                                  story.id,
+                                ),
+                              );
+                              unawaited(_persistState());
+                            },
                           ),
-                          onPressed: () => setState(() {
-                            if (!expanded) {
-                              _expandedStoryIds.add(story.id);
-                            } else {
-                              _expandedStoryIds.remove(story.id);
-                            }
-                          }),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  expanded
-                                      ? 'Hide study notes and glossary'
-                                      : 'How it worked and glossary',
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w600,
-                                    color: _hex(palette.primaryText),
+                      ],
+                    ),
+                  ] else ...[
+                    if (story.correctionNote != null &&
+                        story.correctionNote!.isNotEmpty) ...[
+                      _amberRuleInset(
+                        palette: palette,
+                        title: 'Correction note',
+                        body: story.correctionNote!,
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                    _buildEvidenceMeter(palette, story.evidenceStage),
+                    const SizedBox(height: 14),
+                    Text(
+                      story.whyItMatters,
+                      style: TextStyle(
+                        fontSize: 16,
+                        height: 1.55,
+                        color: _hex(palette.primaryText),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    for (final takeaway in story.takeaways)
+                      Container(
+                        margin: const EdgeInsets.only(bottom: 6),
+                        padding: EdgeInsets.only(
+                          left: lensHighlightsStory ? 10 : 0,
+                        ),
+                        decoration: lensHighlightsStory
+                            ? BoxDecoration(
+                                border: Border(
+                                  left: BorderSide(
+                                    color:
+                                        _state.lens ==
+                                            PerspectiveLens.besideSomeone
+                                        ? _hex(palette.accentSecondary)
+                                        : _hex(palette.accentPrimary),
+                                    width: 3,
                                   ),
                                 ),
-                              ),
-                              Icon(
-                                expanded
-                                    ? CupertinoIcons.chevron_up
-                                    : CupertinoIcons.chevron_down,
-                                size: 16,
-                                color: _hex(palette.accentPrimary),
-                              ),
-                            ],
+                              )
+                            : null,
+                        child: Text(
+                          '${takeaway.label}: ${takeaway.text}',
+                          style: TextStyle(
+                            color: _hex(palette.secondaryText),
+                            fontSize: 14,
+                            height: 1.5,
                           ),
                         ),
-                        if (expanded)
-                          Container(
-                            padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
-                            decoration: BoxDecoration(
-                              border: Border(
-                                top: BorderSide(
-                                  color: _hex(palette.controlBorder),
-                                ),
-                              ),
+                      ),
+                    const SizedBox(height: 10),
+                    _amberRuleInset(
+                      palette: palette,
+                      title: 'What is still missing',
+                      body: story.whatsMissing,
+                    ),
+                    const SizedBox(height: 12),
+                    Container(
+                      decoration: BoxDecoration(
+                        color: _hex(palette.sheet),
+                        borderRadius: BorderRadius.circular(_radiusSm),
+                        border: Border.all(color: _hex(palette.controlBorder)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          CupertinoButton(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 12,
                             ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+                            onPressed: () => setState(() {
+                              if (!expanded) {
+                                _expandedStoryIds.add(story.id);
+                              } else {
+                                _expandedStoryIds.remove(story.id);
+                              }
+                            }),
+                            child: Row(
                               children: [
-                                Text(
-                                  story.howItWorks,
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    color: _hex(palette.primaryText),
-                                    height: 1.5,
-                                  ),
-                                ),
-                                for (final g in story.glossary) ...[
-                                  const SizedBox(height: 8),
-                                  Text(
-                                    '${g.term}: ${g.definition}',
+                                Expanded(
+                                  child: Text(
+                                    expanded
+                                        ? 'Hide study notes and glossary'
+                                        : 'How it worked and glossary',
                                     style: TextStyle(
-                                      fontSize: 13,
-                                      color: _hex(palette.secondaryText),
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w600,
+                                      color: _hex(palette.primaryText),
                                     ),
                                   ),
-                                ],
+                                ),
+                                Icon(
+                                  expanded
+                                      ? CupertinoIcons.chevron_up
+                                      : CupertinoIcons.chevron_down,
+                                  size: 16,
+                                  color: _hex(palette.accentPrimary),
+                                ),
                               ],
                             ),
                           ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  if (compact)
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        _primaryActionButton(
-                          palette: palette,
-                          label: alreadyAdded
-                              ? 'Added to Visit Prep'
-                              : 'Add question to Visit Prep',
-                          icon: CupertinoIcons.bookmark,
-                          onTap: () {
-                            if (alreadyAdded ||
-                                defaultQuestion.runes.length >
-                                    ChairsideState.maxQuestionRunes) {
-                              return;
-                            }
-                            setState(
-                              () => _state = _sm.addQuestion(
-                                _state,
-                                defaultQuestion,
+                          if (expanded)
+                            Container(
+                              padding: const EdgeInsets.fromLTRB(
+                                14,
+                                10,
+                                14,
+                                14,
                               ),
-                            );
-                          },
-                        ),
-                        const SizedBox(height: 8),
-                        _outlinedActionButton(
-                          palette: palette,
-                          label: saved ? 'Saved' : 'Save',
-                          icon: saved
-                              ? CupertinoIcons.bookmark_fill
-                              : CupertinoIcons.bookmark,
-                          onTap: () => setState(
-                            () =>
-                                _state = _sm.toggleSavedStory(_state, story.id),
-                          ),
-                        ),
-                      ],
-                    )
-                  else
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _primaryActionButton(
+                              decoration: BoxDecoration(
+                                border: Border(
+                                  top: BorderSide(
+                                    color: _hex(palette.controlBorder),
+                                  ),
+                                ),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    story.howItWorks,
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      color: _hex(palette.primaryText),
+                                      height: 1.5,
+                                    ),
+                                  ),
+                                  for (final g in story.glossary) ...[
+                                    const SizedBox(height: 8),
+                                    Text(
+                                      '${g.term}: ${g.definition}',
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        color: _hex(palette.secondaryText),
+                                      ),
+                                    ),
+                                  ],
+                                  if (story.sourceCredit.isNotEmpty) ...[
+                                    const SizedBox(height: 8),
+                                    Text(
+                                      story.sourceCredit,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: _hex(palette.secondaryText),
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    _outlinedActionButton(
+                      palette: palette,
+                      label: 'Read primary source',
+                      icon: CupertinoIcons.arrow_up_right_square,
+                      onTap: () => _openExternal(story.sourceUrl),
+                    ),
+                    const SizedBox(height: 10),
+                    if (compact)
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _primaryActionButton(
                             palette: palette,
                             label: alreadyAdded
                                 ? 'Added to Visit Prep'
@@ -1129,23 +1802,74 @@ final class _ChairsideAppState extends State<ChairsideApp> {
                                   defaultQuestion,
                                 ),
                               );
+                              unawaited(_persistState());
                             },
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        _outlinedActionButton(
-                          palette: palette,
-                          label: saved ? 'Saved' : 'Save',
-                          icon: saved
-                              ? CupertinoIcons.bookmark_fill
-                              : CupertinoIcons.bookmark,
-                          onTap: () => setState(
-                            () =>
-                                _state = _sm.toggleSavedStory(_state, story.id),
+                          const SizedBox(height: 8),
+                          _outlinedActionButton(
+                            palette: palette,
+                            label: saved ? 'Saved' : 'Save',
+                            icon: saved
+                                ? CupertinoIcons.bookmark_fill
+                                : CupertinoIcons.bookmark,
+                            onTap: () {
+                              setState(
+                                () => _state = _sm.toggleSavedStory(
+                                  _state,
+                                  story.id,
+                                ),
+                              );
+                              unawaited(_persistState());
+                            },
                           ),
-                        ),
-                      ],
-                    ),
+                        ],
+                      )
+                    else
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _primaryActionButton(
+                              palette: palette,
+                              label: alreadyAdded
+                                  ? 'Added to Visit Prep'
+                                  : 'Add question to Visit Prep',
+                              icon: CupertinoIcons.bookmark,
+                              onTap: () {
+                                if (alreadyAdded ||
+                                    defaultQuestion.runes.length >
+                                        ChairsideState.maxQuestionRunes) {
+                                  return;
+                                }
+                                setState(
+                                  () => _state = _sm.addQuestion(
+                                    _state,
+                                    defaultQuestion,
+                                  ),
+                                );
+                                unawaited(_persistState());
+                              },
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          _outlinedActionButton(
+                            palette: palette,
+                            label: saved ? 'Saved' : 'Save',
+                            icon: saved
+                                ? CupertinoIcons.bookmark_fill
+                                : CupertinoIcons.bookmark,
+                            onTap: () {
+                              setState(
+                                () => _state = _sm.toggleSavedStory(
+                                  _state,
+                                  story.id,
+                                ),
+                              );
+                              unawaited(_persistState());
+                            },
+                          ),
+                        ],
+                      ),
+                  ],
                 ],
               ),
             ),
@@ -1225,9 +1949,15 @@ final class _ChairsideAppState extends State<ChairsideApp> {
     return _paperCard(
       palette,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _stampBadge(label: drop.badge, color: _hex(palette.accentSecondary)),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: _stampBadge(
+              label: drop.badge,
+              color: _hex(palette.accentSecondary),
+            ),
+          ),
           const SizedBox(height: 8),
           Text(
             drop.headline,
@@ -1253,15 +1983,24 @@ final class _ChairsideAppState extends State<ChairsideApp> {
             title: 'Skeptic note',
             body: drop.skepticNote,
           ),
+          const SizedBox(height: 10),
+          _outlinedActionButton(
+            palette: palette,
+            label: 'Read source',
+            icon: CupertinoIcons.arrow_up_right_square,
+            onTap: () => _openExternal(drop.sourceUrl),
+          ),
         ],
       ),
     );
   }
 
   Widget _buildLifelines(ChairsidePalette palette, bool compact) {
+    final all = _activeLifelines;
+    final eligibleAllCount = _sm.filterLifelines(_state, all).length;
     final visible = _sm.filterLifelines(
       _state,
-      widget.seedBundle.lifelines,
+      all,
       category: _lifelineCategory,
     );
     return Column(
@@ -1284,9 +2023,7 @@ final class _ChairsideAppState extends State<ChairsideApp> {
               for (final cat in _lifelineCategories) ...[
                 _pillButton(
                   palette: palette,
-                  label: cat.$1 == 'all'
-                      ? 'All ${widget.seedBundle.lifelines.length}'
-                      : cat.$2,
+                  label: cat.$1 == 'all' ? 'All ($eligibleAllCount)' : cat.$2,
                   selected: _lifelineCategory == cat.$1,
                   onTap: () => setState(() => _lifelineCategory = cat.$1),
                 ),
@@ -1311,12 +2048,15 @@ final class _ChairsideAppState extends State<ChairsideApp> {
             ),
             child: CupertinoButton(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              onPressed: () => setState(
-                () => _state = _sm.setIncludeKidsPrograms(
-                  _state,
-                  !_state.includeKidsPrograms,
-                ),
-              ),
+              onPressed: () {
+                setState(
+                  () => _state = _sm.setIncludeKidsPrograms(
+                    _state,
+                    !_state.includeKidsPrograms,
+                  ),
+                );
+                unawaited(_persistState());
+              },
               child: Row(
                 children: [
                   Icon(
@@ -1388,7 +2128,10 @@ final class _ChairsideAppState extends State<ChairsideApp> {
                   spacing: 8,
                   runSpacing: 4,
                   children: [
-                    _stampBadge(label: item.liveStatus.label, color: color),
+                    _stampBadge(
+                      label: _lifelineStatusLabel(item.liveStatus),
+                      color: color,
+                    ),
                     Text(
                       '~${item.applyMinutes} min apply',
                       style: TextStyle(
@@ -1399,6 +2142,16 @@ final class _ChairsideAppState extends State<ChairsideApp> {
                     ),
                   ],
                 ),
+                if (item.statusNote.isNotEmpty) ...[
+                  const SizedBox(height: 5),
+                  Text(
+                    item.statusNote,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: _hex(palette.secondaryText),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 8),
                 Text(
                   item.name,
@@ -1435,18 +2188,53 @@ final class _ChairsideAppState extends State<ChairsideApp> {
               labelColor: _hex(palette.accentPrimary),
             ),
           ),
+          const SizedBox(height: 10),
+          _outlinedActionButton(
+            palette: palette,
+            label: 'Open official program site',
+            icon: CupertinoIcons.arrow_up_right_square,
+            onTap: () => _openExternal(item.url),
+          ),
         ],
       ),
     );
   }
 
+  double _pacerWidthFactor(GroundedReset reset, bool reduceMotion) {
+    if (reduceMotion) return 0.5;
+    if (!_voicePlaying && !_hapticEnabled) return 0.4;
+    final p = reset.hapticPattern;
+    final cycleMs = p.inhaleMs + p.topUpInhaleMs + p.exhaleMs + p.pauseMs;
+    if (cycleMs <= 0) return 0.5;
+    final t = _pacerElapsedMs % cycleMs;
+    if (t < p.inhaleMs) {
+      return 0.18 + 0.62 * (t / p.inhaleMs);
+    }
+    final afterInhale = t - p.inhaleMs;
+    if (p.topUpInhaleMs > 0 && afterInhale < p.topUpInhaleMs) {
+      return 0.80 + 0.16 * (afterInhale / p.topUpInhaleMs);
+    }
+    final afterTopUp = afterInhale - p.topUpInhaleMs;
+    if (afterTopUp < p.exhaleMs) {
+      final peak = p.topUpInhaleMs > 0 ? 0.96 : 0.80;
+      return peak - (peak - 0.18) * (afterTopUp / p.exhaleMs);
+    }
+    return 0.18;
+  }
+
   Widget _buildResets(ChairsidePalette palette, bool compact) {
-    final resets = widget.seedBundle.resets;
+    final resets = _activeResets;
     final idx = _selectedResetIndex < resets.length ? _selectedResetIndex : 0;
     final reset = resets[idx];
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final durLabel = _formatDuration(reset.durationSeconds);
+    final elapsedLabel = _formatDuration(_pacerElapsedMs ~/ 1000);
     final trackLabel = 'TRACK ${(idx + 1).toString().padLeft(2, '0')}';
+    final hasAudio = reset.audio != null;
+    final isCached = hasAudio && _cachedAudioUrls.contains(reset.audio!.url);
+    final audioBadge = isCached
+        ? 'Audio cached offline'
+        : (hasAudio ? 'Audio downloads on tap' : 'On-device voice reading');
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1470,10 +2258,15 @@ final class _ChairsideAppState extends State<ChairsideApp> {
                   palette: palette,
                   label: _situationLabel(resets[i].situation),
                   selected: i == idx,
-                  onTap: () => setState(() {
-                    _selectedResetIndex = i;
-                    _voicePlaying = false;
-                  }),
+                  onTap: () {
+                    unawaited(widget.hostBridge.audioStop());
+                    unawaited(widget.hostBridge.ttsStop());
+                    unawaited(widget.hostBridge.hapticStop());
+                    setState(() {
+                      _selectedResetIndex = i;
+                      _stopResetPlayback();
+                    });
+                  },
                 ),
                 if (i != resets.length - 1) const SizedBox(width: 8),
               ],
@@ -1525,6 +2318,15 @@ final class _ChairsideAppState extends State<ChairsideApp> {
                             color: _hex(palette.primaryText),
                           ),
                         ),
+                        const SizedBox(height: 4),
+                        Text(
+                          audioBadge,
+                          style: TextStyle(
+                            fontFamily: 'JetBrains Mono',
+                            fontSize: 11,
+                            color: _hex(palette.accentSecondary),
+                          ),
+                        ),
                       ],
                     ),
                     _stampBadge(
@@ -1555,18 +2357,7 @@ final class _ChairsideAppState extends State<ChairsideApp> {
                             icon: _voicePlaying
                                 ? CupertinoIcons.pause_fill
                                 : CupertinoIcons.play_fill,
-                            onTap: () async {
-                              if (_voicePlaying) {
-                                await widget.hostBridge.ttsStop();
-                              } else {
-                                await widget.hostBridge.ttsSpeak(
-                                  reset.transcript,
-                                );
-                              }
-                              if (mounted) {
-                                setState(() => _voicePlaying = !_voicePlaying);
-                              }
-                            },
+                            onTap: () => _toggleResetVoice(reset, reduceMotion),
                           ),
                           const SizedBox(height: 8),
                           _outlinedActionButton(
@@ -1575,20 +2366,8 @@ final class _ChairsideAppState extends State<ChairsideApp> {
                                 ? 'Haptic pulse ON'
                                 : 'Haptic pulse OFF',
                             icon: CupertinoIcons.radiowaves_right,
-                            onTap: () async {
-                              final next = !_hapticEnabled;
-                              if (next) {
-                                await widget.hostBridge.hapticStart(
-                                  intensityMilli:
-                                      reset.hapticPattern.intensityMilli,
-                                );
-                              } else {
-                                await widget.hostBridge.hapticStop();
-                              }
-                              if (mounted) {
-                                setState(() => _hapticEnabled = next);
-                              }
-                            },
+                            onTap: () =>
+                                _toggleResetHaptic(reset, reduceMotion),
                           ),
                         ],
                       )
@@ -1604,20 +2383,8 @@ final class _ChairsideAppState extends State<ChairsideApp> {
                               icon: _voicePlaying
                                   ? CupertinoIcons.pause_fill
                                   : CupertinoIcons.play_fill,
-                              onTap: () async {
-                                if (_voicePlaying) {
-                                  await widget.hostBridge.ttsStop();
-                                } else {
-                                  await widget.hostBridge.ttsSpeak(
-                                    reset.transcript,
-                                  );
-                                }
-                                if (mounted) {
-                                  setState(
-                                    () => _voicePlaying = !_voicePlaying,
-                                  );
-                                }
-                              },
+                              onTap: () =>
+                                  _toggleResetVoice(reset, reduceMotion),
                             ),
                           ),
                           const SizedBox(width: 8),
@@ -1628,24 +2395,23 @@ final class _ChairsideAppState extends State<ChairsideApp> {
                                   ? 'Haptic pulse ON'
                                   : 'Haptic pulse OFF',
                               icon: CupertinoIcons.radiowaves_right,
-                              onTap: () async {
-                                final next = !_hapticEnabled;
-                                if (next) {
-                                  await widget.hostBridge.hapticStart(
-                                    intensityMilli:
-                                        reset.hapticPattern.intensityMilli,
-                                  );
-                                } else {
-                                  await widget.hostBridge.hapticStop();
-                                }
-                                if (mounted) {
-                                  setState(() => _hapticEnabled = next);
-                                }
-                              },
+                              onTap: () =>
+                                  _toggleResetHaptic(reset, reduceMotion),
                             ),
                           ),
                         ],
                       ),
+                    if (_voiceStatus != null) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        _voiceStatus!,
+                        style: TextStyle(
+                          fontFamily: 'JetBrains Mono',
+                          fontSize: 12,
+                          color: _hex(palette.accentPrimary),
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 12),
                     Wrap(
                       alignment: WrapAlignment.spaceBetween,
@@ -1661,7 +2427,7 @@ final class _ChairsideAppState extends State<ChairsideApp> {
                           ),
                         ),
                         Text(
-                          '00:00 / $durLabel',
+                          '$elapsedLabel / $durLabel',
                           style: TextStyle(
                             fontFamily: 'JetBrains Mono',
                             fontSize: 12,
@@ -1687,9 +2453,7 @@ final class _ChairsideAppState extends State<ChairsideApp> {
                           ),
                         ),
                         child: FractionallySizedBox(
-                          widthFactor: reduceMotion
-                              ? 0.5
-                              : (_voicePlaying ? 0.72 : 0.4),
+                          widthFactor: _pacerWidthFactor(reset, reduceMotion),
                           child: Container(
                             decoration: BoxDecoration(
                               color: _hex(palette.accentSecondary),
@@ -1741,6 +2505,13 @@ final class _ChairsideAppState extends State<ChairsideApp> {
                 title: 'Skeptic note',
                 body: reset.skepticNote,
               ),
+              const SizedBox(height: 10),
+              _outlinedActionButton(
+                palette: palette,
+                label: 'View cited study',
+                icon: CupertinoIcons.arrow_up_right_square,
+                onTap: () => _openExternal(reset.citationUrl),
+              ),
             ],
           ),
         ),
@@ -1750,7 +2521,8 @@ final class _ChairsideAppState extends State<ChairsideApp> {
 
   Widget _buildPrepAndShield(ChairsidePalette palette, bool compact) {
     final scripts = widget.seedBundle.scripts;
-    final stillUs = widget.seedBundle.stillUsPrompts.first;
+    final prompts = widget.seedBundle.stillUsPrompts;
+    final stillUs = prompts[_stillUsIndex % prompts.length];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1806,9 +2578,9 @@ final class _ChairsideAppState extends State<ChairsideApp> {
                         ),
                       )
                     else
-                      for (final q in _state.questions)
+                      for (var i = 0; i < _state.questions.length; i++)
                         Container(
-                          padding: const EdgeInsets.symmetric(vertical: 6),
+                          padding: const EdgeInsets.symmetric(vertical: 4),
                           decoration: BoxDecoration(
                             border: Border(
                               bottom: BorderSide(
@@ -1817,12 +2589,71 @@ final class _ChairsideAppState extends State<ChairsideApp> {
                               ),
                             ),
                           ),
-                          child: Text(
-                            '- $q',
-                            style: TextStyle(
-                              fontSize: 14,
-                              color: _hex(palette.primaryText),
-                            ),
+                          child: Row(
+                            children: [
+                              CupertinoButton(
+                                padding: const EdgeInsets.all(6),
+                                minimumSize: const Size(44, 44),
+                                onPressed: () {
+                                  setState(() {
+                                    if (!_checkedQuestionIndices.add(i)) {
+                                      _checkedQuestionIndices.remove(i);
+                                    }
+                                  });
+                                  unawaited(_persistState());
+                                },
+                                child: Icon(
+                                  _checkedQuestionIndices.contains(i)
+                                      ? CupertinoIcons.checkmark_circle_fill
+                                      : CupertinoIcons.circle,
+                                  size: 20,
+                                  color: _hex(palette.accentSecondary),
+                                ),
+                              ),
+                              Expanded(
+                                child: Text(
+                                  _state.questions[i],
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    decoration:
+                                        _checkedQuestionIndices.contains(i)
+                                        ? TextDecoration.lineThrough
+                                        : null,
+                                    color: _hex(palette.primaryText),
+                                  ),
+                                ),
+                              ),
+                              Semantics(
+                                button: true,
+                                label: 'Remove question ${i + 1}',
+                                child: CupertinoButton(
+                                  padding: const EdgeInsets.all(6),
+                                  minimumSize: const Size(44, 44),
+                                  onPressed: () {
+                                    setState(() {
+                                      _state = _sm.removeQuestionAt(_state, i);
+                                      final updatedChecked = <int>{};
+                                      for (final idx
+                                          in _checkedQuestionIndices) {
+                                        if (idx < i) updatedChecked.add(idx);
+                                        if (idx > i) {
+                                          updatedChecked.add(idx - 1);
+                                        }
+                                      }
+                                      _checkedQuestionIndices
+                                        ..clear()
+                                        ..addAll(updatedChecked);
+                                    });
+                                    unawaited(_persistState());
+                                  },
+                                  child: Icon(
+                                    CupertinoIcons.trash,
+                                    size: 18,
+                                    color: _hex(palette.secondaryText),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                     const SizedBox(height: 10),
@@ -1845,11 +2676,16 @@ final class _ChairsideAppState extends State<ChairsideApp> {
                       icon: CupertinoIcons.plus_circle,
                       onTap: () {
                         final text = _questionController.text.trim();
-                        if (text.isEmpty || text.runes.length > 280) return;
+                        if (text.isEmpty ||
+                            text.runes.length >
+                                ChairsideState.maxQuestionRunes) {
+                          return;
+                        }
                         setState(() {
                           _state = _sm.addQuestion(_state, text);
                           _questionController.clear();
                         });
+                        unawaited(_persistState());
                       },
                     ),
                   ],
@@ -1859,26 +2695,50 @@ final class _ChairsideAppState extends State<ChairsideApp> {
               _notebookSection(
                 palette: palette,
                 heading: 'Symptoms and dates since last visit',
-                child: Text(
-                  _state.visitNotes.isEmpty
-                      ? 'Note mild symptoms, fever readings, or dates here before clinic morning.'
-                      : _state.visitNotes,
+                child: CupertinoTextField(
+                  controller: _visitNotesController,
+                  minLines: 2,
+                  maxLines: 5,
+                  placeholder: 'Note mild symptoms, fever readings, or dates before clinic morning.',
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: _hex(palette.canvas),
+                    borderRadius: BorderRadius.circular(_radiusSm),
+                    border: Border.all(color: _hex(palette.controlBorder)),
+                  ),
                   style: TextStyle(
                     fontSize: 14,
-                    color: _hex(palette.secondaryText),
+                    color: _hex(palette.primaryText),
                   ),
+                  onChanged: (value) {
+                    _state = _state.copyWith(visitNotes: value);
+                    unawaited(_persistState());
+                  },
                 ),
               ),
               const SizedBox(height: 12),
               _notebookSection(
                 palette: palette,
                 heading: 'Meds and logistics to ask about',
-                child: Text(
-                  'Clinic signatures needed for financial or home-care forms, refill dates, and pharmacy delays.',
+                child: CupertinoTextField(
+                  controller: _medsController,
+                  minLines: 2,
+                  maxLines: 5,
+                  placeholder: 'Clinic signatures for forms, refill dates, pharmacy delays, or parking passes.',
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: _hex(palette.canvas),
+                    borderRadius: BorderRadius.circular(_radiusSm),
+                    border: Border.all(color: _hex(palette.controlBorder)),
+                  ),
                   style: TextStyle(
                     fontSize: 14,
-                    color: _hex(palette.secondaryText),
+                    color: _hex(palette.primaryText),
                   ),
+                  onChanged: (value) {
+                    _medsAndLogistics = value;
+                    unawaited(_persistState());
+                  },
                 ),
               ),
               const SizedBox(height: 14),
@@ -1886,22 +2746,7 @@ final class _ChairsideAppState extends State<ChairsideApp> {
                 palette: palette,
                 label: 'Export 1-page print PDF',
                 icon: CupertinoIcons.printer,
-                onTap: () async {
-                  final bytes = await VisitPrepPdfBuilder().buildPdf(
-                    savedStories: widget.seedBundle.stories
-                        .where((s) => _state.savedStoryIds.contains(s.id))
-                        .toList(),
-                    questions: _state.questions,
-                    visitNotes: _state.visitNotes,
-                    triage: _state.triage,
-                  );
-                  if (mounted) {
-                    setState(
-                      () => _pdfStatus =
-                          'Prepared ${bytes.length} byte PDF locally.',
-                    );
-                  }
-                },
+                onTap: _exportVisitPrepPdf,
               ),
               if (_pdfStatus != null) ...[
                 const SizedBox(height: 8),
@@ -1929,10 +2774,45 @@ final class _ChairsideAppState extends State<ChairsideApp> {
         ),
         const SizedBox(height: 4),
         Text(
-          'Ready-to-send text replies for fielding group texts without guilt.',
+          'Ready-to-send text replies for fielding group texts without guilt. '
+          'Customize placeholders locally below.',
           style: TextStyle(fontSize: 14, color: _hex(palette.secondaryText)),
         ),
         const SizedBox(height: 10),
+        _paperCard(
+          palette,
+          inset: true,
+          child: compact
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _tokenField(palette, 'Name', _nameTokenController),
+                    const SizedBox(height: 8),
+                    _tokenField(palette, 'Partner', _partnerTokenController),
+                    const SizedBox(height: 8),
+                    _tokenField(palette, 'Day', _dayTokenController),
+                  ],
+                )
+              : Row(
+                  children: [
+                    Expanded(
+                      child: _tokenField(palette, 'Name', _nameTokenController),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _tokenField(
+                        palette,
+                        'Partner',
+                        _partnerTokenController,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _tokenField(palette, 'Day', _dayTokenController),
+                    ),
+                  ],
+                ),
+        ),
         for (final script in scripts) ...[
           _paperCard(
             palette,
@@ -1988,10 +2868,10 @@ final class _ChairsideAppState extends State<ChairsideApp> {
           palette,
           inset: true,
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                'STILL US - ${stillUs.minutes} MIN',
+                'STILL US - ${stillUs.minutes} MIN (${_stillUsIndex + 1}/${prompts.length})',
                 style: TextStyle(
                   fontFamily: 'JetBrains Mono',
                   fontSize: 12,
@@ -2017,10 +2897,57 @@ final class _ChairsideAppState extends State<ChairsideApp> {
                   color: _hex(palette.primaryText),
                 ),
               ),
+              const SizedBox(height: 10),
+              _outlinedActionButton(
+                palette: palette,
+                label: 'Next prompt',
+                icon: CupertinoIcons.arrow_right,
+                onTap: () => setState(
+                  () => _stillUsIndex = (_stillUsIndex + 1) % prompts.length,
+                ),
+              ),
             ],
           ),
         ),
         if (compact) const SizedBox(height: 8),
+      ],
+    );
+  }
+
+  Widget _tokenField(
+    ChairsidePalette palette,
+    String keyName,
+    TextEditingController controller,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '[$keyName]',
+          style: TextStyle(
+            fontFamily: 'JetBrains Mono',
+            fontSize: 12,
+            color: _hex(palette.secondaryText),
+          ),
+        ),
+        const SizedBox(height: 4),
+        CupertinoTextField(
+          controller: controller,
+          placeholder: keyName,
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          decoration: BoxDecoration(
+            color: _hex(palette.canvas),
+            borderRadius: BorderRadius.circular(_radiusSm),
+            border: Border.all(color: _hex(palette.controlBorder)),
+          ),
+          style: TextStyle(fontSize: 14, color: _hex(palette.primaryText)),
+          onChanged: (value) {
+            setState(() {
+              _state = _sm.updateScriptToken(_state, keyName, value);
+            });
+            unawaited(_persistState());
+          },
+        ),
       ],
     );
   }
@@ -2217,7 +3144,6 @@ final class _ChairsideAppState extends State<ChairsideApp> {
 
   List<Widget> _aboutComfortBody(ChairsidePalette palette, bool compact) {
     return [
-      // Double-bordered Ex Libris letterpress bookplate dedication
       Container(
         padding: const EdgeInsets.all(4),
         decoration: BoxDecoration(
@@ -2344,23 +3270,29 @@ final class _ChairsideAppState extends State<ChairsideApp> {
             palette: palette,
             label: 'Right thumb',
             selected: _state.comfort.dockHandedness == DockHandedness.right,
-            onTap: () => setState(
-              () => _state = _sm.updateComfort(
-                _state,
-                _state.comfort.copyWith(dockHandedness: DockHandedness.right),
-              ),
-            ),
+            onTap: () {
+              setState(
+                () => _state = _sm.updateComfort(
+                  _state,
+                  _state.comfort.copyWith(dockHandedness: DockHandedness.right),
+                ),
+              );
+              unawaited(_persistState());
+            },
           ),
           _optionButton(
             palette: palette,
             label: 'Left thumb',
             selected: _state.comfort.dockHandedness == DockHandedness.left,
-            onTap: () => setState(
-              () => _state = _sm.updateComfort(
-                _state,
-                _state.comfort.copyWith(dockHandedness: DockHandedness.left),
-              ),
-            ),
+            onTap: () {
+              setState(
+                () => _state = _sm.updateComfort(
+                  _state,
+                  _state.comfort.copyWith(dockHandedness: DockHandedness.left),
+                ),
+              );
+              unawaited(_persistState());
+            },
           ),
         ],
       ),
@@ -2379,30 +3311,30 @@ final class _ChairsideAppState extends State<ChairsideApp> {
                 color: _hex(palette.primaryText),
               ),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 8),
             Text(
-              'Free, confidential 24/7 support for either chair.',
-              style: TextStyle(
-                fontSize: 14,
-                color: _hex(palette.secondaryText),
-              ),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              '${AppCopy.crisis988Label}: ${AppCopy.crisis988Number}',
+              '${AppCopy.crisis988Label}: ${AppCopy.crisis988Number} (24/7, free, confidential)',
               style: TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w600,
                 color: _hex(palette.primaryText),
               ),
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: 6),
             Text(
               '${AppCopy.cancerHelplineLabel}: ${AppCopy.cancerHelplineNumber}',
               style: TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w600,
                 color: _hex(palette.primaryText),
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              AppCopy.cancerHelplineHours,
+              style: TextStyle(
+                fontSize: 13,
+                color: _hex(palette.secondaryText),
               ),
             ),
           ],
@@ -2421,6 +3353,16 @@ final class _ChairsideAppState extends State<ChairsideApp> {
 
   Widget _buildScaleSelector(ChairsidePalette palette, bool compact) {
     const scales = [1.0, 1.2, 1.4];
+    void select(double s) {
+      setState(
+        () => _state = _sm.updateComfort(
+          _state,
+          _state.comfort.copyWith(comfortScale: s),
+        ),
+      );
+      unawaited(_persistState());
+    }
+
     if (compact) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2431,12 +3373,7 @@ final class _ChairsideAppState extends State<ChairsideApp> {
               label: '${s.toStringAsFixed(1)}x',
               mono: true,
               selected: _state.comfort.comfortScale == s,
-              onTap: () => setState(
-                () => _state = _sm.updateComfort(
-                  _state,
-                  _state.comfort.copyWith(comfortScale: s),
-                ),
-              ),
+              onTap: () => select(s),
             ),
             if (s != scales.last) const SizedBox(height: 8),
           ],
@@ -2452,12 +3389,7 @@ final class _ChairsideAppState extends State<ChairsideApp> {
               label: '${s.toStringAsFixed(1)}x',
               mono: true,
               selected: _state.comfort.comfortScale == s,
-              onTap: () => setState(
-                () => _state = _sm.updateComfort(
-                  _state,
-                  _state.comfort.copyWith(comfortScale: s),
-                ),
-              ),
+              onTap: () => select(s),
             ),
           ),
           if (s != scales.last) const SizedBox(width: 8),
@@ -2473,6 +3405,11 @@ final class _ChairsideAppState extends State<ChairsideApp> {
       (_PaletteMode.evening, 'Evening'),
       (_PaletteMode.highContrast, 'High Contrast'),
     ];
+    void select(_PaletteMode mode) {
+      setState(() => _paletteMode = mode);
+      unawaited(_persistState());
+    }
+
     if (compact) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2482,7 +3419,7 @@ final class _ChairsideAppState extends State<ChairsideApp> {
               palette: palette,
               label: m.$2,
               selected: _paletteMode == m.$1,
-              onTap: () => setState(() => _paletteMode = m.$1),
+              onTap: () => select(m.$1),
             ),
             if (m != modes.last) const SizedBox(height: 8),
           ],
@@ -2498,7 +3435,7 @@ final class _ChairsideAppState extends State<ChairsideApp> {
                 palette: palette,
                 label: modes[0].$2,
                 selected: _paletteMode == modes[0].$1,
-                onTap: () => setState(() => _paletteMode = modes[0].$1),
+                onTap: () => select(modes[0].$1),
               ),
             ),
             const SizedBox(width: 8),
@@ -2507,7 +3444,7 @@ final class _ChairsideAppState extends State<ChairsideApp> {
                 palette: palette,
                 label: modes[1].$2,
                 selected: _paletteMode == modes[1].$1,
-                onTap: () => setState(() => _paletteMode = modes[1].$1),
+                onTap: () => select(modes[1].$1),
               ),
             ),
           ],
@@ -2520,7 +3457,7 @@ final class _ChairsideAppState extends State<ChairsideApp> {
                 palette: palette,
                 label: modes[2].$2,
                 selected: _paletteMode == modes[2].$1,
-                onTap: () => setState(() => _paletteMode = modes[2].$1),
+                onTap: () => select(modes[2].$1),
               ),
             ),
             const SizedBox(width: 8),
@@ -2529,7 +3466,7 @@ final class _ChairsideAppState extends State<ChairsideApp> {
                 palette: palette,
                 label: modes[3].$2,
                 selected: _paletteMode == modes[3].$1,
-                onTap: () => setState(() => _paletteMode = modes[3].$1),
+                onTap: () => select(modes[3].$1),
               ),
             ),
           ],
@@ -2540,13 +3477,19 @@ final class _ChairsideAppState extends State<ChairsideApp> {
 
   List<Widget> _supportSheetBody(ChairsidePalette palette) {
     return [
+      _amberRuleInset(
+        palette: palette,
+        title: 'Urgent medical symptoms',
+        body: AppCopy.urgentMedicalGuidance,
+      ),
+      const SizedBox(height: 12),
       _paperCard(
         palette,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              '24 / 7 - CALL OR TEXT',
+              '24/7 - CALL OR TEXT',
               style: TextStyle(
                 fontFamily: 'JetBrains Mono',
                 fontSize: 12,
@@ -2565,11 +3508,30 @@ final class _ChairsideAppState extends State<ChairsideApp> {
             ),
             const SizedBox(height: 6),
             Text(
-              'Free, confidential support from a trained counselor. Call or text ${AppCopy.crisis988Number}.',
+              'Free, confidential 24/7 support from a trained counselor. Call or text ${AppCopy.crisis988Number}.',
               style: TextStyle(
                 fontSize: 14,
                 color: _hex(palette.secondaryText),
               ),
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                _primaryActionButton(
+                  palette: palette,
+                  label: 'Call 988',
+                  icon: CupertinoIcons.phone_fill,
+                  onTap: () => _openExternal('tel:988'),
+                ),
+                _outlinedActionButton(
+                  palette: palette,
+                  label: 'Text 988',
+                  icon: CupertinoIcons.chat_bubble_text,
+                  onTap: () => _openExternal('sms:988'),
+                ),
+              ],
             ),
           ],
         ),
@@ -2599,21 +3561,23 @@ final class _ChairsideAppState extends State<ChairsideApp> {
             ),
             const SizedBox(height: 6),
             Text(
-              'Call ${AppCopy.cancerHelplineNumber} for navigation and emotional support for either chair.',
+              'Call ${AppCopy.cancerHelplineNumber} for navigation and emotional support for either chair. '
+              '${AppCopy.cancerHelplineHours}',
               style: TextStyle(
                 fontSize: 14,
                 color: _hex(palette.secondaryText),
               ),
             ),
+            const SizedBox(height: 10),
+            _outlinedActionButton(
+              palette: palette,
+              label: 'Call 888-793-9355',
+              icon: CupertinoIcons.phone,
+              onTap: () => _openExternal('tel:8887939355'),
+            ),
           ],
         ),
       ),
-      _amberRuleInset(
-        palette: palette,
-        title: 'Urgent medical symptoms',
-        body: "For fever, new shortness of breath, or infusion-line symptoms, call your oncology clinic's 24-hour nurse line first.",
-      ),
-      const SizedBox(height: 10),
       Text(
         AppCopy.nonMedicalDisclaimer,
         style: TextStyle(
@@ -2956,19 +3920,26 @@ final class _ChairsideAppState extends State<ChairsideApp> {
     'act_cognitive_defusion' => 'Cognitive defusion',
     'threat_system_compassion' => 'Threat-system reset',
     'cbt_i_stimulus_control' => 'Sleep stimulus control',
+    'evening_downshift' => 'Evening downshift',
     'somatic_pmr' => 'Muscle release',
     'dyadic_coping' => 'Partner grounding',
     _ => wire.replaceAll('_', ' '),
   };
 
+  String _fmtSec(int ms) {
+    final sec = ms / 1000.0;
+    if (sec == sec.roundToDouble()) return '${sec.round()}s';
+    return '${sec.toStringAsFixed(1)}s';
+  }
+
   String _cadenceLabel(HapticPattern p) {
-    final inSec = (p.inhaleMs / 1000).round();
-    final topSec = (p.topUpInhaleMs / 1000).round();
-    final exSec = (p.exhaleMs / 1000).round();
-    if (topSec > 0) {
-      return 'HORIZON PACER - ${inSec}s+${topSec}s IN - ${exSec}s OUT';
+    final inLabel = _fmtSec(p.inhaleMs);
+    final topLabel = _fmtSec(p.topUpInhaleMs);
+    final exLabel = _fmtSec(p.exhaleMs);
+    if (p.topUpInhaleMs > 0) {
+      return 'HORIZON PACER - $inLabel+$topLabel IN - $exLabel OUT';
     }
-    return 'HORIZON PACER - ${inSec}s IN - ${exSec}s OUT';
+    return 'HORIZON PACER - $inLabel IN - $exLabel OUT';
   }
 
   String _formatDuration(int totalSeconds) {

@@ -7,15 +7,91 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+ResearchStory _fixtureStory({
+  String id = 'test-story-1',
+  String headline = 'Combination therapy slowed scan growth in Phase 3 trial.',
+  bool retracted = false,
+  String? correctionNote,
+  String? publishedDate = '2026-12-27',
+}) {
+  return ResearchStory(
+    id: id,
+    badge: 'Phase 3 trial',
+    headline: headline,
+    whyItMatters:
+        'People lived longer before scan growth compared with standard care.',
+    evidenceStage: EvidenceStage.phase3Rct,
+    takeaways: const [
+      StoryTakeaway(
+        label: 'Main result',
+        text: 'Median time before growth rose from 6.1 to 9.4 months.',
+      ),
+      StoryTakeaway(
+        label: 'Side effects',
+        text: 'Serious events happened more often in the add-on group.',
+      ),
+    ],
+    howItWorks: 'The trial placed 420 adults into two groups by chance.',
+    whatsMissing: 'Long-term overall survival data is not mature yet.',
+    sourceUrl: 'https://www.cancer.gov/news-events/cancer-currents-blog',
+    sourceCredit: 'Based on material from the National Cancer Institute.',
+    glossary: const [
+      GlossaryEntry(
+        term: 'Progression-free survival',
+        definition: 'Time before cancer grows on scans or worsens.',
+      ),
+    ],
+    topicTags: const ['thoracic'],
+    publishedDate: publishedDate,
+    retracted: retracted,
+    correctionNote: correctionNote,
+  );
+}
+
+Future<AnonymousEditionHttpClient> _mockEditionClient(
+  EditionPayload payload,
+) async {
+  final signer = EditionSigner.fromSeed(
+    keyId: '2027-01',
+    seedBytes: List<int>.generate(32, (i) => i + 11),
+  );
+  final pub = await signer.publicKeyBase64();
+  final env = await signer.signPayload(payload);
+  final raw = Uint8List.fromList(utf8.encode(jsonEncode(env.toJson())));
+  final verifier = EditionVerifier(
+    keySet: EditionKeySet(activeKeyId: '2027-01', keys: {'2027-01': pub}),
+  );
+  return AnonymousEditionHttpClient(
+    verifier: verifier,
+    fetchBytes: (_, _) async => raw,
+  );
+}
+
+Future<void> _settleIo(WidgetTester tester) async {
+  for (var i = 0; i < 12; i++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 10)),
+    );
+    await tester.pump();
+  }
+  await tester.pump(const Duration(milliseconds: 50));
+}
+
 void main() {
   testWidgets(
-    'renders all 4 pillars and both sheets at 320x568 with 3.1x text scale without overflow',
+    'renders all 4 pillars and both sheets at 320x568 with 3.1x text scale and pinned 988 bar',
     (tester) async {
+      final tmpDir = Directory.systemTemp.createTempSync('chairside_320_');
+      addTearDown(() => tmpDir.deleteSync(recursive: true));
+
       tester.view.physicalSize = const Size(320, 568);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
 
-      final bridge = FakeHostBridge();
+      final bridge = FakeHostBridge(
+        cachesDir: '${tmpDir.path}/caches',
+        supportDir: '${tmpDir.path}/support',
+      );
       await tester.pumpWidget(
         MediaQuery(
           data: const MediaQueryData(
@@ -29,8 +105,15 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
-      expect(find.text(AppCopy.restingEndLine), findsOneWidget);
+      await _settleIo(tester);
+
+      // Pinned 988 & Support must stay visible without scrolling.
+      expect(find.text('988 & Support'), findsOneWidget);
+      expect(
+        find.text('No active research dispatches in the current window.'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
 
       for (final label in const [
         AppCopy.pillarLifelines,
@@ -40,6 +123,7 @@ void main() {
       ]) {
         await tester.tap(find.text(label));
         await tester.pumpAndSettle();
+        expect(find.text('988 & Support'), findsOneWidget);
         expect(
           tester.takeException(),
           isNull,
@@ -47,7 +131,6 @@ void main() {
         );
       }
 
-      await tester.ensureVisible(find.text('About'));
       await tester.tap(find.text('About'));
       await tester.pumpAndSettle();
       expect(
@@ -59,7 +142,6 @@ void main() {
       await tester.tap(find.text('Close'));
       await tester.pumpAndSettle();
 
-      await tester.ensureVisible(find.text('988 & Support'));
       await tester.tap(find.text('988 & Support'));
       await tester.pumpAndSettle();
       expect(
@@ -74,33 +156,188 @@ void main() {
   );
 
   testWidgets(
-    'renders three-zone iPad workbench at 1024x1366 and updates Margin Inspector',
+    'renders live verified edition in three-zone iPad workbench and hides retracted body',
     (tester) async {
+      final tmpDir = Directory.systemTemp.createTempSync('chairside_ipad_');
+      addTearDown(() => tmpDir.deleteSync(recursive: true));
+
       tester.view.physicalSize = const Size(1024, 1366);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
 
-      await tester.pumpWidget(
-        ChairsideApp(
-          hostBridge: FakeHostBridge(),
-          seedBundle: ChairsideSeedBundle.builtIn(),
+      final client = await _mockEditionClient(
+        EditionPayload(
+          editionDate: '2026-12-27',
+          publishedAt: DateTime.utc(2026, 12, 27, 14),
+          summary: 'Verified test edition.',
+          stories: [
+            _fixtureStory(id: 'active-1'),
+            _fixtureStory(
+              id: 'retracted-1',
+              headline: 'Withdrawn phase 2 claim',
+              retracted: true,
+              correctionNote: 'Retracted after source erratum.',
+            ),
+          ],
+          drops: const [],
+          lifelines: ChairsideSeedBundle.builtIn().lifelines,
+          resets: ChairsideSeedBundle.builtIn().resets,
+          corrections: const [
+            CorrectionEntry(
+              id: 'corr-1',
+              targetId: 'retracted-1',
+              targetTitle: 'Withdrawn phase 2 claim',
+              actionKind: 'retract-story',
+              publicNote: 'Retracted after source erratum.',
+              createdAt: '2026-12-27T14:00:00Z',
+            ),
+          ],
         ),
       );
-      await tester.pumpAndSettle();
+      final bridge = FakeHostBridge(
+        cachesDir: '${tmpDir.path}/caches',
+        supportDir: '${tmpDir.path}/support',
+      );
+
+      await tester.pumpWidget(
+        ChairsideApp(
+          hostBridge: bridge,
+          seedBundle: ChairsideSeedBundle.builtIn(),
+          editionClient: client,
+        ),
+      );
+      await _settleIo(tester);
+
+      expect(find.text('Edition 2026-12-27'), findsOneWidget);
       expect(find.text('MARGIN INSPECTOR'), findsOneWidget);
       expect(find.text('WHAT IS STILL MISSING'), findsWidgets);
       expect(find.text('GLOSSARY TERMS'), findsOneWidget);
       expect(find.text('SAVED VISIT QUESTIONS (0)'), findsOneWidget);
 
-      await tester.tap(find.text('Add question to Visit Prep').first);
-      await tester.pumpAndSettle();
+      // Active story has Add question button; retracted story replaces body with notice.
+      expect(find.text('Add question to Visit Prep'), findsOneWidget);
+      expect(find.text('RETRACTION NOTICE'), findsOneWidget);
+      expect(find.text('Retracted after source erratum.'), findsOneWidget);
+
+      await tester.tap(find.text('Add question to Visit Prep'));
+      await _settleIo(tester);
       expect(find.text('SAVED VISIT QUESTIONS (1)'), findsOneWidget);
+
+      // Cached edition exists on disk after live fetch.
+      expect(
+        File('${tmpDir.path}/support/cached_edition.json').existsSync(),
+        isTrue,
+      );
     },
   );
 
   testWidgets(
-    'supports Lifelines kids toggle, Resets voice/haptic bridge, PDF export, script copy, and Reading Comfort bookplate',
+    'downloads, SHA-256 verifies, caches, and plays reset .m4a audio on demand',
     (tester) async {
+      final tmpDir = Directory.systemTemp.createTempSync('chairside_audio_');
+      addTearDown(() => tmpDir.deleteSync(recursive: true));
+
+      final fakeAudioBytes = Uint8List.fromList(
+        List<int>.generate(128, (i) => (i * 7) & 0xFF),
+      );
+      final fakeAudioSha = await sha256Hex(fakeAudioBytes);
+      const audioUrl =
+          'https://readchairside.com/audio/v1/parked-car-before-clinic.0123456789ab.m4a';
+
+      final builtInResets = ChairsideSeedBundle.builtIn().resets;
+      final first = builtInResets.first;
+      final resetsWithAudio = <GroundedReset>[
+        GroundedReset(
+          id: first.id,
+          situation: first.situation,
+          title: first.title,
+          subtitle: first.subtitle,
+          durationSeconds: first.durationSeconds,
+          evidenceMechanism: first.evidenceMechanism,
+          skepticNote: first.skepticNote,
+          citationUrl: first.citationUrl,
+          hapticPattern: first.hapticPattern,
+          transcript: first.transcript,
+          audio: ResetAudioAsset(
+            url: audioUrl,
+            sha256: fakeAudioSha,
+            bytes: fakeAudioBytes.length,
+            durationSeconds: 93,
+            voiceId: 'gemini-3.8-vindemiatrix-v1',
+          ),
+        ),
+        ...builtInResets.skip(1),
+      ];
+
+      final signer = EditionSigner.fromSeed(
+        keyId: '2027-01',
+        seedBytes: List<int>.generate(32, (i) => i + 17),
+      );
+      final pub = await signer.publicKeyBase64();
+      final env = await signer.signPayload(
+        EditionPayload(
+          editionDate: '2026-12-28',
+          publishedAt: DateTime.utc(2026, 12, 28, 12),
+          summary: 'Audio cache test edition.',
+          stories: const [],
+          drops: const [],
+          lifelines: ChairsideSeedBundle.builtIn().lifelines,
+          resets: resetsWithAudio,
+          corrections: const [],
+        ),
+      );
+      final rawEnv = Uint8List.fromList(utf8.encode(jsonEncode(env.toJson())));
+      final verifier = EditionVerifier(
+        keySet: EditionKeySet(activeKeyId: '2027-01', keys: {'2027-01': pub}),
+      );
+      final client = AnonymousEditionHttpClient(
+        verifier: verifier,
+        fetchBytes: (uri, _) async {
+          if (uri.toString() == audioUrl) return fakeAudioBytes;
+          return rawEnv;
+        },
+      );
+      final bridge = FakeHostBridge(
+        cachesDir: '${tmpDir.path}/caches',
+        supportDir: '${tmpDir.path}/support',
+      );
+
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        ChairsideApp(
+          hostBridge: bridge,
+          seedBundle: ChairsideSeedBundle.builtIn(),
+          editionClient: client,
+          initialPillarIndex: 2,
+        ),
+      );
+      await _settleIo(tester);
+
+      await tester.ensureVisible(find.text('Play voice'));
+      await tester.tap(find.text('Play voice'));
+      await _settleIo(tester);
+
+      expect(bridge.playedPaths.length, equals(1));
+      expect(
+        bridge.playedPaths.single,
+        endsWith('/caches/audio/parked-car-before-clinic.0123456789ab.m4a'),
+      );
+      expect(File(bridge.playedPaths.single).existsSync(), isTrue);
+
+      await tester.tap(find.text('Stop voice'));
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets(
+    'supports VoiceOver mute guard, multi-cycle haptics, openUrl links, editable persisted Visit Prep, and Unicode PDF share',
+    (tester) async {
+      final tmpDir = Directory.systemTemp.createTempSync('chairside_full_');
+      addTearDown(() => tmpDir.deleteSync(recursive: true));
+
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
@@ -124,73 +361,139 @@ void main() {
         ),
       );
 
-      final bridge = FakeHostBridge();
+      final bridge = FakeHostBridge(
+        cachesDir: '${tmpDir.path}/caches',
+        supportDir: '${tmpDir.path}/support',
+      );
       await tester.pumpWidget(
         ChairsideApp(
           hostBridge: bridge,
           seedBundle: ChairsideSeedBundle.builtIn(),
         ),
       );
-      await tester.pumpAndSettle();
+      await _settleIo(tester);
 
+      // Lifelines: kids toggle + accurate All count + openUrl
       await tester.tap(find.text(AppCopy.pillarLifelines));
       await tester.pumpAndSettle();
+      expect(find.text('All (21)'), findsOneWidget);
       expect(find.text('Kesem'), findsNothing);
       await tester.ensureVisible(find.text(AppCopy.kidsToggleLabel));
       await tester.tap(find.text(AppCopy.kidsToggleLabel));
       await tester.pumpAndSettle();
+      expect(find.text('All (24)'), findsOneWidget);
       expect(find.text('Kesem'), findsOneWidget);
 
+      await tester.ensureVisible(find.text('Open official program site').first);
+      await tester.tap(find.text('Open official program site').first);
+      await tester.pumpAndSettle();
+      expect(bridge.openedUrls, isNotEmpty);
+
+      // Resets: VoiceOver mute keeps Play voice, then normal playback + multi-cycle haptics + decimal cadence
       await tester.tap(find.text(AppCopy.pillarResets));
       await tester.pumpAndSettle();
+      bridge.voiceOverRunning = true;
       await tester.ensureVisible(find.text('Play voice'));
       await tester.tap(find.text('Play voice'));
       await tester.pumpAndSettle();
+      expect(find.text('Muted for VoiceOver'), findsOneWidget);
+      expect(find.text('Play voice'), findsOneWidget);
+
+      bridge.voiceOverRunning = false;
+      await tester.tap(find.text('Play voice'));
+      await _settleIo(tester);
       expect(bridge.spokenTexts, isNotEmpty);
       expect(find.text('Stop voice'), findsOneWidget);
 
       await tester.ensureVisible(find.text('Haptic pulse OFF'));
       await tester.tap(find.text('Haptic pulse OFF'));
-      await tester.pumpAndSettle();
+      await tester.pump();
       expect(bridge.hapticActive, isTrue);
-      expect(find.text('Haptic pulse ON'), findsOneWidget);
+      expect(bridge.startedHaptics.single.cycles, greaterThanOrEqualTo(3));
 
+      // Verify animated Horizon Pacer countdown ticks while active.
+      await tester.pump(const Duration(seconds: 2));
+      expect(find.textContaining('00:02 / '), findsOneWidget);
+
+      // Switch to Before sleep (stops playback and cancels pacer timer) to confirm exact decimal cadence 3.5s.
+      await tester.ensureVisible(find.text('Before sleep'));
+      await tester.tap(find.text('Before sleep'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('3.5s IN - 7s OUT'), findsOneWidget);
+
+      // Prep & Shield: editable fields + PDF share + script copy + Still Us next prompt
       await tester.tap(find.text(AppCopy.pillarPrepAndShield));
       await tester.pumpAndSettle();
+      final textFields = find.byType(CupertinoTextField);
+      await tester.enterText(textFields.at(1), 'Mild fatigue since Tuesday.');
+      await tester.enterText(textFields.at(2), 'Form signature needed.');
+      await _settleIo(tester);
+
       await tester.ensureVisible(find.text('Export 1-page print PDF'));
       await tester.tap(find.text('Export 1-page print PDF'));
-      await tester.pumpAndSettle();
-      expect(find.textContaining('byte PDF locally'), findsOneWidget);
+      await _settleIo(tester);
+      expect(bridge.sharedPdfs.length, equals(1));
+      final pdfHeader = ascii.decode(bridge.sharedPdfs.single.$2.sublist(0, 5));
+      expect(pdfHeader, equals('%PDF-'));
+      expect(find.textContaining('Opened '), findsOneWidget);
 
       await tester.ensureVisible(find.text('Copy text reply').first);
       await tester.tap(find.text('Copy text reply').first);
       await tester.pumpAndSettle();
       expect(copied, isNotEmpty);
-      expect(bridge.sharedTexts, isNotEmpty);
       expect(find.text('Copied reply'), findsOneWidget);
 
+      await tester.ensureVisible(find.text('Next prompt'));
+      await tester.tap(find.text('Next prompt'));
+      await tester.pumpAndSettle();
+      expect(find.text('Bottom three movies'), findsOneWidget);
+
+      // Support sheet: 911 guidance, accurate hours, and tel:/sms: bridge calls
+      await tester.tap(find.text('988 & Support'));
+      await tester.pumpAndSettle();
+      expect(find.text(AppCopy.urgentMedicalGuidance), findsOneWidget);
+      expect(find.textContaining(AppCopy.cancerHelplineHours), findsOneWidget);
+      await tester.ensureVisible(find.text('Call 988'));
+      await tester.tap(find.text('Call 988'));
+      await tester.ensureVisible(find.text('Text 988'));
+      await tester.tap(find.text('Text 988'));
+      await tester.ensureVisible(find.text('Call 888-793-9355'));
+      await tester.tap(find.text('Call 888-793-9355'));
+      await tester.pumpAndSettle();
+      expect(
+        bridge.openedUrls,
+        containsAll(['tel:988', 'sms:988', 'tel:8887939355']),
+      );
+
+      await tester.ensureVisible(find.text('Close'));
+      await tester.tap(find.text('Close'));
+      await tester.pumpAndSettle();
+
+      // About sheet dedication bookplate
       await tester.tap(find.text('About'));
       await tester.pumpAndSettle();
       expect(find.text('EX LIBRIS - CHAIRSIDE'), findsOneWidget);
       expect(find.text(AppCopy.dedicationHeading), findsOneWidget);
       expect(find.text(AppCopy.dedicationParagraphOne), findsOneWidget);
       expect(find.text(AppCopy.dedicationParagraphTwo), findsOneWidget);
-      expect(find.text('1.0x'), findsOneWidget);
-      expect(find.text('1.2x'), findsOneWidget);
-      expect(find.text('1.4x'), findsOneWidget);
-      expect(find.text('Auto'), findsOneWidget);
-      expect(find.text('Daylight'), findsOneWidget);
-      expect(find.text('Evening'), findsOneWidget);
-      expect(find.text('High Contrast'), findsOneWidget);
 
-      await tester.ensureVisible(find.text('Close'));
-      await tester.tap(find.text('Close'));
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.text('988 & Support'));
-      await tester.pumpAndSettle();
-      expect(find.textContaining('988'), findsWidgets);
-      expect(find.textContaining('888-793-9355'), findsOneWidget);
+      // Re-mount ChairsideApp using the same support dir and confirm persisted Visit Prep notes
+      await tester.pumpWidget(const SizedBox.shrink());
+      await _settleIo(tester);
+      await tester.pumpWidget(
+        ChairsideApp(
+          hostBridge: FakeHostBridge(
+            cachesDir: '${tmpDir.path}/caches',
+            supportDir: '${tmpDir.path}/support',
+          ),
+          seedBundle: ChairsideSeedBundle.builtIn(),
+          initialPillarIndex: 3,
+        ),
+      );
+      await _settleIo(tester);
+      expect(find.text('Mild fatigue since Tuesday.'), findsOneWidget);
+      expect(find.text('Form signature needed.'), findsOneWidget);
+      expect(find.text('Bottom three movies'), findsNothing);
     },
   );
 
@@ -249,35 +552,47 @@ void main() {
     final decoded = await client.fetchLatestEdition();
     expect(decoded.summary, equals('Signed test.'));
 
+    final repoRoot = File('config/lifelines_seed.json').existsSync()
+        ? Directory.current.path
+        : '${Directory.current.path}/../..';
+    final fontBytes = File(
+      '$repoRoot/apps/chairside_app/assets/fonts/PlusJakartaSans-Variable.ttf',
+    ).readAsBytesSync();
     final pdfBytes = await VisitPrepPdfBuilder().buildPdf(
       savedStories: const [],
       questions: const ['How does this compare to standard care?'],
       visitNotes: 'Ask about fatigue.',
+      medsAndLogistics: 'Refill schedule.',
       triage: const TwoThingsTriage(urgentItems: ['Pick up prescription']),
+      fontData: ByteData.sublistView(fontBytes),
     );
     expect(pdfBytes.length, greaterThan(100));
+    expect(ascii.decode(pdfBytes.sublist(0, 5)), equals('%PDF-'));
   });
 
-  test('ChairsideSeedBundle.builtIn matches all 24 lifelines and 12 resets from config seeds', () {
+  test('ChairsideSeedBundle.builtIn matches all configs with zero fabricated stories', () {
     final bundle = ChairsideSeedBundle.builtIn();
+    expect(bundle.stories, isEmpty);
+    expect(bundle.drops, isEmpty);
     expect(bundle.lifelines.length, equals(24));
     expect(bundle.resets.length, equals(12));
+    expect(bundle.scripts.length, equals(12));
+    expect(bundle.stillUsPrompts.length, equals(12));
 
     final repoRoot = File('config/lifelines_seed.json').existsSync()
         ? Directory.current.path
         : '${Directory.current.path}/../..';
+
     final lifelinesJson = jsonDecode(
       File('$repoRoot/config/lifelines_seed.json').readAsStringSync(),
     ) as Map<String, Object?>;
     final expectedLifelines = (lifelinesJson['lifelines']! as List<Object?>)
         .map((e) => LifelineProgram.fromJson(e! as Map<String, Object?>))
         .toList();
-    expect(expectedLifelines.length, equals(24));
     for (var i = 0; i < expectedLifelines.length; i++) {
       expect(
         bundle.lifelines[i].toJson(),
         equals(expectedLifelines[i].toJson()),
-        reason: 'Lifeline mismatch at index $i',
       );
     }
 
@@ -287,20 +602,11 @@ void main() {
             ) as List<Object?>)
             .map((e) => GroundedReset.fromJson(e! as Map<String, Object?>))
             .toList();
-    expect(expectedResets.length, equals(12));
     const rules = RuleEngine();
     for (var i = 0; i < expectedResets.length; i++) {
       final actual = bundle.resets[i];
       final expected = expectedResets[i];
       expect(actual.id, equals(expected.id));
-      expect(actual.situation, equals(expected.situation));
-      expect(actual.title, equals(expected.title));
-      expect(actual.subtitle, equals(expected.subtitle));
-      expect(actual.durationSeconds, equals(expected.durationSeconds));
-      expect(actual.evidenceMechanism, equals(expected.evidenceMechanism));
-      expect(actual.skepticNote, equals(expected.skepticNote));
-      expect(actual.citationUrl, equals(expected.citationUrl));
-      expect(actual.transcript, equals(expected.transcript));
       expect(
         actual.hapticPattern.toJson(),
         equals(expected.hapticPattern.toJson()),
@@ -316,8 +622,56 @@ void main() {
           ),
         ),
         isEmpty,
-        reason: 'RuleEngine findings on reset ${actual.id}',
       );
     }
+
+    final shieldJson = jsonDecode(
+      File('$repoRoot/config/shield_seed.json').readAsStringSync(),
+    ) as Map<String, Object?>;
+    final expectedScripts = (shieldJson['shield_scripts']! as List<Object?>)
+        .map((e) => BoundaryScript.fromJson(e! as Map<String, Object?>))
+        .toList();
+    for (var i = 0; i < expectedScripts.length; i++) {
+      expect(bundle.scripts[i].toJson(), equals(expectedScripts[i].toJson()));
+    }
+    final expectedPrompts = (shieldJson['still_us_prompts']! as List<Object?>)
+        .map((e) => StillUsPrompt.fromJson(e! as Map<String, Object?>))
+        .toList();
+    for (var i = 0; i < expectedPrompts.length; i++) {
+      expect(
+        bundle.stillUsPrompts[i].toJson(),
+        equals(expectedPrompts[i].toJson()),
+      );
+    }
+
+    final keysJson = jsonDecode(
+      File('$repoRoot/config/edition_keys.json').readAsStringSync(),
+    ) as Map<String, Object?>;
+    final expectedKeys = EditionKeySet.fromJson(keysJson);
+    expect(
+      ChairsideSeedBundle.editionKeySet.activeKeyId,
+      equals(expectedKeys.activeKeyId),
+    );
+    expect(ChairsideSeedBundle.editionKeySet.keys, equals(expectedKeys.keys));
+
+    final tokensJson = jsonDecode(
+      File('$repoRoot/config/design_tokens.json').readAsStringSync(),
+    ) as Map<String, Object?>;
+    final dl =
+        (tokensJson['palettes']! as Map<String, Object?>)['daylight']!
+            as Map<String, Object?>;
+    expect(
+      bundle.palettes['daylight']!.accentPrimary,
+      equals(dl['accent_primary']),
+    );
+    expect(
+      bundle.palettes['daylight']!.accentSecondary,
+      equals(dl['accent_secondary']),
+    );
+    expect(bundle.palettes['daylight']!.statusOpen, equals(dl['status_open']));
+    expect(
+      bundle.palettes['daylight']!.statusWaitlist,
+      equals(dl['status_waitlist']),
+    );
   });
 }

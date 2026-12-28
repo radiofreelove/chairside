@@ -64,15 +64,40 @@ jobs:
           cache: true
       - run: flutter pub get
       - name: Build IPA and upload via App Store Connect API
+        working-directory: apps/chairside_app
         env:
           BUILD_NUMBER: ${{ inputs.build_number }}
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
           APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
           APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
           APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
         run: |
           set -euo pipefail
+          if [ -z "${APPLE_TEAM_ID}" ]; then
+            echo "ERROR: Repository variable APPLE_TEAM_ID must be set before TestFlight upload."
+            exit 1
+          fi
+          if [ -z "${APP_STORE_CONNECT_KEY_ID}" ] || [ -z "${APP_STORE_CONNECT_ISSUER_ID}" ] || [ -z "${APP_STORE_CONNECT_PRIVATE_KEY}" ]; then
+            echo "ERROR: App Store Connect API secrets must be configured in the ios-release environment."
+            exit 1
+          fi
           install -d -m 700 "$HOME/.appstoreconnect/private_keys"
           printf '%s' "$APP_STORE_CONNECT_PRIVATE_KEY" > "$HOME/.appstoreconnect/private_keys/AuthKey_${APP_STORE_CONNECT_KEY_ID}.p8"
-          flutter build ipa --release --build-number="$BUILD_NUMBER" --export-options-plist=apps/chairside_app/ios/ExportOptions.plist
-          xcrun altool --upload-app --type ios --file apps/chairside_app/build/ios/ipa/chairside_app.ipa --apiKey "$APP_STORE_CONNECT_KEY_ID" --apiIssuer "$APP_STORE_CONNECT_ISSUER_ID"
-          rm -f "$HOME/.appstoreconnect/private_keys/AuthKey_${APP_STORE_CONNECT_KEY_ID}.p8"
+          chmod 600 "$HOME/.appstoreconnect/private_keys/AuthKey_${APP_STORE_CONNECT_KEY_ID}.p8"
+          sed "s/__APPLE_TEAM_ID__/${APPLE_TEAM_ID}/g" ios/ExportOptions.plist > /tmp/ExportOptions.plist
+          flutter build ipa --release --build-number="$BUILD_NUMBER" --export-options-plist=/tmp/ExportOptions.plist
+          shopt -s nullglob
+          ipas=(build/ios/ipa/*.ipa)
+          if [ "${#ipas[@]}" -ne 1 ]; then
+            echo "ERROR: Expected exactly 1 generated IPA, found ${#ipas[@]}."
+            exit 1
+          fi
+          xcrun altool --upload-app --type ios --file "${ipas[0]}" --apiKey "$APP_STORE_CONNECT_KEY_ID" --apiIssuer "$APP_STORE_CONNECT_ISSUER_ID"
+      - name: Shred App Store Connect private key
+        if: always()
+        run: |
+          if [ -d "$HOME/.appstoreconnect/private_keys" ]; then
+            find "$HOME/.appstoreconnect/private_keys" -type f -exec sh -c 'if command -v shred >/dev/null 2>&1; then shred -u "$1"; else rm -P -f "$1"; fi' _ {} \;
+            rm -rf "$HOME/.appstoreconnect/private_keys"
+          fi
+          rm -f /tmp/ExportOptions.plist

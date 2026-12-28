@@ -1,3 +1,4 @@
+import 'package:chairside_core/chairside_core.dart';
 import 'package:flutter/services.dart';
 
 /// Platform bridge isolating the frozen iOS `AppDelegate.swift` method channel.
@@ -23,14 +24,20 @@ abstract interface class HostBridge {
   /// Stops offline device read-aloud.
   Future<void> ttsStop();
 
-  /// Starts a CoreHaptics breath curve when hardware supports haptics.
-  Future<bool> hapticStart({required int intensityMilli});
+  /// Starts a multi-cycle CoreHaptics breath curve when hardware supports haptics.
+  Future<bool> hapticStart({required HapticPattern pattern});
 
   /// Stops active CoreHaptics playback.
   Future<void> hapticStop();
 
+  /// Opens strictly an allowlisted `tel:`, `sms:`, or `https://` URL.
+  Future<bool> openUrl(String url);
+
   /// Opens the native iOS share sheet for [text].
   Future<void> share(String text);
+
+  /// Opens the native iOS share/print sheet for a generated PDF document.
+  Future<bool> sharePdf({required Uint8List bytes, required String filename});
 
   /// Opens native iOS AirPrint for formatted Visit Prep HTML.
   Future<void> printHtml(String html);
@@ -79,9 +86,14 @@ final class MethodChannelHostBridge implements HostBridge {
   Future<void> ttsStop() => _channel.invokeMethod<void>('ttsStop');
 
   @override
-  Future<bool> hapticStart({required int intensityMilli}) async {
+  Future<bool> hapticStart({required HapticPattern pattern}) async {
     return (await _channel.invokeMethod<bool>('hapticStart', {
-          'intensityMilli': intensityMilli,
+          'cycles': pattern.cycles,
+          'inhaleMs': pattern.inhaleMs,
+          'topUpInhaleMs': pattern.topUpInhaleMs,
+          'exhaleMs': pattern.exhaleMs,
+          'pauseMs': pattern.pauseMs,
+          'intensityMilli': pattern.intensityMilli,
         })) ??
         false;
   }
@@ -90,8 +102,26 @@ final class MethodChannelHostBridge implements HostBridge {
   Future<void> hapticStop() => _channel.invokeMethod<void>('hapticStop');
 
   @override
+  Future<bool> openUrl(String url) async {
+    return (await _channel.invokeMethod<bool>('openUrl', {'url': url})) ??
+        false;
+  }
+
+  @override
   Future<void> share(String text) =>
       _channel.invokeMethod<void>('share', {'text': text});
+
+  @override
+  Future<bool> sharePdf({
+    required Uint8List bytes,
+    required String filename,
+  }) async {
+    return (await _channel.invokeMethod<bool>('sharePdf', {
+          'bytes': bytes,
+          'filename': filename,
+        })) ??
+        false;
+  }
 
   @override
   Future<void> printHtml(String html) =>
@@ -100,11 +130,36 @@ final class MethodChannelHostBridge implements HostBridge {
 
 /// Deterministic in-memory bridge used by Linux widget and accessibility tests.
 final class FakeHostBridge implements HostBridge {
+  /// Creates a fake bridge with optional isolated cache/support directories.
+  FakeHostBridge({
+    this.cachesDir = '/tmp/chairside-caches',
+    this.supportDir = '/tmp/chairside-support',
+    this.voiceOverRunning = false,
+  });
+
+  /// Simulated backup-excluded caches directory path.
+  final String cachesDir;
+
+  /// Simulated backup-excluded support directory path.
+  final String supportDir;
+
+  /// Simulated VoiceOver state (blocks audio/TTS playback when true).
+  bool voiceOverRunning;
+
   /// Recorded share sheet payloads.
   final List<String> sharedTexts = [];
 
+  /// Recorded PDF share payloads (`filename`, raw bytes).
+  final List<(String, Uint8List)> sharedPdfs = [];
+
+  /// Recorded external URL requests.
+  final List<String> openedUrls = [];
+
   /// Recorded audio play titles.
   final List<String> playedTitles = [];
+
+  /// Recorded audio play file paths.
+  final List<String> playedPaths = [];
 
   /// Recorded print jobs.
   final List<String> printedHtml = [];
@@ -112,17 +167,22 @@ final class FakeHostBridge implements HostBridge {
   /// Recorded TTS utterances.
   final List<String> spokenTexts = [];
 
+  /// Recorded haptic patterns started.
+  final List<HapticPattern> startedHaptics = [];
+
   /// Whether CoreHaptics is simulated as active.
   bool hapticActive = false;
 
   @override
-  Future<Map<String, String>> storagePaths() async => const {
-    'caches': '/tmp/chairside-caches',
-    'support': '/tmp/chairside-support',
+  Future<Map<String, String>> storagePaths() async => {
+    'caches': cachesDir,
+    'support': supportDir,
   };
 
   @override
   Future<bool> audioPlay({required String path, required String title}) async {
+    if (voiceOverRunning) return false;
+    playedPaths.add(path);
     playedTitles.add(title);
     return true;
   }
@@ -135,6 +195,7 @@ final class FakeHostBridge implements HostBridge {
 
   @override
   Future<bool> ttsSpeak(String text) async {
+    if (voiceOverRunning) return false;
     spokenTexts.add(text);
     return true;
   }
@@ -146,7 +207,8 @@ final class FakeHostBridge implements HostBridge {
   Future<void> ttsStop() async {}
 
   @override
-  Future<bool> hapticStart({required int intensityMilli}) async {
+  Future<bool> hapticStart({required HapticPattern pattern}) async {
+    startedHaptics.add(pattern);
     hapticActive = true;
     return true;
   }
@@ -157,8 +219,33 @@ final class FakeHostBridge implements HostBridge {
   }
 
   @override
+  Future<bool> openUrl(String url) async {
+    final uri = Uri.tryParse(url);
+    if (uri == null) return false;
+    final scheme = uri.scheme.toLowerCase();
+    if (scheme != 'tel' && scheme != 'sms' && scheme != 'https') {
+      return false;
+    }
+    if (scheme == 'https' && uri.host.isEmpty) {
+      return false;
+    }
+    openedUrls.add(url);
+    return true;
+  }
+
+  @override
   Future<void> share(String text) async {
     sharedTexts.add(text);
+  }
+
+  @override
+  Future<bool> sharePdf({
+    required Uint8List bytes,
+    required String filename,
+  }) async {
+    if (bytes.isEmpty) return false;
+    sharedPdfs.add((filename, bytes));
+    return true;
   }
 
   @override

@@ -25,13 +25,15 @@ dev_dependencies:
 
 flutter:
   uses-material-design: false
+  assets:
+    - assets/fonts/PlusJakartaSans-Variable.ttf
   fonts:
     - family: Newsreader
       fonts:
-        - asset: ../../assets/fonts/Newsreader-Variable.ttf
+        - asset: assets/fonts/Newsreader-Variable.ttf
     - family: Plus Jakarta Sans
       fonts:
-        - asset: ../../assets/fonts/PlusJakartaSans-Variable.ttf
+        - asset: assets/fonts/PlusJakartaSans-Variable.ttf
     - family: JetBrains Mono
       fonts:
-        - asset: ../../assets/fonts/JetBrainsMono-Variable.ttf
+        - asset: assets/fonts/JetBrainsMono-Variable.ttf
