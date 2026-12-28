@@ -16,6 +16,7 @@ final class SpendSummary {
     required this.dailyMicroUsd,
     required this.monthlyMicroUsd,
     required this.dailyCallCount,
+    this.dailyTtsCallCount = 0,
   });
 
   /// UTC calendar day (`YYYY-MM-DD`).
@@ -32,6 +33,9 @@ final class SpendSummary {
 
   /// Total ledger entries recorded for [utcDay].
   final int dailyCallCount;
+
+  /// Total `tts_voice` ledger entries recorded for [utcDay].
+  final int dailyTtsCallCount;
 }
 
 /// Stored metadata for a synthesized `.m4a` reset audio clip in D1.
@@ -370,9 +374,10 @@ final class ChairsideD1Repository {
       'SELECT '
       "COALESCE(SUM(CASE WHEN utc_day = ? THEN CASE WHEN status = 'reserved' THEN reserved_micro_usd ELSE cost_micro_usd END ELSE 0 END), 0) AS daily_total, "
       "COALESCE(SUM(CASE WHEN utc_month = ? THEN CASE WHEN status = 'reserved' THEN reserved_micro_usd ELSE cost_micro_usd END ELSE 0 END), 0) AS monthly_total, "
-      'COALESCE(SUM(CASE WHEN utc_day = ? THEN 1 ELSE 0 END), 0) AS daily_calls '
+      'COALESCE(SUM(CASE WHEN utc_day = ? THEN 1 ELSE 0 END), 0) AS daily_calls, '
+      "COALESCE(SUM(CASE WHEN utc_day = ? AND stage = 'tts_voice' THEN 1 ELSE 0 END), 0) AS daily_tts_calls "
       'FROM ai_spend_ledger WHERE utc_month = ?',
-      [utcDay, utcMonth, utcDay, utcMonth],
+      [utcDay, utcMonth, utcDay, utcDay, utcMonth],
     );
     final row = rows.isEmpty ? const <String, Object?>{} : rows.first;
     return SpendSummary(
@@ -381,6 +386,7 @@ final class ChairsideD1Repository {
       dailyMicroUsd: (row['daily_total'] as num?)?.toInt() ?? 0,
       monthlyMicroUsd: (row['monthly_total'] as num?)?.toInt() ?? 0,
       dailyCallCount: (row['daily_calls'] as num?)?.toInt() ?? 0,
+      dailyTtsCallCount: (row['daily_tts_calls'] as num?)?.toInt() ?? 0,
     );
   }
 

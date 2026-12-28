@@ -412,7 +412,18 @@ final class GeminiPipelineClient {
       );
     }
     if (resp.statusCode == 400) {
-      var apiCode = '400';
+      const blockedCodes = <String>{
+        'content_blocked',
+        'prohibited_content',
+        'safety',
+        'recitation',
+        'language',
+        'spii',
+        'blocklist',
+        'jailbreak',
+      };
+      var apiCode = '';
+      var loggedCode = '400';
       var apiStatus = '';
       var apiMessage = '';
       var apiDetails = '';
@@ -421,7 +432,13 @@ final class GeminiPipelineClient {
         if (decodedErr is Map<Object?, Object?>) {
           final errObj = decodedErr['error'];
           if (errObj is Map<Object?, Object?>) {
-            apiCode = '${errObj['code'] ?? '400'}';
+            if (errObj['code'] != null) {
+              final rawCode = _sanitizeGeminiError('${errObj['code']}', apiKey);
+              loggedCode = rawCode.isEmpty ? '400' : rawCode;
+              if (rawCode != '400') {
+                apiCode = rawCode;
+              }
+            }
             apiStatus = _sanitizeGeminiError(
               '${errObj['status'] ?? ''}',
               apiKey,
@@ -443,22 +460,29 @@ final class GeminiPipelineClient {
       }
       _errorSink.writeln(
         'GEMINI HTTP 400 ($stage, model=$modelId): '
-        'code=$apiCode status=$apiStatus message=$apiMessage',
+        'code=$loggedCode status=$apiStatus message=$apiMessage',
       );
-      final combined = '$apiStatus $apiMessage $apiDetails'.toLowerCase();
-      if (RegExp(
-        r'(recitation|safety|content_blocked|prohibited_content|block_reason)',
-      ).hasMatch(combined)) {
+      final normalizedCode = apiCode.trim().toLowerCase();
+      final combined = '$apiCode $apiStatus $apiMessage $apiDetails'
+          .toLowerCase();
+      final isBlocked =
+          blockedCodes.contains(normalizedCode) ||
+          RegExp(
+            r'(recitation|safety|content_blocked|prohibited_content|block_reason|spii|blocklist|jailbreak)',
+          ).hasMatch(combined);
+      if (isBlocked) {
         throw GeminiContentBlockedException(
           stage: stage,
           statusCode: 400,
-          apiStatus: apiStatus.isEmpty ? 'CONTENT_BLOCKED' : apiStatus,
+          apiStatus: apiCode.isNotEmpty
+              ? apiCode
+              : (apiStatus.isEmpty ? 'CONTENT_BLOCKED' : apiStatus),
           sanitizedMessage: apiMessage,
         );
       }
       throw GeminiConfigException(
         'Gemini API returned permanent config/auth/billing HTTP 400 for $stage '
-        '(model=$modelId, status=$apiStatus): $apiMessage',
+        '(model=$modelId, code=$loggedCode, status=$apiStatus): $apiMessage',
         statusCode: 400,
       );
     }

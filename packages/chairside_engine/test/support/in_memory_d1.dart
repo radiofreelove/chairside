@@ -89,6 +89,7 @@ final class InMemoryD1Database implements D1Queryable {
       var daily = 0;
       var monthly = 0;
       var calls = 0;
+      var ttsCalls = 0;
       for (final row in spendLedger) {
         if (row['utc_month'] == utcMonth) {
           final amount = row['status'] == 'reserved'
@@ -98,11 +99,19 @@ final class InMemoryD1Database implements D1Queryable {
           if (row['utc_day'] == utcDay) {
             daily += amount;
             calls++;
+            if (row['stage'] == 'tts_voice') {
+              ttsCalls++;
+            }
           }
         }
       }
       return [
-        {'daily_total': daily, 'monthly_total': monthly, 'daily_calls': calls},
+        {
+          'daily_total': daily,
+          'monthly_total': monthly,
+          'daily_calls': calls,
+          'daily_tts_calls': ttsCalls,
+        },
       ];
     }
     if (upper.startsWith('INSERT INTO AI_SPEND_LEDGER')) {
