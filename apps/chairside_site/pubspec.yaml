@@ -11,11 +11,14 @@ executables:
   chairside_site:
 
 dependencies:
+  args: ^2.7.0
   chairside_a2ui: any
   chairside_core: any
+  chairside_engine: any
   jaspr: ^0.23.5
   path: ^1.9.1
 
 dev_dependencies:
+  http: ^1.7.0
   lints: ^6.1.0
   test: ^1.25.0

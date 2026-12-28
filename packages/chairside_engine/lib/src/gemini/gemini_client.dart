@@ -107,6 +107,28 @@ final class GeminiPipelineClient {
   final DateTime Function() _clock;
   DateTime? _lastCallAt;
 
+  /// Default prebuilt Gemini TTS voice for grounded resets.
+  static const String defaultTtsVoice = 'Vindemiatrix';
+
+  /// Default concise style instruction for grounded reset narration.
+  static const String defaultTtsStyle =
+      'warm, steady, unhurried, natural pauses, grounded';
+
+  /// Allowed prebuilt Gemini TTS voices for reset synthesis and auditions.
+  static const List<String> allowedTtsVoices = [
+    'Vindemiatrix',
+    'Sulafat',
+    'Despina',
+    'Achernar',
+    'Aoede',
+    'Kore',
+    'Charon',
+  ];
+
+  /// Formats a canonical `audio_assets.voice_id` label for a Gemini voice name.
+  static String formatVoiceId(String voice) =>
+      'gemini-3.8-${voice.trim().toLowerCase()}-v1';
+
   /// Builds a compliant Interactions request body with `store: false`.
   static Map<String, Object?> buildTextRequestBody({
     required String modelId,
@@ -133,8 +155,8 @@ final class GeminiPipelineClient {
   /// Builds a compliant Gemini 3.8 TTS `v1beta` request body with `store: false`.
   static Map<String, Object?> buildTtsRequestBody({
     required String transcript,
-    String voice = 'Charon',
-    String style = 'calm, dry, warm, grounded, unhurried',
+    String voice = defaultTtsVoice,
+    String style = defaultTtsStyle,
   }) {
     return <String, Object?>{
       'model': 'gemini-3.8-flash-tts',
@@ -207,12 +229,17 @@ final class GeminiPipelineClient {
     required String runId,
     required String transcript,
     required int maxEstimatedSeconds,
-    String voice = 'Charon',
+    String voice = defaultTtsVoice,
+    String style = defaultTtsStyle,
   }) async {
     final endpoint = Uri.parse(
       'https://generativelanguage.googleapis.com/v1beta/interactions',
     );
-    final body = buildTtsRequestBody(transcript: transcript, voice: voice);
+    final body = buildTtsRequestBody(
+      transcript: transcript,
+      voice: voice,
+      style: style,
+    );
     final estInTokens = (transcript.length + 3) ~/ 4;
     final worstCase = SpendCalculator.flashTtsMicroUsd(
       estInTokens + 64,

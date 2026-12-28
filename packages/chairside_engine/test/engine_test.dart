@@ -173,6 +173,30 @@ void main() {
     expect(res.text, equals('{"ok": true}'));
     expect(d1.executedSql.any((s) => s.startsWith('INSERT')), isTrue);
     expect(d1.executedSql.any((s) => s.startsWith('UPDATE')), isTrue);
+
+    final ttsBody = GeminiPipelineClient.buildTtsRequestBody(
+      transcript: 'Steady breath.',
+    );
+    expect(ttsBody['store'], isFalse);
+    final genCfg = ttsBody['generation_config']! as Map<String, Object?>;
+    final speechCfg = genCfg['speech_config']! as List<Object?>;
+    final firstVoice = speechCfg.first! as Map<String, Object?>;
+    expect(firstVoice['voice'], equals('Vindemiatrix'));
+    final inputs = ttsBody['input']! as List<Object?>;
+    final content =
+        (inputs.first! as Map<String, Object?>)['content']! as List<Object?>;
+    final annotations =
+        (content.first! as Map<String, Object?>)['annotations']!
+            as List<Object?>;
+    final meta = annotations.first! as Map<String, Object?>;
+    expect(
+      meta['style'],
+      equals('warm, steady, unhurried, natural pauses, grounded'),
+    );
+    expect(
+      GeminiPipelineClient.formatVoiceId('Vindemiatrix'),
+      equals('gemini-3.8-vindemiatrix-v1'),
+    );
   });
 
   test('CloudflareDirectDeployer computes 32-hex BLAKE3 digest and sets observability.enabled=false', () async {

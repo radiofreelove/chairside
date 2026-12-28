@@ -363,8 +363,24 @@ final class ChairsidePipelineService {
     return 0;
   }
 
-  /// Estimates TTS cost or synthesizes up to 3 ungenerated reset clips into `/audio/v1/`.
-  Future<int> runBootstrapResets({required String mode}) async {
+  /// Estimates TTS cost or synthesizes up to [limit] reset clips into `/audio/v1/`.
+  Future<int> runBootstrapResets({
+    required String mode,
+    String voice = GeminiPipelineClient.defaultTtsVoice,
+    int limit = SpendCalculator.maxTtsClipsPerRun,
+    String? outEnvelopePath,
+  }) async {
+    if (!GeminiPipelineClient.allowedTtsVoices.contains(voice)) {
+      _err.writeln('Unsupported TTS voice "$voice".');
+      return 64;
+    }
+    if (limit < 1 || limit > SpendCalculator.maxTtsClipsPerRun) {
+      _err.writeln(
+        'TTS batch limit must be between 1 and ${SpendCalculator.maxTtsClipsPerRun}.',
+      );
+      return 64;
+    }
+    final voiceId = GeminiPipelineClient.formatVoiceId(voice);
     final resets = _loadResetSeeds();
     if (mode == 'estimate') {
       var totalMicro = 0;
@@ -377,7 +393,8 @@ final class ChairsidePipelineService {
       }
       _out.writeln(
         'Estimated 12-clip post-Jan-1-2027 TTS bootstrap cost: $totalMicro micro_usd '
-        '(USD ${(totalMicro / 1000000).toStringAsFixed(2)}).',
+        '(USD ${(totalMicro / 1000000).toStringAsFixed(2)}) '
+        '[voice=$voice, voiceId=$voiceId, batchLimit=$limit].',
       );
       return 0;
     }
@@ -403,17 +420,18 @@ final class ChairsidePipelineService {
 
     final existingAssets = await repo.listAudioAssets();
     final existingKey = <String>{
-      for (final a in existingAssets) '${a.resetId}:${a.transcriptSha256}',
+      for (final a in existingAssets)
+        '${a.resetId}:${a.transcriptSha256}:${a.voiceId}',
     };
     final priorHashes = await repo.listAudioAssetHashes();
 
     final pending = <({GroundedReset reset, String transcriptSha})>[];
     for (final reset in resets) {
       final tSha = await sha256Hex(utf8.encode(reset.transcript));
-      if (!existingKey.contains('${reset.id}:$tSha')) {
+      if (!existingKey.contains('${reset.id}:$tSha:$voiceId')) {
         pending.add((reset: reset, transcriptSha: tSha));
       }
-      if (pending.length >= SpendCalculator.maxTtsClipsPerRun) {
+      if (pending.length >= limit) {
         break;
       }
     }
@@ -457,6 +475,7 @@ final class ChairsidePipelineService {
           runId: runId,
           transcript: reset.transcript,
           maxEstimatedSeconds: reset.durationSeconds + 20,
+          voice: voice,
         );
         totalSpend += result.costMicroUsd;
         if (result.audioBase64 == null || result.audioBase64!.isEmpty) {
@@ -480,7 +499,7 @@ final class ChairsidePipelineService {
               sha256: encoded.sha256,
               bytes: encoded.bytes,
               durationSeconds: encoded.durationSeconds,
-              voiceId: 'chairside-dry-warm-v1',
+              voiceId: voiceId,
             ),
             transcript: reset.transcript,
           ),
@@ -505,7 +524,7 @@ final class ChairsidePipelineService {
           filename: encoded.filename,
           bytes: encoded.bytes,
           durationSeconds: encoded.durationSeconds,
-          voiceId: 'chairside-dry-warm-v1',
+          voiceId: voiceId,
           transcriptSha256: item.transcriptSha,
           uploadedAtUtc: now,
         );
@@ -518,14 +537,31 @@ final class ChairsidePipelineService {
         );
       }
 
-      final deployer = _buildDeployer(accountId: cfAccountId, token: cfToken);
-      final deployResult = await deployer.deployDirectory(
-        scriptName: 'chairside-edition',
-        assetsDir: tempDir.path,
-        headersPath: p.join(repoRoot, 'edge', 'edition_headers'),
-        preservedManifest: preserved,
-        missingAssetFetcher: _safeFallbackFetcher(),
-      );
+      final signingPem = _env['EDITION_SIGNING_KEY'] ?? '';
+      final CfDeployResult deployResult;
+      if (signingPem.trim().isNotEmpty) {
+        final now = _clock().toUtc();
+        final payload = await _assembleEditionPayload(repo: repo, nowUtc: now);
+        deployResult = await _signPersistAndDeployEdition(
+          repo: repo,
+          payload: payload,
+          signingPem: signingPem,
+          cfAccountId: cfAccountId,
+          cfToken: cfToken,
+          nowUtc: now,
+          stagingDir: tempDir,
+          outEnvelopePath: outEnvelopePath,
+        );
+      } else {
+        final deployer = _buildDeployer(accountId: cfAccountId, token: cfToken);
+        deployResult = await deployer.deployDirectory(
+          scriptName: 'chairside-edition',
+          assetsDir: tempDir.path,
+          headersPath: p.join(repoRoot, 'edge', 'edition_headers'),
+          preservedManifest: preserved,
+          missingAssetFetcher: _safeFallbackFetcher(),
+        );
+      }
 
       await repo.recordPipelineRun(
         runId: runId,
@@ -535,13 +571,14 @@ final class ChairsidePipelineService {
         status: 'succeeded',
         counts: {
           'clips_synthesized': pending.length,
+          'voice_id': voiceId,
           'deployed_assets': deployResult.assetCount,
         },
         geminiMicroUsd: totalSpend,
       );
 
       _out.writeln(
-        'Synthesized ${pending.length} reset clip(s) '
+        'Synthesized ${pending.length} reset clip(s) with $voice ($voiceId) '
         '($totalSpend micro_usd), deployed ${deployResult.scriptName} '
         '(${deployResult.assetCount} assets, observability=${deployResult.observabilityEnabled}).',
       );
@@ -558,6 +595,7 @@ final class ChairsidePipelineService {
     required String action,
     String? targetId,
     String? note,
+    String? outEnvelopePath,
   }) async {
     final d1 = _buildD1OrNull();
     final signingPem = _env['EDITION_SIGNING_KEY'] ?? '';
@@ -654,6 +692,7 @@ final class ChairsidePipelineService {
       cfAccountId: cfAccountId,
       cfToken: cfToken,
       nowUtc: now,
+      outEnvelopePath: outEnvelopePath,
     );
 
     await repo.recordPipelineRun(
@@ -677,7 +716,10 @@ final class ChairsidePipelineService {
   }
 
   /// Runs the daily oncology discovery, cross-tier audit, signing, purge, and deploy pipeline.
-  Future<int> runDailyEdition({required bool dryRun}) async {
+  Future<int> runDailyEdition({
+    required bool dryRun,
+    String? outEnvelopePath,
+  }) async {
     final registry = SourceRegistry.fromFile(
       p.join(repoRoot, 'config', 'sources.json'),
     );
@@ -1079,6 +1121,7 @@ final class ChairsidePipelineService {
         cfAccountId: cfAccountId,
         cfToken: cfToken,
         nowUtc: startedAt,
+        outEnvelopePath: outEnvelopePath,
       );
       await repo.purgeExpiredSourceText(startedAt);
       await repo.recordPipelineRun(
@@ -1160,10 +1203,16 @@ final class ChairsidePipelineService {
     }
     final lifelines = await repo.listLifelines();
     final corrections = await repo.listCorrections();
-    final storedAudio = await repo.listAudioAssets();
-    final audioByReset = <String, ResetAudioAsset>{
-      for (final a in storedAudio) a.resetId: a.toResetAudioAsset(),
-    };
+    final storedAudio = await repo.listAudioAssets()
+      ..sort((a, b) {
+        final cmp = b.uploadedAt.compareTo(a.uploadedAt);
+        if (cmp != 0) return cmp;
+        return a.clipId.compareTo(b.clipId);
+      });
+    final audioByReset = <String, ResetAudioAsset>{};
+    for (final a in storedAudio) {
+      audioByReset.putIfAbsent(a.resetId, a.toResetAudioAsset);
+    }
     final resets = _loadResetSeeds()
         .map(
           (r) => GroundedReset(
@@ -1231,6 +1280,8 @@ final class ChairsidePipelineService {
     required String cfAccountId,
     required String cfToken,
     required DateTime nowUtc,
+    Directory? stagingDir,
+    String? outEnvelopePath,
   }) async {
     final keySet = _loadKeySet();
     final signer = EditionSigner.fromPkcs8Pem(
@@ -1255,7 +1306,9 @@ final class ChairsidePipelineService {
       envelopeJson: envelopeJson,
     );
 
-    final tempDir = Directory.systemTemp.createTempSync('chairside-edition-');
+    final ownsTemp = stagingDir == null;
+    final tempDir =
+        stagingDir ?? Directory.systemTemp.createTempSync('chairside-edition-');
     try {
       final latestFile = File(
         p.join(tempDir.path, 'edition', 'v1', 'latest.json'),
@@ -1277,15 +1330,21 @@ final class ChairsidePipelineService {
           '/audio/v1/${entry.key}': entry.value,
       };
       final deployer = _buildDeployer(accountId: cfAccountId, token: cfToken);
-      return await deployer.deployDirectory(
+      final deployResult = await deployer.deployDirectory(
         scriptName: 'chairside-edition',
         assetsDir: tempDir.path,
         headersPath: p.join(repoRoot, 'edge', 'edition_headers'),
         preservedManifest: preserved,
         missingAssetFetcher: _safeFallbackFetcher(),
       );
+      if (outEnvelopePath != null && outEnvelopePath.trim().isNotEmpty) {
+        final outFile = File(outEnvelopePath.trim());
+        outFile.parent.createSync(recursive: true);
+        outFile.writeAsStringSync(envelopeJson);
+      }
+      return deployResult;
     } finally {
-      if (tempDir.existsSync()) {
+      if (ownsTemp && tempDir.existsSync()) {
         tempDir.deleteSync(recursive: true);
       }
     }

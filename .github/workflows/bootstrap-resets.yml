@@ -8,6 +8,23 @@ on:
         type: choice
         options: [estimate, synthesize-batch]
         default: estimate
+      voice:
+        description: "Prebuilt Gemini TTS voice"
+        type: choice
+        options:
+          - Vindemiatrix
+          - Sulafat
+          - Despina
+          - Achernar
+          - Aoede
+          - Kore
+          - Charon
+        default: Vindemiatrix
+      limit:
+        description: "Maximum clips to synthesize (1-3)"
+        type: choice
+        options: ["1", "2", "3"]
+        default: "3"
 
 permissions:
   contents: read
@@ -26,8 +43,11 @@ jobs:
           cache: true
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - run: flutter pub get
-      - env:
+      - name: Run bootstrap-resets and sync site when edition envelope is written
+        env:
           MODE: ${{ inputs.mode }}
+          VOICE: ${{ inputs.voice || 'Vindemiatrix' }}
+          LIMIT: ${{ inputs.limit || '3' }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_D1_DATABASE_ID: ${{ vars.CLOUDFLARE_D1_DATABASE_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -35,4 +55,11 @@ jobs:
           GEMINI_MONTHLY_HARD_CAP_MICRO_USD: ${{ vars.GEMINI_MONTHLY_HARD_CAP_MICRO_USD }}
           GEMINI_MONTHLY_WARN_MICRO_USD: ${{ vars.GEMINI_MONTHLY_WARN_MICRO_USD }}
           GEMINI_DAILY_HARD_CAP_MICRO_USD: ${{ vars.GEMINI_DAILY_HARD_CAP_MICRO_USD }}
-        run: dart run chairside_engine bootstrap-resets --mode "$MODE"
+          EDITION_SIGNING_KEY: ${{ secrets.EDITION_SIGNING_KEY }}
+        run: |
+          rm -f /tmp/chairside-signed-edition.json
+          dart run chairside_engine bootstrap-resets --mode "$MODE" --voice "$VOICE" --limit "$LIMIT" --out-envelope /tmp/chairside-signed-edition.json
+          if [ -s /tmp/chairside-signed-edition.json ]; then
+            dart run chairside_site --edition-envelope /tmp/chairside-signed-edition.json
+            dart run chairside_engine deploy-site --target production --site-dir apps/chairside_site/build/site
+          fi

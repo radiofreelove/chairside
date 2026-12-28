@@ -316,11 +316,17 @@ void main() {
       return http.Response('Unexpected CF path ${req.url}', 404);
     });
 
+    final ttsVoices = <String>[];
     final geminiTtsHttp = MockClient((req) async {
       ttsCalls++;
       expect(req.url.path, equals('/v1beta/interactions'));
       final body = jsonDecode(req.body) as Map<String, Object?>;
       expect(body['store'], isFalse);
+      final genCfg = body['generation_config']! as Map<String, Object?>;
+      final speechCfg = genCfg['speech_config']! as List<Object?>;
+      ttsVoices.add(
+        (speechCfg.first! as Map<String, Object?>)['voice']! as String,
+      );
       return http.Response(
         jsonEncode({
           'usage': {
@@ -352,8 +358,9 @@ void main() {
     );
     expect(estExit, equals(0));
     expect(estOut.toString(), contains('post-Jan-1-2027 TTS bootstrap cost'));
+    expect(estOut.toString(), contains('voice=Vindemiatrix'));
 
-    // 2. Bootstrap synthesize-batch (capped at 3 clips)
+    // 2. Bootstrap synthesize-batch (defaults to Vindemiatrix, capped at 3 clips)
     final synthOut = StringBuffer();
     final synthExit = await runEngineCli(
       ['bootstrap-resets', '--mode', 'synthesize-batch'],
@@ -374,13 +381,77 @@ void main() {
     );
     expect(synthExit, equals(0));
     expect(ttsCalls, equals(3));
+    expect(ttsVoices, equals(['Vindemiatrix', 'Vindemiatrix', 'Vindemiatrix']));
     expect(d1.audioAssets.length, equals(3));
+    expect(
+      d1.audioAssets.values.every(
+        (row) => row['voice_id'] == 'gemini-3.8-vindemiatrix-v1',
+      ),
+      isTrue,
+    );
     expect(d1.audioAssetHashes.length, equals(3));
     expect(lastCfMetadata?['observability'], equals({'enabled': false}));
     final audioManifestPaths = lastCfManifest!.keys
         .where((k) => k.startsWith('/audio/v1/'))
         .toList();
     expect(audioManifestPaths.length, equals(3));
+
+    // 2b. Single-clip Sulafat audition writing a verifiable signed envelope.
+    final auditionDir = Directory.systemTemp.createTempSync(
+      'chairside-audition-',
+    );
+    addTearDown(() => auditionDir.deleteSync(recursive: true));
+    final auditionEnvelopePath = '${auditionDir.path}/latest.json';
+    final auditionOut = StringBuffer();
+    final auditionErr = StringBuffer();
+    final auditionExit = await runEngineCli(
+      [
+        'bootstrap-resets',
+        '--mode',
+        'synthesize-batch',
+        '--voice',
+        'Sulafat',
+        '--limit',
+        '1',
+        '--out-envelope',
+        auditionEnvelopePath,
+      ],
+      repoRoot: root,
+      out: auditionOut,
+      err: auditionErr,
+      dependencies: EngineDependencies(
+        d1: d1,
+        geminiHttpClient: geminiTtsHttp,
+        cloudflareHttpClient: cfHttp,
+        keySet: testKeySet,
+        clock: () => fixedNow.add(const Duration(seconds: 2)),
+        apiSpacing: Duration.zero,
+        environment: {
+          'GEMINI_API_KEY': 'gemini-test-key',
+          'CLOUDFLARE_ACCOUNT_ID': 'acct-test',
+          'CLOUDFLARE_API_TOKEN': 'cf-token-test',
+          'EDITION_SIGNING_KEY': testPem,
+        },
+      ),
+    );
+    expect(auditionExit, equals(0), reason: auditionErr.toString());
+    expect(ttsCalls, equals(4));
+    expect(ttsVoices.last, equals('Sulafat'));
+    expect(
+      d1.audioAssets.values.any(
+        (row) => row['voice_id'] == 'gemini-3.8-sulafat-v1',
+      ),
+      isTrue,
+    );
+    expect(File(auditionEnvelopePath).existsSync(), isTrue);
+    final auditionPayload = await EditionVerifier(keySet: testKeySet)
+        .verifyAndDecode(
+          rawEnvelopeBytes: File(auditionEnvelopePath).readAsBytesSync(),
+        );
+    expect(
+      auditionPayload.resets.first.audio?.voiceId,
+      equals('gemini-3.8-sulafat-v1'),
+    );
 
     // Seed an already-seen URL plus two 15-day-old candidates for purge verification.
     final seenUrl = 'https://pubmed.ncbi.nlm.nih.gov/9990001/';

@@ -1016,12 +1016,6 @@ final class ChairsideSiteBuilder {
     required List<GroundedReset> resets,
     required List<BoundaryScript> scripts,
   }) {
-    final leadReset = resets.first;
-    final audioUrl =
-        leadReset.audio?.url ??
-        'https://readchairside.com/audio/v1/${leadReset.id}.m4a';
-    final durationLabel = _formatDuration(leadReset.durationSeconds);
-
     return div(classes: 'field-guide-stage', [
       Component.element(
         tag: 'section',
@@ -1114,159 +1108,10 @@ final class ChairsideSiteBuilder {
               Component.text('ANALOG FIELD RECORDER - ${resets.length} TRACKS'),
             ]),
           ]),
-          Component.element(
-            tag: 'article',
-            classes: 'recorder-card',
-            children: [
-              Component.element(
-                tag: 'header',
-                classes: 'recorder-header',
-                children: [
-                  div(classes: 'stack-xs', [
-                    span(classes: 'text-mono-sm ink-secondary', [
-                      Component.text('TRACK 01 - $durationLabel - AUDIO PACER'),
-                    ]),
-                    h3(classes: 'text-headline-md ink-primary', [
-                      Component.text(leadReset.title),
-                    ]),
-                  ]),
-                  span(classes: 'stage-badge', [
-                    Component.text(
-                      _mechanismLabel(leadReset.evidenceMechanism),
-                    ),
-                  ]),
-                ],
-              ),
-              div(classes: 'recorder-deck', [
-                Component.element(
-                  tag: 'audio',
-                  classes: 'recorder-audio',
-                  attributes: {
-                    'controls': '',
-                    'preload': 'none',
-                    'aria-label': '${leadReset.title} audio reset',
-                  },
-                  children: [
-                    Component.element(
-                      tag: 'source',
-                      attributes: {'src': audioUrl, 'type': 'audio/mp4'},
-                    ),
-                  ],
-                ),
-                Component.element(
-                  tag: 'input',
-                  id: 'pacer-pause-lead',
-                  classes: 'sr-only pacer-pause-input',
-                  attributes: const {'type': 'checkbox'},
-                ),
-                div(classes: 'pacer-controls', [
-                  span(classes: 'text-mono-sm ink-secondary', [
-                    Component.text(_cadenceLabel(leadReset.hapticPattern)),
-                  ]),
-                  Component.element(
-                    tag: 'label',
-                    classes: 'pacer-pause-label no-print',
-                    attributes: const {'for': 'pacer-pause-lead'},
-                    children: [Component.text('Pause / resume bar')],
-                  ),
-                ]),
-                div(classes: 'pacer-track', [
-                  div(classes: 'pacer-fill', const []),
-                ]),
-              ]),
-              Component.element(
-                tag: 'details',
-                classes: 'disclosure-box',
-                attributes: const {'open': ''},
-                children: [
-                  Component.element(
-                    tag: 'summary',
-                    classes: 'disclosure-summary',
-                    children: [
-                      span([
-                        Component.text(
-                          'Full spoken transcript (readable without audio)',
-                        ),
-                      ]),
-                      _iconChevronDown(),
-                    ],
-                  ),
-                  div(classes: 'disclosure-body', [
-                    p(classes: 'text-body-md ink-primary', [
-                      Component.text(leadReset.transcript),
-                    ]),
-                  ]),
-                ],
-              ),
-              div(classes: 'recorder-notes-grid', [
-                div(classes: 'mechanism-box', [
-                  span(classes: 'text-label-sm ink-pine', [
-                    Component.text('Evidence mechanism'),
-                  ]),
-                  p(classes: 'text-body-sm ink-primary', [
-                    Component.text(
-                      '${_mechanismLabel(leadReset.evidenceMechanism)}. '
-                      '${leadReset.subtitle}.',
-                    ),
-                  ]),
-                  Component.element(
-                    tag: 'a',
-                    classes: 'inline-link text-mono-sm',
-                    attributes: {
-                      'href': leadReset.citationUrl,
-                      'rel': 'noopener noreferrer',
-                    },
-                    children: [Component.text('View DOI citation')],
-                  ),
-                ]),
-                div(classes: 'missing-callout', [
-                  span(classes: 'text-label-sm ink-accent', [
-                    Component.text('Skeptic note'),
-                  ]),
-                  p(classes: 'text-body-sm ink-primary', [
-                    Component.text(leadReset.skepticNote),
-                  ]),
-                ]),
-              ]),
-            ],
-          ),
-          if (resets.length > 1)
-            Component.element(
-              tag: 'details',
-              classes: 'disclosure-box',
-              children: [
-                Component.element(
-                  tag: 'summary',
-                  classes: 'disclosure-summary',
-                  children: [
-                    span([
-                      Component.text(
-                        'View all ${resets.length} grounded reset scripts',
-                      ),
-                    ]),
-                    _iconChevronDown(),
-                  ],
-                ),
-                div(classes: 'disclosure-body', [
-                  for (var i = 1; i < resets.length; i++)
-                    div(classes: 'stack-xs', [
-                      span(classes: 'text-mono-sm ink-secondary', [
-                        Component.text(
-                          'TRACK ${(i + 1).toString().padLeft(2, '0')} - '
-                          '${_formatDuration(resets[i].durationSeconds)} - '
-                          '${_mechanismLabel(resets[i].evidenceMechanism)}',
-                        ),
-                      ]),
-                      h3(classes: 'text-headline-sm ink-primary', [
-                        Component.text(resets[i].title),
-                      ]),
-                      p(classes: 'text-body-sm ink-secondary', [
-                        Component.text(resets[i].skepticNote),
-                      ]),
-                    ]),
-                ]),
-              ],
-            ),
+          div(classes: 'stack-lg', [
+            for (var i = 0; i < resets.length; i++)
+              _buildResetCard(resets[i], i),
+          ]),
         ],
       ),
       Component.element(
@@ -1307,6 +1152,138 @@ final class ChairsideSiteBuilder {
         ],
       ),
     ]);
+  }
+
+  Component _buildResetCard(GroundedReset reset, int index) {
+    final trackNumber = (index + 1).toString().padLeft(2, '0');
+    final durationLabel = _formatDuration(reset.durationSeconds);
+    final hasAudio = reset.audio != null;
+    final modeLabel = hasAudio ? 'VOICE & PACER' : 'HORIZON PACER';
+    final pauseId = 'pacer-pause-${reset.id}';
+
+    return Component.element(
+      tag: 'article',
+      id: 'reset-${reset.id}',
+      classes: 'recorder-card',
+      children: [
+        Component.element(
+          tag: 'header',
+          classes: 'recorder-header',
+          children: [
+            div(classes: 'stack-xs', [
+              span(classes: 'text-mono-sm ink-secondary', [
+                Component.text(
+                  'TRACK $trackNumber - $durationLabel - $modeLabel',
+                ),
+              ]),
+              h3(classes: 'text-headline-md ink-primary', [
+                Component.text(reset.title),
+              ]),
+              p(classes: 'text-body-sm ink-secondary', [
+                Component.text(reset.subtitle),
+              ]),
+            ]),
+            span(classes: 'stage-badge', [
+              Component.text(_mechanismLabel(reset.evidenceMechanism)),
+            ]),
+          ],
+        ),
+        div(classes: 'recorder-deck', [
+          if (hasAudio)
+            Component.element(
+              tag: 'audio',
+              classes: 'recorder-audio',
+              attributes: {
+                'controls': '',
+                'preload': 'none',
+                'aria-label': '${reset.title} audio reset',
+              },
+              children: [
+                Component.element(
+                  tag: 'source',
+                  attributes: {'src': reset.audio!.url, 'type': 'audio/mp4'},
+                ),
+              ],
+            )
+          else
+            span(classes: 'text-mono-sm ink-secondary', [
+              Component.text('READABLE TRANSCRIPT & PACER READY'),
+            ]),
+          Component.element(
+            tag: 'input',
+            id: pauseId,
+            classes: 'sr-only pacer-pause-input',
+            attributes: const {'type': 'checkbox'},
+          ),
+          div(classes: 'pacer-controls', [
+            span(classes: 'text-mono-sm ink-secondary', [
+              Component.text(_cadenceLabel(reset.hapticPattern)),
+            ]),
+            Component.element(
+              tag: 'label',
+              classes: 'pacer-pause-label no-print',
+              attributes: {'for': pauseId},
+              children: [Component.text('Pause / resume bar')],
+            ),
+          ]),
+          div(classes: 'pacer-track', [div(classes: 'pacer-fill', const [])]),
+        ]),
+        Component.element(
+          tag: 'details',
+          classes: 'disclosure-box',
+          attributes: (index == 0 || !hasAudio) ? const {'open': ''} : null,
+          children: [
+            Component.element(
+              tag: 'summary',
+              classes: 'disclosure-summary',
+              children: [
+                span([
+                  Component.text(
+                    'Full spoken transcript (readable without audio)',
+                  ),
+                ]),
+                _iconChevronDown(),
+              ],
+            ),
+            div(classes: 'disclosure-body', [
+              p(classes: 'text-body-md ink-primary', [
+                Component.text(reset.transcript),
+              ]),
+            ]),
+          ],
+        ),
+        div(classes: 'recorder-notes-grid', [
+          div(classes: 'mechanism-box', [
+            span(classes: 'text-label-sm ink-pine', [
+              Component.text('Evidence mechanism'),
+            ]),
+            p(classes: 'text-body-sm ink-primary', [
+              Component.text(
+                '${_mechanismLabel(reset.evidenceMechanism)}. '
+                '${reset.subtitle}.',
+              ),
+            ]),
+            Component.element(
+              tag: 'a',
+              classes: 'inline-link text-mono-sm',
+              attributes: {
+                'href': reset.citationUrl,
+                'rel': 'noopener noreferrer',
+              },
+              children: [Component.text('View DOI citation')],
+            ),
+          ]),
+          div(classes: 'missing-callout', [
+            span(classes: 'text-label-sm ink-accent', [
+              Component.text('Skeptic note'),
+            ]),
+            p(classes: 'text-body-sm ink-primary', [
+              Component.text(reset.skepticNote),
+            ]),
+          ]),
+        ]),
+      ],
+    );
   }
 
   Component _buildLifelineCard(LifelineProgram item) {

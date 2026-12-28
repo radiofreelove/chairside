@@ -27,7 +27,7 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
-      - run: dart run chairside_site
+      - run: dart run chairside_site --from-live-edge
       - name: Deploy static site via BLAKE3 Direct Upload
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}

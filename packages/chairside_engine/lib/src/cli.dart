@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 
 import 'checks/repo_checker.dart';
 import 'deploy/cf_direct.dart';
+import 'gemini/gemini_client.dart';
 import 'pipeline/pipeline_service.dart';
 
 /// Resolves the Chairside repository root directory.
@@ -210,11 +211,16 @@ final class _WikiExportCommand extends Command<int> {
 
 final class _RunCommand extends Command<int> {
   _RunCommand(this._pipeline) {
-    argParser.addFlag(
-      'dry-run',
-      defaultsTo: true,
-      help: 'Runs discovery and gating without signing or deploying.',
-    );
+    argParser
+      ..addFlag(
+        'dry-run',
+        defaultsTo: true,
+        help: 'Runs discovery and gating without signing or deploying.',
+      )
+      ..addOption(
+        'out-envelope',
+        help: 'Optional path to write the newly signed edition envelope JSON.',
+      );
   }
 
   final ChairsidePipelineService _pipeline;
@@ -227,8 +233,10 @@ final class _RunCommand extends Command<int> {
       'Runs the daily oncology research edition pipeline.';
 
   @override
-  Future<int> run() =>
-      _pipeline.runDailyEdition(dryRun: argResults!.flag('dry-run'));
+  Future<int> run() => _pipeline.runDailyEdition(
+    dryRun: argResults!.flag('dry-run'),
+    outEnvelopePath: argResults!.option('out-envelope'),
+  );
 }
 
 final class _SweepCommand extends Command<int> {
@@ -255,12 +263,30 @@ final class _SweepCommand extends Command<int> {
 
 final class _BootstrapResetsCommand extends Command<int> {
   _BootstrapResetsCommand(this._pipeline) {
-    argParser.addOption(
-      'mode',
-      allowed: ['estimate', 'synthesize-batch'],
-      defaultsTo: 'estimate',
-      help: 'Prints post-2027-01-01 TTS estimate or synthesizes up to 3 clips.',
-    );
+    argParser
+      ..addOption(
+        'mode',
+        allowed: ['estimate', 'synthesize-batch'],
+        defaultsTo: 'estimate',
+        help:
+            'Prints post-2027-01-01 TTS estimate or synthesizes up to 3 clips.',
+      )
+      ..addOption(
+        'voice',
+        allowed: GeminiPipelineClient.allowedTtsVoices,
+        defaultsTo: GeminiPipelineClient.defaultTtsVoice,
+        help: 'Prebuilt Gemini TTS voice name.',
+      )
+      ..addOption(
+        'limit',
+        allowed: ['1', '2', '3'],
+        defaultsTo: '3',
+        help: 'Maximum number of reset clips to synthesize in this batch.',
+      )
+      ..addOption(
+        'out-envelope',
+        help: 'Optional path to write the newly signed edition envelope JSON.',
+      );
   }
 
   final ChairsidePipelineService _pipeline;
@@ -273,8 +299,12 @@ final class _BootstrapResetsCommand extends Command<int> {
       'Estimates cost or synthesizes up to 3 reset voice clips per run.';
 
   @override
-  Future<int> run() =>
-      _pipeline.runBootstrapResets(mode: argResults!.option('mode')!);
+  Future<int> run() => _pipeline.runBootstrapResets(
+    mode: argResults!.option('mode')!,
+    voice: argResults!.option('voice')!,
+    limit: int.parse(argResults!.option('limit')!),
+    outEnvelopePath: argResults!.option('out-envelope'),
+  );
 }
 
 final class _OverrideCommand extends Command<int> {
@@ -291,7 +321,11 @@ final class _OverrideCommand extends Command<int> {
         mandatory: true,
       )
       ..addOption('target-id', help: 'Target story or lifeline ID.')
-      ..addOption('note', help: 'Public note recorded in corrections ledger.');
+      ..addOption('note', help: 'Public note recorded in corrections ledger.')
+      ..addOption(
+        'out-envelope',
+        help: 'Optional path to write the newly signed edition envelope JSON.',
+      );
   }
 
   final ChairsidePipelineService _pipeline;
@@ -308,6 +342,7 @@ final class _OverrideCommand extends Command<int> {
     action: argResults!.option('action')!,
     targetId: argResults!.option('target-id'),
     note: argResults!.option('note'),
+    outEnvelopePath: argResults!.option('out-envelope'),
   );
 }
 
