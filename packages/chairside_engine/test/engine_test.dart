@@ -188,6 +188,32 @@ void main() {
       headersText: '/*\n  X-Content-Type-Options: nosniff\n',
     );
     expect(meta['observability'], equals({'enabled': false}));
+    expect(meta.containsKey('main_module'), isFalse);
+    final assets = meta['assets']! as Map<String, Object?>;
+    final config = assets['config']! as Map<String, Object?>;
+    expect(config['html_handling'], equals('drop-trailing-slash'));
+    expect(config['not_found_handling'], equals('404-page'));
+    expect(
+      CloudflareDirectDeployer.mediaTypeForPath('about/index.html').mimeType,
+      equals('text/html'),
+    );
+    expect(
+      CloudflareDirectDeployer.mediaTypeForPath('assets/styles.css').mimeType,
+      equals('text/css'),
+    );
+    expect(
+      CloudflareDirectDeployer.mediaTypeForPath('edition/v1/latest.json')
+          .mimeType,
+      equals('application/json'),
+    );
+    expect(
+      CloudflareDirectDeployer.mediaTypeForPath('fonts/a.woff2').mimeType,
+      equals('font/woff2'),
+    );
+    expect(
+      CloudflareDirectDeployer.mediaTypeForPath('audio/v1/clip.m4a').mimeType,
+      equals('audio/mp4'),
+    );
   });
 
   test('AudioEncoder normalizes synthetic WAV to mono -16 LUFS m4a with SHA-256 name', () async {

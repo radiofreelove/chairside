@@ -56,6 +56,38 @@ final class CloudflareDirectDeployer {
     return blake3.convert(payload).hex().substring(0, 32);
   }
 
+  /// Resolves the HTTP MIME type attached to an uploaded static asset part.
+  static http.MediaType mediaTypeForPath(String relativePath) {
+    switch (p.extension(relativePath).toLowerCase()) {
+      case '.html':
+        return http.MediaType('text', 'html', {'charset': 'utf-8'});
+      case '.css':
+        return http.MediaType('text', 'css', {'charset': 'utf-8'});
+      case '.json':
+        return http.MediaType('application', 'json', {'charset': 'utf-8'});
+      case '.webmanifest':
+        return http.MediaType('application', 'manifest+json');
+      case '.svg':
+        return http.MediaType('image', 'svg+xml');
+      case '.png':
+        return http.MediaType('image', 'png');
+      case '.ico':
+        return http.MediaType('image', 'x-icon');
+      case '.woff2':
+        return http.MediaType('font', 'woff2');
+      case '.ttf':
+        return http.MediaType('font', 'ttf');
+      case '.txt':
+        return http.MediaType('text', 'plain', {'charset': 'utf-8'});
+      case '.xml':
+        return http.MediaType('application', 'xml', {'charset': 'utf-8'});
+      case '.m4a':
+        return http.MediaType('audio', 'mp4');
+      default:
+        return http.MediaType('application', 'octet-stream');
+    }
+  }
+
   /// Builds Worker multipart metadata enforcing `observability.enabled = false`.
   static Map<String, Object?> buildWorkerMetadata({
     required String completionJwt,
@@ -63,14 +95,13 @@ final class CloudflareDirectDeployer {
     String compatibilityDate = '2026-12-27',
   }) {
     return <String, Object?>{
-      'main_module': 'worker.js',
       'compatibility_date': compatibilityDate,
       'observability': <String, Object?>{'enabled': false},
       'assets': <String, Object?>{
         'jwt': completionJwt,
         'config': <String, Object?>{
           '_headers': headersText,
-          'html_handling': 'auto-trailing-slash',
+          'html_handling': 'drop-trailing-slash',
           'not_found_handling': '404-page',
         },
       },
@@ -78,10 +109,18 @@ final class CloudflareDirectDeployer {
   }
 
   /// Uploads static files from [assetsDir] and deploys [scriptName].
+  ///
+  /// When [preservedManifest] is provided, existing asset paths (such as
+  /// immutable `/audio/v1/*.m4a` clips and archived editions) are retained in
+  /// the Worker manifest. If Cloudflare asks to re-upload a preserved hash not
+  /// present on disk, [missingAssetFetcher] supplies its bytes fail-closed.
   Future<CfDeployResult> deployDirectory({
     required String scriptName,
     required String assetsDir,
     required String headersPath,
+    Map<String, ({String hash, int size})> preservedManifest = const {},
+    Future<List<int>?> Function(String assetPath, String hash)?
+    missingAssetFetcher,
   }) async {
     final root = Directory(assetsDir);
     if (!root.existsSync()) {
@@ -90,6 +129,7 @@ final class CloudflareDirectDeployer {
     final headersText = File(headersPath).readAsStringSync();
     final manifest = <String, Map<String, Object?>>{};
     final hashToFile = <String, ({File file, String relPath})>{};
+    final hashToPreservedPath = <String, String>{};
 
     final files =
         root
@@ -107,6 +147,16 @@ final class CloudflareDirectDeployer {
       hashToFile[hash] = (file: file, relPath: rel);
     }
 
+    for (final entry in preservedManifest.entries) {
+      final normalizedPath = entry.key.startsWith('/')
+          ? entry.key
+          : '/${entry.key}';
+      manifest.putIfAbsent(normalizedPath, () {
+        hashToPreservedPath[entry.value.hash] = normalizedPath;
+        return {'hash': entry.value.hash, 'size': entry.value.size};
+      });
+    }
+
     final sessionUri = Uri.parse(
       'https://api.cloudflare.com/client/v4/accounts/$accountId/workers/scripts/$scriptName/assets-upload-session',
     );
@@ -119,11 +169,18 @@ final class CloudflareDirectDeployer {
       body: jsonEncode({'manifest': manifest}),
     );
     if (sessionResp.statusCode < 200 || sessionResp.statusCode >= 300) {
-      throw StateError('Upload session failed: HTTP ${sessionResp.statusCode}');
+      throw StateError(
+        _formatCloudflareError(
+          'Upload session failed',
+          sessionResp.statusCode,
+          sessionResp.body,
+        ),
+      );
     }
     final sessionJson = jsonDecode(sessionResp.body) as Map<String, Object?>;
     final sessionResult = sessionJson['result']! as Map<String, Object?>;
-    var completionJwt = sessionResult['jwt']! as String;
+    final uploadJwt = sessionResult['jwt']! as String;
+    var completionJwt = uploadJwt;
     final rawBuckets = sessionResult['buckets'] as List<Object?>? ?? const [];
 
     var bucketCount = 0;
@@ -135,17 +192,50 @@ final class CloudflareDirectDeployer {
           'https://api.cloudflare.com/client/v4/accounts/$accountId/workers/assets/upload?base64=true',
         ),
       );
-      uploadReq.headers['Authorization'] = 'Bearer $completionJwt';
+      uploadReq.headers['Authorization'] = 'Bearer $uploadJwt';
       for (final hash in hashes) {
         final item = hashToFile[hash];
-        if (item == null) continue;
-        final b64 = base64Encode(item.file.readAsBytesSync());
-        uploadReq.fields[hash] = b64;
+        if (item != null) {
+          final bytes = item.file.readAsBytesSync();
+          uploadReq.files.add(
+            http.MultipartFile.fromBytes(
+              hash,
+              utf8.encode(base64Encode(bytes)),
+              filename: hash,
+              contentType: mediaTypeForPath(item.relPath),
+            ),
+          );
+          continue;
+        }
+        final preservedPath = hashToPreservedPath[hash];
+        if (preservedPath == null || missingAssetFetcher == null) {
+          throw StateError('Upload requested missing asset hash $hash.');
+        }
+        final fetched = await missingAssetFetcher(preservedPath, hash);
+        if (fetched == null) {
+          throw StateError(
+            'Fallback fetcher returned null for preserved asset $preservedPath.',
+          );
+        }
+        uploadReq.files.add(
+          http.MultipartFile.fromBytes(
+            hash,
+            utf8.encode(base64Encode(fetched)),
+            filename: hash,
+            contentType: mediaTypeForPath(preservedPath),
+          ),
+        );
       }
       final streamed = await _http.send(uploadReq);
       final body = await streamed.stream.bytesToString();
       if (streamed.statusCode != 201 && streamed.statusCode != 202) {
-        throw StateError('Bucket upload failed: HTTP ${streamed.statusCode}');
+        throw StateError(
+          _formatCloudflareError(
+            'Bucket upload failed',
+            streamed.statusCode,
+            body,
+          ),
+        );
       }
       final uploadJson = jsonDecode(body) as Map<String, Object?>;
       final res = uploadJson['result'] as Map<String, Object?>?;
@@ -166,18 +256,23 @@ final class CloudflareDirectDeployer {
       ),
     );
     deployReq.headers['Authorization'] = 'Bearer $apiToken';
-    deployReq.fields['metadata'] = jsonEncode(metadata);
     deployReq.files.add(
-      http.MultipartFile.fromString(
-        'worker.js',
-        'export default { async fetch(request, env) { return env.ASSETS.fetch(request); } };\n',
-        filename: 'worker.js',
-        contentType: http.MediaType('application', 'javascript+module'),
+      http.MultipartFile.fromBytes(
+        'metadata',
+        utf8.encode(jsonEncode(metadata)),
+        contentType: http.MediaType('application', 'json'),
       ),
     );
     final deployResp = await _http.send(deployReq);
+    final deployBody = await deployResp.stream.bytesToString();
     if (deployResp.statusCode < 200 || deployResp.statusCode >= 300) {
-      throw StateError('Worker deploy failed: HTTP ${deployResp.statusCode}');
+      throw StateError(
+        _formatCloudflareError(
+          'Worker deploy failed',
+          deployResp.statusCode,
+          deployBody,
+        ),
+      );
     }
     return CfDeployResult(
       scriptName: scriptName,
@@ -185,5 +280,34 @@ final class CloudflareDirectDeployer {
       assetCount: manifest.length,
       observabilityEnabled: false,
     );
+  }
+
+  static String _formatCloudflareError(
+    String action,
+    int statusCode,
+    String responseBody,
+  ) {
+    try {
+      final decoded = jsonDecode(responseBody);
+      if (decoded is Map<String, Object?>) {
+        final rawErrors = decoded['errors'];
+        if (rawErrors is List<Object?> && rawErrors.isNotEmpty) {
+          final summary = rawErrors
+              .whereType<Map<Object?, Object?>>()
+              .map((e) {
+                final code = e['code'];
+                final msg = e['message'];
+                return code != null ? '$code: $msg' : '$msg';
+              })
+              .join('; ');
+          if (summary.isNotEmpty) {
+            return '$action: HTTP $statusCode ($summary)';
+          }
+        }
+      }
+    } on FormatException {
+      // Ignore non-JSON error bodies and report HTTP status only.
+    }
+    return '$action: HTTP $statusCode';
   }
 }

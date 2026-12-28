@@ -195,6 +195,52 @@ final class SafeHttpClient {
     );
   }
 
+  /// Fetches raw bytes from [initialUrl] with manual redirect re-validation.
+  Future<
+    ({
+      int statusCode,
+      Uri finalUrl,
+      List<int> bytes,
+      Map<String, String> headers,
+    })
+  >
+  getBytes(Uri initialUrl) async {
+    var current = initialUrl;
+    for (var hop = 0; hop <= maxRedirects; hop++) {
+      await validateUri(current);
+      final req = http.Request('GET', current)..followRedirects = false;
+      req.headers['User-Agent'] =
+          'ChairsideBot/1.0 (+https://readchairside.com/support)';
+      final streamed = await _client.send(req).timeout(timeout);
+      if (streamed.statusCode >= 300 && streamed.statusCode < 400) {
+        final loc = streamed.headers['location'];
+        if (loc == null || loc.isEmpty) {
+          throw SafeHttpException(
+            'Redirect without Location header from $current.',
+          );
+        }
+        current = current.resolve(loc);
+        continue;
+      }
+      final bytes = <int>[];
+      await for (final chunk in streamed.stream.timeout(timeout)) {
+        bytes.addAll(chunk);
+        if (bytes.length > maxBodyBytes) {
+          throw SafeHttpException('Response exceeded $maxBodyBytes byte cap.');
+        }
+      }
+      return (
+        statusCode: streamed.statusCode,
+        finalUrl: current,
+        bytes: bytes,
+        headers: streamed.headers,
+      );
+    }
+    throw SafeHttpException(
+      'Exceeded max redirects ($maxRedirects) for $initialUrl.',
+    );
+  }
+
   /// Closes the underlying HTTP client.
   void close() => _client.close();
 }

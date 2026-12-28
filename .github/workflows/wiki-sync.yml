@@ -11,15 +11,40 @@ permissions:
 
 jobs:
   sync:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91
         with:
-          sdk: "3.14.0"
-      - run: dart pub get
+          persist-credentials: false
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc
+        with:
+          flutter-version: "3.50.0"
+          channel: stable
+          cache: true
+      - run: flutter pub get
       - run: dart run chairside_engine wiki-export --out /tmp/chairside-wiki-export
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: chairside-wiki-pages
-          path: /tmp/chairside-wiki-export
+      - name: Sync exported pages to Git-backed Wiki
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          AUTH_B64=$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w 0)
+          rm -rf /tmp/chairside-wiki-repo
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${AUTH_B64}" \
+            clone "https://github.com/${REPO}.wiki.git" /tmp/chairside-wiki-repo
+          cp /tmp/chairside-wiki-export/*.md /tmp/chairside-wiki-repo/
+          git -C /tmp/chairside-wiki-repo config user.name "github-actions[bot]"
+          git -C /tmp/chairside-wiki-repo config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C /tmp/chairside-wiki-repo add -A
+          if git -C /tmp/chairside-wiki-repo diff --cached --quiet; then
+            echo "Wiki already up to date."
+            exit 0
+          fi
+          git -C /tmp/chairside-wiki-repo commit -m "docs(wiki): sync 16 verified Chairside wiki pages"
+          git -C /tmp/chairside-wiki-repo \
+            -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${AUTH_B64}" \
+            push origin HEAD
