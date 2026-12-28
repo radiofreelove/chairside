@@ -14,7 +14,7 @@ dependencies:
   args: ^2.7.0
   chairside_a2ui: any
   chairside_core: any
-  cli_util: ^0.5.2
+  cli_util: ^0.6.2
   crypto: ^3.0.6
   cryptography: ^2.9.0
   hashlib: ^4.2.6
