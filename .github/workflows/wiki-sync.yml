@@ -19,10 +19,12 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-      - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc
         with:
-          sdk: "3.14.0"
-      - run: dart pub get
+          flutter-version: "3.50.0"
+          channel: stable
+          cache: true
+      - run: flutter pub get
       - run: dart run chairside_engine wiki-export --out /tmp/chairside-wiki-export
       - name: Sync exported pages to Git-backed Wiki
         env:
