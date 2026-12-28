@@ -1219,6 +1219,22 @@ void main() {
       expect(draftStory, contains('"$stage"'));
     }
     expect(triage, contains('"evidence_stage": null'));
+    const stageMappingBlock =
+        'Use `"phase_3_rct"` only when the source names Phase 3. '
+        'Use `"phase_2"` for Phase 2 trials and for any randomized human trial that names no phase. '
+        'Use `"guideline_review"` for systematic reviews, clinical practice guidelines, and regulator safety notices (alerts, recalls, defect notices, label warnings, withdrawals). '
+        'Use `"approved"` only for a new or expanded FDA, EMA, or MHRA approval.';
+    for (final prompt in [triage, draftStory, auditSafety]) {
+      expect(prompt, contains(stageMappingBlock));
+    }
+    const newCureNote =
+        '(name the result the source measured instead; use complete remission only if the source does)';
+    const oldCureNote =
+        'say complete remission or curative-intent treatment instead';
+    for (final prompt in [draftStory, draftDrop]) {
+      expect(prompt, contains(newCureNote));
+      expect(prompt, isNot(contains(oldCureNote)));
+    }
   });
 
   test('NCBI discovery paces across consecutive sources, retries once on 429, and normalizes middle-dot decimals', () async {

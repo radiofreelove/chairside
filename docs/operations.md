@@ -13,5 +13,5 @@ GitHub disables scheduled workflows in public repositories after 60 days without
 
 ## Daily Spend Cap After Audio Bootstrap
 
-During initial reset audio bootstrap, `GEMINI_DAILY_HARD_CAP_MICRO_USD` stays at `750000` (USD 0.75). After all initial reset audio clips are synthesized and verified, lower `GEMINI_DAILY_HARD_CAP_MICRO_USD` to `480000` (USD 0.48) for steady-state daily edition runs.
+During initial reset audio bootstrap, `GEMINI_DAILY_HARD_CAP_MICRO_USD` stays at `750000` (USD 0.75) through the entire UTC day on which `tts_voice` bootstrap clips run (until after `00:00 UTC` / `4:00 p.m. Pacific` the next day, after that UTC day's `22:15 UTC` `spend-watchdog.yml` check passes), because `spend-report --enforce-caps` applies the `1500000 micro_usd` bootstrap-day ceiling only while the configured daily cap is at least `750000`. Once the next UTC day begins (`00:00 UTC`), lower `GEMINI_DAILY_HARD_CAP_MICRO_USD` to `480000` (USD 0.48) before enabling `AUTOPUBLISH_ENABLED=true`.
 
