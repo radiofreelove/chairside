@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:chairside_core/chairside_core.dart';
 import 'package:http/http.dart' as http;
 
+import 'd1_repository.dart';
+
 /// Error thrown when D1 fails closed or rejects a query.
 final class D1Exception implements Exception {
   /// Creates a D1 exception.
@@ -87,6 +89,19 @@ final class CloudflareD1Client implements D1Queryable {
       'UPDATE candidates SET source_text = NULL, source_text_purged_at = ? '
       "WHERE license_tier != 'public_domain' AND source_text IS NOT NULL AND decision_at < ?",
       [nowUtc.toUtc().toIso8601String(), cutoff],
+    );
+  }
+
+  /// Applies idempotent SQL schema statements and seeds the 24 default lifelines.
+  Future<void> initializeSchemaAndSeeds({
+    required String migrationSqlPath,
+    required String lifelinesSeedPath,
+    DateTime? nowUtc,
+  }) async {
+    await ChairsideD1Repository(this).ensureSchemaAndSeedsFromPaths(
+      migrationSqlPath: migrationSqlPath,
+      lifelinesSeedPath: lifelinesSeedPath,
+      nowUtc: nowUtc,
     );
   }
 }

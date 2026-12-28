@@ -7,7 +7,7 @@ import 'package:path/path.dart' as p;
 
 import 'checks/repo_checker.dart';
 import 'deploy/cf_direct.dart';
-import 'sources/source_registry.dart';
+import 'pipeline/pipeline_service.dart';
 
 /// Resolves the Chairside repository root directory.
 String resolveRepoRoot() {
@@ -17,34 +17,53 @@ String resolveRepoRoot() {
       return dir;
     }
     final parent = p.dirname(dir);
-    if (parent == dir) break;
+    if (parent == dir) {
+      break;
+    }
     dir = parent;
   }
   return Directory.current.path;
 }
 
 /// Runs the `chairside_engine` CLI and returns a POSIX exit code without calling `exit()`.
-Future<int> runEngineCli(List<String> args) async {
+Future<int> runEngineCli(
+  List<String> args, {
+  EngineDependencies dependencies = const EngineDependencies(),
+  StringSink? out,
+  StringSink? err,
+  String? repoRoot,
+}) async {
+  final outSink = out ?? stdout;
+  final errSink = err ?? stderr;
+  final root = repoRoot ?? resolveRepoRoot();
+  final pipeline = ChairsidePipelineService(
+    repoRoot: root,
+    deps: dependencies,
+    out: outSink,
+    err: errSink,
+  );
+  final env = dependencies.environment ?? Platform.environment;
+
   final runner =
       CommandRunner<int>(
           'chairside_engine',
           'Chairside discovery, Gemini auditing, D1 spend caps, audio, deployment, and repo checks.',
         )
-        ..addCommand(_CheckCommand())
-        ..addCommand(_CheckSentenceCommand())
-        ..addCommand(_WikiExportCommand())
-        ..addCommand(_RunCommand())
-        ..addCommand(_SweepCommand())
-        ..addCommand(_BootstrapResetsCommand())
-        ..addCommand(_OverrideCommand())
-        ..addCommand(_SpendReportCommand())
-        ..addCommand(_SmokeCommand())
-        ..addCommand(_DeploySiteCommand());
+        ..addCommand(_CheckCommand(root, outSink, errSink))
+        ..addCommand(_CheckSentenceCommand(outSink, errSink))
+        ..addCommand(_WikiExportCommand(root, outSink, errSink))
+        ..addCommand(_RunCommand(pipeline))
+        ..addCommand(_SweepCommand(pipeline))
+        ..addCommand(_BootstrapResetsCommand(pipeline))
+        ..addCommand(_OverrideCommand(pipeline))
+        ..addCommand(_SpendReportCommand(pipeline))
+        ..addCommand(_SmokeCommand(pipeline))
+        ..addCommand(_DeploySiteCommand(root, outSink, errSink, env));
 
   try {
     return (await runner.run(args)) ?? 0;
   } on UsageException catch (e) {
-    stderr
+    errSink
       ..writeln(e.message)
       ..writeln(e.usage);
     return 64;
@@ -52,6 +71,12 @@ Future<int> runEngineCli(List<String> args) async {
 }
 
 final class _CheckCommand extends Command<int> {
+  _CheckCommand(this._root, this._out, this._err);
+
+  final String _root;
+  final StringSink _out;
+  final StringSink _err;
+
   @override
   String get name => 'check';
 
@@ -60,31 +85,30 @@ final class _CheckCommand extends Command<int> {
 
   @override
   Future<int> run() async {
-    final root = resolveRepoRoot();
-    final results = await RepoChecker(root).runAll();
+    final results = await RepoChecker(_root).runAll();
     var failed = 0;
     for (final r in results) {
       if (r.passed) {
-        stdout.writeln('PASS [${r.number}/12] ${r.id}');
+        _out.writeln('PASS [${r.number}/12] ${r.id}');
       } else {
         failed++;
-        stderr.writeln('FAIL [${r.number}/12] ${r.id}');
-        for (final err in r.errors) {
-          stderr.writeln('  - $err');
+        _err.writeln('FAIL [${r.number}/12] ${r.id}');
+        for (final msg in r.errors) {
+          _err.writeln('  - $msg');
         }
       }
     }
     if (failed == 0) {
-      stdout.writeln('All 12 repository checks passed.');
+      _out.writeln('All 12 repository checks passed.');
       return 0;
     }
-    stderr.writeln('$failed of 12 repository checks failed.');
+    _err.writeln('$failed of 12 repository checks failed.');
     return 1;
   }
 }
 
 final class _CheckSentenceCommand extends Command<int> {
-  _CheckSentenceCommand() {
+  _CheckSentenceCommand(this._out, this._err) {
     argParser
       ..addFlag(
         'example',
@@ -93,6 +117,9 @@ final class _CheckSentenceCommand extends Command<int> {
       )
       ..addOption('text', help: 'Single sentence or paragraph to inspect.');
   }
+
+  final StringSink _out;
+  final StringSink _err;
 
   @override
   String get name => 'check-sentence';
@@ -114,11 +141,11 @@ final class _CheckSentenceCommand extends Command<int> {
         const RuleInput(text: 'A miracle cure for every patient.'),
       );
       if (passSample.isNotEmpty || failSample.isEmpty) {
-        stderr.writeln('Built-in sentence check failed unexpectedly.');
+        _err.writeln('Built-in sentence check failed unexpectedly.');
         return 1;
       }
-      stdout.writeln('PASS sample: 0 findings');
-      stdout.writeln(
+      _out.writeln('PASS sample: 0 findings');
+      _out.writeln(
         'FAIL sample: ${failSample.map((f) => f.ruleId.name).join(", ")}',
       );
       return 0;
@@ -126,24 +153,28 @@ final class _CheckSentenceCommand extends Command<int> {
     final text = argResults!.option('text') ?? '';
     final findings = engine.evaluateInput(RuleInput(text: text));
     if (findings.isEmpty) {
-      stdout.writeln('PASS: 0 findings');
+      _out.writeln('PASS: 0 findings');
       return 0;
     }
     for (final f in findings) {
-      stderr.writeln(f.toString());
+      _err.writeln(f.toString());
     }
     return 1;
   }
 }
 
 final class _WikiExportCommand extends Command<int> {
-  _WikiExportCommand() {
+  _WikiExportCommand(this._root, this._out, this._err) {
     argParser.addOption(
       'out',
       mandatory: true,
       help: 'Output directory for exported Wiki pages.',
     );
   }
+
+  final String _root;
+  final StringSink _out;
+  final StringSink _err;
 
   @override
   String get name => 'wiki-export';
@@ -154,15 +185,16 @@ final class _WikiExportCommand extends Command<int> {
 
   @override
   Future<int> run() async {
-    final root = resolveRepoRoot();
     final outPath = argResults!.option('out')!;
-    final srcDir = Directory(p.join(root, 'wiki'));
+    final srcDir = Directory(p.join(_root, 'wiki'));
     if (!srcDir.existsSync()) {
-      stderr.writeln('Missing wiki directory at ${srcDir.path}');
+      _err.writeln('Missing wiki directory at ${srcDir.path}');
       return 1;
     }
     final outDir = Directory(outPath);
-    if (outDir.existsSync()) outDir.deleteSync(recursive: true);
+    if (outDir.existsSync()) {
+      outDir.deleteSync(recursive: true);
+    }
     outDir.createSync(recursive: true);
     var count = 0;
     for (final file in srcDir.listSync().whereType<File>().where(
@@ -171,19 +203,21 @@ final class _WikiExportCommand extends Command<int> {
       file.copySync(p.join(outDir.path, p.basename(file.path)));
       count++;
     }
-    stdout.writeln('Exported $count wiki pages to $outPath');
+    _out.writeln('Exported $count wiki pages to $outPath');
     return count >= 16 ? 0 : 1;
   }
 }
 
 final class _RunCommand extends Command<int> {
-  _RunCommand() {
+  _RunCommand(this._pipeline) {
     argParser.addFlag(
       'dry-run',
       defaultsTo: true,
-      help: 'Runs discovery and gating offline without publishing.',
+      help: 'Runs discovery and gating without signing or deploying.',
     );
   }
+
+  final ChairsidePipelineService _pipeline;
 
   @override
   String get name => 'run';
@@ -193,27 +227,20 @@ final class _RunCommand extends Command<int> {
       'Runs the daily oncology research edition pipeline.';
 
   @override
-  Future<int> run() async {
-    final root = resolveRepoRoot();
-    final registry = SourceRegistry.fromFile(
-      p.join(root, 'config', 'sources.json'),
-    );
-    final dryRun = argResults!.flag('dry-run');
-    stdout.writeln(
-      'Daily edition pipeline initialized (${registry.sources.length} sources, dryRun=$dryRun).',
-    );
-    return 0;
-  }
+  Future<int> run() =>
+      _pipeline.runDailyEdition(dryRun: argResults!.flag('dry-run'));
 }
 
 final class _SweepCommand extends Command<int> {
-  _SweepCommand() {
+  _SweepCommand(this._pipeline) {
     argParser.addFlag(
       'dry-run',
       defaultsTo: true,
-      help: 'Validates lifeline seed records offline.',
+      help: 'Probes lifelines without writing updates to D1.',
     );
   }
+
+  final ChairsidePipelineService _pipeline;
 
   @override
   String get name => 'sweep';
@@ -223,21 +250,11 @@ final class _SweepCommand extends Command<int> {
       'Runs the weekly 24-lifeline and grant-status watchdog.';
 
   @override
-  Future<int> run() async {
-    final root = resolveRepoRoot();
-    final json = jsonDecode(
-      File(p.join(root, 'config', 'lifelines_seed.json')).readAsStringSync(),
-    ) as Map<String, Object?>;
-    final items = json['lifelines']! as List<Object?>;
-    stdout.writeln(
-      'Grant watchdog ready for ${items.length} lifeline programs.',
-    );
-    return 0;
-  }
+  Future<int> run() => _pipeline.runSweep(dryRun: argResults!.flag('dry-run'));
 }
 
 final class _BootstrapResetsCommand extends Command<int> {
-  _BootstrapResetsCommand() {
+  _BootstrapResetsCommand(this._pipeline) {
     argParser.addOption(
       'mode',
       allowed: ['estimate', 'synthesize-batch'],
@@ -245,6 +262,8 @@ final class _BootstrapResetsCommand extends Command<int> {
       help: 'Prints post-2027-01-01 TTS estimate or synthesizes up to 3 clips.',
     );
   }
+
+  final ChairsidePipelineService _pipeline;
 
   @override
   String get name => 'bootstrap-resets';
@@ -254,49 +273,28 @@ final class _BootstrapResetsCommand extends Command<int> {
       'Estimates cost or synthesizes up to 3 reset voice clips per run.';
 
   @override
-  Future<int> run() async {
-    final root = resolveRepoRoot();
-    final resets =
-        (jsonDecode(
-              File(p.join(root, 'config', 'resets_seed.json'))
-                  .readAsStringSync(),
-            ) as List<Object?>)
-            .map((e) => GroundedReset.fromJson(e! as Map<String, Object?>))
-            .toList();
-    var totalMicro = 0;
-    for (final r in resets) {
-      final estInTokens = (r.transcript.length + 3) ~/ 4;
-      totalMicro += SpendCalculator.flashTtsMicroUsd(
-        estInTokens,
-        r.durationSeconds,
-      );
-    }
-    stdout.writeln(
-      'Estimated 12-clip post-Jan-1-2027 TTS bootstrap cost: $totalMicro micro_usd '
-      '(USD ${(totalMicro / 1000000).toStringAsFixed(2)}).',
-    );
-    return 0;
-  }
+  Future<int> run() =>
+      _pipeline.runBootstrapResets(mode: argResults!.option('mode')!);
 }
 
 final class _OverrideCommand extends Command<int> {
-  _OverrideCommand() {
-    argParser.addOption(
-      'action',
-      allowed: [
-        'retract-story',
-        'correct-story',
-        'retire-lifeline',
-        'publish-edition',
-      ],
-      mandatory: true,
-    );
-    argParser.addOption('target-id', help: 'Target story or lifeline ID.');
-    argParser.addOption(
-      'note',
-      help: 'Public note recorded in corrections ledger.',
-    );
+  _OverrideCommand(this._pipeline) {
+    argParser
+      ..addOption(
+        'action',
+        allowed: [
+          'retract-story',
+          'correct-story',
+          'retire-lifeline',
+          'publish-edition',
+        ],
+        mandatory: true,
+      )
+      ..addOption('target-id', help: 'Target story or lifeline ID.')
+      ..addOption('note', help: 'Public note recorded in corrections ledger.');
   }
+
+  final ChairsidePipelineService _pipeline;
 
   @override
   String get name => 'override';
@@ -306,66 +304,79 @@ final class _OverrideCommand extends Command<int> {
       'Applies an owner-initiated retraction, correction, or publish action.';
 
   @override
-  Future<int> run() async {
-    final action = argResults!.option('action')!;
-    stdout.writeln('Override validated for action=$action.');
-    return 0;
-  }
+  Future<int> run() => _pipeline.runOverride(
+    action: argResults!.option('action')!,
+    targetId: argResults!.option('target-id'),
+    note: argResults!.option('note'),
+  );
 }
 
 final class _SpendReportCommand extends Command<int> {
-  _SpendReportCommand() {
+  _SpendReportCommand(this._pipeline) {
     argParser.addFlag(
       'enforce-caps',
       negatable: false,
-      help: 'Fails if configured caps exceed USD 15/mo.',
+      help: 'Fails if daily or monthly spend exceeds configured hard caps.',
     );
   }
+
+  final ChairsidePipelineService _pipeline;
 
   @override
   String get name => 'spend-report';
 
   @override
   String get description =>
-      'Prints Gemini spend cap thresholds and verifies USD 15/mo hard stop.';
+      'Queries D1 Gemini spend totals and enforces USD 15/mo hard stop.';
 
   @override
-  Future<int> run() async {
-    stdout.writeln(
-      'Monthly warn: ${SpendCalculator.monthlyWarnMicroUsd} micro_usd; '
-      'Monthly hard stop: ${SpendCalculator.monthlyHardStopMicroUsd} micro_usd; '
-      'Daily hard stop: ${SpendCalculator.dailyHardStopMicroUsd} micro_usd.',
-    );
-    return 0;
-  }
+  Future<int> run() =>
+      _pipeline.runSpendReport(enforceCaps: argResults!.flag('enforce-caps'));
 }
 
 final class _SmokeCommand extends Command<int> {
+  _SmokeCommand(this._pipeline) {
+    argParser
+      ..addFlag(
+        'live',
+        negatable: false,
+        help: 'Runs one capped gemini-3.5-flash-lite health check call.',
+      )
+      ..addFlag(
+        'offline',
+        negatable: false,
+        help: 'Validates key ring and spend caps without connecting to D1.',
+      );
+  }
+
+  final ChairsidePipelineService _pipeline;
+
   @override
   String get name => 'smoke';
 
   @override
   String get description =>
-      'Verifies config, key ring, and budget policy locally before live API calls.';
+      'Verifies config, key ring, D1 schema/seeds, and optional Gemini ping.';
 
   @override
-  Future<int> run() async {
-    final root = resolveRepoRoot();
-    final keys = jsonDecode(
-      File(p.join(root, 'config', 'edition_keys.json')).readAsStringSync(),
-    ) as Map<String, Object?>;
-    stdout.writeln('Smoke OK. Active signing key: ${keys["active_key_id"]}.');
-    return 0;
-  }
+  Future<int> run() => _pipeline.runSmoke(
+    live: argResults!.flag('live'),
+    offline: argResults!.flag('offline'),
+  );
 }
 
 final class _DeploySiteCommand extends Command<int> {
-  _DeploySiteCommand() {
+  _DeploySiteCommand(this._root, this._out, this._err, this._env) {
     argParser
       ..addOption('target', allowed: ['preview', 'production'], mandatory: true)
       ..addOption('site-dir', mandatory: true)
       ..addFlag('dry-run', defaultsTo: false, negatable: false);
   }
+
+  final String _root;
+  final StringSink _out;
+  final StringSink _err;
+  final Map<String, String> _env;
 
   @override
   String get name => 'deploy-site';
@@ -378,22 +389,21 @@ final class _DeploySiteCommand extends Command<int> {
   Future<int> run() async {
     final target = argResults!.option('target')!;
     final siteDir = argResults!.option('site-dir')!;
-    final root = resolveRepoRoot();
     if (argResults!.flag('dry-run')) {
       final meta = CloudflareDirectDeployer.buildWorkerMetadata(
         completionJwt: 'dry-run',
-        headersText: File(p.join(root, 'edge', 'site_headers'))
+        headersText: File(p.join(_root, 'edge', 'site_headers'))
             .readAsStringSync(),
       );
-      stdout.writeln(
+      _out.writeln(
         'Dry-run deploy target=$target dir=$siteDir metadata=${jsonEncode(meta)}',
       );
       return 0;
     }
-    final accountId = Platform.environment['CLOUDFLARE_ACCOUNT_ID'] ?? '';
-    final token = Platform.environment['CLOUDFLARE_API_TOKEN'] ?? '';
+    final accountId = _env['CLOUDFLARE_ACCOUNT_ID'] ?? '';
+    final token = _env['CLOUDFLARE_API_TOKEN'] ?? '';
     if (accountId.isEmpty || token.isEmpty) {
-      stderr.writeln('Missing CLOUDFLARE_ACCOUNT_ID or CLOUDFLARE_API_TOKEN.');
+      _err.writeln('Missing CLOUDFLARE_ACCOUNT_ID or CLOUDFLARE_API_TOKEN.');
       return 78;
     }
     final result =
@@ -405,9 +415,9 @@ final class _DeploySiteCommand extends Command<int> {
               ? 'chairside-site'
               : 'chairside-site-preview',
           assetsDir: siteDir,
-          headersPath: p.join(root, 'edge', 'site_headers'),
+          headersPath: p.join(_root, 'edge', 'site_headers'),
         );
-    stdout.writeln(
+    _out.writeln(
       'Deployed ${result.scriptName}: ${result.assetCount} assets, observability=${result.observabilityEnabled}',
     );
     return 0;

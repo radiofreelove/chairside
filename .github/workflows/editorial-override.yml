@@ -35,4 +35,8 @@ jobs:
           ACTION: ${{ inputs.action }}
           TARGET_ID: ${{ inputs.target_id }}
           NOTE: ${{ inputs.note }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_D1_DATABASE_ID: ${{ vars.CLOUDFLARE_D1_DATABASE_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          EDITION_SIGNING_KEY: ${{ secrets.EDITION_SIGNING_KEY }}
         run: dart run chairside_engine override --action "$ACTION" --target-id "$TARGET_ID" --note "$NOTE"

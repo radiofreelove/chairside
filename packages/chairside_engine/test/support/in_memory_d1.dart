@@ -1,0 +1,384 @@
+import 'package:chairside_engine/chairside_engine.dart';
+
+/// In-memory fake implementing [D1Queryable] for all 9 schema tables plus audio hashes.
+final class InMemoryD1Database implements D1Queryable {
+  /// All SQL statements executed against this fake database.
+  final List<String> executedSql = [];
+
+  /// Whether queries should fail closed with [D1Exception].
+  bool fail = false;
+
+  /// `seen_urls` keyed by `url_hash`.
+  final Map<String, Map<String, Object?>> seenUrls = {};
+
+  /// `candidates` keyed by `cluster_key`.
+  final Map<String, Map<String, Object?>> candidates = {};
+
+  /// `lifelines` keyed by `id`.
+  final Map<String, Map<String, Object?>> lifelines = {};
+
+  /// `published_items` keyed by `item_id`.
+  final Map<String, Map<String, Object?>> publishedItems = {};
+
+  /// `audio_assets` keyed by `clip_id`.
+  final Map<String, Map<String, Object?>> audioAssets = {};
+
+  /// `audio_asset_hashes` keyed by `filename`.
+  final Map<String, Map<String, Object?>> audioAssetHashes = {};
+
+  /// `corrections_ledger` keyed by `id`.
+  final Map<String, Map<String, Object?>> corrections = {};
+
+  /// `editions` keyed by `edition_date`.
+  final Map<String, Map<String, Object?>> editions = {};
+
+  /// `ai_spend_ledger` rows.
+  final List<Map<String, Object?>> spendLedger = [];
+
+  /// `pipeline_runs` keyed by `run_id`.
+  final Map<String, Map<String, Object?>> pipelineRuns = {};
+
+  int _nextSpendId = 1;
+
+  @override
+  Future<List<Map<String, Object?>>> query(
+    String sql, [
+    List<Object?> params = const [],
+  ]) async {
+    executedSql.add(sql);
+    if (fail) {
+      throw const D1Exception('D1 offline');
+    }
+    final normalized = sql.replaceAll(RegExp(r'\s+'), ' ').trim();
+    final upper = normalized.toUpperCase();
+
+    if (upper.startsWith('CREATE TABLE') || upper.startsWith('CREATE INDEX')) {
+      return const [];
+    }
+    if (normalized == 'SELECT 1 AS ok') {
+      return [
+        {'ok': 1},
+      ];
+    }
+    if (normalized.contains('FROM ai_spend_ledger WHERE utc_month = ?')) {
+      final utcDay = params[0]! as String;
+      final utcMonth = params[1]! as String;
+      var daily = 0;
+      var monthly = 0;
+      var calls = 0;
+      for (final row in spendLedger) {
+        if (row['utc_month'] == utcMonth) {
+          final amount = row['status'] == 'reserved'
+              ? (row['reserved_micro_usd']! as int)
+              : (row['cost_micro_usd']! as int);
+          monthly += amount;
+          if (row['utc_day'] == utcDay) {
+            daily += amount;
+            calls++;
+          }
+        }
+      }
+      return [
+        {'daily_total': daily, 'monthly_total': monthly, 'daily_calls': calls},
+      ];
+    }
+    if (upper.startsWith('INSERT INTO AI_SPEND_LEDGER')) {
+      final id = _nextSpendId++;
+      spendLedger.add({
+        'id': id,
+        'utc_month': params[0],
+        'utc_day': params[1],
+        'run_id': params[2],
+        'provider': 'google_gemini',
+        'stage': params[3],
+        'model_id': params[4],
+        'store_flag': 0,
+        'input_tokens': 0,
+        'output_tokens': 0,
+        'thought_tokens': 0,
+        'reserved_micro_usd': params[5],
+        'cost_micro_usd': params[6],
+        'status': 'reserved',
+        'created_at': params[7],
+      });
+      return [
+        {'id': id},
+      ];
+    }
+    if (upper.startsWith('UPDATE AI_SPEND_LEDGER')) {
+      final id = params[4]! as int;
+      final row = spendLedger.firstWhere((r) => r['id'] == id);
+      row['input_tokens'] = params[0];
+      row['output_tokens'] = params[1];
+      row['thought_tokens'] = params[2];
+      row['cost_micro_usd'] = params[3];
+      row['status'] = 'settled';
+      return const [];
+    }
+    if (upper.startsWith('INSERT OR IGNORE INTO LIFELINES')) {
+      final id = params[0]! as String;
+      lifelines.putIfAbsent(
+        id,
+        () => {
+          'id': id,
+          'name': params[1],
+          'category': params[2],
+          'kids_only': params[3],
+          'tagline': params[4],
+          'what_it_actually_is': params[5],
+          'who_really_qualifies': params[6],
+          'the_catch': params[7],
+          'apply_minutes': params[8],
+          'url': params[9],
+          'closed_regex_json': params[10],
+          'live_status': params[11],
+          'status_note': params[12],
+          'consecutive_fetch_failures': 0,
+          'last_checked_at': params[13],
+        },
+      );
+      return const [];
+    }
+    if (normalized.contains(
+      'SELECT id, consecutive_fetch_failures FROM lifelines',
+    )) {
+      return lifelines.values
+          .map(
+            (r) => {
+              'id': r['id'],
+              'consecutive_fetch_failures': r['consecutive_fetch_failures'],
+            },
+          )
+          .toList(growable: false);
+    }
+    if (normalized.contains('FROM lifelines ORDER BY id')) {
+      final sorted = lifelines.values.toList()
+        ..sort((a, b) => (a['id']! as String).compareTo(b['id']! as String));
+      return sorted;
+    }
+    if (upper.startsWith(
+      'UPDATE LIFELINES SET LIVE_STATUS = ?, STATUS_NOTE = ?, CONSECUTIVE_FETCH_FAILURES',
+    )) {
+      final id = params[4]! as String;
+      final row = lifelines[id];
+      if (row != null) {
+        row['live_status'] = params[0];
+        row['status_note'] = params[1];
+        row['consecutive_fetch_failures'] = params[2];
+        row['last_checked_at'] = params[3];
+      }
+      return const [];
+    }
+    if (upper.startsWith(
+      'UPDATE LIFELINES SET LIVE_STATUS = ?, STATUS_NOTE = ?, LAST_CHECKED_AT',
+    )) {
+      final id = params[3]! as String;
+      final row = lifelines[id];
+      if (row != null) {
+        row['live_status'] = params[0];
+        row['status_note'] = params[1];
+        row['last_checked_at'] = params[2];
+      }
+      return const [];
+    }
+    if (normalized.contains('FROM seen_urls WHERE url_hash = ?')) {
+      final row = seenUrls[params[0]! as String];
+      return row == null
+          ? const []
+          : [
+              {'url_hash': row['url_hash']},
+            ];
+    }
+    if (upper.startsWith('INSERT OR REPLACE INTO SEEN_URLS')) {
+      final key = params[0]! as String;
+      seenUrls[key] = {
+        'url_hash': key,
+        'source_id': params[1],
+        'canonical_url': params[2],
+        'first_seen_at': params[3],
+        'status': params[4],
+        'drop_reason': params[5],
+      };
+      return const [];
+    }
+    if (upper.startsWith('INSERT OR REPLACE INTO CANDIDATES')) {
+      final key = params[0]! as String;
+      candidates[key] = {
+        'cluster_key': key,
+        'stream': params[1],
+        'source_id': params[2],
+        'url': params[3],
+        'title': params[4],
+        'published_on': params[5],
+        'source_text': params[6],
+        'license_tier': params[7],
+        'retry_count': 0,
+        'pipeline_status': params[8],
+        'decision_at': params[9],
+        'source_text_purged_at': null,
+      };
+      return const [];
+    }
+    if (upper.startsWith('UPDATE CANDIDATES SET SOURCE_TEXT = NULL')) {
+      final nowIso = params[0]! as String;
+      final cutoffIso = params[1]! as String;
+      final cutoff = DateTime.parse(cutoffIso).toUtc();
+      for (final row in candidates.values) {
+        final tier = row['license_tier'] as String?;
+        final text = row['source_text'];
+        final decRaw = row['decision_at'] as String?;
+        if (tier != 'public_domain' && text != null && decRaw != null) {
+          final dec = DateTime.parse(decRaw).toUtc();
+          if (dec.isBefore(cutoff)) {
+            row['source_text'] = null;
+            row['source_text_purged_at'] = nowIso;
+          }
+        }
+      }
+      return const [];
+    }
+    if (upper.startsWith('INSERT OR REPLACE INTO PUBLISHED_ITEMS')) {
+      final id = params[0]! as String;
+      publishedItems[id] = {
+        'item_id': id,
+        'item_kind': params[1],
+        'edition_date': params[2],
+        'item_json': params[3],
+        'a2ui_surface_json': params[4],
+        'audit_json': params[5],
+        'status': params[6],
+        'updated_at': params[7],
+      };
+      return const [];
+    }
+    if (normalized.contains('FROM published_items WHERE item_id = ?')) {
+      final row = publishedItems[params[0]! as String];
+      return row == null ? const [] : [Map<String, Object?>.from(row)];
+    }
+    if (normalized.contains('FROM published_items ORDER BY')) {
+      final rows = publishedItems.values.toList()
+        ..sort((a, b) {
+          final cmp = (b['edition_date']! as String).compareTo(
+            a['edition_date']! as String,
+          );
+          if (cmp != 0) {
+            return cmp;
+          }
+          return (a['item_id']! as String).compareTo(b['item_id']! as String);
+        });
+      return rows.map((r) => Map<String, Object?>.from(r)).toList();
+    }
+    if (upper.startsWith('UPDATE PUBLISHED_ITEMS SET ITEM_JSON = ?')) {
+      final id = params[3]! as String;
+      final row = publishedItems[id];
+      if (row != null) {
+        row['item_json'] = params[0];
+        row['status'] = params[1];
+        row['updated_at'] = params[2];
+      }
+      return const [];
+    }
+    if (upper.startsWith('INSERT OR REPLACE INTO CORRECTIONS_LEDGER')) {
+      final id = params[0]! as String;
+      corrections[id] = {
+        'id': id,
+        'target_id': params[1],
+        'action_kind': params[2],
+        'public_note': params[3],
+        'created_at': params[4],
+      };
+      return const [];
+    }
+    if (normalized.contains('FROM corrections_ledger ORDER BY')) {
+      final rows = corrections.values.toList()
+        ..sort(
+          (a, b) => (b['created_at']! as String).compareTo(
+            a['created_at']! as String,
+          ),
+        );
+      return rows;
+    }
+    if (upper.startsWith('INSERT OR REPLACE INTO AUDIO_ASSETS')) {
+      final id = params[0]! as String;
+      audioAssets[id] = {
+        'clip_id': id,
+        'reset_id': params[1],
+        'version': params[2],
+        'sha256': params[3],
+        'filename': params[4],
+        'bytes': params[5],
+        'duration_seconds': params[6],
+        'voice_id': params[7],
+        'transcript_sha256': params[8],
+        'uploaded_at': params[9],
+      };
+      return const [];
+    }
+    if (normalized.contains('FROM audio_assets ORDER BY')) {
+      return audioAssets.values.toList(growable: false);
+    }
+    if (upper.startsWith('INSERT OR REPLACE INTO AUDIO_ASSET_HASHES')) {
+      final filename = params[0]! as String;
+      audioAssetHashes[filename] = {
+        'filename': filename,
+        'blake3_hash': params[1],
+        'bytes': params[2],
+        'sha256': params[3],
+        'updated_at': params[4],
+      };
+      return const [];
+    }
+    if (normalized.contains('FROM audio_asset_hashes')) {
+      return audioAssetHashes.values.toList(growable: false);
+    }
+    if (upper.startsWith('INSERT OR REPLACE INTO EDITIONS')) {
+      final date = params[0]! as String;
+      editions[date] = {
+        'edition_date': date,
+        'published_at': params[1],
+        'key_id': params[2],
+        'payload_sha256': params[3],
+        'envelope_json': params[4],
+      };
+      return const [];
+    }
+    if (normalized.contains(
+      'FROM editions ORDER BY published_at DESC LIMIT 1',
+    )) {
+      if (editions.isEmpty) {
+        return const [];
+      }
+      final rows = editions.values.toList()
+        ..sort(
+          (a, b) => (b['published_at']! as String).compareTo(
+            a['published_at']! as String,
+          ),
+        );
+      return [rows.first];
+    }
+    if (normalized.contains('FROM editions ORDER BY edition_date DESC')) {
+      final rows = editions.values.toList()
+        ..sort(
+          (a, b) => (b['edition_date']! as String).compareTo(
+            a['edition_date']! as String,
+          ),
+        );
+      return rows;
+    }
+    if (upper.startsWith('INSERT OR REPLACE INTO PIPELINE_RUNS')) {
+      final runId = params[0]! as String;
+      pipelineRuns[runId] = {
+        'run_id': runId,
+        'job_type': params[1],
+        'started_at': params[2],
+        'finished_at': params[3],
+        'status': params[4],
+        'counts_json': params[5],
+        'gemini_micro_usd': params[6],
+        'error_summary': params[7],
+      };
+      return const [];
+    }
+    throw StateError('Unhandled fake D1 SQL: $normalized');
+  }
+}

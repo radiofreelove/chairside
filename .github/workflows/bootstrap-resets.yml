@@ -26,6 +26,11 @@ jobs:
       - run: dart pub get
       - env:
           MODE: ${{ inputs.mode }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_D1_DATABASE_ID: ${{ vars.CLOUDFLARE_D1_DATABASE_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MONTHLY_HARD_CAP_MICRO_USD: ${{ vars.GEMINI_MONTHLY_HARD_CAP_MICRO_USD }}
+          GEMINI_MONTHLY_WARN_MICRO_USD: ${{ vars.GEMINI_MONTHLY_WARN_MICRO_USD }}
+          GEMINI_DAILY_HARD_CAP_MICRO_USD: ${{ vars.GEMINI_DAILY_HARD_CAP_MICRO_USD }}
         run: dart run chairside_engine bootstrap-resets --mode "$MODE"

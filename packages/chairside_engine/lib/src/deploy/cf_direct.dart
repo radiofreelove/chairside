@@ -78,10 +78,18 @@ final class CloudflareDirectDeployer {
   }
 
   /// Uploads static files from [assetsDir] and deploys [scriptName].
+  ///
+  /// When [preservedManifest] is provided, existing asset paths (such as
+  /// immutable `/audio/v1/*.m4a` clips and archived editions) are retained in
+  /// the Worker manifest. If Cloudflare asks to re-upload a preserved hash not
+  /// present on disk, [missingAssetFetcher] supplies its bytes fail-closed.
   Future<CfDeployResult> deployDirectory({
     required String scriptName,
     required String assetsDir,
     required String headersPath,
+    Map<String, ({String hash, int size})> preservedManifest = const {},
+    Future<List<int>?> Function(String assetPath, String hash)?
+    missingAssetFetcher,
   }) async {
     final root = Directory(assetsDir);
     if (!root.existsSync()) {
@@ -90,6 +98,7 @@ final class CloudflareDirectDeployer {
     final headersText = File(headersPath).readAsStringSync();
     final manifest = <String, Map<String, Object?>>{};
     final hashToFile = <String, ({File file, String relPath})>{};
+    final hashToPreservedPath = <String, String>{};
 
     final files =
         root
@@ -105,6 +114,16 @@ final class CloudflareDirectDeployer {
       final hash = computeAssetHash(bytes, rel);
       manifest['/$rel'] = {'hash': hash, 'size': bytes.length};
       hashToFile[hash] = (file: file, relPath: rel);
+    }
+
+    for (final entry in preservedManifest.entries) {
+      final normalizedPath = entry.key.startsWith('/')
+          ? entry.key
+          : '/${entry.key}';
+      manifest.putIfAbsent(normalizedPath, () {
+        hashToPreservedPath[entry.value.hash] = normalizedPath;
+        return {'hash': entry.value.hash, 'size': entry.value.size};
+      });
     }
 
     final sessionUri = Uri.parse(
@@ -138,9 +157,21 @@ final class CloudflareDirectDeployer {
       uploadReq.headers['Authorization'] = 'Bearer $completionJwt';
       for (final hash in hashes) {
         final item = hashToFile[hash];
-        if (item == null) continue;
-        final b64 = base64Encode(item.file.readAsBytesSync());
-        uploadReq.fields[hash] = b64;
+        if (item != null) {
+          uploadReq.fields[hash] = base64Encode(item.file.readAsBytesSync());
+          continue;
+        }
+        final preservedPath = hashToPreservedPath[hash];
+        if (preservedPath == null || missingAssetFetcher == null) {
+          throw StateError('Upload requested missing asset hash $hash.');
+        }
+        final fetched = await missingAssetFetcher(preservedPath, hash);
+        if (fetched == null) {
+          throw StateError(
+            'Fallback fetcher returned null for preserved asset $preservedPath.',
+          );
+        }
+        uploadReq.fields[hash] = base64Encode(fetched);
       }
       final streamed = await _http.send(uploadReq);
       final body = await streamed.stream.bytesToString();

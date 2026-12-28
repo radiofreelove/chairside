@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: "17 10 * * 1"
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Probe lifelines without updating D1"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -19,4 +24,14 @@ jobs:
         with:
           sdk: "3.14.0"
       - run: dart pub get
-      - run: dart run chairside_engine sweep --dry-run
+      - env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_D1_DATABASE_ID: ${{ vars.CLOUDFLARE_D1_DATABASE_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          DRY_RUN: ${{ inputs.dry_run || false }}
+        run: |
+          if [ "$DRY_RUN" = "true" ]; then
+            dart run chairside_engine sweep --dry-run
+          else
+            dart run chairside_engine sweep --no-dry-run
+          fi
