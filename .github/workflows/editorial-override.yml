@@ -55,8 +55,12 @@ jobs:
           EDITION_SIGNING_KEY: ${{ secrets.EDITION_SIGNING_KEY }}
         run: |
           rm -f /tmp/chairside-signed-edition.json
+          set +e
           dart run chairside_engine override --action "$ACTION" --target-id "$TARGET_ID" --note "$NOTE" --out-envelope /tmp/chairside-signed-edition.json
+          override_rc=$?
+          set -e
           if [ -s /tmp/chairside-signed-edition.json ]; then
             dart run chairside_site --edition-envelope /tmp/chairside-signed-edition.json
             dart run chairside_engine deploy-site --target production --site-dir apps/chairside_site/build/site
           fi
+          exit "$override_rc"

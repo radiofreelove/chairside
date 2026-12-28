@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:http/http.dart' as http;
+import 'package:http/io_client.dart';
 
 /// Error raised when an outbound request violates SSRF, HTTPS, or size policy.
 final class SafeHttpException implements Exception {
@@ -110,19 +111,21 @@ final class SafeHttpResponse {
   final Map<String, String> headers;
 }
 
-/// Hardened HTTPS-only HTTP client enforcing SSRF, redirect, rate, and size caps.
+typedef _PinnedTarget = ({String host, List<InternetAddress> addresses});
+
+/// Hardened HTTPS-only HTTP client enforcing SSRF, DNS pinning, redirect, rate, and size caps.
 final class SafeHttpClient {
-  /// Creates a safe HTTP client with injectable DNS lookup and transport.
+  /// Creates a safe HTTP client with injectable DNS lookup, socket connector, and transport.
   SafeHttpClient({
     http.Client? client,
     Future<List<InternetAddress>> Function(String host)? lookup,
+    this.socketConnector,
     this.maxRedirects = 5,
     this.maxBodyBytes = 5 * 1024 * 1024,
     this.timeout = const Duration(seconds: 30),
     this.maxSourceChars = 12000,
     Set<String>? blockedHosts,
-  }) : _client = client ?? http.Client(),
-       _lookup = lookup ?? InternetAddress.lookup,
+  }) : _lookup = lookup ?? InternetAddress.lookup,
        _blockedHosts =
            blockedHosts ??
            const {
@@ -135,11 +138,23 @@ final class SafeHttpClient {
              'prweb.com',
              'newsfilecorp.com',
              'newsdirect.com',
-           };
+           } {
+    _client = client ?? _buildPinnedIoClient();
+  }
 
-  final http.Client _client;
+  static final Object _pinnedZoneKey = Object();
+
+  late final http.Client _client;
   final Future<List<InternetAddress>> Function(String host) _lookup;
   final Set<String> _blockedHosts;
+
+  /// Optional socket connector override used by DNS-pinning unit tests when [client] is omitted.
+  final Future<Socket> Function(
+    InternetAddress address,
+    int port,
+    String sniHost,
+  )?
+  socketConnector;
 
   /// Maximum manual redirect hops.
   final int maxRedirects;
@@ -153,15 +168,7 @@ final class SafeHttpClient {
   /// Character cap applied when reading public source text (`12,000` chars).
   final int maxSourceChars;
 
-  /// Validates [uri] against HTTPS port 443, blocked hosts, and global IP DNS rules.
-  Future<void> validateUri(Uri uri, {Duration? remainingTimeout}) async {
-    if (uri.scheme.toLowerCase() != 'https') {
-      throw SafeHttpException('Blocked non-HTTPS scheme: ${uri.scheme}.');
-    }
-    final port = uri.hasPort ? uri.port : 443;
-    if (port != 443) {
-      throw SafeHttpException('Blocked non-443 port: $port.');
-    }
+  static String _normalizeHost(Uri uri) {
     var host = uri.host.toLowerCase();
     while (host.endsWith('.')) {
       host = host.substring(0, host.length - 1);
@@ -169,6 +176,80 @@ final class SafeHttpClient {
     if (host.startsWith('[') && host.endsWith(']')) {
       host = host.substring(1, host.length - 1);
     }
+    return host;
+  }
+
+  IOClient _buildPinnedIoClient() {
+    final httpClient = HttpClient()
+      ..findProxy = ((_) => 'DIRECT')
+      ..connectionFactory = (Uri uri, String? proxyHost, int? proxyPort) {
+        final normalized = _normalizeHost(uri);
+        var cancelled = false;
+        Socket? openedSocket;
+        final future = (() async {
+          final zonePinned = Zone.current[_pinnedZoneKey] as _PinnedTarget?;
+          final pinned = (zonePinned != null && zonePinned.host == normalized)
+              ? zonePinned
+              : await validateUri(uri);
+          Object? lastError;
+          StackTrace? lastStack;
+          for (final addr in pinned.addresses) {
+            if (cancelled) {
+              throw const SocketException('Connection cancelled.');
+            }
+            try {
+              final Socket socket;
+              if (socketConnector != null) {
+                socket = await socketConnector!(addr, 443, pinned.host);
+              } else {
+                final tcp = await Socket.connect(addr, 443, timeout: timeout);
+                try {
+                  socket = await SecureSocket.secure(tcp, host: pinned.host);
+                } catch (_) {
+                  tcp.destroy();
+                  rethrow;
+                }
+              }
+              if (cancelled) {
+                socket.destroy();
+                throw const SocketException('Connection cancelled.');
+              }
+              openedSocket = socket;
+              return socket;
+            } on SocketException catch (e, st) {
+              lastError = e;
+              lastStack = st;
+            }
+          }
+          if (lastError != null && lastStack != null) {
+            Error.throwWithStackTrace(lastError, lastStack);
+          }
+          throw SafeHttpException('No validated addresses for ${pinned.host}.');
+        })();
+        return Future.value(
+          ConnectionTask.fromSocket<Socket>(future, () {
+            cancelled = true;
+            openedSocket?.destroy();
+          }),
+        );
+      };
+    return IOClient(httpClient);
+  }
+
+  /// Validates [uri] against HTTPS port 443, blocked hosts, and global IP DNS rules,
+  /// returning the normalized host and IPv4-first validated [InternetAddress] list.
+  Future<({String host, List<InternetAddress> addresses})> validateUri(
+    Uri uri, {
+    Duration? remainingTimeout,
+  }) async {
+    if (uri.scheme.toLowerCase() != 'https') {
+      throw SafeHttpException('Blocked non-HTTPS scheme: ${uri.scheme}.');
+    }
+    final port = uri.hasPort ? uri.port : 443;
+    if (port != 443) {
+      throw SafeHttpException('Blocked non-443 port: $port.');
+    }
+    final host = _normalizeHost(uri);
     if (host.isEmpty || host == 'localhost' || host.endsWith('.localhost')) {
       throw SafeHttpException('Blocked invalid or local host: "$host".');
     }
@@ -180,7 +261,7 @@ final class SafeHttpClient {
       if (!isGlobalIpAddress(literal)) {
         throw SafeHttpException('Blocked non-global IP literal: $host.');
       }
-      return;
+      return (host: host, addresses: [literal]);
     }
     final lookupFuture = _lookup(host);
     final addresses = remainingTimeout != null
@@ -196,6 +277,11 @@ final class SafeHttpClient {
         );
       }
     }
+    final ordered = <InternetAddress>[
+      ...addresses.where((a) => a.type == InternetAddressType.IPv4),
+      ...addresses.where((a) => a.type != InternetAddressType.IPv4),
+    ];
+    return (host: host, addresses: ordered);
   }
 
   Duration _remaining(DateTime deadline) {
@@ -224,7 +310,7 @@ final class SafeHttpClient {
     );
   }
 
-  /// Fetches raw bytes from [initialUrl] with manual redirect re-validation.
+  /// Fetches raw bytes from [initialUrl] with manual redirect re-validation and DNS pinning.
   Future<
     ({
       int statusCode,
@@ -237,11 +323,17 @@ final class SafeHttpClient {
     final deadline = DateTime.now().add(timeout);
     var current = initialUrl;
     for (var hop = 0; hop <= maxRedirects; hop++) {
-      await validateUri(current, remainingTimeout: _remaining(deadline));
+      final pinned = await validateUri(
+        current,
+        remainingTimeout: _remaining(deadline),
+      );
       final req = http.Request('GET', current)..followRedirects = false;
       req.headers['User-Agent'] =
           'ChairsideBot/1.0 (+https://readchairside.com/support)';
-      final streamed = await _client.send(req).timeout(_remaining(deadline));
+      final streamed = await runZoned(
+        () => _client.send(req),
+        zoneValues: {_pinnedZoneKey: pinned},
+      ).timeout(_remaining(deadline));
       if (streamed.statusCode >= 300 && streamed.statusCode < 400) {
         final loc = streamed.headers['location'];
         if (loc == null || loc.isEmpty) {

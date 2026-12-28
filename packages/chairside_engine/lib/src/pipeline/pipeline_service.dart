@@ -263,6 +263,7 @@ final class ChairsidePipelineService {
       'monthly=${summary.monthlyMicroUsd}/${caps.monthlyHardCap} micro_usd '
       '(warn=${caps.monthlyWarnThreshold}).',
     );
+    var staleEdition = false;
     if ((_env['AUTOPUBLISH_ENABLED'] ?? '').trim().toLowerCase() == 'true') {
       final latest = await repo.getLatestEdition();
       final latestDt = latest == null
@@ -270,6 +271,7 @@ final class ChairsidePipelineService {
           : DateTime.tryParse(latest.publishedAt)?.toUtc();
       if (latestDt == null ||
           _clock().toUtc().difference(latestDt) > const Duration(hours: 36)) {
+        staleEdition = true;
         _err.writeln(
           'WARNING stale-edition: AUTOPUBLISH_ENABLED is true and newest edition is older than 36 hours '
           '(last=${latest?.publishedAt ?? "none"}).',
@@ -299,6 +301,9 @@ final class ChairsidePipelineService {
         '(${summary.dailyMicroUsd} >= ${caps.dailyHardCap} micro_usd).',
       );
       return 1;
+    }
+    if (enforceCaps && staleEdition) {
+      return 2;
     }
     return 0;
   }
@@ -764,6 +769,7 @@ final class ChairsidePipelineService {
             String envelopeJson,
           })
         >[];
+    final archiveErrors = <String>[];
     String? targetTitle;
     CorrectionEntry? createdEntry;
     if (action == 'retract-story' ||
@@ -794,7 +800,8 @@ final class ChairsidePipelineService {
       await repo.insertCorrection(createdEntry);
 
       // Re-sign any archived editions containing cleanTarget so old JSON files
-      // never continue serving retracted text. Fail closed if re-signing fails.
+      // never continue serving retracted text. Collect errors and still deploy
+      // latest.json first so the live retraction is never blocked.
       final keySet = _loadKeySet();
       final signer = EditionSigner.fromPkcs8Pem(
         keyId: keySet.activeKeyId,
@@ -815,10 +822,9 @@ final class ChairsidePipelineService {
             rawEnvelopeBytes: Uint8List.fromList(utf8.encode(ed.envelopeJson)),
           );
         } catch (e) {
-          _err.writeln(
-            'ERROR: Failed to verify archive ${ed.editionDate} for re-signing: $e',
-          );
-          return 1;
+          _err.writeln('WARNING archive-resign (${ed.editionDate}): $e');
+          archiveErrors.add('${ed.editionDate}: $e');
+          continue;
         }
         final hasStory = parsed.stories.any((s) => s.id == cleanTarget);
         final hasDrop = parsed.drops.any((d) => d.id == cleanTarget);
@@ -900,10 +906,9 @@ final class ChairsidePipelineService {
             envelopeJson: reEnvJson,
           ));
         } catch (e) {
-          _err.writeln(
-            'ERROR: Failed to re-sign archive ${ed.editionDate}: $e',
-          );
-          return 1;
+          _err.writeln('WARNING archive-resign (${ed.editionDate}): $e');
+          archiveErrors.add('${ed.editionDate}: $e');
+          continue;
         }
       }
     } else if (action == 'retire-lifeline') {
@@ -944,11 +949,14 @@ final class ChairsidePipelineService {
       jobType: 'editorial_override',
       startedAtUtc: now,
       finishedAtUtc: _clock().toUtc(),
-      status: 'succeeded',
+      status: archiveErrors.isEmpty
+          ? 'succeeded'
+          : 'succeeded_with_archive_warnings',
       counts: {
         'action': action,
         'target_id': cleanTarget,
         'resigned_archives': updatedArchives.length,
+        'archive_errors': archiveErrors.length,
         'deployed_assets': deployResult.assetCount,
       },
     );
@@ -962,7 +970,7 @@ final class ChairsidePipelineService {
       'Override $action applied and deployed to ${deployResult.scriptName} '
       '(${deployResult.assetCount} assets, observability=${deployResult.observabilityEnabled}).',
     );
-    return 0;
+    return archiveErrors.isEmpty ? 0 : 1;
   }
 
   /// Runs the daily oncology discovery, cross-tier audit, signing, purge, and deploy pipeline.
@@ -1114,9 +1122,9 @@ final class ChairsidePipelineService {
             perCallCapMicroUsd: SpendCalculator.perCallTextHardStopMicroUsd,
           );
           totalSpend += triageRes.costMicroUsd;
-          consecutiveTransientErrors = 0;
           final triageJson = _parseJsonObject(triageRes.text);
           if (triageJson['keep'] != true) {
+            consecutiveTransientErrors = 0;
             if (!dryRun) {
               await repo.recordSeenUrl(
                 urlHash: candidate.clusterKey,
@@ -1145,6 +1153,7 @@ final class ChairsidePipelineService {
           final isDrop =
               candidate.stream == 'drop' || triageJson['stream'] == 'drop';
           if (isDrop && acceptedDrops.length >= 4) {
+            consecutiveTransientErrors = 0;
             continue;
           }
           final isSupportive =
@@ -1153,6 +1162,7 @@ final class ChairsidePipelineService {
           if (!isDrop &&
               (acceptedStories.length >= 6 ||
                   (isSupportive && supportiveCount >= 2))) {
+            consecutiveTransientErrors = 0;
             continue;
           }
 
@@ -1238,6 +1248,7 @@ final class ChairsidePipelineService {
             );
           }
           if (stage5Findings.isNotEmpty) {
+            consecutiveTransientErrors = 0;
             quarantinedCount++;
             if (!dryRun) {
               await _quarantineCandidate(
@@ -1306,6 +1317,7 @@ final class ChairsidePipelineService {
             ),
           );
           if (postAuditFindings.isNotEmpty) {
+            consecutiveTransientErrors = 0;
             quarantinedCount++;
             if (!dryRun) {
               await _quarantineCandidate(
@@ -1339,6 +1351,7 @@ final class ChairsidePipelineService {
             ...compiledEditionCheck,
           ]);
           if (surfaceFindings.isNotEmpty) {
+            consecutiveTransientErrors = 0;
             quarantinedCount++;
             if (!dryRun) {
               await _quarantineCandidate(
@@ -1421,6 +1434,28 @@ final class ChairsidePipelineService {
             );
             break;
           }
+        } on GeminiConfigException catch (e) {
+          _err.writeln(
+            'ERROR gemini-config: $e; aborting run without recording seen_urls.',
+          );
+          await repo.recordPipelineRun(
+            runId: runId,
+            jobType: dryRun ? 'daily_edition_dry_run' : 'daily_edition',
+            startedAtUtc: startedAt,
+            finishedAtUtc: _clock().toUtc(),
+            status: 'failed_gemini_config',
+            counts: {
+              'discovered': discovery.candidates.length,
+              'deduped': dedupedCount,
+              'prefilter_dropped': prefilterDropped,
+              'quarantined': quarantinedCount,
+              'stories': acceptedStories.length,
+              'drops': acceptedDrops.length,
+              'status_code': e.statusCode,
+            },
+            geminiMicroUsd: totalSpend,
+          );
+          return 78;
         } catch (e) {
           if (e is StateError && e.message.contains('SpendBudgetGuard')) {
             rethrow;

@@ -895,4 +895,180 @@ void main() {
       expect(find.text('Saved trial headline.'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'marks saved story retracted from edition corrections when omitted from stories and persists to PDF',
+    (tester) async {
+      final tempDir = Directory.systemTemp.createTempSync('chairside_r3_ret_');
+      addTearDown(() {
+        if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+      });
+      final support = '${tempDir.path}/support';
+      final caches = '${tempDir.path}/caches';
+      final bridge = FakeHostBridge(supportDir: support, cachesDir: caches);
+      final seed = ChairsideSeedBundle.builtIn();
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final storyToRetract = _fixtureStory(
+        id: 'story-corr-ret-1',
+        headline: 'Initial saved dispatch headline.',
+      );
+      final clientDay1 = (await tester.runAsync(
+        () => _mockEditionClient(
+          EditionPayload(
+            publishedAt: DateTime.utc(2026, 12, 28, 15),
+            editionDate: '2026-12-28',
+            summary: 'Day 1 edition.',
+            stories: [storyToRetract],
+            drops: const [],
+            lifelines: seed.lifelines,
+            resets: seed.resets,
+            corrections: const [],
+          ),
+        ),
+      ))!;
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(
+            size: Size(390, 844),
+            textScaler: TextScaler.linear(1.0),
+            disableAnimations: true,
+          ),
+          child: ChairsideApp(
+            key: const ValueKey('r3-ret-1'),
+            hostBridge: bridge,
+            seedBundle: seed,
+            editionClient: clientDay1,
+          ),
+        ),
+      );
+      await _settleIo(tester);
+
+      await tester.ensureVisible(find.text('Save'));
+      await tester.tap(find.text('Save'));
+      await _settleIo(tester);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      final clientDay2 = (await tester.runAsync(
+        () => _mockEditionClient(
+          EditionPayload(
+            publishedAt: DateTime.utc(2026, 12, 29, 15),
+            editionDate: '2026-12-29',
+            summary: 'Day 2 edition with retraction.',
+            stories: const [],
+            drops: const [],
+            lifelines: seed.lifelines,
+            resets: seed.resets,
+            corrections: const [
+              CorrectionEntry(
+                id: 'corr-r3-1',
+                targetId: 'story-corr-ret-1',
+                actionKind: 'retract-story',
+                publicNote: 'Retracted due to updated trial erratum.',
+                createdAt: '2026-12-29T15:00:00Z',
+              ),
+            ],
+          ),
+        ),
+      ))!;
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(
+            size: Size(390, 844),
+            textScaler: TextScaler.linear(1.0),
+            disableAnimations: true,
+          ),
+          child: ChairsideApp(
+            key: const ValueKey('r3-ret-2'),
+            hostBridge: bridge,
+            seedBundle: seed,
+            editionClient: clientDay2,
+          ),
+        ),
+      );
+      await _settleIo(tester);
+
+      await tester.tap(find.text(AppCopy.pillarPrepAndShield).last);
+      await tester.pump();
+      expect(find.text('RETRACTED'), findsOneWidget);
+      expect(
+        find.text('Retracted due to updated trial erratum.'),
+        findsOneWidget,
+      );
+
+      final store = ChairsideLocalStore(supportDir: support, cachesDir: caches);
+      final loaded = await tester.runAsync(
+        () => store.loadState(const ChairsideState()),
+      );
+      expect(loaded, isNotNull);
+      expect(loaded!.savedStories.single.retracted, isTrue);
+      expect(
+        loaded.savedStories.single.correctionNote,
+        equals('Retracted due to updated trial erratum.'),
+      );
+
+      final pdfBytes = (await tester.runAsync(
+        () => VisitPrepPdfBuilder().buildPdf(
+          savedStories: loaded.savedStories,
+          questions: loaded.state.questions,
+          visitNotes: loaded.state.visitNotes,
+          triage: loaded.state.triage,
+          medsAndLogistics: loaded.medsAndLogistics,
+        ),
+      ))!;
+      expect(pdfBytes.length, greaterThan(100));
+    },
+  );
+
+  testWidgets(
+    'keeps Horizon Pacer and countdown running after voice finishes until Stop pacer',
+    (tester) async {
+      final bridge = FakeHostBridge(supportDir: '', cachesDir: '');
+      final seed = ChairsideSeedBundle.builtIn();
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(
+            size: Size(390, 844),
+            textScaler: TextScaler.linear(1.0),
+            disableAnimations: false,
+          ),
+          child: ChairsideApp(
+            key: const ValueKey('r3-pacer-1'),
+            hostBridge: bridge,
+            seedBundle: seed,
+            initialPillarIndex: 2,
+          ),
+        ),
+      );
+      await tester.pump();
+
+      await tester.ensureVisible(find.text('Play voice').first);
+      await tester.tap(find.text('Play voice').first);
+      await tester.pump();
+      expect(find.text('Stop voice'), findsOneWidget);
+
+      await tester.pump(const Duration(seconds: 2));
+      expect(find.textContaining('00:02 / '), findsOneWidget);
+
+      bridge.simulateAudioFinished();
+      await tester.pump();
+      expect(find.text('Play voice'), findsWidgets);
+      expect(find.text('Stop pacer'), findsOneWidget);
+
+      await tester.pump(const Duration(seconds: 3));
+      expect(find.textContaining('00:05 / '), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Stop pacer'));
+      await tester.tap(find.text('Stop pacer'));
+      await tester.pumpAndSettle();
+      expect(find.text('Stop pacer'), findsNothing);
+    },
+  );
 }
