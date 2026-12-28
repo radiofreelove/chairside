@@ -44,6 +44,7 @@ Future<({String pem, EditionKeySet keySet})> _generateTestEd25519() async {
 http.Response _geminiTextResponse(Map<String, Object?> jsonBody) =>
     http.Response(
       jsonEncode({
+        'status': 'completed',
         'usage': {
           'total_input_tokens': 120,
           'total_output_tokens': 180,
@@ -94,7 +95,7 @@ void main() {
   });
 
   test(
-    'smoke initializes D1 schema/seeds and --live pings gemini-3.5-flash-lite',
+    'smoke initializes D1 schema/seeds and --live pings all 3 text models',
     () async {
       final d1 = InMemoryD1Database();
       final geminiCalls = <String>[];
@@ -131,8 +132,12 @@ void main() {
       );
       expect(exit, equals(0), reason: err.toString());
       expect(d1.lifelines.length, equals(24));
-      expect(geminiCalls, equals(['gemini-3.5-flash-lite']));
-      expect(d1.spendLedger.single['status'], equals('settled'));
+      expect(
+        geminiCalls,
+        equals(['gemini-3.5-flash-lite', 'gemini-helium', 'gemini-4-neon']),
+      );
+      expect(d1.spendLedger.length, equals(3));
+      expect(d1.spendLedger.every((row) => row['status'] == 'settled'), isTrue);
       expect(out.toString(), contains('Smoke OK'));
     },
   );
@@ -217,7 +222,7 @@ void main() {
       lookup: (_) async => [InternetAddress('93.184.216.34')],
       client: MockClient((req) async {
         final host = req.url.host;
-        if (host.contains('panfoundation')) {
+        if (host.contains('cleaningforareason')) {
           return http.Response('This fund is currently closed.', 200);
         }
         if (host.contains('dollarfor')) {
@@ -246,7 +251,14 @@ void main() {
       ),
     );
     expect(exit, equals(0));
-    expect(d1.lifelines['pan-foundation']!['live_status'], equals('paused'));
+    expect(
+      d1.lifelines['cleaning-for-a-reason']!['live_status'],
+      equals('paused'),
+    );
+    expect(
+      d1.lifelines['totalassist']!['live_status'],
+      equals('verify_on_site'),
+    );
     expect(
       d1.lifelines['dollar-for']!['live_status'],
       equals('verify_on_site'),
@@ -329,6 +341,7 @@ void main() {
       );
       return http.Response(
         jsonEncode({
+          'status': 'completed',
           'usage': {
             'total_input_tokens': 180,
             'total_output_tokens': 500,
@@ -506,7 +519,7 @@ void main() {
           return http.Response(
             jsonEncode({
               'esearchresult': {
-                'idlist': ['9990001', '9990002'],
+                'idlist': ['9990001', '9990002', '9990003'],
               },
             }),
             200,
@@ -517,12 +530,18 @@ void main() {
           return http.Response(
             '<PubmedArticleSet>'
             '<PubmedArticle><MedlineCitation><PMID>9990001</PMID>'
-            '<Article><ArticleTitle>Already seen study</ArticleTitle></Article>'
+            '<Article><ArticleTitle>Already seen study</ArticleTitle>'
+            '<Journal><JournalIssue><PubDate><Year>2026</Year><Month>Dec</Month><Day>28</Day></PubDate></JournalIssue><Title>Example</Title></Journal></Article>'
             '</MedlineCitation></PubmedArticle>'
             '<PubmedArticle><MedlineCitation><PMID>9990002</PMID>'
             '<Article><ArticleTitle>Phase 3 trial of drug A in adults</ArticleTitle>'
             '<Abstract><AbstractText>$sourceAbstract</AbstractText></Abstract>'
-            '<Journal><Title>Example Oncology Journal</Title></Journal>'
+            '<Journal><JournalIssue><PubDate><Year>2026</Year><Month>Dec</Month><Day>28</Day></PubDate></JournalIssue><Title>Example Oncology Journal</Title></Journal>'
+            '</Article></MedlineCitation></PubmedArticle>'
+            '<PubmedArticle><MedlineCitation><PMID>9990003</PMID>'
+            '<Article><ArticleTitle>Outdated 2024 trial of drug Z</ArticleTitle>'
+            '<Abstract><AbstractText>$sourceAbstract</AbstractText></Abstract>'
+            '<Journal><JournalIssue><PubDate><Year>2024</Year><Month>Jan</Month><Day>10</Day></PubDate></JournalIssue><Title>Old Journal</Title></Journal>'
             '</Article></MedlineCitation></PubmedArticle>'
             '</PubmedArticleSet>',
             200,
@@ -634,7 +653,7 @@ void main() {
         clock: () => fixedNow,
         apiSpacing: Duration.zero,
         ncbiSpacing: Duration.zero,
-        maxItemsPerSource: 2,
+        maxItemsPerSource: 3,
         environment: {
           'GEMINI_API_KEY': 'gemini-test-key',
           'EDITION_SIGNING_KEY': testPem,
@@ -648,6 +667,13 @@ void main() {
       stageCalls,
       containsAll(['gemini-3.5-flash-lite', 'gemini-helium', 'gemini-4-neon']),
     );
+    expect(
+      d1.seenUrls.values.any(
+        (r) => (r['canonical_url'] as String).contains('9990003'),
+      ),
+      isFalse,
+      reason: 'Stale 2024 PubMed article should be dropped by lookback filter',
+    );
     expect(d1.candidates['old-abstract']!['source_text'], isNull);
     expect(d1.candidates['old-abstract']!['source_text_purged_at'], isNotNull);
     expect(
@@ -657,10 +683,15 @@ void main() {
     expect(d1.editions.length, equals(1));
     expect(d1.publishedItems.length, greaterThanOrEqualTo(1));
 
-    // Confirm all 3 audio assets were preserved on the chairside-edition deploy manifest.
+    // Confirm all 3 audio assets were preserved and zero .wav files entered the manifest.
     for (final audioPath in audioManifestPaths) {
       expect(lastCfManifest!.containsKey(audioPath), isTrue);
     }
+    expect(
+      lastCfManifest!.keys.any((k) => k.endsWith('.wav')),
+      isFalse,
+      reason: 'Temporary .wav files must never enter Cloudflare manifest',
+    );
     expect(lastCfManifest!.containsKey('/edition/v1/latest.json'), isTrue);
     expect(
       lastCfManifest!.containsKey('/edition/v1/archive/2026-12-28.json'),
@@ -708,6 +739,10 @@ void main() {
     );
     expect(overrideExit, equals(0), reason: overrideErr.toString());
     expect(d1.corrections.length, equals(1));
+    expect(
+      d1.corrections.values.single['target_title'],
+      equals(payload.stories.first.headline),
+    );
     expect(d1.publishedItems[storyId]!['status'], equals('retracted'));
 
     final retractedRaw = utf8.encode(
@@ -726,5 +761,116 @@ void main() {
     expect(retractedPayload.corrections.length, equals(1));
     expect(lastCfMetadata?['observability'], equals({'enabled': false}));
     expect(uploadedEditionFiles['upload_called'], equals('true'));
+
+    // 5. retire-lifeline throws on unknown ID rather than succeeding silently.
+    await expectLater(
+      () => runEngineCli(
+        [
+          'override',
+          '--action',
+          'retire-lifeline',
+          '--target-id',
+          'does-not-exist',
+          '--note',
+          'Mistyped lifeline identifier.',
+        ],
+        repoRoot: root,
+        dependencies: EngineDependencies(
+          d1: d1,
+          cloudflareHttpClient: cfHttp,
+          keySet: testKeySet,
+          clock: () => fixedNow.add(const Duration(seconds: 10)),
+          environment: {
+            'EDITION_SIGNING_KEY': testPem,
+            'CLOUDFLARE_ACCOUNT_ID': 'acct-test',
+            'CLOUDFLARE_API_TOKEN': 'cf-token-test',
+          },
+        ),
+      ),
+      throwsA(isA<StateError>()),
+    );
   });
+
+  test(
+    'run --dry-run isolates seen_urls, candidates, and published_items writes',
+    () async {
+      final d1 = InMemoryD1Database();
+      final discoveryHttp = SafeHttpClient(
+        lookup: (_) async => [InternetAddress('93.184.216.34')],
+        client: MockClient((req) async {
+          if (req.url.host == 'eutils.ncbi.nlm.nih.gov' &&
+              req.url.path.endsWith('esearch.fcgi')) {
+            return http.Response(
+              jsonEncode({
+                'esearchresult': {
+                  'idlist': ['8880001'],
+                },
+              }),
+              200,
+            );
+          }
+          if (req.url.host == 'eutils.ncbi.nlm.nih.gov' &&
+              req.url.path.endsWith('efetch.fcgi')) {
+            return http.Response(
+              '<PubmedArticleSet>'
+              '<PubmedArticle><MedlineCitation><PMID>8880001</PMID>'
+              '<Article><ArticleTitle>Dry-run trial</ArticleTitle>'
+              '<Abstract><AbstractText>Phase 3 trial randomized 300 adults with survival follow-up.</AbstractText></Abstract>'
+              '<Journal><JournalIssue><PubDate><Year>2026</Year><Month>Dec</Month><Day>28</Day></PubDate></JournalIssue><Title>Example</Title></Journal>'
+              '</Article></MedlineCitation></PubmedArticle>'
+              '</PubmedArticleSet>',
+              200,
+            );
+          }
+          if (req.url.host == 'clinicaltrials.gov') {
+            return http.Response(jsonEncode({'studies': <Object?>[]}), 200);
+          }
+          if (req.url.host == 'www.ebi.ac.uk') {
+            return http.Response(
+              jsonEncode({
+                'resultList': {'result': <Object?>[]},
+              }),
+              200,
+            );
+          }
+          if (req.url.host == 'www.gov.uk') {
+            return http.Response(jsonEncode({'results': <Object?>[]}), 200);
+          }
+          return http.Response('<rss><channel></channel></rss>', 200);
+        }),
+      );
+      final geminiHttp = MockClient(
+        (_) async => _geminiTextResponse({
+          'keep': false,
+          'drop_reason': 'not_practice_changing',
+        }),
+      );
+      final exit = await runEngineCli(
+        ['run', '--dry-run'],
+        repoRoot: root,
+        out: StringBuffer(),
+        err: StringBuffer(),
+        dependencies: EngineDependencies(
+          d1: d1,
+          safeHttp: discoveryHttp,
+          geminiHttpClient: geminiHttp,
+          clock: () => fixedNow,
+          apiSpacing: Duration.zero,
+          ncbiSpacing: Duration.zero,
+          maxItemsPerSource: 1,
+          environment: const {'GEMINI_API_KEY': 'gemini-test-key'},
+        ),
+      );
+      expect(exit, equals(0));
+      expect(d1.seenUrls, isEmpty);
+      expect(d1.candidates, isEmpty);
+      expect(d1.publishedItems, isEmpty);
+      expect(
+        d1.pipelineRuns.values.any(
+          (r) => r['job_type'] == 'daily_edition_dry_run',
+        ),
+        isTrue,
+      );
+    },
+  );
 }

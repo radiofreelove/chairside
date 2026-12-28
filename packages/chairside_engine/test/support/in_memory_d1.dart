@@ -52,15 +52,33 @@ final class InMemoryD1Database implements D1Queryable {
     final normalized = sql.replaceAll(RegExp(r'\s+'), ' ').trim();
     final upper = normalized.toUpperCase();
 
-    if (upper.startsWith('CREATE TABLE') || upper.startsWith('CREATE INDEX')) {
+    if (upper.startsWith('CREATE TABLE') ||
+        upper.startsWith('CREATE INDEX') ||
+        upper.startsWith('ALTER TABLE LIFELINES ADD COLUMN RETIRED_AT') ||
+        upper.startsWith(
+          'ALTER TABLE CORRECTIONS_LEDGER ADD COLUMN TARGET_TITLE',
+        )) {
       return const [];
+    }
+    if (upper.startsWith('PRAGMA TABLE_INFO(LIFELINES)')) {
+      return [
+        {'name': 'id'},
+        {'name': 'retired_at'},
+      ];
+    }
+    if (upper.startsWith('PRAGMA TABLE_INFO(CORRECTIONS_LEDGER)')) {
+      return [
+        {'name': 'id'},
+        {'name': 'target_title'},
+      ];
     }
     if (normalized == 'SELECT 1 AS ok') {
       return [
         {'ok': 1},
       ];
     }
-    if (normalized.contains('FROM ai_spend_ledger WHERE utc_month = ?')) {
+    if (normalized.contains('FROM ai_spend_ledger WHERE utc_month = ?') &&
+        !upper.startsWith('INSERT INTO AI_SPEND_LEDGER')) {
       final utcDay = params[0]! as String;
       final utcMonth = params[1]! as String;
       var daily = 0;
@@ -83,11 +101,35 @@ final class InMemoryD1Database implements D1Queryable {
       ];
     }
     if (upper.startsWith('INSERT INTO AI_SPEND_LEDGER')) {
+      final utcMonth = params[0]! as String;
+      final utcDay = params[1]! as String;
+      final reserved = params[5]! as int;
+      if (params.length >= 15) {
+        final effectiveDailyCap = params[11]! as int;
+        final monthlyCap = params[14]! as int;
+        var daily = 0;
+        var monthly = 0;
+        for (final row in spendLedger) {
+          if (row['utc_month'] == utcMonth) {
+            final amount = row['status'] == 'reserved'
+                ? (row['reserved_micro_usd']! as int)
+                : (row['cost_micro_usd']! as int);
+            monthly += amount;
+            if (row['utc_day'] == utcDay) {
+              daily += amount;
+            }
+          }
+        }
+        if (daily + reserved > effectiveDailyCap ||
+            monthly + reserved > monthlyCap) {
+          return const [];
+        }
+      }
       final id = _nextSpendId++;
       spendLedger.add({
         'id': id,
-        'utc_month': params[0],
-        'utc_day': params[1],
+        'utc_month': utcMonth,
+        'utc_day': utcDay,
         'run_id': params[2],
         'provider': 'google_gemini',
         'stage': params[3],
@@ -96,7 +138,7 @@ final class InMemoryD1Database implements D1Queryable {
         'input_tokens': 0,
         'output_tokens': 0,
         'thought_tokens': 0,
-        'reserved_micro_usd': params[5],
+        'reserved_micro_usd': reserved,
         'cost_micro_usd': params[6],
         'status': 'reserved',
         'created_at': params[7],
@@ -115,11 +157,19 @@ final class InMemoryD1Database implements D1Queryable {
       row['status'] = 'settled';
       return const [];
     }
-    if (upper.startsWith('INSERT OR IGNORE INTO LIFELINES')) {
+    if (upper.startsWith(
+      "DELETE FROM LIFELINES WHERE ID IN ('LAZAREX-CANCER-FOUNDATION', 'PAN-FOUNDATION')",
+    )) {
+      lifelines.remove('lazarex-cancer-foundation');
+      lifelines.remove('pan-foundation');
+      return const [];
+    }
+    if (upper.startsWith('INSERT INTO LIFELINES') ||
+        upper.startsWith('INSERT OR IGNORE INTO LIFELINES')) {
       final id = params[0]! as String;
-      lifelines.putIfAbsent(
-        id,
-        () => {
+      final existing = lifelines[id];
+      if (existing == null) {
+        lifelines[id] = {
           'id': id,
           'name': params[1],
           'category': params[2],
@@ -135,14 +185,40 @@ final class InMemoryD1Database implements D1Queryable {
           'status_note': params[12],
           'consecutive_fetch_failures': 0,
           'last_checked_at': params[13],
-        },
-      );
+          'retired_at': null,
+        };
+      } else if (upper.contains('ON CONFLICT(ID) DO UPDATE') &&
+          existing['retired_at'] == null) {
+        existing['name'] = params[1];
+        existing['category'] = params[2];
+        existing['kids_only'] = params[3];
+        existing['tagline'] = params[4];
+        existing['what_it_actually_is'] = params[5];
+        existing['who_really_qualifies'] = params[6];
+        existing['the_catch'] = params[7];
+        existing['apply_minutes'] = params[8];
+        existing['url'] = params[9];
+        existing['closed_regex_json'] = params[10];
+        if (id == 'healthwell-foundation' || id == 'totalassist') {
+          existing['live_status'] = 'verify_on_site';
+          existing['status_note'] = params[12];
+        }
+      }
       return const [];
+    }
+    if (normalized == 'SELECT id FROM lifelines WHERE id = ?') {
+      final row = lifelines[params[0]! as String];
+      return row == null
+          ? const []
+          : [
+              {'id': row['id']},
+            ];
     }
     if (normalized.contains(
       'SELECT id, consecutive_fetch_failures FROM lifelines',
     )) {
       return lifelines.values
+          .where((r) => r['retired_at'] == null)
           .map(
             (r) => {
               'id': r['id'],
@@ -151,9 +227,12 @@ final class InMemoryD1Database implements D1Queryable {
           )
           .toList(growable: false);
     }
-    if (normalized.contains('FROM lifelines ORDER BY id')) {
-      final sorted = lifelines.values.toList()
-        ..sort((a, b) => (a['id']! as String).compareTo(b['id']! as String));
+    if (normalized.contains('FROM lifelines') &&
+        normalized.contains('ORDER BY id')) {
+      final sorted =
+          lifelines.values.where((r) => r['retired_at'] == null).toList()..sort(
+            (a, b) => (a['id']! as String).compareTo(b['id']! as String),
+          );
       return sorted;
     }
     if (upper.startsWith(
@@ -161,10 +240,23 @@ final class InMemoryD1Database implements D1Queryable {
     )) {
       final id = params[4]! as String;
       final row = lifelines[id];
-      if (row != null) {
+      if (row != null && row['retired_at'] == null) {
         row['live_status'] = params[0];
         row['status_note'] = params[1];
         row['consecutive_fetch_failures'] = params[2];
+        row['last_checked_at'] = params[3];
+      }
+      return const [];
+    }
+    if (upper.startsWith(
+      'UPDATE LIFELINES SET LIVE_STATUS = ?, STATUS_NOTE = ?, RETIRED_AT',
+    )) {
+      final id = params[4]! as String;
+      final row = lifelines[id];
+      if (row != null) {
+        row['live_status'] = params[0];
+        row['status_note'] = params[1];
+        row['retired_at'] = params[2];
         row['last_checked_at'] = params[3];
       }
       return const [];
@@ -283,9 +375,10 @@ final class InMemoryD1Database implements D1Queryable {
       corrections[id] = {
         'id': id,
         'target_id': params[1],
-        'action_kind': params[2],
-        'public_note': params[3],
-        'created_at': params[4],
+        'target_title': params[2],
+        'action_kind': params[3],
+        'public_note': params[4],
+        'created_at': params[5],
       };
       return const [];
     }

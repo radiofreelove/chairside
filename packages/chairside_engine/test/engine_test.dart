@@ -64,19 +64,42 @@ void main() {
       () => client.validateUri(Uri.parse('https://www.prnewswire.com/news')),
       throwsA(isA<SafeHttpException>()),
     );
+    await expectLater(
+      () => client.validateUri(Uri.parse('https://[::ffff:127.0.0.1]/admin')),
+      throwsA(isA<SafeHttpException>()),
+    );
+    await expectLater(
+      () => client.validateUri(Uri.parse('https://[64:ff9b::10.0.0.1]/a')),
+      throwsA(isA<SafeHttpException>()),
+    );
+    await expectLater(
+      () => client.validateUri(Uri.parse('https://[2002:7f00:0001::]/a')),
+      throwsA(isA<SafeHttpException>()),
+    );
+    final trailingDot = SafeHttpClient(
+      client: MockClient((_) async => http.Response('ok', 200)),
+      lookup: (_) async => [InternetAddress('127.0.0.1')],
+    );
+    await expectLater(
+      () => trailingDot.validateUri(Uri.parse('https://example.com./a')),
+      throwsA(isA<SafeHttpException>()),
+    );
     expect(isGlobalIpAddress(InternetAddress('10.0.0.1')), isFalse);
+    expect(isGlobalIpAddress(InternetAddress('::ffff:127.0.0.1')), isFalse);
+    expect(isGlobalIpAddress(InternetAddress('64:ff9b::10.0.0.1')), isFalse);
+    expect(isGlobalIpAddress(InternetAddress('2002:c0a8:0101::')), isFalse);
     expect(isGlobalIpAddress(InternetAddress('93.184.216.34')), isTrue);
   });
 
-  test('SourceRegistry loads 20 sources and handles WAF vs 2-sweep 404 watchdog classification', () {
+  test('SourceRegistry loads 17 discovery sources and classifies WAF, redirects, umbrellas, and 2-sweep 404s', () {
     final sourcesPath = File('config/sources.json').existsSync()
         ? 'config/sources.json'
         : '../../config/sources.json';
     final registry = SourceRegistry.fromFile(sourcesPath);
-    expect(registry.sources.length, equals(20));
+    expect(registry.sources.length, equals(17));
 
     final waf = registry.classifyLifelineProbe(
-      lifelineId: 'pan-foundation',
+      lifelineId: 'totalassist',
       httpStatus: 403,
       dnsFailed: false,
       body: 'Just a moment',
@@ -84,6 +107,28 @@ void main() {
     );
     expect(waf.status, equals(LifelineLiveStatus.verifyOnSite));
     expect(waf.shouldOpenBrokenIssue, isFalse);
+
+    final crossDomain = registry.classifyLifelineProbe(
+      lifelineId: 'family-reach',
+      httpStatus: 200,
+      dnsFailed: false,
+      body: 'Welcome',
+      priorFailures: 0,
+      configuredUrl: 'https://familyreach.org/',
+      finalUrl: 'https://other-foundation.org/home',
+    );
+    expect(crossDomain.status, equals(LifelineLiveStatus.verifyOnSite));
+
+    final umbrella = registry.classifyLifelineProbe(
+      lifelineId: 'totalassist',
+      httpStatus: 200,
+      dnsFailed: false,
+      body: 'Accepting applications now.',
+      priorFailures: 0,
+      configuredUrl: 'https://totalassist.org/',
+      finalUrl: 'https://totalassist.org/',
+    );
+    expect(umbrella.status, equals(LifelineLiveStatus.verifyOnSite));
 
     final first404 = registry.classifyLifelineProbe(
       lifelineId: 'bad-id',
@@ -113,7 +158,7 @@ void main() {
     expect(closed.status, equals(LifelineLiveStatus.paused));
   });
 
-  test('SpendBudgetGuard fails closed when D1 is offline and Gemini uses store=false + header auth', () async {
+  test('SpendBudgetGuard fails closed when D1 is offline and Gemini uses store=false + header auth + worst-case fallback', () async {
     final d1 = _FakeD1()..fail = true;
     final guard = SpendBudgetGuard(d1: d1);
     await expectLater(
@@ -136,6 +181,7 @@ void main() {
       expect(payload['store'], isFalse);
       return http.Response(
         jsonEncode({
+          'status': 'completed',
           'usage': {
             'total_input_tokens': 100,
             'total_output_tokens': 50,
@@ -172,7 +218,41 @@ void main() {
     );
     expect(res.text, equals('{"ok": true}'));
     expect(d1.executedSql.any((s) => s.startsWith('INSERT')), isTrue);
+    expect(d1.executedSql.any((s) => s.contains('RETURNING id')), isTrue);
     expect(d1.executedSql.any((s) => s.startsWith('UPDATE')), isTrue);
+
+    final zeroUsageHttp = MockClient(
+      (_) async => http.Response(
+        jsonEncode({
+          'status': 'completed',
+          'steps': [
+            {
+              'type': 'model_output',
+              'content': [
+                {'type': 'text', 'text': '{"ok": true}'},
+              ],
+            },
+          ],
+        }),
+        200,
+      ),
+    );
+    final zeroUsageClient = GeminiPipelineClient(
+      apiKey: 'test-secret-placeholder',
+      budgetGuard: guard,
+      httpClient: zeroUsageHttp,
+      minSpacing: Duration.zero,
+    );
+    final zeroRes = await zeroUsageClient.callTextRole(
+      runId: 'r3',
+      stage: 'triage',
+      modelId: 'gemini-3.5-flash-lite',
+      systemInstruction: 'Return JSON.',
+      prompt: 'Item.',
+      maxOutputTokens: 200,
+      perCallCapMicroUsd: 50000,
+    );
+    expect(zeroRes.costMicroUsd, greaterThan(0));
 
     final ttsBody = GeminiPipelineClient.buildTtsRequestBody(
       transcript: 'Steady breath.',
@@ -199,7 +279,7 @@ void main() {
     );
   });
 
-  test('CloudflareDirectDeployer computes 32-hex BLAKE3 digest and sets observability.enabled=false', () async {
+  test('CloudflareDirectDeployer computes 32-hex BLAKE3, sets observability=false, drops stale 404 assets, and rejects observability=true settings', () async {
     final hash = CloudflareDirectDeployer.computeAssetHash(
       utf8.encode('hello'),
       'index.html',
@@ -237,6 +317,127 @@ void main() {
     expect(
       CloudflareDirectDeployer.mediaTypeForPath('audio/v1/clip.m4a').mimeType,
       equals('audio/mp4'),
+    );
+
+    final temp = Directory.systemTemp.createTempSync('chairside-cf-test-');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    File(p.join(temp.path, 'index.html')).writeAsStringSync('<h1>ok</h1>');
+    final hdr = p.join(temp.path, '_headers');
+    File(hdr).writeAsStringSync('/*\n  X-Content-Type-Options: nosniff\n');
+
+    var sessionCalls = 0;
+    final warn = StringBuffer();
+    final dropClient = MockClient((req) async {
+      if (req.url.path.endsWith('/assets-upload-session')) {
+        sessionCalls++;
+        final body = jsonDecode(req.body) as Map<String, Object?>;
+        final manifest = body['manifest']! as Map<Object?, Object?>;
+        if (sessionCalls == 1) {
+          expect(manifest.containsKey('/audio/v1/stale.m4a'), isTrue);
+          return http.Response(
+            jsonEncode({
+              'success': true,
+              'result': {
+                'jwt': 'jwt-s1',
+                'buckets': [
+                  ['deadbeefdeadbeefdeadbeefdeadbeef'],
+                ],
+              },
+            }),
+            200,
+          );
+        }
+        expect(manifest.containsKey('/audio/v1/stale.m4a'), isFalse);
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'result': {'jwt': 'jwt-s2', 'buckets': <Object?>[]},
+          }),
+          200,
+        );
+      }
+      if (req.method == 'PUT') {
+        return http.Response(
+          jsonEncode({'success': true, 'result': <String, Object?>{}}),
+          200,
+        );
+      }
+      if (req.method == 'GET' && req.url.path.endsWith('/settings')) {
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'result': {
+              'observability': {'enabled': false},
+            },
+          }),
+          200,
+        );
+      }
+      return http.Response('unexpected', 404);
+    });
+    final res =
+        await CloudflareDirectDeployer(
+          accountId: 'acct',
+          apiToken: 'tok',
+          httpClient: dropClient,
+          warningSink: warn,
+        ).deployDirectory(
+          scriptName: 'chairside-edition',
+          assetsDir: temp.path,
+          headersPath: hdr,
+          preservedManifest: {
+            '/audio/v1/stale.m4a': (
+              hash: 'deadbeefdeadbeefdeadbeefdeadbeef',
+              size: 10,
+            ),
+          },
+          missingAssetFetcher: (path, hash) async => null,
+        );
+    expect(sessionCalls, equals(2));
+    expect(res.observabilityEnabled, isFalse);
+    expect(warn.toString(), contains('/audio/v1/stale.m4a'));
+
+    final badObsClient = MockClient((req) async {
+      if (req.url.path.endsWith('/assets-upload-session')) {
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'result': {'jwt': 'jwt-s', 'buckets': <Object?>[]},
+          }),
+          200,
+        );
+      }
+      if (req.method == 'PUT') {
+        return http.Response(
+          jsonEncode({'success': true, 'result': <String, Object?>{}}),
+          200,
+        );
+      }
+      if (req.method == 'GET' && req.url.path.endsWith('/settings')) {
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'result': {
+              'observability': {'enabled': true},
+            },
+          }),
+          200,
+        );
+      }
+      return http.Response('unexpected', 404);
+    });
+    await expectLater(
+      () =>
+          CloudflareDirectDeployer(
+            accountId: 'acct',
+            apiToken: 'tok',
+            httpClient: badObsClient,
+          ).deployDirectory(
+            scriptName: 'chairside-edition',
+            assetsDir: temp.path,
+            headersPath: hdr,
+          ),
+      throwsA(isA<StateError>()),
     );
   });
 

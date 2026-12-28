@@ -22,6 +22,19 @@ abstract final class AppCopy {
   /// Cancer Support Helpline label.
   static const String cancerHelplineLabel = 'Cancer Support Helpline';
 
+  /// Accurate staffed hours for the Cancer Support Helpline.
+  static const String cancerHelplineHours =
+      'Monday through Thursday 9 a.m. to 7 p.m. ET, Friday 9 a.m. to 5 p.m. ET '
+      '(closed weekends and holidays).';
+
+  /// Canonical emergency 911 and oncology on-call nurse line guidance.
+  static const String urgentMedicalGuidance =
+      'Call 911 immediately (or go to the nearest emergency room) for sudden '
+      'or severe trouble breathing, chest pain, blue or pale lips, fainting, '
+      'or trouble speaking. For treatment-related fever, new mild symptoms, '
+      "or infusion-line questions, call your oncology clinic's 24-hour "
+      'on-call nurse line.';
+
   /// 988 Lifeline label.
   static const String crisis988Label = '988 Suicide and Crisis Lifeline';
 

@@ -45,6 +45,8 @@ final class RuleInput {
     this.hasRealHarmsOrLimits = true,
     this.auditor6APass = true,
     this.auditor6BPass = true,
+    this.requireAuditor6AGrounding = false,
+    this.requireAuditor6BScores = false,
     this.pfsOrOrrGainMonths,
     this.hazardRatio,
     this.hasOsApprovalOrQolExemption = false,
@@ -186,6 +188,12 @@ final class RuleInput {
   /// Stage 6B clinical/safety auditor verdict.
   final bool auditor6BPass;
 
+  /// When true, fails closed if Stage 6A returned zero grounding quotes.
+  final bool requireAuditor6AGrounding;
+
+  /// When true, fails closed if any of the 4 Stage 6B scores is missing.
+  final bool requireAuditor6BScores;
+
   /// Median PFS or ORR gain in months for surrogate hope cap.
   final double? pfsOrOrrGainMonths;
 
@@ -303,6 +311,90 @@ final class RuleEngine {
     r'ME\b|\bX'
     r'XX\b)',
   );
+
+  /// Evaluates Stage 2 source prefilter checks strictly on upstream metadata.
+  ///
+  /// Never runs prose, punctuation, bracket, or hype rules against raw upstream
+  /// abstracts or press titles. Checks HTTPS safety, blocked wire hosts,
+  /// freshness against [maxAgeDays], and withdrawn/terminated trial status.
+  List<RuleFinding> evaluateSourcePrefilter({
+    required String sourceUrl,
+    DateTime? publishedOn,
+    DateTime? now,
+    int maxAgeDays = 10,
+    String? trialStatus,
+    bool retracted = false,
+  }) {
+    final findings = <RuleFinding>[];
+    final uri = Uri.tryParse(sourceUrl);
+    final hostLower = uri?.host.toLowerCase() ?? '';
+    if (uri == null ||
+        uri.scheme.toLowerCase() != 'https' ||
+        hostLower.isEmpty) {
+      findings.add(
+        const RuleFinding(
+          ruleId: RuleId.sourceUrlHttps,
+          message: 'Upstream source URL must use HTTPS.',
+          field: 'source_url',
+        ),
+      );
+    }
+    if (_blockedWireHosts.any(
+      (b) => hostLower == b || hostLower.endsWith('.$b'),
+    )) {
+      findings.add(
+        const RuleFinding(
+          ruleId: RuleId.prefilterPressRelease,
+          message: 'Commercial press release wire host blocked.',
+          field: 'source_url',
+        ),
+      );
+    }
+    if (now != null) {
+      if (publishedOn == null) {
+        findings.add(
+          const RuleFinding(
+            ruleId: RuleId.freshnessStale,
+            message: 'Record is missing a valid publication date.',
+            field: 'published_on',
+          ),
+        );
+      } else {
+        final pub = publishedOn.toUtc();
+        final ref = now.toUtc();
+        if (ref.difference(pub).inDays > maxAgeDays) {
+          findings.add(
+            RuleFinding(
+              ruleId: RuleId.freshnessStale,
+              message: 'Record exceeds $maxAgeDays-day freshness window.',
+              field: 'published_on',
+            ),
+          );
+        }
+        if (pub.isAfter(ref.add(const Duration(days: 1)))) {
+          findings.add(
+            const RuleFinding(
+              ruleId: RuleId.freshnessFutureDate,
+              message: 'Record publication date is in the future.',
+              field: 'published_on',
+            ),
+          );
+        }
+      }
+    }
+    final upperStatus = (trialStatus ?? '').toUpperCase();
+    if (retracted ||
+        const {'TERMINATED', 'WITHDRAWN', 'SUSPENDED'}.contains(upperStatus)) {
+      findings.add(
+        const RuleFinding(
+          ruleId: RuleId.integrityRetractedTerminatedOrClosed,
+          message: 'Retracted paper or stopped trial blocked.',
+          field: 'trial_status',
+        ),
+      );
+    }
+    return findings;
+  }
 
   /// Evaluates all applicable rules on a [RuleInput] and returns findings.
   List<RuleFinding> evaluateInput(RuleInput input) {
@@ -660,15 +752,44 @@ final class RuleEngine {
 
     // Group 4: Statistical, Clinical, Eligibility, and Quote Grounding (14)
     if (input.sourceText != null && input.text.isNotEmpty) {
-      final numbers = RegExp(r'\b\d+(?:\.\d+)?%?\b').allMatches(input.text);
-      for (final match in numbers) {
-        final token = match.group(0)!;
-        if (!input.sourceText!.contains(token)) {
+      final normSource = input.sourceText!
+          .replaceAll(RegExp(r'\s+'), ' ')
+          .toLowerCase();
+      final matches = RegExp(
+        r'(?<![\d.])(\d+(?:\.\d+)?%?)(?:\s+(months?|weeks?|years?|days?|percentage\s+points?|per\s+100))?(?![\d.])',
+        caseSensitive: false,
+      ).allMatches(input.text);
+      for (final match in matches) {
+        final numToken = match.group(1)!.toLowerCase();
+        final unitToken = match.group(2)?.toLowerCase();
+        final escapedNum = RegExp.escape(numToken);
+        final numRegex = RegExp(
+          '(?<![\\d.])$escapedNum(?![\\d.])',
+          caseSensitive: false,
+        );
+        if (!numRegex.hasMatch(normSource)) {
           add(
             RuleId.numberNotInSource,
-            'Number "$token" not found in source text.',
+            'Number "$numToken" not found in source text.',
           );
           break;
+        }
+        if (unitToken != null) {
+          final normUnit = unitToken.replaceAll(RegExp(r'\s+'), ' ');
+          final unitBase = normUnit.endsWith('s')
+              ? normUnit.substring(0, normUnit.length - 1)
+              : normUnit;
+          final unitRegex = RegExp(
+            '(?<![\\d.])$escapedNum\\s+${RegExp.escape(unitBase)}s?\\b',
+            caseSensitive: false,
+          );
+          if (!unitRegex.hasMatch(normSource)) {
+            add(
+              RuleId.numberNotInSource,
+              'Number with unit "$numToken $normUnit" not found in source text.',
+            );
+            break;
+          }
         }
       }
     }
@@ -821,6 +942,12 @@ final class RuleEngine {
         'Both isolated auditors (6A and 6B) must pass.',
       );
     }
+    if (input.requireAuditor6AGrounding && input.sourceQuotes.isEmpty) {
+      add(
+        RuleId.auditorConsensusFailed,
+        'Stage 6A must return at least one verbatim grounding quote.',
+      );
+    }
     if (input.pfsOrOrrGainMonths != null &&
         input.hazardRatio != null &&
         input.pfsOrOrrGainMonths! < 3.0 &&
@@ -832,7 +959,16 @@ final class RuleEngine {
         'Constructive hope capped at 14 for marginal surrogate gain.',
       );
     }
-    if (input.compositeScore != null ||
+    if (input.requireAuditor6BScores &&
+        (input.compositeScore == null ||
+            input.evidenceStageScore == null ||
+            input.constructiveHopeScore == null ||
+            input.clarityScore == null)) {
+      add(
+        RuleId.autonomousScoreGate,
+        'Stage 6B must return all 4 numeric scores.',
+      );
+    } else if (input.compositeScore != null ||
         input.evidenceStageScore != null ||
         input.constructiveHopeScore != null ||
         input.clarityScore != null) {
@@ -966,7 +1102,7 @@ final class RuleEngine {
   }
 
   /// Validates a complete [ResearchStory] against limits, style, and readability.
-  List<RuleFinding> evaluateStory(ResearchStory story) {
+  List<RuleFinding> evaluateStory(ResearchStory story, {String? sourceText}) {
     final findings = <RuleFinding>[];
     void add(RuleId id, String msg, String field) {
       findings.add(RuleFinding(ruleId: id, message: msg, field: field));
@@ -1073,6 +1209,7 @@ final class RuleEngine {
       evaluateInput(
         RuleInput(
           text: combined,
+          sourceText: sourceText,
           sourceUrl: story.sourceUrl,
           retracted: story.retracted,
         ),
@@ -1082,7 +1219,7 @@ final class RuleEngine {
   }
 
   /// Validates a [PracticalDrop] against drop limits, readability, and style.
-  List<RuleFinding> evaluateDrop(PracticalDrop drop) {
+  List<RuleFinding> evaluateDrop(PracticalDrop drop, {String? sourceText}) {
     final findings = <RuleFinding>[];
     if (drop.badge.trim().isEmpty ||
         drop.headline.trim().isEmpty ||
@@ -1119,6 +1256,7 @@ final class RuleEngine {
         RuleInput(
           text:
               '${drop.badge} ${drop.headline} ${drop.body} ${drop.skepticNote}',
+          sourceText: sourceText,
           sourceUrl: drop.sourceUrl,
         ),
       ),

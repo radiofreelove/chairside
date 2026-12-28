@@ -20,10 +20,14 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: chairside-edge-state
+
 jobs:
   override:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     environment: publish
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1

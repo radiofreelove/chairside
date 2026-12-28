@@ -55,13 +55,20 @@ final class DiscoveredCandidate {
 /// Aggregated outcome returned by [SourceDiscoveryAdapter.discoverAll].
 final class DiscoveryBatch {
   /// Creates a discovery batch.
-  const DiscoveryBatch({required this.candidates, required this.sourceErrors});
+  const DiscoveryBatch({
+    required this.candidates,
+    required this.sourceErrors,
+    this.sourceCounts = const {},
+  });
 
   /// Discovered candidate items across healthy sources.
   final List<DiscoveredCandidate> candidates;
 
   /// Non-fatal per-source fetch or parse errors keyed by source ID.
   final Map<String, String> sourceErrors;
+
+  /// Candidate count discovered per source ID.
+  final Map<String, int> sourceCounts;
 }
 
 /// Multi-format discovery adapter for the 17 Chairside oncology/caregiver sources.
@@ -86,6 +93,41 @@ final class SourceDiscoveryAdapter {
   /// Optional test cap overriding per-source `maxItems`.
   final int? maxItemsPerSourceOverride;
 
+  static final Set<String> _trustedHttpUpgradeHosts = {
+    'www.fda.gov',
+    'fda.gov',
+    'www.ema.europa.eu',
+    'www.cancer.gov',
+    'triagecancer.org',
+  };
+
+  static const Map<String, int> _monthMap = {
+    'jan': 1,
+    'january': 1,
+    'feb': 2,
+    'february': 2,
+    'mar': 3,
+    'march': 3,
+    'apr': 4,
+    'april': 4,
+    'may': 5,
+    'jun': 6,
+    'june': 6,
+    'jul': 7,
+    'july': 7,
+    'aug': 8,
+    'august': 8,
+    'sep': 9,
+    'sept': 9,
+    'september': 9,
+    'oct': 10,
+    'october': 10,
+    'nov': 11,
+    'november': 11,
+    'dec': 12,
+    'december': 12,
+  };
+
   static final RegExp _oncologyScreenRegex = RegExp(
     r'\b(cancer|oncology|carcinoma|tumor|tumour|lymphoma|leukemia|leukaemia|myeloma|melanoma|sarcoma|glioma|chemotherapy|immunotherapy|radiotherapy)\b',
     caseSensitive: false,
@@ -98,9 +140,9 @@ final class SourceDiscoveryAdapter {
   /// Discovers candidates across all content streams, isolating source errors.
   Future<DiscoveryBatch> discoverAll({DateTime? nowUtc}) async {
     final today = (nowUtc ?? DateTime.now()).toUtc();
-    final defaultDate = _isoDate(today);
     final candidates = <DiscoveredCandidate>[];
     final errors = <String, String>{};
+    final counts = <String, int>{};
 
     for (final source in registry.sources) {
       if (source.stream == 'lifeline') {
@@ -109,35 +151,37 @@ final class SourceDiscoveryAdapter {
       final limit = maxItemsPerSourceOverride ?? source.maxItems;
       try {
         final found = switch (source.kind) {
-          'rss' => await _discoverRss(source, limit, defaultDate),
-          'html_listing' => await _discoverHtmlListing(
-            source,
-            limit,
-            defaultDate,
-          ),
-          'govuk_json' => await _discoverGovUk(source, limit, defaultDate),
-          'ncbi_eutils' => await _discoverNcbi(source, limit, defaultDate),
-          'europe_pmc' => await _discoverEuropePmc(source, limit, defaultDate),
+          'rss' => await _discoverRss(source, limit, today),
+          'html_listing' => await _discoverHtmlListing(source, limit, today),
+          'govuk_json' => await _discoverGovUk(source, limit, today),
+          'ncbi_eutils' => await _discoverNcbi(source, limit, today),
+          'europe_pmc' => await _discoverEuropePmc(source, limit, today),
           'clinicaltrials_v2' => await _discoverClinicalTrials(
             source,
             limit,
-            defaultDate,
+            today,
           ),
           _ => const <DiscoveredCandidate>[],
         };
+        counts[source.id] = found.length;
         candidates.addAll(found);
       } catch (e) {
+        counts[source.id] = 0;
         errors[source.id] = e.toString();
       }
     }
 
-    return DiscoveryBatch(candidates: candidates, sourceErrors: errors);
+    return DiscoveryBatch(
+      candidates: candidates,
+      sourceErrors: errors,
+      sourceCounts: counts,
+    );
   }
 
   Future<List<DiscoveredCandidate>> _discoverRss(
     SourceConfig source,
     int limit,
-    String defaultDate,
+    DateTime todayUtc,
   ) async {
     final resp = await safeHttp.getText(Uri.parse(source.url));
     if (resp.statusCode < 200 || resp.statusCode >= 300) {
@@ -163,8 +207,9 @@ final class SourceDiscoveryAdapter {
         r'<link[^>]*href="([^"]+)"[^>]*>|<link[^>]*>([\s\S]*?)</link>',
         caseSensitive: false,
       ).firstMatch(block);
-      final url = _cleanXmlText(linkMatch?.group(1) ?? linkMatch?.group(2))
+      final rawUrl = _cleanXmlText(linkMatch?.group(1) ?? linkMatch?.group(2))
           .trim();
+      final url = _upgradeTrustedHttps(rawUrl);
       final rawSummary = _cleanXmlText(
         RegExp(
               r'<(?:description|summary|content:encoded|content)[^>]*>([\s\S]*?)</(?:description|summary|content:encoded|content)>',
@@ -178,7 +223,10 @@ final class SourceDiscoveryAdapter {
           caseSensitive: false,
         ).firstMatch(block)?.group(1),
       );
-      if (title.isEmpty || !url.startsWith('https://')) {
+      final pubDate = _parseDateStrict(rawDate);
+      if (title.isEmpty ||
+          !url.startsWith('https://') ||
+          !_withinLookback(pubDate, todayUtc, source.lookbackDays)) {
         continue;
       }
       final combined = '$title $rawSummary';
@@ -198,7 +246,7 @@ final class SourceDiscoveryAdapter {
           sourceId: source.id,
           url: url,
           title: title,
-          publishedOn: _normalizeDate(rawDate, defaultDate),
+          publishedOn: _isoDate(pubDate!),
           sourceText: trimmed,
           licenseTier: source.licenseTier,
           sourceCredit: source.credit,
@@ -211,7 +259,7 @@ final class SourceDiscoveryAdapter {
   Future<List<DiscoveredCandidate>> _discoverHtmlListing(
     SourceConfig source,
     int limit,
-    String defaultDate,
+    DateTime todayUtc,
   ) async {
     final baseUri = Uri.parse(source.url);
     final resp = await safeHttp.getText(baseUri);
@@ -230,24 +278,76 @@ final class SourceDiscoveryAdapter {
       }
       final rawHref = match.group(1)!.trim();
       final resolved = baseUri.resolve(rawHref);
-      if (resolved.scheme != 'https' ||
-          !resolved.path.startsWith('/drugs/') ||
-          !seen.add(resolved.toString())) {
+      final normalizedUrl = _upgradeTrustedHttps(resolved.toString());
+      final checkedUri = Uri.tryParse(normalizedUrl);
+      if (checkedUri == null || checkedUri.scheme != 'https') {
+        continue;
+      }
+      final pathLower = checkedUri.path.toLowerCase();
+      final isFdaApprovalDetail =
+          pathLower.startsWith(
+            '/drugs/resources-information-approved-drugs/',
+          ) &&
+          pathLower.length >
+              '/drugs/resources-information-approved-drugs/'.length + 4 &&
+          !pathLower.endsWith(
+            '/oncology-cancerhematologic-malignancies-approval-notifications',
+          );
+      if (!isFdaApprovalDetail || !seen.add(normalizedUrl)) {
         continue;
       }
       final title = _cleanXmlText(match.group(2));
       if (title.length < 15) {
         continue;
       }
+      // Fetch detail article page so Stage 3..6 see actual clinical summary and date.
+      var sourceText = title;
+      DateTime? pubDate;
+      try {
+        final detailResp = await safeHttp.getText(
+          checkedUri,
+          enforceSourceCharCap: false,
+        );
+        if (detailResp.statusCode >= 200 && detailResp.statusCode < 300) {
+          final metaDate = RegExp(
+            r'<meta[^>]+(?:name|property)="(?:dcterms\.created|article:published_time|date|DC\.date\.issued)"[^>]+content="([^"]+)"',
+            caseSensitive: false,
+          ).firstMatch(detailResp.body)?.group(1);
+          final timeTag = RegExp(
+            r'<time[^>]+datetime="([^"]+)"',
+            caseSensitive: false,
+          ).firstMatch(detailResp.body)?.group(1);
+          final onText = RegExp(
+            r'\bOn\s+((?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{1,2},\s+\d{4})\b',
+            caseSensitive: false,
+          ).firstMatch(detailResp.body)?.group(1);
+          pubDate = _parseDateStrict(metaDate ?? timeTag ?? onText ?? '');
+          final mainMatch = RegExp(
+            r'<main\b[^>]*>([\s\S]*?)</main>',
+            caseSensitive: false,
+          ).firstMatch(detailResp.body);
+          final rawContent = _cleanXmlText(
+            mainMatch?.group(1) ?? detailResp.body,
+          );
+          if (rawContent.isNotEmpty) {
+            sourceText = rawContent;
+          }
+        }
+      } catch (_) {
+        continue;
+      }
+      if (!_withinLookback(pubDate, todayUtc, source.lookbackDays)) {
+        continue;
+      }
       out.add(
         DiscoveredCandidate(
-          clusterKey: await sha256Hex(utf8.encode(resolved.toString())),
+          clusterKey: await sha256Hex(utf8.encode(normalizedUrl)),
           stream: source.stream,
           sourceId: source.id,
-          url: resolved.toString(),
+          url: normalizedUrl,
           title: title,
-          publishedOn: defaultDate,
-          sourceText: _capSourceText(title),
+          publishedOn: _isoDate(pubDate!),
+          sourceText: _capSourceText(sourceText),
           licenseTier: source.licenseTier,
           sourceCredit: source.credit,
         ),
@@ -259,9 +359,18 @@ final class SourceDiscoveryAdapter {
   Future<List<DiscoveredCandidate>> _discoverGovUk(
     SourceConfig source,
     int limit,
-    String defaultDate,
+    DateTime todayUtc,
   ) async {
-    final resp = await safeHttp.getText(Uri.parse(source.url));
+    final baseUri = Uri.parse(source.url);
+    final uri = baseUri.queryParameters.containsKey('order')
+        ? baseUri
+        : baseUri.replace(
+            queryParameters: {
+              ...baseUri.queryParameters,
+              'order': '-public_timestamp',
+            },
+          );
+    final resp = await safeHttp.getText(uri);
     if (resp.statusCode < 200 || resp.statusCode >= 300) {
       throw StateError('HTTP ${resp.statusCode}');
     }
@@ -284,7 +393,12 @@ final class SourceDiscoveryAdapter {
           ? rawLink
           : 'https://www.gov.uk$rawLink';
       final desc = (raw['description'] as String? ?? title).trim();
-      final pub = (raw['public_timestamp'] as String? ?? '').trim();
+      final pub = _parseDateStrict(
+        (raw['public_timestamp'] as String? ?? '').trim(),
+      );
+      if (!_withinLookback(pub, todayUtc, source.lookbackDays)) {
+        continue;
+      }
       out.add(
         DiscoveredCandidate(
           clusterKey: await sha256Hex(utf8.encode(fullUrl)),
@@ -292,7 +406,7 @@ final class SourceDiscoveryAdapter {
           sourceId: source.id,
           url: fullUrl,
           title: title,
-          publishedOn: _normalizeDate(pub, defaultDate),
+          publishedOn: _isoDate(pub!),
           sourceText: _capSourceText(desc.isEmpty ? title : desc),
           licenseTier: source.licenseTier,
           sourceCredit: source.credit,
@@ -305,7 +419,7 @@ final class SourceDiscoveryAdapter {
   Future<List<DiscoveredCandidate>> _discoverNcbi(
     SourceConfig source,
     int limit,
-    String defaultDate,
+    DateTime todayUtc,
   ) async {
     final searchUri = Uri.parse(source.url).replace(
       queryParameters: {
@@ -382,9 +496,11 @@ final class SourceDiscoveryAdapter {
           caseSensitive: false,
         ).firstMatch(block)?.group(1),
       );
+      final pubDate = _extractPubMedDate(block);
       final url = 'https://pubmed.ncbi.nlm.nih.gov/$pmid/';
       final body = abstractText.isEmpty ? title : abstractText;
-      if (title.isEmpty) {
+      if (title.isEmpty ||
+          !_withinLookback(pubDate, todayUtc, source.lookbackDays)) {
         continue;
       }
       out.add(
@@ -394,7 +510,7 @@ final class SourceDiscoveryAdapter {
           sourceId: source.id,
           url: url,
           title: title,
-          publishedOn: defaultDate,
+          publishedOn: _isoDate(pubDate!),
           sourceText: _capSourceText(body),
           licenseTier: source.licenseTier,
           sourceCredit: source.credit.isNotEmpty
@@ -411,13 +527,21 @@ final class SourceDiscoveryAdapter {
   Future<List<DiscoveredCandidate>> _discoverEuropePmc(
     SourceConfig source,
     int limit,
-    String defaultDate,
+    DateTime todayUtc,
   ) async {
+    final minDate = _isoDate(
+      todayUtc.subtract(Duration(days: source.lookbackDays)),
+    );
+    final maxDate = _isoDate(todayUtc);
+    final baseQuery = source.query ?? 'OPEN_ACCESS:y AND cancer';
+    final rangedQuery = '($baseQuery) AND FIRST_PDATE:[$minDate TO $maxDate]';
     final uri = Uri.parse(source.url).replace(
       queryParameters: {
         'format': 'json',
         'pageSize': '$limit',
-        'query': source.query ?? 'OPEN_ACCESS:y AND cancer',
+        'resultType': 'core',
+        'sort': 'FIRST_PDATE_D desc',
+        'query': rangedQuery,
       },
     );
     final resp = await safeHttp.getText(uri);
@@ -444,8 +568,13 @@ final class SourceDiscoveryAdapter {
       if (title.isEmpty || (pmid.isEmpty && id.isEmpty)) {
         continue;
       }
+      final pubDate = _parseDateStrict(
+        (raw['firstPublicationDate'] as String? ?? '').trim(),
+      );
+      if (!_withinLookback(pubDate, todayUtc, source.lookbackDays)) {
+        continue;
+      }
       final abstractText = (raw['abstractText'] as String? ?? title).trim();
-      final pubDate = (raw['firstPublicationDate'] as String? ?? '').trim();
       out.add(
         DiscoveredCandidate(
           clusterKey: await sha256Hex(utf8.encode(url)),
@@ -453,7 +582,7 @@ final class SourceDiscoveryAdapter {
           sourceId: source.id,
           url: url,
           title: _cleanXmlText(title),
-          publishedOn: _normalizeDate(pubDate, defaultDate),
+          publishedOn: _isoDate(pubDate!),
           sourceText: _capSourceText(_cleanXmlText(abstractText)),
           licenseTier: source.licenseTier,
           sourceCredit: source.credit.isNotEmpty
@@ -468,14 +597,15 @@ final class SourceDiscoveryAdapter {
   Future<List<DiscoveredCandidate>> _discoverClinicalTrials(
     SourceConfig source,
     int limit,
-    String defaultDate,
+    DateTime todayUtc,
   ) async {
     final uri = Uri.parse(source.url).replace(
       queryParameters: {
         'format': 'json',
         'pageSize': '$limit',
         'query.term': 'cancer',
-        'filter.overallStatus': 'COMPLETED',
+        'aggFilters': 'results:with,phase:3',
+        'sort': 'ResultsFirstPostDate:desc',
       },
     );
     final resp = await safeHttp.getText(uri);
@@ -501,6 +631,18 @@ final class SourceDiscoveryAdapter {
       if (nctId.isEmpty || title.isEmpty) {
         continue;
       }
+      final firstResultsStruct =
+          statusMod?['resultsFirstPostDateStruct'] as Map<Object?, Object?>?;
+      final lastUpdateStruct =
+          statusMod?['lastUpdatePostDateStruct'] as Map<Object?, Object?>?;
+      final dateStr =
+          (firstResultsStruct?['date'] as String?) ??
+          (lastUpdateStruct?['date'] as String?) ??
+          '';
+      final pubDate = _parseDateStrict(dateStr);
+      if (!_withinLookback(pubDate, todayUtc, source.lookbackDays)) {
+        continue;
+      }
       final summary = (descMod?['briefSummary'] as String? ?? title).trim();
       final status = statusMod?['overallStatus'] as String?;
       final url = 'https://clinicaltrials.gov/study/$nctId';
@@ -511,7 +653,7 @@ final class SourceDiscoveryAdapter {
           sourceId: source.id,
           url: url,
           title: title,
-          publishedOn: defaultDate,
+          publishedOn: _isoDate(pubDate!),
           sourceText: _capSourceText(summary),
           licenseTier: source.licenseTier,
           sourceCredit: source.credit.isNotEmpty ? source.credit : 'Trial details from ClinicalTrials.gov record, summarized by Chairside.',
@@ -520,6 +662,130 @@ final class SourceDiscoveryAdapter {
       );
     }
     return out;
+  }
+
+  String _upgradeTrustedHttps(String rawUrl) {
+    final uri = Uri.tryParse(rawUrl.trim());
+    if (uri == null) return rawUrl.trim();
+    if (uri.scheme.toLowerCase() == 'http' &&
+        _trustedHttpUpgradeHosts.contains(uri.host.toLowerCase())) {
+      return uri.replace(scheme: 'https').toString();
+    }
+    return uri.toString();
+  }
+
+  bool _withinLookback(DateTime? pubDate, DateTime todayUtc, int lookbackDays) {
+    if (pubDate == null) return false;
+    final utc = pubDate.toUtc();
+    if (utc.isAfter(todayUtc.add(const Duration(days: 1)))) return false;
+    return todayUtc.difference(utc).inDays <= lookbackDays;
+  }
+
+  DateTime? _extractPubMedDate(String articleXml) {
+    // Prefer PubMedPubDate with PubStatus="entrez" or "pubmed" (exact indexing date).
+    for (final status in const ['entrez', 'pubmed']) {
+      final blockMatch = RegExp(
+        '<PubMedPubDate[^>]*PubStatus="$status"[^>]*>([\\s\\S]*?)</PubMedPubDate>',
+        caseSensitive: false,
+      ).firstMatch(articleXml);
+      if (blockMatch != null) {
+        final parsed = _parseXmlYmd(blockMatch.group(1)!);
+        if (parsed != null) return parsed;
+      }
+    }
+    final pubDateBlock = RegExp(
+      r'<PubDate[^>]*>([\s\S]*?)</PubDate>',
+      caseSensitive: false,
+    ).firstMatch(articleXml)?.group(1);
+    if (pubDateBlock != null) {
+      final parsed = _parseXmlYmd(pubDateBlock);
+      if (parsed != null) return parsed;
+      final medline = _cleanXmlText(
+        RegExp(
+          r'<MedlineDate[^>]*>([\s\S]*?)</MedlineDate>',
+          caseSensitive: false,
+        ).firstMatch(pubDateBlock)?.group(1),
+      );
+      if (medline.isNotEmpty) {
+        return _parseDateStrict(medline);
+      }
+    }
+    return null;
+  }
+
+  DateTime? _parseXmlYmd(String xmlBlock) {
+    final yearStr = _cleanXmlText(
+      RegExp(
+        r'<Year[^>]*>(\d{4})</Year>',
+        caseSensitive: false,
+      ).firstMatch(xmlBlock)?.group(1),
+    );
+    if (yearStr.isEmpty) return null;
+    final year = int.tryParse(yearStr);
+    if (year == null) return null;
+    final monthStr = _cleanXmlText(
+      RegExp(
+        r'<Month[^>]*>([A-Za-z0-9]+)</Month>',
+        caseSensitive: false,
+      ).firstMatch(xmlBlock)?.group(1),
+    );
+    final dayStr = _cleanXmlText(
+      RegExp(
+        r'<Day[^>]*>(\d{1,2})</Day>',
+        caseSensitive: false,
+      ).firstMatch(xmlBlock)?.group(1),
+    );
+    final month =
+        int.tryParse(monthStr) ?? _monthMap[monthStr.toLowerCase()] ?? 1;
+    final day = int.tryParse(dayStr) ?? 1;
+    return DateTime.utc(year, month.clamp(1, 12), day.clamp(1, 28));
+  }
+
+  DateTime? _parseDateStrict(String raw) {
+    final text = raw.trim();
+    if (text.isEmpty) return null;
+    final isoMatch = RegExp(r'\b(\d{4})-(\d{2})-(\d{2})\b').firstMatch(text);
+    if (isoMatch != null) {
+      final y = int.tryParse(isoMatch.group(1)!);
+      final m = int.tryParse(isoMatch.group(2)!);
+      final d = int.tryParse(isoMatch.group(3)!);
+      if (y != null &&
+          m != null &&
+          d != null &&
+          m >= 1 &&
+          m <= 12 &&
+          d >= 1 &&
+          d <= 31) {
+        return DateTime.utc(y, m, d);
+      }
+    }
+    // RFC-2822: e.g. "Mon, 28 Dec 2026 06:00:00 GMT" or "28 Dec 2026"
+    final rfcMatch = RegExp(r'\b(\d{1,2})\s+([A-Za-z]{3,9})\s+(\d{4})\b')
+        .firstMatch(text);
+    if (rfcMatch != null) {
+      final d = int.tryParse(rfcMatch.group(1)!);
+      final m = _monthMap[rfcMatch.group(2)!.toLowerCase()];
+      final y = int.tryParse(rfcMatch.group(3)!);
+      if (y != null && m != null && d != null && d >= 1 && d <= 31) {
+        return DateTime.utc(y, m, d);
+      }
+    }
+    // US Month-Day-Year: e.g. "Dec 28, 2026" or "December 28, 2026"
+    final mdyMatch = RegExp(r'\b([A-Za-z]{3,9})\s+(\d{1,2}),?\s+(\d{4})\b')
+        .firstMatch(text);
+    if (mdyMatch != null) {
+      final m = _monthMap[mdyMatch.group(1)!.toLowerCase()];
+      final d = int.tryParse(mdyMatch.group(2)!);
+      final y = int.tryParse(mdyMatch.group(3)!);
+      if (y != null && m != null && d != null && d >= 1 && d <= 31) {
+        return DateTime.utc(y, m, d);
+      }
+    }
+    final parsed = DateTime.tryParse(text);
+    if (parsed != null) {
+      return parsed.toUtc();
+    }
+    return null;
   }
 
   String _capSourceText(String input) {
@@ -534,7 +800,7 @@ final class SourceDiscoveryAdapter {
     if (raw == null) {
       return '';
     }
-    return raw
+    var text = raw
         .replaceAll(RegExp(r'<!\[CDATA\['), '')
         .replaceAll(RegExp(r'\]\]>'), '')
         .replaceAll(RegExp(r'<[^>]+>'), ' ')
@@ -542,21 +808,19 @@ final class SourceDiscoveryAdapter {
         .replaceAll('&lt;', '<')
         .replaceAll('&gt;', '>')
         .replaceAll('&quot;', '"')
-        .replaceAll('&#39;', "'")
-        .replaceAll(RegExp(r'\s+'), ' ')
-        .trim();
-  }
-
-  String _normalizeDate(String raw, String fallback) {
-    final isoMatch = RegExp(r'\b(\d{4}-\d{2}-\d{2})\b').firstMatch(raw);
-    if (isoMatch != null) {
-      return isoMatch.group(1)!;
-    }
-    final parsed = DateTime.tryParse(raw);
-    if (parsed != null) {
-      return _isoDate(parsed.toUtc());
-    }
-    return fallback;
+        .replaceAll('&apos;', "'")
+        .replaceAll('&nbsp;', ' ');
+    text = text.replaceAllMapped(RegExp(r'&#x([0-9a-fA-F]+);'), (m) {
+      final code = int.tryParse(m.group(1)!, radix: 16);
+      if (code == null || code <= 0 || code > 0x10FFFF) return ' ';
+      return String.fromCharCode(code);
+    });
+    text = text.replaceAllMapped(RegExp(r'&#(\d+);'), (m) {
+      final code = int.tryParse(m.group(1)!);
+      if (code == null || code <= 0 || code > 0x10FFFF) return ' ';
+      return String.fromCharCode(code);
+    });
+    return text.replaceAll(RegExp(r'\s+'), ' ').trim();
   }
 
   String _isoDate(DateTime utc) =>

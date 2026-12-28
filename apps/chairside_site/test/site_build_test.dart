@@ -131,15 +131,34 @@ void main() {
     expect(todayHtml.contains('id="lens-both"'), isTrue);
     expect(todayHtml.contains('id="lens-treatment"'), isTrue);
     expect(todayHtml.contains('id="lens-beside"'), isTrue);
-    expect(todayHtml.contains('data-lens-note="treatment"'), isTrue);
-    expect(todayHtml.contains('data-lens-note="beside"'), isTrue);
-    expect(todayHtml.contains('dispatch-card'), isTrue);
-    expect(todayHtml.contains('evidence-box'), isTrue);
-    expect(todayHtml.contains('What is still missing'), isTrue);
-    expect(todayHtml.contains('<details'), isTrue);
+    expect(todayHtml.contains('<fieldset'), isTrue);
+    expect(todayHtml.contains('<legend'), isTrue);
+    expect(
+      todayHtml.contains('Structured walking during adjuvant chemotherapy'),
+      isFalse,
+    );
+    expect(
+      todayHtml.contains('No active research dispatches in the current window'),
+      isTrue,
+    );
     expect(todayHtml.contains('Quiet research day'), isTrue);
     expect(todayHtml.contains('In the Pocket Guide'), isTrue);
     expect(todayHtml.contains('Practical Drop - Still Us'), isTrue);
+
+    final cssLinkMatch = RegExp(r'href="(/assets/styles\.[0-9a-f]{12}\.css)"')
+        .firstMatch(todayHtml);
+    expect(cssLinkMatch, isNotNull, reason: 'Expected hashed stylesheet link');
+    final cssRel = cssLinkMatch!.group(1)!.substring(1);
+    expect(File(p.join(tempDir.path, cssRel)).existsSync(), isTrue);
+    expect(File(p.join(tempDir.path, 'favicon.svg')).existsSync(), isTrue);
+    expect(
+      File(p.join(tempDir.path, '.well-known', 'security.txt')).existsSync(),
+      isTrue,
+    );
+    expect(
+      File(p.join(tempDir.path, 'a2ui', 'v1', 'catalog.json')).existsSync(),
+      isTrue,
+    );
 
     final guideHtml = File(p.join(tempDir.path, 'field-guide', 'index.html'))
         .readAsStringSync();
@@ -157,6 +176,10 @@ void main() {
       expect(guideHtml.contains('id="$id"'), isTrue, reason: 'Missing $id');
     }
     expect('lifeline-card'.allMatches(guideHtml).length, equals(24));
+    expect(guideHtml.contains('All programs (21)'), isTrue);
+    expect(guideHtml.contains('Check fund on site'), isTrue);
+    expect(guideHtml.contains('Checked live: Open'), isFalse);
+    expect(guideHtml.contains('3.5s'), isTrue);
     expect('recorder-card'.allMatches(guideHtml).length, equals(12));
     expect(guideHtml.contains('<audio'), isFalse);
     expect(guideHtml.contains('.m4a'), isFalse);
@@ -175,18 +198,41 @@ void main() {
 
     final supportHtml = File(p.join(tempDir.path, 'support', 'index.html'))
         .readAsStringSync();
+    expect(supportHtml.contains('Confidential - Free - 24/7'), isFalse);
+    expect(supportHtml.contains('Call 911 immediately'), isTrue);
+    expect(
+      supportHtml.contains('Monday through Thursday 9 a.m. to 7 p.m. ET'),
+      isTrue,
+    );
     expect(supportHtml.contains('tel:988'), isTrue);
     expect(supportHtml.contains('sms:988'), isTrue);
     expect(supportHtml.contains('tel:8887939355'), isTrue);
 
-    final css = File(p.join(tempDir.path, 'assets', 'styles.css'))
+    final privacyHtml = File(p.join(tempDir.path, 'privacy', 'index.html'))
         .readAsStringSync();
+    expect(privacyHtml.contains('55 days'), isTrue);
+    expect(privacyHtml.contains('7-day minimum'), isTrue);
+
+    final standardsHtml = File(
+      p.join(tempDir.path, 'editorial-standards', 'index.html'),
+    ).readAsStringSync();
+    expect(standardsHtml.contains('17 primary oncology'), isTrue);
+    expect(standardsHtml.contains('20 primary oncology'), isFalse);
+
+    final css = File(p.join(tempDir.path, cssRel)).readAsStringSync();
     expect(css.contains('@font-face'), isTrue);
     expect(css.contains('prefers-color-scheme: dark'), isTrue);
     expect(css.contains('prefers-contrast: more'), isTrue);
     expect(css.contains('prefers-reduced-motion: no-preference'), isTrue);
     expect(css.contains(':has(#lens-treatment:checked)'), isTrue);
     expect(css.contains(':has(#kids-toggle:checked)'), isTrue);
+    expect(css.contains(':has(#cat-all:focus-visible)'), isTrue);
+    expect(css.contains('scroll-padding-top: 120px'), isTrue);
+    expect(
+      css.contains('@media (min-width: 900px) and (min-height: 700px)'),
+      isTrue,
+    );
+    expect(css.contains('#reset-parked-car-before-clinic .pacer-fill'), isTrue);
     expect(css.contains('box-shadow'), isFalse);
     expect(File(p.join(tempDir.path, '_headers')).existsSync(), isTrue);
   });
@@ -200,7 +246,8 @@ void main() {
 
       final quietEdition = EditionPayload(
         editionDate: '2026-12-28',
-        publishedAt: DateTime.utc(2026, 12, 28, 12),
+        // 04:00 UTC on Dec 28 is Sunday Dec 27 at 20:00 PST.
+        publishedAt: DateTime.utc(2026, 12, 28, 4),
         summary: 'A quiet research day.',
         stories: const [],
         drops: const [],
@@ -217,19 +264,19 @@ void main() {
       final todayHtml = File(p.join(tempDir.path, 'index.html'))
           .readAsStringSync();
       expect(todayHtml.contains('Quiet research day'), isTrue);
-      expect(todayHtml.contains('Monday, December 28, 2026'), isTrue);
+      expect(todayHtml.contains('Sunday, December 27, 2026'), isTrue);
       expect(todayHtml.contains('In the Pocket Guide'), isTrue);
     },
   );
 
-  test('renders live dispatch story cleanly from EditionPayload', () async {
+  test('renders live dispatch story, hides Quiet panel when stories exist, and replaces retracted body', () async {
     final repoRoot = _resolveRepoRoot();
     final tempDir = Directory.systemTemp.createTempSync('chairside-live-');
     addTearDown(() => tempDir.deleteSync(recursive: true));
 
     final liveEdition = EditionPayload(
       editionDate: '2026-12-28',
-      publishedAt: DateTime.utc(2026, 12, 28, 12),
+      publishedAt: DateTime.utc(2026, 12, 28, 18),
       summary: 'One verified dispatch today.',
       stories: const [
         ResearchStory(
@@ -260,12 +307,46 @@ void main() {
             ),
           ],
           topicTags: ['targeted'],
+          publishedDate: '2026-12-26',
+        ),
+        ResearchStory(
+          id: 'retracted-story-2',
+          badge: 'Phase 3 trial',
+          headline: 'Retracted study headline',
+          whyItMatters: 'HIDDEN_RETRACTED_BODY',
+          evidenceStage: EvidenceStage.phase3Rct,
+          takeaways: [StoryTakeaway(label: 'Hidden', text: 'HIDDEN_TAKEAWAY')],
+          howItWorks: 'HIDDEN_METHOD',
+          whatsMissing: 'HIDDEN_MISSING',
+          sourceUrl: 'https://www.cancer.gov/',
+          sourceCredit: 'NCI',
+          glossary: [],
+          retracted: true,
+          correctionNote: 'Retracted pending source correction.',
         ),
       ],
-      drops: const [],
+      drops: const [
+        PracticalDrop(
+          id: 'drop-1',
+          badge: 'Work',
+          headline: 'FMLA intermittent leave guide',
+          body: 'Updated federal leave sheet.',
+          skepticNote: 'Employer size limits apply.',
+          sourceUrl: 'https://triagecancer.org/',
+        ),
+      ],
       lifelines: const [],
       resets: const [],
-      corrections: const [],
+      corrections: const [
+        CorrectionEntry(
+          id: 'corr-1',
+          targetId: 'retracted-story-2',
+          targetTitle: 'Retracted study headline',
+          actionKind: 'retract-story',
+          publicNote: 'Retracted pending source correction.',
+          createdAt: '2026-12-28T12:00:00Z',
+        ),
+      ],
     );
 
     await ChairsideSiteBuilder(
@@ -281,6 +362,8 @@ void main() {
       ),
       isTrue,
     );
+    expect(todayHtml.contains('26 DEC 2026'), isTrue);
+    expect(todayHtml.contains('Quiet research day'), isFalse);
     expect(todayHtml.contains('evidence-box'), isTrue);
     expect(todayHtml.contains('data-lens-note="treatment"'), isTrue);
     expect(todayHtml.contains('data-lens-note="beside"'), isTrue);
@@ -289,12 +372,30 @@ void main() {
       isTrue,
     );
     expect(todayHtml.contains('Biomarker testing'), isTrue);
+    expect(todayHtml.contains('Retraction notice'), isTrue);
+    expect(todayHtml.contains('HIDDEN_RETRACTED_BODY'), isFalse);
+    expect(todayHtml.contains('HIDDEN_TAKEAWAY'), isFalse);
+    expect(todayHtml.contains('FMLA intermittent leave guide'), isTrue);
+
+    final corrHtml = File(p.join(tempDir.path, 'corrections', 'index.html'))
+        .readAsStringSync();
+    expect(
+      corrHtml.contains('Retracted study headline (retracted-story-2)'),
+      isTrue,
+    );
   });
 
-  test('runSiteCli verifies --edition-envelope, renders conditional audio for 2 of 12 resets, and rejects tampering', () async {
+  test('runSiteCli requires explicit mode, verifies --edition-envelope, renders conditional audio for 2 of 12 resets, and rejects tampering', () async {
     final repoRoot = _resolveRepoRoot();
     final tempDir = Directory.systemTemp.createTempSync('chairside-env-cli-');
     addTearDown(() => tempDir.deleteSync(recursive: true));
+
+    final noModeErr = StringBuffer();
+    expect(
+      await runSiteCli(const [], repoRoot: repoRoot, err: noModeErr),
+      equals(64),
+    );
+    expect(noModeErr.toString(), contains('--offline-seed'));
 
     final kp = await _testSigner();
     final lifelines = _loadSeedLifelines(repoRoot).asMap().entries.map((e) {
@@ -382,12 +483,13 @@ void main() {
     expect(code, equals(0), reason: err.toString());
 
     final homeHtml = File(p.join(outDir, 'index.html')).readAsStringSync();
-    expect(homeHtml.contains('21 of 24 programs open for intake'), isTrue);
+    expect(homeHtml.contains('21 of 24 programs active on last check'), isTrue);
 
     final guideHtml = File(p.join(outDir, 'field-guide', 'index.html'))
         .readAsStringSync();
     expect('lifeline-card'.allMatches(guideHtml).length, equals(24));
-    expect('Checked live: Open'.allMatches(guideHtml).length, equals(21));
+    expect('Site checked: Active'.allMatches(guideHtml).length, equals(21));
+    expect('Check fund on site'.allMatches(guideHtml).length, equals(3));
     expect('recorder-card'.allMatches(guideHtml).length, equals(12));
     expect('<audio'.allMatches(guideHtml).length, equals(2));
     expect('.m4a'.allMatches(guideHtml).length, equals(2));
@@ -409,7 +511,7 @@ void main() {
     expect(badErr.toString(), contains('Failed to verify'));
   });
 
-  test('runSiteCli --from-live-edge verifies HTTP 200, fails closed on bad HTTP 200 signature, and falls back on 404 or offline', () async {
+  test('runSiteCli --from-live-edge verifies HTTP 200 and fails closed on bad signature, 404, or offline error', () async {
     final repoRoot = _resolveRepoRoot();
     final tempDir = Directory.systemTemp.createTempSync('chairside-live-cli-');
     addTearDown(() => tempDir.deleteSync(recursive: true));
@@ -463,7 +565,7 @@ void main() {
     );
     expect(
       File(p.join(outDir, 'index.html')).readAsStringSync(),
-      contains('24 of 24 programs open for intake'),
+      contains('24 of 24 programs active on last check'),
     );
 
     // 2. HTTP 200 tampered envelope fails closed
@@ -488,44 +590,40 @@ void main() {
     );
     expect(badErr.toString(), contains('failed Ed25519 verification'));
 
-    // 3. HTTP 404 falls back cleanly to config/ seeds
+    // 3. HTTP 404 fails closed
     final notFoundHttp = SafeHttpClient(
       lookup: (_) async => [InternetAddress('93.184.216.34')],
       client: MockClient((_) async => http.Response('missing', 404)),
     );
-    final fallbackOut = StringBuffer();
+    final nfErr = StringBuffer();
     expect(
       await runSiteCli(
         ['--from-live-edge', '--out', outDir],
         repoRoot: repoRoot,
         safeHttp: notFoundHttp,
         keySetOverride: kp.keySet,
-        out: fallbackOut,
+        err: nfErr,
       ),
-      equals(0),
+      equals(1),
     );
-    expect(fallbackOut.toString(), contains('falling back to config/ seeds'));
-    expect(
-      File(p.join(outDir, 'field-guide', 'index.html')).readAsStringSync(),
-      isNot(contains('<audio')),
-    );
+    expect(nfErr.toString(), contains('HTTP 404'));
 
-    // 4. Offline socket error falls back cleanly to config/ seeds
+    // 4. Offline socket error fails closed
     final offlineHttp = SafeHttpClient(
       lookup: (_) async => throw const SocketException('offline'),
       client: MockClient((_) async => http.Response('', 500)),
     );
-    final offlineOut = StringBuffer();
+    final offlineErr = StringBuffer();
     expect(
       await runSiteCli(
         ['--from-live-edge', '--out', outDir],
         repoRoot: repoRoot,
         safeHttp: offlineHttp,
         keySetOverride: kp.keySet,
-        out: offlineOut,
+        err: offlineErr,
       ),
-      equals(0),
+      equals(1),
     );
-    expect(offlineOut.toString(), contains('falling back to config/ seeds'));
+    expect(offlineErr.toString(), contains('fail-closed'));
   });
 }

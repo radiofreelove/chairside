@@ -39,7 +39,8 @@ CREATE TABLE IF NOT EXISTS lifelines (
   live_status TEXT NOT NULL DEFAULT 'verify_on_site',
   status_note TEXT NOT NULL,
   consecutive_fetch_failures INTEGER NOT NULL DEFAULT 0,
-  last_checked_at TEXT NOT NULL
+  last_checked_at TEXT NOT NULL,
+  retired_at TEXT
 );
 
 CREATE TABLE IF NOT EXISTS published_items (
@@ -70,6 +71,7 @@ CREATE TABLE IF NOT EXISTS audio_assets (
 CREATE TABLE IF NOT EXISTS corrections_ledger (
   id TEXT PRIMARY KEY,
   target_id TEXT NOT NULL,
+  target_title TEXT,
   action_kind TEXT NOT NULL,
   public_note TEXT NOT NULL,
   created_at TEXT NOT NULL

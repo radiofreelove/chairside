@@ -1376,4 +1376,79 @@ void main() {
       );
     }
   });
+
+  test('evaluateSourcePrefilter checks URL safety, freshness, and trial status without prose rules', () {
+    final clean = engine.evaluateSourcePrefilter(
+      sourceUrl: 'https://pubmed.ncbi.nlm.nih.gov/123456/',
+      publishedOn: DateTime.utc(2026, 12, 27),
+      now: DateTime.utc(2026, 12, 28),
+      maxAgeDays: 30,
+    );
+    expect(clean, isEmpty);
+
+    final badHost = engine.evaluateSourcePrefilter(
+      sourceUrl: 'https://www.prnewswire.com/news/1',
+      publishedOn: DateTime.utc(2026, 12, 27),
+      now: DateTime.utc(2026, 12, 28),
+      maxAgeDays: 30,
+    );
+    expect(badHost, isNotEmpty);
+
+    final stale = engine.evaluateSourcePrefilter(
+      sourceUrl: 'https://pubmed.ncbi.nlm.nih.gov/111/',
+      publishedOn: DateTime.utc(2026, 1, 1),
+      now: DateTime.utc(2026, 12, 28),
+      maxAgeDays: 30,
+    );
+    expect(stale, isNotEmpty);
+
+    final withdrawn = engine.evaluateSourcePrefilter(
+      sourceUrl: 'https://clinicaltrials.gov/study/NCT00000001',
+      publishedOn: DateTime.utc(2026, 12, 27),
+      now: DateTime.utc(2026, 12, 28),
+      maxAgeDays: 30,
+      trialStatus: 'WITHDRAWN',
+    );
+    expect(withdrawn, isNotEmpty);
+  });
+
+  test('numberNotInSource enforces numeric+unit boundaries and Stage 6A/6B fail closed', () {
+    final badStory = ResearchStory(
+      id: 's-num',
+      badge: 'Phase 3 trial',
+      headline: 'Trial reported 5 months before growth.',
+      whyItMatters: validStory.whyItMatters,
+      evidenceStage: validStory.evidenceStage,
+      takeaways: validStory.takeaways,
+      howItWorks: validStory.howItWorks,
+      whatsMissing: validStory.whatsMissing,
+      sourceUrl: validStory.sourceUrl,
+      sourceCredit: validStory.sourceCredit,
+      glossary: validStory.glossary,
+    );
+    final findings = engine.evaluateStory(
+      badStory,
+      sourceText: 'Median progression-free survival was 11.5 months.',
+    );
+    expect(findings.any((f) => f.ruleId == RuleId.numberNotInSource), isTrue);
+
+    final failClosed = engine.evaluateInput(
+      const RuleInput(
+        requireAuditor6AGrounding: true,
+        auditor6APass: false,
+        sourceQuotes: [],
+        requireAuditor6BScores: true,
+        auditor6BPass: true,
+        compositeScore: null,
+      ),
+    );
+    expect(
+      failClosed.any((f) => f.ruleId == RuleId.auditorConsensusFailed),
+      isTrue,
+    );
+    expect(
+      failClosed.any((f) => f.ruleId == RuleId.autonomousScoreGate),
+      isTrue,
+    );
+  });
 }

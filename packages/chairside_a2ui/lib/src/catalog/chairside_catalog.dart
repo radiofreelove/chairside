@@ -32,7 +32,11 @@ abstract final class A2uiUrlAllowlist {
 /// Loads and enforces the 16-component Chairside A2UI v1.0 catalog.
 final class ChairsideA2uiCatalog {
   /// Creates a catalog wrapper backed by [catalog].
-  ChairsideA2uiCatalog._(this.catalog, this.allowedComponents);
+  ChairsideA2uiCatalog._(
+    this.catalog,
+    this.allowedComponents,
+    this._requiredFields,
+  );
 
   /// Parses `config/chairside_a2ui_catalog.json` via `a2ui_core`'s [Catalog.fromJson].
   factory ChairsideA2uiCatalog.fromJson(Map<String, Object?> json) {
@@ -48,7 +52,24 @@ final class ChairsideA2uiCatalog {
         'Chairside catalog must define exactly 16 components (got ${names.length}).',
       );
     }
-    return ChairsideA2uiCatalog._(parsed, Set.unmodifiable(names));
+    final requiredMap = <String, Set<String>>{};
+    final rawComponents = json['components'];
+    if (rawComponents is Map<Object?, Object?>) {
+      for (final entry in rawComponents.entries) {
+        final compName = entry.key;
+        final spec = entry.value;
+        if (compName is! String || spec is! Map<Object?, Object?>) continue;
+        final req = spec['required'];
+        if (req is List<Object?>) {
+          requiredMap[compName] = Set.unmodifiable(req.whereType<String>());
+        }
+      }
+    }
+    return ChairsideA2uiCatalog._(
+      parsed,
+      Set.unmodifiable(names),
+      Map.unmodifiable(requiredMap),
+    );
   }
 
   /// Canonical catalog ID URI.
@@ -69,6 +90,7 @@ final class ChairsideA2uiCatalog {
 
   /// Immutable allowlist of the 16 Chairside component names.
   final Set<String> allowedComponents;
+  final Map<String, Set<String>> _requiredFields;
 
   /// Builds a renderer catalog carrying only the 5 safe `BasicCatalog.v1_0` functions.
   Catalog<ComponentApi, FunctionImplementation> buildRendererCatalog() {
@@ -116,6 +138,13 @@ final class ChairsideA2uiCatalog {
         continue;
       }
 
+      final rawCreate = msg['createSurface'];
+      final dataModel =
+          rawCreate is Map<Object?, Object?> &&
+              rawCreate['dataModel'] is Map<Object?, Object?>
+          ? rawCreate['dataModel']! as Map<Object?, Object?>
+          : null;
+
       for (final op in ops) {
         final components = switch (op) {
           CreateSurfaceOp() => op.components ?? const <Map<String, Object?>>[],
@@ -133,11 +162,63 @@ final class ChairsideA2uiCatalog {
             );
             continue;
           }
+          final required = _requiredFields[typeName] ?? const <String>{};
+          for (final field in required) {
+            if (!comp.containsKey(field) || comp[field] == null) {
+              findings.add(
+                RuleFinding(
+                  ruleId: RuleId.a2uiCatalogSchemaViolation,
+                  message: 'Missing required A2UI field "$field" on $typeName.',
+                  field: field,
+                ),
+              );
+              continue;
+            }
+            final value = comp[field];
+            if (value is Map<Object?, Object?> &&
+                value.length == 1 &&
+                value['@path'] is String &&
+                dataModel != null) {
+              final resolved = _readPointer(
+                value['@path']! as String,
+                dataModel,
+              );
+              if (resolved == null) {
+                findings.add(
+                  RuleFinding(
+                    ruleId: RuleId.a2uiCatalogSchemaViolation,
+                    message:
+                        'Unresolved @path "${value['@path']}" for $typeName.$field.',
+                    field: field,
+                  ),
+                );
+              }
+            }
+          }
           _validateComponentUrls(typeName, comp, findings);
         }
       }
     }
     return findings;
+  }
+
+  Object? _readPointer(String pointer, Map<Object?, Object?> root) {
+    if (!pointer.startsWith('/')) return null;
+    Object? current = root;
+    final parts = pointer.substring(1).split('/');
+    for (final rawPart in parts) {
+      final part = rawPart.replaceAll('~1', '/').replaceAll('~0', '~');
+      if (current is Map<Object?, Object?>) {
+        current = current[part];
+      } else if (current is List<Object?>) {
+        final index = int.tryParse(part);
+        if (index == null || index < 0 || index >= current.length) return null;
+        current = current[index];
+      } else {
+        return null;
+      }
+    }
+    return current;
   }
 
   void _validateComponentUrls(

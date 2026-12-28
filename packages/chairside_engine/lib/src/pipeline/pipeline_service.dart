@@ -169,17 +169,43 @@ final class ChairsidePipelineService {
       }
       final guard = _buildBudgetGuard(d1);
       final gemini = _buildGeminiClient(apiKey: geminiKey, guard: guard);
-      final res = await gemini.callTextRole(
-        runId: 'smoke-${_clock().toUtc().millisecondsSinceEpoch}',
-        stage: 'triage',
-        modelId: 'gemini-3.5-flash-lite',
-        systemInstruction: 'Return strict JSON: {"ok": true}',
-        prompt: 'Health check ping.',
-        maxOutputTokens: 32,
-        perCallCapMicroUsd: SpendCalculator.perCallTextHardStopMicroUsd,
-      );
-      liveSummary =
-          'ok (${res.modelId}, ${res.costMicroUsd} micro_usd settled)';
+      final runId = 'smoke-${_clock().toUtc().millisecondsSinceEpoch}';
+      final pings =
+          <({String stage, String modelId, String? thinking, int cap})>[
+            (
+              stage: 'triage',
+              modelId: 'gemini-3.5-flash-lite',
+              thinking: null,
+              cap: SpendCalculator.perCallTextHardStopMicroUsd,
+            ),
+            (
+              stage: 'draft',
+              modelId: 'gemini-helium',
+              thinking: 'low',
+              cap: SpendCalculator.perCallTextHardStopMicroUsd,
+            ),
+            (
+              stage: 'audit_clinical_safety',
+              modelId: 'gemini-4-neon',
+              thinking: 'low',
+              cap: SpendCalculator.perCallAuditorHardStopMicroUsd,
+            ),
+          ];
+      final parts = <String>[];
+      for (final ping in pings) {
+        final res = await gemini.callTextRole(
+          runId: runId,
+          stage: ping.stage,
+          modelId: ping.modelId,
+          systemInstruction: 'Return strict JSON: {"ok": true}',
+          prompt: 'Health check ping.',
+          maxOutputTokens: 32,
+          thinkingLevel: ping.thinking,
+          perCallCapMicroUsd: ping.cap,
+        );
+        parts.add('${res.modelId}:${res.costMicroUsd}u');
+      }
+      liveSummary = 'ok (${parts.join(", ")})';
     }
 
     _out.writeln(
@@ -246,14 +272,13 @@ final class ChairsidePipelineService {
     return 0;
   }
 
-  /// Probes all 24 lifeline URLs via [SafeHttpClient] and persists statuses to D1.
+  /// Probes all active non-retired lifeline URLs via [SafeHttpClient] and persists statuses to D1.
   Future<int> runSweep({required bool dryRun}) async {
     final startedAt = _clock().toUtc();
     final runId = 'sweep-${startedAt.millisecondsSinceEpoch}';
     final registry = SourceRegistry.fromFile(
       p.join(repoRoot, 'config', 'sources.json'),
     );
-    final seedLifelines = _loadLifelineSeeds();
     final d1 = _buildD1OrNull();
 
     if (!dryRun && d1 == null) {
@@ -265,13 +290,19 @@ final class ChairsidePipelineService {
 
     ChairsideD1Repository? repo;
     Map<String, int> priorFailures = const {};
+    List<LifelineProgram> targets;
     if (d1 != null && !dryRun) {
       repo = ChairsideD1Repository(d1);
       await repo.ensureSchemaAndSeeds(repoRoot: repoRoot, nowUtc: startedAt);
       priorFailures = await repo.listLifelineFailureCounts();
+      targets = await repo.listLifelines();
     } else if (d1 != null) {
       repo = ChairsideD1Repository(d1);
       priorFailures = await repo.listLifelineFailureCounts();
+      final fromDb = await repo.listLifelines();
+      targets = fromDb.isNotEmpty ? fromDb : _loadLifelineSeeds();
+    } else {
+      targets = _loadLifelineSeeds();
     }
 
     final safeHttp = _deps.safeHttp ?? SafeHttpClient();
@@ -284,14 +315,15 @@ final class ChairsidePipelineService {
     var brokenAlerts = 0;
 
     try {
-      for (var i = 0; i < seedLifelines.length; i++) {
-        final item = seedLifelines[i];
+      for (var i = 0; i < targets.length; i++) {
+        final item = targets[i];
         if (i > 0 && spacing > Duration.zero) {
           await Future<void>.delayed(spacing);
         }
         int? statusCode;
         var dnsFailed = false;
         var body = '';
+        String? finalUrl;
         try {
           final resp = await safeHttp.getText(
             Uri.parse(item.url),
@@ -299,6 +331,7 @@ final class ChairsidePipelineService {
           );
           statusCode = resp.statusCode;
           body = resp.body;
+          finalUrl = resp.finalUrl.toString();
         } on SafeHttpException {
           dnsFailed = true;
         } on SocketException {
@@ -312,6 +345,8 @@ final class ChairsidePipelineService {
           dnsFailed: dnsFailed,
           body: body,
           priorFailures: priorFailures[item.id] ?? 0,
+          configuredUrl: item.url,
+          finalUrl: finalUrl,
         );
         switch (result.status) {
           case LifelineLiveStatus.open:
@@ -341,7 +376,7 @@ final class ChairsidePipelineService {
           finishedAtUtc: _clock().toUtc(),
           status: 'succeeded',
           counts: {
-            'total': seedLifelines.length,
+            'total': targets.length,
             'open': openCount,
             'paused': pausedCount,
             'verify_on_site': verifyCount,
@@ -356,7 +391,7 @@ final class ChairsidePipelineService {
     }
 
     _out.writeln(
-      'Grant watchdog swept ${seedLifelines.length} lifelines '
+      'Grant watchdog swept ${targets.length} lifelines '
       '(dryRun=$dryRun, open=$openCount, paused=$pausedCount, '
       'verify=$verifyCount, brokenAlerts=$brokenAlerts).',
     );
@@ -444,6 +479,7 @@ final class ChairsidePipelineService {
     final guard = _buildBudgetGuard(d1, isBootstrapDay: true);
     final gemini = _buildGeminiClient(apiKey: geminiKey, guard: guard);
     final tempDir = Directory.systemTemp.createTempSync('chairside-tts-');
+    final scratchDir = Directory.systemTemp.createTempSync('chairside-wav-');
     var totalSpend = 0;
 
     try {
@@ -455,6 +491,22 @@ final class ChairsidePipelineService {
         priorAudioHashes: priorHashes,
         deployRoot: tempDir.path,
       );
+
+      final pendingDbRecords =
+          <
+            ({
+              String clipId,
+              String resetId,
+              String sha256,
+              String filename,
+              int bytes,
+              int durationSeconds,
+              String voiceId,
+              String transcriptSha256,
+              String blake3Hash,
+              DateTime uploadedAt,
+            })
+          >[];
 
       for (final item in pending) {
         final reset = item.reset;
@@ -484,7 +536,7 @@ final class ChairsidePipelineService {
 
         final rawAudio = base64Decode(result.audioBase64!);
         final wavBytes = _ensureRiffWav(rawAudio);
-        final wavPath = p.join(tempDir.path, '${reset.id}.wav');
+        final wavPath = p.join(scratchDir.path, '${reset.id}.wav');
         File(wavPath).writeAsBytesSync(wavBytes);
 
         final encoded = await _audioEncoder.encodeMonoLoudnormM4a(
@@ -515,33 +567,39 @@ final class ChairsidePipelineService {
           m4aBytes,
           'audio/v1/${encoded.filename}',
         );
-        final now = _clock().toUtc();
-        await repo.upsertAudioAsset(
+        pendingDbRecords.add((
           clipId: encoded.filename.replaceAll('.m4a', ''),
           resetId: reset.id,
-          version: 1,
           sha256: encoded.sha256,
           filename: encoded.filename,
           bytes: encoded.bytes,
           durationSeconds: encoded.durationSeconds,
           voiceId: voiceId,
           transcriptSha256: item.transcriptSha,
-          uploadedAtUtc: now,
-        );
-        await repo.upsertAudioAssetHash(
-          filename: encoded.filename,
           blake3Hash: b3Hash,
-          bytes: encoded.bytes,
-          sha256: encoded.sha256,
-          updatedAtUtc: now,
-        );
+          uploadedAt: _clock().toUtc(),
+        ));
       }
 
       final signingPem = _env['EDITION_SIGNING_KEY'] ?? '';
       final CfDeployResult deployResult;
       if (signingPem.trim().isNotEmpty) {
         final now = _clock().toUtc();
-        final payload = await _assembleEditionPayload(repo: repo, nowUtc: now);
+        final extraAudio = <String, ResetAudioAsset>{
+          for (final rec in pendingDbRecords)
+            rec.resetId: ResetAudioAsset(
+              url: 'https://readchairside.com/audio/v1/${rec.filename}',
+              sha256: rec.sha256,
+              bytes: rec.bytes,
+              durationSeconds: rec.durationSeconds,
+              voiceId: rec.voiceId,
+            ),
+        };
+        final payload = await _assembleEditionPayload(
+          repo: repo,
+          nowUtc: now,
+          extraAudioByReset: extraAudio,
+        );
         deployResult = await _signPersistAndDeployEdition(
           repo: repo,
           payload: payload,
@@ -560,6 +618,29 @@ final class ChairsidePipelineService {
           headersPath: p.join(repoRoot, 'edge', 'edition_headers'),
           preservedManifest: preserved,
           missingAssetFetcher: _safeFallbackFetcher(),
+        );
+      }
+
+      // Persist audio metadata only after Cloudflare deployment succeeds.
+      for (final rec in pendingDbRecords) {
+        await repo.upsertAudioAsset(
+          clipId: rec.clipId,
+          resetId: rec.resetId,
+          version: 1,
+          sha256: rec.sha256,
+          filename: rec.filename,
+          bytes: rec.bytes,
+          durationSeconds: rec.durationSeconds,
+          voiceId: rec.voiceId,
+          transcriptSha256: rec.transcriptSha256,
+          uploadedAtUtc: rec.uploadedAt,
+        );
+        await repo.upsertAudioAssetHash(
+          filename: rec.filename,
+          blake3Hash: rec.blake3Hash,
+          bytes: rec.bytes,
+          sha256: rec.sha256,
+          updatedAtUtc: rec.uploadedAt,
         );
       }
 
@@ -586,6 +667,9 @@ final class ChairsidePipelineService {
     } finally {
       if (tempDir.existsSync()) {
         tempDir.deleteSync(recursive: true);
+      }
+      if (scratchDir.existsSync()) {
+        scratchDir.deleteSync(recursive: true);
       }
     }
   }
@@ -639,10 +723,28 @@ final class ChairsidePipelineService {
     final repo = ChairsideD1Repository(d1);
     await repo.ensureSchemaAndSeeds(repoRoot: repoRoot, nowUtc: now);
 
-    if (action == 'retract-story') {
+    final updatedArchives =
+        <
+          ({
+            String editionDate,
+            String publishedAt,
+            String keyId,
+            String payloadSha256,
+            String envelopeJson,
+          })
+        >[];
+    String? targetTitle;
+    if (action == 'retract-story' || action == 'correct-story') {
+      final isRetract = action == 'retract-story';
+      final existingItem = await repo.getPublishedItem(cleanTarget);
+      if (existingItem != null && existingItem.itemKind == 'story') {
+        final decodedItem =
+            jsonDecode(existingItem.itemJson) as Map<String, Object?>;
+        targetTitle = decodedItem['headline'] as String?;
+      }
       await repo.updatePublishedStoryStatus(
         itemId: cleanTarget,
-        retracted: true,
+        retracted: isRetract,
         note: cleanNote,
         nowUtc: now,
       );
@@ -653,25 +755,105 @@ final class ChairsidePipelineService {
           actionKind: action,
           publicNote: cleanNote,
           createdAt: now.toIso8601String(),
+          targetTitle: targetTitle,
         ),
       );
-    } else if (action == 'correct-story') {
-      await repo.updatePublishedStoryStatus(
-        itemId: cleanTarget,
-        retracted: false,
-        note: cleanNote,
-        nowUtc: now,
+
+      // Re-sign any archived editions containing cleanTarget so old JSON files
+      // never continue serving retracted text.
+      final keySet = _loadKeySet();
+      final signer = EditionSigner.fromPkcs8Pem(
+        keyId: keySet.activeKeyId,
+        pem: signingPem,
       );
-      await repo.insertCorrection(
-        CorrectionEntry(
-          id: 'corr-${now.millisecondsSinceEpoch}',
-          targetId: cleanTarget,
-          actionKind: action,
-          publicNote: cleanNote,
-          createdAt: now.toIso8601String(),
-        ),
-      );
+      final verifier = EditionVerifier(keySet: keySet);
+      for (final ed in await repo.listAllEditions()) {
+        try {
+          final parsed = await verifier.verifyAndDecode(
+            rawEnvelopeBytes: Uint8List.fromList(utf8.encode(ed.envelopeJson)),
+          );
+          final hasTarget = parsed.stories.any((s) => s.id == cleanTarget);
+          if (!hasTarget) continue;
+          final patchedStories = parsed.stories
+              .map((s) {
+                if (s.id != cleanTarget) return s;
+                return ResearchStory(
+                  id: s.id,
+                  badge: s.badge,
+                  headline: s.headline,
+                  whyItMatters: isRetract ? cleanNote : s.whyItMatters,
+                  evidenceStage: s.evidenceStage,
+                  takeaways: isRetract ? const [] : s.takeaways,
+                  howItWorks: isRetract ? cleanNote : s.howItWorks,
+                  whatsMissing: isRetract ? cleanNote : s.whatsMissing,
+                  sourceUrl: s.sourceUrl,
+                  sourceCredit: s.sourceCredit,
+                  glossary: isRetract ? const [] : s.glossary,
+                  topicTags: s.topicTags,
+                  supportiveCare: s.supportiveCare,
+                  caregiverRelevant: s.caregiverRelevant,
+                  retracted: isRetract,
+                  correctionNote: cleanNote,
+                  publishedDate: s.publishedDate,
+                );
+              })
+              .toList(growable: false);
+          final priorTs = parsed.publishedAt.toUtc();
+          final nextTs = now.isAfter(priorTs)
+              ? now
+              : priorTs.add(const Duration(seconds: 1));
+          final catalog = ChairsideA2uiCatalog.fromJson(
+            jsonDecode(
+              File(p.join(repoRoot, 'config', 'chairside_a2ui_catalog.json'))
+                  .readAsStringSync(),
+            ) as Map<String, Object?>,
+          );
+          final updatedBase = EditionPayload(
+            editionDate: parsed.editionDate,
+            publishedAt: nextTs,
+            summary: parsed.summary,
+            stories: patchedStories,
+            drops: parsed.drops,
+            lifelines: parsed.lifelines,
+            resets: parsed.resets,
+            corrections: await repo.listCorrections(),
+          );
+          final updatedPayload = EditionPayload(
+            editionDate: updatedBase.editionDate,
+            publishedAt: updatedBase.publishedAt,
+            summary: updatedBase.summary,
+            stories: updatedBase.stories,
+            drops: updatedBase.drops,
+            lifelines: updatedBase.lifelines,
+            resets: updatedBase.resets,
+            corrections: updatedBase.corrections,
+            a2uiSurfaces: ChairsideSurfaceCompiler(catalog)
+                .compileEdition(updatedBase),
+          );
+          final reEnv = await signer.signPayload(updatedPayload);
+          final reEnvJson = jsonEncode(reEnv.toJson());
+          final reSha = await sha256Hex(base64Decode(reEnv.payloadBase64));
+          updatedArchives.add((
+            editionDate: updatedPayload.editionDate,
+            publishedAt: updatedPayload.publishedAt.toIso8601String(),
+            keyId: reEnv.keyId,
+            payloadSha256: reSha,
+            envelopeJson: reEnvJson,
+          ));
+        } catch (e) {
+          _err.writeln(
+            'WARNING: Failed to re-sign archive ${ed.editionDate}: $e',
+          );
+        }
+      }
     } else if (action == 'retire-lifeline') {
+      final activeLifelines = await repo.listLifelines();
+      for (final l in activeLifelines) {
+        if (l.id == cleanTarget) {
+          targetTitle = l.name;
+          break;
+        }
+      }
       await repo.retireLifeline(cleanTarget, cleanNote, now);
       await repo.insertCorrection(
         CorrectionEntry(
@@ -680,6 +862,7 @@ final class ChairsidePipelineService {
           actionKind: action,
           publicNote: cleanNote,
           createdAt: now.toIso8601String(),
+          targetTitle: targetTitle,
         ),
       );
     }
@@ -692,6 +875,7 @@ final class ChairsidePipelineService {
       cfAccountId: cfAccountId,
       cfToken: cfToken,
       nowUtc: now,
+      updatedArchives: updatedArchives,
       outEnvelopePath: outEnvelopePath,
     );
 
@@ -704,6 +888,7 @@ final class ChairsidePipelineService {
       counts: {
         'action': action,
         'target_id': cleanTarget,
+        'resigned_archives': updatedArchives.length,
         'deployed_assets': deployResult.assetCount,
       },
     );
@@ -754,6 +939,13 @@ final class ChairsidePipelineService {
     final runId = 'daily-$editionDate-${startedAt.millisecondsSinceEpoch}';
     final repo = ChairsideD1Repository(d1!);
     await repo.ensureSchemaAndSeeds(repoRoot: repoRoot, nowUtc: startedAt);
+    if (!dryRun) {
+      await repo.purgeExpiredSourceText(startedAt);
+    }
+
+    final sourceLookback = <String, int>{
+      for (final s in registry.sources) s.id: s.lookbackDays,
+    };
 
     final safeHttp = _deps.safeHttp ?? SafeHttpClient();
     final ownsHttp = _deps.safeHttp == null;
@@ -788,306 +980,378 @@ final class ChairsidePipelineService {
         maxItemsPerSourceOverride: _deps.maxItemsPerSource,
       ).discoverAll(nowUtc: startedAt);
 
+      for (final entry in discovery.sourceErrors.entries) {
+        _err.writeln('SOURCE ERROR ${entry.key}: ${entry.value}');
+      }
+      for (final entry in discovery.sourceCounts.entries) {
+        if (entry.value == 0 &&
+            !discovery.sourceErrors.containsKey(entry.key)) {
+          _out.writeln('SOURCE ZERO ${entry.key}: 0 items inside lookback.');
+        }
+      }
+
       for (final candidate in discovery.candidates) {
         if (await repo.isUrlSeen(candidate.clusterKey)) {
           dedupedCount++;
           continue;
         }
-        final preFindings = _rules.evaluateInput(
-          RuleInput(
-            text: '${candidate.title} ${candidate.sourceText}',
-            sourceUrl: candidate.url,
-            publishedOn: DateTime.tryParse(candidate.publishedOn),
-            now: startedAt,
-            trialStatus: candidate.trialStatus,
-          ),
+        final preFindings = _rules.evaluateSourcePrefilter(
+          sourceUrl: candidate.url,
+          publishedOn: DateTime.tryParse(candidate.publishedOn),
+          now: startedAt,
+          maxAgeDays: sourceLookback[candidate.sourceId] ?? 10,
+          trialStatus: candidate.trialStatus,
         );
         if (preFindings.isNotEmpty) {
           prefilterDropped++;
-          await repo.recordSeenUrl(
-            urlHash: candidate.clusterKey,
-            sourceId: candidate.sourceId,
-            canonicalUrl: candidate.url,
-            status: 'dropped_prefilter',
-            dropReason: preFindings.first.ruleId.name,
-            nowUtc: startedAt,
-          );
-          await repo.upsertCandidate(
-            clusterKey: candidate.clusterKey,
-            stream: candidate.stream,
-            sourceId: candidate.sourceId,
-            url: candidate.url,
-            title: candidate.title,
-            publishedOn: candidate.publishedOn,
-            sourceText: candidate.sourceText,
-            licenseTier: candidate.licenseTier,
-            pipelineStatus: 'dropped_prefilter',
-            decisionAt: startedAt,
-          );
+          if (!dryRun) {
+            await repo.recordSeenUrl(
+              urlHash: candidate.clusterKey,
+              sourceId: candidate.sourceId,
+              canonicalUrl: candidate.url,
+              status: 'dropped_prefilter',
+              dropReason: preFindings.first.ruleId.name,
+              nowUtc: startedAt,
+            );
+            await repo.upsertCandidate(
+              clusterKey: candidate.clusterKey,
+              stream: candidate.stream,
+              sourceId: candidate.sourceId,
+              url: candidate.url,
+              title: candidate.title,
+              publishedOn: candidate.publishedOn,
+              sourceText: candidate.sourceText,
+              licenseTier: candidate.licenseTier,
+              pipelineStatus: 'dropped_prefilter',
+              decisionAt: startedAt,
+            );
+          }
           continue;
         }
 
-        // Stage 3: Triage with gemini-3.5-flash-lite.
-        final triageRes = await gemini.callTextRole(
-          runId: runId,
-          stage: 'triage',
-          modelId: 'gemini-3.5-flash-lite',
-          systemInstruction: triagePrompt,
-          prompt: jsonEncode({
-            'stream': candidate.stream,
-            'title': candidate.title,
-            'url': candidate.url,
+        try {
+          // Stage 3: Triage with gemini-3.5-flash-lite.
+          final triageRes = await gemini.callTextRole(
+            runId: runId,
+            stage: 'triage',
+            modelId: 'gemini-3.5-flash-lite',
+            systemInstruction: triagePrompt,
+            prompt: jsonEncode({
+              'stream': candidate.stream,
+              'title': candidate.title,
+              'url': candidate.url,
+              'source_text': candidate.sourceText,
+            }),
+            maxOutputTokens: 1500,
+            perCallCapMicroUsd: SpendCalculator.perCallTextHardStopMicroUsd,
+          );
+          totalSpend += triageRes.costMicroUsd;
+          final triageJson = _parseJsonObject(triageRes.text);
+          if (triageJson['keep'] != true) {
+            if (!dryRun) {
+              await repo.recordSeenUrl(
+                urlHash: candidate.clusterKey,
+                sourceId: candidate.sourceId,
+                canonicalUrl: candidate.url,
+                status: 'dropped_triage',
+                dropReason: triageJson['drop_reason'] as String?,
+                nowUtc: startedAt,
+              );
+              await repo.upsertCandidate(
+                clusterKey: candidate.clusterKey,
+                stream: candidate.stream,
+                sourceId: candidate.sourceId,
+                url: candidate.url,
+                title: candidate.title,
+                publishedOn: candidate.publishedOn,
+                sourceText: candidate.sourceText,
+                licenseTier: candidate.licenseTier,
+                pipelineStatus: 'dropped_triage',
+                decisionAt: startedAt,
+              );
+            }
+            continue;
+          }
+
+          final isDrop =
+              candidate.stream == 'drop' || triageJson['stream'] == 'drop';
+          if (isDrop && acceptedDrops.length >= 4) {
+            continue;
+          }
+          final isSupportive =
+              candidate.stream == 'supportive' ||
+              triageJson['supportive_care'] == true;
+          if (!isDrop &&
+              (acceptedStories.length >= 6 ||
+                  (isSupportive && supportiveCount >= 2))) {
+            continue;
+          }
+
+          // Stage 4: Draft with gemini-helium.
+          final draftRes = await gemini.callTextRole(
+            runId: runId,
+            stage: 'draft',
+            modelId: 'gemini-helium',
+            systemInstruction: isDrop ? draftDropPrompt : draftStoryPrompt,
+            prompt: jsonEncode({
+              'title': candidate.title,
+              'source_url': candidate.url,
+              'source_text': candidate.sourceText,
+              'evidence_stage': triageJson['evidence_stage'],
+            }),
+            maxOutputTokens: 4096,
+            thinkingLevel: 'medium',
+            perCallCapMicroUsd: SpendCalculator.perCallTextHardStopMicroUsd,
+          );
+          totalSpend += draftRes.costMicroUsd;
+          final draftJson = _parseJsonObject(draftRes.text);
+
+          // Stage 5: Deterministic 82-rule gate before Stage 6 auditors.
+          final itemId = candidate.clusterKey.substring(0, 12);
+          List<RuleFinding> stage5Findings;
+          ResearchStory? story;
+          PracticalDrop? drop;
+          if (isDrop) {
+            drop = PracticalDrop(
+              id: 'drop-$itemId',
+              badge: (draftJson['badge'] as String? ?? '').trim(),
+              headline: (draftJson['headline'] as String? ?? '').trim(),
+              body: (draftJson['body'] as String? ?? '').trim(),
+              skepticNote: (draftJson['skeptic_note'] as String? ?? '').trim(),
+              sourceUrl: candidate.url,
+            );
+            stage5Findings = _rules.evaluateDrop(
+              drop,
+              sourceText: candidate.sourceText,
+            );
+          } else {
+            final rawTakeaways =
+                (draftJson['takeaways'] as List<Object?>? ?? const []);
+            final rawGlossary =
+                (draftJson['glossary'] as List<Object?>? ?? const []);
+            story = ResearchStory(
+              id: 'story-$itemId',
+              badge: (draftJson['badge'] as String? ?? '').trim(),
+              headline: (draftJson['headline'] as String? ?? '').trim(),
+              whyItMatters: (draftJson['why_it_matters'] as String? ?? '')
+                  .trim(),
+              evidenceStage: EvidenceStage.fromWire(
+                draftJson['evidence_stage'] as String?,
+              ),
+              takeaways: rawTakeaways
+                  .whereType<Map<Object?, Object?>>()
+                  .map(
+                    (m) => StoryTakeaway.fromJson(Map<String, Object?>.from(m)),
+                  )
+                  .toList(growable: false),
+              howItWorks: (draftJson['how_it_works'] as String? ?? '').trim(),
+              whatsMissing: (draftJson['whats_missing'] as String? ?? '')
+                  .trim(),
+              sourceUrl: candidate.url,
+              sourceCredit: candidate.sourceCredit,
+              glossary: rawGlossary
+                  .whereType<Map<Object?, Object?>>()
+                  .map(
+                    (m) => GlossaryEntry.fromJson(Map<String, Object?>.from(m)),
+                  )
+                  .toList(growable: false),
+              topicTags:
+                  (triageJson['topic_tags'] as List<Object?>? ?? const [])
+                      .whereType<String>()
+                      .toList(growable: false),
+              supportiveCare: isSupportive,
+              caregiverRelevant: isSupportive,
+              publishedDate: editionDate,
+            );
+            stage5Findings = _rules.evaluateStory(
+              story,
+              sourceText: candidate.sourceText,
+            );
+          }
+          if (stage5Findings.isNotEmpty) {
+            quarantinedCount++;
+            if (!dryRun) {
+              await _quarantineCandidate(
+                repo,
+                candidate,
+                startedAt,
+                stage5Findings.first.ruleId.name,
+              );
+            }
+            continue;
+          }
+
+          // Stage 6A: Isolated quote grounding audit (gemini-helium).
+          final auditPayload = jsonEncode({
             'source_text': candidate.sourceText,
-          }),
-          maxOutputTokens: 1500,
-          perCallCapMicroUsd: SpendCalculator.perCallTextHardStopMicroUsd,
-        );
-        totalSpend += triageRes.costMicroUsd;
-        final triageJson = _parseJsonObject(triageRes.text);
-        if (triageJson['keep'] != true) {
-          await repo.recordSeenUrl(
-            urlHash: candidate.clusterKey,
-            sourceId: candidate.sourceId,
-            canonicalUrl: candidate.url,
-            status: 'dropped_triage',
-            dropReason: triageJson['drop_reason'] as String?,
-            nowUtc: startedAt,
+            'draft_json': isDrop ? drop!.toJson() : story!.toJson(),
+          });
+          final audit6ARes = await gemini.callTextRole(
+            runId: runId,
+            stage: 'audit_grounding',
+            modelId: 'gemini-helium',
+            systemInstruction: auditGroundingPrompt,
+            prompt: auditPayload,
+            maxOutputTokens: 2048,
+            temperature: 0.0,
+            thinkingLevel: 'low',
+            perCallCapMicroUsd: SpendCalculator.perCallAuditorHardStopMicroUsd,
           );
-          await repo.upsertCandidate(
-            clusterKey: candidate.clusterKey,
-            stream: candidate.stream,
-            sourceId: candidate.sourceId,
-            url: candidate.url,
-            title: candidate.title,
-            publishedOn: candidate.publishedOn,
-            sourceText: candidate.sourceText,
-            licenseTier: candidate.licenseTier,
-            pipelineStatus: 'dropped_triage',
-            decisionAt: startedAt,
+          totalSpend += audit6ARes.costMicroUsd;
+          final audit6AJson = _parseJsonObject(audit6ARes.text);
+
+          // Stage 6B: Isolated clinical/anti-woo audit (gemini-4-neon, high thinking, no temperature).
+          final audit6BRes = await gemini.callTextRole(
+            runId: runId,
+            stage: 'audit_clinical_safety',
+            modelId: 'gemini-4-neon',
+            systemInstruction: auditSafetyPrompt,
+            prompt: auditPayload,
+            maxOutputTokens: 6144,
+            thinkingLevel: 'high',
+            perCallCapMicroUsd: SpendCalculator.perCallAuditorHardStopMicroUsd,
           );
-          continue;
-        }
+          totalSpend += audit6BRes.costMicroUsd;
+          final audit6BJson = _parseJsonObject(audit6BRes.text);
 
-        final isDrop =
-            candidate.stream == 'drop' || triageJson['stream'] == 'drop';
-        if (isDrop && acceptedDrops.length >= 4) {
-          continue;
-        }
-        final isSupportive =
-            candidate.stream == 'supportive' ||
-            triageJson['supportive_care'] == true;
-        if (!isDrop &&
-            (acceptedStories.length >= 6 ||
-                (isSupportive && supportiveCount >= 2))) {
-          continue;
-        }
-
-        // Stage 4: Draft with gemini-helium.
-        final draftRes = await gemini.callTextRole(
-          runId: runId,
-          stage: 'draft',
-          modelId: 'gemini-helium',
-          systemInstruction: isDrop ? draftDropPrompt : draftStoryPrompt,
-          prompt: jsonEncode({
-            'title': candidate.title,
-            'source_url': candidate.url,
-            'source_text': candidate.sourceText,
-            'evidence_stage': triageJson['evidence_stage'],
-          }),
-          maxOutputTokens: 4096,
-          thinkingLevel: 'medium',
-          perCallCapMicroUsd: SpendCalculator.perCallTextHardStopMicroUsd,
-        );
-        totalSpend += draftRes.costMicroUsd;
-        final draftJson = _parseJsonObject(draftRes.text);
-
-        // Stage 5: Deterministic 82-rule gate before Stage 6 auditors.
-        final itemId = candidate.clusterKey.substring(0, 12);
-        List<RuleFinding> stage5Findings;
-        ResearchStory? story;
-        PracticalDrop? drop;
-        if (isDrop) {
-          drop = PracticalDrop(
-            id: 'drop-$itemId',
-            badge: (draftJson['badge'] as String? ?? '').trim(),
-            headline: (draftJson['headline'] as String? ?? '').trim(),
-            body: (draftJson['body'] as String? ?? '').trim(),
-            skepticNote: (draftJson['skeptic_note'] as String? ?? '').trim(),
-            sourceUrl: candidate.url,
-          );
-          stage5Findings = _rules.evaluateDrop(drop);
-        } else {
-          final rawTakeaways =
-              (draftJson['takeaways'] as List<Object?>? ?? const []);
-          final rawGlossary =
-              (draftJson['glossary'] as List<Object?>? ?? const []);
-          story = ResearchStory(
-            id: 'story-$itemId',
-            badge: (draftJson['badge'] as String? ?? '').trim(),
-            headline: (draftJson['headline'] as String? ?? '').trim(),
-            whyItMatters: (draftJson['why_it_matters'] as String? ?? '').trim(),
-            evidenceStage: EvidenceStage.fromWire(
-              draftJson['evidence_stage'] as String?,
+          final quotes =
+              (audit6AJson['source_quotes'] as List<Object?>? ?? const [])
+                  .whereType<Map<Object?, Object?>>()
+                  .map((m) => (m['source_quote'] as String? ?? '').trim())
+                  .where((q) => q.isNotEmpty)
+                  .toList(growable: false);
+          final postAuditFindings = _rules.evaluateInput(
+            RuleInput(
+              sourceText: candidate.sourceText,
+              sourceQuotes: quotes,
+              auditor6APass: audit6AJson['pass'] == true,
+              auditor6BPass: audit6BJson['pass'] == true,
+              requireAuditor6AGrounding: true,
+              requireAuditor6BScores: true,
+              compositeScore: (audit6BJson['composite_score'] as num?)?.toInt(),
+              evidenceStageScore: (audit6BJson['evidence_stage_score'] as num?)
+                  ?.toInt(),
+              constructiveHopeScore:
+                  (audit6BJson['constructive_hope_score'] as num?)?.toInt(),
+              clarityScore: (audit6BJson['clarity_score'] as num?)?.toInt(),
             ),
-            takeaways: rawTakeaways
-                .whereType<Map<Object?, Object?>>()
-                .map(
-                  (m) => StoryTakeaway.fromJson(Map<String, Object?>.from(m)),
-                )
-                .toList(growable: false),
-            howItWorks: (draftJson['how_it_works'] as String? ?? '').trim(),
-            whatsMissing: (draftJson['whats_missing'] as String? ?? '').trim(),
-            sourceUrl: candidate.url,
-            sourceCredit: candidate.sourceCredit,
-            glossary: rawGlossary
-                .whereType<Map<Object?, Object?>>()
-                .map(
-                  (m) => GlossaryEntry.fromJson(Map<String, Object?>.from(m)),
-                )
-                .toList(growable: false),
-            topicTags: (triageJson['topic_tags'] as List<Object?>? ?? const [])
-                .whereType<String>()
-                .toList(growable: false),
-            supportiveCare: isSupportive,
-            caregiverRelevant: isSupportive,
           );
-          stage5Findings = _rules.evaluateStory(story);
-        }
-        if (stage5Findings.isNotEmpty) {
+          if (postAuditFindings.isNotEmpty) {
+            quarantinedCount++;
+            if (!dryRun) {
+              await _quarantineCandidate(
+                repo,
+                candidate,
+                startedAt,
+                postAuditFindings.first.ruleId.name,
+              );
+            }
+            continue;
+          }
+
+          final surfaceEnvelope = isDrop
+              ? _singleDropSurface(drop!)
+              : _singleStorySurface(story!);
+          final compiledEditionCheck = ChairsideSurfaceCompiler(catalog)
+              .compileEdition(
+                EditionPayload(
+                  editionDate: editionDate,
+                  publishedAt: startedAt,
+                  summary: 'Validation check.',
+                  stories: isDrop ? const [] : [story!],
+                  drops: isDrop ? [drop!] : const [],
+                  lifelines: const [],
+                  resets: const [],
+                  corrections: const [],
+                ),
+              );
+          final surfaceFindings = catalog.validateEnvelopes([
+            surfaceEnvelope,
+            ...compiledEditionCheck,
+          ]);
+          if (surfaceFindings.isNotEmpty) {
+            quarantinedCount++;
+            if (!dryRun) {
+              await _quarantineCandidate(
+                repo,
+                candidate,
+                startedAt,
+                surfaceFindings.first.ruleId.name,
+              );
+            }
+            continue;
+          }
+
+          if (!dryRun) {
+            final quoteHashes = <String>[
+              for (final q in quotes) await sha256Hex(utf8.encode(q)),
+            ];
+            final auditRecord = <String, Object?>{
+              '6a': {
+                'pass': audit6AJson['pass'],
+                'findings': audit6AJson['findings'] ?? const [],
+                'source_quote_sha256s': quoteHashes,
+              },
+              '6b': audit6BJson,
+            };
+            await repo.recordSeenUrl(
+              urlHash: candidate.clusterKey,
+              sourceId: candidate.sourceId,
+              canonicalUrl: candidate.url,
+              status: 'accepted',
+              nowUtc: startedAt,
+            );
+            await repo.upsertCandidate(
+              clusterKey: candidate.clusterKey,
+              stream: candidate.stream,
+              sourceId: candidate.sourceId,
+              url: candidate.url,
+              title: candidate.title,
+              publishedOn: candidate.publishedOn,
+              sourceText: candidate.sourceText,
+              licenseTier: candidate.licenseTier,
+              pipelineStatus: 'accepted',
+              decisionAt: startedAt,
+            );
+            await repo.upsertPublishedItem(
+              itemId: isDrop ? drop!.id : story!.id,
+              itemKind: isDrop ? 'drop' : 'story',
+              editionDate: editionDate,
+              itemJson: jsonEncode(isDrop ? drop!.toJson() : story!.toJson()),
+              a2uiSurfaceJson: jsonEncode(surfaceEnvelope),
+              auditJson: jsonEncode(auditRecord),
+              status: 'active',
+              nowUtc: startedAt,
+            );
+          }
+
+          if (isDrop) {
+            acceptedDrops.add(drop!);
+          } else {
+            acceptedStories.add(story!);
+            if (isSupportive) {
+              supportiveCount++;
+            }
+          }
+        } on D1Exception {
+          rethrow;
+        } catch (e) {
+          if (e is StateError && e.message.contains('SpendBudgetGuard')) {
+            rethrow;
+          }
           quarantinedCount++;
-          await _quarantineCandidate(
-            repo,
-            candidate,
-            startedAt,
-            stage5Findings.first.ruleId.name,
-          );
-          continue;
-        }
-
-        // Stage 6A: Isolated quote grounding audit (gemini-helium).
-        final auditPayload = jsonEncode({
-          'source_text': candidate.sourceText,
-          'draft_json': isDrop ? drop!.toJson() : story!.toJson(),
-        });
-        final audit6ARes = await gemini.callTextRole(
-          runId: runId,
-          stage: 'audit_grounding',
-          modelId: 'gemini-helium',
-          systemInstruction: auditGroundingPrompt,
-          prompt: auditPayload,
-          maxOutputTokens: 2048,
-          temperature: 0.0,
-          thinkingLevel: 'low',
-          perCallCapMicroUsd: SpendCalculator.perCallAuditorHardStopMicroUsd,
-        );
-        totalSpend += audit6ARes.costMicroUsd;
-        final audit6AJson = _parseJsonObject(audit6ARes.text);
-
-        // Stage 6B: Isolated clinical/anti-woo audit (gemini-4-neon).
-        final audit6BRes = await gemini.callTextRole(
-          runId: runId,
-          stage: 'audit_clinical_safety',
-          modelId: 'gemini-4-neon',
-          systemInstruction: auditSafetyPrompt,
-          prompt: auditPayload,
-          maxOutputTokens: 2048,
-          temperature: 0.0,
-          thinkingLevel: 'high',
-          perCallCapMicroUsd: SpendCalculator.perCallAuditorHardStopMicroUsd,
-        );
-        totalSpend += audit6BRes.costMicroUsd;
-        final audit6BJson = _parseJsonObject(audit6BRes.text);
-
-        final quotes =
-            (audit6AJson['source_quotes'] as List<Object?>? ?? const [])
-                .whereType<Map<Object?, Object?>>()
-                .map((m) => (m['source_quote'] as String? ?? '').trim())
-                .where((q) => q.isNotEmpty)
-                .toList(growable: false);
-        final postAuditFindings = _rules.evaluateInput(
-          RuleInput(
-            sourceText: candidate.sourceText,
-            sourceQuotes: quotes,
-            auditor6APass: audit6AJson['pass'] == true,
-            auditor6BPass: audit6BJson['pass'] == true,
-            compositeScore: (audit6BJson['composite_score'] as num?)?.toInt(),
-            evidenceStageScore: (audit6BJson['evidence_stage_score'] as num?)
-                ?.toInt(),
-            constructiveHopeScore:
-                (audit6BJson['constructive_hope_score'] as num?)?.toInt(),
-            clarityScore: (audit6BJson['clarity_score'] as num?)?.toInt(),
-          ),
-        );
-        if (postAuditFindings.isNotEmpty) {
-          quarantinedCount++;
-          await _quarantineCandidate(
-            repo,
-            candidate,
-            startedAt,
-            postAuditFindings.first.ruleId.name,
-          );
-          continue;
-        }
-
-        final surfaceEnvelope = isDrop
-            ? _singleDropSurface(drop!)
-            : _singleStorySurface(story!);
-        final surfaceFindings = catalog.validateEnvelopes([surfaceEnvelope]);
-        if (surfaceFindings.isNotEmpty) {
-          quarantinedCount++;
-          await _quarantineCandidate(
-            repo,
-            candidate,
-            startedAt,
-            surfaceFindings.first.ruleId.name,
-          );
-          continue;
-        }
-
-        await repo.recordSeenUrl(
-          urlHash: candidate.clusterKey,
-          sourceId: candidate.sourceId,
-          canonicalUrl: candidate.url,
-          status: 'accepted',
-          nowUtc: startedAt,
-        );
-        await repo.upsertCandidate(
-          clusterKey: candidate.clusterKey,
-          stream: candidate.stream,
-          sourceId: candidate.sourceId,
-          url: candidate.url,
-          title: candidate.title,
-          publishedOn: candidate.publishedOn,
-          sourceText: candidate.sourceText,
-          licenseTier: candidate.licenseTier,
-          pipelineStatus: 'accepted',
-          decisionAt: startedAt,
-        );
-        await repo.upsertPublishedItem(
-          itemId: isDrop ? drop!.id : story!.id,
-          itemKind: isDrop ? 'drop' : 'story',
-          editionDate: editionDate,
-          itemJson: jsonEncode(isDrop ? drop!.toJson() : story!.toJson()),
-          a2uiSurfaceJson: jsonEncode(surfaceEnvelope),
-          auditJson: jsonEncode({'6a': audit6AJson, '6b': audit6BJson}),
-          status: 'active',
-          nowUtc: startedAt,
-        );
-
-        if (isDrop) {
-          acceptedDrops.add(drop!);
-        } else {
-          acceptedStories.add(story!);
-          if (isSupportive) {
-            supportiveCount++;
+          _err.writeln('Quarantined candidate ${candidate.url}: $e');
+          if (!dryRun) {
+            await _quarantineCandidate(
+              repo,
+              candidate,
+              startedAt,
+              'candidate_processing_error',
+            );
           }
         }
       }
 
-      final payload = await _assembleEditionPayload(
-        repo: repo,
-        nowUtc: startedAt,
-      );
       if (dryRun) {
         await repo.recordPipelineRun(
           runId: runId,
@@ -1114,6 +1378,10 @@ final class ChairsidePipelineService {
         return 0;
       }
 
+      final payload = await _assembleEditionPayload(
+        repo: repo,
+        nowUtc: startedAt,
+      );
       final deployResult = await _signPersistAndDeployEdition(
         repo: repo,
         payload: payload,
@@ -1189,20 +1457,62 @@ final class ChairsidePipelineService {
   Future<EditionPayload> _assembleEditionPayload({
     required ChairsideD1Repository repo,
     required DateTime nowUtc,
+    Map<String, ResetAudioAsset> extraAudioByReset = const {},
   }) async {
     final storedItems = await repo.listActivePublishedItems();
+    final cutoffDay = DateTime.utc(
+      nowUtc.year,
+      nowUtc.month,
+      nowUtc.day,
+    ).subtract(const Duration(days: 14));
     final stories = <ResearchStory>[];
     final drops = <PracticalDrop>[];
+    final titleById = <String, String>{};
     for (final item in storedItems) {
       final decoded = jsonDecode(item.itemJson) as Map<String, Object?>;
-      if (item.itemKind == 'story' && stories.length < 6) {
-        stories.add(ResearchStory.fromJson(decoded));
-      } else if (item.itemKind == 'drop' && drops.length < 4) {
+      if (item.itemKind == 'story' && decoded['headline'] is String) {
+        titleById[item.itemId] = decoded['headline']! as String;
+      } else if (item.itemKind == 'drop' && decoded['title'] is String) {
+        titleById[item.itemId] = decoded['title']! as String;
+      }
+      final itemDate = DateTime.tryParse(item.editionDate);
+      if (itemDate == null || itemDate.isBefore(cutoffDay)) {
+        continue;
+      }
+      if (item.itemKind == 'story' &&
+          (item.status == 'active' ||
+              item.status == 'corrected' ||
+              item.status == 'retracted') &&
+          stories.length < 6) {
+        final patched = Map<String, Object?>.from(decoded);
+        patched.putIfAbsent('published_date', () => item.editionDate);
+        if (item.status == 'retracted') {
+          patched['retracted'] = true;
+        }
+        stories.add(ResearchStory.fromJson(patched));
+      } else if (item.itemKind == 'drop' &&
+          (item.status == 'active' || item.status == 'corrected') &&
+          drops.length < 4) {
         drops.add(PracticalDrop.fromJson(decoded));
       }
     }
     final lifelines = await repo.listLifelines();
-    final corrections = await repo.listCorrections();
+    for (final lifeline in lifelines) {
+      titleById.putIfAbsent(lifeline.id, () => lifeline.name);
+    }
+    final rawCorrections = await repo.listCorrections();
+    final corrections = rawCorrections
+        .map(
+          (c) => CorrectionEntry(
+            id: c.id,
+            targetId: c.targetId,
+            actionKind: c.actionKind,
+            publicNote: c.publicNote,
+            createdAt: c.createdAt,
+            targetTitle: c.targetTitle ?? titleById[c.targetId],
+          ),
+        )
+        .toList(growable: false);
     final storedAudio = await repo.listAudioAssets()
       ..sort((a, b) {
         final cmp = b.uploadedAt.compareTo(a.uploadedAt);
@@ -1226,7 +1536,7 @@ final class ChairsidePipelineService {
             citationUrl: r.citationUrl,
             hapticPattern: r.hapticPattern,
             transcript: r.transcript,
-            audio: audioByReset[r.id],
+            audio: extraAudioByReset[r.id] ?? audioByReset[r.id],
           ),
         )
         .toList(growable: false);
@@ -1250,7 +1560,7 @@ final class ChairsidePipelineService {
       editionDate: _isoDate(publishedAt),
       publishedAt: publishedAt,
       summary: stories.isEmpty
-          ? 'Quiet edition. Vetted lifelines and grounded resets remain ready offline.'
+          ? 'No active research dispatches in the current window; vetted lifelines and grounded resets are ready offline.'
           : '${stories.length} plain-language update(s) reviewed for both chairs.',
       stories: stories,
       drops: drops,
@@ -1282,6 +1592,17 @@ final class ChairsidePipelineService {
     required DateTime nowUtc,
     Directory? stagingDir,
     String? outEnvelopePath,
+    List<
+          ({
+            String editionDate,
+            String publishedAt,
+            String keyId,
+            String payloadSha256,
+            String envelopeJson,
+          })
+        >
+        updatedArchives =
+        const [],
   }) async {
     final keySet = _loadKeySet();
     final signer = EditionSigner.fromPkcs8Pem(
@@ -1292,19 +1613,18 @@ final class ChairsidePipelineService {
     final envelopeJson = jsonEncode(envelope.toJson());
     final rawEnvelopeBytes = Uint8List.fromList(utf8.encode(envelopeJson));
 
-    // Self-verify fail-closed before touching D1 or Cloudflare edge.
-    await EditionVerifier(keySet: keySet)
-        .verifyAndDecode(rawEnvelopeBytes: rawEnvelopeBytes);
+    // Self-verify fail-closed with anti-rollback watermark before staging or deploying.
+    final latestBefore = await repo.getLatestEdition();
+    final priorPublishedAt = latestBefore == null
+        ? null
+        : DateTime.tryParse(latestBefore.publishedAt)?.toUtc();
+    await EditionVerifier(keySet: keySet).verifyAndDecode(
+      rawEnvelopeBytes: rawEnvelopeBytes,
+      lastAcceptedPublishedAt: priorPublishedAt,
+    );
 
     final payloadBytes = base64Decode(envelope.payloadBase64);
     final payloadSha = await sha256Hex(payloadBytes);
-    await repo.upsertEdition(
-      editionDate: payload.editionDate,
-      publishedAt: payload.publishedAt.toIso8601String(),
-      keyId: envelope.keyId,
-      payloadSha256: payloadSha,
-      envelopeJson: envelopeJson,
-    );
 
     final ownsTemp = stagingDir == null;
     final tempDir =
@@ -1323,6 +1643,14 @@ final class ChairsidePipelineService {
         File(p.join(archiveDir.path, '${ed.editionDate}.json'))
             .writeAsStringSync(ed.envelopeJson);
       }
+      for (final updated in updatedArchives) {
+        if (updated.editionDate != payload.editionDate) {
+          File(p.join(archiveDir.path, '${updated.editionDate}.json'))
+              .writeAsStringSync(updated.envelopeJson);
+        }
+      }
+      File(p.join(archiveDir.path, '${payload.editionDate}.json'))
+          .writeAsStringSync(envelopeJson);
 
       final audioHashes = await repo.listAudioAssetHashes();
       final preserved = <String, ({String hash, int size})>{
@@ -1336,6 +1664,25 @@ final class ChairsidePipelineService {
         headersPath: p.join(repoRoot, 'edge', 'edition_headers'),
         preservedManifest: preserved,
         missingAssetFetcher: _safeFallbackFetcher(),
+      );
+
+      // Persist edition rows only after Cloudflare deployment succeeds.
+      for (final updated in updatedArchives) {
+        if (updated.editionDate == payload.editionDate) continue;
+        await repo.upsertEdition(
+          editionDate: updated.editionDate,
+          publishedAt: updated.publishedAt,
+          keyId: updated.keyId,
+          payloadSha256: updated.payloadSha256,
+          envelopeJson: updated.envelopeJson,
+        );
+      }
+      await repo.upsertEdition(
+        editionDate: payload.editionDate,
+        publishedAt: payload.publishedAt.toIso8601String(),
+        keyId: envelope.keyId,
+        payloadSha256: payloadSha,
+        envelopeJson: envelopeJson,
       );
       if (outEnvelopePath != null && outEnvelopePath.trim().isNotEmpty) {
         final outFile = File(outEnvelopePath.trim());
@@ -1387,8 +1734,10 @@ final class ChairsidePipelineService {
   }
 
   void _validateLocalAssetsOffline(SourceRegistry registry) {
-    if (registry.sources.length != 20) {
-      throw StateError('Expected 20 sources in config/sources.json.');
+    if (registry.sources.length != 17) {
+      throw StateError(
+        'Expected 17 discovery sources in config/sources.json, got ${registry.sources.length}.',
+      );
     }
     for (final name in const [
       'triage.v1.md',
@@ -1460,7 +1809,13 @@ final class ChairsidePipelineService {
       if (raw == null || raw.trim().isEmpty) {
         return fallback;
       }
-      return int.tryParse(raw.trim()) ?? fallback;
+      final parsed = int.tryParse(raw.trim());
+      if (parsed == null || parsed <= 0) {
+        throw FormatException(
+          'Invalid spend cap environment variable $key: expected a positive integer.',
+        );
+      }
+      return parsed;
     }
 
     return (
@@ -1511,6 +1866,7 @@ final class ChairsidePipelineService {
     accountId: accountId,
     apiToken: token,
     httpClient: _deps.cloudflareHttpClient,
+    warningSink: _err,
   );
 
   Map<String, Object?> _parseJsonObject(String? rawText) {
@@ -1541,7 +1897,9 @@ final class ChairsidePipelineService {
           'id': story.id,
           'component': 'StorySurface',
           'storyId': story.id,
+          'badge': story.badge,
           'headline': story.headline,
+          'whyItMatters': story.whyItMatters,
           'sourceUrl': story.sourceUrl,
         },
       ],
@@ -1557,6 +1915,7 @@ final class ChairsidePipelineService {
         {
           'id': drop.id,
           'component': 'StillUsCard',
+          'variant': 'still_us',
           'title': drop.headline,
           'body': drop.body,
         },

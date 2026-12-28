@@ -66,7 +66,7 @@
       "id": "mhra_cancer",
       "kind": "govuk_json",
       "stream": "research",
-      "url": "https://www.gov.uk/api/search.json?filter_organisations=medicines-and-healthcare-products-regulatory-agency&q=cancer",
+      "url": "https://www.gov.uk/api/search.json?filter_organisations=medicines-and-healthcare-products-regulatory-agency&q=cancer&order=-public_timestamp",
       "license_tier": "open_access",
       "max_items": 15,
       "credit": "Source: Medicines and Healthcare products Regulatory Agency. Contains public sector information licensed under the Open Government Licence v3.0."
@@ -189,41 +189,16 @@
       "query": "OPEN_ACCESS:y AND SRC:MED AND (TITLE:(caregiver OR \"care partner\" OR spouse OR dyadic OR scanxiety) OR ABSTRACT:(caregiver OR \"care partner\" OR dyadic)) AND (ABSTRACT:(cancer OR oncology OR chemotherapy)) AND (PUB_TYPE:\"Randomized Controlled Trial\" OR PUB_TYPE:\"Systematic Review\" OR ABSTRACT:mindfulness OR ABSTRACT:ACT OR ABSTRACT:\"financial toxicity\") NOT TITLE:protocol"
     },
     {
-      "id": "nci_caregiver_updates",
-      "kind": "rss",
+      "id": "pubmed_financial_toxicity",
+      "kind": "ncbi_eutils",
       "stream": "drop",
-      "url": "https://www.cancer.gov/publishedcontent/rss/news-events/cancer-currents-blog.rss",
-      "license_tier": "public_domain",
+      "url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi",
+      "license_tier": "abstract_only",
+      "lookback_days": 30,
       "max_items": 15,
-      "filter": "caregiver_financial_distress",
-      "credit": "Based on material from the National Cancer Institute."
-    },
-    {
-      "id": "pan_fund_status",
-      "kind": "fund_tracker",
-      "stream": "lifeline",
-      "url": "https://www.panfoundation.org/",
-      "license_tier": "open_access",
-      "max_items": 5,
-      "credit": "Source: PAN Foundation."
-    },
-    {
-      "id": "healthwell_fund_status",
-      "kind": "fund_tracker",
-      "stream": "lifeline",
-      "url": "https://www.healthwellfoundation.org/",
-      "license_tier": "open_access",
-      "max_items": 5,
-      "credit": "Source: HealthWell Foundation."
-    },
-    {
-      "id": "lifelines_intake_probe",
-      "kind": "lifeline_watchdog",
-      "stream": "lifeline",
-      "url": "https://readchairside.com/field-guide",
-      "license_tier": "open_access",
-      "max_items": 24,
-      "spacing_ms": 1000
+      "tool": "chairside",
+      "email": "editorial@readchairside.com",
+      "query": "(\"financial toxicity\"[tiab] OR employment[tiab] OR workplace[tiab] OR \"health insurance\"[tiab] OR \"medical debt\"[tiab]) AND (cancer[tiab] OR oncology[tiab] OR neoplasms[mh]) AND (trial[tiab] OR cohort[tiab] OR survey[tiab] OR guideline[ti]) NOT (mice[tiab] OR rats[tiab] OR protocol[ti] OR \"published erratum\"[pt] OR letter[pt])"
     }
   ]
 }

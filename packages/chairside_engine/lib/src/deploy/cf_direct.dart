@@ -38,7 +38,10 @@ final class CloudflareDirectDeployer {
     required this.accountId,
     required this.apiToken,
     http.Client? httpClient,
-  }) : _http = httpClient ?? http.Client();
+    this.timeout = const Duration(seconds: 30),
+    StringSink? warningSink,
+  }) : _http = httpClient ?? http.Client(),
+       _warnings = warningSink ?? stderr;
 
   /// Cloudflare account ID.
   final String accountId;
@@ -46,7 +49,11 @@ final class CloudflareDirectDeployer {
   /// Scoped API token (`Workers Scripts: Edit`).
   final String apiToken;
 
+  /// Per-request HTTP timeout (`30s` default).
+  final Duration timeout;
+
   final http.Client _http;
+  final StringSink _warnings;
 
   /// Computes Cloudflare's Wrangler-compatible 32-hex asset digest using BLAKE3.
   static String computeAssetHash(List<int> bytes, String relativePath) {
@@ -113,7 +120,9 @@ final class CloudflareDirectDeployer {
   /// When [preservedManifest] is provided, existing asset paths (such as
   /// immutable `/audio/v1/*.m4a` clips and archived editions) are retained in
   /// the Worker manifest. If Cloudflare asks to re-upload a preserved hash not
-  /// present on disk, [missingAssetFetcher] supplies its bytes fail-closed.
+  /// present on disk, [missingAssetFetcher] supplies its bytes; if it returns
+  /// `null`, that stale preserved entry is dropped with a warning so
+  /// retractions and deploys cannot be permanently blocked.
   Future<CfDeployResult> deployDirectory({
     required String scriptName,
     required String assetsDir,
@@ -157,92 +166,125 @@ final class CloudflareDirectDeployer {
       });
     }
 
-    final sessionUri = Uri.parse(
-      'https://api.cloudflare.com/client/v4/accounts/$accountId/workers/scripts/$scriptName/assets-upload-session',
-    );
-    final sessionResp = await _http.post(
-      sessionUri,
-      headers: {
-        'Authorization': 'Bearer $apiToken',
-        'Content-Type': 'application/json',
-      },
-      body: jsonEncode({'manifest': manifest}),
-    );
-    if (sessionResp.statusCode < 200 || sessionResp.statusCode >= 300) {
-      throw StateError(
-        _formatCloudflareError(
-          'Upload session failed',
-          sessionResp.statusCode,
-          sessionResp.body,
-        ),
-      );
-    }
-    final sessionJson = jsonDecode(sessionResp.body) as Map<String, Object?>;
-    final sessionResult = sessionJson['result']! as Map<String, Object?>;
-    final uploadJwt = sessionResult['jwt']! as String;
-    var completionJwt = uploadJwt;
-    final rawBuckets = sessionResult['buckets'] as List<Object?>? ?? const [];
-
+    var completionJwt = '';
     var bucketCount = 0;
-    for (final rawBucket in rawBuckets) {
-      final hashes = (rawBucket! as List<Object?>).cast<String>();
-      final uploadReq = http.MultipartRequest(
-        'POST',
-        Uri.parse(
-          'https://api.cloudflare.com/client/v4/accounts/$accountId/workers/assets/upload?base64=true',
-        ),
+    for (var attempt = 0; attempt < 2; attempt++) {
+      final sessionUri = Uri.parse(
+        'https://api.cloudflare.com/client/v4/accounts/$accountId/workers/scripts/$scriptName/assets-upload-session',
       );
-      uploadReq.headers['Authorization'] = 'Bearer $uploadJwt';
-      for (final hash in hashes) {
-        final item = hashToFile[hash];
-        if (item != null) {
-          final bytes = item.file.readAsBytesSync();
+      final sessionResp = await _http
+          .post(
+            sessionUri,
+            headers: {
+              'Authorization': 'Bearer $apiToken',
+              'Content-Type': 'application/json',
+            },
+            body: jsonEncode({'manifest': manifest}),
+          )
+          .timeout(timeout);
+      if (sessionResp.statusCode < 200 || sessionResp.statusCode >= 300) {
+        throw StateError(
+          _formatCloudflareError(
+            'Upload session failed',
+            sessionResp.statusCode,
+            sessionResp.body,
+          ),
+        );
+      }
+      final sessionJson = jsonDecode(sessionResp.body) as Map<String, Object?>;
+      final sessionResult = sessionJson['result']! as Map<String, Object?>;
+      final uploadJwt = sessionResult['jwt']! as String;
+      completionJwt = uploadJwt;
+      final rawBuckets = sessionResult['buckets'] as List<Object?>? ?? const [];
+
+      final droppedPaths = <String>[];
+      final fetchedCache = <String, List<int>>{};
+      for (final rawBucket in rawBuckets) {
+        final hashes = (rawBucket! as List<Object?>).cast<String>();
+        for (final hash in hashes) {
+          if (hashToFile.containsKey(hash) || fetchedCache.containsKey(hash)) {
+            continue;
+          }
+          final preservedPath = hashToPreservedPath[hash];
+          if (preservedPath == null || missingAssetFetcher == null) {
+            throw StateError('Upload requested missing asset hash $hash.');
+          }
+          final fetched = await missingAssetFetcher(preservedPath, hash);
+          if (fetched == null) {
+            _warnings.writeln(
+              'WARNING: Dropping stale preserved asset $preservedPath (missing/404).',
+            );
+            droppedPaths.add(preservedPath);
+          } else {
+            fetchedCache[hash] = fetched;
+          }
+        }
+      }
+
+      if (droppedPaths.isNotEmpty) {
+        for (final path in droppedPaths) {
+          manifest.remove(path);
+        }
+        hashToPreservedPath.removeWhere(
+          (_, path) => droppedPaths.contains(path),
+        );
+        continue;
+      }
+
+      bucketCount = 0;
+      for (final rawBucket in rawBuckets) {
+        final hashes = (rawBucket! as List<Object?>).cast<String>();
+        final uploadReq = http.MultipartRequest(
+          'POST',
+          Uri.parse(
+            'https://api.cloudflare.com/client/v4/accounts/$accountId/workers/assets/upload?base64=true',
+          ),
+        );
+        uploadReq.headers['Authorization'] = 'Bearer $uploadJwt';
+        for (final hash in hashes) {
+          final item = hashToFile[hash];
+          if (item != null) {
+            final bytes = item.file.readAsBytesSync();
+            uploadReq.files.add(
+              http.MultipartFile.fromBytes(
+                hash,
+                utf8.encode(base64Encode(bytes)),
+                filename: hash,
+                contentType: mediaTypeForPath(item.relPath),
+              ),
+            );
+            continue;
+          }
+          final preservedPath = hashToPreservedPath[hash]!;
+          final fetched = fetchedCache[hash]!;
           uploadReq.files.add(
             http.MultipartFile.fromBytes(
               hash,
-              utf8.encode(base64Encode(bytes)),
+              utf8.encode(base64Encode(fetched)),
               filename: hash,
-              contentType: mediaTypeForPath(item.relPath),
+              contentType: mediaTypeForPath(preservedPath),
             ),
           );
-          continue;
         }
-        final preservedPath = hashToPreservedPath[hash];
-        if (preservedPath == null || missingAssetFetcher == null) {
-          throw StateError('Upload requested missing asset hash $hash.');
-        }
-        final fetched = await missingAssetFetcher(preservedPath, hash);
-        if (fetched == null) {
+        final streamed = await _http.send(uploadReq).timeout(timeout);
+        final body = await streamed.stream.bytesToString().timeout(timeout);
+        if (streamed.statusCode != 201 && streamed.statusCode != 202) {
           throw StateError(
-            'Fallback fetcher returned null for preserved asset $preservedPath.',
+            _formatCloudflareError(
+              'Bucket upload failed',
+              streamed.statusCode,
+              body,
+            ),
           );
         }
-        uploadReq.files.add(
-          http.MultipartFile.fromBytes(
-            hash,
-            utf8.encode(base64Encode(fetched)),
-            filename: hash,
-            contentType: mediaTypeForPath(preservedPath),
-          ),
-        );
+        final uploadJson = jsonDecode(body) as Map<String, Object?>;
+        final res = uploadJson['result'] as Map<String, Object?>?;
+        if (res != null && res['jwt'] is String) {
+          completionJwt = res['jwt']! as String;
+        }
+        bucketCount++;
       }
-      final streamed = await _http.send(uploadReq);
-      final body = await streamed.stream.bytesToString();
-      if (streamed.statusCode != 201 && streamed.statusCode != 202) {
-        throw StateError(
-          _formatCloudflareError(
-            'Bucket upload failed',
-            streamed.statusCode,
-            body,
-          ),
-        );
-      }
-      final uploadJson = jsonDecode(body) as Map<String, Object?>;
-      final res = uploadJson['result'] as Map<String, Object?>?;
-      if (res != null && res['jwt'] is String) {
-        completionJwt = res['jwt']! as String;
-      }
-      bucketCount++;
+      break;
     }
 
     final metadata = buildWorkerMetadata(
@@ -263,8 +305,8 @@ final class CloudflareDirectDeployer {
         contentType: http.MediaType('application', 'json'),
       ),
     );
-    final deployResp = await _http.send(deployReq);
-    final deployBody = await deployResp.stream.bytesToString();
+    final deployResp = await _http.send(deployReq).timeout(timeout);
+    final deployBody = await deployResp.stream.bytesToString().timeout(timeout);
     if (deployResp.statusCode < 200 || deployResp.statusCode >= 300) {
       throw StateError(
         _formatCloudflareError(
@@ -274,12 +316,59 @@ final class CloudflareDirectDeployer {
         ),
       );
     }
+
+    var obsEnabled = _extractObservabilityEnabled(deployBody) ?? false;
+    if (obsEnabled) {
+      throw StateError(
+        'Cloudflare deploy response reported observability.enabled=true for $scriptName.',
+      );
+    }
+    final settingsResp = await _http
+        .get(
+          Uri.parse(
+            'https://api.cloudflare.com/client/v4/accounts/$accountId/workers/scripts/$scriptName/settings',
+          ),
+          headers: {'Authorization': 'Bearer $apiToken'},
+        )
+        .timeout(timeout);
+    if (settingsResp.statusCode >= 200 && settingsResp.statusCode < 300) {
+      final settingsObs = _extractObservabilityEnabled(settingsResp.body);
+      if (settingsObs == true) {
+        obsEnabled = true;
+        throw StateError(
+          'Cloudflare Worker settings reported observability.enabled=true for $scriptName.',
+        );
+      }
+    } else if (settingsResp.statusCode != 404) {
+      _warnings.writeln(
+        'WARNING: Worker settings verification returned HTTP ${settingsResp.statusCode} for $scriptName.',
+      );
+    }
+
     return CfDeployResult(
       scriptName: scriptName,
       uploadedBuckets: bucketCount,
       assetCount: manifest.length,
-      observabilityEnabled: false,
+      observabilityEnabled: obsEnabled,
     );
+  }
+
+  static bool? _extractObservabilityEnabled(String responseBody) {
+    try {
+      final decoded = jsonDecode(responseBody);
+      if (decoded is Map<String, Object?>) {
+        final result = decoded['result'];
+        if (result is Map<Object?, Object?>) {
+          final obs = result['observability'];
+          if (obs is Map<Object?, Object?> && obs['enabled'] is bool) {
+            return obs['enabled']! as bool;
+          }
+        }
+      }
+    } on FormatException {
+      return null;
+    }
+    return null;
   }
 
   static String _formatCloudflareError(

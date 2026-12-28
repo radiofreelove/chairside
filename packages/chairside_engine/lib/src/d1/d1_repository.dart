@@ -241,6 +241,40 @@ final class ChairsideD1Repository {
       'updated_at TEXT NOT NULL)',
     );
 
+    try {
+      await d1.query('ALTER TABLE lifelines ADD COLUMN retired_at TEXT');
+    } on D1Exception catch (e) {
+      final msg = e.message.toLowerCase();
+      if (!msg.contains('duplicate column')) {
+        // Ignore already-migrated databases whose D1 REST error omits text only
+        // when the column check succeeds right below.
+        final probe = await d1.query('PRAGMA table_info(lifelines)');
+        final hasCol = probe.any((r) => r['name'] == 'retired_at');
+        if (!hasCol) {
+          rethrow;
+        }
+      }
+    }
+
+    try {
+      await d1.query(
+        'ALTER TABLE corrections_ledger ADD COLUMN target_title TEXT',
+      );
+    } on D1Exception catch (e) {
+      final msg = e.message.toLowerCase();
+      if (!msg.contains('duplicate column')) {
+        final probe = await d1.query('PRAGMA table_info(corrections_ledger)');
+        final hasCol = probe.any((r) => r['name'] == 'target_title');
+        if (!hasCol) {
+          rethrow;
+        }
+      }
+    }
+
+    await d1.query(
+      "DELETE FROM lifelines WHERE id IN ('lazarex-cancer-foundation', 'pan-foundation')",
+    );
+
     final seedJson = jsonDecode(
       File(lifelinesSeedPath).readAsStringSync(),
     ) as Map<String, Object?>;
@@ -253,9 +287,23 @@ final class ChairsideD1Repository {
     for (final raw in items) {
       final item = LifelineProgram.fromJson(raw! as Map<String, Object?>);
       await d1.query(
-        'INSERT OR IGNORE INTO lifelines '
-        '(id, name, category, kids_only, tagline, what_it_actually_is, who_really_qualifies, the_catch, apply_minutes, url, closed_regex_json, live_status, status_note, consecutive_fetch_failures, last_checked_at) '
-        'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)',
+        'INSERT INTO lifelines '
+        '(id, name, category, kids_only, tagline, what_it_actually_is, who_really_qualifies, the_catch, apply_minutes, url, closed_regex_json, live_status, status_note, consecutive_fetch_failures, last_checked_at, retired_at) '
+        'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, NULL) '
+        'ON CONFLICT(id) DO UPDATE SET '
+        'name = excluded.name, '
+        'category = excluded.category, '
+        'kids_only = excluded.kids_only, '
+        'tagline = excluded.tagline, '
+        'what_it_actually_is = excluded.what_it_actually_is, '
+        'who_really_qualifies = excluded.who_really_qualifies, '
+        'the_catch = excluded.the_catch, '
+        'apply_minutes = excluded.apply_minutes, '
+        'url = excluded.url, '
+        'closed_regex_json = excluded.closed_regex_json, '
+        "live_status = CASE WHEN excluded.id IN ('healthwell-foundation', 'totalassist') THEN 'verify_on_site' ELSE lifelines.live_status END, "
+        "status_note = CASE WHEN excluded.id IN ('healthwell-foundation', 'totalassist') THEN excluded.status_note ELSE lifelines.status_note END "
+        'WHERE lifelines.retired_at IS NULL',
         [
           item.id,
           item.name,
@@ -300,12 +348,12 @@ final class ChairsideD1Repository {
     );
   }
 
-  /// Lists all lifelines stored in D1.
+  /// Lists all non-retired lifelines stored in D1.
   Future<List<LifelineProgram>> listLifelines() async {
     final rows = await d1.query(
       'SELECT id, name, category, kids_only, tagline, what_it_actually_is, '
       'who_really_qualifies, the_catch, apply_minutes, url, live_status, status_note '
-      'FROM lifelines ORDER BY id',
+      'FROM lifelines WHERE retired_at IS NULL ORDER BY id',
     );
     return rows
         .map(
@@ -329,10 +377,10 @@ final class ChairsideD1Repository {
         .toList(growable: false);
   }
 
-  /// Reads prior consecutive fetch failure counts keyed by lifeline ID.
+  /// Reads prior consecutive fetch failure counts keyed by active lifeline ID.
   Future<Map<String, int>> listLifelineFailureCounts() async {
     final rows = await d1.query(
-      'SELECT id, consecutive_fetch_failures FROM lifelines',
+      'SELECT id, consecutive_fetch_failures FROM lifelines WHERE retired_at IS NULL',
     );
     return {
       for (final row in rows)
@@ -341,14 +389,15 @@ final class ChairsideD1Repository {
     };
   }
 
-  /// Persists the watchdog probe result for a single lifeline row.
+  /// Persists the watchdog probe result for a single active lifeline row.
   Future<void> updateLifelineProbe(
     WatchdogProbeResult result,
     DateTime checkedAtUtc,
   ) async {
     await d1.query(
       'UPDATE lifelines SET live_status = ?, status_note = ?, '
-      'consecutive_fetch_failures = ?, last_checked_at = ? WHERE id = ?',
+      'consecutive_fetch_failures = ?, last_checked_at = ? '
+      'WHERE id = ? AND retired_at IS NULL',
       [
         result.status.wireValue,
         result.statusNote,
@@ -359,16 +408,18 @@ final class ChairsideD1Repository {
     );
   }
 
-  /// Marks a lifeline as paused/retired following an owner override.
+  /// Marks a known lifeline as paused/retired following an owner override.
   Future<void> retireLifeline(String id, String note, DateTime nowUtc) async {
+    final existing = await d1.query('SELECT id FROM lifelines WHERE id = ?', [
+      id,
+    ]);
+    if (existing.isEmpty) {
+      throw StateError('Unknown lifeline ID: $id');
+    }
+    final ts = nowUtc.toUtc().toIso8601String();
     await d1.query(
-      'UPDATE lifelines SET live_status = ?, status_note = ?, last_checked_at = ? WHERE id = ?',
-      [
-        LifelineLiveStatus.paused.wireValue,
-        note,
-        nowUtc.toUtc().toIso8601String(),
-        id,
-      ],
+      'UPDATE lifelines SET live_status = ?, status_note = ?, retired_at = ?, last_checked_at = ? WHERE id = ?',
+      [LifelineLiveStatus.paused.wireValue, note, ts, ts, id],
     );
   }
 
@@ -517,11 +568,12 @@ final class ChairsideD1Repository {
   Future<void> insertCorrection(CorrectionEntry entry) async {
     await d1.query(
       'INSERT OR REPLACE INTO corrections_ledger '
-      '(id, target_id, action_kind, public_note, created_at) '
-      'VALUES (?, ?, ?, ?, ?)',
+      '(id, target_id, target_title, action_kind, public_note, created_at) '
+      'VALUES (?, ?, ?, ?, ?, ?)',
       [
         entry.id,
         entry.targetId,
+        entry.targetTitle,
         entry.actionKind,
         entry.publicNote,
         entry.createdAt,
@@ -532,7 +584,7 @@ final class ChairsideD1Repository {
   /// Lists all public corrections ordered newest first.
   Future<List<CorrectionEntry>> listCorrections() async {
     final rows = await d1.query(
-      'SELECT id, target_id, action_kind, public_note, created_at '
+      'SELECT id, target_id, target_title, action_kind, public_note, created_at '
       'FROM corrections_ledger ORDER BY created_at DESC, id DESC',
     );
     return rows.map(CorrectionEntry.fromJson).toList(growable: false);

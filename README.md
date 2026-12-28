@@ -26,7 +26,7 @@ flutter pub get
 ## Documentation and Disclosures
 
 - Full reference index: [docs/README.md](docs/README.md)
-- AI use and 7-day Paid-Tier AI Studio abuse-monitoring log disclosure: [docs/ai-use.md](docs/ai-use.md)
+- AI use, `store: false`, 55-day Google Paid Tier abuse-monitoring logs, and 7-day GCP Cloud Logging minimum: [docs/ai-use.md](docs/ai-use.md)
 - Verify a signed edition with OpenSSL 3: [docs/verify-an-edition.md](docs/verify-an-edition.md)
 - Privacy invariants and zero tracking: [docs/privacy-and-security.md](docs/privacy-and-security.md)
-- Urgent support: call or text 988 or call the Cancer Support Helpline at 888-793-9355.
+- Urgent support: call 911 immediately for life-threatening emergencies; call or text 988 (24/7) for crisis support; call the Cancer Support Helpline at 888-793-9355 (Monday through Thursday 9 a.m. to 7 p.m. ET, Friday 9 a.m. to 5 p.m. ET, closed weekends and holidays).

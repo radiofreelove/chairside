@@ -90,8 +90,11 @@ final class ChairsideSiteBuilder {
     final corrections = edition?.corrections ?? seededCorrections;
     final stories = edition?.stories ?? const <ResearchStory>[];
     final drops = edition?.drops ?? const <PracticalDrop>[];
-    final editionDate = edition?.editionDate ?? '2026-12-28';
-    final dateline = _formatDateline(editionDate);
+    final pacificPublished = _toUsPacific(
+      edition?.publishedAt ?? DateTime.utc(2026, 12, 28, 12),
+    );
+    final editionDate = _formatIsoDate(pacificPublished);
+    final dateline = _formatDateline(pacificPublished);
     final editionStamp = _formatEditionStamp(editionDate);
 
     final out = Directory(outDir);
@@ -100,9 +103,19 @@ final class ChairsideSiteBuilder {
     }
     Directory(path.join(outDir, 'assets')).createSync(recursive: true);
     Directory(path.join(outDir, 'fonts')).createSync(recursive: true);
+    Directory(path.join(outDir, '.well-known')).createSync(recursive: true);
+    Directory(path.join(outDir, 'a2ui', 'v1')).createSync(recursive: true);
 
-    File(path.join(outDir, 'assets', 'styles.css'))
-        .writeAsStringSync(generateSiteStylesheet(tokens));
+    final cssText = generateSiteStylesheet(tokens, resets: resets);
+    final cssHash = (await sha256Hex(utf8.encode(cssText))).substring(0, 12);
+    final cssHref = '/assets/styles.$cssHash.css';
+    File(path.join(outDir, 'assets', 'styles.$cssHash.css'))
+        .writeAsStringSync(cssText);
+    File(path.join(outDir, 'favicon.svg')).writeAsStringSync(_faviconSvg);
+    File(path.join(outDir, '.well-known', 'security.txt'))
+        .writeAsStringSync(_securityTxt);
+    File(path.join(repoRoot, 'config', 'chairside_a2ui_catalog.json'))
+        .copySync(path.join(outDir, 'a2ui', 'v1', 'catalog.json'));
     File(path.join(repoRoot, 'edge', 'site_headers'))
         .copySync(path.join(outDir, '_headers'));
     for (final woff in const [
@@ -117,6 +130,8 @@ final class ChairsideSiteBuilder {
     final pages = <String, Component>{
       'index.html': _pageShell(
         title: "Chairside - Today's Edition",
+        description: 'Plain-language oncology research summaries, vetted US practical lifelines, and grounded resets with zero tracking.',
+        cssHref: cssHref,
         currentPath: '/',
         dateline: dateline,
         editionStamp: editionStamp,
@@ -130,11 +145,12 @@ final class ChairsideSiteBuilder {
               .length,
           totalLifelines: lifelines.length,
           editionDate: editionDate,
-          hasLiveEdition: edition != null,
         ),
       ),
       'field-guide/index.html': _pageShell(
         title: 'Chairside - Field Guide',
+        description: 'Vetted US oncology assistance programs, grounded breathing resets with transcripts, and copy-ready boundary scripts.',
+        cssHref: cssHref,
         currentPath: '/field-guide',
         dateline: dateline,
         editionStamp: editionStamp,
@@ -147,6 +163,8 @@ final class ChairsideSiteBuilder {
       ),
       'editorial-standards/index.html': _pageShell(
         title: 'Chairside - Editorial Standards',
+        description: 'How Chairside discovers primary oncology sources, enforces deterministic checks, and keeps research honest.',
+        cssHref: cssHref,
         currentPath: '/editorial-standards',
         dateline: dateline,
         editionStamp: editionStamp,
@@ -155,6 +173,8 @@ final class ChairsideSiteBuilder {
       ),
       'about/index.html': _pageShell(
         title: 'Chairside - About and Dedication',
+        description: 'Why Chairside was created for Amanda and for everyone in both chairs.',
+        cssHref: cssHref,
         currentPath: '/about',
         dateline: dateline,
         editionStamp: editionStamp,
@@ -163,6 +183,8 @@ final class ChairsideSiteBuilder {
       ),
       'corrections/index.html': _pageShell(
         title: 'Chairside - Corrections Ledger',
+        description: 'Public log of Chairside corrections, retractions, and retired lifeline programs.',
+        cssHref: cssHref,
         currentPath: '/corrections',
         dateline: dateline,
         editionStamp: editionStamp,
@@ -171,6 +193,8 @@ final class ChairsideSiteBuilder {
       ),
       'accessibility/index.html': _pageShell(
         title: 'Chairside - Accessibility',
+        description: 'Warm paper contrast standards, Dynamic Type support, keyboard focus rings, and reduced-motion fallbacks.',
+        cssHref: cssHref,
         currentPath: '/accessibility',
         dateline: dateline,
         editionStamp: editionStamp,
@@ -179,6 +203,8 @@ final class ChairsideSiteBuilder {
       ),
       'privacy/index.html': _pageShell(
         title: 'Chairside - Privacy and Edition Verification',
+        description: 'Zero analytics, zero cookies, Ed25519 edition verification, and accurate Gemini log-retention disclosures.',
+        cssHref: cssHref,
         currentPath: '/privacy',
         dateline: dateline,
         editionStamp: editionStamp,
@@ -187,6 +213,8 @@ final class ChairsideSiteBuilder {
       ),
       'support/index.html': _pageShell(
         title: 'Chairside - 988 and Support',
+        description: 'Immediate 911 emergency medical guidance, 24/7 988 crisis line, and Cancer Support Helpline hours.',
+        cssHref: cssHref,
         currentPath: '/support',
         dateline: dateline,
         editionStamp: editionStamp,
@@ -195,6 +223,9 @@ final class ChairsideSiteBuilder {
       ),
       '404.html': _pageShell(
         title: 'Chairside - Page not found',
+        description:
+            'Return to Chairside Today, Field Guide, or 988 & Support.',
+        cssHref: cssHref,
         currentPath: '/404.html',
         dateline: dateline,
         editionStamp: editionStamp,
@@ -217,6 +248,8 @@ final class ChairsideSiteBuilder {
 
   Component _pageShell({
     required String title,
+    required String description,
+    required String cssHref,
     required String currentPath,
     required String dateline,
     required String editionStamp,
@@ -255,13 +288,22 @@ final class ChairsideSiteBuilder {
                 'content': 'light dark',
               },
             ),
+            Component.element(
+              tag: 'meta',
+              attributes: {'name': 'description', 'content': description},
+            ),
             Component.element(tag: 'title', children: [Component.text(title)]),
             Component.element(
               tag: 'link',
               attributes: const {
-                'rel': 'stylesheet',
-                'href': '/assets/styles.css',
+                'rel': 'icon',
+                'href': '/favicon.svg',
+                'type': 'image/svg+xml',
               },
+            ),
+            Component.element(
+              tag: 'link',
+              attributes: {'rel': 'stylesheet', 'href': cssHref},
             ),
           ],
         ),
@@ -408,14 +450,13 @@ final class ChairsideSiteBuilder {
     required int openCount,
     required int totalLifelines,
     required String editionDate,
-    required bool hasLiveEdition,
   }) {
-    final isQuietDay = hasLiveEdition && stories.isEmpty;
+    final isQuietDay = stories.isEmpty;
     final leadStory = stories.isNotEmpty ? stories.first : null;
     final extraStories = stories.length > 1
         ? stories.sublist(1)
         : const <ResearchStory>[];
-    final leadDrop = drops.isNotEmpty ? drops.first : null;
+    final activeDrops = drops.take(4).toList(growable: false);
     final shortDate = _formatShortDate(editionDate);
 
     return div(classes: 'today-stage stack-xl', [
@@ -425,7 +466,7 @@ final class ChairsideSiteBuilder {
         attributes: const {'aria-labelledby': 'opener-heading'},
         children: [
           p(classes: 'mono-kicker', [
-            Component.text('Morning Edition - $shortDate'),
+            Component.text('Morning Edition - $shortDate PT'),
           ]),
           h1(id: 'opener-heading', classes: 'text-display-lg ink-primary', [
             Component.text(
@@ -441,21 +482,23 @@ final class ChairsideSiteBuilder {
               'between infusion days.',
             ),
           ]),
-          div(classes: 'stack-xs no-print', [
-            p(classes: 'text-label-sm ink-secondary', [
-              Component.text('Reading lens (highlights notes for your chair)'),
-            ]),
-            _hiddenRadio('lens-both', 'chair-lens', checked: true),
-            _hiddenRadio('lens-treatment', 'chair-lens'),
-            _hiddenRadio('lens-beside', 'chair-lens'),
-            Component.element(
-              tag: 'div',
-              classes: 'lens-bar',
-              attributes: const {
-                'role': 'radiogroup',
-                'aria-label': 'Reading lens',
-              },
-              children: [
+          Component.element(
+            tag: 'fieldset',
+            classes: 'control-fieldset stack-xs no-print',
+            children: [
+              Component.element(
+                tag: 'legend',
+                classes: 'text-label-sm ink-secondary',
+                children: [
+                  Component.text(
+                    'Reading lens (highlights notes for your chair)',
+                  ),
+                ],
+              ),
+              _hiddenRadio('lens-both', 'chair-lens', checked: true),
+              _hiddenRadio('lens-treatment', 'chair-lens'),
+              _hiddenRadio('lens-beside', 'chair-lens'),
+              div(classes: 'lens-bar', [
                 Component.element(
                   tag: 'label',
                   classes: 'lens-pill',
@@ -474,9 +517,9 @@ final class ChairsideSiteBuilder {
                   attributes: const {'for': 'lens-beside'},
                   children: [Component.text('Beside someone')],
                 ),
-              ],
-            ),
-          ]),
+              ]),
+            ],
+          ),
         ],
       ),
       Component.element(
@@ -488,36 +531,34 @@ final class ChairsideSiteBuilder {
             if (leadStory != null)
               _buildDispatchCard(
                 story: leadStory,
-                shortDate: shortDate,
+                editionDate: editionDate,
                 headingId: 'dispatch-heading',
               )
-            else if (isQuietDay)
-              _buildQuietLeadCard(shortDate: shortDate)
             else
-              _buildEditorialDispatchPreview(shortDate: shortDate),
+              _buildQuietLeadCard(shortDate: shortDate),
             for (final story in extraStories)
-              _buildDispatchCard(story: story, shortDate: shortDate),
+              _buildDispatchCard(story: story, editionDate: editionDate),
           ]),
           Component.element(
             tag: 'aside',
             classes: 'rail-column stack-lg',
             attributes: const {'aria-label': 'Edition status and pocket guide'},
             children: [
-              div(classes: 'paper-card-inset', [
-                p(classes: 'mono-kicker', [
-                  Component.text('Quiet Edition State'),
+              if (isQuietDay)
+                div(classes: 'paper-card-inset', [
+                  p(classes: 'mono-kicker', [
+                    Component.text('Quiet Edition State'),
+                  ]),
+                  h3(classes: 'text-headline-sm ink-primary', [
+                    Component.text('Quiet research day'),
+                  ]),
+                  p(classes: 'text-body-sm ink-secondary', [
+                    Component.text(
+                      'No active research dispatches in the current window; '
+                      'vetted lifelines and grounded resets are ready below.',
+                    ),
+                  ]),
                 ]),
-                h3(classes: 'text-headline-sm ink-primary', [
-                  Component.text('Quiet research day'),
-                ]),
-                p(classes: 'text-body-sm ink-secondary', [
-                  Component.text(
-                    'When no new studies clear clinical review, Chairside holds '
-                    'the page calm instead of padding it with filler. Checked '
-                    'lifelines and grounded resets remain ready below.',
-                  ),
-                ]),
-              ]),
               div(classes: 'paper-card', [
                 p(classes: 'mono-kicker mono-kicker-pine', [
                   Component.text('In the Pocket Guide'),
@@ -525,7 +566,7 @@ final class ChairsideSiteBuilder {
                 h3(classes: 'text-headline-sm ink-primary', [
                   Component.text(
                     openCount > 0
-                        ? '$openCount of $totalLifelines programs open for intake'
+                        ? '$openCount of $totalLifelines programs active on last check'
                         : '$totalLifelines vetted US assistance programs',
                   ),
                 ]),
@@ -564,39 +605,78 @@ final class ChairsideSiteBuilder {
               Component.text('HOUSEHOLD & BOTH CHAIRS'),
             ]),
           ]),
-          div(classes: 'drop-grid', [
-            div(classes: 'stack-sm', [
-              h3(classes: 'text-headline-sm ink-primary', [
-                Component.text(leadDrop?.headline ?? stillUsPrompt.title),
-              ]),
-              p(classes: 'text-body-md ink-primary', [
-                Component.text(leadDrop?.body ?? stillUsPrompt.body),
-              ]),
-            ]),
-            div(classes: 'missing-callout', [
-              div(classes: 'stack-xs', [
-                span(classes: 'text-label-sm ink-accent', [
-                  Component.text('Skeptic note'),
+          if (activeDrops.isEmpty)
+            div(classes: 'drop-grid', [
+              div(classes: 'stack-sm', [
+                h3(classes: 'text-headline-sm ink-primary', [
+                  Component.text(stillUsPrompt.title),
                 ]),
-                p(classes: 'text-body-sm ink-primary', [
-                  Component.text(
-                    leadDrop?.skepticNote ??
-                        'Take five minutes with zero medical bags or clinic math. '
-                            'It will not shorten the calendar, and it keeps room for '
-                            'ordinary life.',
+                p(classes: 'text-body-md ink-primary', [
+                  Component.text(stillUsPrompt.body),
+                ]),
+              ]),
+              div(classes: 'missing-callout', [
+                div(classes: 'stack-xs', [
+                  span(classes: 'text-label-sm ink-accent', [
+                    Component.text('Skeptic note'),
+                  ]),
+                  p(classes: 'text-body-sm ink-primary', [
+                    Component.text(
+                      'Take five minutes with zero medical bags or clinic math. '
+                      'It will not shorten the calendar, and it keeps room for '
+                      'ordinary life.',
+                    ),
+                  ]),
+                ]),
+                Component.element(
+                  tag: 'a',
+                  classes: 'inline-link text-label-md',
+                  attributes: const {'href': '/field-guide#boundary-shield'},
+                  children: [
+                    Component.text('Read the Boundary Shield reply scripts'),
+                  ],
+                ),
+              ]),
+            ])
+          else
+            for (final drop in activeDrops)
+              div(classes: 'drop-grid', [
+                div(classes: 'stack-sm', [
+                  h3(classes: 'text-headline-sm ink-primary', [
+                    Component.text(drop.headline),
+                  ]),
+                  p(classes: 'text-body-md ink-primary', [
+                    Component.text(drop.body),
+                  ]),
+                  Component.element(
+                    tag: 'a',
+                    classes: 'inline-link text-mono-sm',
+                    attributes: {
+                      'href': drop.sourceUrl,
+                      'rel': 'noopener noreferrer',
+                    },
+                    children: [Component.text('Read primary source')],
+                  ),
+                ]),
+                div(classes: 'missing-callout', [
+                  div(classes: 'stack-xs', [
+                    span(classes: 'text-label-sm ink-accent', [
+                      Component.text('Skeptic note'),
+                    ]),
+                    p(classes: 'text-body-sm ink-primary', [
+                      Component.text(drop.skepticNote),
+                    ]),
+                  ]),
+                  Component.element(
+                    tag: 'a',
+                    classes: 'inline-link text-label-md',
+                    attributes: const {'href': '/field-guide#boundary-shield'},
+                    children: [
+                      Component.text('Read the Boundary Shield reply scripts'),
+                    ],
                   ),
                 ]),
               ]),
-              Component.element(
-                tag: 'a',
-                classes: 'inline-link text-label-md',
-                attributes: const {'href': '/field-guide#boundary-shield'},
-                children: [
-                  Component.text('Read the Boundary Shield reply scripts'),
-                ],
-              ),
-            ]),
-          ]),
         ],
       ),
       div(classes: 'resting-strip', [
@@ -608,12 +688,103 @@ final class ChairsideSiteBuilder {
     ]);
   }
 
+  String? _lensNoteForTakeaway(ResearchStory story, StoryTakeaway takeaway) {
+    final lower = takeaway.label.toLowerCase();
+    if (lower.contains('beside') ||
+        lower.contains('partner') ||
+        lower.contains('caregiver') ||
+        lower.contains('household')) {
+      return 'beside';
+    }
+    if (lower.contains('treatment') ||
+        lower.contains('patient') ||
+        lower.contains('clinic') ||
+        lower.contains('side effect')) {
+      return 'treatment';
+    }
+    if (story.caregiverRelevant && !story.supportiveCare) {
+      return 'beside';
+    }
+    if (story.supportiveCare && !story.caregiverRelevant) {
+      return 'treatment';
+    }
+    return null;
+  }
+
   Component _buildDispatchCard({
     required ResearchStory story,
-    required String shortDate,
+    required String editionDate,
     String? headingId,
   }) {
     final step = story.evidenceStage.stepIndex;
+    final storyDateLabel = _formatShortDate(story.publishedDate ?? editionDate);
+    if (story.retracted) {
+      return Component.element(
+        tag: 'article',
+        classes: 'dispatch-card',
+        children: [
+          Component.element(
+            tag: 'header',
+            classes: 'stack-md',
+            children: [
+              div(classes: 'meta-row', [
+                span(classes: 'status-stamp status-paused', [
+                  Component.text('Retracted'),
+                ]),
+                span(classes: 'text-mono-sm ink-secondary', [
+                  Component.text(storyDateLabel),
+                ]),
+              ]),
+              h2(id: headingId, classes: 'text-display-md ink-primary', [
+                Component.text(story.headline),
+              ]),
+            ],
+          ),
+          Component.element(
+            tag: 'aside',
+            classes: 'retraction-callout prose-limit',
+            children: [
+              h3(classes: 'text-label-md ink-primary', [
+                Component.text('Retraction notice'),
+              ]),
+              p(classes: 'text-body-md ink-primary', [
+                Component.text(
+                  story.correctionNote ?? 'This dispatch has been retracted. See the public corrections ledger for details.',
+                ),
+              ]),
+            ],
+          ),
+          Component.element(
+            tag: 'footer',
+            classes: 'meta-row',
+            children: [
+              Component.element(
+                tag: 'a',
+                classes: 'inline-link text-mono-sm',
+                attributes: const {'href': '/corrections'},
+                children: [Component.text('Open corrections ledger')],
+              ),
+              Component.element(
+                tag: 'a',
+                classes: 'inline-link text-mono-sm',
+                attributes: {
+                  'href': story.sourceUrl,
+                  'rel': 'noopener noreferrer',
+                },
+                children: [
+                  Component.text(
+                    story.sourceCredit.isNotEmpty
+                        ? story.sourceCredit
+                        : 'Read primary source',
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      );
+    }
+
     return Component.element(
       tag: 'article',
       classes: 'dispatch-card',
@@ -625,12 +796,26 @@ final class ChairsideSiteBuilder {
             div(classes: 'meta-row', [
               span(classes: 'stage-badge', [Component.text(story.badge)]),
               span(classes: 'text-mono-sm ink-secondary', [
-                Component.text('$shortDate - ONCOLOGY'),
+                Component.text('$storyDateLabel - ONCOLOGY'),
               ]),
             ]),
             h2(id: headingId, classes: 'text-display-md ink-primary', [
               Component.text(story.headline),
             ]),
+            if (story.correctionNote != null &&
+                story.correctionNote!.trim().isNotEmpty)
+              Component.element(
+                tag: 'aside',
+                classes: 'correction-callout',
+                children: [
+                  span(classes: 'text-label-sm ink-primary', [
+                    Component.text('Correction note'),
+                  ]),
+                  p(classes: 'text-body-sm ink-primary', [
+                    Component.text(story.correctionNote!),
+                  ]),
+                ],
+              ),
             _buildEvidenceMeter(story.evidenceStage),
           ],
         ),
@@ -652,21 +837,21 @@ final class ChairsideSiteBuilder {
                 tag: 'ul',
                 classes: 'takeaways-list text-body-md ink-primary',
                 children: [
-                  for (var i = 0; i < story.takeaways.length; i++)
+                  for (final takeaway in story.takeaways)
                     Component.element(
                       tag: 'li',
                       attributes: {
-                        if (i == 0) 'data-lens-note': 'treatment',
-                        if (i == 1) 'data-lens-note': 'beside',
+                        'data-lens-note': ?_lensNoteForTakeaway(
+                          story,
+                          takeaway,
+                        ),
                       },
                       children: [
                         Component.element(
                           tag: 'strong',
-                          children: [
-                            Component.text('${story.takeaways[i].label}: '),
-                          ],
+                          children: [Component.text('${takeaway.label}: ')],
                         ),
-                        Component.text(story.takeaways[i].text),
+                        Component.text(takeaway.text),
                       ],
                     ),
                 ],
@@ -760,18 +945,18 @@ final class ChairsideSiteBuilder {
           ]),
         ]),
         h2(id: 'dispatch-heading', classes: 'text-display-md ink-primary', [
-          Component.text('No new research dispatches cleared review today'),
+          Component.text('No active research dispatches in the current window'),
         ]),
         p(classes: 'text-body-md ink-primary prose-limit', [
           Component.text(
-            'When a day brings only press releases, early lab findings, or '
-            'studies with unanswered safety checks, Chairside publishes a quiet '
-            'edition rather than stretching thin evidence into news.',
+            'When no new studies clear clinical review, Chairside holds the '
+            'front page calm rather than stretching thin evidence or press '
+            'releases into news.',
           ),
         ]),
         div(classes: 'missing-callout prose-limit', [
           h3(classes: 'text-label-md ink-accent', [
-            Component.text('Ready offline right now'),
+            Component.text('Ready right now'),
           ]),
           p(classes: 'text-body-sm ink-primary', [
             Component.text(
@@ -801,214 +986,34 @@ final class ChairsideSiteBuilder {
     );
   }
 
-  Component _buildEditorialDispatchPreview({required String shortDate}) {
-    return Component.element(
-      tag: 'article',
-      classes: 'dispatch-card',
-      children: [
-        Component.element(
-          tag: 'header',
-          classes: 'stack-md',
-          children: [
-            div(classes: 'meta-row', [
-              span(classes: 'stage-badge', [Component.text('Phase 3 Trial')]),
-              span(classes: 'text-mono-sm ink-secondary', [
-                Component.text('$shortDate - ONCOLOGY'),
-              ]),
-            ]),
-            h2(id: 'dispatch-heading', classes: 'text-display-md ink-primary', [
-              Component.text(
-                'Structured walking during adjuvant chemotherapy reduced severe fatigue scores',
-              ),
-            ]),
-            _buildEvidenceMeter(EvidenceStage.phase3Rct),
-          ],
-        ),
-        div(classes: 'stack-md prose-limit', [
-          div(classes: 'stack-xs', [
-            h3(classes: 'text-headline-sm ink-primary', [
-              Component.text('Why it matters'),
-            ]),
-            p(classes: 'text-body-md ink-primary', [
-              Component.text(
-                'Most patients are told to "stay active if you can," which is '
-                'vague enough to feel like another chore on a hard Tuesday. '
-                'Clinical trials increasingly test smaller routines: short '
-                'flat-ground walks scaled down whenever counts or nausea spike.',
-              ),
-            ]),
-          ]),
-          div(classes: 'takeaways-block', [
-            h3(classes: 'text-label-md ink-primary', [
-              Component.text('Key takeaways'),
-            ]),
-            Component.element(
-              tag: 'ul',
-              classes: 'takeaways-list text-body-md ink-primary',
-              children: [
-                Component.element(
-                  tag: 'li',
-                  attributes: const {'data-lens-note': 'treatment'},
-                  children: [
-                    Component.text(
-                      'For the patient chair: symptom-paced walking plans adjust '
-                      'effort downward during infusion week rather than forcing '
-                      'a fixed step count.',
-                    ),
-                  ],
-                ),
-                Component.element(
-                  tag: 'li',
-                  attributes: const {'data-lens-note': 'beside'},
-                  children: [
-                    Component.text(
-                      'For the partner chair: walking the first five minutes '
-                      'together keeps momentum steady without turning rest days '
-                      'into a lecture.',
-                    ),
-                  ],
-                ),
-                Component.element(
-                  tag: 'li',
-                  children: [
-                    Component.text(
-                      'Every published dispatch links directly to the primary '
-                      'registry or journal record and states its exact stage.',
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ]),
-          Component.element(
-            tag: 'aside',
-            classes: 'missing-callout',
-            children: [
-              h3(classes: 'text-label-md ink-accent', [
-                Component.text('What is still missing'),
-              ]),
-              p(classes: 'text-body-sm ink-primary', [
-                Component.text(
-                  'Always check safe activity thresholds with your oncology team '
-                  'if you have neuropathy, low platelets, fever, or new shortness '
-                  'of breath. Live daily editions are signed and published at '
-                  'readchairside.com/edition/v1/latest.json.',
-                ),
-              ]),
-            ],
-          ),
-          Component.element(
-            tag: 'details',
-            classes: 'disclosure-box',
-            children: [
-              Component.element(
-                tag: 'summary',
-                classes: 'disclosure-summary',
-                children: [
-                  span([
-                    Component.text(
-                      'How the study worked and plain-English glossary',
-                    ),
-                  ]),
-                  _iconChevronDown(),
-                ],
-              ),
-              div(classes: 'disclosure-body', [
-                p(classes: 'text-body-sm ink-primary', [
-                  Component.element(
-                    tag: 'strong',
-                    children: [Component.text('Editorial method: ')],
-                  ),
-                  Component.text(
-                    'Every live dispatch starts from public peer-reviewed '
-                    'journals, NCI, Cochrane, or regulatory registries and '
-                    'passes 82 deterministic editorial checks before publication.',
-                  ),
-                ]),
-                p(classes: 'text-body-sm ink-secondary', [
-                  Component.element(
-                    tag: 'strong',
-                    children: [Component.text('Adjuvant: ')],
-                  ),
-                  Component.text(
-                    'Treatment given after primary surgery to lower the chance '
-                    'of cancer returning. ',
-                  ),
-                  Component.element(
-                    tag: 'strong',
-                    children: [Component.text('Progression-free survival: ')],
-                  ),
-                  Component.text(
-                    'The length of time before cancer grows on scans or worsens.',
-                  ),
-                ]),
-              ]),
-            ],
-          ),
-          Component.element(
-            tag: 'footer',
-            classes: 'meta-row',
-            children: [
-              Component.element(
-                tag: 'a',
-                classes: 'inline-link text-mono-sm',
-                attributes: const {
-                  'href':
-                      'https://www.cancer.gov/news-events/cancer-currents-blog',
-                  'rel': 'noopener noreferrer',
-                },
-                children: [
-                  Component.text('National Cancer Institute - Primary source'),
-                ],
-              ),
-              Component.element(
-                tag: 'a',
-                classes: 'inline-link text-mono-sm',
-                attributes: const {'href': '/privacy'},
-                children: [Component.text('Verify signed edition')],
-              ),
-            ],
-          ),
-        ]),
-      ],
-    );
-  }
-
   Component _buildEvidenceMeter(EvidenceStage stage) {
     final step = stage.stepIndex;
     const labels = ['Phase 2', 'Phase 3 RCT', 'Guideline', 'Approved'];
-    return Component.element(
-      tag: 'div',
-      classes: 'evidence-box',
-      attributes: {
-        'aria-label': 'Evidence stage: ${stage.label}, $step of 4 stages',
-      },
-      children: [
-        div(classes: 'meta-row', [
-          span(classes: 'text-label-sm ink-primary', [
-            Component.text('Evidence Stage'),
+    return div(classes: 'evidence-box', [
+      div(classes: 'meta-row', [
+        span(classes: 'text-label-sm ink-primary', [
+          Component.text('Evidence Stage'),
+        ]),
+        span(classes: 'text-mono-sm ink-pine', [
+          Component.text('$step of 4 - ${stage.label}'),
+        ]),
+      ]),
+      div(classes: 'evidence-segments', [
+        for (var i = 1; i <= 4; i++)
+          div(
+            classes: i <= step
+                ? 'evidence-seg evidence-seg-filled'
+                : 'evidence-seg',
+            const [],
+          ),
+      ]),
+      div(classes: 'evidence-labels', [
+        for (var i = 0; i < labels.length; i++)
+          span(classes: (i + 1) == step ? 'evidence-label-active' : null, [
+            Component.text(labels[i]),
           ]),
-          span(classes: 'text-mono-sm ink-pine', [
-            Component.text('$step of 4 - ${stage.label}'),
-          ]),
-        ]),
-        div(classes: 'evidence-segments', [
-          for (var i = 1; i <= 4; i++)
-            div(
-              classes: i <= step
-                  ? 'evidence-seg evidence-seg-filled'
-                  : 'evidence-seg',
-              const [],
-            ),
-        ]),
-        div(classes: 'evidence-labels', [
-          for (var i = 0; i < labels.length; i++)
-            span(classes: (i + 1) == step ? 'evidence-label-active' : null, [
-              Component.text(labels[i]),
-            ]),
-        ]),
-      ],
-    );
+      ]),
+    ]);
   }
 
   Component _fieldGuideBody({
@@ -1016,6 +1021,7 @@ final class ChairsideSiteBuilder {
     required List<GroundedReset> resets,
     required List<BoundaryScript> scripts,
   }) {
+    final nonKidsCount = lifelines.where((l) => !l.kidsOnly).length;
     return div(classes: 'field-guide-stage', [
       Component.element(
         tag: 'section',
@@ -1039,30 +1045,31 @@ final class ChairsideSiteBuilder {
           ]),
         ],
       ),
-      _hiddenRadio('cat-all', 'fg-cat', checked: true),
-      _hiddenRadio('cat-house', 'fg-cat'),
-      _hiddenRadio('cat-money', 'fg-cat'),
-      _hiddenRadio('cat-work', 'fg-cat'),
-      _hiddenRadio('cat-travel', 'fg-cat'),
-      _hiddenRadio('cat-resets', 'fg-cat'),
-      _hiddenRadio('cat-peer', 'fg-cat'),
-      _hiddenRadio('cat-kids', 'fg-cat'),
       Component.element(
-        tag: 'input',
-        id: 'kids-toggle',
-        classes: 'sr-only',
-        attributes: const {'type': 'checkbox'},
-      ),
-      div(classes: 'filter-sticky no-print', [
-        Component.element(
-          tag: 'div',
-          classes: 'filter-bar',
-          attributes: const {
-            'role': 'group',
-            'aria-label': 'Filter lifelines by category',
-          },
-          children: [
-            _filterLabel('cat-all', 'All ${lifelines.length}'),
+        tag: 'fieldset',
+        classes: 'control-fieldset filter-sticky no-print',
+        children: [
+          Component.element(
+            tag: 'legend',
+            classes: 'sr-only',
+            children: [Component.text('Filter lifelines by category')],
+          ),
+          _hiddenRadio('cat-all', 'fg-cat', checked: true),
+          _hiddenRadio('cat-house', 'fg-cat'),
+          _hiddenRadio('cat-money', 'fg-cat'),
+          _hiddenRadio('cat-work', 'fg-cat'),
+          _hiddenRadio('cat-travel', 'fg-cat'),
+          _hiddenRadio('cat-resets', 'fg-cat'),
+          _hiddenRadio('cat-peer', 'fg-cat'),
+          _hiddenRadio('cat-kids', 'fg-cat'),
+          Component.element(
+            tag: 'input',
+            id: 'kids-toggle',
+            classes: 'sr-only',
+            attributes: const {'type': 'checkbox'},
+          ),
+          div(classes: 'filter-bar', [
+            _filterLabel('cat-all', 'All programs ($nonKidsCount)'),
             _filterLabel('cat-house', 'House & meals'),
             _filterLabel('cat-money', 'Money & bills'),
             _filterLabel('cat-work', 'Work & legal'),
@@ -1079,9 +1086,15 @@ final class ChairsideSiteBuilder {
                 span([Component.text(AppCopy.kidsToggleLabel)]),
               ],
             ),
-          ],
-        ),
-      ]),
+          ]),
+          p(classes: 'filter-count-note text-mono-sm ink-secondary', [
+            Component.text(
+              'Showing $nonKidsCount of ${lifelines.length} programs by default '
+              '(toggle kids-at-home to show all ${lifelines.length}).',
+            ),
+          ]),
+        ],
+      ),
       Component.element(
         tag: 'section',
         classes: 'stack-md',
@@ -1287,9 +1300,11 @@ final class ChairsideSiteBuilder {
   }
 
   Component _buildLifelineCard(LifelineProgram item) {
-    final statusLabel = item.liveStatus == LifelineLiveStatus.open
-        ? 'Checked live: Open'
-        : item.liveStatus.label;
+    final statusLabel = switch (item.liveStatus) {
+      LifelineLiveStatus.open => 'Site checked: Active',
+      LifelineLiveStatus.verifyOnSite => 'Check fund on site',
+      _ => item.liveStatus.label,
+    };
     final ctaClasses = item.liveStatus == LifelineLiveStatus.open
         ? 'btn-primary'
         : 'btn-secondary';
@@ -1511,9 +1526,8 @@ final class ChairsideSiteBuilder {
       ]),
       p(classes: 'text-body-lg ink-secondary', [
         Component.text(
-          'Chairside tracks 20 primary oncology, regulatory, supportive-care, '
-          'and nonprofit sources and enforces 82 deterministic checks before any '
-          'edition is signed and published.',
+          'Chairside polls 17 primary oncology, regulatory, and supportive-care '
+          'discovery sources alongside 24 weekly-checked US assistance lifelines.',
         ),
       ]),
       div(classes: 'paper-card', [
@@ -1524,7 +1538,9 @@ final class ChairsideSiteBuilder {
           Component.text(
             'Drafts are checked by two fresh zero-context review sessions: '
             'verbatim quote grounding against the public source document and '
-            'clinical safety auditing, paired with 82 deterministic Dart rules. '
+            'clinical safety auditing, paired with the applicable subsets of our '
+            '82-rule deterministic catalog covering prose, numeric grounding, '
+            'source verification, A2UI schema, audio, and accessibility invariants. '
             'All backend calls send store=false over public documents only.',
           ),
         ]),
@@ -1569,7 +1585,12 @@ final class ChairsideSiteBuilder {
               Component.text('${entry.createdAt} - ${entry.actionKind}'),
             ]),
             h2(classes: 'text-headline-sm ink-primary', [
-              Component.text(entry.targetId),
+              Component.text(
+                entry.targetTitle != null &&
+                        entry.targetTitle!.trim().isNotEmpty
+                    ? '${entry.targetTitle} (${entry.targetId})'
+                    : entry.targetId,
+              ),
             ]),
             p(classes: 'text-body-md ink-primary', [
               Component.text(entry.publicNote),
@@ -1653,9 +1674,12 @@ final class ChairsideSiteBuilder {
         p(classes: 'text-body-sm ink-secondary', [
           Component.text(
             'Zero user data ever touches AI. Backend editorial synthesis sends '
-            'public medical and nonprofit text to Google Gemini with store=false; '
-            'Paid-Tier abuse-monitoring logs stay on the 7-day minimum window '
-            'and are never used for model training.',
+            'public medical and nonprofit text to Google Gemini with store=false '
+            '(disabling application and conversation storage). Google retains '
+            'temporary Paid Tier abuse-monitoring logs for up to 55 days before '
+            'automatic deletion, and these inputs are not used for model '
+            "training. Chairside's own GCP Cloud Logging retention is set to "
+            'the 7-day minimum with zero saved datasets.',
           ),
         ]),
       ]),
@@ -1669,9 +1693,7 @@ final class ChairsideSiteBuilder {
         classes: 'stack-sm',
         attributes: const {'aria-labelledby': 'support-heading'},
         children: [
-          p(classes: 'mono-kicker', [
-            Component.text('Confidential - Free - 24/7'),
-          ]),
+          p(classes: 'mono-kicker', [Component.text('Confidential - Free')]),
           h1(id: 'support-heading', classes: 'text-display-lg ink-primary', [
             Component.text('Quiet, direct help right now'),
           ]),
@@ -1681,6 +1703,18 @@ final class ChairsideSiteBuilder {
               'someone who cannot sleep, or carrying more than you can hold '
               'tonight.',
             ),
+          ]),
+        ],
+      ),
+      Component.element(
+        tag: 'aside',
+        classes: 'missing-callout',
+        children: [
+          h2(classes: 'text-label-md ink-accent', [
+            Component.text('Urgent medical symptoms'),
+          ]),
+          p(classes: 'text-body-sm ink-primary', [
+            Component.text(AppCopy.urgentMedicalGuidance),
           ]),
         ],
       ),
@@ -1751,7 +1785,8 @@ final class ChairsideSiteBuilder {
           p(classes: 'text-body-md ink-secondary', [
             Component.text(
               'Staffed by licensed oncology social workers and financial '
-              'navigators for both patients and caregivers.',
+              'navigators for both patients and caregivers. Hours: '
+              '${AppCopy.cancerHelplineHours}',
             ),
           ]),
           div(classes: 'two-col-grid', [
@@ -1771,19 +1806,6 @@ final class ChairsideSiteBuilder {
               children: [
                 span([Component.text('Browse financial lifelines')]),
               ],
-            ),
-          ]),
-        ],
-      ),
-      Component.element(
-        tag: 'aside',
-        classes: 'missing-callout',
-        children: [
-          p(classes: 'text-body-sm ink-primary', [
-            Component.text(
-              'For urgent fever, new shortness of breath, or infusion-line '
-              "symptoms, call your oncology clinic's 24-hour on-call nurse line "
-              'first.',
             ),
           ]),
         ],
@@ -1847,6 +1869,8 @@ final class ChairsideSiteBuilder {
       tag: 'svg',
       classes: cssClass,
       attributes: const {
+        'width': '18',
+        'height': '18',
         'viewBox': '0 0 24 24',
         'fill': 'none',
         'stroke': 'currentColor',
@@ -1871,6 +1895,8 @@ final class ChairsideSiteBuilder {
       tag: 'svg',
       classes: cssClass,
       attributes: const {
+        'width': '18',
+        'height': '18',
         'viewBox': '0 0 24 24',
         'fill': 'none',
         'stroke': 'currentColor',
@@ -1896,6 +1922,8 @@ final class ChairsideSiteBuilder {
       tag: 'svg',
       classes: 'icon-svg',
       attributes: const {
+        'width': '18',
+        'height': '18',
         'viewBox': '0 0 24 24',
         'fill': 'none',
         'stroke': 'currentColor',
@@ -1918,6 +1946,8 @@ final class ChairsideSiteBuilder {
       tag: 'svg',
       classes: 'icon-svg detail-chevron',
       attributes: const {
+        'width': '18',
+        'height': '18',
         'viewBox': '0 0 24 24',
         'fill': 'none',
         'stroke': 'currentColor',
@@ -1937,6 +1967,8 @@ final class ChairsideSiteBuilder {
       tag: 'svg',
       classes: 'icon-svg-sm',
       attributes: const {
+        'width': '16',
+        'height': '16',
         'viewBox': '0 0 24 24',
         'fill': 'none',
         'stroke': 'currentColor',
@@ -1961,16 +1993,24 @@ final class ChairsideSiteBuilder {
     'act_cognitive_defusion' => 'Cognitive defusion',
     'threat_system_compassion' => 'Threat-system reset',
     'cbt_i_stimulus_control' => 'Sleep stimulus control',
+    'evening_downshift' => 'Evening downshift',
     'somatic_pmr' => 'Muscle release',
     'dyadic_coping' => 'Partner grounding',
     _ => wire.replaceAll('_', ' '),
   };
 
+  String _formatTimingSeconds(int ms) {
+    final fixed = (ms / 1000.0).toStringAsFixed(2);
+    return fixed.replaceFirst(RegExp(r'\.?0+$'), '');
+  }
+
   String _cadenceLabel(HapticPattern p) {
-    final inSec = (p.inhaleMs / 1000).round();
-    final topSec = (p.topUpInhaleMs / 1000).round();
-    final exSec = (p.exhaleMs / 1000).round();
-    if (topSec > 0) {
+    final inSec = _formatTimingSeconds(p.inhaleMs);
+    final topSec = p.topUpInhaleMs > 0
+        ? _formatTimingSeconds(p.topUpInhaleMs)
+        : null;
+    final exSec = _formatTimingSeconds(p.exhaleMs);
+    if (topSec != null) {
       return 'DOUBLE INHALE - ${inSec}s+${topSec}s IN - ${exSec}s OUT';
     }
     return 'STEADY BREATH - ${inSec}s IN - ${exSec}s OUT';
@@ -1982,9 +2022,25 @@ final class ChairsideSiteBuilder {
     return '${mins.toString().padLeft(2, '0')}:${secs.toString().padLeft(2, '0')}';
   }
 
-  String _formatDateline(String isoDate) {
-    final dt = DateTime.tryParse(isoDate);
-    if (dt == null) return isoDate;
+  DateTime _toUsPacific(DateTime instant) {
+    final utc = instant.toUtc();
+    final year = utc.year;
+    final march1 = DateTime.utc(year, 3, 1);
+    final secondSundayMarch = 8 + ((7 - march1.weekday) % 7);
+    final dstStartUtc = DateTime.utc(year, 3, secondSundayMarch, 10, 0);
+    final nov1 = DateTime.utc(year, 11, 1);
+    final firstSundayNov = 1 + ((7 - nov1.weekday) % 7);
+    final dstEndUtc = DateTime.utc(year, 11, firstSundayNov, 9, 0);
+    final isDst = !utc.isBefore(dstStartUtc) && utc.isBefore(dstEndUtc);
+    return utc.subtract(Duration(hours: isDst ? 7 : 8));
+  }
+
+  String _formatIsoDate(DateTime dt) =>
+      '${dt.year.toString().padLeft(4, '0')}-'
+      '${dt.month.toString().padLeft(2, '0')}-'
+      '${dt.day.toString().padLeft(2, '0')}';
+
+  String _formatDateline(DateTime dt) {
     const weekdays = [
       'Monday',
       'Tuesday',
@@ -2033,4 +2089,18 @@ final class ChairsideSiteBuilder {
 
   String _formatEditionStamp(String isoDate) =>
       '${isoDate.replaceAll('-', '.')}-A';
+
+  static const String _faviconSvg =
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
+      '<rect width="64" height="64" rx="12" fill="#F6F1E7" stroke="#7A7062" stroke-width="2"/>'
+      '<rect x="7" y="7" width="50" height="50" rx="8" fill="none" stroke="#773C00" stroke-width="1.5"/>'
+      '<text x="32" y="44" text-anchor="middle" font-family="Georgia, serif" font-size="38" fill="#1C1915">C</text>'
+      '</svg>\n';
+
+  static const String _securityTxt =
+      'Contact: mailto:security@readchairside.com\n'
+      'Expires: 2027-12-31T00:00:00.000Z\n'
+      'Preferred-Languages: en\n'
+      'Canonical: https://readchairside.com/.well-known/security.txt\n'
+      'Policy: https://readchairside.com/privacy\n';
 }

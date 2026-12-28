@@ -34,6 +34,7 @@ final class CloudflareD1Client implements D1Queryable {
     required this.databaseId,
     required this.apiToken,
     http.Client? httpClient,
+    this.timeout = const Duration(seconds: 30),
   }) : _http = httpClient ?? http.Client();
 
   /// Cloudflare account ID.
@@ -45,6 +46,9 @@ final class CloudflareD1Client implements D1Queryable {
   /// Scoped API token (`D1: Edit`).
   final String apiToken;
 
+  /// Per-query HTTP timeout (`30s` default).
+  final Duration timeout;
+
   final http.Client _http;
 
   @override
@@ -55,14 +59,16 @@ final class CloudflareD1Client implements D1Queryable {
     final uri = Uri.parse(
       'https://api.cloudflare.com/client/v4/accounts/$accountId/d1/database/$databaseId/query',
     );
-    final resp = await _http.post(
-      uri,
-      headers: {
-        'Authorization': 'Bearer $apiToken',
-        'Content-Type': 'application/json',
-      },
-      body: jsonEncode({'sql': sql, 'params': params}),
-    );
+    final resp = await _http
+        .post(
+          uri,
+          headers: {
+            'Authorization': 'Bearer $apiToken',
+            'Content-Type': 'application/json',
+          },
+          body: jsonEncode({'sql': sql, 'params': params}),
+        )
+        .timeout(timeout);
     if (resp.statusCode < 200 || resp.statusCode >= 300) {
       throw D1Exception('D1 HTTP ${resp.statusCode} failure.');
     }
@@ -132,7 +138,7 @@ final class SpendBudgetGuard {
   /// Monthly hard stop in `micro_usd`.
   final int monthlyHardCap;
 
-  /// Reserves worst-case [reservedMicroUsd] in D1 before sending a Gemini request.
+  /// Reserves worst-case [reservedMicroUsd] atomically in D1 before calling Gemini.
   ///
   /// Returns the inserted reservation ledger ID, or throws [D1Exception] /
   /// [StateError] if D1 is unreachable or any cap would be exceeded.
@@ -144,40 +150,37 @@ final class SpendBudgetGuard {
     required int perCallCapMicroUsd,
     required DateTime nowUtc,
   }) async {
-    final utc = nowUtc.toUtc();
-    final utcMonth =
-        '${utc.year.toString().padLeft(4, '0')}-${utc.month.toString().padLeft(2, '0')}';
-    final utcDay = '$utcMonth-${utc.day.toString().padLeft(2, '0')}';
-
-    final totals = await d1.query(
-      'SELECT '
-      "COALESCE(SUM(CASE WHEN utc_day = ? THEN CASE WHEN status = 'reserved' THEN reserved_micro_usd ELSE cost_micro_usd END ELSE 0 END), 0) AS daily_total, "
-      "COALESCE(SUM(CASE WHEN utc_month = ? THEN CASE WHEN status = 'reserved' THEN reserved_micro_usd ELSE cost_micro_usd END ELSE 0 END), 0) AS monthly_total "
-      'FROM ai_spend_ledger WHERE utc_month = ?',
-      [utcDay, utcMonth, utcMonth],
-    );
-    final row = totals.isEmpty ? const <String, Object?>{} : totals.first;
-    final dailyTotal = (row['daily_total'] as num?)?.toInt() ?? 0;
-    final monthlyTotal = (row['monthly_total'] as num?)?.toInt() ?? 0;
-
-    final decision = SpendCalculator.evaluateReservation(
+    final preCheck = SpendCalculator.evaluateReservation(
       reservedMicroUsd: reservedMicroUsd,
-      currentDailyMicroUsd: dailyTotal,
-      currentMonthlyMicroUsd: monthlyTotal,
+      currentDailyMicroUsd: 0,
+      currentMonthlyMicroUsd: 0,
       perCallCapMicroUsd: perCallCapMicroUsd,
       isBootstrapDay: isBootstrapDay,
       monthlyWarnThreshold: monthlyWarnThreshold,
       monthlyHardCap: monthlyHardCap,
       dailyHardCap: dailyHardCap,
     );
-    if (!decision.allowed) {
-      throw StateError('SpendBudgetGuard denied call: ${decision.reason}');
+    if (!preCheck.allowed) {
+      throw StateError('SpendBudgetGuard denied call: ${preCheck.reason}');
     }
+
+    final utc = nowUtc.toUtc();
+    final utcMonth =
+        '${utc.year.toString().padLeft(4, '0')}-${utc.month.toString().padLeft(2, '0')}';
+    final utcDay = '$utcMonth-${utc.day.toString().padLeft(2, '0')}';
+    final effectiveDailyCap =
+        isBootstrapDay &&
+            dailyHardCap < SpendCalculator.bootstrapDayHardStopMicroUsd
+        ? SpendCalculator.bootstrapDayHardStopMicroUsd
+        : dailyHardCap;
 
     final inserted = await d1.query(
       'INSERT INTO ai_spend_ledger '
       '(utc_month, utc_day, run_id, provider, stage, model_id, store_flag, input_tokens, output_tokens, thought_tokens, reserved_micro_usd, cost_micro_usd, status, created_at) '
-      "VALUES (?, ?, ?, 'google_gemini', ?, ?, 0, 0, 0, 0, ?, ?, 'reserved', ?) RETURNING id",
+      "SELECT ?, ?, ?, 'google_gemini', ?, ?, 0, 0, 0, 0, ?, ?, 'reserved', ? "
+      "WHERE (SELECT COALESCE(SUM(CASE WHEN utc_day = ? THEN CASE WHEN status = 'reserved' THEN reserved_micro_usd ELSE cost_micro_usd END ELSE 0 END), 0) FROM ai_spend_ledger WHERE utc_month = ?) + ? <= ? "
+      "AND (SELECT COALESCE(SUM(CASE WHEN status = 'reserved' THEN reserved_micro_usd ELSE cost_micro_usd END), 0) FROM ai_spend_ledger WHERE utc_month = ?) + ? <= ? "
+      'RETURNING id',
       [
         utcMonth,
         utcDay,
@@ -187,8 +190,20 @@ final class SpendBudgetGuard {
         reservedMicroUsd,
         reservedMicroUsd,
         utc.toIso8601String(),
+        utcDay,
+        utcMonth,
+        reservedMicroUsd,
+        effectiveDailyCap,
+        utcMonth,
+        reservedMicroUsd,
+        monthlyHardCap,
       ],
     );
+    if (inserted.isEmpty) {
+      throw StateError(
+        'SpendBudgetGuard denied call: daily ($effectiveDailyCap) or monthly ($monthlyHardCap) cap would be exceeded.',
+      );
+    }
     return (inserted.first['id']! as num).toInt();
   }
 

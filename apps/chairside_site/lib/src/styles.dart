@@ -1,16 +1,34 @@
 import 'package:chairside_core/chairside_core.dart';
 
-/// Generates the external stylesheet (`/assets/styles.css`) from [tokens].
+/// Generates the external stylesheet (`/assets/styles.<sha12>.css`) from [tokens].
 ///
 /// Compiles the print-journal and letterpress pocket-field-guide design system
 /// with zero drop shadows, self-hosted variable fonts, all four adaptive
-/// palettes, and zero inline styles so strict CSP (`style-src 'self'`) and
-/// `script-src 'none'` pass cleanly.
-String generateSiteStylesheet(DesignTokens tokens) {
+/// palettes, per-reset breathing durations, and zero inline styles so strict
+/// CSP (`style-src 'self'`) and `script-src 'none'` pass cleanly.
+String generateSiteStylesheet(
+  DesignTokens tokens, {
+  List<GroundedReset> resets = const [],
+}) {
   final day = tokens.palettes['daylight']!;
   final eve = tokens.palettes['evening']!;
   final dayHc = tokens.palettes['daylight_high_contrast']!;
   final eveHc = tokens.palettes['evening_high_contrast']!;
+
+  final pacerDurationRules = StringBuffer();
+  for (final reset in resets) {
+    final cycleMs =
+        reset.hapticPattern.inhaleMs +
+        reset.hapticPattern.topUpInhaleMs +
+        reset.hapticPattern.exhaleMs +
+        reset.hapticPattern.pauseMs;
+    if (cycleMs > 0) {
+      pacerDurationRules.writeln(
+        '  #reset-${reset.id} .pacer-fill { '
+        'animation-duration: ${_formatCycleSeconds(cycleMs)}s; }',
+      );
+    }
+  }
 
   return '''
 @font-face {
@@ -151,6 +169,7 @@ html {
   background-color: var(--canvas);
   color: var(--ink);
   scrollbar-color: var(--border) var(--dock);
+  scroll-padding-top: 120px;
 }
 
 body {
@@ -173,10 +192,21 @@ a {
 a:focus-visible,
 button:focus-visible,
 summary:focus-visible,
-input:focus-visible + label,
 input:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 3px solid var(--accent);
   outline-offset: 2px;
+}
+
+.control-fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-inline-size: 0;
+}
+
+.control-fieldset > legend {
+  padding: 0;
+  margin-bottom: var(--space-xs);
 }
 
 .sr-only {
@@ -491,6 +521,9 @@ input:focus-visible {
 
 .nav-support-icon {
   color: var(--accent-alt);
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
 }
 
 /* Main containers */
@@ -606,10 +639,31 @@ input:focus-visible {
   border-radius: 0 var(--radius-xs) var(--radius-xs) 0;
 }
 
-.today-stage:has(#lens-treatment:checked) .lens-bar label[for="lens-treatment"]:focus-visible,
-.today-stage:has(#lens-beside:checked) .lens-bar label[for="lens-beside"]:focus-visible {
-  outline: 2px solid var(--accent);
+.today-stage:has(#lens-both:focus-visible) .lens-bar label[for="lens-both"],
+.today-stage:has(#lens-treatment:focus-visible) .lens-bar label[for="lens-treatment"],
+.today-stage:has(#lens-beside:focus-visible) .lens-bar label[for="lens-beside"] {
+  outline: 3px solid var(--accent);
   outline-offset: 2px;
+}
+
+.retraction-callout {
+  background-color: var(--inset);
+  border-left: 3px solid var(--status-paused);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  padding: var(--space-md);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.correction-callout {
+  background-color: var(--inset);
+  border-left: 3px solid var(--status-waitlist);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  padding: var(--space-md);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
 }
 
 /* Today 8 + 4 Newspaper Grid */
@@ -897,9 +951,6 @@ details[open] .detail-chevron {
 }
 
 .filter-sticky {
-  position: sticky;
-  top: 0;
-  z-index: 10;
   background-color: var(--canvas);
   padding: var(--space-sm) 0;
   border-top: 1px solid var(--border);
@@ -911,6 +962,10 @@ details[open] .detail-chevron {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-sm);
+}
+
+.filter-count-note {
+  margin: var(--space-xs) 0 0;
 }
 
 .field-guide-stage:has(#cat-all:checked) .filter-bar label[for="cat-all"],
@@ -930,6 +985,19 @@ details[open] .detail-chevron {
   background-color: var(--accent-alt);
   color: var(--cta-ink);
   border-color: var(--accent-alt);
+}
+
+.field-guide-stage:has(#cat-all:focus-visible) .filter-bar label[for="cat-all"],
+.field-guide-stage:has(#cat-house:focus-visible) .filter-bar label[for="cat-house"],
+.field-guide-stage:has(#cat-money:focus-visible) .filter-bar label[for="cat-money"],
+.field-guide-stage:has(#cat-work:focus-visible) .filter-bar label[for="cat-work"],
+.field-guide-stage:has(#cat-travel:focus-visible) .filter-bar label[for="cat-travel"],
+.field-guide-stage:has(#cat-resets:focus-visible) .filter-bar label[for="cat-resets"],
+.field-guide-stage:has(#cat-peer:focus-visible) .filter-bar label[for="cat-peer"],
+.field-guide-stage:has(#cat-kids:focus-visible) .filter-bar label[for="cat-kids"],
+.field-guide-stage:has(#kids-toggle:focus-visible) .filter-bar label[for="kids-toggle"] {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .lifelines-grid {
@@ -1072,7 +1140,7 @@ details[open] .detail-chevron {
   .pacer-fill {
     animation: breath-track 8s cubic-bezier(0.42, 0, 0.58, 1) infinite;
   }
-}
+$pacerDurationRules}
 
 @media (prefers-reduced-motion: reduce) {
   .pacer-fill {
@@ -1085,8 +1153,8 @@ details[open] .detail-chevron {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 36px;
-  padding: 4px 10px;
+  min-height: 48px;
+  padding: 8px 14px;
   border-radius: var(--radius-full);
   border: 1px solid var(--border);
   background-color: var(--card);
@@ -1095,6 +1163,11 @@ details[open] .detail-chevron {
   font-size: 0.75rem;
   font-weight: 500;
   cursor: pointer;
+}
+
+.pacer-pause-input:focus-visible + .pacer-controls .pacer-pause-label {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .pacer-pause-input:checked ~ .pacer-track .pacer-fill {
@@ -1279,6 +1352,14 @@ details[open] .detail-chevron {
   }
 }
 
+@media (min-width: 900px) and (min-height: 700px) {
+  .filter-sticky {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+  }
+}
+
 @media (min-width: 1024px) {
   .newspaper-grid {
     grid-template-columns: repeat(12, minmax(0, 1fr));
@@ -1295,6 +1376,24 @@ details[open] .detail-chevron {
 }
 
 @media print {
+  :root {
+    --canvas: ${day.canvas};
+    --card: ${day.card};
+    --inset: ${day.inset};
+    --dock: ${day.dock};
+    --sheet: ${day.sheet};
+    --ink: ${day.primaryText};
+    --ink-secondary: ${day.secondaryText};
+    --border: ${day.controlBorder};
+    --border-subtle: ${day.controlBorder};
+    --accent: ${day.accentPrimary};
+    --accent-alt: ${day.accentSecondary};
+    --cta-ink: ${day.primaryCtaText};
+    --status-open: ${day.statusOpen};
+    --status-waitlist: ${day.statusWaitlist};
+    --status-paused: ${day.statusPaused};
+    --status-verify: ${day.statusVerify};
+  }
   .no-print,
   .site-masthead,
   .skip-link,
@@ -1303,13 +1402,17 @@ details[open] .detail-chevron {
     display: none;
   }
   body {
-    background: #FBF8F1;
-    color: #1C1915;
+    background: ${day.card};
+    color: ${day.primaryText};
   }
   .page-main,
   .page-main-narrow {
     max-width: none;
     padding: 0;
+  }
+  details > :not(summary),
+  .disclosure-body {
+    display: flex;
   }
   .dispatch-card,
   .paper-card,
@@ -1317,8 +1420,14 @@ details[open] .detail-chevron {
   .recorder-card,
   .bookplate-outer {
     break-inside: avoid;
-    border-color: #463F36;
+    border-color: ${day.secondaryText};
   }
 }
 ''';
+}
+
+String _formatCycleSeconds(int ms) {
+  final secs = ms / 1000.0;
+  final fixed = secs.toStringAsFixed(2);
+  return fixed.replaceFirst(RegExp(r'\.?0+$'), '');
 }
