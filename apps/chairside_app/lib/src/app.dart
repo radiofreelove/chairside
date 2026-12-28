@@ -87,6 +87,7 @@ final class _ChairsideAppState extends State<ChairsideApp>
   bool _voicePlaying = false;
   bool _voiceUsedAudioFile = false;
   bool _hapticEnabled = false;
+  bool _pacerRunning = false;
   String? _voiceStatus;
   String? _pdfStatus;
   Timer? _pacerTimer;
@@ -133,7 +134,10 @@ final class _ChairsideAppState extends State<ChairsideApp>
     };
     final out = <ResearchStory>[];
     for (final id in _state.savedStoryIds) {
-      final resolved = activeById[id] ?? _savedStoriesById[id];
+      final saved = _savedStoriesById[id];
+      final resolved = (saved != null && saved.retracted)
+          ? saved
+          : (activeById[id] ?? saved);
       if (resolved != null) {
         out.add(resolved);
       }
@@ -177,11 +181,6 @@ final class _ChairsideAppState extends State<ChairsideApp>
       _voicePlaying = false;
       _voiceUsedAudioFile = false;
       _voiceStatus = null;
-      if (!_hapticEnabled) {
-        _pacerTimer?.cancel();
-        _pacerTimer = null;
-        _pacerElapsedMs = 0;
-      }
     });
   }
 
@@ -207,6 +206,7 @@ final class _ChairsideAppState extends State<ChairsideApp>
       if (!mounted) return;
 
       if (saved != null || cachedEdition != null) {
+        var didMutateSaved = false;
         setState(() {
           if (saved != null) {
             _state = saved.state;
@@ -224,9 +224,12 @@ final class _ChairsideAppState extends State<ChairsideApp>
             _syncTokenControllers();
           }
           if (cachedEdition != null) {
-            _applyEdition(cachedEdition);
+            didMutateSaved = _applyEdition(cachedEdition);
           }
         });
+        if (didMutateSaved) {
+          await _persistState();
+        }
       }
       await _scanCachedAudio();
     }
@@ -254,7 +257,7 @@ final class _ChairsideAppState extends State<ChairsideApp>
     }
   }
 
-  void _applyEdition(EditionPayload payload) {
+  bool _applyEdition(EditionPayload payload) {
     _liveEdition = payload;
     _hasVerifiedSignature = true;
     final newer = payload.publishedAt.toUtc();
@@ -262,23 +265,72 @@ final class _ChairsideAppState extends State<ChairsideApp>
         newer.isAfter(_lastAcceptedPublishedAt!)) {
       _lastAcceptedPublishedAt = newer;
     }
+    var didMutateSaved = false;
+    final retractedNotes = <String, String>{};
+    for (final c in payload.corrections) {
+      if (c.actionKind == 'retract-story' || c.actionKind == 'retract-item') {
+        retractedNotes[c.targetId] = c.publicNote;
+      }
+    }
     // Keep snapshots of older bookmarked stories while refreshing matching ones
     // (including retraction updates) when present in the new edition.
     for (final story in payload.stories) {
+      if (story.retracted) {
+        retractedNotes[story.id] =
+            story.correctionNote ??
+            retractedNotes[story.id] ??
+            'Removed from active reading.';
+      }
       if (_state.savedStoryIds.contains(story.id) ||
           _savedStoriesById.containsKey(story.id)) {
+        final prev = _savedStoriesById[story.id];
         _savedStoriesById[story.id] = story;
+        if (prev == null ||
+            prev.retracted != story.retracted ||
+            prev.correctionNote != story.correctionNote) {
+          didMutateSaved = true;
+        }
       }
     }
+    for (final entry in retractedNotes.entries) {
+      final storyId = entry.key;
+      final note = entry.value;
+      final existing = _savedStoriesById[storyId];
+      if (existing != null &&
+          (!existing.retracted || existing.correctionNote != note)) {
+        _savedStoriesById[storyId] = ResearchStory(
+          id: existing.id,
+          badge: existing.badge,
+          headline: existing.headline,
+          whyItMatters: note,
+          evidenceStage: existing.evidenceStage,
+          takeaways: const [],
+          howItWorks: '',
+          whatsMissing: '',
+          sourceUrl: existing.sourceUrl,
+          sourceCredit: existing.sourceCredit,
+          glossary: const [],
+          topicTags: existing.topicTags,
+          supportiveCare: existing.supportiveCare,
+          caregiverRelevant: existing.caregiverRelevant,
+          retracted: true,
+          correctionNote: note,
+          publishedDate: existing.publishedDate,
+        );
+        didMutateSaved = true;
+      }
+    }
+    final retractedIds = <String>{
+      ...payload.stories.where((s) => s.retracted).map((s) => s.id),
+      ...retractedNotes.keys,
+    };
     _state = _state.copyWith(
       activeEditionStoryIds: payload.stories
           .map((s) => s.id)
           .toList(growable: false),
-      retractedStoryIds: payload.stories
-          .where((s) => s.retracted)
-          .map((s) => s.id)
-          .toSet(),
+      retractedStoryIds: retractedIds,
     );
+    return didMutateSaved;
   }
 
   Future<void> _refreshEdition() async {
@@ -357,7 +409,8 @@ final class _ChairsideAppState extends State<ChairsideApp>
   }
 
   void _syncPacerTimer(GroundedReset reset, bool reduceMotion) {
-    final shouldTick = !reduceMotion && (_voicePlaying || _hapticEnabled);
+    final shouldTick =
+        !reduceMotion && (_pacerRunning || _voicePlaying || _hapticEnabled);
     if (!shouldTick) {
       _pacerTimer?.cancel();
       _pacerTimer = null;
@@ -375,6 +428,7 @@ final class _ChairsideAppState extends State<ChairsideApp>
         _pacerElapsedMs += 100;
         if (_pacerElapsedMs >= totalMs) {
           _pacerElapsedMs = totalMs;
+          _pacerRunning = false;
           _pacerTimer?.cancel();
           _pacerTimer = null;
         }
@@ -386,6 +440,7 @@ final class _ChairsideAppState extends State<ChairsideApp>
     _pacerTimer?.cancel();
     _pacerTimer = null;
     _pacerElapsedMs = 0;
+    _pacerRunning = false;
     _voicePlaying = false;
     _voiceUsedAudioFile = false;
     _hapticEnabled = false;
@@ -404,7 +459,10 @@ final class _ChairsideAppState extends State<ChairsideApp>
         _voicePlaying = false;
         _voiceUsedAudioFile = false;
         _voiceStatus = null;
-        if (!_hapticEnabled) _pacerElapsedMs = 0;
+        if (!_hapticEnabled) {
+          _pacerRunning = false;
+          _pacerElapsedMs = 0;
+        }
       });
       _syncPacerTimer(reset, reduceMotion);
       return;
@@ -453,7 +511,10 @@ final class _ChairsideAppState extends State<ChairsideApp>
           _voicePlaying = ok;
           _voiceUsedAudioFile = ok;
           _voiceStatus = ok ? 'Playing verified audio.' : 'Muted for VoiceOver';
-          if (ok) _pacerElapsedMs = 0;
+          if (ok) {
+            _pacerElapsedMs = 0;
+            _pacerRunning = !reduceMotion;
+          }
         });
         _syncPacerTimer(reset, reduceMotion);
         return;
@@ -470,7 +531,10 @@ final class _ChairsideAppState extends State<ChairsideApp>
                 ? 'Offline: reading transcript aloud.'
                 : 'Reading transcript aloud.')
           : 'Muted for VoiceOver';
-      if (ok) _pacerElapsedMs = 0;
+      if (ok) {
+        _pacerElapsedMs = 0;
+        _pacerRunning = !reduceMotion;
+      }
     });
     _syncPacerTimer(reset, reduceMotion);
   }
@@ -491,6 +555,7 @@ final class _ChairsideAppState extends State<ChairsideApp>
           _voiceStatus = 'Haptics unavailable with current device settings.';
         } else {
           _pacerElapsedMs = 0;
+          _pacerRunning = !reduceMotion;
         }
       });
     } else {
@@ -498,7 +563,10 @@ final class _ChairsideAppState extends State<ChairsideApp>
       if (!mounted) return;
       setState(() {
         _hapticEnabled = false;
-        if (!_voicePlaying) _pacerElapsedMs = 0;
+        if (!_voicePlaying) {
+          _pacerRunning = false;
+          _pacerElapsedMs = 0;
+        }
       });
     }
     _syncPacerTimer(reset, reduceMotion);
@@ -2353,7 +2421,7 @@ final class _ChairsideAppState extends State<ChairsideApp>
 
   double _pacerWidthFactor(GroundedReset reset, bool reduceMotion) {
     if (reduceMotion) return 0.5;
-    if (!_voicePlaying && !_hapticEnabled) return 0.4;
+    if (!_pacerRunning && !_voicePlaying && !_hapticEnabled) return 0.4;
     final p = reset.hapticPattern;
     final cycleMs = p.inhaleMs + p.topUpInhaleMs + p.exhaleMs + p.pauseMs;
     if (cycleMs <= 0) return 0.5;
@@ -2552,6 +2620,15 @@ final class _ChairsideAppState extends State<ChairsideApp>
                           ),
                         ],
                       ),
+                    if (_pacerRunning && !_voicePlaying && !_hapticEnabled) ...[
+                      const SizedBox(height: 8),
+                      _outlinedActionButton(
+                        palette: palette,
+                        label: 'Stop pacer',
+                        icon: CupertinoIcons.stop_circle,
+                        onTap: () => setState(_stopResetPlayback),
+                      ),
+                    ],
                     if (_voiceStatus != null) ...[
                       const SizedBox(height: 8),
                       Text(
@@ -2735,6 +2812,16 @@ final class _ChairsideAppState extends State<ChairsideApp>
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
+                              if (savedStory.retracted ||
+                                  _state.retractedStoryIds.contains(
+                                    savedStory.id,
+                                  )) ...[
+                                _stampBadge(
+                                  label: 'Retracted',
+                                  color: _hex(palette.statusPaused),
+                                ),
+                                const SizedBox(height: 6),
+                              ],
                               Text(
                                 savedStory.headline,
                                 style: TextStyle(

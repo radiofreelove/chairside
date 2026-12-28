@@ -325,6 +325,25 @@ final class SourceDiscoveryAdapter {
         continue;
       }
       final description = _cleanXmlText(cells[1]);
+      final baseSummary = description.isEmpty ? title : description;
+      var combinedSourceText = baseSummary;
+      try {
+        final detailResp = await safeHttp.getText(
+          checkedUri,
+          enforceSourceCharCap: false,
+        );
+        if (detailResp.statusCode >= 200 && detailResp.statusCode < 300) {
+          final mainText = _extractMainHtmlText(detailResp.body);
+          if (mainText.isNotEmpty) {
+            combinedSourceText =
+                (description.isNotEmpty && !mainText.contains(description))
+                ? '$description $mainText'
+                : mainText;
+          }
+        }
+      } catch (_) {
+        combinedSourceText = baseSummary;
+      }
       out.add(
         DiscoveredCandidate(
           clusterKey: await sha256Hex(utf8.encode(normalizedUrl)),
@@ -333,7 +352,7 @@ final class SourceDiscoveryAdapter {
           url: normalizedUrl,
           title: title,
           publishedOn: _isoDate(pubDate!),
-          sourceText: _capSourceText(description.isEmpty ? title : description),
+          sourceText: _capSourceText(combinedSourceText),
           licenseTier: source.licenseTier,
           sourceCredit: source.credit,
         ),
@@ -963,6 +982,33 @@ final class SourceDiscoveryAdapter {
       return parsed.toUtc();
     }
     return null;
+  }
+
+  String _extractMainHtmlText(String html) {
+    final mainMatch = RegExp(
+      r'<main\b[^>]*>([\s\S]*?)</main>',
+      caseSensitive: false,
+    ).firstMatch(html);
+    final articleMatch = mainMatch == null
+        ? RegExp(
+            r'<article\b[^>]*>([\s\S]*?)</article>',
+            caseSensitive: false,
+          ).firstMatch(html)
+        : null;
+    final raw = (mainMatch ?? articleMatch)?.group(1);
+    if (raw == null || raw.isEmpty) {
+      return '';
+    }
+    final stripped = raw
+        .replaceAll(
+          RegExp(r'<script\b[^>]*>[\s\S]*?</script>', caseSensitive: false),
+          ' ',
+        )
+        .replaceAll(
+          RegExp(r'<style\b[^>]*>[\s\S]*?</style>', caseSensitive: false),
+          ' ',
+        );
+    return _cleanXmlText(stripped);
   }
 
   String _capSourceText(String input) {

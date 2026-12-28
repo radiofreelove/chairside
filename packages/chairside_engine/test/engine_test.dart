@@ -112,7 +112,7 @@ void main() {
       lifelineId: 'family-reach',
       httpStatus: 200,
       dnsFailed: false,
-      body: 'Welcome',
+      body: 'Our grant fund is currently closed to new applications.',
       priorFailures: 0,
       configuredUrl: 'https://familyreach.org/',
       finalUrl: 'https://other-foundation.org/home',
@@ -123,12 +123,23 @@ void main() {
       lifelineId: 'totalassist',
       httpStatus: 200,
       dnsFailed: false,
-      body: 'Accepting applications now.',
+      body: 'Our grant fund is currently closed to new applications.',
       priorFailures: 0,
       configuredUrl: 'https://totalassist.org/',
       finalUrl: 'https://totalassist.org/',
     );
     expect(umbrella.status, equals(LifelineLiveStatus.verifyOnSite));
+
+    final healthwellUmbrella = registry.classifyLifelineProbe(
+      lifelineId: 'healthwell-foundation',
+      httpStatus: 200,
+      dnsFailed: false,
+      body: 'Our grant fund is currently closed to new applications.',
+      priorFailures: 0,
+      configuredUrl: 'https://www.healthwellfoundation.org/',
+      finalUrl: 'https://www.healthwellfoundation.org/',
+    );
+    expect(healthwellUmbrella.status, equals(LifelineLiveStatus.verifyOnSite));
 
     final first404 = registry.classifyLifelineProbe(
       lifelineId: 'bad-id',
@@ -149,11 +160,13 @@ void main() {
     expect(second404.shouldOpenBrokenIssue, isTrue);
 
     final closed = registry.classifyLifelineProbe(
-      lifelineId: 'healthwell-foundation',
+      lifelineId: 'single-fund-test',
       httpStatus: 200,
       dnsFailed: false,
       body: 'This fund is currently closed for new applicants.',
       priorFailures: 0,
+      configuredUrl: 'https://example.org/fund',
+      finalUrl: 'https://example.org/fund',
     );
     expect(closed.status, equals(LifelineLiveStatus.paused));
   });
@@ -534,7 +547,7 @@ void main() {
     );
   });
 
-  test('FDA 3-column HTML table parser extracts both link prefixes, stops past lookback, and skips subpage fetches', () async {
+  test('FDA 3-column HTML table parser enriches rows from detail-page main text and falls back on fetch error', () async {
     final requestedUrls = <String>[];
     final safeHttp = SafeHttpClient(
       lookup: (_) async => [InternetAddress('93.184.216.34')],
@@ -556,6 +569,20 @@ void main() {
             '</tbody></table>',
             200,
           );
+        }
+        if (req.url.host == 'www.fda.gov' &&
+            req.url.path == '/drugs/cancer-approvals/drug-a') {
+          return http.Response(
+            '<html><body><main><script>window.x=1;</script>'
+            '<p>BOXED WARNING: Monitor for cytokine release syndrome in 400 trial participants.</p>'
+            '</main></body></html>',
+            200,
+          );
+        }
+        if (req.url.host == 'www.fda.gov' &&
+            req.url.path ==
+                '/drugs/resources-information-approved-drugs/drug-b') {
+          return http.Response('service unavailable', 503);
         }
         return http.Response('unexpected', 404);
       }),
@@ -584,7 +611,7 @@ void main() {
       nowUtc: DateTime.utc(2026, 12, 28, 12),
     );
     expect(batch.sourceErrors, isEmpty);
-    expect(requestedUrls.length, equals(1));
+    expect(requestedUrls.length, equals(3));
     expect(batch.candidates.length, equals(2));
     expect(
       batch.candidates[0].url,
@@ -595,10 +622,19 @@ void main() {
       contains('randomized Phase 3 study of 400 patients'),
     );
     expect(
+      batch.candidates[0].sourceText,
+      contains('BOXED WARNING: Monitor for cytokine release syndrome'),
+    );
+    expect(batch.candidates[0].sourceText, isNot(contains('window.x=1')));
+    expect(
       batch.candidates[1].url,
       equals(
         'https://www.fda.gov/drugs/resources-information-approved-drugs/drug-b',
       ),
+    );
+    expect(
+      batch.candidates[1].sourceText,
+      contains('progression-free survival improved'),
     );
   });
 
@@ -689,5 +725,108 @@ void main() {
       finalUrl: 'https://example.org/apply',
     );
     expect(res.status, equals(LifelineLiveStatus.paused));
+  });
+
+  test('Check #11 fails closed on stitch/* when git diff fails or touches ios/', () async {
+    final repoRoot = File('config/ios_host_lock.json').existsSync()
+        ? Directory.current.path
+        : p.normalize(p.join(Directory.current.path, '..', '..'));
+
+    // (a) origin/main...HEAD fails while origin/main exists -> must fail closed.
+    final checkerA = RepoChecker(
+      repoRoot,
+      processRunner: (exec, args, {workingDirectory}) {
+        if (args.contains('origin/main...HEAD')) {
+          return ProcessResult(1, 128, '', 'diff failed');
+        }
+        if (args.contains('rev-parse')) {
+          return ProcessResult(1, 0, 'abc123\n', '');
+        }
+        return ProcessResult(1, 0, '', '');
+      },
+    );
+    final resA = (await checkerA.runAll(headRef: 'stitch/ui-tweaks'))
+        .singleWhere((r) => r.number == 11);
+    expect(resA.passed, isFalse);
+
+    // (b) origin/main absent and HEAD~1...HEAD touches ios/ -> must fail closed.
+    final checkerB = RepoChecker(
+      repoRoot,
+      processRunner: (exec, args, {workingDirectory}) {
+        if (args.contains('origin/main...HEAD')) {
+          return ProcessResult(1, 128, '', 'unknown revision');
+        }
+        if (args.contains('rev-parse')) {
+          return ProcessResult(1, 1, '', '');
+        }
+        if (args.contains('HEAD~1...HEAD')) {
+          return ProcessResult(
+            1,
+            0,
+            'apps/chairside_app/ios/Runner/Info.plist\n',
+            '',
+          );
+        }
+        return ProcessResult(1, 0, '', '');
+      },
+    );
+    final resB = (await checkerB.runAll(headRef: 'stitch/ui-tweaks'))
+        .singleWhere((r) => r.number == 11);
+    expect(resB.passed, isFalse);
+
+    // (c) origin/main absent and HEAD~1...HEAD also fails -> must fail closed.
+    final checkerC = RepoChecker(
+      repoRoot,
+      processRunner: (exec, args, {workingDirectory}) {
+        if (args.contains('rev-parse')) {
+          return ProcessResult(1, 1, '', '');
+        }
+        return ProcessResult(1, 128, '', 'shallow error');
+      },
+    );
+    final resC = (await checkerC.runAll(headRef: 'stitch/ui-tweaks'))
+        .singleWhere((r) => r.number == 11);
+    expect(resC.passed, isFalse);
+  });
+
+  test('SafeHttpClient pins validated DNS IP without second lookup and forwards SNI host', () async {
+    final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(server.close);
+    server.listen((clientSocket) {
+      clientSocket.listen((_) {
+        clientSocket.write(
+          'HTTP/1.1 200 OK\r\n'
+          'Content-Length: 2\r\n'
+          'Connection: close\r\n\r\n'
+          'ok',
+        );
+        clientSocket.flush().then((_) => clientSocket.close());
+      });
+    });
+
+    var lookupCalls = 0;
+    final recorded = <({InternetAddress address, int port, String sniHost})>[];
+    final safeHttp = SafeHttpClient(
+      lookup: (host) async {
+        lookupCalls++;
+        if (lookupCalls == 1) {
+          return [InternetAddress('93.184.216.34')];
+        }
+        return [InternetAddress('127.0.0.1')];
+      },
+      socketConnector: (address, port, sniHost) async {
+        recorded.add((address: address, port: port, sniHost: sniHost));
+        return Socket.connect(InternetAddress.loopbackIPv4, server.port);
+      },
+    );
+    addTearDown(safeHttp.close);
+
+    final resp = await safeHttp.getText(Uri.parse('https://example.org/data'));
+    expect(lookupCalls, equals(1));
+    expect(recorded.length, equals(1));
+    expect(recorded.single.address.address, equals('93.184.216.34'));
+    expect(recorded.single.port, equals(443));
+    expect(recorded.single.sniHost, equals('example.org'));
+    expect(resp.body, equals('ok'));
   });
 }

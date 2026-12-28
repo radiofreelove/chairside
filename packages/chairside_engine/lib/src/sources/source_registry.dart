@@ -129,16 +129,6 @@ final class SourceRegistry {
       );
     }
     if (httpStatus != null && httpStatus >= 200 && httpStatus < 300) {
-      final visibleBody = _stripHtmlToVisibleText(body);
-      if (_closedGrantRegex.hasMatch(visibleBody)) {
-        return WatchdogProbeResult(
-          lifelineId: lifelineId,
-          status: LifelineLiveStatus.paused,
-          statusNote: 'Program page shows paused or closed funding language.',
-          consecutiveFetchFailures: 0,
-          shouldOpenBrokenIssue: false,
-        );
-      }
       final configuredRoot = _registrableRoot(configuredUrl);
       final finalRoot = _registrableRoot(finalUrl);
       if (configuredRoot != null &&
@@ -159,7 +149,17 @@ final class SourceRegistry {
         return WatchdogProbeResult(
           lifelineId: lifelineId,
           status: LifelineLiveStatus.verifyOnSite,
-          statusNote: 'Site reachable; check live fund availability on site.',
+          statusNote: 'Site reachable; check specific disease fund on site.',
+          consecutiveFetchFailures: 0,
+          shouldOpenBrokenIssue: false,
+        );
+      }
+      final visibleBody = _stripHtmlToVisibleText(body);
+      if (_closedGrantRegex.hasMatch(visibleBody)) {
+        return WatchdogProbeResult(
+          lifelineId: lifelineId,
+          status: LifelineLiveStatus.paused,
+          statusNote: 'Program page shows paused or closed funding language.',
           consecutiveFetchFailures: 0,
           shouldOpenBrokenIssue: false,
         );

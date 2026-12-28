@@ -68,17 +68,23 @@ jobs:
         env:
           BUILD_NUMBER: ${{ inputs.build_number }}
           APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          APP_STORE_APP_ID: ${{ vars.APP_STORE_APP_ID }}
           APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
           APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
           APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
         run: |
           set -euo pipefail
-          if [ -z "${APPLE_TEAM_ID}" ]; then
-            echo "ERROR: Repository variable APPLE_TEAM_ID must be set before TestFlight upload."
+          if [ -z "${APPLE_TEAM_ID}" ] || [ -z "${APP_STORE_APP_ID}" ]; then
+            echo "ERROR: Repository variables APPLE_TEAM_ID and APP_STORE_APP_ID must be set before TestFlight upload."
             exit 1
           fi
           if [ -z "${APP_STORE_CONNECT_KEY_ID}" ] || [ -z "${APP_STORE_CONNECT_ISSUER_ID}" ] || [ -z "${APP_STORE_CONNECT_PRIVATE_KEY}" ]; then
             echo "ERROR: App Store Connect API secrets must be configured in the ios-release environment."
+            exit 1
+          fi
+          SHORT_VERSION=$(awk -F': ' '/^version:/ { split($2, parts, "+"); print parts[1]; exit }' pubspec.yaml | tr -d '[:space:]')
+          if [ -z "${SHORT_VERSION}" ]; then
+            echo "ERROR: Unable to parse SHORT_VERSION from apps/chairside_app/pubspec.yaml."
             exit 1
           fi
           KEY_PATH="$HOME/.appstoreconnect/private_keys/AuthKey_${APP_STORE_CONNECT_KEY_ID}.p8"
@@ -86,7 +92,7 @@ jobs:
           printf '%s' "$APP_STORE_CONNECT_PRIVATE_KEY" > "$KEY_PATH"
           chmod 600 "$KEY_PATH"
           sed "s/__APPLE_TEAM_ID__/${APPLE_TEAM_ID}/g" ios/ExportOptions.plist > /tmp/ExportOptions.plist
-          flutter build ios --release --config-only --no-codesign --build-number="$BUILD_NUMBER"
+          flutter build ios --release --config-only --no-codesign --build-name="$SHORT_VERSION" --build-number="$BUILD_NUMBER"
           xcodebuild -workspace ios/Runner.xcworkspace -scheme Runner -configuration Release \
             -archivePath build/ios/archive/Runner.xcarchive \
             DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
@@ -110,7 +116,14 @@ jobs:
             exit 1
           fi
           set +e
-          upload_out=$(xcrun altool --upload-package "${ipas[0]}" --type ios --apiKey "$APP_STORE_CONNECT_KEY_ID" --apiIssuer "$APP_STORE_CONNECT_ISSUER_ID" 2>&1)
+          upload_out=$(xcrun altool --upload-package "${ipas[0]}" \
+            --type ios \
+            --apple-id "$APP_STORE_APP_ID" \
+            --bundle-id "com.readchairside.app" \
+            --bundle-short-version-string "$SHORT_VERSION" \
+            --bundle-version "$BUILD_NUMBER" \
+            --apiKey "$APP_STORE_CONNECT_KEY_ID" \
+            --apiIssuer "$APP_STORE_CONNECT_ISSUER_ID" 2>&1)
           upload_rc=$?
           set -e
           printf '%s\n' "$upload_out"

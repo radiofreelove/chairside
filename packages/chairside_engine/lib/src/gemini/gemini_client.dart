@@ -19,6 +19,21 @@ final class GeminiTransientException implements Exception {
   String toString() => 'GeminiTransientException: $message';
 }
 
+/// Error thrown for permanent Gemini API configuration or auth failures (`400`, `401`, `403`, `404`).
+final class GeminiConfigException implements Exception {
+  /// Creates a permanent Gemini configuration or authentication exception.
+  const GeminiConfigException(this.message, {this.statusCode});
+
+  /// Human-readable failure detail.
+  final String message;
+
+  /// HTTP status code returned by the Gemini endpoint, if available.
+  final int? statusCode;
+
+  @override
+  String toString() => 'GeminiConfigException: $message';
+}
+
 /// Parsed token usage returned by the Google Gemini Interactions API.
 final class GeminiUsage {
   /// Creates a usage record.
@@ -341,6 +356,15 @@ final class GeminiPipelineClient {
         (resp.statusCode >= 500 && resp.statusCode < 600)) {
       throw GeminiTransientException(
         'Gemini API returned HTTP ${resp.statusCode} for $stage.',
+      );
+    }
+    if (resp.statusCode == 400 ||
+        resp.statusCode == 401 ||
+        resp.statusCode == 403 ||
+        resp.statusCode == 404) {
+      throw GeminiConfigException(
+        'Gemini API returned permanent config/auth HTTP ${resp.statusCode} for $stage (model=$modelId).',
+        statusCode: resp.statusCode,
       );
     }
     if (resp.statusCode != 200) {

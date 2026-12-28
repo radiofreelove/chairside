@@ -30,10 +30,25 @@ final class RepoCheckResult {
 /// Runs all 12 blocking repository integrity checks on a Chairside checkout.
 final class RepoChecker {
   /// Creates a checker rooted at [repoRoot].
-  const RepoChecker(this.repoRoot);
+  const RepoChecker(this.repoRoot, {this.processRunner});
 
   /// Repository root directory path.
   final String repoRoot;
+
+  /// Optional process runner override used by unit tests for git checks.
+  final ProcessResult Function(
+    String executable,
+    List<String> arguments, {
+    String? workingDirectory,
+  })?
+  processRunner;
+
+  ProcessResult _runGit(List<String> args) =>
+      (processRunner ?? Process.runSync)(
+        'git',
+        args,
+        workingDirectory: repoRoot,
+      );
 
   static final RegExp _legacyWordsRegex = RegExp(
     r'\b(?:'
@@ -676,13 +691,37 @@ final class RepoChecker {
     }
     final ref = headRef ?? Platform.environment['GITHUB_HEAD_REF'] ?? '';
     if (ref.startsWith('stitch/')) {
-      final diff = Process.runSync('git', [
-        'diff',
-        '--name-only',
-        'origin/main...HEAD',
-      ], workingDirectory: repoRoot);
+      final diff = _runGit(['diff', '--name-only', 'origin/main...HEAD']);
+      String? diffStdout;
       if (diff.exitCode == 0) {
-        for (final line in (diff.stdout as String).split('\n')) {
+        diffStdout = diff.stdout as String;
+      } else {
+        final hasOriginMain = _runGit([
+          'rev-parse',
+          '--verify',
+          '--quiet',
+          'origin/main',
+        ]);
+        if (hasOriginMain.exitCode != 0) {
+          final fallback = _runGit(['diff', '--name-only', 'HEAD~1...HEAD']);
+          if (fallback.exitCode == 0) {
+            diffStdout = fallback.stdout as String;
+          } else {
+            errors.add(
+              'Check #11 failed to verify stitch/* branch "$ref": '
+              'origin/main is absent and git diff HEAD~1...HEAD exited ${fallback.exitCode}.',
+            );
+          }
+        } else {
+          errors.add(
+            'Check #11 failed to verify stitch/* branch "$ref": '
+            'git diff origin/main...HEAD exited ${diff.exitCode} '
+            '(ensure checkout uses fetch-depth: 0).',
+          );
+        }
+      }
+      if (diffStdout != null) {
+        for (final line in diffStdout.split('\n')) {
           final path = line.trim();
           if (path.startsWith('apps/chairside_app/ios/') ||
               path.startsWith('.github/workflows/') ||

@@ -195,7 +195,7 @@
       "url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi",
       "license_tier": "abstract_only",
       "lookback_days": 30,
-      "max_items": 15,
+      "max_items": 30,
       "tool": "chairside",
       "email": "editorial@readchairside.com",
       "query": "(\"financial toxicity\"[tiab] OR employment[tiab] OR workplace[tiab] OR \"health insurance\"[tiab] OR \"medical debt\"[tiab]) AND (cancer[tiab] OR oncology[tiab] OR neoplasms[mh]) AND (trial[tiab] OR cohort[tiab] OR survey[tiab] OR guideline[ti]) NOT (mice[tiab] OR rats[tiab] OR protocol[ti] OR \"published erratum\"[pt] OR letter[pt])"
