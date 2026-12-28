@@ -315,7 +315,15 @@ final class InMemoryD1Database implements D1Queryable {
       return const [];
     }
     if (normalized.contains('FROM audio_assets ORDER BY')) {
-      return audioAssets.values.toList(growable: false);
+      final rows = audioAssets.values.toList()
+        ..sort((a, b) {
+          final cmp = (b['uploaded_at']! as String).compareTo(
+            a['uploaded_at']! as String,
+          );
+          if (cmp != 0) return cmp;
+          return (a['clip_id']! as String).compareTo(b['clip_id']! as String);
+        });
+      return rows;
     }
     if (upper.startsWith('INSERT OR REPLACE INTO AUDIO_ASSET_HASHES')) {
       final filename = params[0]! as String;

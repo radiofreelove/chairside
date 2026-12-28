@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:chairside_app/chairside_app.dart';
 import 'package:chairside_core/chairside_core.dart';
@@ -255,5 +256,68 @@ void main() {
       triage: const TwoThingsTriage(urgentItems: ['Pick up prescription']),
     );
     expect(pdfBytes.length, greaterThan(100));
+  });
+
+  test('ChairsideSeedBundle.builtIn matches all 24 lifelines and 12 resets from config seeds', () {
+    final bundle = ChairsideSeedBundle.builtIn();
+    expect(bundle.lifelines.length, equals(24));
+    expect(bundle.resets.length, equals(12));
+
+    final repoRoot = File('config/lifelines_seed.json').existsSync()
+        ? Directory.current.path
+        : '${Directory.current.path}/../..';
+    final lifelinesJson = jsonDecode(
+      File('$repoRoot/config/lifelines_seed.json').readAsStringSync(),
+    ) as Map<String, Object?>;
+    final expectedLifelines = (lifelinesJson['lifelines']! as List<Object?>)
+        .map((e) => LifelineProgram.fromJson(e! as Map<String, Object?>))
+        .toList();
+    expect(expectedLifelines.length, equals(24));
+    for (var i = 0; i < expectedLifelines.length; i++) {
+      expect(
+        bundle.lifelines[i].toJson(),
+        equals(expectedLifelines[i].toJson()),
+        reason: 'Lifeline mismatch at index $i',
+      );
+    }
+
+    final expectedResets =
+        (jsonDecode(
+              File('$repoRoot/config/resets_seed.json').readAsStringSync(),
+            ) as List<Object?>)
+            .map((e) => GroundedReset.fromJson(e! as Map<String, Object?>))
+            .toList();
+    expect(expectedResets.length, equals(12));
+    const rules = RuleEngine();
+    for (var i = 0; i < expectedResets.length; i++) {
+      final actual = bundle.resets[i];
+      final expected = expectedResets[i];
+      expect(actual.id, equals(expected.id));
+      expect(actual.situation, equals(expected.situation));
+      expect(actual.title, equals(expected.title));
+      expect(actual.subtitle, equals(expected.subtitle));
+      expect(actual.durationSeconds, equals(expected.durationSeconds));
+      expect(actual.evidenceMechanism, equals(expected.evidenceMechanism));
+      expect(actual.skepticNote, equals(expected.skepticNote));
+      expect(actual.citationUrl, equals(expected.citationUrl));
+      expect(actual.transcript, equals(expected.transcript));
+      expect(
+        actual.hapticPattern.toJson(),
+        equals(expected.hapticPattern.toJson()),
+      );
+      expect(
+        rules.evaluateInput(
+          RuleInput(
+            text: '${actual.title} ${actual.subtitle} ${actual.skepticNote}',
+            sourceUrl: actual.citationUrl,
+            hapticPattern: actual.hapticPattern,
+            targetDurationSeconds: actual.durationSeconds,
+            transcript: actual.transcript,
+          ),
+        ),
+        isEmpty,
+        reason: 'RuleEngine findings on reset ${actual.id}',
+      );
+    }
   });
 }

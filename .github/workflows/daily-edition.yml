@@ -21,7 +21,8 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
-      - env:
+      - name: Run daily edition and sync site when published
+        env:
           AUTOPUBLISH_ENABLED: ${{ vars.AUTOPUBLISH_ENABLED }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_D1_DATABASE_ID: ${{ vars.CLOUDFLARE_D1_DATABASE_ID }}
@@ -32,8 +33,13 @@ jobs:
           GEMINI_DAILY_HARD_CAP_MICRO_USD: ${{ vars.GEMINI_DAILY_HARD_CAP_MICRO_USD }}
           EDITION_SIGNING_KEY: ${{ secrets.EDITION_SIGNING_KEY }}
         run: |
+          rm -f /tmp/chairside-signed-edition.json
           if [ "$AUTOPUBLISH_ENABLED" = "true" ]; then
-            dart run chairside_engine run --no-dry-run
+            dart run chairside_engine run --no-dry-run --out-envelope /tmp/chairside-signed-edition.json
+            if [ -s /tmp/chairside-signed-edition.json ]; then
+              dart run chairside_site --edition-envelope /tmp/chairside-signed-edition.json
+              dart run chairside_engine deploy-site --target production --site-dir apps/chairside_site/build/site
+            fi
           else
             dart run chairside_engine run --dry-run
           fi

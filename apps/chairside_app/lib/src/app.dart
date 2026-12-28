@@ -1461,21 +1461,24 @@ final class _ChairsideAppState extends State<ChairsideApp> {
           ),
         ),
         const SizedBox(height: 12),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (var i = 0; i < resets.length; i++)
-              _pillButton(
-                palette: palette,
-                label: _situationLabel(resets[i].situation),
-                selected: i == idx,
-                onTap: () => setState(() {
-                  _selectedResetIndex = i;
-                  _voicePlaying = false;
-                }),
-              ),
-          ],
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              for (var i = 0; i < resets.length; i++) ...[
+                _pillButton(
+                  palette: palette,
+                  label: _situationLabel(resets[i].situation),
+                  selected: i == idx,
+                  onTap: () => setState(() {
+                    _selectedResetIndex = i;
+                    _voicePlaying = false;
+                  }),
+                ),
+                if (i != resets.length - 1) const SizedBox(width: 8),
+              ],
+            ],
+          ),
         ),
         const SizedBox(height: 14),
         Container(
@@ -2935,15 +2938,26 @@ final class _ChairsideAppState extends State<ChairsideApp> {
   String _situationLabel(String slug) => switch (slug) {
     'parked_car_before_clinic' => 'Car before walking in',
     'waiting_on_scan_results' => 'Waiting on scan results',
+    'snapped_over_dishes' => 'Snapped over dishes',
+    'two_forty_am_doomscroll' => '2:40 AM doomscroll',
+    'insurance_hold_music' => 'Insurance hold music',
+    'after_bad_news' => 'After hard news',
     'infusion_bay_restless' => 'Infusion chair',
-    'before_sleep' => 'After everyone sleeps',
+    'guilt_about_taking_a_break' => 'Guilt on a break',
+    'sunday_dread' => 'Sunday dread',
+    'before_sleep' => 'Before sleep',
+    'unsolicited_advice_rage' => 'Unsolicited advice',
+    'first_day_home_from_hospital' => 'First day home',
     _ => slug.replaceAll('_', ' '),
   };
 
   String _mechanismLabel(String wire) => switch (wire) {
     'cyclic_sighing_rct' => 'Cyclic sighing',
     'act_cognitive_defusion' => 'Cognitive defusion',
+    'threat_system_compassion' => 'Threat-system reset',
     'cbt_i_stimulus_control' => 'Sleep stimulus control',
+    'somatic_pmr' => 'Muscle release',
+    'dyadic_coping' => 'Partner grounding',
     _ => wire.replaceAll('_', ' '),
   };
 
