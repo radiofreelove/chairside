@@ -3345,4 +3345,255 @@ void main() {
     expect(textOut.toString(), isNot(contains('bootstrap_day=true')));
     expect(textErr.toString(), contains('HARD STOP'));
   });
+
+  test('Round 7 accepted triage with invalid evidence_stage retries once (recovers or quarantines) while keep:false drops immediately', () async {
+    final d1 = InMemoryD1Database();
+    var esearchReturned = false;
+    var runNumber = 0;
+    final discoveryHttp = SafeHttpClient(
+      lookup: (_) async => [InternetAddress('93.184.216.34')],
+      client: MockClient((req) async {
+        if (req.url.host == 'eutils.ncbi.nlm.nih.gov' &&
+            req.url.path.endsWith('esearch.fcgi')) {
+          if (esearchReturned) {
+            return http.Response(
+              jsonEncode({
+                'esearchresult': {'idlist': <String>[]},
+              }),
+              200,
+            );
+          }
+          esearchReturned = true;
+          return http.Response(
+            jsonEncode({
+              'esearchresult': {
+                'idlist': ['9960001', '9960002', '9960003'],
+              },
+            }),
+            200,
+          );
+        }
+        if (req.url.host == 'eutils.ncbi.nlm.nih.gov' &&
+            req.url.path.endsWith('efetch.fcgi')) {
+          return http.Response(
+            '<PubmedArticleSet>'
+            '${['9960001', '9960002', '9960003'].map((id) => '<PubmedArticle><MedlineCitation><PMID>$id</PMID><Article><ArticleTitle>Triage retry trial $id</ArticleTitle><Abstract><AbstractText>$_fullTrialAbstract</AbstractText></Abstract><Journal><JournalIssue><PubDate><Year>2026</Year><Month>Dec</Month><Day>28</Day></PubDate></JournalIssue><Title>Example</Title></Journal></Article></MedlineCitation></PubmedArticle>').join()}'
+            '</PubmedArticleSet>',
+            200,
+          );
+        }
+        if (req.url.host == 'clinicaltrials.gov') {
+          return http.Response(jsonEncode({'studies': <Object?>[]}), 200);
+        }
+        if (req.url.host == 'www.ebi.ac.uk') {
+          return http.Response(
+            jsonEncode({
+              'resultList': {'result': <Object?>[]},
+            }),
+            200,
+          );
+        }
+        if (req.url.host == 'www.gov.uk') {
+          return http.Response(jsonEncode({'results': <Object?>[]}), 200);
+        }
+        return http.Response('<rss><channel></channel></rss>', 200);
+      }),
+    );
+
+    final geminiHttp = MockClient((req) async {
+      final body = jsonDecode(req.body) as Map<String, Object?>;
+      final sys = body['system_instruction'] as String? ?? '';
+      final input = body['input'] as String? ?? '';
+      if (sys.contains('Stage 3 Triage')) {
+        if (input.contains('9960001')) {
+          return _geminiTextResponse({
+            'keep': false,
+            'stream': 'research',
+            'evidence_stage': null,
+            'drop_reason': 'not_randomized',
+          });
+        }
+        if (input.contains('9960002')) {
+          return _geminiTextResponse({
+            'keep': true,
+            'stream': 'research',
+            'evidence_stage': runNumber == 1 ? 'phase_3' : 'phase_3_rct',
+            'supportive_care': false,
+            'relevance_score': 90,
+            'drop_reason': null,
+            'topic_tags': ['lung'],
+          });
+        }
+        return _geminiTextResponse({
+          'keep': true,
+          'stream': 'research',
+          'evidence_stage': 'phase_3',
+          'supportive_care': false,
+          'relevance_score': 85,
+          'drop_reason': null,
+          'topic_tags': ['lung'],
+        });
+      }
+      if (sys.contains('Stage 4A Research Story Draft')) {
+        return _geminiTextResponse({
+          'badge': 'Phase 3 trial',
+          'headline': 'Drug A lengthened progression-free time compared with standard care.',
+          'why_it_matters': 'People with advanced lung cancer went longer before their scans showed growth. It is too soon to know if they live longer.',
+          'evidence_stage': 'phase_3_rct',
+          'takeaways': [
+            {
+              'label': 'What changed',
+              'text': 'Median progression-free survival was 9.4 months versus 6.1 months.',
+            },
+            {
+              'label': 'What to watch',
+              'text': 'Serious adverse events occurred more often with drug A.',
+            },
+          ],
+          'how_it_works': 'Researchers randomized 420 adults to drug A plus standard care versus standard care alone.',
+          'whats_missing': 'Overall survival follow-up remains ongoing.',
+          'glossary': [
+            {
+              'term': 'Progression-free survival',
+              'definition': 'Time before cancer grows on scans.',
+            },
+          ],
+        });
+      }
+      if (sys.contains('Stage 6A Isolated Grounding')) {
+        return _geminiTextResponse({
+          'pass': true,
+          'findings': <Object?>[],
+          'source_quotes': [
+            {
+              'claim': '9.4 vs 6.1',
+              'source_quote': 'Median progression-free survival was 9.4 months versus 6.1 months.',
+            },
+          ],
+        });
+      }
+      return _geminiTextResponse({
+        'pass': true,
+        'composite_score': 88,
+        'evidence_stage_score': 23,
+        'constructive_hope_score': 20,
+        'clarity_score': 22,
+        'safety_and_honesty_score': 23,
+        'findings': <Object?>[],
+      });
+    });
+
+    final cfHttp = MockClient((req) async {
+      final path = req.url.path;
+      if (path.endsWith('/settings')) {
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'result': {
+              'observability': {'enabled': false},
+            },
+          }),
+          200,
+        );
+      }
+      if (path.endsWith('/assets-upload-session')) {
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'result': {'jwt': 'u', 'buckets': <Object?>[]},
+          }),
+          200,
+        );
+      }
+      return http.Response(
+        jsonEncode({
+          'success': true,
+          'result': {'id': 'ok'},
+        }),
+        200,
+      );
+    });
+
+    Future<int> runOnce(StringBuffer out) {
+      runNumber++;
+      esearchReturned = false;
+      return runEngineCli(
+        ['run', '--no-dry-run'],
+        repoRoot: root,
+        out: out,
+        err: StringBuffer(),
+        dependencies: EngineDependencies(
+          d1: d1,
+          safeHttp: discoveryHttp,
+          geminiHttpClient: geminiHttp,
+          cloudflareHttpClient: cfHttp,
+          keySet: testKeySet,
+          clock: () => fixedNow,
+          apiSpacing: Duration.zero,
+          ncbiSpacing: Duration.zero,
+          maxItemsPerSource: 3,
+          environment: {
+            'GEMINI_API_KEY': 'test-key',
+            'EDITION_SIGNING_KEY': testPem,
+            'CLOUDFLARE_ACCOUNT_ID': 'acct-test',
+            'CLOUDFLARE_API_TOKEN': 'cf-token-test',
+          },
+        ),
+      );
+    }
+
+    // Run 1: keep:false writes dropped_triage; keep:true + invalid stage enters retry_pending.
+    final out1 = StringBuffer();
+    expect(await runOnce(out1), equals(0));
+    expect(out1.toString(), contains('DROP [triage] stream=story stage=null'));
+    expect(
+      out1.toString(),
+      contains('DROP [triage] stream=story stage=phase_3'),
+    );
+
+    final seen1 = d1.seenUrls.values.singleWhere(
+      (r) => (r['canonical_url'] as String).contains('9960001'),
+    );
+    expect(seen1['status'], equals('dropped_triage'));
+    expect(
+      d1.seenUrls.values.any(
+        (r) => (r['canonical_url'] as String).contains('9960002'),
+      ),
+      isFalse,
+    );
+    expect(
+      d1.seenUrls.values.any(
+        (r) => (r['canonical_url'] as String).contains('9960003'),
+      ),
+      isFalse,
+    );
+    final cand2Run1 = d1.candidates.values.singleWhere(
+      (r) => (r['url'] as String).contains('9960002'),
+    );
+    final cand3Run1 = d1.candidates.values.singleWhere(
+      (r) => (r['url'] as String).contains('9960003'),
+    );
+    expect(cand2Run1['pipeline_status'], equals('retry_pending'));
+    expect(cand2Run1['retry_count'], equals(1));
+    expect(cand3Run1['pipeline_status'], equals('retry_pending'));
+    expect(cand3Run1['retry_count'], equals(1));
+
+    // Run 2: 9960002 recovers with phase_3_rct; 9960003 quarantines permanently.
+    final out2 = StringBuffer();
+    expect(await runOnce(out2), equals(0));
+    final seen2 = d1.seenUrls.values.singleWhere(
+      (r) => (r['canonical_url'] as String).contains('9960002'),
+    );
+    final seen3 = d1.seenUrls.values.singleWhere(
+      (r) => (r['canonical_url'] as String).contains('9960003'),
+    );
+    expect(seen2['status'], equals('accepted'));
+    expect(seen3['status'], equals('quarantined'));
+    expect(seen3['drop_reason'], equals('invalid_triage_stage'));
+    final cand3Run2 = d1.candidates.values.singleWhere(
+      (r) => (r['url'] as String).contains('9960003'),
+    );
+    expect(cand3Run2['pipeline_status'], equals('quarantined'));
+    expect(cand3Run2['retry_count'], equals(2));
+  });
 }

@@ -1215,6 +1215,10 @@ final class ChairsidePipelineService {
               'DROP [triage] stream=$effectiveStream stage=${rawStage ?? 'null'} '
               'url=${candidate.url} reason=$reason',
             );
+            if (triageAccepted) {
+              await handleRetryOrQuarantine(reason: 'invalid_triage_stage');
+              continue;
+            }
             if (!dryRun) {
               await repo.recordSeenUrl(
                 urlHash: candidate.clusterKey,
