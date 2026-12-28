@@ -151,9 +151,14 @@ final class SourceDiscoveryAdapter {
       final limit = maxItemsPerSourceOverride ?? source.maxItems;
       try {
         final found = switch (source.kind) {
-          'rss' => await _discoverRss(source, limit, today),
-          'html_listing' => await _discoverHtmlListing(source, limit, today),
-          'govuk_json' => await _discoverGovUk(source, limit, today),
+          'rss' => await _discoverRss(source, limit, today, errors),
+          'html_listing' => await _discoverHtmlListing(
+            source,
+            limit,
+            today,
+            errors,
+          ),
+          'govuk_json' => await _discoverGovUk(source, limit, today, errors),
           'ncbi_eutils' => await _discoverNcbi(source, limit, today),
           'europe_pmc' => await _discoverEuropePmc(source, limit, today),
           'clinicaltrials_v2' => await _discoverClinicalTrials(
@@ -167,21 +172,51 @@ final class SourceDiscoveryAdapter {
         candidates.addAll(found);
       } catch (e) {
         counts[source.id] = 0;
-        errors[source.id] = e.toString();
+        _appendSourceError(errors, source.id, e.toString());
       }
     }
 
+    final fdaApprovals = candidates
+        .where((c) => c.sourceId == 'fda_oncology_approvals')
+        .toList(growable: false);
+    final deduped = fdaApprovals.isEmpty
+        ? candidates
+        : candidates
+              .where(
+                (c) =>
+                    c.sourceId != 'fda_press_releases' ||
+                    !fdaApprovals.any((a) => _isDuplicateFdaApproval(c, a)),
+              )
+              .toList(growable: false);
+    if (fdaApprovals.isNotEmpty && counts.containsKey('fda_press_releases')) {
+      counts['fda_press_releases'] = deduped
+          .where((c) => c.sourceId == 'fda_press_releases')
+          .length;
+    }
+
     return DiscoveryBatch(
-      candidates: candidates,
+      candidates: deduped,
       sourceErrors: errors,
       sourceCounts: counts,
     );
+  }
+
+  void _appendSourceError(
+    Map<String, String> errors,
+    String sourceId,
+    String message,
+  ) {
+    final existing = errors[sourceId];
+    errors[sourceId] = (existing == null || existing.isEmpty)
+        ? message
+        : '$existing; $message';
   }
 
   Future<List<DiscoveredCandidate>> _discoverRss(
     SourceConfig source,
     int limit,
     DateTime todayUtc,
+    Map<String, String> errors,
   ) async {
     final resp = await safeHttp.getText(Uri.parse(source.url));
     if (resp.statusCode < 200 || resp.statusCode >= 300) {
@@ -238,7 +273,39 @@ final class SourceDiscoveryAdapter {
           !_caregiverScreenRegex.hasMatch(combined)) {
         continue;
       }
-      final trimmed = _capSourceText(rawSummary.isEmpty ? title : rawSummary);
+      var combinedText = rawSummary.isEmpty ? title : rawSummary;
+      if (countWords(rawSummary) < 120) {
+        String? detailWarn;
+        try {
+          final detailResp = await safeHttp.getText(
+            Uri.parse(url),
+            enforceSourceCharCap: false,
+          );
+          if (detailResp.statusCode >= 200 && detailResp.statusCode < 300) {
+            final mainText = _extractMainHtmlText(detailResp.body);
+            if (mainText.isNotEmpty) {
+              combinedText =
+                  (rawSummary.isNotEmpty && !mainText.contains(rawSummary))
+                  ? '$rawSummary $mainText'
+                  : mainText;
+            } else {
+              detailWarn = 'empty article body for $url';
+            }
+          } else {
+            detailWarn = 'HTTP ${detailResp.statusCode} for $url';
+          }
+        } catch (e) {
+          detailWarn = '$e for $url';
+        }
+        if (detailWarn != null && countWords(combinedText) < 100) {
+          _appendSourceError(
+            errors,
+            source.id,
+            'RSS detail fetch incomplete ($detailWarn)',
+          );
+        }
+      }
+      final trimmed = _capSourceText(combinedText);
       out.add(
         DiscoveredCandidate(
           clusterKey: await sha256Hex(utf8.encode(url)),
@@ -260,6 +327,7 @@ final class SourceDiscoveryAdapter {
     SourceConfig source,
     int limit,
     DateTime todayUtc,
+    Map<String, String> errors,
   ) async {
     final baseUri = Uri.parse(source.url);
     final resp = await safeHttp.getText(baseUri);
@@ -327,6 +395,8 @@ final class SourceDiscoveryAdapter {
       final description = _cleanXmlText(cells[1]);
       final baseSummary = description.isEmpty ? title : description;
       var combinedSourceText = baseSummary;
+      var detailOk = false;
+      String? detailWarn;
       try {
         final detailResp = await safeHttp.getText(
           checkedUri,
@@ -335,14 +405,28 @@ final class SourceDiscoveryAdapter {
         if (detailResp.statusCode >= 200 && detailResp.statusCode < 300) {
           final mainText = _extractMainHtmlText(detailResp.body);
           if (mainText.isNotEmpty) {
+            detailOk = true;
             combinedSourceText =
                 (description.isNotEmpty && !mainText.contains(description))
                 ? '$description $mainText'
                 : mainText;
+          } else {
+            detailWarn = 'empty detail body for $normalizedUrl';
           }
+        } else {
+          detailWarn = 'HTTP ${detailResp.statusCode} for $normalizedUrl';
         }
-      } catch (_) {
+      } catch (e) {
+        detailWarn = '$e for $normalizedUrl';
         combinedSourceText = baseSummary;
+      }
+      if (!detailOk && countWords(combinedSourceText) < 100) {
+        _appendSourceError(
+          errors,
+          source.id,
+          'FDA detail fetch incomplete ($detailWarn); skipped <100-word row for retry.',
+        );
+        continue;
       }
       out.add(
         DiscoveredCandidate(
@@ -387,6 +471,8 @@ final class SourceDiscoveryAdapter {
       // Fetch detail article page so Stage 3..6 see actual clinical summary and date.
       var sourceText = title;
       DateTime? pubDate;
+      var detailOk = false;
+      String? detailWarn;
       try {
         final detailResp = await safeHttp.getText(
           checkedUri,
@@ -406,18 +492,30 @@ final class SourceDiscoveryAdapter {
             caseSensitive: false,
           ).firstMatch(detailResp.body)?.group(1);
           pubDate = _parseDateStrict(metaDate ?? timeTag ?? onText ?? '');
-          final mainMatch = RegExp(
-            r'<main\b[^>]*>([\s\S]*?)</main>',
-            caseSensitive: false,
-          ).firstMatch(detailResp.body);
-          final rawContent = _cleanXmlText(
-            mainMatch?.group(1) ?? detailResp.body,
-          );
+          final rawContent = _extractMainHtmlText(detailResp.body);
           if (rawContent.isNotEmpty) {
+            detailOk = true;
             sourceText = rawContent;
+          } else {
+            detailWarn = 'empty detail body for $normalizedUrl';
           }
+        } else {
+          detailWarn = 'HTTP ${detailResp.statusCode} for $normalizedUrl';
         }
-      } catch (_) {
+      } catch (e) {
+        _appendSourceError(
+          errors,
+          source.id,
+          'FDA detail fetch failed ($e for $normalizedUrl); skipped for retry.',
+        );
+        continue;
+      }
+      if (!detailOk || countWords(sourceText) < 100) {
+        _appendSourceError(
+          errors,
+          source.id,
+          'FDA detail fetch incomplete (${detailWarn ?? "under 100 words"} for $normalizedUrl); skipped for retry.',
+        );
         continue;
       }
       if (!_withinLookback(pubDate, todayUtc, source.lookbackDays)) {
@@ -464,6 +562,7 @@ final class SourceDiscoveryAdapter {
     SourceConfig source,
     int limit,
     DateTime todayUtc,
+    Map<String, String> errors,
   ) async {
     final baseUri = Uri.parse(source.url);
     final uri = baseUri.queryParameters.containsKey('order')
@@ -503,6 +602,43 @@ final class SourceDiscoveryAdapter {
       if (!_withinLookback(pub, todayUtc, source.lookbackDays)) {
         continue;
       }
+      var combinedText = desc.isEmpty ? title : desc;
+      String? detailWarn;
+      try {
+        final detailResp = await safeHttp.getText(
+          Uri.parse(fullUrl),
+          enforceSourceCharCap: false,
+        );
+        if (detailResp.statusCode >= 200 && detailResp.statusCode < 300) {
+          String bodyText = '';
+          if (detailResp.body.trimLeft().startsWith('{')) {
+            final contentDecoded =
+                jsonDecode(detailResp.body) as Map<String, Object?>;
+            final details = contentDecoded['details'] as Map<Object?, Object?>?;
+            bodyText = _cleanXmlText(details?['body'] as String?);
+          } else {
+            bodyText = _extractMainHtmlText(detailResp.body);
+          }
+          if (bodyText.isNotEmpty) {
+            combinedText = (desc.isNotEmpty && !bodyText.contains(desc))
+                ? '$desc $bodyText'
+                : bodyText;
+          } else {
+            detailWarn = 'empty detail body for $fullUrl';
+          }
+        } else {
+          detailWarn = 'HTTP ${detailResp.statusCode} for $fullUrl';
+        }
+      } catch (e) {
+        detailWarn = '$e for $fullUrl';
+      }
+      if (detailWarn != null && countWords(combinedText) < 100) {
+        _appendSourceError(
+          errors,
+          source.id,
+          'GOV.UK detail fetch incomplete ($detailWarn)',
+        );
+      }
       out.add(
         DiscoveredCandidate(
           clusterKey: await sha256Hex(utf8.encode(fullUrl)),
@@ -511,7 +647,7 @@ final class SourceDiscoveryAdapter {
           url: fullUrl,
           title: title,
           publishedOn: _isoDate(pub!),
-          sourceText: _capSourceText(desc.isEmpty ? title : desc),
+          sourceText: _capSourceText(combinedText),
           licenseTier: source.licenseTier,
           sourceCredit: source.credit,
         ),
@@ -984,6 +1120,90 @@ final class SourceDiscoveryAdapter {
     return null;
   }
 
+  static const Set<String> _genericFdaSubjects = {
+    'cancer',
+    'oncology',
+    'breast cancer',
+    'lung cancer',
+    'patients',
+    'adults',
+  };
+
+  bool _isDuplicateFdaApproval(
+    DiscoveredCandidate press,
+    DiscoveredCandidate approval,
+  ) {
+    if (press.url == approval.url) {
+      return true;
+    }
+    final normPressTitle = _normalizeAlphaNum(press.title);
+    final normApprovalTitle = _normalizeAlphaNum(approval.title);
+    if (normPressTitle.isNotEmpty && normPressTitle == normApprovalTitle) {
+      return true;
+    }
+    final approvalSubject = _extractFdaSubject(approval.title);
+    if (_subjectMatchesTitle(approvalSubject, normPressTitle)) {
+      return true;
+    }
+    final pressSubject = _extractFdaSubject(press.title);
+    if (_subjectMatchesTitle(pressSubject, normApprovalTitle)) {
+      return true;
+    }
+    return false;
+  }
+
+  bool _subjectMatchesTitle(String subject, String normalizedTitle) {
+    if (subject.length < 4 || normalizedTitle.isEmpty) {
+      return false;
+    }
+    if (RegExp(r'\b' + RegExp.escape(subject) + r'\b')
+        .hasMatch(normalizedTitle)) {
+      return true;
+    }
+    final bioSuffixMatch = RegExp(r'^([a-z0-9]{6,})\s+[a-z]{4}$')
+        .firstMatch(subject);
+    if (bioSuffixMatch != null) {
+      final stem = bioSuffixMatch.group(1)!;
+      if (RegExp(r'\b' + RegExp.escape(stem) + r'\b')
+          .hasMatch(normalizedTitle)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  String _extractFdaSubject(String rawTitle) {
+    var text = rawTitle.toLowerCase().trim();
+    text = text.replaceFirst(
+      RegExp(
+        r'^(?:u\.?s\.?\s+)?fda\s+(?:(?:approves|approved|expands\s+approval\s+of|grants\s+(?:accelerated\s+|traditional\s+|regular\s+)?approval\s+(?:to|for))\s+)?(?:(?:first|new|novel|oral|targeted)\s+)*',
+      ),
+      '',
+    );
+    text = text.replaceAll(RegExp(r'\([^)]*\)'), ' ');
+    final splitMatch = RegExp(r'\s+(?:for|in|to\s+treat|with|plus)\b')
+        .firstMatch(text);
+    if (splitMatch != null) {
+      text = text.substring(0, splitMatch.start);
+    }
+    text = _normalizeAlphaNum(text);
+    text = text.replaceFirst(
+      RegExp(r'^(?:therapy|treatment|drug|agent|regimen|combination)\s+'),
+      '',
+    );
+    text = text.trim();
+    if (_genericFdaSubjects.contains(text)) {
+      return '';
+    }
+    return text;
+  }
+
+  String _normalizeAlphaNum(String raw) => raw
+      .toLowerCase()
+      .replaceAll(RegExp(r'[^a-z0-9]+'), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+
   String _extractMainHtmlText(String html) {
     final mainMatch = RegExp(
       r'<main\b[^>]*>([\s\S]*?)</main>',
@@ -995,9 +1215,34 @@ final class SourceDiscoveryAdapter {
             caseSensitive: false,
           ).firstMatch(html)
         : null;
-    final raw = (mainMatch ?? articleMatch)?.group(1);
+    final bodyMatch = (mainMatch == null && articleMatch == null)
+        ? RegExp(
+            r'<body\b[^>]*>([\s\S]*?)</body>',
+            caseSensitive: false,
+          ).firstMatch(html)
+        : null;
+    var raw = (mainMatch ?? articleMatch ?? bodyMatch)?.group(1);
     if (raw == null || raw.isEmpty) {
       return '';
+    }
+    if (bodyMatch != null) {
+      raw = raw
+          .replaceAll(
+            RegExp(r'<nav\b[^>]*>[\s\S]*?</nav>', caseSensitive: false),
+            ' ',
+          )
+          .replaceAll(
+            RegExp(r'<header\b[^>]*>[\s\S]*?</header>', caseSensitive: false),
+            ' ',
+          )
+          .replaceAll(
+            RegExp(r'<footer\b[^>]*>[\s\S]*?</footer>', caseSensitive: false),
+            ' ',
+          )
+          .replaceAll(
+            RegExp(r'<aside\b[^>]*>[\s\S]*?</aside>', caseSensitive: false),
+            ' ',
+          );
     }
     final stripped = raw
         .replaceAll(
@@ -1006,6 +1251,10 @@ final class SourceDiscoveryAdapter {
         )
         .replaceAll(
           RegExp(r'<style\b[^>]*>[\s\S]*?</style>', caseSensitive: false),
+          ' ',
+        )
+        .replaceAll(
+          RegExp(r'<noscript\b[^>]*>[\s\S]*?</noscript>', caseSensitive: false),
           ' ',
         );
     return _cleanXmlText(stripped);

@@ -1044,6 +1044,7 @@ final class ChairsidePipelineService {
     var totalSpend = 0;
     var dedupedCount = 0;
     var prefilterDropped = 0;
+    var shortTextSkipped = 0;
     var quarantinedCount = 0;
     var supportiveCount = 0;
     var consecutiveTransientErrors = 0;
@@ -1102,6 +1103,15 @@ final class ChairsidePipelineService {
               decisionAt: startedAt,
             );
           }
+          continue;
+        }
+
+        final wordCount = countWords(candidate.sourceText);
+        if (wordCount < 100) {
+          shortTextSkipped++;
+          _out.writeln(
+            'SKIP short-source-text (${candidate.sourceId}, $wordCount words < 100): ${candidate.url}',
+          );
           continue;
         }
 
@@ -1448,6 +1458,7 @@ final class ChairsidePipelineService {
               'discovered': discovery.candidates.length,
               'deduped': dedupedCount,
               'prefilter_dropped': prefilterDropped,
+              'short_text_skipped': shortTextSkipped,
               'quarantined': quarantinedCount,
               'stories': acceptedStories.length,
               'drops': acceptedDrops.length,
@@ -1485,6 +1496,7 @@ final class ChairsidePipelineService {
             'discovered': discovery.candidates.length,
             'deduped': dedupedCount,
             'prefilter_dropped': prefilterDropped,
+            'short_text_skipped': shortTextSkipped,
             'quarantined': quarantinedCount,
             'stories': acceptedStories.length,
             'drops': acceptedDrops.length,
@@ -1492,9 +1504,18 @@ final class ChairsidePipelineService {
           },
           geminiMicroUsd: totalSpend,
         );
+        for (final s in acceptedStories) {
+          _out.writeln(
+            'DRY-RUN STORY [${s.evidenceStage.wireValue}] ${s.headline} | ${s.sourceUrl}',
+          );
+        }
+        for (final d in acceptedDrops) {
+          _out.writeln('DRY-RUN DROP [drop] ${d.headline} | ${d.sourceUrl}');
+        }
         _out.writeln(
           'Daily edition dry-run complete: ${acceptedStories.length} stories, '
           '${acceptedDrops.length} drops, deduped=$dedupedCount, '
+          'short_text_skipped=$shortTextSkipped, '
           'quarantined=$quarantinedCount, spend=$totalSpend micro_usd.',
         );
         return 0;
@@ -1524,6 +1545,7 @@ final class ChairsidePipelineService {
           'discovered': discovery.candidates.length,
           'deduped': dedupedCount,
           'prefilter_dropped': prefilterDropped,
+          'short_text_skipped': shortTextSkipped,
           'quarantined': quarantinedCount,
           'stories': payload.stories.length,
           'drops': payload.drops.length,

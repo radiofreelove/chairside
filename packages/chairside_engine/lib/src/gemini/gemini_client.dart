@@ -19,9 +19,9 @@ final class GeminiTransientException implements Exception {
   String toString() => 'GeminiTransientException: $message';
 }
 
-/// Error thrown for permanent Gemini API configuration or auth failures (`400`, `401`, `403`, `404`).
+/// Error thrown for permanent Gemini API config, auth, or billing failures (any non-`200` status except `429` and `5xx`, including `402`).
 final class GeminiConfigException implements Exception {
-  /// Creates a permanent Gemini configuration or authentication exception.
+  /// Creates a permanent Gemini configuration, authentication, or billing exception.
   const GeminiConfigException(this.message, {this.statusCode});
 
   /// Human-readable failure detail.
@@ -358,19 +358,11 @@ final class GeminiPipelineClient {
         'Gemini API returned HTTP ${resp.statusCode} for $stage.',
       );
     }
-    if (resp.statusCode == 400 ||
-        resp.statusCode == 401 ||
-        resp.statusCode == 403 ||
-        resp.statusCode == 404) {
-      throw GeminiConfigException(
-        'Gemini API returned permanent config/auth HTTP ${resp.statusCode} for $stage (model=$modelId).',
-        statusCode: resp.statusCode,
-      );
-    }
     if (resp.statusCode != 200) {
       // Keep worst-case reservation debited on error so retries cannot overrun caps.
-      throw StateError(
-        'Gemini API returned HTTP ${resp.statusCode} for $stage.',
+      throw GeminiConfigException(
+        'Gemini API returned permanent config/auth/billing HTTP ${resp.statusCode} for $stage (model=$modelId).',
+        statusCode: resp.statusCode,
       );
     }
 

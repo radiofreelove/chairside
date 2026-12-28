@@ -10,6 +10,19 @@ import 'package:test/test.dart';
 
 import 'support/in_memory_d1.dart';
 
+const String _fullTrialAbstract =
+    'Phase 3 trial randomized 420 adults to drug A plus standard care versus standard care alone. '
+    'Eligible participants had biopsy-confirmed disease, measurable lesions on baseline imaging, '
+    'adequate organ function, and no prior systemic therapy for advanced illness. Randomization '
+    'was stratified by performance status, geographic region, and baseline biomarker profile. '
+    'Median progression-free survival was 9.4 months versus 6.1 months. Secondary endpoints '
+    'included objective response rate, patient-reported symptom scores, health-related quality '
+    'of life, and safety monitoring across scheduled clinic visits every three weeks. Overall '
+    'survival follow-up remains ongoing pending the prespecified number of events. Serious '
+    'adverse events occurred more often with drug A. Clinicians monitored blood counts, liver '
+    'enzymes, fatigue, nausea, and rash throughout treatment cycles and applied standardized '
+    'dose-reduction rules whenever grade 3 toxicities developed.';
+
 String _repoRoot() => File('config/site.json').existsSync()
     ? Directory.current.path
     : Directory('../..').resolveSymbolicLinksSync();
@@ -507,9 +520,7 @@ void main() {
       'source_text_purged_at': null,
     };
 
-    const sourceAbstract =
-        'Phase 3 trial randomized 420 adults to drug A plus standard care versus standard care alone. '
-        'Median progression-free survival was 9.4 months versus 6.1 months. Serious adverse events occurred more often with drug A.';
+    const sourceAbstract = _fullTrialAbstract;
 
     final discoveryHttp = SafeHttpClient(
       lookup: (_) async => [InternetAddress('93.184.216.34')],
@@ -817,7 +828,7 @@ void main() {
               '<PubmedArticleSet>'
               '<PubmedArticle><MedlineCitation><PMID>8880001</PMID>'
               '<Article><ArticleTitle>Dry-run trial</ArticleTitle>'
-              '<Abstract><AbstractText>Phase 3 trial randomized 300 adults with survival follow-up.</AbstractText></Abstract>'
+              '<Abstract><AbstractText>Phase 3 trial randomized 420 adults to drug A plus standard care versus standard care alone. Eligible participants had biopsy-confirmed disease, measurable lesions on baseline imaging, adequate organ function, and no prior systemic therapy for advanced illness. Randomization was stratified by performance status, geographic region, and baseline biomarker profile. Median progression-free survival was 9.4 months versus 6.1 months. Secondary endpoints included objective response rate, patient-reported symptom scores, health-related quality of life, and safety monitoring across scheduled clinic visits every three weeks. Overall survival follow-up remains ongoing pending the prespecified number of events. Serious adverse events occurred more often with drug A. Clinicians monitored blood counts, liver enzymes, fatigue, nausea, and rash throughout treatment cycles and applied standardized dose-reduction rules whenever grade 3 toxicities developed.</AbstractText></Abstract>'
               '<Journal><JournalIssue><PubDate><Year>2026</Year><Month>Dec</Month><Day>28</Day></PubDate></JournalIssue><Title>Example</Title></Journal>'
               '</Article></MedlineCitation></PubmedArticle>'
               '</PubmedArticleSet>',
@@ -897,7 +908,7 @@ void main() {
             req.url.path.endsWith('efetch.fcgi')) {
           return http.Response(
             '<PubmedArticleSet>'
-            '${['9100001', '9100002', '9100003', '9100004'].map((id) => '<PubmedArticle><MedlineCitation><PMID>$id</PMID><Article><ArticleTitle>Transient trial $id</ArticleTitle><Abstract><AbstractText>Phase 3 trial randomized 300 adults with survival follow-up.</AbstractText></Abstract><Journal><JournalIssue><PubDate><Year>2026</Year><Month>Dec</Month><Day>28</Day></PubDate></JournalIssue><Title>Example</Title></Journal></Article></MedlineCitation></PubmedArticle>').join()}'
+            '${['9100001', '9100002', '9100003', '9100004'].map((id) => '<PubmedArticle><MedlineCitation><PMID>$id</PMID><Article><ArticleTitle>Transient trial $id</ArticleTitle><Abstract><AbstractText>Phase 3 trial randomized 420 adults to drug A plus standard care versus standard care alone. Eligible participants had biopsy-confirmed disease, measurable lesions on baseline imaging, adequate organ function, and no prior systemic therapy for advanced illness. Randomization was stratified by performance status, geographic region, and baseline biomarker profile. Median progression-free survival was 9.4 months versus 6.1 months. Secondary endpoints included objective response rate, patient-reported symptom scores, health-related quality of life, and safety monitoring across scheduled clinic visits every three weeks. Overall survival follow-up remains ongoing pending the prespecified number of events. Serious adverse events occurred more often with drug A. Clinicians monitored blood counts, liver enzymes, fatigue, nausea, and rash throughout treatment cycles and applied standardized dose-reduction rules whenever grade 3 toxicities developed.</AbstractText></Abstract><Journal><JournalIssue><PubDate><Year>2026</Year><Month>Dec</Month><Day>28</Day></PubDate></JournalIssue><Title>Example</Title></Journal></Article></MedlineCitation></PubmedArticle>').join()}'
             '</PubmedArticleSet>',
             200,
           );
@@ -1119,9 +1130,7 @@ void main() {
 
   test('runDailyEdition breaks cleanly on SpendCapReachedException and publishes already-accepted story', () async {
     final d1 = InMemoryD1Database();
-    const sourceAbstract =
-        'Phase 3 trial randomized 420 adults to drug A plus standard care versus standard care alone. '
-        'Median progression-free survival was 9.4 months versus 6.1 months. Serious adverse events occurred more often with drug A.';
+    const sourceAbstract = _fullTrialAbstract;
     final discoveryHttp = SafeHttpClient(
       lookup: (_) async => [InternetAddress('93.184.216.34')],
       client: MockClient((req) async {
@@ -1335,7 +1344,7 @@ void main() {
             req.url.path.endsWith('efetch.fcgi')) {
           return http.Response(
             '<PubmedArticleSet>'
-            '${['9300001', '9300002', '9300003', '9300004'].map((id) => '<PubmedArticle><MedlineCitation><PMID>$id</PMID><Article><ArticleTitle>Auth fail trial $id</ArticleTitle><Abstract><AbstractText>Phase 3 trial randomized 300 adults with survival follow-up.</AbstractText></Abstract><Journal><JournalIssue><PubDate><Year>2026</Year><Month>Dec</Month><Day>28</Day></PubDate></JournalIssue><Title>Example</Title></Journal></Article></MedlineCitation></PubmedArticle>').join()}'
+            '${['9300001', '9300002', '9300003', '9300004'].map((id) => '<PubmedArticle><MedlineCitation><PMID>$id</PMID><Article><ArticleTitle>Auth fail trial $id</ArticleTitle><Abstract><AbstractText>Phase 3 trial randomized 420 adults to drug A plus standard care versus standard care alone. Eligible participants had biopsy-confirmed disease, measurable lesions on baseline imaging, adequate organ function, and no prior systemic therapy for advanced illness. Randomization was stratified by performance status, geographic region, and baseline biomarker profile. Median progression-free survival was 9.4 months versus 6.1 months. Secondary endpoints included objective response rate, patient-reported symptom scores, health-related quality of life, and safety monitoring across scheduled clinic visits every three weeks. Overall survival follow-up remains ongoing pending the prespecified number of events. Serious adverse events occurred more often with drug A. Clinicians monitored blood counts, liver enzymes, fatigue, nausea, and rash throughout treatment cycles and applied standardized dose-reduction rules whenever grade 3 toxicities developed.</AbstractText></Abstract><Journal><JournalIssue><PubDate><Year>2026</Year><Month>Dec</Month><Day>28</Day></PubDate></JournalIssue><Title>Example</Title></Journal></Article></MedlineCitation></PubmedArticle>').join()}'
             '</PubmedArticleSet>',
             200,
           );
@@ -1407,7 +1416,7 @@ void main() {
             req.url.path.endsWith('efetch.fcgi')) {
           return http.Response(
             '<PubmedArticleSet>'
-            '${['9400001', '9400002', '9400003', '9400004'].map((id) => '<PubmedArticle><MedlineCitation><PMID>$id</PMID><Article><ArticleTitle>Stage 4 transient trial $id</ArticleTitle><Abstract><AbstractText>Phase 3 trial randomized 300 adults with survival follow-up.</AbstractText></Abstract><Journal><JournalIssue><PubDate><Year>2026</Year><Month>Dec</Month><Day>28</Day></PubDate></JournalIssue><Title>Example</Title></Journal></Article></MedlineCitation></PubmedArticle>').join()}'
+            '${['9400001', '9400002', '9400003', '9400004'].map((id) => '<PubmedArticle><MedlineCitation><PMID>$id</PMID><Article><ArticleTitle>Stage 4 transient trial $id</ArticleTitle><Abstract><AbstractText>Phase 3 trial randomized 420 adults to drug A plus standard care versus standard care alone. Eligible participants had biopsy-confirmed disease, measurable lesions on baseline imaging, adequate organ function, and no prior systemic therapy for advanced illness. Randomization was stratified by performance status, geographic region, and baseline biomarker profile. Median progression-free survival was 9.4 months versus 6.1 months. Secondary endpoints included objective response rate, patient-reported symptom scores, health-related quality of life, and safety monitoring across scheduled clinic visits every three weeks. Overall survival follow-up remains ongoing pending the prespecified number of events. Serious adverse events occurred more often with drug A. Clinicians monitored blood counts, liver enzymes, fatigue, nausea, and rash throughout treatment cycles and applied standardized dose-reduction rules whenever grade 3 toxicities developed.</AbstractText></Abstract><Journal><JournalIssue><PubDate><Year>2026</Year><Month>Dec</Month><Day>28</Day></PubDate></JournalIssue><Title>Example</Title></Journal></Article></MedlineCitation></PubmedArticle>').join()}'
             '</PubmedArticleSet>',
             200,
           );
@@ -1572,5 +1581,354 @@ void main() {
     expect(File(outEnv).existsSync(), isTrue);
     expect(d1.publishedItems['story-arch-1']!['status'], equals('retracted'));
     expect(d1.editions.containsKey('2026-12-28'), isTrue);
+  });
+
+  test('run skips <100-word candidates unseen, logs SOURCE ERROR, and prints dry-run story preview', () async {
+    final d1 = InMemoryD1Database();
+    const shortAbstract =
+        'Phase 3 trial randomized 420 adults with breast cancer to investigational drug A versus placebo.';
+    final discoveryHttp = SafeHttpClient(
+      lookup: (_) async => [InternetAddress('93.184.216.34')],
+      client: MockClient((req) async {
+        if (req.url.host == 'www.fda.gov') {
+          return http.Response('blocked by waf', 403);
+        }
+        if (req.url.host == 'eutils.ncbi.nlm.nih.gov' &&
+            req.url.path.endsWith('esearch.fcgi')) {
+          return http.Response(
+            jsonEncode({
+              'esearchresult': {
+                'idlist': ['9500001', '9500002'],
+              },
+            }),
+            200,
+          );
+        }
+        if (req.url.host == 'eutils.ncbi.nlm.nih.gov' &&
+            req.url.path.endsWith('efetch.fcgi')) {
+          return http.Response(
+            '<PubmedArticleSet>'
+            '<PubmedArticle><MedlineCitation><PMID>9500001</PMID>'
+            '<Article><ArticleTitle>Short teaser trial</ArticleTitle>'
+            '<Abstract><AbstractText>$shortAbstract</AbstractText></Abstract>'
+            '<Journal><JournalIssue><PubDate><Year>2026</Year><Month>Dec</Month><Day>28</Day></PubDate></JournalIssue><Title>Example</Title></Journal>'
+            '</Article></MedlineCitation></PubmedArticle>'
+            '<PubmedArticle><MedlineCitation><PMID>9500002</PMID>'
+            '<Article><ArticleTitle>Full drug A phase 3 trial</ArticleTitle>'
+            '<Abstract><AbstractText>$_fullTrialAbstract</AbstractText></Abstract>'
+            '<Journal><JournalIssue><PubDate><Year>2026</Year><Month>Dec</Month><Day>28</Day></PubDate></JournalIssue><Title>Example Oncology Journal</Title></Journal>'
+            '</Article></MedlineCitation></PubmedArticle>'
+            '</PubmedArticleSet>',
+            200,
+          );
+        }
+        if (req.url.host == 'clinicaltrials.gov') {
+          return http.Response(jsonEncode({'studies': <Object?>[]}), 200);
+        }
+        if (req.url.host == 'www.ebi.ac.uk') {
+          return http.Response(
+            jsonEncode({
+              'resultList': {'result': <Object?>[]},
+            }),
+            200,
+          );
+        }
+        if (req.url.host == 'www.gov.uk') {
+          return http.Response(jsonEncode({'results': <Object?>[]}), 200);
+        }
+        return http.Response('<rss><channel></channel></rss>', 200);
+      }),
+    );
+
+    final geminiHttp = MockClient((req) async {
+      final body = jsonDecode(req.body) as Map<String, Object?>;
+      final sys = body['system_instruction']! as String;
+      if (sys.contains('Stage 3 Triage')) {
+        return _geminiTextResponse({
+          'keep': true,
+          'stream': 'research',
+          'evidence_stage': 'phase_3_rct',
+          'supportive_care': false,
+          'relevance_score': 88,
+          'drop_reason': null,
+          'topic_tags': ['thoracic'],
+        });
+      }
+      if (sys.contains('Stage 4A Research Story')) {
+        return _geminiTextResponse({
+          'badge': 'Phase 3 trial',
+          'headline': 'Drug A lengthened scan stability time compared with standard care.',
+          'why_it_matters': 'People had extra months before growth on scans, while survival data stays open.',
+          'evidence_stage': 'phase_3_rct',
+          'takeaways': [
+            {
+              'label': 'Main finding',
+              'text': 'Median time grew from 6.1 to 9.4 months.',
+            },
+            {
+              'label': 'Side effects',
+              'text': 'Serious side effects rose in the drug A group.',
+            },
+          ],
+          'how_it_works': 'Researchers placed 420 adults on drug A plus standard care or standard care alone.',
+          'whats_missing':
+              'Long-term overall survival results are not ready yet.',
+          'glossary': [
+            {
+              'term': 'Standard care',
+              'definition': 'The usual treatment given for this illness.',
+            },
+          ],
+        });
+      }
+      if (sys.contains('Stage 6A Isolated Grounding')) {
+        return _geminiTextResponse({
+          'pass': true,
+          'findings': <Object?>[],
+          'source_quotes': [
+            {
+              'claim': '9.4 versus 6.1 months',
+              'source_quote': 'Median progression-free survival was 9.4 months versus 6.1 months',
+            },
+          ],
+        });
+      }
+      return _geminiTextResponse({
+        'pass': true,
+        'composite_score': 88,
+        'evidence_stage_score': 22,
+        'constructive_hope_score': 21,
+        'clarity_score': 22,
+        'findings': <Object?>[],
+      });
+    });
+
+    final out = StringBuffer();
+    final err = StringBuffer();
+    final exit = await runEngineCli(
+      ['run', '--dry-run'],
+      repoRoot: root,
+      out: out,
+      err: err,
+      dependencies: EngineDependencies(
+        d1: d1,
+        safeHttp: discoveryHttp,
+        geminiHttpClient: geminiHttp,
+        clock: () => fixedNow,
+        apiSpacing: Duration.zero,
+        ncbiSpacing: Duration.zero,
+        maxItemsPerSource: 2,
+        environment: const {'GEMINI_API_KEY': 'gemini-test-key'},
+      ),
+    );
+    expect(exit, equals(0), reason: err.toString());
+    expect(err.toString(), contains('SOURCE ERROR fda_oncology_approvals:'));
+    expect(out.toString(), contains('SKIP short-source-text'));
+    expect(
+      out.toString(),
+      contains(
+        'DRY-RUN STORY [phase_3_rct] Drug A lengthened scan stability time',
+      ),
+    );
+    expect(
+      out.toString(),
+      contains('https://pubmed.ncbi.nlm.nih.gov/9500002/'),
+    );
+    expect(out.toString(), contains('short_text_skipped='));
+    expect(d1.seenUrls, isEmpty);
+    expect(d1.candidates, isEmpty);
+    final dryRunRow = d1.pipelineRuns.values.singleWhere(
+      (r) => r['job_type'] == 'daily_edition_dry_run',
+    );
+    expect(
+      jsonDecode(dryRunRow['counts_json']! as String)['short_text_skipped'],
+      greaterThanOrEqualTo(1),
+    );
+
+    // Also verify under --no-dry-run that the short item is never written to seen_urls or candidates.
+    final liveD1 = InMemoryD1Database();
+    final liveOut = StringBuffer();
+    final liveErr = StringBuffer();
+    final shortOnlyHttp = SafeHttpClient(
+      lookup: (_) async => [InternetAddress('93.184.216.34')],
+      client: MockClient((req) async {
+        if (req.url.host == 'eutils.ncbi.nlm.nih.gov' &&
+            req.url.path.endsWith('esearch.fcgi')) {
+          return http.Response(
+            jsonEncode({
+              'esearchresult': {
+                'idlist': ['9500001'],
+              },
+            }),
+            200,
+          );
+        }
+        if (req.url.host == 'eutils.ncbi.nlm.nih.gov' &&
+            req.url.path.endsWith('efetch.fcgi')) {
+          return http.Response(
+            '<PubmedArticleSet>'
+            '<PubmedArticle><MedlineCitation><PMID>9500001</PMID>'
+            '<Article><ArticleTitle>Short teaser trial</ArticleTitle>'
+            '<Abstract><AbstractText>$shortAbstract</AbstractText></Abstract>'
+            '<Journal><JournalIssue><PubDate><Year>2026</Year><Month>Dec</Month><Day>28</Day></PubDate></JournalIssue><Title>Example</Title></Journal>'
+            '</Article></MedlineCitation></PubmedArticle>'
+            '</PubmedArticleSet>',
+            200,
+          );
+        }
+        if (req.url.host == 'clinicaltrials.gov') {
+          return http.Response(jsonEncode({'studies': <Object?>[]}), 200);
+        }
+        if (req.url.host == 'www.ebi.ac.uk') {
+          return http.Response(
+            jsonEncode({
+              'resultList': {'result': <Object?>[]},
+            }),
+            200,
+          );
+        }
+        if (req.url.host == 'www.gov.uk') {
+          return http.Response(jsonEncode({'results': <Object?>[]}), 200);
+        }
+        return http.Response('<rss><channel></channel></rss>', 200);
+      }),
+    );
+    final liveCfHttp = MockClient((req) async {
+      if (req.url.path.endsWith('/settings')) {
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'result': {
+              'observability': {'enabled': false},
+            },
+          }),
+          200,
+        );
+      }
+      if (req.url.path.contains('/assets-upload-session')) {
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'result': {'jwt': 'upload-jwt', 'buckets': <Object?>[]},
+          }),
+          200,
+        );
+      }
+      if (req.method == 'PUT' && req.url.path.contains('/workers/scripts/')) {
+        return http.Response(jsonEncode({'success': true}), 200);
+      }
+      return http.Response('not found', 404);
+    });
+    var liveGeminiCalls = 0;
+    final liveExit = await runEngineCli(
+      ['run', '--no-dry-run'],
+      repoRoot: root,
+      out: liveOut,
+      err: liveErr,
+      dependencies: EngineDependencies(
+        d1: liveD1,
+        safeHttp: shortOnlyHttp,
+        geminiHttpClient: MockClient((_) async {
+          liveGeminiCalls++;
+          return http.Response('should not be called', 500);
+        }),
+        cloudflareHttpClient: liveCfHttp,
+        keySet: testKeySet,
+        clock: () => fixedNow,
+        apiSpacing: Duration.zero,
+        ncbiSpacing: Duration.zero,
+        maxItemsPerSource: 1,
+        environment: {
+          'GEMINI_API_KEY': 'gemini-test-key',
+          'EDITION_SIGNING_KEY': testPem,
+          'CLOUDFLARE_ACCOUNT_ID': 'acct-test',
+          'CLOUDFLARE_API_TOKEN': 'cf-token-test',
+        },
+      ),
+    );
+    expect(liveExit, equals(0), reason: liveErr.toString());
+    expect(liveGeminiCalls, equals(0));
+    expect(liveOut.toString(), contains('SKIP short-source-text'));
+    expect(liveD1.seenUrls, isEmpty);
+    expect(liveD1.candidates, isEmpty);
+  });
+
+  test('run exits 78 immediately on HTTP 402 Payment Required without writing seen_urls', () async {
+    final d1 = InMemoryD1Database();
+    var geminiCalls = 0;
+    final discoveryHttp = SafeHttpClient(
+      lookup: (_) async => [InternetAddress('93.184.216.34')],
+      client: MockClient((req) async {
+        if (req.url.host == 'eutils.ncbi.nlm.nih.gov' &&
+            req.url.path.endsWith('esearch.fcgi')) {
+          return http.Response(
+            jsonEncode({
+              'esearchresult': {
+                'idlist': ['9600001', '9600002', '9600003'],
+              },
+            }),
+            200,
+          );
+        }
+        if (req.url.host == 'eutils.ncbi.nlm.nih.gov' &&
+            req.url.path.endsWith('efetch.fcgi')) {
+          return http.Response(
+            '<PubmedArticleSet>'
+            '${['9600001', '9600002', '9600003'].map((id) => '<PubmedArticle><MedlineCitation><PMID>$id</PMID><Article><ArticleTitle>Billing fail trial $id</ArticleTitle><Abstract><AbstractText>$_fullTrialAbstract</AbstractText></Abstract><Journal><JournalIssue><PubDate><Year>2026</Year><Month>Dec</Month><Day>28</Day></PubDate></JournalIssue><Title>Example</Title></Journal></Article></MedlineCitation></PubmedArticle>').join()}'
+            '</PubmedArticleSet>',
+            200,
+          );
+        }
+        if (req.url.host == 'clinicaltrials.gov') {
+          return http.Response(jsonEncode({'studies': <Object?>[]}), 200);
+        }
+        if (req.url.host == 'www.ebi.ac.uk') {
+          return http.Response(
+            jsonEncode({
+              'resultList': {'result': <Object?>[]},
+            }),
+            200,
+          );
+        }
+        if (req.url.host == 'www.gov.uk') {
+          return http.Response(jsonEncode({'results': <Object?>[]}), 200);
+        }
+        return http.Response('<rss><channel></channel></rss>', 200);
+      }),
+    );
+    final geminiHttp = MockClient((_) async {
+      geminiCalls++;
+      return http.Response('payment required', 402);
+    });
+    final cfHttp = MockClient((_) async => http.Response('unexpected', 500));
+    final err = StringBuffer();
+    final exit = await runEngineCli(
+      ['run', '--no-dry-run'],
+      repoRoot: root,
+      out: StringBuffer(),
+      err: err,
+      dependencies: EngineDependencies(
+        d1: d1,
+        safeHttp: discoveryHttp,
+        geminiHttpClient: geminiHttp,
+        cloudflareHttpClient: cfHttp,
+        keySet: testKeySet,
+        clock: () => fixedNow,
+        apiSpacing: Duration.zero,
+        ncbiSpacing: Duration.zero,
+        maxItemsPerSource: 3,
+        environment: {
+          'GEMINI_API_KEY': 'depleted-key',
+          'EDITION_SIGNING_KEY': testPem,
+          'CLOUDFLARE_ACCOUNT_ID': 'acct-test',
+          'CLOUDFLARE_API_TOKEN': 'cf-token-test',
+        },
+      ),
+    );
+    expect(exit, equals(78));
+    expect(geminiCalls, equals(1));
+    expect(d1.seenUrls, isEmpty);
+    expect(d1.candidates, isEmpty);
+    expect(err.toString(), contains('HTTP 402'));
   });
 }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -547,8 +548,19 @@ void main() {
     );
   });
 
-  test('FDA 3-column HTML table parser enriches rows from detail-page main text and falls back on fetch error', () async {
+  test('FDA 3-column HTML table parser enriches rows from detail-page main text and skips <100-word rows on fetch error', () async {
     final requestedUrls = <String>[];
+    final clinicalDetail =
+        'BOXED WARNING: Monitor for cytokine release syndrome in 400 trial participants. '
+        'The agency approved Drug A in combination with standard chemotherapy for adults with '
+        'previously untreated advanced solid tumors based on a multicenter randomized Phase 3 study. '
+        'Patients were randomized one to one to receive Drug A or placebo alongside standard care '
+        'every three weeks until disease progression or unacceptable toxicity. Baseline imaging, '
+        'performance status, organ function, and biomarker expression were stratified before treatment. '
+        'Median progression-free survival improved meaningfully compared with the control group, while '
+        'overall survival follow-up remains ongoing. Common adverse reactions included fatigue, nausea, '
+        'rash, and decreased blood counts. Clinicians should review full prescribing information and '
+        'follow recommended dose-modification guidance for immune-mediated reactions.';
     final safeHttp = SafeHttpClient(
       lookup: (_) async => [InternetAddress('93.184.216.34')],
       client: MockClient((req) async {
@@ -574,7 +586,7 @@ void main() {
             req.url.path == '/drugs/cancer-approvals/drug-a') {
           return http.Response(
             '<html><body><main><script>window.x=1;</script>'
-            '<p>BOXED WARNING: Monitor for cytokine release syndrome in 400 trial participants.</p>'
+            '<p>$clinicalDetail</p>'
             '</main></body></html>',
             200,
           );
@@ -610,9 +622,8 @@ void main() {
     final batch = await adapter.discoverAll(
       nowUtc: DateTime.utc(2026, 12, 28, 12),
     );
-    expect(batch.sourceErrors, isEmpty);
     expect(requestedUrls.length, equals(3));
-    expect(batch.candidates.length, equals(2));
+    expect(batch.candidates.length, equals(1));
     expect(
       batch.candidates[0].url,
       equals('https://www.fda.gov/drugs/cancer-approvals/drug-a'),
@@ -627,15 +638,10 @@ void main() {
     );
     expect(batch.candidates[0].sourceText, isNot(contains('window.x=1')));
     expect(
-      batch.candidates[1].url,
-      equals(
-        'https://www.fda.gov/drugs/resources-information-approved-drugs/drug-b',
-      ),
+      countWords(batch.candidates[0].sourceText),
+      greaterThanOrEqualTo(110),
     );
-    expect(
-      batch.candidates[1].sourceText,
-      contains('progression-free survival improved'),
-    );
+    expect(batch.sourceErrors['fda_oncology_approvals'], contains('HTTP 503'));
   });
 
   test('ClinicalTrials discovery includes primary outcome measures from resultsSection', () async {
@@ -828,5 +834,278 @@ void main() {
     expect(recorded.single.port, equals(443));
     expect(recorded.single.sniHost, equals('example.org'));
     expect(resp.body, equals('ok'));
+  });
+
+  test('RSS and GOV.UK adapters enrich full article text and dedupe FDA press releases against oncology approvals', () async {
+    final fullBodyWords = List<String>.generate(
+      125,
+      (i) => 'clinicalterm$i',
+    ).join(' ');
+    final safeHttp = SafeHttpClient(
+      lookup: (_) async => [InternetAddress('93.184.216.34')],
+      client: MockClient((req) async {
+        final url = req.url.toString();
+        if (url == 'https://www.fda.gov/approvals-table') {
+          return http.Response(
+            '<table><tbody>'
+            '<tr><td><a href="/drugs/cancer-approvals/tarlatamab-dlle">tarlatamab-dlle (Imdelltra)</a></td>'
+            '<td>FDA approved tarlatamab-dlle for extensive-stage small cell lung cancer.</td>'
+            '<td>12/27/2026</td></tr>'
+            '</tbody></table>',
+            200,
+          );
+        }
+        if (url ==
+            'https://www.fda.gov/drugs/cancer-approvals/tarlatamab-dlle') {
+          return http.Response(
+            '<html><body><main><p>BOXED WARNING: $fullBodyWords</p></main></body></html>',
+            200,
+          );
+        }
+        if (url == 'https://www.fda.gov/press-rss.xml') {
+          return http.Response(
+            '<rss><channel>'
+            '<item><title>FDA Approves First Therapy Tarlatamab for Small Cell Lung Cancer</title>'
+            '<link>http://www.fda.gov/news-events/press-announcements/tarlatamab</link>'
+            '<description>Short teaser for tarlatamab approval in lung cancer.</description>'
+            '<pubDate>Mon, 28 Dec 2026 08:00:00 GMT</pubDate></item>'
+            '<item><title>FDA Approves Distinct Oncology Agent Zanubrutinib for Lymphoma</title>'
+            '<link>https://www.fda.gov/news-events/press-announcements/zanubrutinib</link>'
+            '<description>Short oncology teaser for lymphoma patients.</description>'
+            '<pubDate>Mon, 28 Dec 2026 09:00:00 GMT</pubDate></item>'
+            '</channel></rss>',
+            200,
+          );
+        }
+        if (url ==
+            'https://www.fda.gov/news-events/press-announcements/tarlatamab') {
+          return http.Response(
+            '<html><body><main><p>Press release body $fullBodyWords</p></main></body></html>',
+            200,
+          );
+        }
+        if (url ==
+            'https://www.fda.gov/news-events/press-announcements/zanubrutinib') {
+          return http.Response(
+            '<html><body><article><p>Distinct press article $fullBodyWords</p></article></body></html>',
+            200,
+          );
+        }
+        if (req.url.host == 'www.gov.uk' &&
+            req.url.path == '/api/search.json') {
+          return http.Response(
+            jsonEncode({
+              'results': [
+                {
+                  'title': 'MHRA approves new cancer therapy guidance',
+                  'link': '/government/news/mhra-cancer-guidance',
+                  'description': 'Short MHRA summary.',
+                  'public_timestamp': '2026-12-27T12:00:00Z',
+                },
+              ],
+            }),
+            200,
+          );
+        }
+        if (url == 'https://www.gov.uk/government/news/mhra-cancer-guidance') {
+          return http.Response(
+            '<html><body><nav>Skip nav</nav><p>GOV.UK full cancer safety guidance $fullBodyWords</p><footer>Footer</footer></body></html>',
+            200,
+          );
+        }
+        return http.Response('not found', 404);
+      }),
+    );
+    const registry = SourceRegistry(
+      sources: [
+        SourceConfig(
+          id: 'fda_oncology_approvals',
+          stream: 'research',
+          kind: 'html_listing',
+          url: 'https://www.fda.gov/approvals-table',
+          licenseTier: 'public_domain',
+          credit: 'FDA',
+          lookbackDays: 14,
+          maxItems: 5,
+        ),
+        SourceConfig(
+          id: 'fda_press_releases',
+          stream: 'research',
+          kind: 'rss',
+          url: 'https://www.fda.gov/press-rss.xml',
+          licenseTier: 'public_domain',
+          credit: 'FDA',
+          filter: 'oncology_screen',
+          lookbackDays: 14,
+          maxItems: 5,
+        ),
+        SourceConfig(
+          id: 'mhra_cancer',
+          stream: 'research',
+          kind: 'govuk_json',
+          url: 'https://www.gov.uk/api/search.json?q=cancer',
+          licenseTier: 'open_access',
+          credit: 'MHRA',
+          lookbackDays: 14,
+          maxItems: 5,
+        ),
+      ],
+      blockedHosts: {},
+    );
+    final adapter = SourceDiscoveryAdapter(
+      safeHttp: safeHttp,
+      registry: registry,
+      ncbiSpacing: Duration.zero,
+    );
+    final batch = await adapter.discoverAll(
+      nowUtc: DateTime.utc(2026, 12, 28, 12),
+    );
+    expect(batch.sourceErrors, isEmpty);
+    final fdaTable = batch.candidates
+        .where((c) => c.sourceId == 'fda_oncology_approvals')
+        .toList();
+    final fdaPress = batch.candidates
+        .where((c) => c.sourceId == 'fda_press_releases')
+        .toList();
+    final mhra = batch.candidates
+        .where((c) => c.sourceId == 'mhra_cancer')
+        .toList();
+    expect(fdaTable.length, equals(1));
+    expect(fdaPress.length, equals(1));
+    expect(fdaPress.single.title, contains('Zanubrutinib'));
+    expect(countWords(fdaPress.single.sourceText), greaterThanOrEqualTo(110));
+    expect(batch.sourceCounts['fda_press_releases'], equals(1));
+    expect(mhra.length, equals(1));
+    expect(
+      mhra.single.sourceText,
+      contains('GOV.UK full cancer safety guidance'),
+    );
+    expect(mhra.single.sourceText, isNot(contains('Skip nav')));
+    expect(countWords(mhra.single.sourceText), greaterThanOrEqualTo(110));
+  });
+
+  test('SafeHttpClient fails over across hung primary IP within 5s per-address cap', () async {
+    expect(
+      SafeHttpClient().perAddressConnectTimeout,
+      equals(const Duration(seconds: 5)),
+    );
+
+    final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(server.close);
+    server.listen((clientSocket) {
+      clientSocket.listen((_) {
+        clientSocket.write(
+          'HTTP/1.1 200 OK\r\n'
+          'Content-Length: 2\r\n'
+          'Connection: close\r\n\r\n'
+          'ok',
+        );
+        clientSocket.flush().then((_) => clientSocket.close());
+      });
+    });
+
+    final attemptedIps = <String>[];
+    final safeHttp = SafeHttpClient(
+      timeout: const Duration(seconds: 30),
+      lookup: (_) async => [
+        InternetAddress('93.184.216.34'),
+        InternetAddress('93.184.216.35'),
+      ],
+      socketConnector: (address, port, sniHost) {
+        attemptedIps.add(address.address);
+        if (address.address == '93.184.216.34') {
+          return Completer<Socket>().future;
+        }
+        return Socket.connect(InternetAddress.loopbackIPv4, server.port);
+      },
+    );
+    addTearDown(safeHttp.close);
+
+    final sw = Stopwatch()..start();
+    final resp = await safeHttp.getText(Uri.parse('https://example.org/data'));
+    sw.stop();
+    expect(attemptedIps, equals(['93.184.216.34', '93.184.216.35']));
+    expect(resp.body, equals('ok'));
+    expect(sw.elapsed, greaterThanOrEqualTo(const Duration(seconds: 4)));
+    expect(sw.elapsed, lessThan(const Duration(seconds: 8)));
+
+    // Also verify remainingDeadline < 5s caps the per-address attempt.
+    final tightHttp = SafeHttpClient(
+      timeout: const Duration(milliseconds: 250),
+      lookup: (_) async => [InternetAddress('93.184.216.34')],
+      socketConnector: (_, _, _) => Completer<Socket>().future,
+    );
+    addTearDown(tightHttp.close);
+    final tightSw = Stopwatch()..start();
+    await expectLater(
+      tightHttp.getText(Uri.parse('https://example.org/slow')),
+      throwsA(
+        anyOf(
+          isA<TimeoutException>(),
+          isA<SafeHttpException>(),
+          isA<http.ClientException>(),
+        ),
+      ),
+    );
+    tightSw.stop();
+    expect(tightSw.elapsed, lessThan(const Duration(seconds: 2)));
+  });
+
+  test('Check #11 uses --no-renames so git mv of protected workflow fails on stitch/* branch', () async {
+    final repoRoot = File('config/ios_host_lock.json').existsSync()
+        ? Directory.current.path
+        : p.normalize(p.join(Directory.current.path, '..', '..'));
+    final tmpRepo = Directory.systemTemp.createTempSync('chairside_r4_gitmv_');
+    addTearDown(() {
+      if (tmpRepo.existsSync()) tmpRepo.deleteSync(recursive: true);
+    });
+
+    final lockFile = File(p.join(repoRoot, 'config', 'ios_host_lock.json'));
+    final lockJson =
+        jsonDecode(lockFile.readAsStringSync()) as Map<String, Object?>;
+    final lockedFiles = (lockJson['files']! as Map<String, Object?>).keys;
+
+    void copyRel(String relPath) {
+      final src = File(p.join(repoRoot, relPath));
+      final dst = File(p.join(tmpRepo.path, relPath));
+      dst.parent.createSync(recursive: true);
+      dst.writeAsBytesSync(src.readAsBytesSync());
+    }
+
+    for (final entity in Directory(p.join(repoRoot, 'config')).listSync()) {
+      if (entity is File && entity.path.endsWith('.json')) {
+        copyRel(p.join('config', p.basename(entity.path)));
+      }
+    }
+    for (final rel in lockedFiles) {
+      copyRel(rel);
+    }
+    copyRel('.github/workflows/ci.yml');
+
+    void runGit(List<String> args) {
+      final res = Process.runSync('git', args, workingDirectory: tmpRepo.path);
+      expect(
+        res.exitCode,
+        equals(0),
+        reason: 'git ${args.join(' ')} failed: ${res.stderr}',
+      );
+    }
+
+    runGit(['init', '-b', 'main']);
+    runGit(['config', 'user.email', 'test@example.org']);
+    runGit(['config', 'user.name', 'Test User']);
+    runGit(['add', '-A']);
+    runGit(['commit', '-m', 'base commit']);
+    runGit(['update-ref', 'refs/remotes/origin/main', 'HEAD']);
+    runGit(['checkout', '-b', 'stitch/rename-workflow']);
+    Directory(p.join(tmpRepo.path, 'docs')).createSync(recursive: true);
+    runGit(['mv', '.github/workflows/ci.yml', 'docs/moved-ci.yml']);
+    runGit(['commit', '-m', 'move ci workflow']);
+
+    final res = (await RepoChecker(tmpRepo.path).runAll(
+      headRef: 'stitch/rename-workflow',
+    )).singleWhere((r) => r.number == 11);
+    expect(res.passed, isFalse);
+    expect(res.errors.join('\n'), contains('.github/workflows/ci.yml'));
   });
 }
