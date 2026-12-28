@@ -13,7 +13,7 @@
     "monthly_warn_micro_usd": 12000000,
     "daily_hard_stop_micro_usd": 750000,
     "bootstrap_day_hard_stop_micro_usd": 1500000,
-    "per_call_text_hard_stop_micro_usd": 50000,
+    "per_call_text_hard_stop_micro_usd": 75000,
     "per_call_auditor_hard_stop_micro_usd": 120000,
     "per_call_tts_hard_stop_micro_usd": 150000,
     "max_tts_clips_per_run": 3
@@ -34,8 +34,8 @@
       "endpoint": "https://generativelanguage.googleapis.com/v1/interactions",
       "model_id": "gemini-helium",
       "store": false,
-      "thinking_level": "medium",
-      "max_output_tokens": 4096,
+      "thinking_level": "low",
+      "max_output_tokens": 8192,
       "price_micro_usd_per_1m_input": 1500000,
       "price_micro_usd_per_1m_output_and_thought": 7500000,
       "daily_call_cap": 12
@@ -47,7 +47,7 @@
       "store": false,
       "temperature": 0.0,
       "thinking_level": "low",
-      "max_output_tokens": 2048,
+      "max_output_tokens": 8192,
       "price_micro_usd_per_1m_input": 1500000,
       "price_micro_usd_per_1m_output_and_thought": 7500000,
       "daily_call_cap": 10
@@ -57,7 +57,7 @@
       "endpoint": "https://generativelanguage.googleapis.com/v1/interactions",
       "model_id": "gemini-4-neon",
       "store": false,
-      "thinking_level": "high",
+      "thinking_level": "low",
       "max_output_tokens": 6144,
       "price_micro_usd_per_1m_input": 3000000,
       "price_micro_usd_per_1m_output_and_thought": 15000000,

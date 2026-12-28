@@ -1,8 +1,17 @@
 # Operations
 
 Scheduled GitHub Actions workflows run under read-only default tokens and `main`-only Environments:
-- `daily-edition.yml`: daily at `08:17 UTC`
+- `daily-edition.yml`: daily at `08:17 UTC` (scheduled runs execute only when `AUTOPUBLISH_ENABLED == 'true'` so crons spend USD 0.00 while disabled; manual `workflow_dispatch` runs anytime in dry-run or live mode)
 - `grant-watchdog.yml`: Mondays at `10:17 UTC`
 - `spend-watchdog.yml`: daily at `22:15 UTC`
 - `site-deploy.yml`: on push to `main` when `SITE_AUTODEPLOY_ENABLED=true`
 - `ios-release.yml`: `macos-15-intel` Xcode 26.3 PR smoke (skipping `stitch/*` and non-iOS PRs) and `macos-26` manual `workflow_dispatch` TestFlight upload.
+
+## Scheduled Workflow Maintenance
+
+GitHub disables scheduled workflows in public repositories after 60 days without repository activity. Check active workflows periodically with `gh workflow list -R radiofreelove/chairside` and re-enable any paused workflow with `gh workflow enable <workflow-file> -R radiofreelove/chairside` before relying on scheduled runs.
+
+## Daily Spend Cap After Audio Bootstrap
+
+During initial reset audio bootstrap, `GEMINI_DAILY_HARD_CAP_MICRO_USD` stays at `750000` (USD 0.75). After all initial reset audio clips are synthesized and verified, lower `GEMINI_DAILY_HARD_CAP_MICRO_USD` to `480000` (USD 0.48) for steady-state daily edition runs.
+

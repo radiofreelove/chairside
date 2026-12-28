@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   publish:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'schedule' || vars.AUTOPUBLISH_ENABLED == 'true')
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     environment: publish

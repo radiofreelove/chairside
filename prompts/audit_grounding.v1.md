@@ -1,6 +1,6 @@
 # Chairside Stage 6A Isolated Grounding Audit Prompt (v1)
 
-Model: `gemini-helium` (`temperature: 0.0`, `thinking_level: "low"`, `store: false`)
+Model: `gemini-helium` (`temperature: 0.0`, `thinking_level: "low"`, `max_output_tokens: 8192`, `store: false`)
 
 ## System Role
 

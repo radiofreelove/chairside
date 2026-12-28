@@ -97,6 +97,12 @@ final class ChairsidePipelineService {
   final AudioEncoder _audioEncoder;
 
   static const RuleEngine _rules = RuleEngine();
+  static const Set<String> _allowedEvidenceStages = {
+    'phase_2',
+    'phase_3_rct',
+    'guideline_review',
+    'approved',
+  };
 
   /// Runs configuration, D1 schema/seed, key-ring, and optional Gemini smoke checks.
   Future<int> runSmoke({required bool live, required bool offline}) async {
@@ -1046,6 +1052,7 @@ final class ChairsidePipelineService {
     var prefilterDropped = 0;
     var shortTextSkipped = 0;
     var quarantinedCount = 0;
+    var retryPendingCount = 0;
     var supportiveCount = 0;
     var consecutiveTransientErrors = 0;
 
@@ -1053,7 +1060,7 @@ final class ChairsidePipelineService {
       final discovery = await SourceDiscoveryAdapter(
         safeHttp: safeHttp,
         registry: registry,
-        ncbiSpacing: _deps.ncbiSpacing ?? const Duration(milliseconds: 400),
+        ncbiSpacing: _deps.ncbiSpacing ?? const Duration(milliseconds: 450),
         maxItemsPerSourceOverride: _deps.maxItemsPerSource,
       ).discoverAll(nowUtc: startedAt);
 
@@ -1067,6 +1074,7 @@ final class ChairsidePipelineService {
         }
       }
 
+      final evaluatedThisRun = <String>{};
       for (final candidate in discovery.candidates) {
         if (await repo.isUrlSeen(candidate.clusterKey)) {
           dedupedCount++;
@@ -1115,6 +1123,47 @@ final class ChairsidePipelineService {
           continue;
         }
 
+        if (!evaluatedThisRun.add(candidate.clusterKey)) {
+          dedupedCount++;
+          continue;
+        }
+
+        final priorRetryCount = await repo.getCandidateRetryCount(
+          candidate.clusterKey,
+        );
+
+        Future<void> handleRetryOrQuarantine({required String reason}) async {
+          if (priorRetryCount == 0) {
+            retryPendingCount++;
+            if (!dryRun) {
+              await repo.upsertCandidate(
+                clusterKey: candidate.clusterKey,
+                stream: candidate.stream,
+                sourceId: candidate.sourceId,
+                url: candidate.url,
+                title: candidate.title,
+                publishedOn: candidate.publishedOn,
+                sourceText: candidate.sourceText,
+                licenseTier: candidate.licenseTier,
+                retryCount: 1,
+                pipelineStatus: 'retry_pending',
+                decisionAt: startedAt,
+              );
+            }
+          } else {
+            quarantinedCount++;
+            if (!dryRun) {
+              await _quarantineCandidate(
+                repo,
+                candidate,
+                startedAt,
+                reason,
+                retryCount: priorRetryCount + 1,
+              );
+            }
+          }
+        }
+
         try {
           // Stage 3: Triage with gemini-3.5-flash-lite.
           final triageRes = await gemini.callTextRole(
@@ -1153,6 +1202,7 @@ final class ChairsidePipelineService {
                 publishedOn: candidate.publishedOn,
                 sourceText: candidate.sourceText,
                 licenseTier: candidate.licenseTier,
+                retryCount: priorRetryCount,
                 pipelineStatus: 'dropped_triage',
                 decisionAt: startedAt,
               );
@@ -1188,9 +1238,9 @@ final class ChairsidePipelineService {
               'source_text': candidate.sourceText,
               'evidence_stage': triageJson['evidence_stage'],
             }),
-            maxOutputTokens: 4096,
-            thinkingLevel: 'medium',
-            perCallCapMicroUsd: SpendCalculator.perCallTextHardStopMicroUsd,
+            maxOutputTokens: 8192,
+            thinkingLevel: 'low',
+            perCallCapMicroUsd: 75000,
           );
           totalSpend += draftRes.costMicroUsd;
           final draftJson = _parseJsonObject(draftRes.text);
@@ -1218,15 +1268,26 @@ final class ChairsidePipelineService {
                 (draftJson['takeaways'] as List<Object?>? ?? const []);
             final rawGlossary =
                 (draftJson['glossary'] as List<Object?>? ?? const []);
+            final rawDraftStage = (draftJson['evidence_stage'] as String?)
+                ?.trim();
+            final rawTriageStage = (triageJson['evidence_stage'] as String?)
+                ?.trim();
+            final resolvedStage =
+                (rawDraftStage != null && rawDraftStage.isNotEmpty)
+                ? rawDraftStage
+                : rawTriageStage;
+            final validStage =
+                resolvedStage != null &&
+                _allowedEvidenceStages.contains(resolvedStage);
             story = ResearchStory(
               id: 'story-$itemId',
               badge: (draftJson['badge'] as String? ?? '').trim(),
               headline: (draftJson['headline'] as String? ?? '').trim(),
               whyItMatters: (draftJson['why_it_matters'] as String? ?? '')
                   .trim(),
-              evidenceStage: EvidenceStage.fromWire(
-                draftJson['evidence_stage'] as String?,
-              ),
+              evidenceStage: validStage
+                  ? EvidenceStage.fromWire(resolvedStage)
+                  : EvidenceStage.phase2,
               takeaways: rawTakeaways
                   .whereType<Map<Object?, Object?>>()
                   .map(
@@ -1256,18 +1317,28 @@ final class ChairsidePipelineService {
               story,
               sourceText: candidate.sourceText,
             );
+            if (!validStage) {
+              stage5Findings = [
+                RuleFinding(
+                  ruleId: RuleId.requiredField,
+                  field: 'evidence_stage',
+                  message:
+                      'Invalid or missing evidence_stage: "${resolvedStage ?? ""}".',
+                ),
+                ...stage5Findings,
+              ];
+            }
           }
           if (stage5Findings.isNotEmpty) {
             consecutiveTransientErrors = 0;
-            quarantinedCount++;
-            if (!dryRun) {
-              await _quarantineCandidate(
-                repo,
-                candidate,
-                startedAt,
-                stage5Findings.first.ruleId.name,
-              );
-            }
+            _out.writeln(
+              'REJECT stage=stage_5 rule=${stage5Findings.first.ruleId.name} '
+              'url=${candidate.url} retry_count=$priorRetryCount '
+              'findings=${jsonEncode(stage5Findings.map((f) => f.toString()).toList())}',
+            );
+            await handleRetryOrQuarantine(
+              reason: stage5Findings.first.ruleId.name,
+            );
             continue;
           }
 
@@ -1282,7 +1353,7 @@ final class ChairsidePipelineService {
             modelId: 'gemini-helium',
             systemInstruction: auditGroundingPrompt,
             prompt: auditPayload,
-            maxOutputTokens: 2048,
+            maxOutputTokens: 8192,
             temperature: 0.0,
             thinkingLevel: 'low',
             perCallCapMicroUsd: SpendCalculator.perCallAuditorHardStopMicroUsd,
@@ -1290,7 +1361,7 @@ final class ChairsidePipelineService {
           totalSpend += audit6ARes.costMicroUsd;
           final audit6AJson = _parseJsonObject(audit6ARes.text);
 
-          // Stage 6B: Isolated clinical/anti-woo audit (gemini-4-neon, high thinking, no temperature).
+          // Stage 6B: Isolated clinical/anti-woo audit (gemini-4-neon, low thinking, no temperature).
           final audit6BRes = await gemini.callTextRole(
             runId: runId,
             stage: 'audit_clinical_safety',
@@ -1298,7 +1369,7 @@ final class ChairsidePipelineService {
             systemInstruction: auditSafetyPrompt,
             prompt: auditPayload,
             maxOutputTokens: 6144,
-            thinkingLevel: 'high',
+            thinkingLevel: 'low',
             perCallCapMicroUsd: SpendCalculator.perCallAuditorHardStopMicroUsd,
           );
           totalSpend += audit6BRes.costMicroUsd;
@@ -1328,15 +1399,31 @@ final class ChairsidePipelineService {
           );
           if (postAuditFindings.isNotEmpty) {
             consecutiveTransientErrors = 0;
-            quarantinedCount++;
-            if (!dryRun) {
-              await _quarantineCandidate(
-                repo,
-                candidate,
-                startedAt,
-                postAuditFindings.first.ruleId.name,
-              );
-            }
+            final failed6a =
+                audit6AJson['pass'] != true ||
+                quotes.isEmpty ||
+                postAuditFindings.any(
+                  (f) => f.ruleId == RuleId.verbatimQuoteUnmatched,
+                );
+            final failed6b =
+                audit6BJson['pass'] != true ||
+                postAuditFindings.any(
+                  (f) =>
+                      f.ruleId == RuleId.autonomousScoreGate ||
+                      f.ruleId == RuleId.surrogateHopeCap,
+                );
+            final auditStageLabel = (failed6a && failed6b)
+                ? 'stage_6a_6b'
+                : (failed6a ? 'stage_6a' : 'stage_6b');
+            _out.writeln(
+              'REJECT stage=$auditStageLabel rule=${postAuditFindings.first.ruleId.name} '
+              'url=${candidate.url} retry_count=$priorRetryCount '
+              'findings_6a=${jsonEncode(audit6AJson['findings'] ?? const [])} '
+              'findings_6b=${jsonEncode(audit6BJson['findings'] ?? const [])}',
+            );
+            await handleRetryOrQuarantine(
+              reason: postAuditFindings.first.ruleId.name,
+            );
             continue;
           }
 
@@ -1362,15 +1449,14 @@ final class ChairsidePipelineService {
           ]);
           if (surfaceFindings.isNotEmpty) {
             consecutiveTransientErrors = 0;
-            quarantinedCount++;
-            if (!dryRun) {
-              await _quarantineCandidate(
-                repo,
-                candidate,
-                startedAt,
-                surfaceFindings.first.ruleId.name,
-              );
-            }
+            _out.writeln(
+              'REJECT stage=a2ui_surface rule=${surfaceFindings.first.ruleId.name} '
+              'url=${candidate.url} retry_count=$priorRetryCount '
+              'findings=${jsonEncode(surfaceFindings.map((f) => f.toString()).toList())}',
+            );
+            await handleRetryOrQuarantine(
+              reason: surfaceFindings.first.ruleId.name,
+            );
             continue;
           }
 
@@ -1402,6 +1488,7 @@ final class ChairsidePipelineService {
               publishedOn: candidate.publishedOn,
               sourceText: candidate.sourceText,
               licenseTier: candidate.licenseTier,
+              retryCount: priorRetryCount,
               pipelineStatus: 'accepted',
               decisionAt: startedAt,
             );
@@ -1419,8 +1506,10 @@ final class ChairsidePipelineService {
 
           if (isDrop) {
             acceptedDrops.add(drop!);
+            _out.writeln('ACCEPTED DROP JSON: ${jsonEncode(drop.toJson())}');
           } else {
             acceptedStories.add(story!);
+            _out.writeln('ACCEPTED STORY JSON: ${jsonEncode(story.toJson())}');
             if (isSupportive) {
               supportiveCount++;
             }
@@ -1433,6 +1522,32 @@ final class ChairsidePipelineService {
             'WARNING spend-cap-reached: $e; stopping candidate loop and publishing accepted items.',
           );
           break;
+        } on GeminiContentBlockedException catch (e) {
+          consecutiveTransientErrors = 0;
+          quarantinedCount++;
+          _out.writeln(
+            'REJECT stage=${e.stage} rule=content_blocked_${e.stage} '
+            'url=${candidate.url} retry_count=$priorRetryCount '
+            'api_status=${e.apiStatus} message=${jsonEncode(e.sanitizedMessage)}',
+          );
+          if (!dryRun) {
+            await _quarantineCandidate(
+              repo,
+              candidate,
+              startedAt,
+              'content_blocked_${e.stage}',
+              retryCount: priorRetryCount,
+            );
+          }
+        } on GeminiIncompleteException catch (e) {
+          totalSpend += e.costMicroUsd;
+          consecutiveTransientErrors = 0;
+          _out.writeln(
+            'REJECT stage=${e.stage} rule=gemini_incomplete_${e.status} '
+            'url=${candidate.url} retry_count=$priorRetryCount '
+            'cost_micro_usd=${e.costMicroUsd}',
+          );
+          await handleRetryOrQuarantine(reason: 'gemini_incomplete_${e.stage}');
         } on GeminiTransientException catch (e) {
           consecutiveTransientErrors++;
           _err.writeln(
@@ -1459,6 +1574,7 @@ final class ChairsidePipelineService {
               'deduped': dedupedCount,
               'prefilter_dropped': prefilterDropped,
               'short_text_skipped': shortTextSkipped,
+              'retry_pending': retryPendingCount,
               'quarantined': quarantinedCount,
               'stories': acceptedStories.length,
               'drops': acceptedDrops.length,
@@ -1480,6 +1596,7 @@ final class ChairsidePipelineService {
               candidate,
               startedAt,
               'candidate_processing_error',
+              retryCount: priorRetryCount,
             );
           }
         }
@@ -1497,6 +1614,7 @@ final class ChairsidePipelineService {
             'deduped': dedupedCount,
             'prefilter_dropped': prefilterDropped,
             'short_text_skipped': shortTextSkipped,
+            'retry_pending': retryPendingCount,
             'quarantined': quarantinedCount,
             'stories': acceptedStories.length,
             'drops': acceptedDrops.length,
@@ -1516,6 +1634,7 @@ final class ChairsidePipelineService {
           'Daily edition dry-run complete: ${acceptedStories.length} stories, '
           '${acceptedDrops.length} drops, deduped=$dedupedCount, '
           'short_text_skipped=$shortTextSkipped, '
+          'retry_pending=$retryPendingCount, '
           'quarantined=$quarantinedCount, spend=$totalSpend micro_usd.',
         );
         return 0;
@@ -1546,6 +1665,7 @@ final class ChairsidePipelineService {
           'deduped': dedupedCount,
           'prefilter_dropped': prefilterDropped,
           'short_text_skipped': shortTextSkipped,
+          'retry_pending': retryPendingCount,
           'quarantined': quarantinedCount,
           'stories': payload.stories.length,
           'drops': payload.drops.length,
@@ -1558,6 +1678,7 @@ final class ChairsidePipelineService {
       _out.writeln(
         'Published edition ${payload.editionDate}: ${payload.stories.length} stories, '
         '${payload.drops.length} drops, deduped=$dedupedCount, '
+        'retry_pending=$retryPendingCount, '
         'quarantined=$quarantinedCount, spend=$totalSpend micro_usd, '
         'deployed=${deployResult.scriptName} (${deployResult.assetCount} assets, '
         'observability=${deployResult.observabilityEnabled}).',
@@ -1574,8 +1695,9 @@ final class ChairsidePipelineService {
     ChairsideD1Repository repo,
     DiscoveredCandidate candidate,
     DateTime nowUtc,
-    String reason,
-  ) async {
+    String reason, {
+    int retryCount = 0,
+  }) async {
     await repo.recordSeenUrl(
       urlHash: candidate.clusterKey,
       sourceId: candidate.sourceId,
@@ -1593,6 +1715,7 @@ final class ChairsidePipelineService {
       publishedOn: candidate.publishedOn,
       sourceText: candidate.sourceText,
       licenseTier: candidate.licenseTier,
+      retryCount: retryCount,
       pipelineStatus: 'quarantined',
       decisionAt: nowUtc,
     );
@@ -2045,6 +2168,7 @@ final class ChairsidePipelineService {
     httpClient: _deps.geminiHttpClient,
     minSpacing: _deps.apiSpacing ?? const Duration(seconds: 6),
     clock: _clock,
+    errorSink: _err,
   );
 
   CloudflareDirectDeployer _buildDeployer({

@@ -1108,4 +1108,281 @@ void main() {
     expect(res.passed, isFalse);
     expect(res.errors.join('\n'), contains('.github/workflows/ci.yml'));
   });
+
+  test('Round 5 prompts meet FK <= 9.0 and include verbatim number rule and banned words', () {
+    final repoRoot = File('config/ai_models.json').existsSync()
+        ? Directory.current.path
+        : p.normalize(p.join(Directory.current.path, '..', '..'));
+    final draftStory = File(p.join(repoRoot, 'prompts', 'draft_story.v1.md'))
+        .readAsStringSync();
+    final draftDrop = File(p.join(repoRoot, 'prompts', 'draft_drop.v1.md'))
+        .readAsStringSync();
+    final triage = File(p.join(repoRoot, 'prompts', 'triage.v1.md'))
+        .readAsStringSync();
+
+    const storyWhy =
+        'People with advanced lung cancer went longer before their scans showed growth. It is too soon to know if they live longer.';
+    const dropBody =
+        'You may be able to take unpaid leave in short blocks, such as a half day for each infusion. You do not have to use it all at once.';
+    expect(fleschKincaidGrade(storyWhy), lessThanOrEqualTo(9.0));
+    expect(fleschKincaidGrade(dropBody), lessThanOrEqualTo(9.0));
+    expect(draftStory, contains(storyWhy));
+    expect(draftDrop, contains(dropBody));
+    for (final prompt in [draftStory, draftDrop]) {
+      expect(
+        prompt,
+        contains(
+          'Copy every number and unit exactly as the source prints it, even when spelled out.',
+        ),
+      );
+      expect(prompt, contains('Never use square brackets.'));
+      for (final word in [
+        'cure',
+        'miracle',
+        'breakthrough',
+        'game-changer',
+        'revolutionary',
+        'magic bullet',
+        'silver bullet',
+        'battle',
+        'war on cancer',
+        'fighter',
+        'warrior',
+        'lost the battle',
+        'beat cancer',
+      ]) {
+        expect(prompt, contains(word));
+      }
+    }
+    for (final stage in [
+      'phase_2',
+      'phase_3_rct',
+      'guideline_review',
+      'approved',
+    ]) {
+      expect(triage, contains('"$stage"'));
+      expect(draftStory, contains('"$stage"'));
+    }
+  });
+
+  test('NCBI discovery paces across consecutive sources, retries once on 429, and normalizes middle-dot decimals', () async {
+    final callLog = <({String key, DateTime at})>[];
+    var source2SearchAttempts = 0;
+    final safeHttp = SafeHttpClient(
+      lookup: (_) async => [InternetAddress('93.184.216.34')],
+      client: MockClient((req) async {
+        final term = req.url.queryParameters['term'] ?? '';
+        final idParam = req.url.queryParameters['id'] ?? '';
+        if (req.url.path.endsWith('esearch.fcgi')) {
+          callLog.add((key: 'esearch:$term', at: DateTime.now()));
+          if (term == 'query_two') {
+            source2SearchAttempts++;
+            if (source2SearchAttempts == 1) {
+              return http.Response('rate limited', 429);
+            }
+            return http.Response(
+              jsonEncode({
+                'esearchresult': {
+                  'idlist': ['8800002'],
+                },
+              }),
+              200,
+            );
+          }
+          return http.Response(
+            jsonEncode({
+              'esearchresult': {
+                'idlist': ['8800001'],
+              },
+            }),
+            200,
+          );
+        }
+        callLog.add((key: 'efetch:$idParam', at: DateTime.now()));
+        final abstractText = idParam == '8800001'
+            ? 'Median overall survival was 11\u00B75 months versus 8&#183;2 months in this randomized trial.'
+            : 'Median progression-free survival was 6&#xb7;4 months versus 4&middot;1 months in this trial.';
+        return http.Response(
+          '<PubmedArticleSet>'
+          '<PubmedArticle><MedlineCitation><PMID>$idParam</PMID>'
+          '<Article><ArticleTitle>Lancet trial $idParam</ArticleTitle>'
+          '<Abstract><AbstractText>$abstractText</AbstractText></Abstract>'
+          '<Journal><JournalIssue><PubDate><Year>2026</Year><Month>Dec</Month><Day>28</Day></PubDate></JournalIssue><Title>The Lancet</Title></Journal>'
+          '</Article></MedlineCitation></PubmedArticle>'
+          '</PubmedArticleSet>',
+          200,
+          headers: {'content-type': 'text/xml; charset=utf-8'},
+        );
+      }),
+    );
+    final registry = SourceRegistry(
+      sources: const [
+        SourceConfig(
+          id: 'pubmed_one',
+          kind: 'ncbi_eutils',
+          stream: 'research',
+          url: 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi',
+          licenseTier: 'metadata_and_abstract',
+          credit: 'Source: PubMed.',
+          query: 'query_one',
+          lookbackDays: 10,
+          maxItems: 2,
+        ),
+        SourceConfig(
+          id: 'pubmed_two',
+          kind: 'ncbi_eutils',
+          stream: 'research',
+          url: 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi',
+          licenseTier: 'metadata_and_abstract',
+          credit: 'Source: PubMed.',
+          query: 'query_two',
+          lookbackDays: 10,
+          maxItems: 2,
+        ),
+      ],
+      blockedHosts: const {},
+    );
+    final adapter = SourceDiscoveryAdapter(
+      safeHttp: safeHttp,
+      registry: registry,
+      ncbiSpacing: const Duration(milliseconds: 60),
+      ncbiRetryDelay: const Duration(milliseconds: 80),
+    );
+    final batch = await adapter.discoverAll(
+      nowUtc: DateTime.utc(2026, 12, 28, 12),
+    );
+    expect(batch.sourceErrors, isEmpty);
+    expect(source2SearchAttempts, equals(2));
+    expect(callLog.length, equals(5));
+    for (var i = 1; i < callLog.length; i++) {
+      final deltaMs = callLog[i].at
+          .difference(callLog[i - 1].at)
+          .inMilliseconds;
+      expect(
+        deltaMs,
+        greaterThanOrEqualTo(50),
+        reason:
+            'Expected >=50ms between ${callLog[i - 1].key} and ${callLog[i].key}, got ${deltaMs}ms',
+      );
+    }
+    expect(
+      batch.candidates[0].sourceText,
+      contains('11.5 months versus 8.2 months'),
+    );
+    expect(
+      batch.candidates[1].sourceText,
+      contains('6.4 months versus 4.1 months'),
+    );
+  });
+
+  test('FDA press release mentioning approval drug stem in body within 1 day is deduplicated', () async {
+    final filler = List.filled(
+      22,
+      'Randomized adults completed safety monitoring and imaging follow-up.',
+    ).join(' ');
+    final safeHttp = SafeHttpClient(
+      lookup: (_) async => [InternetAddress('93.184.216.34')],
+      client: MockClient((req) async {
+        final path = req.url.path;
+        if (path.contains('oncology-cancerhematologic-malignancies')) {
+          return http.Response(
+            '<table><tbody>'
+            '<tr><td><a href="/drugs/resources-information-approved-drugs/tarlatamab-dlle">FDA grants approval to tarlatamab-dlle for extensive stage SCLC</a></td>'
+            '<td>FDA granted approval to tarlatamab-dlle for adults with small cell lung cancer.</td>'
+            '<td>12/27/2026</td></tr>'
+            '</tbody></table>',
+            200,
+          );
+        }
+        if (path ==
+            '/drugs/resources-information-approved-drugs/tarlatamab-dlle') {
+          return http.Response(
+            '<main><p>Tarlatamab-dlle detail. $filler</p></main>',
+            200,
+          );
+        }
+        if (path.endsWith('rss.xml')) {
+          return http.Response(
+            '<rss><channel>'
+            '<item>'
+            '<title>FDA Approves New Targeted Option for Small Cell Lung Cancer</title>'
+            '<link>https://www.fda.gov/news-events/press-announcements/targeted-option-1</link>'
+            '<pubDate>Mon, 28 Dec 2026 08:00:00 GMT</pubDate>'
+            '<description>Today the agency approved tarlatamab for extensive stage disease. $filler</description>'
+            '</item>'
+            '<item>'
+            '<title>FDA Approves New Targeted Option Five Days Earlier</title>'
+            '<link>https://www.fda.gov/news-events/press-announcements/targeted-option-2</link>'
+            '<pubDate>Tue, 22 Dec 2026 08:00:00 GMT</pubDate>'
+            '<description>Earlier notice referencing tarlatamab in body text. $filler</description>'
+            '</item>'
+            '<item>'
+            '<title>FDA Approves Distinct Hematology Option</title>'
+            '<link>https://www.fda.gov/news-events/press-announcements/distinct-drug</link>'
+            '<pubDate>Mon, 28 Dec 2026 09:00:00 GMT</pubDate>'
+            '<description>Today the agency approved zanubrutinib for lymphoma. $filler</description>'
+            '</item>'
+            '</channel></rss>',
+            200,
+          );
+        }
+        return http.Response('not found', 404);
+      }),
+    );
+    final registry = SourceRegistry(
+      sources: const [
+        SourceConfig(
+          id: 'fda_oncology_approvals',
+          kind: 'html_listing',
+          stream: 'research',
+          url: 'https://www.fda.gov/drugs/cancer-approvals/oncology-cancerhematologic-malignancies-approval-notifications',
+          licenseTier: 'public_domain',
+          credit: 'Source: FDA.',
+          lookbackDays: 10,
+          maxItems: 5,
+        ),
+        SourceConfig(
+          id: 'fda_press_releases',
+          kind: 'rss',
+          stream: 'research',
+          url: 'https://www.fda.gov/about-fda/contact-fda/stay-informed/rss-feeds/press-releases/rss.xml',
+          licenseTier: 'public_domain',
+          credit: 'Source: FDA.',
+          lookbackDays: 10,
+          maxItems: 5,
+        ),
+      ],
+      blockedHosts: const {},
+    );
+    final batch = await SourceDiscoveryAdapter(
+      safeHttp: safeHttp,
+      registry: registry,
+      ncbiSpacing: Duration.zero,
+    ).discoverAll(nowUtc: DateTime.utc(2026, 12, 28, 12));
+    expect(batch.sourceErrors, isEmpty);
+    final pressUrls = batch.candidates
+        .where((c) => c.sourceId == 'fda_press_releases')
+        .map((c) => c.url)
+        .toList();
+    expect(
+      pressUrls,
+      isNot(
+        contains(
+          'https://www.fda.gov/news-events/press-announcements/targeted-option-1',
+        ),
+      ),
+    );
+    expect(
+      pressUrls,
+      contains(
+        'https://www.fda.gov/news-events/press-announcements/targeted-option-2',
+      ),
+    );
+    expect(
+      pressUrls,
+      contains(
+        'https://www.fda.gov/news-events/press-announcements/distinct-drug',
+      ),
+    );
+  });
 }

@@ -2,7 +2,7 @@
 
 Four layers guard Gemini spend using zero-float integer `micro_usd` math (`config/ai_models.json` and `SpendCalculator`):
 
-- Per-call caps: USD 0.05 text, USD 0.12 auditor, USD 0.15 TTS.
+- Per-call caps: USD 0.05 triage, USD 0.075 draft text, USD 0.12 auditor, USD 0.15 TTS.
 - Daily cap: USD 0.75 steady-state (USD 1.50 bootstrap day for initial audio).
 - Monthly warn: USD 12.00; monthly hard stop: USD 15.00.
 - AI Studio prepay project cap: USD 20.00/month with Auto-Reload off.

@@ -74,10 +74,11 @@ final class DiscoveryBatch {
 /// Multi-format discovery adapter for the 17 Chairside oncology/caregiver sources.
 final class SourceDiscoveryAdapter {
   /// Creates a discovery adapter backed by [safeHttp] and [registry].
-  const SourceDiscoveryAdapter({
+  SourceDiscoveryAdapter({
     required this.safeHttp,
     required this.registry,
-    this.ncbiSpacing = const Duration(milliseconds: 400),
+    this.ncbiSpacing = const Duration(milliseconds: 450),
+    this.ncbiRetryDelay = const Duration(seconds: 2),
     this.maxItemsPerSourceOverride,
   });
 
@@ -87,11 +88,16 @@ final class SourceDiscoveryAdapter {
   /// Source configuration registry loaded from `config/sources.json`.
   final SourceRegistry registry;
 
-  /// Minimum spacing between NCBI E-utilities requests (`400ms` default).
+  /// Minimum spacing between NCBI E-utilities requests (`450ms` default).
   final Duration ncbiSpacing;
+
+  /// Backoff delay before a single retry after an NCBI HTTP `429`.
+  final Duration ncbiRetryDelay;
 
   /// Optional test cap overriding per-source `maxItems`.
   final int? maxItemsPerSourceOverride;
+
+  DateTime? _lastNcbiRequestAt;
 
   static final Set<String> _trustedHttpUpgradeHosts = {
     'www.fda.gov',
@@ -656,6 +662,25 @@ final class SourceDiscoveryAdapter {
     return out;
   }
 
+  Future<SafeHttpResponse> _getNcbiResponse(Uri uri) async {
+    if (_lastNcbiRequestAt != null && ncbiSpacing > Duration.zero) {
+      final elapsed = DateTime.now().difference(_lastNcbiRequestAt!);
+      if (elapsed < ncbiSpacing) {
+        await Future<void>.delayed(ncbiSpacing - elapsed);
+      }
+    }
+    _lastNcbiRequestAt = DateTime.now();
+    var resp = await safeHttp.getText(uri);
+    if (resp.statusCode == 429) {
+      if (ncbiRetryDelay > Duration.zero) {
+        await Future<void>.delayed(ncbiRetryDelay);
+      }
+      _lastNcbiRequestAt = DateTime.now();
+      resp = await safeHttp.getText(uri);
+    }
+    return resp;
+  }
+
   Future<List<DiscoveredCandidate>> _discoverNcbi(
     SourceConfig source,
     int limit,
@@ -674,7 +699,7 @@ final class SourceDiscoveryAdapter {
         'term': source.query ?? 'cancer[tiab]',
       },
     );
-    final searchResp = await safeHttp.getText(searchUri);
+    final searchResp = await _getNcbiResponse(searchUri);
     if (searchResp.statusCode < 200 || searchResp.statusCode >= 300) {
       throw StateError('NCBI esearch HTTP ${searchResp.statusCode}');
     }
@@ -684,9 +709,6 @@ final class SourceDiscoveryAdapter {
         .cast<String>();
     if (idList.isEmpty) {
       return const [];
-    }
-    if (ncbiSpacing > Duration.zero) {
-      await Future<void>.delayed(ncbiSpacing);
     }
     final fetchUri =
         Uri.parse('https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi')
@@ -699,7 +721,7 @@ final class SourceDiscoveryAdapter {
                 'id': idList.take(limit).join(','),
               },
             );
-    final fetchResp = await safeHttp.getText(fetchUri);
+    final fetchResp = await _getNcbiResponse(fetchUri);
     if (fetchResp.statusCode < 200 || fetchResp.statusCode >= 300) {
       throw StateError('NCBI efetch HTTP ${fetchResp.statusCode}');
     }
@@ -1145,6 +1167,28 @@ final class SourceDiscoveryAdapter {
     if (_subjectMatchesTitle(approvalSubject, normPressTitle)) {
       return true;
     }
+    final pressDate = _parseDateStrict(press.publishedOn);
+    final approvalDate = _parseDateStrict(approval.publishedOn);
+    if (pressDate != null && approvalDate != null) {
+      final dayDiff =
+          DateTime.utc(pressDate.year, pressDate.month, pressDate.day)
+              .difference(
+                DateTime.utc(
+                  approvalDate.year,
+                  approvalDate.month,
+                  approvalDate.day,
+                ),
+              )
+              .inDays
+              .abs();
+      if (dayDiff <= 1 &&
+          _subjectMatchesTitle(
+            approvalSubject,
+            _normalizeAlphaNum(press.sourceText),
+          )) {
+        return true;
+      }
+    }
     final pressSubject = _extractFdaSubject(press.title);
     if (_subjectMatchesTitle(pressSubject, normApprovalTitle)) {
       return true;
@@ -1281,7 +1325,8 @@ final class SourceDiscoveryAdapter {
         .replaceAll('&gt;', '>')
         .replaceAll('&quot;', '"')
         .replaceAll('&apos;', "'")
-        .replaceAll('&nbsp;', ' ');
+        .replaceAll('&nbsp;', ' ')
+        .replaceAll('&middot;', '\u00B7');
     text = text.replaceAllMapped(RegExp(r'&#x([0-9a-fA-F]+);'), (m) {
       final code = int.tryParse(m.group(1)!, radix: 16);
       if (code == null || code <= 0 || code > 0x10FFFF) return ' ';
@@ -1292,6 +1337,10 @@ final class SourceDiscoveryAdapter {
       if (code == null || code <= 0 || code > 0x10FFFF) return ' ';
       return String.fromCharCode(code);
     });
+    text = text.replaceAllMapped(
+      RegExp(r'(\d)\u00B7(\d)'),
+      (m) => '${m.group(1)}.${m.group(2)}',
+    );
     return text.replaceAll(RegExp(r'\s+'), ' ').trim();
   }
 
