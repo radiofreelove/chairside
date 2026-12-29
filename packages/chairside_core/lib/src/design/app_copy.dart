@@ -82,6 +82,7 @@ abstract final class AppCopy {
   static const Set<String> allowedScriptTokens = {
     '[Name]',
     '[Partner]',
+    '[Helper]',
     '[Day]',
   };
 }

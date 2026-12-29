@@ -564,6 +564,16 @@ void main() {
     final decoded = await client.fetchLatestEdition();
     expect(decoded.summary, equals('Signed test.'));
 
+    final timeoutClient = AnonymousEditionHttpClient(
+      verifier: verifier,
+      timeout: const Duration(milliseconds: 80),
+      fetchBytes: (_, _) => Completer<Uint8List>().future,
+    );
+    await expectLater(
+      timeoutClient.fetchLatestEdition(),
+      throwsA(isA<TimeoutException>()),
+    );
+
     final repoRoot = File('config/lifelines_seed.json').existsSync()
         ? Directory.current.path
         : '${Directory.current.path}/../..';
@@ -1025,7 +1035,7 @@ void main() {
   );
 
   testWidgets(
-    'keeps Horizon Pacer and countdown running after voice finishes until Stop pacer',
+    'stops pacer on natural audio finish, supports silent pacer, preserves haptic progress, and stops on pillar switch',
     (tester) async {
       final bridge = FakeHostBridge(supportDir: '', cachesDir: '');
       final seed = ChairsideSeedBundle.builtIn();
@@ -1054,22 +1064,64 @@ void main() {
       await tester.tap(find.text('Play voice').first);
       await tester.pump();
       expect(find.text('Stop voice'), findsOneWidget);
+      expect(find.text('Pause pacer'), findsOneWidget);
 
       await tester.pump(const Duration(seconds: 2));
       expect(find.textContaining('00:02 / '), findsOneWidget);
 
+      // Natural audio finish stops pacer timer automatically.
       bridge.simulateAudioFinished();
       await tester.pump();
       expect(find.text('Play voice'), findsWidgets);
-      expect(find.text('Stop pacer'), findsOneWidget);
-
+      expect(find.text('Start silent pacer'), findsOneWidget);
       await tester.pump(const Duration(seconds: 3));
+      expect(find.textContaining('00:02 / '), findsOneWidget);
+
+      // Silent pacer runs with zero audio and zero haptics.
+      bridge.spokenTexts.clear();
+      bridge.playedPaths.clear();
+      await tester.ensureVisible(find.text('Start silent pacer'));
+      await tester.tap(find.text('Start silent pacer'));
+      await tester.pump();
+      expect(find.text('Pause pacer'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 2));
+      expect(find.textContaining('00:04 / '), findsOneWidget);
+      expect(bridge.spokenTexts, isEmpty);
+      expect(bridge.playedPaths, isEmpty);
+      expect(bridge.hapticActive, isFalse);
+
+      // Toggling haptics ON and OFF mid-reset preserves elapsed progress.
+      await tester.ensureVisible(find.text('Haptic pulse OFF'));
+      await tester.tap(find.text('Haptic pulse OFF'));
+      await tester.pump();
+      expect(bridge.hapticActive, isTrue);
+      expect(find.textContaining('00:04 / '), findsOneWidget);
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.textContaining('00:05 / '), findsOneWidget);
+      await tester.tap(find.text('Haptic pulse ON'));
+      await tester.pump();
+      expect(bridge.hapticActive, isFalse);
+      expect(find.textContaining('00:05 / '), findsOneWidget);
+      expect(find.text('Pause pacer'), findsOneWidget);
+
+      // Pause pacer holds progress without resetting.
+      await tester.ensureVisible(find.text('Pause pacer'));
+      await tester.tap(find.text('Pause pacer'));
+      await tester.pump();
+      expect(find.text('Start silent pacer'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 2));
       expect(find.textContaining('00:05 / '), findsOneWidget);
 
-      await tester.ensureVisible(find.text('Stop pacer'));
-      await tester.tap(find.text('Stop pacer'));
-      await tester.pumpAndSettle();
-      expect(find.text('Stop pacer'), findsNothing);
+      // Switching away from Resets stops active silent pacer cleanly.
+      await tester.tap(find.text('Start silent pacer'));
+      await tester.pump();
+      expect(find.text('Pause pacer'), findsOneWidget);
+      await tester.tap(find.text(AppCopy.pillarToday).last);
+      await tester.pump();
+      await tester.tap(find.text(AppCopy.pillarResets).last);
+      await tester.pump();
+      expect(find.text('Start silent pacer'), findsOneWidget);
+      expect(find.textContaining('00:00 / '), findsOneWidget);
     },
   );
 
@@ -1209,4 +1261,493 @@ void main() {
       expect(find.text('Stop voice'), findsNothing);
     },
   );
+
+  testWidgets(
+    'Boundary Shield supports Helper token, Copy without share sheet, Share button, and edit clearing Copied reply',
+    (tester) async {
+      final tmpDir = Directory.systemTemp.createTempSync('chairside_wb_sh_');
+      addTearDown(() => tmpDir.deleteSync(recursive: true));
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final copied = <String>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'Clipboard.setData') {
+            copied.add(
+              (call.arguments as Map<dynamic, dynamic>)['text'] as String,
+            );
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+
+      final bridge = FakeHostBridge(
+        cachesDir: '${tmpDir.path}/caches',
+        supportDir: '${tmpDir.path}/support',
+      );
+      await tester.pumpWidget(
+        ChairsideApp(
+          hostBridge: bridge,
+          seedBundle: ChairsideSeedBundle.builtIn(),
+          initialPillarIndex: 3,
+        ),
+      );
+      await _settleIo(tester);
+
+      // Neutral defaults contain [Name] and [Helper] without pre-filled personal names.
+      expect(find.textContaining('Going forward [Helper]'), findsOneWidget);
+      expect(find.textContaining('Sam'), findsNothing);
+
+      // Fill [Helper] token field and verify interpolation updates live.
+      final helperField = find.widgetWithText(
+        CupertinoTextField,
+        'Point person',
+      );
+      await tester.ensureVisible(helperField);
+      await tester.enterText(helperField, 'Maya');
+      await tester.pump();
+      expect(find.textContaining('Going forward Maya'), findsOneWidget);
+
+      // Copy text reply uses clipboard only and never invokes share sheet.
+      await tester.ensureVisible(find.text('Copy text reply').first);
+      await tester.tap(find.text('Copy text reply').first);
+      await tester.pump();
+      expect(copied, hasLength(1));
+      expect(bridge.sharedTexts, isEmpty);
+      expect(find.text('Copied reply'), findsOneWidget);
+      expect(find.text('Copied to clipboard.'), findsOneWidget);
+
+      // Editing a token clears stale Copied reply feedback.
+      await tester.ensureVisible(helperField);
+      await tester.enterText(helperField, 'Devon');
+      await tester.pump();
+      expect(find.text('Copied reply'), findsNothing);
+      expect(find.text('Copied to clipboard.'), findsNothing);
+      expect(find.textContaining('Going forward Devon'), findsOneWidget);
+
+      // Separate Share... button opens the native share bridge.
+      await tester.ensureVisible(find.text('Share...').first);
+      await tester.tap(find.text('Share...').first);
+      await tester.pump();
+      expect(bridge.sharedTexts, hasLength(1));
+    },
+  );
+
+  testWidgets(
+    'shows calm loading card during hydration, handles timeout Try again, and reports https openUrl failure',
+    (tester) async {
+      final tmpDir = Directory.systemTemp.createTempSync('chairside_wb_net_');
+      addTearDown(() => tmpDir.deleteSync(recursive: true));
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final storageCompleter = Completer<Map<String, String>>();
+      final slowBridge = _DelayedStorageHostBridge(
+        storageFuture: storageCompleter.future,
+        openUrlResult: false,
+      );
+
+      final verifier = EditionVerifier(
+        keySet: ChairsideSeedBundle.editionKeySet,
+      );
+
+      var attempts = 0;
+      final retryClient = AnonymousEditionHttpClient(
+        verifier: verifier,
+        fetchBytes: (_, _) async {
+          attempts++;
+          throw TimeoutException('network hang');
+        },
+      );
+
+      await tester.pumpWidget(
+        ChairsideApp(
+          hostBridge: slowBridge,
+          seedBundle: ChairsideSeedBundle.builtIn(),
+          editionClient: retryClient,
+        ),
+      );
+      await tester.pump();
+      expect(find.text('Loading your reading room...'), findsOneWidget);
+      expect(find.text('QUIET RESEARCH DAY'), findsNothing);
+
+      storageCompleter.complete({
+        'caches': '${tmpDir.path}/caches',
+        'support': '${tmpDir.path}/support',
+      });
+      await _settleIo(tester);
+
+      expect(find.text('QUIET RESEARCH DAY'), findsOneWidget);
+      expect(
+        find.text('Connection timed out. Showing built-in field guide.'),
+        findsOneWidget,
+      );
+      expect(find.text('Try again'), findsOneWidget);
+      final beforeRetry = attempts;
+      await tester.tap(find.text('Try again'));
+      await _settleIo(tester);
+      expect(attempts, greaterThan(beforeRetry));
+
+      // Verify https openUrl failure displays non-blocking notice banner with Copy link / Dismiss.
+      await tester.tap(find.text(AppCopy.pillarLifelines));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Open official program site').first);
+      await tester.tap(find.text('Open official program site').first);
+      await tester.pump();
+      expect(
+        find.textContaining('Could not open external link on this device:'),
+        findsOneWidget,
+      );
+      expect(find.text('Copy link'), findsOneWidget);
+      await tester.ensureVisible(find.text('Dismiss'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Dismiss'));
+      await tester.pump();
+      expect(
+        find.textContaining('Could not open external link on this device:'),
+        findsNothing,
+      );
+    },
+  );
+
+  testWidgets(
+    'persists TwoThingsTriage across restarts and Kids at home (3) pill shows all 3 kids programs immediately',
+    (tester) async {
+      final tmpDir = Directory.systemTemp.createTempSync('chairside_wb_tri_');
+      addTearDown(() => tmpDir.deleteSync(recursive: true));
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        ChairsideApp(
+          hostBridge: FakeHostBridge(
+            cachesDir: '${tmpDir.path}/caches',
+            supportDir: '${tmpDir.path}/support',
+          ),
+          seedBundle: ChairsideSeedBundle.builtIn(),
+          initialPillarIndex: 1,
+        ),
+      );
+      await _settleIo(tester);
+
+      // Tapping Kids at home (3) directly displays all 3 kids programs even when toggle started OFF.
+      expect(find.text('All (21)'), findsOneWidget);
+      await tester.ensureVisible(find.text('Kids at home (3)'));
+      await tester.tap(find.text('Kids at home (3)'));
+      await _settleIo(tester);
+      expect(find.text('Kesem'), findsOneWidget);
+      expect(find.text('All (24)'), findsOneWidget);
+
+      // Enter Two things today values on Prep & Shield and verify reload persistence.
+      await tester.tap(find.text(AppCopy.pillarPrepAndShield));
+      await tester.pumpAndSettle();
+      final urgent1 = find.widgetWithText(
+        CupertinoTextField,
+        'Urgent item 1 (optional)',
+      );
+      final delegateField = find.widgetWithText(
+        CupertinoTextField,
+        'Delegate to someone else (optional)',
+      );
+      final undoneField = find.widgetWithText(
+        CupertinoTextField,
+        AppCopy.leaveUndoneLabel,
+      );
+      await tester.ensureVisible(urgent1);
+      await tester.enterText(urgent1, 'Pick up labs printout');
+      await tester.ensureVisible(delegateField);
+      await tester.enterText(delegateField, 'Ask Maya to walk the dog');
+      await tester.ensureVisible(undoneField);
+      await tester.enterText(undoneField, 'Skip folding laundry');
+      await _settleIo(tester);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await _settleIo(tester);
+      await tester.pumpWidget(
+        ChairsideApp(
+          key: const ValueKey('wb-triage-reload'),
+          hostBridge: FakeHostBridge(
+            cachesDir: '${tmpDir.path}/caches',
+            supportDir: '${tmpDir.path}/support',
+          ),
+          seedBundle: ChairsideSeedBundle.builtIn(),
+          initialPillarIndex: 3,
+        ),
+      );
+      await _settleIo(tester);
+      expect(find.text('Pick up labs printout'), findsOneWidget);
+      expect(find.text('Ask Maya to walk the dog'), findsOneWidget);
+      expect(find.text('Skip folding laundry'), findsOneWidget);
+    },
+  );
+
+  test('LocalStore reports write errors and uses audio stat metadata index to skip repeat SHA-256 hashing', () async {
+    final tmpDir = Directory.systemTemp.createTempSync('chairside_wb_idx_');
+    addTearDown(() => tmpDir.deleteSync(recursive: true));
+
+    final errors = <String>[];
+    // Using a regular file path as supportDir forces directory creation failure.
+    final blockingFile = File('${tmpDir.path}/blocker')..writeAsStringSync('x');
+    final failingStore = ChairsideLocalStore(
+      supportDir: blockingFile.path,
+      cachesDir: '${tmpDir.path}/caches',
+      onWriteError: (op, _) => errors.add(op),
+    );
+    final wrote = await failingStore.saveState(
+      const PersistedChairsideSnapshot(
+        state: ChairsideState(),
+        checkedQuestionIndices: {},
+        medsAndLogistics: '',
+        paletteMode: 'auto',
+      ),
+    );
+    expect(wrote, isFalse);
+    expect(errors, contains('saveState'));
+
+    final bytes = Uint8List.fromList(List<int>.generate(64, (i) => i + 3));
+    final sha = await sha256Hex(bytes);
+    final asset = ResetAudioAsset(
+      url: 'https://readchairside.com/audio/v1/parked-car.0123456789ab.m4a',
+      sha256: sha,
+      bytes: bytes.length,
+      durationSeconds: 30,
+      voiceId: 'gemini-3.8-vindemiatrix-v1',
+    );
+    final store = ChairsideLocalStore(
+      supportDir: '${tmpDir.path}/support',
+      cachesDir: '${tmpDir.path}/caches',
+    );
+    final savedPath = await store.saveVerifiedAudio(asset: asset, bytes: bytes);
+    expect(savedPath, isNotNull);
+    final indexFile = File('${tmpDir.path}/caches/audio_verify_index.json');
+    expect(indexFile.existsSync(), isTrue);
+
+    final verifier = EditionVerifier(keySet: ChairsideSeedBundle.editionKeySet);
+    final savedFile = File(savedPath!);
+    final originalModified = savedFile.statSync().modified;
+    // Overwrite with corrupt bytes of identical length and preserved mtime;
+    // the stat metadata index returns the cached path without re-hashing.
+    savedFile.writeAsBytesSync(List<int>.filled(bytes.length, 0xAA));
+    savedFile.setLastModifiedSync(originalModified);
+    final hitPath = await store.verifiedCachedAudioPath(
+      asset: asset,
+      verifier: verifier,
+    );
+    expect(hitPath, equals(savedPath));
+
+    // Mutating file size forces SHA-256 verification and deletes corrupt bytes.
+    savedFile.writeAsBytesSync([...bytes, 99, 100]);
+    final invalidPath = await store.verifiedCachedAudioPath(
+      asset: asset,
+      verifier: verifier,
+    );
+    expect(invalidPath, isNull);
+    expect(savedFile.existsSync(), isFalse);
+  });
+
+  testWidgets(
+    'iPad Margin Inspector follows focused story on Today and shows contextual notes on other pillars',
+    (tester) async {
+      final tmpDir = Directory.systemTemp.createTempSync('chairside_wb_ipad_');
+      addTearDown(() => tmpDir.deleteSync(recursive: true));
+      tester.view.physicalSize = const Size(1024, 1366);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final client = await _mockEditionClient(
+        EditionPayload(
+          editionDate: '2026-12-29',
+          publishedAt: DateTime.utc(2026, 12, 29, 14),
+          summary: 'Two story inspector test.',
+          stories: [
+            _fixtureStory(
+              id: 'story-first',
+              headline: 'First dispatch headline.',
+            ),
+            const ResearchStory(
+              id: 'story-second',
+              badge: 'Phase 2 trial',
+              headline: 'Second dispatch headline.',
+              whyItMatters: 'Helpful symptom finding.',
+              evidenceStage: EvidenceStage.phase2,
+              takeaways: [
+                StoryTakeaway(
+                  label: 'Result',
+                  text: 'Fatigue scores improved mildly.',
+                ),
+                StoryTakeaway(
+                  label: 'Limit',
+                  text: 'Short six-week follow-up window.',
+                ),
+              ],
+              howItWorks: 'Two groups compared weekly.',
+              whatsMissing: 'Second story missing long-term data.',
+              sourceUrl: 'https://www.cancer.gov/research',
+              sourceCredit: 'NCI',
+              glossary: [
+                GlossaryEntry(
+                  term: 'Patient-reported outcome',
+                  definition: 'Symptom survey filled out by the patient.',
+                ),
+              ],
+            ),
+          ],
+          drops: const [],
+          lifelines: ChairsideSeedBundle.builtIn().lifelines,
+          resets: ChairsideSeedBundle.builtIn().resets,
+          corrections: const [],
+        ),
+      );
+
+      await tester.pumpWidget(
+        ChairsideApp(
+          hostBridge: FakeHostBridge(
+            cachesDir: '${tmpDir.path}/caches',
+            supportDir: '${tmpDir.path}/support',
+          ),
+          seedBundle: ChairsideSeedBundle.builtIn(),
+          editionClient: client,
+        ),
+      );
+      await _settleIo(tester);
+
+      // Initially focused on Story #1.
+      expect(find.text('Progression-free survival'), findsOneWidget);
+      expect(find.text('Patient-reported outcome'), findsNothing);
+
+      // Tapping Story #2 updates the 268pt Margin Inspector.
+      await tester.ensureVisible(find.text('Second dispatch headline.'));
+      await tester.tap(find.text('Second dispatch headline.'));
+      await tester.pump();
+      expect(find.text('Patient-reported outcome'), findsOneWidget);
+      expect(find.text('Second story missing long-term data.'), findsWidgets);
+
+      // Switching pillars replaces story glossary with contextual pillar guidance.
+      await tester.tap(find.text(AppCopy.pillarLifelines));
+      await tester.pump();
+      expect(find.text('LIFELINES INDEX'), findsOneWidget);
+      expect(find.text('GLOSSARY TERMS'), findsNothing);
+
+      await tester.tap(find.text(AppCopy.pillarResets));
+      await tester.pump();
+      expect(find.text('QUIET CLINIC PACER'), findsOneWidget);
+
+      await tester.tap(find.text(AppCopy.pillarPrepAndShield));
+      await tester.pump();
+      expect(find.text('STORED ONLY ON THIS DEVICE'), findsOneWidget);
+    },
+  );
+
+  test('VisitPrepPdfBuilder renders checkboxes, story metadata, footer, and omits empty triage', () async {
+    final emptyTriageBytes = await VisitPrepPdfBuilder().buildPdf(
+      savedStories: [_fixtureStory(id: 'pdf-s1', publishedDate: '2026-12-27')],
+      questions: const ['Ask about scan timing', 'Confirm dose schedule'],
+      checkedQuestionIndices: const {1},
+      visitNotes: 'Mild fatigue.',
+      medsAndLogistics: 'Refill next week.',
+      triage: const TwoThingsTriage(),
+      generatedAt: DateTime.utc(2026, 12, 29),
+      compress: false,
+    );
+    String extractPdfText(Uint8List bytes) {
+      final raw = latin1.decode(bytes);
+      final tokenPattern = RegExp(r'\[\(((?:\\.|[^\\)])*)\)\]TJ');
+      final unescapePattern = RegExp(r'\\(.)');
+      return tokenPattern
+          .allMatches(raw)
+          .map(
+            (m) => m
+                .group(1)!
+                .replaceAllMapped(unescapePattern, (u) => u.group(1)!),
+          )
+          .join(' ');
+    }
+
+    final emptyText = extractPdfText(emptyTriageBytes);
+    expect(emptyText, contains('[ ] Ask about scan timing'));
+    expect(emptyText, contains('[x] Confirm dose schedule'));
+    expect(emptyText, contains('2026-12-27 | Phase 3 RCT'));
+    expect(emptyText, contains('Printed 2026-12-29'));
+    expect(emptyText, contains('Page 1 of 1'));
+    expect(emptyText, isNot(contains('Two things today')));
+
+    final populatedBytes = await VisitPrepPdfBuilder().buildPdf(
+      savedStories: const [],
+      questions: const [],
+      visitNotes: '',
+      triage: const TwoThingsTriage(urgentItems: ['Call pharmacy']),
+      generatedAt: DateTime.utc(2026, 12, 29),
+      compress: false,
+    );
+    final populatedText = extractPdfText(populatedBytes);
+    expect(populatedText, contains('Two things today'));
+    expect(populatedText, contains('Urgent: Call pharmacy'));
+  });
+}
+
+final class _DelayedStorageHostBridge implements HostBridge {
+  _DelayedStorageHostBridge({
+    required this.storageFuture,
+    bool openUrlResult = true,
+  }) : _delegate = FakeHostBridge(openUrlResult: openUrlResult);
+
+  final Future<Map<String, String>> storageFuture;
+  final FakeHostBridge _delegate;
+
+  @override
+  Future<Map<String, String>> storagePaths() => storageFuture;
+
+  @override
+  Future<bool> audioPlay({required String path, required String title}) =>
+      _delegate.audioPlay(path: path, title: title);
+
+  @override
+  Future<void> audioPause() => _delegate.audioPause();
+
+  @override
+  Future<void> audioStop() => _delegate.audioStop();
+
+  @override
+  Future<bool> ttsSpeak(String text) => _delegate.ttsSpeak(text);
+
+  @override
+  Future<void> ttsPause() => _delegate.ttsPause();
+
+  @override
+  Future<void> ttsStop() => _delegate.ttsStop();
+
+  @override
+  Future<bool> hapticStart({required HapticPattern pattern}) =>
+      _delegate.hapticStart(pattern: pattern);
+
+  @override
+  Future<void> hapticStop() => _delegate.hapticStop();
+
+  @override
+  Future<bool> openUrl(String url) => _delegate.openUrl(url);
+
+  @override
+  Future<void> share(String text) => _delegate.share(text);
+
+  @override
+  Future<bool> sharePdf({required Uint8List bytes, required String filename}) =>
+      _delegate.sharePdf(bytes: bytes, filename: filename);
+
+  @override
+  Future<void> printHtml(String html) => _delegate.printHtml(html);
+
+  @override
+  void setOnAudioFinished(void Function()? callback) =>
+      _delegate.setOnAudioFinished(callback);
 }

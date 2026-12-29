@@ -85,8 +85,9 @@ final class ChairsideState {
     this.visitNotes = '',
     this.triage = const TwoThingsTriage(),
     this.tokenValues = const {
-      'Name': 'Sam',
-      'Partner': 'Amanda',
+      'Name': '',
+      'Partner': '',
+      'Helper': '',
       'Day': 'Tuesday',
     },
     this.comfort = const ComfortSettings(),
@@ -140,7 +141,7 @@ final class ChairsideState {
   /// Private Two Things Today bandwidth triage.
   final TwoThingsTriage triage;
 
-  /// Local `[Name]`, `[Partner]`, `[Day]` substitutions for boundary scripts.
+  /// Local `[Name]`, `[Partner]`, `[Helper]`, `[Day]` substitutions for boundary scripts.
   final Map<String, String> tokenValues;
 
   /// Local comfort settings.
@@ -262,7 +263,11 @@ final class ChairsideStateMachine {
   }) {
     return lifelines
         .where((item) {
-          if (item.kidsOnly && !state.includeKidsPrograms) return false;
+          if (category != 'kids_at_home' &&
+              item.kidsOnly &&
+              !state.includeKidsPrograms) {
+            return false;
+          }
           if (category != 'all' && item.category != category) return false;
           return true;
         })
@@ -331,13 +336,13 @@ final class ChairsideStateMachine {
     return state.copyWith(triage: triage);
   }
 
-  /// Updates a single allowed boundary script token (`Name`, `Partner`, or `Day`).
+  /// Updates a single allowed boundary script token (`Name`, `Partner`, `Helper`, or `Day`).
   ChairsideState updateScriptToken(
     ChairsideState state,
     String key,
     String value,
   ) {
-    const allowed = {'Name', 'Partner', 'Day'};
+    const allowed = {'Name', 'Partner', 'Helper', 'Day'};
     if (!allowed.contains(key)) {
       throw ArgumentError.value(key, 'key', 'Unsupported script token.');
     }
@@ -346,14 +351,15 @@ final class ChairsideStateMachine {
     );
   }
 
-  /// Interpolates `[Name]`, `[Partner]`, and `[Day]` locally into [template].
+  /// Interpolates `[Name]`, `[Partner]`, `[Helper]`, and `[Day]` locally into [template].
   String interpolateScript(ChairsideState state, String template) {
     var result = template;
-    for (final key in const ['Name', 'Partner', 'Day']) {
-      final raw = state.tokenValues[key];
+    for (final key in const ['Name', 'Partner', 'Helper', 'Day']) {
+      final raw = state.tokenValues[key]?.trim();
       final fallback = switch (key) {
-        'Name' => 'Sam',
-        'Partner' => 'Amanda',
+        'Name' => '[Name]',
+        'Partner' => '[Partner]',
+        'Helper' => '[Helper]',
         _ => 'Tuesday',
       };
       result = result.replaceAll(

@@ -163,6 +163,15 @@ final class ChairsideA2uiCatalog {
             continue;
           }
           final required = _requiredFields[typeName] ?? const <String>{};
+          const urlFields = {
+            'sourceUrl',
+            'url',
+            'citationUrl',
+            'audioUrl',
+            'primaryActionUrl',
+            'secondaryActionUrl',
+          };
+          final resolvedDataModel = dataModel ?? const <Object?, Object?>{};
           for (final field in required) {
             if (!comp.containsKey(field) || comp[field] == null) {
               findings.add(
@@ -174,14 +183,14 @@ final class ChairsideA2uiCatalog {
               );
               continue;
             }
+            if (urlFields.contains(field)) continue;
             final value = comp[field];
             if (value is Map<Object?, Object?> &&
                 value.length == 1 &&
-                value['@path'] is String &&
-                dataModel != null) {
+                value['@path'] is String) {
               final resolved = _readPointer(
                 value['@path']! as String,
-                dataModel,
+                resolvedDataModel,
               );
               if (resolved == null) {
                 findings.add(
@@ -195,7 +204,7 @@ final class ChairsideA2uiCatalog {
               }
             }
           }
-          _validateComponentUrls(typeName, comp, findings);
+          _validateComponentUrls(typeName, comp, dataModel, findings);
         }
       }
     }
@@ -224,10 +233,20 @@ final class ChairsideA2uiCatalog {
   void _validateComponentUrls(
     String typeName,
     Map<String, Object?> comp,
+    Map<Object?, Object?>? dataModel,
     List<RuleFinding> findings,
   ) {
+    final resolvedDataModel = dataModel ?? const <Object?, Object?>{};
+    final rawVariant = comp['variant'];
+    final Object? variantValue =
+        rawVariant is Map<Object?, Object?> &&
+            rawVariant.length == 1 &&
+            rawVariant['@path'] is String
+        ? _readPointer(rawVariant['@path']! as String, resolvedDataModel)
+        : rawVariant;
     final isCrisis =
-        typeName == 'StillUsCard' && comp['variant'] == 'crisis_banner';
+        typeName == 'StillUsCard' && variantValue == 'crisis_banner';
+    final required = _requiredFields[typeName] ?? const <String>{};
     for (final field in const [
       'sourceUrl',
       'url',
@@ -237,11 +256,13 @@ final class ChairsideA2uiCatalog {
       'secondaryActionUrl',
     ]) {
       final raw = comp[field];
-      if (raw is String && raw.isNotEmpty) {
-        if (!A2uiUrlAllowlist.isAllowedUrl(
-          raw,
-          allowDirectSupportUri: isCrisis,
-        )) {
+      if (raw == null) continue;
+      if (raw is String) {
+        if (raw.isNotEmpty &&
+            !A2uiUrlAllowlist.isAllowedUrl(
+              raw,
+              allowDirectSupportUri: isCrisis,
+            )) {
           findings.add(
             RuleFinding(
               ruleId: RuleId.a2uiCatalogSchemaViolation,
@@ -250,6 +271,58 @@ final class ChairsideA2uiCatalog {
             ),
           );
         }
+      } else if (raw is Map<Object?, Object?>) {
+        if (raw.length != 1 || raw['@path'] is! String) {
+          findings.add(
+            RuleFinding(
+              ruleId: RuleId.a2uiCatalogSchemaViolation,
+              message: 'Malformed URL binding in $typeName.$field.',
+              field: field,
+            ),
+          );
+          continue;
+        }
+        final pointer = raw['@path']! as String;
+        final resolved = _readPointer(pointer, resolvedDataModel);
+        if (resolved == null) {
+          findings.add(
+            RuleFinding(
+              ruleId: RuleId.a2uiCatalogSchemaViolation,
+              message: 'Unresolved URL @path "$pointer" in $typeName.$field.',
+              field: field,
+            ),
+          );
+        } else if (resolved is! String) {
+          findings.add(
+            RuleFinding(
+              ruleId: RuleId.a2uiCatalogSchemaViolation,
+              message: 'Non-string URL @path "$pointer" in $typeName.$field.',
+              field: field,
+            ),
+          );
+        } else if ((resolved.isEmpty && required.contains(field)) ||
+            (resolved.isNotEmpty &&
+                !A2uiUrlAllowlist.isAllowedUrl(
+                  resolved,
+                  allowDirectSupportUri: isCrisis,
+                ))) {
+          findings.add(
+            RuleFinding(
+              ruleId: RuleId.a2uiCatalogSchemaViolation,
+              message:
+                  'Disallowed URL "$resolved" via @path "$pointer" in $typeName.$field.',
+              field: field,
+            ),
+          );
+        }
+      } else {
+        findings.add(
+          RuleFinding(
+            ruleId: RuleId.a2uiCatalogSchemaViolation,
+            message: 'Invalid URL value in $typeName.$field.',
+            field: field,
+          ),
+        );
       }
     }
   }

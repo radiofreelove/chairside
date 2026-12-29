@@ -38,10 +38,15 @@ final class PersistedChairsideSnapshot {
 /// Manages backup-excluded JSON state, cached signed edition, and audio files.
 final class ChairsideLocalStore {
   /// Creates a local store rooted at [supportDir] and [cachesDir].
-  ChairsideLocalStore({required this.supportDir, required this.cachesDir});
+  ChairsideLocalStore({
+    required this.supportDir,
+    required this.cachesDir,
+    this.onWriteError,
+  });
 
   static const String _stateFilename = 'visit_prep_state.json';
   static const String _editionFilename = 'cached_edition.json';
+  static const String _audioIndexFilename = 'audio_verify_index.json';
   static final RegExp _audioFilenamePattern = RegExp(
     r'^[a-z0-9-]+\.[0-9a-f]{12}\.m4a$',
   );
@@ -52,12 +57,18 @@ final class ChairsideLocalStore {
   /// Backup-excluded Caches subdirectory path.
   final String cachesDir;
 
+  /// Optional callback invoked when a local file write fails.
+  final void Function(String operation, Object error)? onWriteError;
+
   Future<void> _writeChain = Future<void>.value();
   int _tmpSeq = 0;
+  Map<String, _AudioVerifyEntry>? _audioIndex;
+  bool _audioIndexLoaded = false;
 
   File get _stateFile => File('$supportDir/$_stateFilename');
   File get _stateBackupFile => File('$supportDir/$_stateFilename.bak');
   File get _editionFile => File('$supportDir/$_editionFilename');
+  File get _audioIndexFile => File('$cachesDir/$_audioIndexFilename');
   Directory get _audioDir => Directory('$cachesDir/audio');
 
   Future<T> _enqueueWrite<T>(Future<T> Function() op) {
@@ -66,7 +77,7 @@ final class ChairsideLocalStore {
     return next;
   }
 
-  /// Loads persisted Visit Prep, comfort, and token state, falling back to `.bak` on parse error.
+  /// Loads persisted Visit Prep, comfort, triage, and token state, falling back to `.bak` on parse error.
   Future<PersistedChairsideSnapshot?> loadState(
     ChairsideState baseState,
   ) async {
@@ -122,10 +133,28 @@ final class ChairsideLocalStore {
       final rawTokens = decoded['token_values'];
       final tokens = <String, String>{...baseState.tokenValues};
       if (rawTokens is Map<Object?, Object?>) {
-        for (final key in const ['Name', 'Partner', 'Day']) {
+        for (final key in const ['Name', 'Partner', 'Helper', 'Day']) {
           final v = rawTokens[key];
           if (v is String) tokens[key] = v;
         }
+      }
+      final rawTriage = decoded['triage'];
+      var triage = baseState.triage;
+      if (rawTriage is Map<Object?, Object?>) {
+        final urgent = (rawTriage['urgent_items'] as List<Object?>? ?? const [])
+            .whereType<String>()
+            .map((item) => item.trim())
+            .where((item) => item.isNotEmpty)
+            .take(ChairsideState.maxUrgentItems)
+            .toList(growable: false);
+        final delegate = (rawTriage['delegate_item'] as String? ?? '').trim();
+        final leaveUndone = (rawTriage['leave_undone_item'] as String? ?? '')
+            .trim();
+        triage = TwoThingsTriage(
+          urgentItems: urgent,
+          delegateItem: delegate,
+          leaveUndoneItem: leaveUndone,
+        );
       }
       final rawScale = (decoded['comfort_scale'] as num?)?.toDouble() ?? 1.0;
       const allowedScales = [1.0, 1.2, 1.4];
@@ -152,6 +181,7 @@ final class ChairsideLocalStore {
           savedLifelineIds: savedLifelines,
           questions: questions,
           visitNotes: visitNotes,
+          triage: triage,
           tokenValues: tokens,
           comfort: baseState.comfort.copyWith(
             comfortScale: scale,
@@ -170,7 +200,9 @@ final class ChairsideLocalStore {
   }
 
   /// Atomically writes user state inside the backup-excluded support folder via FIFO queue.
-  Future<void> saveState(PersistedChairsideSnapshot snapshot) =>
+  ///
+  /// Returns `true` when the write succeeds and `false` if persistence failed.
+  Future<bool> saveState(PersistedChairsideSnapshot snapshot) =>
       _enqueueWrite(() async {
         try {
           final payload = <String, Object?>{
@@ -179,6 +211,15 @@ final class ChairsideLocalStore {
               ..sort(),
             'visit_notes': snapshot.state.visitNotes,
             'meds_and_logistics': snapshot.medsAndLogistics,
+            'triage': <String, Object?>{
+              'urgent_items': snapshot.state.triage.urgentItems
+                  .map((item) => item.trim())
+                  .where((item) => item.isNotEmpty)
+                  .take(ChairsideState.maxUrgentItems)
+                  .toList(growable: false),
+              'delegate_item': snapshot.state.triage.delegateItem.trim(),
+              'leave_undone_item': snapshot.state.triage.leaveUndoneItem.trim(),
+            },
             'saved_story_ids': snapshot.state.savedStoryIds.toList()..sort(),
             'saved_stories': snapshot.savedStories
                 .map((s) => s.toJson())
@@ -201,8 +242,10 @@ final class ChairsideLocalStore {
             utf8.encode(jsonEncode(payload)),
             keepBackup: true,
           );
-        } catch (_) {
-          // Best-effort local persistence in read-only or sandboxed test runs.
+          return true;
+        } catch (error) {
+          onWriteError?.call('saveState', error);
+          return false;
         }
       });
 
@@ -218,12 +261,16 @@ final class ChairsideLocalStore {
   }
 
   /// Atomically caches verified signed edition envelope bytes.
-  Future<void> saveCachedEditionBytes(Uint8List rawEnvelopeBytes) =>
+  ///
+  /// Returns `true` when the write succeeds and `false` if caching failed.
+  Future<bool> saveCachedEditionBytes(Uint8List rawEnvelopeBytes) =>
       _enqueueWrite(() async {
         try {
           await _writeAtomic(_editionFile, rawEnvelopeBytes);
-        } catch (_) {
-          // Ignore write failures cleanly when local storage is unavailable.
+          return true;
+        } catch (error) {
+          onWriteError?.call('saveCachedEditionBytes', error);
+          return false;
         }
       });
 
@@ -235,7 +282,56 @@ final class ChairsideLocalStore {
     return _audioFilenamePattern.hasMatch(name) ? name : null;
   }
 
-  /// Returns a cached `.m4a` path if present and its SHA-256 matches.
+  Future<Map<String, _AudioVerifyEntry>> _loadAudioIndex() async {
+    if (_audioIndexLoaded && _audioIndex != null) {
+      return _audioIndex!;
+    }
+    _audioIndexLoaded = true;
+    final parsed = <String, _AudioVerifyEntry>{};
+    try {
+      if (await _audioIndexFile.exists()) {
+        final raw = jsonDecode(await _audioIndexFile.readAsString());
+        if (raw is Map<Object?, Object?>) {
+          for (final entry in raw.entries) {
+            final name = entry.key;
+            final val = entry.value;
+            if (name is! String || val is! Map<Object?, Object?>) continue;
+            final sha = val['sha256'];
+            final length = val['length'];
+            final modifiedMs = val['modified_ms'];
+            if (sha is String && length is num && modifiedMs is num) {
+              parsed[name] = _AudioVerifyEntry(
+                sha256: sha,
+                length: length.toInt(),
+                modifiedMs: modifiedMs.toInt(),
+              );
+            }
+          }
+        }
+      }
+    } catch (_) {
+      // Fall back to full SHA-256 verification when index cannot be read.
+    }
+    _audioIndex = parsed;
+    return parsed;
+  }
+
+  Future<void> _saveAudioIndex(Map<String, _AudioVerifyEntry> index) async {
+    final jsonMap = <String, Object?>{
+      for (final entry in index.entries)
+        entry.key: <String, Object?>{
+          'sha256': entry.value.sha256,
+          'length': entry.value.length,
+          'modified_ms': entry.value.modifiedMs,
+        },
+    };
+    await _writeAtomic(_audioIndexFile, utf8.encode(jsonEncode(jsonMap)));
+  }
+
+  /// Returns a cached `.m4a` path if present and verified via stat index or SHA-256.
+  ///
+  /// When the cached file's `(size, modifiedMillis)` matches the recorded entry
+  /// for `asset.sha256`, skips re-reading and re-hashing the audio bytes.
   Future<String?> verifiedCachedAudioPath({
     required ResetAudioAsset asset,
     required EditionVerifier verifier,
@@ -244,20 +340,62 @@ final class ChairsideLocalStore {
       final filename = audioFilenameForUrl(asset.url);
       if (filename == null) return null;
       final file = File('${_audioDir.path}/$filename');
-      if (!await file.exists()) return null;
+      final stat = await file.stat();
+      final index = await _loadAudioIndex();
+      if (stat.type == FileSystemEntityType.notFound) {
+        if (index.remove(filename) != null) {
+          await _enqueueWrite(() async {
+            try {
+              await _saveAudioIndex(index);
+            } catch (error) {
+              onWriteError?.call('saveAudioIndex', error);
+            }
+          });
+        }
+        return null;
+      }
+      final modifiedMs = stat.modified.millisecondsSinceEpoch;
+      final cached = index[filename];
+      if (cached != null &&
+          cached.sha256 == asset.sha256 &&
+          cached.length == stat.size &&
+          cached.modifiedMs == modifiedMs) {
+        return file.path;
+      }
       final bytes = await file.readAsBytes();
       final ok = await verifier.verifyAudioBytes(bytes, asset.sha256);
       if (!ok) {
         await file.delete();
+        index.remove(filename);
+        await _enqueueWrite(() async {
+          try {
+            await _saveAudioIndex(index);
+          } catch (error) {
+            onWriteError?.call('saveAudioIndex', error);
+          }
+        });
         return null;
       }
+      index[filename] = _AudioVerifyEntry(
+        sha256: asset.sha256,
+        length: stat.size,
+        modifiedMs: modifiedMs,
+      );
+      await _enqueueWrite(() async {
+        try {
+          await _saveAudioIndex(index);
+        } catch (error) {
+          onWriteError?.call('saveAudioIndex', error);
+        }
+      });
       return file.path;
     } catch (_) {
       return null;
     }
   }
 
-  /// Writes SHA-256-verified `.m4a` bytes into the backup-excluded audio cache.
+  /// Writes SHA-256-verified `.m4a` bytes into the backup-excluded audio cache
+  /// and records `(sha256, length, modifiedMs)` in the verification index.
   Future<String?> saveVerifiedAudio({
     required ResetAudioAsset asset,
     required Uint8List bytes,
@@ -267,8 +405,17 @@ final class ChairsideLocalStore {
       if (filename == null) return null;
       final file = File('${_audioDir.path}/$filename');
       await _writeAtomic(file, bytes);
+      final stat = await file.stat();
+      final index = await _loadAudioIndex();
+      index[filename] = _AudioVerifyEntry(
+        sha256: asset.sha256,
+        length: stat.size,
+        modifiedMs: stat.modified.millisecondsSinceEpoch,
+      );
+      await _saveAudioIndex(index);
       return file.path;
-    } catch (_) {
+    } catch (error) {
+      onWriteError?.call('saveVerifiedAudio', error);
       return null;
     }
   });
@@ -289,4 +436,16 @@ final class ChairsideLocalStore {
     }
     await tmp.rename(target.path);
   }
+}
+
+final class _AudioVerifyEntry {
+  const _AudioVerifyEntry({
+    required this.sha256,
+    required this.length,
+    required this.modifiedMs,
+  });
+
+  final String sha256;
+  final int length;
+  final int modifiedMs;
 }

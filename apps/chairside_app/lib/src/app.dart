@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:isolate';
 
 import 'package:chairside_core/chairside_core.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
@@ -52,6 +53,7 @@ final class _ChairsideAppState extends State<ChairsideApp>
   static const double _radiusSm = 4;
   static const double _radiusMd = 6;
   static const double _radiusPill = 999;
+  static ByteData? _cachedPdfFontData;
 
   late ChairsideState _state;
   late int _pillarIndex;
@@ -60,8 +62,14 @@ final class _ChairsideAppState extends State<ChairsideApp>
   DateTime? _lastAcceptedPublishedAt;
   DateTime? _lastEditionRefreshAt;
   bool _hasVerifiedSignature = false;
+  bool _isHydrating = true;
   bool _refreshingEdition = false;
+  bool _editionLoadFailed = false;
+  bool _isExportingPdf = false;
   String? _editionStatus;
+  String? _externalLinkUrl;
+  String? _externalLinkNotice;
+  String? _storageNotice;
   final Map<String, ResearchStory> _savedStoriesById = {};
   String? _dialFallbackNumber;
 
@@ -72,14 +80,20 @@ final class _ChairsideAppState extends State<ChairsideApp>
   int _stillUsIndex = 0;
   final Set<String> _expandedStoryIds = {};
   final Set<String> _copiedScriptIds = {};
+  String? _copiedNoticeScriptId;
   final Set<int> _checkedQuestionIndices = {};
   final Set<String> _cachedAudioUrls = {};
 
   final TextEditingController _questionController = TextEditingController();
   final TextEditingController _visitNotesController = TextEditingController();
   final TextEditingController _medsController = TextEditingController();
+  final TextEditingController _urgentOneController = TextEditingController();
+  final TextEditingController _urgentTwoController = TextEditingController();
+  final TextEditingController _delegateController = TextEditingController();
+  final TextEditingController _leaveUndoneController = TextEditingController();
   final TextEditingController _nameTokenController = TextEditingController();
   final TextEditingController _partnerTokenController = TextEditingController();
+  final TextEditingController _helperTokenController = TextEditingController();
   final TextEditingController _dayTokenController = TextEditingController();
   final TextEditingController _dialFallbackController = TextEditingController();
 
@@ -88,11 +102,12 @@ final class _ChairsideAppState extends State<ChairsideApp>
   bool _voiceUsedAudioFile = false;
   bool _hapticEnabled = false;
   bool _pacerRunning = false;
+  bool _silentPacerActive = false;
   String? _voiceStatus;
   String? _pdfStatus;
   Timer? _pacerTimer;
   Timer? _persistDebounce;
-  int _pacerElapsedMs = 0;
+  final ValueNotifier<int> _pacerElapsedMs = ValueNotifier<int>(0);
 
   static const List<(String, String)> _lifelineCategories = [
     ('all', 'All'),
@@ -102,7 +117,7 @@ final class _ChairsideAppState extends State<ChairsideApp>
     ('travel_and_flights', 'Travel'),
     ('resets_and_retreats', 'Retreats'),
     ('peer_low_pressure', 'Peer'),
-    ('kids_at_home', 'Kids'),
+    ('kids_at_home', 'Kids at home'),
   ];
 
   EditionVerifier get _verifier =>
@@ -168,6 +183,7 @@ final class _ChairsideAppState extends State<ChairsideApp>
           .toSet(),
     );
     _syncTokenControllers();
+    _syncTriageControllers();
     unawaited(_bootstrapLocalAndLive());
   }
 
@@ -184,63 +200,119 @@ final class _ChairsideAppState extends State<ChairsideApp>
 
   void _handleNativeAudioFinished() {
     if (!mounted) return;
+    _pacerTimer?.cancel();
+    _pacerTimer = null;
+    if (_hapticEnabled) {
+      unawaited(widget.hostBridge.hapticStop());
+    }
     setState(() {
       _voicePlaying = false;
       _voiceUsedAudioFile = false;
+      _hapticEnabled = false;
+      _pacerRunning = false;
+      _silentPacerActive = false;
       _voiceStatus = null;
     });
   }
 
+  void _handleStoreWriteError(String operation, Object error) {
+    if (!mounted) return;
+    setState(() {
+      _storageNotice = 'Local changes could not be saved on this device.';
+    });
+  }
+
   void _syncTokenControllers() {
-    _nameTokenController.text = _state.tokenValues['Name'] ?? 'Sam';
-    _partnerTokenController.text = _state.tokenValues['Partner'] ?? 'Amanda';
+    _nameTokenController.text = _state.tokenValues['Name'] ?? '';
+    _partnerTokenController.text = _state.tokenValues['Partner'] ?? '';
+    _helperTokenController.text = _state.tokenValues['Helper'] ?? '';
     _dayTokenController.text = _state.tokenValues['Day'] ?? 'Tuesday';
   }
 
+  void _syncTriageControllers() {
+    final urgent = _state.triage.urgentItems;
+    _urgentOneController.text = urgent.isNotEmpty ? urgent[0] : '';
+    _urgentTwoController.text = urgent.length > 1 ? urgent[1] : '';
+    _delegateController.text = _state.triage.delegateItem;
+    _leaveUndoneController.text = _state.triage.leaveUndoneItem;
+  }
+
+  void _updateTriageFromControllers() {
+    final urgent = <String>[
+      if (_urgentOneController.text.trim().isNotEmpty)
+        _urgentOneController.text.trim(),
+      if (_urgentTwoController.text.trim().isNotEmpty)
+        _urgentTwoController.text.trim(),
+    ];
+    _state = _sm.updateTriage(
+      _state,
+      TwoThingsTriage(
+        urgentItems: urgent,
+        delegateItem: _delegateController.text.trim(),
+        leaveUndoneItem: _leaveUndoneController.text.trim(),
+      ),
+    );
+    _schedulePersistState();
+  }
+
   Future<void> _bootstrapLocalAndLive() async {
-    final paths = await widget.hostBridge.storagePaths();
-    final support = paths['support'];
-    final caches = paths['caches'];
-    if (support != null &&
-        support.isNotEmpty &&
-        caches != null &&
-        caches.isNotEmpty) {
-      final store = ChairsideLocalStore(supportDir: support, cachesDir: caches);
-      _localStore = store;
+    var didMutateSaved = false;
+    ChairsideLocalStore? store;
+    try {
+      final paths = await widget.hostBridge.storagePaths();
+      final support = paths['support'];
+      final caches = paths['caches'];
+      if (support != null &&
+          support.isNotEmpty &&
+          caches != null &&
+          caches.isNotEmpty) {
+        store = ChairsideLocalStore(
+          supportDir: support,
+          cachesDir: caches,
+          onWriteError: _handleStoreWriteError,
+        );
+        _localStore = store;
 
-      final saved = await store.loadState(_state);
-      final cachedEdition = await store.loadCachedEdition(_verifier);
-      if (!mounted) return;
+        final saved = await store.loadState(_state);
+        final cachedEdition = await store.loadCachedEdition(_verifier);
+        if (!mounted) return;
 
-      if (saved != null || cachedEdition != null) {
-        var didMutateSaved = false;
-        setState(() {
-          if (saved != null) {
-            _state = saved.state;
-            _checkedQuestionIndices
-              ..clear()
-              ..addAll(saved.checkedQuestionIndices);
-            _savedStoriesById
-              ..clear()
-              ..addEntries(saved.savedStories.map((s) => MapEntry(s.id, s)));
-            _medsAndLogistics = saved.medsAndLogistics;
-            _paletteMode = _parsePaletteMode(saved.paletteMode);
-            _lastAcceptedPublishedAt = saved.lastAcceptedPublishedAt;
-            _visitNotesController.text = _state.visitNotes;
-            _medsController.text = _medsAndLogistics;
-            _syncTokenControllers();
-          }
-          if (cachedEdition != null) {
-            didMutateSaved = _applyEdition(cachedEdition);
-          }
-        });
-        if (didMutateSaved) {
-          await _persistState();
+        if (saved != null || cachedEdition != null) {
+          setState(() {
+            if (saved != null) {
+              _state = saved.state;
+              _checkedQuestionIndices
+                ..clear()
+                ..addAll(saved.checkedQuestionIndices);
+              _savedStoriesById
+                ..clear()
+                ..addEntries(saved.savedStories.map((s) => MapEntry(s.id, s)));
+              _medsAndLogistics = saved.medsAndLogistics;
+              _paletteMode = _parsePaletteMode(saved.paletteMode);
+              _lastAcceptedPublishedAt = saved.lastAcceptedPublishedAt;
+              _visitNotesController.text = _state.visitNotes;
+              _medsController.text = _medsAndLogistics;
+              _syncTokenControllers();
+              _syncTriageControllers();
+            }
+            if (cachedEdition != null) {
+              didMutateSaved = _applyEdition(cachedEdition);
+            }
+          });
         }
       }
-      await _scanCachedAudio();
+    } finally {
+      if (mounted && _isHydrating) {
+        setState(() => _isHydrating = false);
+      }
     }
 
+    if (didMutateSaved) {
+      await _persistState();
+    }
+    if (store != null && mounted) {
+      await _scanCachedAudio();
+    }
     if (widget.editionClient != null && widget.autoFetchEdition && mounted) {
       await _refreshEdition();
     }
@@ -346,6 +418,7 @@ final class _ChairsideAppState extends State<ChairsideApp>
     _lastEditionRefreshAt = DateTime.now();
     setState(() {
       _refreshingEdition = true;
+      _editionLoadFailed = false;
       _editionStatus = 'Checking signed edition...';
     });
     try {
@@ -356,15 +429,35 @@ final class _ChairsideAppState extends State<ChairsideApp>
       setState(() {
         _applyEdition(payload);
         _refreshingEdition = false;
+        _editionLoadFailed = false;
         _editionStatus = 'Verified edition ${_editionDateFor(payload)}.';
       });
       await _localStore?.saveCachedEditionBytes(rawBytes);
       await _persistState();
       await _scanCachedAudio();
+    } on EditionVerificationException {
+      if (!mounted) return;
+      setState(() {
+        _refreshingEdition = false;
+        _editionLoadFailed = true;
+        _editionStatus = _liveEdition != null
+            ? 'Could not verify the newest edition. Showing cached edition ${_editionDateFor(_liveEdition!)}.'
+            : 'Could not verify the latest edition. Showing built-in field guide.';
+      });
+    } on TimeoutException {
+      if (!mounted) return;
+      setState(() {
+        _refreshingEdition = false;
+        _editionLoadFailed = true;
+        _editionStatus = _liveEdition != null
+            ? 'Connection timed out. Showing verified cached edition ${_editionDateFor(_liveEdition!)}.'
+            : 'Connection timed out. Showing built-in field guide.';
+      });
     } catch (_) {
       if (!mounted) return;
       setState(() {
         _refreshingEdition = false;
+        _editionLoadFailed = true;
         _editionStatus = _liveEdition != null
             ? 'Offline: showing verified cached edition ${_editionDateFor(_liveEdition!)}.'
             : 'Offline: showing built-in field guide.';
@@ -384,7 +477,7 @@ final class _ChairsideAppState extends State<ChairsideApp>
     _persistDebounce = null;
     final store = _localStore;
     if (store == null) return;
-    await store.saveState(
+    final ok = await store.saveState(
       PersistedChairsideSnapshot(
         state: _state,
         checkedQuestionIndices: Set<int>.of(_checkedQuestionIndices),
@@ -394,11 +487,16 @@ final class _ChairsideAppState extends State<ChairsideApp>
         savedStories: _resolvedSavedStories,
       ),
     );
+    if (ok && mounted && _storageNotice != null) {
+      setState(() => _storageNotice = null);
+    }
   }
 
   void _toggleBookmarkStory(ResearchStory story) {
     setState(() {
-      _state = _sm.toggleSavedStory(_state, story.id);
+      _state = _sm
+          .toggleSavedStory(_state, story.id)
+          .copyWith(focusedStoryId: story.id);
       if (_state.savedStoryIds.contains(story.id)) {
         _savedStoriesById[story.id] = story;
       } else {
@@ -406,6 +504,32 @@ final class _ChairsideAppState extends State<ChairsideApp>
       }
     });
     unawaited(_persistState());
+  }
+
+  void _focusStory(String storyId) {
+    if (_state.focusedStoryId == storyId) return;
+    setState(() => _state = _state.copyWith(focusedStoryId: storyId));
+  }
+
+  void _selectPillar(int nextIndex) {
+    if (nextIndex == _pillarIndex) return;
+    final leavingResets =
+        _pillarIndex == 2 &&
+        (_voicePlaying ||
+            _hapticEnabled ||
+            _pacerRunning ||
+            _silentPacerActive);
+    if (leavingResets) {
+      unawaited(widget.hostBridge.audioStop());
+      unawaited(widget.hostBridge.ttsStop());
+      unawaited(widget.hostBridge.hapticStop());
+    }
+    setState(() {
+      if (leavingResets) {
+        _stopResetPlayback();
+      }
+      _pillarIndex = nextIndex;
+    });
   }
 
   _PaletteMode _parsePaletteMode(String raw) {
@@ -431,27 +555,52 @@ final class _ChairsideAppState extends State<ChairsideApp>
         _pacerTimer = null;
         return;
       }
-      setState(() {
-        _pacerElapsedMs += 100;
-        if (_pacerElapsedMs >= totalMs) {
-          _pacerElapsedMs = totalMs;
+      final nextMs = _pacerElapsedMs.value + 100;
+      if (nextMs >= totalMs) {
+        _pacerElapsedMs.value = totalMs;
+        _pacerTimer?.cancel();
+        _pacerTimer = null;
+        setState(() {
           _pacerRunning = false;
-          _pacerTimer?.cancel();
-          _pacerTimer = null;
-        }
-      });
+          _silentPacerActive = false;
+        });
+      } else {
+        _pacerElapsedMs.value = nextMs;
+      }
     });
   }
 
   void _stopResetPlayback({bool keepStatus = false}) {
     _pacerTimer?.cancel();
     _pacerTimer = null;
-    _pacerElapsedMs = 0;
+    _pacerElapsedMs.value = 0;
     _pacerRunning = false;
+    _silentPacerActive = false;
     _voicePlaying = false;
     _voiceUsedAudioFile = false;
     _hapticEnabled = false;
     if (!keepStatus) _voiceStatus = null;
+  }
+
+  void _toggleSilentPacer(GroundedReset reset, bool reduceMotion) {
+    final totalMs = reset.durationSeconds * 1000;
+    if (_pacerRunning) {
+      _pacerTimer?.cancel();
+      _pacerTimer = null;
+      setState(() {
+        _pacerRunning = false;
+        _silentPacerActive = false;
+      });
+      return;
+    }
+    if (_pacerElapsedMs.value >= totalMs) {
+      _pacerElapsedMs.value = 0;
+    }
+    setState(() {
+      _silentPacerActive = true;
+      _pacerRunning = true;
+    });
+    _syncPacerTimer(reset, reduceMotion);
   }
 
   Future<void> _toggleResetVoice(GroundedReset reset, bool reduceMotion) async {
@@ -466,9 +615,9 @@ final class _ChairsideAppState extends State<ChairsideApp>
         _voicePlaying = false;
         _voiceUsedAudioFile = false;
         _voiceStatus = null;
-        if (!_hapticEnabled) {
+        if (!_hapticEnabled && !_silentPacerActive) {
           _pacerRunning = false;
-          _pacerElapsedMs = 0;
+          _pacerElapsedMs.value = 0;
         }
       });
       _syncPacerTimer(reset, reduceMotion);
@@ -528,7 +677,8 @@ final class _ChairsideAppState extends State<ChairsideApp>
           _voiceUsedAudioFile = ok;
           _voiceStatus = ok ? 'Playing verified audio.' : 'Muted for VoiceOver';
           if (ok) {
-            _pacerElapsedMs = 0;
+            _silentPacerActive = false;
+            _pacerElapsedMs.value = 0;
             _pacerRunning = !reduceMotion;
           }
         });
@@ -556,7 +706,8 @@ final class _ChairsideAppState extends State<ChairsideApp>
                 : 'Reading transcript aloud.')
           : 'Muted for VoiceOver';
       if (ok) {
-        _pacerElapsedMs = 0;
+        _silentPacerActive = false;
+        _pacerElapsedMs.value = 0;
         _pacerRunning = !reduceMotion;
       }
     });
@@ -573,12 +724,15 @@ final class _ChairsideAppState extends State<ChairsideApp>
         pattern: reset.hapticPattern,
       );
       if (!mounted) return;
+      final totalMs = reset.durationSeconds * 1000;
       setState(() {
         _hapticEnabled = ok;
         if (!ok) {
           _voiceStatus = 'Haptics unavailable with current device settings.';
         } else {
-          _pacerElapsedMs = 0;
+          if (_pacerElapsedMs.value >= totalMs) {
+            _pacerElapsedMs.value = 0;
+          }
           _pacerRunning = !reduceMotion;
         }
       });
@@ -587,9 +741,8 @@ final class _ChairsideAppState extends State<ChairsideApp>
       if (!mounted) return;
       setState(() {
         _hapticEnabled = false;
-        if (!_voicePlaying) {
+        if (!_voicePlaying && !_silentPacerActive) {
           _pacerRunning = false;
-          _pacerElapsedMs = 0;
         }
       });
     }
@@ -604,38 +757,93 @@ final class _ChairsideAppState extends State<ChairsideApp>
       final displayNum = rawNum == '8887939355' ? '888-793-9355' : rawNum;
       _dialFallbackController.text = displayNum;
       setState(() => _dialFallbackNumber = displayNum);
-    } else if (ok && _dialFallbackNumber != null) {
-      setState(() => _dialFallbackNumber = null);
+    } else if (!ok) {
+      setState(() {
+        _externalLinkUrl = url;
+        _externalLinkNotice =
+            'Could not open external link on this device: $url';
+      });
+    } else if (_dialFallbackNumber != null || _externalLinkNotice != null) {
+      setState(() {
+        _dialFallbackNumber = null;
+        _externalLinkUrl = null;
+        _externalLinkNotice = null;
+      });
     }
   }
 
   Future<void> _exportVisitPrepPdf() async {
-    ByteData? fontData;
+    if (_isExportingPdf) return;
+    setState(() => _isExportingPdf = true);
     try {
-      fontData = await rootBundle.load(
-        'assets/fonts/PlusJakartaSans-Variable.ttf',
+      var fontData = _cachedPdfFontData;
+      if (fontData == null) {
+        try {
+          fontData = await rootBundle.load(
+            'assets/fonts/PlusJakartaSans-Variable.ttf',
+          );
+          _cachedPdfFontData = fontData;
+        } catch (_) {
+          fontData = null;
+        }
+      }
+      final savedStories = _resolvedSavedStories;
+      final questions = List<String>.of(_state.questions);
+      final checked = Set<int>.of(_checkedQuestionIndices);
+      final visitNotes = _state.visitNotes;
+      final medsAndLogistics = _medsAndLogistics;
+      final triage = _state.triage;
+      final generatedAt = DateTime.now();
+      final fontBytes = fontData != null
+          ? Uint8List.fromList(
+              fontData.buffer.asUint8List(
+                fontData.offsetInBytes,
+                fontData.lengthInBytes,
+              ),
+            )
+          : null;
+
+      final bytes = identical(Zone.current, Zone.root)
+          ? await Isolate.run(
+              () => VisitPrepPdfBuilder().buildPdf(
+                savedStories: savedStories,
+                questions: questions,
+                checkedQuestionIndices: checked,
+                visitNotes: visitNotes,
+                medsAndLogistics: medsAndLogistics,
+                triage: triage,
+                generatedAt: generatedAt,
+                fontData: fontBytes != null
+                    ? ByteData.sublistView(fontBytes)
+                    : null,
+              ),
+            )
+          : await VisitPrepPdfBuilder().buildPdf(
+              savedStories: savedStories,
+              questions: questions,
+              checkedQuestionIndices: checked,
+              visitNotes: visitNotes,
+              medsAndLogistics: medsAndLogistics,
+              triage: triage,
+              generatedAt: generatedAt,
+              fontData: fontData,
+            );
+
+      final shared = await widget.hostBridge.sharePdf(
+        bytes: bytes,
+        filename: 'chairside-visit-prep.pdf',
       );
-    } catch (_) {
-      fontData = null;
+      if (!mounted) return;
+      setState(
+        () => _pdfStatus = shared
+            ? 'Opened clinic visit PDF sheet.'
+            : 'Prepared clinic visit PDF sheet.',
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isExportingPdf = false);
+      }
     }
-    final bytes = await VisitPrepPdfBuilder().buildPdf(
-      savedStories: _resolvedSavedStories,
-      questions: _state.questions,
-      visitNotes: _state.visitNotes,
-      medsAndLogistics: _medsAndLogistics,
-      triage: _state.triage,
-      fontData: fontData,
-    );
-    final shared = await widget.hostBridge.sharePdf(
-      bytes: bytes,
-      filename: 'chairside-visit-prep.pdf',
-    );
-    if (!mounted) return;
-    setState(
-      () => _pdfStatus = shared
-          ? 'Opened ${bytes.length} byte PDF sheet.'
-          : 'Prepared ${bytes.length} byte PDF locally.',
-    );
   }
 
   @override
@@ -648,11 +856,17 @@ final class _ChairsideAppState extends State<ChairsideApp>
       unawaited(_persistState());
     }
     _pacerTimer?.cancel();
+    _pacerElapsedMs.dispose();
     _questionController.dispose();
     _visitNotesController.dispose();
     _medsController.dispose();
+    _urgentOneController.dispose();
+    _urgentTwoController.dispose();
+    _delegateController.dispose();
+    _leaveUndoneController.dispose();
     _nameTokenController.dispose();
     _partnerTokenController.dispose();
+    _helperTokenController.dispose();
     _dayTokenController.dispose();
     _dialFallbackController.dispose();
     super.dispose();
@@ -1001,7 +1215,7 @@ final class _ChairsideAppState extends State<ChairsideApp>
             label: item.$2,
             icon: _pillarIndex == item.$1 ? item.$4 : item.$3,
             selected: _pillarIndex == item.$1,
-            onTap: () => setState(() => _pillarIndex = item.$1),
+            onTap: () => _selectPillar(item.$1),
           ),
           const SizedBox(height: 6),
         ],
@@ -1126,12 +1340,34 @@ final class _ChairsideAppState extends State<ChairsideApp>
 
   Widget _buildIpadMarginInspector(ChairsidePalette palette) {
     final ordered = _sm.orderStoriesForLens(_activeStories, _state.lens);
-    final leadStory = ordered.isNotEmpty ? ordered.first : null;
-    final leadRetracted =
-        leadStory != null &&
-        (leadStory.retracted ||
-            _state.retractedStoryIds.contains(leadStory.id));
+    final focusedId = _state.focusedStoryId;
+    ResearchStory? inspectedStory;
+    if (ordered.isNotEmpty) {
+      if (focusedId != null) {
+        for (final candidate in ordered) {
+          if (candidate.id == focusedId) {
+            inspectedStory = candidate;
+            break;
+          }
+        }
+      }
+      inspectedStory ??= ordered.first;
+    }
+    final inspectedRetracted =
+        inspectedStory != null &&
+        (inspectedStory.retracted ||
+            _state.retractedStoryIds.contains(inspectedStory.id));
     final secondaryText = _hex(palette.secondaryText);
+    final activeLifelines = _activeLifelines;
+    final visibleLifelines = _sm.filterLifelines(
+      _state,
+      activeLifelines,
+      category: _lifelineCategory,
+    );
+    final resets = _activeResets;
+    final selectedReset = resets.isNotEmpty
+        ? resets[_selectedResetIndex < resets.length ? _selectedResetIndex : 0]
+        : null;
 
     return Container(
       width: 268,
@@ -1159,65 +1395,105 @@ final class _ChairsideAppState extends State<ChairsideApp>
               ),
             ),
             const SizedBox(height: 16),
-            if (leadStory != null && leadRetracted) ...[
-              _amberRuleInset(
-                palette: palette,
-                title: 'Retracted dispatch',
-                body: leadStory.correctionNote ?? 'This research summary was retracted and removed from active reading.',
-              ),
-              const SizedBox(height: 16),
-            ] else if (leadStory != null) ...[
-              _amberRuleInset(
-                palette: palette,
-                title: 'What is still missing',
-                body: leadStory.whatsMissing,
-              ),
-              const SizedBox(height: 16),
-              Text(
-                'GLOSSARY TERMS',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 0.4,
-                  color: _hex(palette.primaryText),
-                ),
-              ),
-              const SizedBox(height: 8),
-              for (final g in leadStory.glossary)
-                Container(
-                  margin: const EdgeInsets.only(bottom: 8),
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: _hex(palette.card),
-                    borderRadius: BorderRadius.circular(_radiusSm),
-                    border: Border.all(color: _hex(palette.controlBorder)),
+            if (_pillarIndex == 0) ...[
+              if (inspectedStory != null) ...[
+                Text(
+                  inspectedStory.headline,
+                  style: TextStyle(
+                    fontFamily: 'Newsreader',
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: _hex(palette.primaryText),
+                    height: 1.35,
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        g.term,
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: _hex(palette.primaryText),
+                ),
+                const SizedBox(height: 12),
+              ],
+              if (inspectedStory != null && inspectedRetracted) ...[
+                _amberRuleInset(
+                  palette: palette,
+                  title: 'Retracted dispatch',
+                  body: inspectedStory.correctionNote ?? 'This research summary was retracted and removed from active reading.',
+                ),
+                const SizedBox(height: 16),
+              ] else if (inspectedStory != null) ...[
+                _amberRuleInset(
+                  palette: palette,
+                  title: 'What is still missing',
+                  body: inspectedStory.whatsMissing,
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  'GLOSSARY TERMS',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 0.4,
+                    color: _hex(palette.primaryText),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                for (final g in inspectedStory.glossary)
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: _hex(palette.card),
+                      borderRadius: BorderRadius.circular(_radiusSm),
+                      border: Border.all(color: _hex(palette.controlBorder)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          g.term,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: _hex(palette.primaryText),
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        g.definition,
-                        style: TextStyle(fontSize: 13, color: secondaryText),
-                      ),
-                    ],
+                        const SizedBox(height: 4),
+                        Text(
+                          g.definition,
+                          style: TextStyle(fontSize: 13, color: secondaryText),
+                        ),
+                      ],
+                    ),
                   ),
+                const SizedBox(height: 8),
+              ] else ...[
+                _amberRuleInset(
+                  palette: palette,
+                  title: 'Offline field guide ready',
+                  body:
+                      '${activeLifelines.length} programs, ${resets.length} grounded resets, and ${widget.seedBundle.scripts.length} boundary scripts are stored on this device.',
                 ),
-              const SizedBox(height: 8),
+                const SizedBox(height: 16),
+              ],
+            ] else if (_pillarIndex == 1) ...[
+              _amberRuleInset(
+                palette: palette,
+                title: 'Lifelines index',
+                body:
+                    'Showing ${visibleLifelines.length} of ${activeLifelines.length} vetted US programs. Always verify fund openings directly on the official site before applying.',
+              ),
+              const SizedBox(height: 16),
+            ] else if (_pillarIndex == 2) ...[
+              _amberRuleInset(
+                palette: palette,
+                title: 'Quiet clinic pacer',
+                body: selectedReset != null
+                    ? '${selectedReset.title}. Use Start silent pacer in quiet rooms with no audio or haptics. ${_cadenceLabel(selectedReset.hapticPattern)}.'
+                    : 'Use Start silent pacer in quiet rooms with no audio or haptics.',
+              ),
+              const SizedBox(height: 16),
             ] else ...[
               _amberRuleInset(
                 palette: palette,
-                title: 'Offline field guide ready',
+                title: 'Stored only on this device',
                 body:
-                    '${_activeLifelines.length} programs, ${_activeResets.length} grounded resets, and ${widget.seedBundle.scripts.length} boundary scripts are stored on this device.',
+                    '${_resolvedSavedStories.length} saved dispatches, ${_state.questions.length} clinic questions, and ${widget.seedBundle.scripts.length} customizable boundary replies stay strictly local.',
               ),
               const SizedBox(height: 16),
             ],
@@ -1460,6 +1736,13 @@ final class _ChairsideAppState extends State<ChairsideApp>
     );
   }
 
+  String _correctionActionLabel(String actionKind) => switch (actionKind) {
+    'retract-story' || 'retract-item' => 'Retraction',
+    'correct-story' => 'Correction',
+    'retire-lifeline' => 'Program retired',
+    _ => 'Update',
+  };
+
   Widget _buildPillarScroll(
     ChairsidePalette palette,
     double scale,
@@ -1496,6 +1779,22 @@ final class _ChairsideAppState extends State<ChairsideApp>
             ),
             const SizedBox(height: 10),
           ],
+          if (_storageNotice != null)
+            _buildNoticeBanner(
+              palette: palette,
+              message: _storageNotice!,
+              onDismiss: () => setState(() => _storageNotice = null),
+            ),
+          if (_externalLinkNotice != null && _sheet == _UtilitySheet.none)
+            _buildNoticeBanner(
+              palette: palette,
+              message: _externalLinkNotice!,
+              copyText: _externalLinkUrl,
+              onDismiss: () => setState(() {
+                _externalLinkNotice = null;
+                _externalLinkUrl = null;
+              }),
+            ),
           content,
         ],
       ),
@@ -1506,6 +1805,9 @@ final class _ChairsideAppState extends State<ChairsideApp>
     final ordered = _sm.orderStoriesForLens(_activeStories, _state.lens);
     final rawTitleSize = 28.0 * scale;
     final cappedTitle = rawTitleSize > 52.0 ? 52.0 : rawTitleSize;
+    final showLoadingState =
+        ordered.isEmpty &&
+        (_isHydrating || (_refreshingEdition && _liveEdition == null));
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1546,12 +1848,63 @@ final class _ChairsideAppState extends State<ChairsideApp>
               color: _hex(palette.secondaryText),
             ),
           ),
+          if (_editionLoadFailed &&
+              !_refreshingEdition &&
+              widget.editionClient != null) ...[
+            const SizedBox(height: 6),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: _outlinedActionButton(
+                palette: palette,
+                label: 'Try again',
+                icon: CupertinoIcons.refresh,
+                minHeight: 44,
+                onTap: _refreshEdition,
+              ),
+            ),
+          ],
           const SizedBox(height: 8),
         ],
         const SizedBox(height: 6),
         _buildLensSegmentedBar(palette, compact),
         const SizedBox(height: 18),
-        if (ordered.isEmpty)
+        if (showLoadingState)
+          _paperCard(
+            palette,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'PREPARING EDITION',
+                  style: TextStyle(
+                    fontFamily: 'JetBrains Mono',
+                    fontSize: 12,
+                    color: _hex(palette.accentSecondary),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Loading your reading room...',
+                  style: TextStyle(
+                    fontFamily: 'Newsreader',
+                    fontSize: 22,
+                    fontWeight: FontWeight.w500,
+                    color: _hex(palette.primaryText),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Checking saved preferences and your local verified edition.',
+                  style: TextStyle(
+                    fontSize: 15,
+                    height: 1.55,
+                    color: _hex(palette.secondaryText),
+                  ),
+                ),
+              ],
+            ),
+          )
+        else if (ordered.isEmpty)
           _paperCard(
             palette,
             child: Column(
@@ -1595,13 +1948,13 @@ final class _ChairsideAppState extends State<ChairsideApp>
                       palette: palette,
                       label: 'Open Lifelines',
                       icon: CupertinoIcons.archivebox,
-                      onTap: () => setState(() => _pillarIndex = 1),
+                      onTap: () => _selectPillar(1),
                     ),
                     _outlinedActionButton(
                       palette: palette,
                       label: 'Open Resets',
                       icon: CupertinoIcons.waveform_path,
-                      onTap: () => setState(() => _pillarIndex = 2),
+                      onTap: () => _selectPillar(2),
                     ),
                   ],
                 ),
@@ -1631,7 +1984,7 @@ final class _ChairsideAppState extends State<ChairsideApp>
                   Padding(
                     padding: const EdgeInsets.only(bottom: 8),
                     child: Text(
-                      '${c.targetTitle ?? c.targetId} (${c.actionKind}): ${c.publicNote}',
+                      '${c.targetTitle ?? c.targetId} (${_correctionActionLabel(c.actionKind)}): ${c.publicNote}',
                       style: TextStyle(
                         fontSize: 14,
                         height: 1.45,
@@ -1755,331 +2108,340 @@ final class _ChairsideAppState extends State<ChairsideApp>
       PerspectiveLens.inTreatment => !story.supportiveCare,
     };
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 16),
-      decoration: BoxDecoration(
-        color: _hex(palette.card),
-        borderRadius: BorderRadius.circular(_radiusXs),
-        border: Border.all(color: _hex(palette.controlBorder)),
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(_radiusXs),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Container(
-              height: 2,
-              color: isRetracted
-                  ? _hex(palette.statusPaused)
-                  : _hex(palette.primaryText),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(18),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 8,
-                    runSpacing: 6,
-                    children: [
-                      _stampBadge(
-                        label: isRetracted ? 'Retracted' : story.badge,
-                        color: isRetracted
-                            ? _hex(palette.statusPaused)
-                            : _hex(palette.accentSecondary),
-                      ),
-                      Text(
-                        story.publishedDate != null
-                            ? '${story.publishedDate} - STAGE ${story.evidenceStage.stepIndex}/4'
-                            : 'STAGE ${story.evidenceStage.stepIndex} / 4',
-                        style: TextStyle(
-                          fontFamily: 'JetBrains Mono',
-                          fontSize: 12,
-                          color: _hex(palette.secondaryText),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    story.headline,
-                    style: TextStyle(
-                      fontFamily: 'Newsreader',
-                      fontSize: 24,
-                      fontWeight: FontWeight.w500,
-                      color: _hex(palette.primaryText),
-                      height: 1.2,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  if (isRetracted) ...[
-                    _amberRuleInset(
-                      palette: palette,
-                      title: 'Retraction notice',
-                      body: story.correctionNote ?? 'This research summary was retracted and removed from active reading.',
-                    ),
-                    const SizedBox(height: 12),
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onTap: () => _focusStory(story.id),
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 16),
+        decoration: BoxDecoration(
+          color: _hex(palette.card),
+          borderRadius: BorderRadius.circular(_radiusXs),
+          border: Border.all(color: _hex(palette.controlBorder)),
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(_radiusXs),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(
+                height: 2,
+                color: isRetracted
+                    ? _hex(palette.statusPaused)
+                    : _hex(palette.primaryText),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(18),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
                     Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       spacing: 8,
-                      runSpacing: 8,
+                      runSpacing: 6,
                       children: [
-                        _outlinedActionButton(
-                          palette: palette,
-                          label: 'View source record',
-                          icon: CupertinoIcons.arrow_up_right_square,
-                          onTap: () => _openExternal(story.sourceUrl),
+                        _stampBadge(
+                          label: isRetracted ? 'Retracted' : story.badge,
+                          color: isRetracted
+                              ? _hex(palette.statusPaused)
+                              : _hex(palette.accentSecondary),
                         ),
-                        if (saved)
-                          _outlinedActionButton(
-                            palette: palette,
-                            label: 'Remove saved',
-                            icon: CupertinoIcons.bookmark_fill,
-                            onTap: () => _toggleBookmarkStory(story),
+                        Text(
+                          story.publishedDate != null
+                              ? '${story.publishedDate} - STAGE ${story.evidenceStage.stepIndex}/4'
+                              : 'STAGE ${story.evidenceStage.stepIndex} / 4',
+                          style: TextStyle(
+                            fontFamily: 'JetBrains Mono',
+                            fontSize: 12,
+                            color: _hex(palette.secondaryText),
                           ),
+                        ),
                       ],
                     ),
-                  ] else ...[
-                    if (story.correctionNote != null &&
-                        story.correctionNote!.isNotEmpty) ...[
-                      _amberRuleInset(
-                        palette: palette,
-                        title: 'Correction note',
-                        body: story.correctionNote!,
-                      ),
-                      const SizedBox(height: 12),
-                    ],
-                    _buildEvidenceMeter(palette, story.evidenceStage),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 10),
                     Text(
-                      story.whyItMatters,
+                      story.headline,
                       style: TextStyle(
-                        fontSize: 16,
-                        height: 1.55,
+                        fontFamily: 'Newsreader',
+                        fontSize: 24,
+                        fontWeight: FontWeight.w500,
                         color: _hex(palette.primaryText),
+                        height: 1.2,
                       ),
-                    ),
-                    const SizedBox(height: 10),
-                    for (final takeaway in story.takeaways)
-                      Container(
-                        margin: const EdgeInsets.only(bottom: 6),
-                        padding: EdgeInsets.only(
-                          left: lensHighlightsStory ? 10 : 0,
-                        ),
-                        decoration: lensHighlightsStory
-                            ? BoxDecoration(
-                                border: Border(
-                                  left: BorderSide(
-                                    color:
-                                        _state.lens ==
-                                            PerspectiveLens.besideSomeone
-                                        ? _hex(palette.accentSecondary)
-                                        : _hex(palette.accentPrimary),
-                                    width: 3,
-                                  ),
-                                ),
-                              )
-                            : null,
-                        child: Text(
-                          '${takeaway.label}: ${takeaway.text}',
-                          style: TextStyle(
-                            color: _hex(palette.secondaryText),
-                            fontSize: 14,
-                            height: 1.5,
-                          ),
-                        ),
-                      ),
-                    const SizedBox(height: 10),
-                    _amberRuleInset(
-                      palette: palette,
-                      title: 'What is still missing',
-                      body: story.whatsMissing,
                     ),
                     const SizedBox(height: 12),
-                    Container(
-                      decoration: BoxDecoration(
-                        color: _hex(palette.sheet),
-                        borderRadius: BorderRadius.circular(_radiusSm),
-                        border: Border.all(color: _hex(palette.controlBorder)),
+                    if (isRetracted) ...[
+                      _amberRuleInset(
+                        palette: palette,
+                        title: 'Retraction notice',
+                        body: story.correctionNote ?? 'This research summary was retracted and removed from active reading.',
                       ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                      const SizedBox(height: 12),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
                         children: [
-                          CupertinoButton(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 12,
+                          _outlinedActionButton(
+                            palette: palette,
+                            label: 'View source record',
+                            icon: CupertinoIcons.arrow_up_right_square,
+                            onTap: () => _openExternal(story.sourceUrl),
+                          ),
+                          if (saved)
+                            _outlinedActionButton(
+                              palette: palette,
+                              label: 'Remove saved',
+                              icon: CupertinoIcons.bookmark_fill,
+                              onTap: () => _toggleBookmarkStory(story),
                             ),
-                            onPressed: () => setState(() {
-                              if (!expanded) {
-                                _expandedStoryIds.add(story.id);
-                              } else {
-                                _expandedStoryIds.remove(story.id);
-                              }
-                            }),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    expanded
-                                        ? 'Hide study notes and glossary'
-                                        : 'How it worked and glossary',
-                                    style: TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w600,
-                                      color: _hex(palette.primaryText),
+                        ],
+                      ),
+                    ] else ...[
+                      if (story.correctionNote != null &&
+                          story.correctionNote!.isNotEmpty) ...[
+                        _amberRuleInset(
+                          palette: palette,
+                          title: 'Correction note',
+                          body: story.correctionNote!,
+                        ),
+                        const SizedBox(height: 12),
+                      ],
+                      _buildEvidenceMeter(palette, story.evidenceStage),
+                      const SizedBox(height: 14),
+                      Text(
+                        story.whyItMatters,
+                        style: TextStyle(
+                          fontSize: 16,
+                          height: 1.55,
+                          color: _hex(palette.primaryText),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      for (final takeaway in story.takeaways)
+                        Container(
+                          margin: const EdgeInsets.only(bottom: 6),
+                          padding: EdgeInsets.only(
+                            left: lensHighlightsStory ? 10 : 0,
+                          ),
+                          decoration: lensHighlightsStory
+                              ? BoxDecoration(
+                                  border: Border(
+                                    left: BorderSide(
+                                      color:
+                                          _state.lens ==
+                                              PerspectiveLens.besideSomeone
+                                          ? _hex(palette.accentSecondary)
+                                          : _hex(palette.accentPrimary),
+                                      width: 3,
                                     ),
                                   ),
-                                ),
-                                Icon(
-                                  expanded
-                                      ? CupertinoIcons.chevron_up
-                                      : CupertinoIcons.chevron_down,
-                                  size: 16,
-                                  color: _hex(palette.accentPrimary),
-                                ),
-                              ],
+                                )
+                              : null,
+                          child: Text(
+                            '${takeaway.label}: ${takeaway.text}',
+                            style: TextStyle(
+                              color: _hex(palette.secondaryText),
+                              fontSize: 14,
+                              height: 1.5,
                             ),
                           ),
-                          if (expanded)
-                            Container(
-                              padding: const EdgeInsets.fromLTRB(
-                                14,
-                                10,
-                                14,
-                                14,
+                        ),
+                      const SizedBox(height: 10),
+                      _amberRuleInset(
+                        palette: palette,
+                        title: 'What is still missing',
+                        body: story.whatsMissing,
+                      ),
+                      const SizedBox(height: 12),
+                      Container(
+                        decoration: BoxDecoration(
+                          color: _hex(palette.sheet),
+                          borderRadius: BorderRadius.circular(_radiusSm),
+                          border: Border.all(
+                            color: _hex(palette.controlBorder),
+                          ),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            CupertinoButton(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 12,
                               ),
-                              decoration: BoxDecoration(
-                                border: Border(
-                                  top: BorderSide(
-                                    color: _hex(palette.controlBorder),
-                                  ),
-                                ),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
+                              onPressed: () => setState(() {
+                                _state = _state.copyWith(
+                                  focusedStoryId: story.id,
+                                );
+                                if (!expanded) {
+                                  _expandedStoryIds.add(story.id);
+                                } else {
+                                  _expandedStoryIds.remove(story.id);
+                                }
+                              }),
+                              child: Row(
                                 children: [
-                                  Text(
-                                    story.howItWorks,
-                                    style: TextStyle(
-                                      fontSize: 14,
-                                      color: _hex(palette.primaryText),
-                                      height: 1.5,
+                                  Expanded(
+                                    child: Text(
+                                      expanded
+                                          ? 'Hide study notes and glossary'
+                                          : 'How it worked and glossary',
+                                      style: TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w600,
+                                        color: _hex(palette.primaryText),
+                                      ),
                                     ),
                                   ),
-                                  for (final g in story.glossary) ...[
-                                    const SizedBox(height: 8),
-                                    Text(
-                                      '${g.term}: ${g.definition}',
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        color: _hex(palette.secondaryText),
-                                      ),
-                                    ),
-                                  ],
-                                  if (story.sourceCredit.isNotEmpty) ...[
-                                    const SizedBox(height: 8),
-                                    Text(
-                                      story.sourceCredit,
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: _hex(palette.secondaryText),
-                                      ),
-                                    ),
-                                  ],
+                                  Icon(
+                                    expanded
+                                        ? CupertinoIcons.chevron_up
+                                        : CupertinoIcons.chevron_down,
+                                    size: 16,
+                                    color: _hex(palette.accentPrimary),
+                                  ),
                                 ],
                               ),
                             ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    _outlinedActionButton(
-                      palette: palette,
-                      label: 'Read primary source',
-                      icon: CupertinoIcons.arrow_up_right_square,
-                      onTap: () => _openExternal(story.sourceUrl),
-                    ),
-                    const SizedBox(height: 10),
-                    if (compact)
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          _primaryActionButton(
-                            palette: palette,
-                            label: alreadyAdded
-                                ? 'Added to Visit Prep'
-                                : 'Add question to Visit Prep',
-                            icon: CupertinoIcons.bookmark,
-                            onTap: () {
-                              if (alreadyAdded ||
-                                  defaultQuestion.runes.length >
-                                      ChairsideState.maxQuestionRunes) {
-                                return;
-                              }
-                              setState(
-                                () => _state = _sm.addQuestion(
-                                  _state,
-                                  defaultQuestion,
+                            if (expanded)
+                              Container(
+                                padding: const EdgeInsets.fromLTRB(
+                                  14,
+                                  10,
+                                  14,
+                                  14,
                                 ),
-                              );
-                              unawaited(_persistState());
-                            },
-                          ),
-                          const SizedBox(height: 8),
-                          _outlinedActionButton(
-                            palette: palette,
-                            label: saved ? 'Saved' : 'Save',
-                            icon: saved
-                                ? CupertinoIcons.bookmark_fill
-                                : CupertinoIcons.bookmark,
-                            onTap: () => _toggleBookmarkStory(story),
-                          ),
-                        ],
-                      )
-                    else
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _primaryActionButton(
+                                decoration: BoxDecoration(
+                                  border: Border(
+                                    top: BorderSide(
+                                      color: _hex(palette.controlBorder),
+                                    ),
+                                  ),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      story.howItWorks,
+                                      style: TextStyle(
+                                        fontSize: 14,
+                                        color: _hex(palette.primaryText),
+                                        height: 1.5,
+                                      ),
+                                    ),
+                                    for (final g in story.glossary) ...[
+                                      const SizedBox(height: 8),
+                                      Text(
+                                        '${g.term}: ${g.definition}',
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          color: _hex(palette.secondaryText),
+                                        ),
+                                      ),
+                                    ],
+                                    if (story.sourceCredit.isNotEmpty) ...[
+                                      const SizedBox(height: 8),
+                                      Text(
+                                        story.sourceCredit,
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: _hex(palette.secondaryText),
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      _outlinedActionButton(
+                        palette: palette,
+                        label: 'Read primary source',
+                        icon: CupertinoIcons.arrow_up_right_square,
+                        onTap: () => _openExternal(story.sourceUrl),
+                      ),
+                      const SizedBox(height: 10),
+                      if (compact)
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _primaryActionButton(
                               palette: palette,
                               label: alreadyAdded
                                   ? 'Added to Visit Prep'
                                   : 'Add question to Visit Prep',
                               icon: CupertinoIcons.bookmark,
                               onTap: () {
+                                _focusStory(story.id);
                                 if (alreadyAdded ||
                                     defaultQuestion.runes.length >
                                         ChairsideState.maxQuestionRunes) {
                                   return;
                                 }
                                 setState(
-                                  () => _state = _sm.addQuestion(
-                                    _state,
-                                    defaultQuestion,
-                                  ),
+                                  () => _state = _sm
+                                      .addQuestion(_state, defaultQuestion)
+                                      .copyWith(focusedStoryId: story.id),
                                 );
                                 unawaited(_persistState());
                               },
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                          _outlinedActionButton(
-                            palette: palette,
-                            label: saved ? 'Saved' : 'Save',
-                            icon: saved
-                                ? CupertinoIcons.bookmark_fill
-                                : CupertinoIcons.bookmark,
-                            onTap: () => _toggleBookmarkStory(story),
-                          ),
-                        ],
-                      ),
+                            const SizedBox(height: 8),
+                            _outlinedActionButton(
+                              palette: palette,
+                              label: saved ? 'Saved' : 'Save',
+                              icon: saved
+                                  ? CupertinoIcons.bookmark_fill
+                                  : CupertinoIcons.bookmark,
+                              onTap: () => _toggleBookmarkStory(story),
+                            ),
+                          ],
+                        )
+                      else
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _primaryActionButton(
+                                palette: palette,
+                                label: alreadyAdded
+                                    ? 'Added to Visit Prep'
+                                    : 'Add question to Visit Prep',
+                                icon: CupertinoIcons.bookmark,
+                                onTap: () {
+                                  _focusStory(story.id);
+                                  if (alreadyAdded ||
+                                      defaultQuestion.runes.length >
+                                          ChairsideState.maxQuestionRunes) {
+                                    return;
+                                  }
+                                  setState(
+                                    () => _state = _sm
+                                        .addQuestion(_state, defaultQuestion)
+                                        .copyWith(focusedStoryId: story.id),
+                                  );
+                                  unawaited(_persistState());
+                                },
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            _outlinedActionButton(
+                              palette: palette,
+                              label: saved ? 'Saved' : 'Save',
+                              icon: saved
+                                  ? CupertinoIcons.bookmark_fill
+                                  : CupertinoIcons.bookmark,
+                              onTap: () => _toggleBookmarkStory(story),
+                            ),
+                          ],
+                        ),
+                    ],
                   ],
-                ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -2240,6 +2602,9 @@ final class _ChairsideAppState extends State<ChairsideApp>
 
   Widget _buildLifelines(ChairsidePalette palette, bool compact) {
     final all = _activeLifelines;
+    final kidsCount = all
+        .where((item) => item.kidsOnly || item.category == 'kids_at_home')
+        .length;
     final eligibleAllCount = _sm.filterLifelines(_state, all).length;
     final visible = _sm.filterLifelines(
       _state,
@@ -2266,9 +2631,26 @@ final class _ChairsideAppState extends State<ChairsideApp>
               for (final cat in _lifelineCategories) ...[
                 _pillButton(
                   palette: palette,
-                  label: cat.$1 == 'all' ? 'All ($eligibleAllCount)' : cat.$2,
+                  label: switch (cat.$1) {
+                    'all' => 'All ($eligibleAllCount)',
+                    'kids_at_home' => 'Kids at home ($kidsCount)',
+                    _ => cat.$2,
+                  },
                   selected: _lifelineCategory == cat.$1,
-                  onTap: () => setState(() => _lifelineCategory = cat.$1),
+                  onTap: () {
+                    var shouldPersist = false;
+                    setState(() {
+                      _lifelineCategory = cat.$1;
+                      if (cat.$1 == 'kids_at_home' &&
+                          !_state.includeKidsPrograms) {
+                        _state = _sm.setIncludeKidsPrograms(_state, true);
+                        shouldPersist = true;
+                      }
+                    });
+                    if (shouldPersist) {
+                      unawaited(_persistState());
+                    }
+                  },
                 ),
                 const SizedBox(width: 8),
               ],
@@ -2292,12 +2674,13 @@ final class _ChairsideAppState extends State<ChairsideApp>
             child: CupertinoButton(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               onPressed: () {
-                setState(
-                  () => _state = _sm.setIncludeKidsPrograms(
-                    _state,
-                    !_state.includeKidsPrograms,
-                  ),
-                );
+                final nextEnabled = !_state.includeKidsPrograms;
+                setState(() {
+                  _state = _sm.setIncludeKidsPrograms(_state, nextEnabled);
+                  if (!nextEnabled && _lifelineCategory == 'kids_at_home') {
+                    _lifelineCategory = 'all';
+                  }
+                });
                 unawaited(_persistState());
               },
               child: Row(
@@ -2312,7 +2695,9 @@ final class _ChairsideAppState extends State<ChairsideApp>
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      compact ? 'Kids at home' : AppCopy.kidsToggleLabel,
+                      compact
+                          ? 'Include kids programs'
+                          : AppCopy.kidsToggleLabel,
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
@@ -2337,7 +2722,16 @@ final class _ChairsideAppState extends State<ChairsideApp>
             ),
           ),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 6),
+        Text(
+          '${all.length} vetted US programs total ($kidsCount kids-at-home).',
+          style: TextStyle(
+            fontFamily: 'JetBrains Mono',
+            fontSize: 12,
+            color: _hex(palette.secondaryText),
+          ),
+        ),
+        const SizedBox(height: 12),
         for (final item in visible) _buildLifelineCard(palette, item),
       ],
     );
@@ -2443,35 +2837,12 @@ final class _ChairsideAppState extends State<ChairsideApp>
     );
   }
 
-  double _pacerWidthFactor(GroundedReset reset, bool reduceMotion) {
-    if (reduceMotion) return 0.5;
-    if (!_pacerRunning && !_voicePlaying && !_hapticEnabled) return 0.4;
-    final p = reset.hapticPattern;
-    final cycleMs = p.inhaleMs + p.topUpInhaleMs + p.exhaleMs + p.pauseMs;
-    if (cycleMs <= 0) return 0.5;
-    final t = _pacerElapsedMs % cycleMs;
-    if (t < p.inhaleMs) {
-      return 0.18 + 0.62 * (t / p.inhaleMs);
-    }
-    final afterInhale = t - p.inhaleMs;
-    if (p.topUpInhaleMs > 0 && afterInhale < p.topUpInhaleMs) {
-      return 0.80 + 0.16 * (afterInhale / p.topUpInhaleMs);
-    }
-    final afterTopUp = afterInhale - p.topUpInhaleMs;
-    if (afterTopUp < p.exhaleMs) {
-      final peak = p.topUpInhaleMs > 0 ? 0.96 : 0.80;
-      return peak - (peak - 0.18) * (afterTopUp / p.exhaleMs);
-    }
-    return 0.18;
-  }
-
   Widget _buildResets(ChairsidePalette palette, bool compact) {
     final resets = _activeResets;
     final idx = _selectedResetIndex < resets.length ? _selectedResetIndex : 0;
     final reset = resets[idx];
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final durLabel = _formatDuration(reset.durationSeconds);
-    final elapsedLabel = _formatDuration(_pacerElapsedMs ~/ 1000);
     final trackLabel = 'TRACK ${(idx + 1).toString().padLeft(2, '0')}';
     final hasAudio = reset.audio != null;
     final isCached = hasAudio && _cachedAudioUrls.contains(reset.audio!.url);
@@ -2644,15 +3015,17 @@ final class _ChairsideAppState extends State<ChairsideApp>
                           ),
                         ],
                       ),
-                    if (_pacerRunning && !_voicePlaying && !_hapticEnabled) ...[
-                      const SizedBox(height: 8),
-                      _outlinedActionButton(
-                        palette: palette,
-                        label: 'Stop pacer',
-                        icon: CupertinoIcons.stop_circle,
-                        onTap: () => setState(_stopResetPlayback),
-                      ),
-                    ],
+                    const SizedBox(height: 8),
+                    _outlinedActionButton(
+                      palette: palette,
+                      label: _pacerRunning
+                          ? 'Pause pacer'
+                          : 'Start silent pacer',
+                      icon: _pacerRunning
+                          ? CupertinoIcons.pause_circle
+                          : CupertinoIcons.waveform_path,
+                      onTap: () => _toggleSilentPacer(reset, reduceMotion),
+                    ),
                     if (_voiceStatus != null) ...[
                       const SizedBox(height: 8),
                       Text(
@@ -2665,55 +3038,18 @@ final class _ChairsideAppState extends State<ChairsideApp>
                       ),
                     ],
                     const SizedBox(height: 12),
-                    Wrap(
-                      alignment: WrapAlignment.spaceBetween,
-                      spacing: 8,
-                      runSpacing: 2,
-                      children: [
-                        Text(
-                          _cadenceLabel(reset.hapticPattern),
-                          style: TextStyle(
-                            fontFamily: 'JetBrains Mono',
-                            fontSize: 12,
-                            color: _hex(palette.secondaryText),
-                          ),
-                        ),
-                        Text(
-                          '$elapsedLabel / $durLabel',
-                          style: TextStyle(
-                            fontFamily: 'JetBrains Mono',
-                            fontSize: 12,
-                            color: _hex(palette.secondaryText),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Semantics(
-                      label: reduceMotion
-                          ? 'Static Horizon Pacer bar for reduced motion'
-                          : 'Horizon Pacer breathing bar',
-                      child: Container(
-                        height: 12,
-                        width: double.infinity,
-                        alignment: Alignment.centerLeft,
-                        decoration: BoxDecoration(
-                          color: _hex(palette.canvas),
-                          borderRadius: BorderRadius.circular(_radiusPill),
-                          border: Border.all(
-                            color: _hex(palette.controlBorder),
-                          ),
-                        ),
-                        child: FractionallySizedBox(
-                          widthFactor: _pacerWidthFactor(reset, reduceMotion),
-                          child: Container(
-                            decoration: BoxDecoration(
-                              color: _hex(palette.accentSecondary),
-                              borderRadius: BorderRadius.circular(_radiusPill),
-                            ),
-                          ),
-                        ),
-                      ),
+                    HorizonPacerBar(
+                      reset: reset,
+                      elapsedMs: _pacerElapsedMs,
+                      isActive:
+                          _pacerRunning || _voicePlaying || _hapticEnabled,
+                      reduceMotion: reduceMotion,
+                      cadenceLabel: _cadenceLabel(reset.hapticPattern),
+                      durationLabel: durLabel,
+                      trackColor: _hex(palette.canvas),
+                      borderColor: _hex(palette.controlBorder),
+                      fillColor: _hex(palette.accentSecondary),
+                      labelColor: _hex(palette.secondaryText),
                     ),
                   ],
                 ),
@@ -3063,12 +3399,87 @@ final class _ChairsideAppState extends State<ChairsideApp>
                   },
                 ),
               ),
+              const SizedBox(height: 12),
+              _notebookSection(
+                palette: palette,
+                heading: 'Two things today',
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    CupertinoTextField(
+                      controller: _urgentOneController,
+                      placeholder: 'Urgent item 1 (optional)',
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: _hex(palette.canvas),
+                        borderRadius: BorderRadius.circular(_radiusSm),
+                        border: Border.all(color: _hex(palette.controlBorder)),
+                      ),
+                      style: TextStyle(
+                        fontSize: 14,
+                        color: _hex(palette.primaryText),
+                      ),
+                      onChanged: (_) => _updateTriageFromControllers(),
+                    ),
+                    const SizedBox(height: 8),
+                    CupertinoTextField(
+                      controller: _urgentTwoController,
+                      placeholder: 'Urgent item 2 (optional)',
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: _hex(palette.canvas),
+                        borderRadius: BorderRadius.circular(_radiusSm),
+                        border: Border.all(color: _hex(palette.controlBorder)),
+                      ),
+                      style: TextStyle(
+                        fontSize: 14,
+                        color: _hex(palette.primaryText),
+                      ),
+                      onChanged: (_) => _updateTriageFromControllers(),
+                    ),
+                    const SizedBox(height: 8),
+                    CupertinoTextField(
+                      controller: _delegateController,
+                      placeholder: 'Delegate to someone else (optional)',
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: _hex(palette.canvas),
+                        borderRadius: BorderRadius.circular(_radiusSm),
+                        border: Border.all(color: _hex(palette.controlBorder)),
+                      ),
+                      style: TextStyle(
+                        fontSize: 14,
+                        color: _hex(palette.primaryText),
+                      ),
+                      onChanged: (_) => _updateTriageFromControllers(),
+                    ),
+                    const SizedBox(height: 8),
+                    CupertinoTextField(
+                      controller: _leaveUndoneController,
+                      placeholder: AppCopy.leaveUndoneLabel,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: _hex(palette.canvas),
+                        borderRadius: BorderRadius.circular(_radiusSm),
+                        border: Border.all(color: _hex(palette.controlBorder)),
+                      ),
+                      style: TextStyle(
+                        fontSize: 14,
+                        color: _hex(palette.primaryText),
+                      ),
+                      onChanged: (_) => _updateTriageFromControllers(),
+                    ),
+                  ],
+                ),
+              ),
               const SizedBox(height: 14),
               _primaryActionButton(
                 palette: palette,
-                label: 'Export 1-page print PDF',
+                label: _isExportingPdf
+                    ? 'Preparing PDF...'
+                    : 'Export 1-page print PDF',
                 icon: CupertinoIcons.printer,
-                onTap: _exportVisitPrepPdf,
+                onTap: _isExportingPdf ? () {} : _exportVisitPrepPdf,
               ),
               if (_pdfStatus != null) ...[
                 const SizedBox(height: 8),
@@ -3108,29 +3519,67 @@ final class _ChairsideAppState extends State<ChairsideApp>
               ? Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _tokenField(palette, 'Name', _nameTokenController),
+                    _tokenField(
+                      palette,
+                      'Name',
+                      _nameTokenController,
+                      placeholder: 'Recipient',
+                    ),
                     const SizedBox(height: 8),
                     _tokenField(palette, 'Partner', _partnerTokenController),
+                    const SizedBox(height: 8),
+                    _tokenField(
+                      palette,
+                      'Helper',
+                      _helperTokenController,
+                      placeholder: 'Point person',
+                    ),
                     const SizedBox(height: 8),
                     _tokenField(palette, 'Day', _dayTokenController),
                   ],
                 )
-              : Row(
+              : Column(
                   children: [
-                    Expanded(
-                      child: _tokenField(palette, 'Name', _nameTokenController),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _tokenField(
+                            palette,
+                            'Name',
+                            _nameTokenController,
+                            placeholder: 'Recipient',
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _tokenField(
+                            palette,
+                            'Partner',
+                            _partnerTokenController,
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _tokenField(
-                        palette,
-                        'Partner',
-                        _partnerTokenController,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _tokenField(palette, 'Day', _dayTokenController),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _tokenField(
+                            palette,
+                            'Helper',
+                            _helperTokenController,
+                            placeholder: 'Point person',
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _tokenField(
+                            palette,
+                            'Day',
+                            _dayTokenController,
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
@@ -3167,21 +3616,96 @@ final class _ChairsideAppState extends State<ChairsideApp>
                   ),
                 ),
                 const SizedBox(height: 10),
-                _outlinedActionButton(
-                  palette: palette,
-                  label: _copiedScriptIds.contains(script.id)
-                      ? 'Copied reply'
-                      : 'Copy text reply',
-                  icon: CupertinoIcons.doc_on_doc,
-                  onTap: () async {
-                    final text = _sm.interpolateScript(_state, script.body);
-                    await Clipboard.setData(ClipboardData(text: text));
-                    await widget.hostBridge.share(text);
-                    if (mounted) {
-                      setState(() => _copiedScriptIds.add(script.id));
-                    }
-                  },
-                ),
+                if (compact)
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _outlinedActionButton(
+                        palette: palette,
+                        label: _copiedScriptIds.contains(script.id)
+                            ? 'Copied reply'
+                            : 'Copy text reply',
+                        icon: CupertinoIcons.doc_on_doc,
+                        onTap: () async {
+                          final text = _sm.interpolateScript(
+                            _state,
+                            script.body,
+                          );
+                          await Clipboard.setData(ClipboardData(text: text));
+                          if (mounted) {
+                            setState(() {
+                              _copiedScriptIds.add(script.id);
+                              _copiedNoticeScriptId = script.id;
+                            });
+                          }
+                        },
+                      ),
+                      const SizedBox(height: 8),
+                      _outlinedActionButton(
+                        palette: palette,
+                        label: 'Share...',
+                        icon: CupertinoIcons.share,
+                        onTap: () async {
+                          final text = _sm.interpolateScript(
+                            _state,
+                            script.body,
+                          );
+                          await widget.hostBridge.share(text);
+                        },
+                      ),
+                    ],
+                  )
+                else
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _outlinedActionButton(
+                          palette: palette,
+                          label: _copiedScriptIds.contains(script.id)
+                              ? 'Copied reply'
+                              : 'Copy text reply',
+                          icon: CupertinoIcons.doc_on_doc,
+                          onTap: () async {
+                            final text = _sm.interpolateScript(
+                              _state,
+                              script.body,
+                            );
+                            await Clipboard.setData(ClipboardData(text: text));
+                            if (mounted) {
+                              setState(() {
+                                _copiedScriptIds.add(script.id);
+                                _copiedNoticeScriptId = script.id;
+                              });
+                            }
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      _outlinedActionButton(
+                        palette: palette,
+                        label: 'Share...',
+                        icon: CupertinoIcons.share,
+                        onTap: () async {
+                          final text = _sm.interpolateScript(
+                            _state,
+                            script.body,
+                          );
+                          await widget.hostBridge.share(text);
+                        },
+                      ),
+                    ],
+                  ),
+                if (_copiedNoticeScriptId == script.id) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    'Copied to clipboard.',
+                    style: TextStyle(
+                      fontFamily: 'JetBrains Mono',
+                      fontSize: 12,
+                      color: _hex(palette.accentSecondary),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -3239,8 +3763,9 @@ final class _ChairsideAppState extends State<ChairsideApp>
   Widget _tokenField(
     ChairsidePalette palette,
     String keyName,
-    TextEditingController controller,
-  ) {
+    TextEditingController controller, {
+    String? placeholder,
+  }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -3255,7 +3780,7 @@ final class _ChairsideAppState extends State<ChairsideApp>
         const SizedBox(height: 4),
         CupertinoTextField(
           controller: controller,
-          placeholder: keyName,
+          placeholder: placeholder ?? keyName,
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
           decoration: BoxDecoration(
             color: _hex(palette.canvas),
@@ -3266,6 +3791,8 @@ final class _ChairsideAppState extends State<ChairsideApp>
           onChanged: (value) {
             setState(() {
               _state = _sm.updateScriptToken(_state, keyName, value);
+              _copiedScriptIds.clear();
+              _copiedNoticeScriptId = null;
             });
             _schedulePersistState();
           },
@@ -3324,7 +3851,7 @@ final class _ChairsideAppState extends State<ChairsideApp>
                       horizontal: 4,
                       vertical: 6,
                     ),
-                    onPressed: () => setState(() => _pillarIndex = idx),
+                    onPressed: () => _selectPillar(idx),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -3357,6 +3884,62 @@ final class _ChairsideAppState extends State<ChairsideApp>
               ),
             ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildNoticeBanner({
+    required ChairsidePalette palette,
+    required String message,
+    String? copyText,
+    required VoidCallback onDismiss,
+  }) {
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: _hex(palette.inset),
+          borderRadius: BorderRadius.circular(_radiusSm),
+          border: Border.all(color: _hex(palette.accentPrimary), width: 1.5),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              message,
+              style: TextStyle(
+                fontSize: 13,
+                color: _hex(palette.primaryText),
+                height: 1.45,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (copyText != null)
+                  _outlinedActionButton(
+                    palette: palette,
+                    label: 'Copy link',
+                    icon: CupertinoIcons.doc_on_clipboard,
+                    minHeight: 44,
+                    onTap: () => unawaited(
+                      Clipboard.setData(ClipboardData(text: copyText)),
+                    ),
+                  ),
+                _outlinedActionButton(
+                  palette: palette,
+                  label: 'Dismiss',
+                  minHeight: 44,
+                  onTap: onDismiss,
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -3441,6 +4024,16 @@ final class _ChairsideAppState extends State<ChairsideApp>
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        if (_externalLinkNotice != null)
+                          _buildNoticeBanner(
+                            palette: palette,
+                            message: _externalLinkNotice!,
+                            copyText: _externalLinkUrl,
+                            onDismiss: () => setState(() {
+                              _externalLinkNotice = null;
+                              _externalLinkUrl = null;
+                            }),
+                          ),
                         if (isAbout)
                           ..._aboutComfortBody(palette, compact)
                         else
@@ -4330,5 +4923,144 @@ final class _ChairsideAppState extends State<ChairsideApp>
     final mins = totalSeconds ~/ 60;
     final secs = totalSeconds % 60;
     return '${mins.toString().padLeft(2, '0')}:${secs.toString().padLeft(2, '0')}';
+  }
+}
+
+/// Isolated breathing pacer header and bar updated at 10 Hz via [elapsedMs].
+final class HorizonPacerBar extends StatelessWidget {
+  /// Creates a breathing pacer bar for [reset].
+  const HorizonPacerBar({
+    required this.reset,
+    required this.elapsedMs,
+    required this.isActive,
+    required this.reduceMotion,
+    required this.cadenceLabel,
+    required this.durationLabel,
+    required this.trackColor,
+    required this.borderColor,
+    required this.fillColor,
+    required this.labelColor,
+    super.key,
+  });
+
+  /// Selected grounded reset containing the haptic cadence timings.
+  final GroundedReset reset;
+
+  /// Elapsed pacer time in milliseconds updated by a 10 Hz timer.
+  final ValueNotifier<int> elapsedMs;
+
+  /// Whether voice playback, haptics, or silent pacing is currently active.
+  final bool isActive;
+
+  /// Whether reduced-motion accessibility mode is enabled.
+  final bool reduceMotion;
+
+  /// Formatted cadence label (for example `HORIZON PACER - 2s+1s IN - 6s OUT`).
+  final String cadenceLabel;
+
+  /// Formatted total duration string (`MM:SS`).
+  final String durationLabel;
+
+  /// Track background color.
+  final Color trackColor;
+
+  /// Track border color.
+  final Color borderColor;
+
+  /// Active fill bar color.
+  final Color fillColor;
+
+  /// Monospace label color.
+  final Color labelColor;
+
+  double _widthFactor(int elapsed) {
+    if (reduceMotion) return 0.5;
+    if (!isActive) return 0.4;
+    final p = reset.hapticPattern;
+    final cycleMs = p.inhaleMs + p.topUpInhaleMs + p.exhaleMs + p.pauseMs;
+    if (cycleMs <= 0) return 0.5;
+    final t = elapsed % cycleMs;
+    if (t < p.inhaleMs) {
+      return 0.18 + 0.62 * (t / p.inhaleMs);
+    }
+    final afterInhale = t - p.inhaleMs;
+    if (p.topUpInhaleMs > 0 && afterInhale < p.topUpInhaleMs) {
+      return 0.80 + 0.16 * (afterInhale / p.topUpInhaleMs);
+    }
+    final afterTopUp = afterInhale - p.topUpInhaleMs;
+    if (afterTopUp < p.exhaleMs) {
+      final peak = p.topUpInhaleMs > 0 ? 0.96 : 0.80;
+      return peak - (peak - 0.18) * (afterTopUp / p.exhaleMs);
+    }
+    return 0.18;
+  }
+
+  String _formatClock(int totalSeconds) {
+    final mins = totalSeconds ~/ 60;
+    final secs = totalSeconds % 60;
+    return '${mins.toString().padLeft(2, '0')}:${secs.toString().padLeft(2, '0')}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<int>(
+      valueListenable: elapsedMs,
+      builder: (context, elapsed, _) {
+        final elapsedLabel = _formatClock(elapsed ~/ 1000);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              spacing: 8,
+              runSpacing: 2,
+              children: [
+                Text(
+                  cadenceLabel,
+                  style: TextStyle(
+                    fontFamily: 'JetBrains Mono',
+                    fontSize: 12,
+                    color: labelColor,
+                  ),
+                ),
+                Text(
+                  '$elapsedLabel / $durationLabel',
+                  style: TextStyle(
+                    fontFamily: 'JetBrains Mono',
+                    fontSize: 12,
+                    color: labelColor,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Semantics(
+              label: reduceMotion
+                  ? 'Static Horizon Pacer bar for reduced motion'
+                  : 'Horizon Pacer breathing bar',
+              child: Container(
+                height: 12,
+                width: double.infinity,
+                alignment: Alignment.centerLeft,
+                decoration: BoxDecoration(
+                  color: trackColor,
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: borderColor),
+                ),
+                child: FractionallySizedBox(
+                  widthFactor: _widthFactor(elapsed),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: fillColor,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
   }
 }

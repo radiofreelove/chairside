@@ -1,17 +1,26 @@
+final RegExp _whitespaceRegex = RegExp(r'\s+');
+final RegExp _decimalNumberRegex = RegExp(r'\d+\.\d+');
+final RegExp _sentenceSplitRegex = RegExp(r'[.?!]+(?:\s+|$)');
+final RegExp _nonAlphaRegex = RegExp(r'[^A-Za-z]');
+final RegExp _silentSuffixRegex = RegExp(r'(?:[^laeiouy]es|ed|[^laeiouy]e)$');
+final RegExp _leadingYRegex = RegExp(r'^y');
+final RegExp _vowelGroupRegex = RegExp(r'[aeiouy]{1,2}');
+final RegExp _hasAlphaRegex = RegExp(r'[A-Za-z]');
+
 /// Counts whitespace-delimited words in [text].
 int countWords(String text) {
   final trimmed = text.trim();
   if (trimmed.isEmpty) return 0;
-  return trimmed.split(RegExp(r'\s+')).length;
+  return trimmed.split(_whitespaceRegex).length;
 }
 
 /// Counts sentences in [text], avoiding splits inside decimal numbers.
 int countSentences(String text) {
   final trimmed = text.trim();
   if (trimmed.isEmpty) return 0;
-  final normalized = trimmed.replaceAll(RegExp(r'\d+\.\d+'), 'NUM');
+  final normalized = trimmed.replaceAll(_decimalNumberRegex, 'NUM');
   final parts = normalized
-      .split(RegExp(r'[.?!]+(?:\s+|$)'))
+      .split(_sentenceSplitRegex)
       .where((p) => p.trim().isNotEmpty)
       .toList();
   return parts.isEmpty ? 1 : parts.length;
@@ -58,19 +67,16 @@ const Set<String> _exemptClinicalTerms = {
 
 /// Estimates English syllable count for [word], returning 1 for exempted proper nouns.
 int countSyllables(String word) {
-  final clean = word.replaceAll(RegExp(r'[^A-Za-z]'), '').toLowerCase();
+  final clean = word.replaceAll(_nonAlphaRegex, '').toLowerCase();
   if (clean.isEmpty) return 0;
   if (_exemptClinicalTerms.contains(clean) ||
       _biologicStemRegex.hasMatch(clean)) {
     return 1;
   }
   if (clean.length <= 3) return 1;
-  var trimmed = clean.replaceFirst(
-    RegExp(r'(?:[^laeiouy]es|ed|[^laeiouy]e)$'),
-    '',
-  );
-  trimmed = trimmed.replaceFirst(RegExp(r'^y'), '');
-  final groups = RegExp(r'[aeiouy]{1,2}').allMatches(trimmed).length;
+  var trimmed = clean.replaceFirst(_silentSuffixRegex, '');
+  trimmed = trimmed.replaceFirst(_leadingYRegex, '');
+  final groups = _vowelGroupRegex.allMatches(trimmed).length;
   return groups == 0 ? 1 : groups;
 }
 
@@ -78,8 +84,8 @@ int countSyllables(String word) {
 double fleschKincaidGrade(String text) {
   final words = text
       .trim()
-      .split(RegExp(r'\s+'))
-      .where((w) => RegExp(r'[A-Za-z]').hasMatch(w))
+      .split(_whitespaceRegex)
+      .where(_hasAlphaRegex.hasMatch)
       .toList();
   if (words.isEmpty) return 0.0;
   final sentences = countSentences(text);
