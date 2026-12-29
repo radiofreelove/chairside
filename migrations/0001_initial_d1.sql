@@ -54,6 +54,7 @@ CREATE TABLE IF NOT EXISTS published_items (
   updated_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_published_status_date ON published_items(status, edition_date);
+CREATE INDEX IF NOT EXISTS idx_published_items_edition_date ON published_items(edition_date DESC);
 
 CREATE TABLE IF NOT EXISTS audio_assets (
   clip_id TEXT PRIMARY KEY,
@@ -66,6 +67,14 @@ CREATE TABLE IF NOT EXISTS audio_assets (
   voice_id TEXT NOT NULL,
   transcript_sha256 TEXT NOT NULL,
   uploaded_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS audio_asset_hashes (
+  filename TEXT PRIMARY KEY,
+  blake3_hash TEXT NOT NULL,
+  bytes INTEGER NOT NULL,
+  sha256 TEXT NOT NULL,
+  updated_at TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS corrections_ledger (
@@ -83,6 +92,21 @@ CREATE TABLE IF NOT EXISTS editions (
   key_id TEXT NOT NULL,
   payload_sha256 TEXT NOT NULL,
   envelope_json TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_editions_published_at ON editions(published_at DESC);
+
+CREATE TABLE IF NOT EXISTS edition_asset_hashes (
+  edition_date TEXT PRIMARY KEY,
+  blake3_hash TEXT NOT NULL,
+  bytes INTEGER NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS seed_meta (
+  seed_key TEXT PRIMARY KEY,
+  sha256 TEXT NOT NULL,
+  row_count INTEGER NOT NULL,
+  updated_at TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS ai_spend_ledger (

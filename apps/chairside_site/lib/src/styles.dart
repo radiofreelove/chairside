@@ -178,7 +178,19 @@ html {
   background-color: var(--canvas);
   color: var(--ink);
   scrollbar-color: var(--border) var(--dock);
-  scroll-padding-top: 120px;
+  scroll-padding-top: 2rem;
+}
+
+[id],
+h2[id],
+article[id],
+main[id],
+section[id] {
+  scroll-margin-top: 2rem;
+}
+
+main:focus {
+  outline: none;
 }
 
 body {
@@ -201,7 +213,8 @@ a {
 a:focus-visible,
 button:focus-visible,
 summary:focus-visible,
-input:focus-visible {
+input:focus-visible,
+.recorder-audio:focus-visible {
   outline: 3px solid var(--accent);
   outline-offset: 2px;
 }
@@ -620,12 +633,6 @@ input:focus-visible {
   background-color: var(--inset);
 }
 
-.kids-pill {
-  border-radius: var(--radius-sm);
-  border-color: var(--accent-alt);
-  color: var(--accent-alt);
-}
-
 .today-stage:has(#lens-both:checked) .lens-bar label[for="lens-both"],
 .today-stage:has(#lens-treatment:checked) .lens-bar label[for="lens-treatment"],
 .today-stage:has(#lens-beside:checked) .lens-bar label[for="lens-beside"] {
@@ -973,6 +980,21 @@ details[open] .detail-chevron {
   gap: var(--space-sm);
 }
 
+.section-jump-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.jump-pill {
+  text-decoration: none;
+}
+
+.master-pause-pill {
+  align-self: flex-start;
+}
+
 .filter-count-note {
   margin: var(--space-xs) 0 0;
 }
@@ -990,12 +1012,6 @@ details[open] .detail-chevron {
   border-color: var(--accent);
 }
 
-.field-guide-stage:has(#kids-toggle:checked) .filter-bar label[for="kids-toggle"] {
-  background-color: var(--accent-alt);
-  color: var(--cta-ink);
-  border-color: var(--accent-alt);
-}
-
 .field-guide-stage:has(#cat-all:focus-visible) .filter-bar label[for="cat-all"],
 .field-guide-stage:has(#cat-house:focus-visible) .filter-bar label[for="cat-house"],
 .field-guide-stage:has(#cat-money:focus-visible) .filter-bar label[for="cat-money"],
@@ -1003,8 +1019,7 @@ details[open] .detail-chevron {
 .field-guide-stage:has(#cat-travel:focus-visible) .filter-bar label[for="cat-travel"],
 .field-guide-stage:has(#cat-resets:focus-visible) .filter-bar label[for="cat-resets"],
 .field-guide-stage:has(#cat-peer:focus-visible) .filter-bar label[for="cat-peer"],
-.field-guide-stage:has(#cat-kids:focus-visible) .filter-bar label[for="cat-kids"],
-.field-guide-stage:has(#kids-toggle:focus-visible) .filter-bar label[for="kids-toggle"] {
+.field-guide-stage:has(#cat-kids:focus-visible) .filter-bar label[for="cat-kids"] {
   outline: 3px solid var(--accent);
   outline-offset: 2px;
 }
@@ -1063,26 +1078,14 @@ details[open] .detail-chevron {
 .status-paused { color: var(--status-paused); }
 .status-verify_on_site { color: var(--status-verify); }
 
-.lifelines-grid .lifeline-card[data-kids="true"] {
-  display: none;
-}
-
-.field-guide-stage:has(#kids-toggle:checked) .lifeline-card[data-kids="true"] {
-  display: flex;
-}
-
 .field-guide-stage:has(#cat-house:checked) .lifeline-card:not([data-category="house_and_meals"]),
 .field-guide-stage:has(#cat-money:checked) .lifeline-card:not([data-category="money_and_bills"]),
 .field-guide-stage:has(#cat-work:checked) .lifeline-card:not([data-category="work_and_legal"]),
 .field-guide-stage:has(#cat-travel:checked) .lifeline-card:not([data-category="travel_and_flights"]),
 .field-guide-stage:has(#cat-resets:checked) .lifeline-card:not([data-category="resets_and_retreats"]),
 .field-guide-stage:has(#cat-peer:checked) .lifeline-card:not([data-category="peer_low_pressure"]),
-.field-guide-stage:has(#cat-kids:checked) .lifeline-card:not([data-category="kids_at_home"]) {
+.field-guide-stage:has(#cat-kids:checked) .lifeline-card:not([data-kids="true"]) {
   display: none;
-}
-
-.field-guide-stage:has(#cat-kids:checked) .lifeline-card[data-category="kids_at_home"] {
-  display: flex;
 }
 
 /* Analog Field Recorder Resets */
@@ -1175,7 +1178,23 @@ $pacerDurationRules}
   cursor: pointer;
 }
 
-.pacer-pause-input:focus-visible + .pacer-controls .pacer-pause-label {
+#pause-all-pacers:focus-visible + label[for="pause-all-pacers"] {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+#pause-all-pacers:checked + label[for="pause-all-pacers"] {
+  background-color: var(--accent);
+  border-color: var(--accent);
+  color: var(--cta-ink);
+}
+
+#pause-all-pacers:checked ~ div .pacer-fill,
+.field-guide-stage:has(#pause-all-pacers:checked) .pacer-fill {
+  animation-play-state: paused;
+}
+
+.pacer-pause-input:focus-visible ~ .pacer-controls .pacer-pause-label {
   outline: 3px solid var(--accent);
   outline-offset: 2px;
 }
@@ -1184,7 +1203,7 @@ $pacerDurationRules}
   animation-play-state: paused;
 }
 
-.pacer-pause-input:checked + .pacer-controls .pacer-pause-label {
+.pacer-pause-input:checked ~ .pacer-controls .pacer-pause-label {
   background-color: var(--accent);
   border-color: var(--accent);
   color: var(--cta-ink);
@@ -1357,17 +1376,6 @@ $pacerDurationRules}
   .shield-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  .kids-pill {
-    margin-left: auto;
-  }
-}
-
-@media (min-width: 900px) and (min-height: 700px) {
-  .filter-sticky {
-    position: sticky;
-    top: 0;
-    z-index: 10;
-  }
 }
 
 @media (min-width: 1024px) {
@@ -1463,22 +1471,23 @@ $pacerDurationRules}
     background-color: Canvas;
     color: CanvasText;
   }
-  .reading-stage:has(#lens-both:checked) label[for="lens-both"],
-  .reading-stage:has(#lens-patient:checked) label[for="lens-patient"],
-  .reading-stage:has(#lens-caregiver:checked) label[for="lens-caregiver"],
-  .field-guide-stage:has(#cat-all:checked) .filter-bar label[for="cat-all"],
-  .field-guide-stage:has(#cat-house:checked) .filter-bar label[for="cat-house"],
-  .field-guide-stage:has(#cat-money:checked) .filter-bar label[for="cat-money"],
-  .field-guide-stage:has(#cat-work:checked) .filter-bar label[for="cat-work"],
-  .field-guide-stage:has(#cat-travel:checked) .filter-bar label[for="cat-travel"],
-  .field-guide-stage:has(#cat-resets:checked) .filter-bar label[for="cat-resets"],
-  .field-guide-stage:has(#cat-peer:checked) .filter-bar label[for="cat-peer"],
-  .field-guide-stage:has(#cat-kids:checked) .filter-bar label[for="cat-kids"],
-  .field-guide-stage:has(#kids-toggle:checked) .filter-bar label[for="kids-toggle"],
-  .pacer-pause-input:checked + .pacer-controls .pacer-pause-label {
+  #lens-both:checked ~ .lens-bar label[for="lens-both"],
+  #lens-treatment:checked ~ .lens-bar label[for="lens-treatment"],
+  #lens-beside:checked ~ .lens-bar label[for="lens-beside"],
+  #cat-all:checked ~ .filter-bar label[for="cat-all"],
+  #cat-house:checked ~ .filter-bar label[for="cat-house"],
+  #cat-money:checked ~ .filter-bar label[for="cat-money"],
+  #cat-work:checked ~ .filter-bar label[for="cat-work"],
+  #cat-travel:checked ~ .filter-bar label[for="cat-travel"],
+  #cat-resets:checked ~ .filter-bar label[for="cat-resets"],
+  #cat-peer:checked ~ .filter-bar label[for="cat-peer"],
+  #cat-kids:checked ~ .filter-bar label[for="cat-kids"],
+  #pause-all-pacers:checked + label[for="pause-all-pacers"],
+  .pacer-pause-input:checked ~ .pacer-controls .pacer-pause-label {
+    forced-color-adjust: none;
     background-color: Highlight;
     color: HighlightText;
-    border: 2px solid Highlight;
+    border-color: Highlight;
     outline: 3px double CanvasText;
     outline-offset: 2px;
   }
@@ -1487,6 +1496,23 @@ $pacerDurationRules}
     forced-color-adjust: none;
     background-color: Highlight;
     border-color: Highlight;
+  }
+  :focus-visible,
+  #lens-both:focus-visible ~ .lens-bar label[for="lens-both"],
+  #lens-treatment:focus-visible ~ .lens-bar label[for="lens-treatment"],
+  #lens-beside:focus-visible ~ .lens-bar label[for="lens-beside"],
+  #cat-all:focus-visible ~ .filter-bar label[for="cat-all"],
+  #cat-house:focus-visible ~ .filter-bar label[for="cat-house"],
+  #cat-money:focus-visible ~ .filter-bar label[for="cat-money"],
+  #cat-work:focus-visible ~ .filter-bar label[for="cat-work"],
+  #cat-travel:focus-visible ~ .filter-bar label[for="cat-travel"],
+  #cat-resets:focus-visible ~ .filter-bar label[for="cat-resets"],
+  #cat-peer:focus-visible ~ .filter-bar label[for="cat-peer"],
+  #cat-kids:focus-visible ~ .filter-bar label[for="cat-kids"],
+  #pause-all-pacers:focus-visible + label[for="pause-all-pacers"],
+  .pacer-pause-input:focus-visible ~ .pacer-controls .pacer-pause-label {
+    outline: 3px solid CanvasText;
+    outline-offset: 3px;
   }
 }
 ''';

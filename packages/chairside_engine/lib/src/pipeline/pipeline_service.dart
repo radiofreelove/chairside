@@ -282,7 +282,7 @@ final class ChairsidePipelineService {
     );
     var staleEdition = false;
     if ((_env['AUTOPUBLISH_ENABLED'] ?? '').trim().toLowerCase() == 'true') {
-      final latest = await repo.getLatestEdition();
+      final latest = await repo.getLatestEditionMetadata();
       final latestDt = latest == null
           ? null
           : DateTime.tryParse(latest.publishedAt)?.toUtc();
@@ -539,12 +539,6 @@ final class ChairsidePipelineService {
       final audioDir = Directory(p.join(tempDir.path, 'audio', 'v1'))
         ..createSync(recursive: true);
 
-      final preserved = await _buildPreservedManifest(
-        repo: repo,
-        priorAudioHashes: priorHashes,
-        deployRoot: tempDir.path,
-      );
-
       final pendingDbRecords =
           <
             ({
@@ -664,13 +658,18 @@ final class ChairsidePipelineService {
           outEnvelopePath: outEnvelopePath,
         );
       } else {
+        final preserved = await _buildPreservedManifest(
+          repo: repo,
+          priorAudioHashes: priorHashes,
+          deployRoot: tempDir.path,
+        );
         final deployer = _buildDeployer(accountId: cfAccountId, token: cfToken);
         deployResult = await deployer.deployDirectory(
           scriptName: 'chairside-edition',
           assetsDir: tempDir.path,
           headersPath: p.join(repoRoot, 'edge', 'edition_headers'),
           preservedManifest: preserved,
-          missingAssetFetcher: _safeFallbackFetcher(),
+          missingAssetFetcher: _safeFallbackFetcher(repo: repo),
         );
       }
 
@@ -832,7 +831,10 @@ final class ChairsidePipelineService {
         ) as Map<String, Object?>,
       );
       final correctionsNow = await repo.listCorrections();
-      for (final ed in await repo.listAllEditions()) {
+      for (final ed in await repo.listEditionsForOverride(
+        nowUtc: now,
+        itemEditionDate: existingItem?.editionDate,
+      )) {
         final EditionPayload parsed;
         try {
           parsed = await verifier.verifyAndDecode(
@@ -1085,9 +1087,14 @@ final class ChairsidePipelineService {
         }
       }
 
+      final discoveredKeys = [
+        for (final c in discovery.candidates) c.clusterKey,
+      ];
+      final seenBatch = await repo.findSeenUrlHashes(discoveredKeys);
+      final retryBatch = await repo.findCandidateRetryCounts(discoveredKeys);
       final evaluatedThisRun = <String>{};
       for (final candidate in discovery.candidates) {
-        if (await repo.isUrlSeen(candidate.clusterKey)) {
+        if (seenBatch.contains(candidate.clusterKey)) {
           dedupedCount++;
           continue;
         }
@@ -1101,6 +1108,7 @@ final class ChairsidePipelineService {
         if (preFindings.isNotEmpty) {
           prefilterDropped++;
           if (!dryRun) {
+            seenBatch.add(candidate.clusterKey);
             await repo.recordSeenUrl(
               urlHash: candidate.clusterKey,
               sourceId: candidate.sourceId,
@@ -1139,9 +1147,7 @@ final class ChairsidePipelineService {
           continue;
         }
 
-        final priorRetryCount = await repo.getCandidateRetryCount(
-          candidate.clusterKey,
-        );
+        final priorRetryCount = retryBatch[candidate.clusterKey] ?? 0;
 
         Future<void> handleRetryOrQuarantine({required String reason}) async {
           if (priorRetryCount == 0) {
@@ -1770,12 +1776,14 @@ final class ChairsidePipelineService {
     required DateTime nowUtc,
     Map<String, ResetAudioAsset> extraAudioByReset = const {},
   }) async {
-    final storedItems = await repo.listActivePublishedItems();
     final cutoffDay = DateTime.utc(
       nowUtc.year,
       nowUtc.month,
       nowUtc.day,
     ).subtract(const Duration(days: 14));
+    final storedItems = await repo.listActivePublishedItems(
+      sinceEditionDate: _isoDate(cutoffDay),
+    );
     final stories = <ResearchStory>[];
     final drops = <PracticalDrop>[];
     final titleById = <String, String>{};
@@ -1833,6 +1841,15 @@ final class ChairsidePipelineService {
       titleById.putIfAbsent(lifeline.id, () => lifeline.name);
     }
     final rawCorrections = await repo.listCorrections();
+    final missingTitleIds = rawCorrections
+        .where(
+          (c) => c.targetTitle == null && !titleById.containsKey(c.targetId),
+        )
+        .map((c) => c.targetId)
+        .toSet();
+    if (missingTitleIds.isNotEmpty) {
+      titleById.addAll(await repo.listPublishedHeadlinesById(missingTitleIds));
+    }
     final corrections = rawCorrections
         .map(
           (c) => CorrectionEntry(
@@ -1873,7 +1890,7 @@ final class ChairsidePipelineService {
         )
         .toList(growable: false);
 
-    final latest = await repo.getLatestEdition();
+    final latest = await repo.getLatestEditionMetadata();
     var publishedAt = nowUtc.toUtc();
     if (latest != null) {
       final prior = DateTime.tryParse(latest.publishedAt)?.toUtc();
@@ -1946,7 +1963,7 @@ final class ChairsidePipelineService {
     final rawEnvelopeBytes = Uint8List.fromList(utf8.encode(envelopeJson));
 
     // Self-verify fail-closed with anti-rollback watermark before staging or deploying.
-    final latestBefore = await repo.getLatestEdition();
+    final latestBefore = await repo.getLatestEditionMetadata();
     final priorPublishedAt = latestBefore == null
         ? null
         : DateTime.tryParse(latestBefore.publishedAt)?.toUtc();
@@ -1971,10 +1988,6 @@ final class ChairsidePipelineService {
       final archiveDir = Directory(
         p.join(tempDir.path, 'edition', 'v1', 'archive'),
       )..createSync(recursive: true);
-      for (final ed in await repo.listAllEditions()) {
-        File(p.join(archiveDir.path, '${ed.editionDate}.json'))
-            .writeAsStringSync(ed.envelopeJson);
-      }
       for (final updated in updatedArchives) {
         if (updated.editionDate != payload.editionDate) {
           File(p.join(archiveDir.path, '${updated.editionDate}.json'))
@@ -1985,9 +1998,12 @@ final class ChairsidePipelineService {
           .writeAsStringSync(envelopeJson);
 
       final audioHashes = await repo.listAudioAssetHashes();
+      final archiveHashes = await repo.listEditionAssetHashes();
       final preserved = <String, ({String hash, int size})>{
         for (final entry in audioHashes.entries)
           '/audio/v1/${entry.key}': entry.value,
+        for (final entry in archiveHashes.entries)
+          '/edition/v1/archive/${entry.key}.json': entry.value,
       };
       final deployer = _buildDeployer(accountId: cfAccountId, token: cfToken);
       final deployResult = await deployer.deployDirectory(
@@ -1995,7 +2011,7 @@ final class ChairsidePipelineService {
         assetsDir: tempDir.path,
         headersPath: p.join(repoRoot, 'edge', 'edition_headers'),
         preservedManifest: preserved,
-        missingAssetFetcher: _safeFallbackFetcher(),
+        missingAssetFetcher: _safeFallbackFetcher(repo: repo),
       );
 
       // Persist edition rows only after Cloudflare deployment succeeds.
@@ -2034,28 +2050,42 @@ final class ChairsidePipelineService {
     required Map<String, ({String hash, int size})> priorAudioHashes,
     required String deployRoot,
   }) async {
+    final archiveHashes = await repo.listEditionAssetHashes();
     final preserved = <String, ({String hash, int size})>{
       for (final entry in priorAudioHashes.entries)
         '/audio/v1/${entry.key}': entry.value,
+      for (final entry in archiveHashes.entries)
+        '/edition/v1/archive/${entry.key}.json': entry.value,
     };
-    final editions = await repo.listAllEditions();
-    if (editions.isNotEmpty) {
+    final latest = await repo.getLatestEdition();
+    if (latest != null) {
       final edDir = Directory(p.join(deployRoot, 'edition', 'v1', 'archive'))
         ..createSync(recursive: true);
       File(p.join(deployRoot, 'edition', 'v1', 'latest.json'))
-          .writeAsStringSync(editions.first.envelopeJson);
-      for (final ed in editions) {
-        File(p.join(edDir.path, '${ed.editionDate}.json'))
-            .writeAsStringSync(ed.envelopeJson);
-      }
+          .writeAsStringSync(latest.envelopeJson);
+      File(p.join(edDir.path, '${latest.editionDate}.json'))
+          .writeAsStringSync(latest.envelopeJson);
     }
     return preserved;
   }
 
+  static final RegExp _archiveAssetPathRegex = RegExp(
+    r'^/edition/v1/archive/(\d{4}-\d{2}-\d{2})\.json$',
+  );
+
   Future<List<int>?> Function(String assetPath, String hash)
-  _safeFallbackFetcher() {
+  _safeFallbackFetcher({ChairsideD1Repository? repo}) {
     final safeHttp = _deps.safeHttp ?? SafeHttpClient();
     return (String assetPath, String hash) async {
+      if (repo != null) {
+        final match = _archiveAssetPathRegex.firstMatch(assetPath);
+        if (match != null) {
+          final ed = await repo.getEditionByDate(match.group(1)!);
+          if (ed != null) {
+            return utf8.encode(ed.envelopeJson);
+          }
+        }
+      }
       final uri = Uri.parse('https://readchairside.com$assetPath');
       final resp = await safeHttp.getBytes(uri);
       if (resp.statusCode == 200) {

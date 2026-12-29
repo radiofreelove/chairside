@@ -128,11 +128,10 @@ void main() {
 
     final todayHtml = File(p.join(tempDir.path, 'index.html'))
         .readAsStringSync();
-    expect(todayHtml.contains('id="lens-both"'), isTrue);
-    expect(todayHtml.contains('id="lens-treatment"'), isTrue);
-    expect(todayHtml.contains('id="lens-beside"'), isTrue);
-    expect(todayHtml.contains('<fieldset'), isTrue);
-    expect(todayHtml.contains('<legend'), isTrue);
+    expect(todayHtml.contains('id="lens-both"'), isFalse);
+    expect(todayHtml.contains('id="lens-treatment"'), isFalse);
+    expect(todayHtml.contains('id="lens-beside"'), isFalse);
+    expect(todayHtml.contains('<fieldset'), isFalse);
     expect(
       todayHtml.contains('Structured walking during adjuvant chemotherapy'),
       isFalse,
@@ -141,7 +140,8 @@ void main() {
       todayHtml.contains('No active research dispatches in the current window'),
       isTrue,
     );
-    expect(todayHtml.contains('Quiet research day'), isTrue);
+    expect(todayHtml.contains('Quiet research day'), isFalse);
+    expect(todayHtml.contains('Quiet Edition State'), isFalse);
     expect(todayHtml.contains('In the Pocket Guide'), isTrue);
     expect(todayHtml.contains('Practical Drop - Still Us'), isTrue);
 
@@ -162,6 +162,13 @@ void main() {
 
     final guideHtml = File(p.join(tempDir.path, 'field-guide', 'index.html'))
         .readAsStringSync();
+    expect(guideHtml.contains('aria-label="Field Guide sections"'), isTrue);
+    expect(guideHtml.contains('href="#lifelines-heading"'), isTrue);
+    expect(guideHtml.contains('Practical Lifelines (24)'), isTrue);
+    expect(guideHtml.contains('href="#resets-heading"'), isTrue);
+    expect(guideHtml.contains('Grounded Resets (12)'), isTrue);
+    expect(guideHtml.contains('href="#boundary-heading"'), isTrue);
+    expect(guideHtml.contains('Boundary Shield ('), isTrue);
     for (final id in const [
       'cat-all',
       'cat-house',
@@ -171,12 +178,29 @@ void main() {
       'cat-resets',
       'cat-peer',
       'cat-kids',
-      'kids-toggle',
+      'pause-all-pacers',
     ]) {
       expect(guideHtml.contains('id="$id"'), isTrue, reason: 'Missing $id');
     }
+    expect(guideHtml.contains('id="kids-toggle"'), isFalse);
     expect('lifeline-card'.allMatches(guideHtml).length, equals(24));
-    expect(guideHtml.contains('All programs (21)'), isTrue);
+    expect(guideHtml.contains('All programs (24)'), isTrue);
+    expect(guideHtml.contains('Kids at home (3)'), isTrue);
+    expect(
+      guideHtml.contains('24 vetted US programs across all categories.'),
+      isTrue,
+    );
+    expect(guideHtml.contains('Pause all breathing bars'), isTrue);
+    expect(
+      guideHtml.contains('aria-label="Pause or resume breathing bar for '),
+      isTrue,
+    );
+    expect(
+      RegExp(r'View DOI citation<span class="sr-only"> for [^<]+</span>')
+          .allMatches(guideHtml)
+          .length,
+      equals(12),
+    );
     expect(guideHtml.contains('Check fund on site'), isTrue);
     expect(guideHtml.contains('Checked live: Open'), isFalse);
     expect(guideHtml.contains('3.5s'), isTrue);
@@ -219,17 +243,64 @@ void main() {
     expect(standardsHtml.contains('17 primary oncology'), isTrue);
     expect(standardsHtml.contains('20 primary oncology'), isFalse);
 
+    for (final route in ChairsideSiteBuilder.expectedRoutes) {
+      final html = File(p.join(tempDir.path, route)).readAsStringSync();
+      expect(
+        RegExp(r'<main[^>]*id="main-content"[^>]*tabindex="-1"').hasMatch(html),
+        isTrue,
+        reason: '$route missing tabindex="-1" on main#main-content',
+      );
+      for (final match in RegExp(
+        r'<(section|aside)\b([^>]*)>',
+      ).allMatches(html)) {
+        final attrs = match.group(2)!;
+        expect(
+          attrs.contains('aria-label=') || attrs.contains('aria-labelledby='),
+          isTrue,
+          reason: '$route has unlabeled <${match.group(1)} $attrs>',
+        );
+      }
+      var prevLevel = 0;
+      for (final hm in RegExp(r'<h([1-6])\b').allMatches(html)) {
+        final level = int.parse(hm.group(1)!);
+        expect(
+          level <= prevLevel + 1,
+          isTrue,
+          reason: '$route skips heading level from h$prevLevel to h$level',
+        );
+        prevLevel = level;
+      }
+      for (final rawToken in const [
+        'store=false',
+        'retract-story',
+        'correct-story',
+        'retire-lifeline',
+      ]) {
+        expect(
+          html.contains(rawToken),
+          isFalse,
+          reason: '$route leaks raw wire token $rawToken',
+        );
+      }
+    }
+
     final css = File(p.join(tempDir.path, cssRel)).readAsStringSync();
     expect(css.contains('@font-face'), isTrue);
     expect(css.contains('prefers-color-scheme: dark'), isTrue);
     expect(css.contains('prefers-contrast: more'), isTrue);
     expect(css.contains('prefers-reduced-motion: no-preference'), isTrue);
     expect(css.contains(':has(#lens-treatment:checked)'), isTrue);
-    expect(css.contains(':has(#kids-toggle:checked)'), isTrue);
+    expect(css.contains(':has(#kids-toggle:checked)'), isFalse);
     expect(css.contains(':has(#cat-all:focus-visible)'), isTrue);
-    expect(css.contains('scroll-padding-top: 120px'), isTrue);
+    expect(css.contains('position: sticky'), isFalse);
+    expect(css.contains('scroll-margin-top: 2rem'), isTrue);
+    expect(css.contains('.recorder-audio:focus-visible'), isTrue);
+    expect(css.contains('#pause-all-pacers:checked'), isTrue);
+    expect(css.contains('outline: 3px solid CanvasText'), isTrue);
     expect(
-      css.contains('@media (min-width: 900px) and (min-height: 700px)'),
+      css.contains(
+        '#lens-treatment:checked ~ .lens-bar label[for="lens-treatment"]',
+      ),
       isTrue,
     );
     expect(css.contains('#reset-parked-car-before-clinic .pacer-fill'), isTrue);
@@ -263,7 +334,14 @@ void main() {
 
       final todayHtml = File(p.join(tempDir.path, 'index.html'))
           .readAsStringSync();
-      expect(todayHtml.contains('Quiet research day'), isTrue);
+      expect(
+        todayHtml.contains(
+          'No active research dispatches in the current window',
+        ),
+        isTrue,
+      );
+      expect(todayHtml.contains('Quiet research day'), isFalse);
+      expect(todayHtml.contains('id="lens-both"'), isFalse);
       expect(todayHtml.contains('Sunday, December 27, 2026'), isTrue);
       expect(todayHtml.contains('In the Pocket Guide'), isTrue);
     },
@@ -356,6 +434,11 @@ void main() {
 
     final todayHtml = File(p.join(tempDir.path, 'index.html'))
         .readAsStringSync();
+    expect(todayHtml.contains('id="lens-both"'), isTrue);
+    expect(todayHtml.contains('id="lens-treatment"'), isTrue);
+    expect(todayHtml.contains('id="lens-beside"'), isTrue);
+    expect(todayHtml.contains('<fieldset'), isTrue);
+    expect(todayHtml.contains('<legend'), isTrue);
     expect(
       todayHtml.contains(
         'Targeted tablet kept disease stable longer than chemo.',
@@ -383,6 +466,8 @@ void main() {
       corrHtml.contains('Retracted study headline (retracted-story-2)'),
       isTrue,
     );
+    expect(corrHtml.contains('28 DEC 2026 - Retraction'), isTrue);
+    expect(corrHtml.contains('retract-story'), isFalse);
   });
 
   test('runSiteCli requires explicit mode, verifies --edition-envelope, renders conditional audio for 2 of 12 resets, and rejects tampering', () async {
@@ -666,10 +751,7 @@ void main() {
 
     final guideHtml = File(p.join(tempDir.path, 'field-guide', 'index.html'))
         .readAsStringSync();
-    expect(
-      guideHtml,
-      contains('24 vetted programs (3 kids-at-home programs toggleable above)'),
-    );
+    expect(guideHtml, contains('24 vetted US programs across all categories.'));
 
     final supportHtml = File(p.join(tempDir.path, 'support', 'index.html'))
         .readAsStringSync();

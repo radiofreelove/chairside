@@ -72,7 +72,12 @@ Future<int> runEngineCli(
 }
 
 final class _CheckCommand extends Command<int> {
-  _CheckCommand(this._root, this._out, this._err);
+  _CheckCommand(this._root, this._out, this._err) {
+    argParser.addOption(
+      'root',
+      help: 'Optional repository root path override.',
+    );
+  }
 
   final String _root;
   final StringSink _out;
@@ -82,11 +87,15 @@ final class _CheckCommand extends Command<int> {
   String get name => 'check';
 
   @override
+  List<String> get aliases => const ['check-repo'];
+
+  @override
   String get description => 'Runs all 12 blocking repository integrity checks.';
 
   @override
   Future<int> run() async {
-    final results = await RepoChecker(_root).runAll();
+    final rootDir = argResults?.option('root') ?? _root;
+    final results = await RepoChecker(rootDir).runAll();
     var failed = 0;
     for (final r in results) {
       if (r.passed) {

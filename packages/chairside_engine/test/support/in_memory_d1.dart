@@ -26,6 +26,12 @@ final class InMemoryD1Database implements D1Queryable {
   /// `audio_asset_hashes` keyed by `filename`.
   final Map<String, Map<String, Object?>> audioAssetHashes = {};
 
+  /// `edition_asset_hashes` keyed by `edition_date`.
+  final Map<String, Map<String, Object?>> editionAssetHashes = {};
+
+  /// `seed_meta` keyed by `seed_key`.
+  final Map<String, Map<String, Object?>> seedMeta = {};
+
   /// `corrections_ledger` keyed by `id`.
   final Map<String, Map<String, Object?>> corrections = {};
 
@@ -70,6 +76,27 @@ final class InMemoryD1Database implements D1Queryable {
       return [
         {'name': 'id'},
         {'name': 'target_title'},
+      ];
+    }
+    if (normalized ==
+        'SELECT sha256, row_count FROM seed_meta WHERE seed_key = ?') {
+      final row = seedMeta[params[0]! as String];
+      return row == null ? const [] : [Map<String, Object?>.from(row)];
+    }
+    if (upper.startsWith('INSERT OR REPLACE INTO SEED_META')) {
+      final key = params[0]! as String;
+      seedMeta[key] = {
+        'seed_key': key,
+        'sha256': params[1],
+        'row_count': params[2],
+        'updated_at': params[3],
+      };
+      return const [];
+    }
+    if (normalized ==
+        'SELECT COUNT(*) AS total_count FROM corrections_ledger') {
+      return [
+        {'total_count': corrections.length},
       ];
     }
     if (normalized == 'SELECT 1 AS ok') {
@@ -316,6 +343,13 @@ final class InMemoryD1Database implements D1Queryable {
               {'url_hash': row['url_hash']},
             ];
     }
+    if (normalized.contains('FROM seen_urls WHERE url_hash IN (')) {
+      final wanted = params.whereType<String>().toSet();
+      return seenUrls.values
+          .where((r) => wanted.contains(r['url_hash']))
+          .map((r) => {'url_hash': r['url_hash']})
+          .toList(growable: false);
+    }
     if (upper.startsWith('INSERT OR REPLACE INTO SEEN_URLS')) {
       final key = params[0]! as String;
       seenUrls[key] = {
@@ -335,6 +369,18 @@ final class InMemoryD1Database implements D1Queryable {
           : [
               {'retry_count': row['retry_count'] ?? 0},
             ];
+    }
+    if (normalized.contains('FROM candidates WHERE cluster_key IN (')) {
+      final wanted = params.whereType<String>().toSet();
+      return candidates.values
+          .where((r) => wanted.contains(r['cluster_key']))
+          .map(
+            (r) => {
+              'cluster_key': r['cluster_key'],
+              'retry_count': r['retry_count'] ?? 0,
+            },
+          )
+          .toList(growable: false);
     }
     if (upper.startsWith('INSERT OR REPLACE INTO CANDIDATES')) {
       final key = params[0]! as String;
@@ -389,6 +435,41 @@ final class InMemoryD1Database implements D1Queryable {
     if (normalized.contains('FROM published_items WHERE item_id = ?')) {
       final row = publishedItems[params[0]! as String];
       return row == null ? const [] : [Map<String, Object?>.from(row)];
+    }
+    if (normalized.startsWith(
+      'SELECT item_id, item_json FROM published_items WHERE item_id IN (',
+    )) {
+      final wanted = params.whereType<String>().toSet();
+      return publishedItems.values
+          .where((r) => wanted.contains(r['item_id']))
+          .map((r) => {'item_id': r['item_id'], 'item_json': r['item_json']})
+          .toList(growable: false);
+    }
+    if (normalized == 'SELECT item_id, item_json FROM published_items') {
+      return publishedItems.values
+          .map((r) => {'item_id': r['item_id'], 'item_json': r['item_json']})
+          .toList(growable: false);
+    }
+    if (normalized.contains('FROM published_items WHERE edition_date >= ?')) {
+      final cutoff = params[0]! as String;
+      final rows =
+          publishedItems.values
+              .where(
+                (r) => (r['edition_date']! as String).compareTo(cutoff) >= 0,
+              )
+              .toList()
+            ..sort((a, b) {
+              final cmp = (b['edition_date']! as String).compareTo(
+                a['edition_date']! as String,
+              );
+              if (cmp != 0) {
+                return cmp;
+              }
+              return (a['item_id']! as String).compareTo(
+                b['item_id']! as String,
+              );
+            });
+      return rows.map((r) => Map<String, Object?>.from(r)).toList();
     }
     if (normalized.contains('FROM published_items ORDER BY')) {
       final rows = publishedItems.values.toList()
@@ -475,6 +556,33 @@ final class InMemoryD1Database implements D1Queryable {
     if (normalized.contains('FROM audio_asset_hashes')) {
       return audioAssetHashes.values.toList(growable: false);
     }
+    if (upper.startsWith('INSERT OR REPLACE INTO EDITION_ASSET_HASHES')) {
+      final date = params[0]! as String;
+      editionAssetHashes[date] = {
+        'edition_date': date,
+        'blake3_hash': params[1],
+        'bytes': params[2],
+        'updated_at': params[3],
+      };
+      return const [];
+    }
+    if (normalized.contains(
+      'WHERE edition_date NOT IN (SELECT edition_date FROM edition_asset_hashes)',
+    )) {
+      return editions.values
+          .where((r) => !editionAssetHashes.containsKey(r['edition_date']))
+          .map(
+            (r) => {
+              'edition_date': r['edition_date'],
+              'published_at': r['published_at'],
+              'envelope_json': r['envelope_json'],
+            },
+          )
+          .toList(growable: false);
+    }
+    if (normalized.contains('FROM edition_asset_hashes')) {
+      return editionAssetHashes.values.toList(growable: false);
+    }
     if (upper.startsWith('INSERT OR REPLACE INTO EDITIONS')) {
       final date = params[0]! as String;
       editions[date] = {
@@ -485,6 +593,45 @@ final class InMemoryD1Database implements D1Queryable {
         'envelope_json': params[4],
       };
       return const [];
+    }
+    if (normalized.contains('FROM editions WHERE edition_date = ?')) {
+      final row = editions[params[0]! as String];
+      return row == null ? const [] : [Map<String, Object?>.from(row)];
+    }
+    if (normalized.contains(
+      'FROM editions WHERE edition_date >= ? OR (edition_date >= ? AND edition_date <= ?)',
+    )) {
+      final recent = params[0]! as String;
+      final winStart = params[1]! as String;
+      final winEnd = params[2]! as String;
+      final rows =
+          editions.values.where((r) {
+            final d = r['edition_date']! as String;
+            return d.compareTo(recent) >= 0 ||
+                (d.compareTo(winStart) >= 0 && d.compareTo(winEnd) <= 0);
+          }).toList()..sort(
+            (a, b) => (b['edition_date']! as String).compareTo(
+              a['edition_date']! as String,
+            ),
+          );
+      return rows;
+    }
+    if (normalized.contains(
+      'FROM editions WHERE edition_date >= ? ORDER BY edition_date DESC',
+    )) {
+      final recent = params[0]! as String;
+      final rows =
+          editions.values
+              .where(
+                (r) => (r['edition_date']! as String).compareTo(recent) >= 0,
+              )
+              .toList()
+            ..sort(
+              (a, b) => (b['edition_date']! as String).compareTo(
+                a['edition_date']! as String,
+              ),
+            );
+      return rows;
     }
     if (normalized.contains(
       'FROM editions ORDER BY published_at DESC LIMIT 1',

@@ -3596,4 +3596,232 @@ void main() {
     expect(cand3Run2['pipeline_status'], equals('quarantined'));
     expect(cand3Run2['retry_count'], equals(2));
   });
+
+  test('ensureSchemaAndSeeds batches DDL and skips redundant seed loops via seed_meta', () async {
+    final d1 = InMemoryD1Database();
+    final repo = ChairsideD1Repository(d1);
+
+    await repo.ensureSchemaAndSeeds(repoRoot: root, nowUtc: fixedNow);
+    final firstDdlCount = d1.executedSql
+        .where((s) => s.contains('CREATE TABLE IF NOT EXISTS'))
+        .length;
+    final firstLifelineInserts = d1.executedSql
+        .where((s) => s.startsWith('INSERT INTO lifelines'))
+        .length;
+    expect(firstDdlCount, equals(1));
+    expect(firstLifelineInserts, equals(24));
+    expect(d1.seedMeta.containsKey('lifelines_v2'), isTrue);
+    expect(d1.seedMeta.containsKey('corrections_v1'), isTrue);
+
+    d1.executedSql.clear();
+    await repo.ensureSchemaAndSeeds(repoRoot: root, nowUtc: fixedNow);
+    final secondLifelineInserts = d1.executedSql
+        .where((s) => s.startsWith('INSERT INTO lifelines'))
+        .length;
+    final secondCorrInserts = d1.executedSql
+        .where((s) => s.startsWith('INSERT OR REPLACE INTO corrections_ledger'))
+        .length;
+    expect(secondLifelineInserts, equals(0));
+    expect(secondCorrInserts, equals(0));
+  });
+
+  test('findSeenUrlHashes and findCandidateRetryCounts chunk IN queries at 50 items', () async {
+    final d1 = InMemoryD1Database();
+    final repo = ChairsideD1Repository(d1);
+    final keys = [for (var i = 0; i < 120; i++) 'hash-$i'];
+    d1.seenUrls['hash-5'] = {'url_hash': 'hash-5'};
+    d1.seenUrls['hash-115'] = {'url_hash': 'hash-115'};
+    d1.candidates['hash-7'] = {'cluster_key': 'hash-7', 'retry_count': 1};
+    d1.candidates['hash-109'] = {'cluster_key': 'hash-109', 'retry_count': 2};
+
+    final seen = await repo.findSeenUrlHashes(keys);
+    expect(seen, equals({'hash-5', 'hash-115'}));
+    final seenQueries = d1.executedSql
+        .where((s) => s.contains('FROM seen_urls WHERE url_hash IN ('))
+        .toList();
+    expect(seenQueries.length, equals(3));
+
+    final retries = await repo.findCandidateRetryCounts(keys);
+    expect(retries, equals({'hash-7': 1, 'hash-109': 2}));
+    final retryQueries = d1.executedSql
+        .where((s) => s.contains('FROM candidates WHERE cluster_key IN ('))
+        .toList();
+    expect(retryQueries.length, equals(3));
+  });
+
+  test('metadata queries, bounded published items, headlines, and edition_asset_hashes preserve historical archives without envelope scans', () async {
+    final d1 = InMemoryD1Database();
+    final repo = ChairsideD1Repository(d1);
+    await repo.ensureSchemaAndSeeds(repoRoot: root, nowUtc: fixedNow);
+
+    // Seed old and recent published items.
+    d1.publishedItems['old-story'] = {
+      'item_id': 'old-story',
+      'item_kind': 'story',
+      'edition_date': '2026-11-01',
+      'item_json': jsonEncode({'headline': 'Historical Headline'}),
+      'a2ui_surface_json': '{}',
+      'audit_json': '{}',
+      'status': 'active',
+      'updated_at': '2026-11-01T12:00:00Z',
+    };
+    d1.publishedItems['new-story'] = {
+      'item_id': 'new-story',
+      'item_kind': 'story',
+      'edition_date': '2026-12-27',
+      'item_json': jsonEncode({
+        'id': 'new-story',
+        'badge': 'Phase 3 trial',
+        'headline': 'Recent Headline',
+        'why_it_matters': 'Summary of a recent trial.',
+        'evidence_stage': 'phase_3_rct',
+        'takeaways': <Object?>[],
+        'how_it_works': 'Standard clinical mechanism.',
+        'whats_missing': 'Long-term survival data is pending.',
+        'source_url': 'https://www.cancer.gov/news-events/example',
+        'source_credit': 'National Cancer Institute',
+        'glossary': <Object?>[],
+        'topic_tags': ['trial'],
+        'supportive_care': false,
+        'caregiver_relevant': false,
+        'retracted': false,
+        'published_date': '2026-12-27',
+      }),
+      'a2ui_surface_json': '{}',
+      'audit_json': '{}',
+      'status': 'active',
+      'updated_at': '2026-12-27T12:00:00Z',
+    };
+
+    final bounded = await repo.listActivePublishedItems(
+      sinceEditionDate: '2026-12-14',
+    );
+    expect(bounded.map((e) => e.itemId).toList(), equals(['new-story']));
+
+    final headlines = await repo.listPublishedHeadlinesById(['old-story']);
+    expect(headlines, equals({'old-story': 'Historical Headline'}));
+
+    // Seed an older legacy edition without an edition_asset_hashes row.
+    const oldEnv = '{"legacy":"archive-2026-11-01"}';
+    d1.editions['2026-11-01'] = {
+      'edition_date': '2026-11-01',
+      'published_at': '2026-11-01T12:00:00Z',
+      'key_id': 'test-key-1',
+      'payload_sha256': 'a' * 64,
+      'envelope_json': oldEnv,
+    };
+    final expectedOldHash = CloudflareDirectDeployer.computeAssetHash(
+      utf8.encode(oldEnv),
+      'edition/v1/archive/2026-11-01.json',
+    );
+
+    final meta = await repo.getLatestEditionMetadata();
+    expect(meta?.editionDate, equals('2026-11-01'));
+    expect(
+      d1.executedSql.last.contains('envelope_json'),
+      isFalse,
+      reason: 'Metadata query must not fetch envelope_json',
+    );
+
+    final backfilled = await repo.listEditionAssetHashes();
+    expect(backfilled['2026-11-01']?.hash, equals(expectedOldHash));
+
+    Map<String, Object?>? capturedManifest;
+    final cfHttp = MockClient((req) async {
+      if (req.url.path.endsWith('/settings')) {
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'result': {
+              'observability': {'enabled': false},
+            },
+          }),
+          200,
+        );
+      }
+      if (req.url.path.contains('/assets-upload-session')) {
+        final body = jsonDecode(req.body) as Map<String, Object?>;
+        capturedManifest = body['manifest']! as Map<String, Object?>;
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'result': {'jwt': 'tok', 'buckets': <Object?>[]},
+          }),
+          200,
+        );
+      }
+      if (req.method == 'PUT' && req.url.path.contains('/workers/scripts/')) {
+        return http.Response(jsonEncode({'success': true}), 200);
+      }
+      return http.Response('not found', 404);
+    });
+
+    d1.executedSql.clear();
+    final exit = await runEngineCli(
+      ['override', '--action', 'publish-edition'],
+      repoRoot: root,
+      out: StringBuffer(),
+      err: StringBuffer(),
+      dependencies: EngineDependencies(
+        d1: d1,
+        cloudflareHttpClient: cfHttp,
+        keySet: testKeySet,
+        clock: () => fixedNow,
+        environment: {
+          'EDITION_SIGNING_KEY': testPem,
+          'CLOUDFLARE_ACCOUNT_ID': 'acct-test',
+          'CLOUDFLARE_API_TOKEN': 'cf-token-test',
+        },
+      ),
+    );
+    expect(exit, equals(0));
+    expect(
+      capturedManifest!.containsKey('/edition/v1/archive/2026-11-01.json'),
+      isTrue,
+    );
+    expect(
+      (capturedManifest!['/edition/v1/archive/2026-11-01.json']!
+          as Map<String, Object?>)['hash'],
+      equals(expectedOldHash),
+    );
+    expect(
+      d1.executedSql.any(
+        (s) => s.contains('FROM editions ORDER BY edition_date DESC'),
+      ),
+      isFalse,
+      reason: 'publish-edition must preserve archives via edition_asset_hashes without scanning all editions',
+    );
+  });
+
+  test('check-repo CLI alias passes and tool/ios_scope.sh fails closed when git diff fails', () async {
+    final out = StringBuffer();
+    final err = StringBuffer();
+    final exit = await runEngineCli(
+      ['check-repo', '--root', root],
+      repoRoot: root,
+      out: out,
+      err: err,
+    );
+    expect(exit, equals(0), reason: err.toString());
+    expect(out.toString(), contains('All 12 repository checks passed.'));
+
+    final emptyGitDir = Directory.systemTemp.createTempSync('chairside-scope-');
+    addTearDown(() => emptyGitDir.deleteSync(recursive: true));
+    final initRes = await Process.run('git', [
+      'init',
+    ], workingDirectory: emptyGitDir.path);
+    expect(initRes.exitCode, equals(0));
+    final scopeScript = '$root/tool/ios_scope.sh';
+    final scopeRes = await Process.run(
+      scopeScript,
+      const [],
+      workingDirectory: emptyGitDir.path,
+      environment: {
+        'GITHUB_HEAD_REF': 'feat/test-branch',
+        'GITHUB_BASE_REF': 'main',
+      },
+    );
+    expect(scopeRes.exitCode, equals(0));
+    expect((scopeRes.stdout as String).trim(), equals('should_smoke=true'));
+  });
 }

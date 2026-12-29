@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:chairside_core/chairside_core.dart';
 import 'package:path/path.dart' as p;
 
+import '../deploy/cf_direct.dart';
 import '../sources/source_registry.dart';
 import 'd1_client.dart';
 
@@ -197,6 +198,38 @@ final class StoredEdition {
   final String envelopeJson;
 }
 
+/// Lightweight edition metadata without `envelope_json` for watermark and staleness checks.
+final class StoredEditionMetadata {
+  /// Creates lightweight edition metadata.
+  const StoredEditionMetadata({
+    required this.editionDate,
+    required this.publishedAt,
+    required this.keyId,
+    required this.payloadSha256,
+  });
+
+  /// Parses a D1 `editions` metadata row.
+  factory StoredEditionMetadata.fromRow(Map<String, Object?> row) =>
+      StoredEditionMetadata(
+        editionDate: row['edition_date']! as String,
+        publishedAt: row['published_at']! as String,
+        keyId: row['key_id']! as String,
+        payloadSha256: row['payload_sha256']! as String,
+      );
+
+  /// Edition calendar date (`YYYY-MM-DD`).
+  final String editionDate;
+
+  /// ISO-8601 UTC publication timestamp.
+  final String publishedAt;
+
+  /// Signing key ID from `config/edition_keys.json`.
+  final String keyId;
+
+  /// Lowercase hex SHA-256 of the raw payload JSON bytes.
+  final String payloadSha256;
+}
+
 /// Typed D1 repository backing schema initialization, pipeline state, and ledgers.
 final class ChairsideD1Repository {
   /// Creates a repository backed by [d1].
@@ -219,16 +252,10 @@ final class ChairsideD1Repository {
       await d1.query('SELECT 1 FROM pipeline_runs LIMIT 1');
       return;
     } on D1Exception {
-      final sqlText = File(
+      final combinedDdl = _buildCombinedDdl(
         p.join(repoRoot, 'migrations', '0001_initial_d1.sql'),
-      ).readAsStringSync();
-      for (final raw in sqlText.split(';')) {
-        final stmt = raw.trim();
-        if (stmt.isEmpty) {
-          continue;
-        }
-        await d1.query(stmt);
-      }
+      );
+      await d1.query(combinedDdl);
     }
   }
 
@@ -250,118 +277,189 @@ final class ChairsideD1Repository {
     String? correctionsSeedPath,
     DateTime? nowUtc,
   }) async {
-    final sqlText = File(migrationSqlPath).readAsStringSync();
-    for (final raw in sqlText.split(';')) {
-      final stmt = raw.trim();
-      if (stmt.isEmpty) {
-        continue;
-      }
-      await d1.query(stmt);
-    }
+    final combinedDdl = _buildCombinedDdl(migrationSqlPath);
+    await d1.query(combinedDdl);
 
-    await d1.query(
-      'CREATE TABLE IF NOT EXISTS audio_asset_hashes ('
-      'filename TEXT PRIMARY KEY, '
-      'blake3_hash TEXT NOT NULL, '
-      'bytes INTEGER NOT NULL, '
-      'sha256 TEXT NOT NULL, '
-      'updated_at TEXT NOT NULL)',
-    );
-
-    try {
-      await d1.query('ALTER TABLE lifelines ADD COLUMN retired_at TEXT');
-    } on D1Exception catch (e) {
-      final msg = e.message.toLowerCase();
-      if (!msg.contains('duplicate column')) {
-        // Ignore already-migrated databases whose D1 REST error omits text only
-        // when the column check succeeds right below.
-        final probe = await d1.query('PRAGMA table_info(lifelines)');
-        final hasCol = probe.any((r) => r['name'] == 'retired_at');
-        if (!hasCol) {
-          rethrow;
-        }
-      }
-    }
-
-    try {
-      await d1.query(
-        'ALTER TABLE corrections_ledger ADD COLUMN target_title TEXT',
-      );
-    } on D1Exception catch (e) {
-      final msg = e.message.toLowerCase();
-      if (!msg.contains('duplicate column')) {
-        final probe = await d1.query('PRAGMA table_info(corrections_ledger)');
-        final hasCol = probe.any((r) => r['name'] == 'target_title');
-        if (!hasCol) {
-          rethrow;
-        }
-      }
-    }
-
-    await d1.query(
-      "DELETE FROM lifelines WHERE id IN ('lazarex-cancer-foundation', 'pan-foundation')",
-    );
-
-    final seedJson = jsonDecode(
-      File(lifelinesSeedPath).readAsStringSync(),
-    ) as Map<String, Object?>;
-    final closedRegex = seedJson['closed_grant_regex'] as String?;
-    final closedRegexJson = closedRegex == null
-        ? null
-        : jsonEncode([closedRegex]);
     final timestamp = (nowUtc ?? DateTime.now()).toUtc().toIso8601String();
+    final lifelinesRaw = File(lifelinesSeedPath).readAsStringSync();
+    final lifelinesSha = await sha256Hex(utf8.encode(lifelinesRaw));
+    final seedJson = jsonDecode(lifelinesRaw) as Map<String, Object?>;
     final items = seedJson['lifelines']! as List<Object?>;
-    for (final raw in items) {
-      final item = LifelineProgram.fromJson(raw! as Map<String, Object?>);
+
+    final lifelinesMeta = await _getSeedMeta('lifelines_v2');
+    final lifelinesCounts = await countLifelines();
+    if (lifelinesMeta == null ||
+        lifelinesMeta.sha256 != lifelinesSha ||
+        lifelinesCounts.total < items.length) {
+      await _ensureColumn(
+        table: 'lifelines',
+        column: 'retired_at',
+        alterSql: 'ALTER TABLE lifelines ADD COLUMN retired_at TEXT',
+      );
       await d1.query(
-        'INSERT INTO lifelines '
-        '(id, name, category, kids_only, tagline, what_it_actually_is, who_really_qualifies, the_catch, apply_minutes, url, closed_regex_json, live_status, status_note, consecutive_fetch_failures, last_checked_at, retired_at) '
-        'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, NULL) '
-        'ON CONFLICT(id) DO UPDATE SET '
-        'name = excluded.name, '
-        'category = excluded.category, '
-        'kids_only = excluded.kids_only, '
-        'tagline = excluded.tagline, '
-        'what_it_actually_is = excluded.what_it_actually_is, '
-        'who_really_qualifies = excluded.who_really_qualifies, '
-        'the_catch = excluded.the_catch, '
-        'apply_minutes = excluded.apply_minutes, '
-        'url = excluded.url, '
-        'closed_regex_json = excluded.closed_regex_json, '
-        "live_status = CASE WHEN excluded.id IN ('healthwell-foundation', 'totalassist') THEN 'verify_on_site' ELSE lifelines.live_status END, "
-        "status_note = CASE WHEN excluded.id IN ('healthwell-foundation', 'totalassist') THEN excluded.status_note ELSE lifelines.status_note END "
-        'WHERE lifelines.retired_at IS NULL',
-        [
-          item.id,
-          item.name,
-          item.category,
-          item.kidsOnly ? 1 : 0,
-          item.tagline,
-          item.whatItActuallyIs,
-          item.whoReallyQualifies,
-          item.theCatch,
-          item.applyMinutes,
-          item.url,
-          closedRegexJson,
-          item.liveStatus.wireValue,
-          item.statusNote,
-          timestamp,
-        ],
+        "DELETE FROM lifelines WHERE id IN ('lazarex-cancer-foundation', 'pan-foundation')",
+      );
+
+      final closedRegex = seedJson['closed_grant_regex'] as String?;
+      final closedRegexJson = closedRegex == null
+          ? null
+          : jsonEncode([closedRegex]);
+      for (final raw in items) {
+        final item = LifelineProgram.fromJson(raw! as Map<String, Object?>);
+        await d1.query(
+          'INSERT INTO lifelines '
+          '(id, name, category, kids_only, tagline, what_it_actually_is, who_really_qualifies, the_catch, apply_minutes, url, closed_regex_json, live_status, status_note, consecutive_fetch_failures, last_checked_at, retired_at) '
+          'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, NULL) '
+          'ON CONFLICT(id) DO UPDATE SET '
+          'name = excluded.name, '
+          'category = excluded.category, '
+          'kids_only = excluded.kids_only, '
+          'tagline = excluded.tagline, '
+          'what_it_actually_is = excluded.what_it_actually_is, '
+          'who_really_qualifies = excluded.who_really_qualifies, '
+          'the_catch = excluded.the_catch, '
+          'apply_minutes = excluded.apply_minutes, '
+          'url = excluded.url, '
+          'closed_regex_json = excluded.closed_regex_json, '
+          "live_status = CASE WHEN excluded.id IN ('healthwell-foundation', 'totalassist') THEN 'verify_on_site' ELSE lifelines.live_status END, "
+          "status_note = CASE WHEN excluded.id IN ('healthwell-foundation', 'totalassist') THEN excluded.status_note ELSE lifelines.status_note END "
+          'WHERE lifelines.retired_at IS NULL',
+          [
+            item.id,
+            item.name,
+            item.category,
+            item.kidsOnly ? 1 : 0,
+            item.tagline,
+            item.whatItActuallyIs,
+            item.whoReallyQualifies,
+            item.theCatch,
+            item.applyMinutes,
+            item.url,
+            closedRegexJson,
+            item.liveStatus.wireValue,
+            item.statusNote,
+            timestamp,
+          ],
+        );
+      }
+      await _upsertSeedMeta(
+        'lifelines_v2',
+        lifelinesSha,
+        items.length,
+        timestamp,
       );
     }
 
     if (correctionsSeedPath != null) {
       final corrFile = File(correctionsSeedPath);
       if (corrFile.existsSync()) {
-        final decoded =
-            jsonDecode(corrFile.readAsStringSync()) as Map<String, Object?>;
+        final corrRaw = corrFile.readAsStringSync();
+        final corrSha = await sha256Hex(utf8.encode(corrRaw));
+        final decoded = jsonDecode(corrRaw) as Map<String, Object?>;
         final entries = decoded['entries'] as List<Object?>? ?? const [];
-        for (final raw in entries) {
-          final entry = CorrectionEntry.fromJson(raw! as Map<String, Object?>);
-          await insertCorrection(entry);
+        final corrMeta = await _getSeedMeta('corrections_v1');
+        final corrCountRows = await d1.query(
+          'SELECT COUNT(*) AS total_count FROM corrections_ledger',
+        );
+        final corrCount = corrCountRows.isEmpty
+            ? 0
+            : (corrCountRows.first['total_count'] as num?)?.toInt() ?? 0;
+        if (corrMeta == null ||
+            corrMeta.sha256 != corrSha ||
+            corrCount < entries.length) {
+          await _ensureColumn(
+            table: 'corrections_ledger',
+            column: 'target_title',
+            alterSql:
+                'ALTER TABLE corrections_ledger ADD COLUMN target_title TEXT',
+          );
+          for (final raw in entries) {
+            final entry = CorrectionEntry.fromJson(
+              raw! as Map<String, Object?>,
+            );
+            await insertCorrection(entry);
+          }
+          await _upsertSeedMeta(
+            'corrections_v1',
+            corrSha,
+            entries.length,
+            timestamp,
+          );
         }
       }
     }
+  }
+
+  String _buildCombinedDdl(String migrationSqlPath) {
+    final sqlText = File(migrationSqlPath).readAsStringSync();
+    final statements = <String>[
+      for (final raw in sqlText.split(';'))
+        if (raw.trim().isNotEmpty) raw.trim(),
+      'CREATE TABLE IF NOT EXISTS audio_asset_hashes ('
+          'filename TEXT PRIMARY KEY, '
+          'blake3_hash TEXT NOT NULL, '
+          'bytes INTEGER NOT NULL, '
+          'sha256 TEXT NOT NULL, '
+          'updated_at TEXT NOT NULL)',
+      'CREATE TABLE IF NOT EXISTS edition_asset_hashes ('
+          'edition_date TEXT PRIMARY KEY, '
+          'blake3_hash TEXT NOT NULL, '
+          'bytes INTEGER NOT NULL, '
+          'updated_at TEXT NOT NULL)',
+      'CREATE TABLE IF NOT EXISTS seed_meta ('
+          'seed_key TEXT PRIMARY KEY, '
+          'sha256 TEXT NOT NULL, '
+          'row_count INTEGER NOT NULL, '
+          'updated_at TEXT NOT NULL)',
+      'CREATE INDEX IF NOT EXISTS idx_published_items_edition_date ON published_items(edition_date DESC)',
+      'CREATE INDEX IF NOT EXISTS idx_editions_published_at ON editions(published_at DESC)',
+    ];
+    final seen = <String>{};
+    final unique = <String>[
+      for (final stmt in statements)
+        if (seen.add(stmt.replaceAll(RegExp(r'\s+'), ' ').trim())) stmt,
+    ];
+    return '${unique.join(';\n')};';
+  }
+
+  Future<void> _ensureColumn({
+    required String table,
+    required String column,
+    required String alterSql,
+  }) async {
+    final probe = await d1.query('PRAGMA table_info($table)');
+    if (probe.any((r) => r['name'] == column)) {
+      return;
+    }
+    await d1.query(alterSql);
+  }
+
+  Future<({String sha256, int rowCount})?> _getSeedMeta(String seedKey) async {
+    final rows = await d1.query(
+      'SELECT sha256, row_count FROM seed_meta WHERE seed_key = ?',
+      [seedKey],
+    );
+    if (rows.isEmpty) {
+      return null;
+    }
+    final row = rows.first;
+    return (
+      sha256: row['sha256']! as String,
+      rowCount: (row['row_count']! as num).toInt(),
+    );
+  }
+
+  Future<void> _upsertSeedMeta(
+    String seedKey,
+    String sha256,
+    int rowCount,
+    String updatedAt,
+  ) async {
+    await d1.query(
+      'INSERT OR REPLACE INTO seed_meta (seed_key, sha256, row_count, updated_at) '
+      'VALUES (?, ?, ?, ?)',
+      [seedKey, sha256, rowCount, updatedAt],
+    );
   }
 
   /// Queries settled plus reserved spend totals for the current UTC day and month.
@@ -491,6 +589,36 @@ final class ChairsideD1Repository {
     return rows.isNotEmpty;
   }
 
+  /// Batch-fetches seen URL hashes in chunks of [chunkSize].
+  Future<Set<String>> findSeenUrlHashes(
+    Iterable<String> urlHashes, {
+    int chunkSize = 50,
+  }) async {
+    final unique = urlHashes.toSet().toList(growable: false);
+    if (unique.isEmpty) {
+      return <String>{};
+    }
+    final found = <String>{};
+    for (var i = 0; i < unique.length; i += chunkSize) {
+      final chunk = unique.sublist(
+        i,
+        i + chunkSize > unique.length ? unique.length : i + chunkSize,
+      );
+      final placeholders = List.filled(chunk.length, '?').join(', ');
+      final rows = await d1.query(
+        'SELECT url_hash FROM seen_urls WHERE url_hash IN ($placeholders)',
+        chunk,
+      );
+      for (final row in rows) {
+        final hash = row['url_hash'];
+        if (hash is String) {
+          found.add(hash);
+        }
+      }
+    }
+    return found;
+  }
+
   /// Records a discovered or dropped URL inside `seen_urls`.
   Future<void> recordSeenUrl({
     required String urlHash,
@@ -525,6 +653,36 @@ final class ChairsideD1Repository {
       return 0;
     }
     return (rows.first['retry_count'] as num?)?.toInt() ?? 0;
+  }
+
+  /// Batch-fetches candidate retry counts in chunks of [chunkSize].
+  Future<Map<String, int>> findCandidateRetryCounts(
+    Iterable<String> clusterKeys, {
+    int chunkSize = 50,
+  }) async {
+    final unique = clusterKeys.toSet().toList(growable: false);
+    if (unique.isEmpty) {
+      return <String, int>{};
+    }
+    final counts = <String, int>{};
+    for (var i = 0; i < unique.length; i += chunkSize) {
+      final chunk = unique.sublist(
+        i,
+        i + chunkSize > unique.length ? unique.length : i + chunkSize,
+      );
+      final placeholders = List.filled(chunk.length, '?').join(', ');
+      final rows = await d1.query(
+        'SELECT cluster_key, retry_count FROM candidates WHERE cluster_key IN ($placeholders)',
+        chunk,
+      );
+      for (final row in rows) {
+        final key = row['cluster_key'];
+        if (key is String) {
+          counts[key] = (row['retry_count'] as num?)?.toInt() ?? 0;
+        }
+      }
+    }
+    return counts;
   }
 
   /// Inserts or updates a candidate record in `candidates`.
@@ -589,13 +747,67 @@ final class ChairsideD1Repository {
     );
   }
 
-  /// Lists all active, corrected, or retracted published items.
-  Future<List<StoredPublishedItem>> listActivePublishedItems() async {
-    final rows = await d1.query(
-      'SELECT item_id, item_kind, edition_date, item_json, a2ui_surface_json, '
-      'audit_json, status, updated_at FROM published_items ORDER BY edition_date DESC, item_id ASC',
-    );
+  /// Lists active, corrected, or retracted published items, optionally bounded by [sinceEditionDate].
+  Future<List<StoredPublishedItem>> listActivePublishedItems({
+    String? sinceEditionDate,
+  }) async {
+    final rows = sinceEditionDate == null
+        ? await d1.query(
+            'SELECT item_id, item_kind, edition_date, item_json, a2ui_surface_json, '
+            'audit_json, status, updated_at FROM published_items '
+            'ORDER BY edition_date DESC, item_id ASC',
+          )
+        : await d1.query(
+            'SELECT item_id, item_kind, edition_date, item_json, a2ui_surface_json, '
+            'audit_json, status, updated_at FROM published_items '
+            'WHERE edition_date >= ? ORDER BY edition_date DESC, item_id ASC',
+            [sinceEditionDate],
+          );
     return rows.map(StoredPublishedItem.fromRow).toList(growable: false);
+  }
+
+  /// Fetches headlines keyed by `item_id`, optionally scoped to [itemIds] in chunks of [chunkSize].
+  Future<Map<String, String>> listPublishedHeadlinesById([
+    Iterable<String>? itemIds,
+    int chunkSize = 50,
+  ]) async {
+    final headlines = <String, String>{};
+    void collect(List<Map<String, Object?>> rows) {
+      for (final row in rows) {
+        final id = row['item_id'];
+        final rawJson = row['item_json'];
+        if (id is! String || rawJson is! String) continue;
+        final decoded = jsonDecode(rawJson) as Map<String, Object?>;
+        final headline = decoded['headline'];
+        if (headline is String && headline.isNotEmpty) {
+          headlines[id] = headline;
+        }
+      }
+    }
+
+    if (itemIds == null) {
+      collect(await d1.query('SELECT item_id, item_json FROM published_items'));
+      return headlines;
+    }
+
+    final unique = itemIds.toSet().toList(growable: false);
+    if (unique.isEmpty) {
+      return headlines;
+    }
+    for (var i = 0; i < unique.length; i += chunkSize) {
+      final chunk = unique.sublist(
+        i,
+        i + chunkSize > unique.length ? unique.length : i + chunkSize,
+      );
+      final placeholders = List.filled(chunk.length, '?').join(', ');
+      collect(
+        await d1.query(
+          'SELECT item_id, item_json FROM published_items WHERE item_id IN ($placeholders)',
+          chunk,
+        ),
+      );
+    }
+    return headlines;
   }
 
   /// Looks up a single published item by [itemId].
@@ -766,6 +978,18 @@ final class ChairsideD1Repository {
     );
   }
 
+  /// Reads lightweight metadata for the most recently published edition without `envelope_json`.
+  Future<StoredEditionMetadata?> getLatestEditionMetadata() async {
+    final rows = await d1.query(
+      'SELECT edition_date, published_at, key_id, payload_sha256 '
+      'FROM editions ORDER BY published_at DESC LIMIT 1',
+    );
+    if (rows.isEmpty) {
+      return null;
+    }
+    return StoredEditionMetadata.fromRow(rows.first);
+  }
+
   /// Reads the most recently published signed edition, if any.
   Future<StoredEdition?> getLatestEdition() async {
     final rows = await d1.query(
@@ -778,6 +1002,49 @@ final class ChairsideD1Repository {
     return StoredEdition.fromRow(rows.first);
   }
 
+  /// Reads a single archived signed edition by its `YYYY-MM-DD` date.
+  Future<StoredEdition?> getEditionByDate(String editionDate) async {
+    final rows = await d1.query(
+      'SELECT edition_date, published_at, key_id, payload_sha256, envelope_json '
+      'FROM editions WHERE edition_date = ? LIMIT 1',
+      [editionDate],
+    );
+    if (rows.isEmpty) {
+      return null;
+    }
+    return StoredEdition.fromRow(rows.first);
+  }
+
+  /// Lists archived editions relevant to an override within a bounded date window.
+  Future<List<StoredEdition>> listEditionsForOverride({
+    required DateTime nowUtc,
+    String? itemEditionDate,
+  }) async {
+    final recentCutoff = _isoDate(
+      nowUtc.toUtc().subtract(const Duration(days: 35)),
+    );
+    final itemDt = itemEditionDate == null
+        ? null
+        : DateTime.tryParse(itemEditionDate)?.toUtc();
+    if (itemDt != null) {
+      final windowStart = _isoDate(itemDt.subtract(const Duration(days: 2)));
+      final windowEnd = _isoDate(itemDt.add(const Duration(days: 21)));
+      final rows = await d1.query(
+        'SELECT edition_date, published_at, key_id, payload_sha256, envelope_json '
+        'FROM editions WHERE edition_date >= ? OR (edition_date >= ? AND edition_date <= ?) '
+        'ORDER BY edition_date DESC',
+        [recentCutoff, windowStart, windowEnd],
+      );
+      return rows.map(StoredEdition.fromRow).toList(growable: false);
+    }
+    final rows = await d1.query(
+      'SELECT edition_date, published_at, key_id, payload_sha256, envelope_json '
+      'FROM editions WHERE edition_date >= ? ORDER BY edition_date DESC',
+      [recentCutoff],
+    );
+    return rows.map(StoredEdition.fromRow).toList(growable: false);
+  }
+
   /// Lists all archived editions stored in D1.
   Future<List<StoredEdition>> listAllEditions() async {
     final rows = await d1.query(
@@ -787,7 +1054,57 @@ final class ChairsideD1Repository {
     return rows.map(StoredEdition.fromRow).toList(growable: false);
   }
 
-  /// Inserts or replaces a signed edition record in D1.
+  /// Stores the BLAKE3 digest and byte size of an archived edition envelope JSON file.
+  Future<void> upsertEditionAssetHash({
+    required String editionDate,
+    required String blake3Hash,
+    required int bytes,
+    required String updatedAt,
+  }) async {
+    await d1.query(
+      'INSERT OR REPLACE INTO edition_asset_hashes '
+      '(edition_date, blake3_hash, bytes, updated_at) '
+      'VALUES (?, ?, ?, ?)',
+      [editionDate, blake3Hash, bytes, updatedAt],
+    );
+  }
+
+  /// Reads stored BLAKE3 digests keyed by `edition_date`, backfilling any unindexed rows once.
+  Future<Map<String, ({String hash, int size})>>
+  listEditionAssetHashes() async {
+    final missing = await d1.query(
+      'SELECT edition_date, published_at, envelope_json FROM editions '
+      'WHERE edition_date NOT IN (SELECT edition_date FROM edition_asset_hashes)',
+    );
+    for (final row in missing) {
+      final date = row['edition_date']! as String;
+      final publishedAt = row['published_at']! as String;
+      final envJson = row['envelope_json']! as String;
+      final envBytes = utf8.encode(envJson);
+      final b3 = CloudflareDirectDeployer.computeAssetHash(
+        envBytes,
+        'edition/v1/archive/$date.json',
+      );
+      await upsertEditionAssetHash(
+        editionDate: date,
+        blake3Hash: b3,
+        bytes: envBytes.length,
+        updatedAt: publishedAt,
+      );
+    }
+    final rows = await d1.query(
+      'SELECT edition_date, blake3_hash, bytes FROM edition_asset_hashes',
+    );
+    return {
+      for (final row in rows)
+        row['edition_date']! as String: (
+          hash: row['blake3_hash']! as String,
+          size: (row['bytes']! as num).toInt(),
+        ),
+    };
+  }
+
+  /// Inserts or replaces a signed edition record in D1 and indexes its archive BLAKE3 hash.
   Future<void> upsertEdition({
     required String editionDate,
     required String publishedAt,
@@ -801,7 +1118,23 @@ final class ChairsideD1Repository {
       'VALUES (?, ?, ?, ?, ?)',
       [editionDate, publishedAt, keyId, payloadSha256, envelopeJson],
     );
+    final envBytes = utf8.encode(envelopeJson);
+    final b3 = CloudflareDirectDeployer.computeAssetHash(
+      envBytes,
+      'edition/v1/archive/$editionDate.json',
+    );
+    await upsertEditionAssetHash(
+      editionDate: editionDate,
+      blake3Hash: b3,
+      bytes: envBytes.length,
+      updatedAt: publishedAt,
+    );
   }
+
+  String _isoDate(DateTime utc) =>
+      '${utc.year.toString().padLeft(4, '0')}-'
+      '${utc.month.toString().padLeft(2, '0')}-'
+      '${utc.day.toString().padLeft(2, '0')}';
 
   /// Records a pipeline run summary row inside `pipeline_runs`.
   Future<void> recordPipelineRun({
