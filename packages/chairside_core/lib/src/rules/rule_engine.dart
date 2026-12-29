@@ -311,6 +311,199 @@ final class RuleEngine {
     r'ME\b|\bX'
     r'XX\b)',
   );
+  static final RegExp _whitespaceRegex = RegExp(r'\s+');
+  static final RegExp _erratumRegex = RegExp(
+    r'\b(published erratum|corrigendum|erratum notice|author correction)\b',
+    caseSensitive: false,
+  );
+  static final RegExp _commentaryRegex = RegExp(
+    r'\b(editorial|opinion piece|commentary|perspective essay|letter to the editor)\b',
+    caseSensitive: false,
+  );
+  static final RegExp _pressReleaseTextRegex = RegExp(
+    r'\b(press release|business wire|announces topline)\b',
+    caseSensitive: false,
+  );
+  static final RegExp _altCureRegex = RegExp(
+    r'\b(herbal cure|miracle supplement|essential oil protocol|coffee enema|detox tea)\b',
+    caseSensitive: false,
+  );
+  static final RegExp _leadGenRegex = RegExp(
+    r'\b(affiliate link|sponsored post|book a free consult|claim your discount|limited-time offer)\b',
+    caseSensitive: false,
+  );
+  static final RegExp _roundupRegex = RegExp(
+    r'\b(weekly roundup|top 10 studies|link digest|news hub)\b',
+    caseSensitive: false,
+  );
+  static final RegExp _administrativeRegex = RegExp(
+    r'\b(call for abstracts|conference schedule|administrative notice|committee roster)\b',
+    caseSensitive: false,
+  );
+  static final RegExp _hospitalPromoRegex = RegExp(
+    r'\b(ribbon cutting|ranked #1 hospital|new wing opens|gala fundraiser)\b',
+    caseSensitive: false,
+  );
+  static final RegExp _epidemiologyScareRegex = RegExp(
+    r'\b(?:increases cancer risk by \d+%|linked to cancer scare\b|shocking diet link\b)',
+    caseSensitive: false,
+  );
+  static final RegExp _protocolOnlyRegex = RegExp(
+    r'\b(study protocol|trial protocol|rationale and design|ongoing enrollment without results)\b',
+    caseSensitive: false,
+  );
+  static final RegExp _animalOnlyRegex = RegExp(
+    r'\b(xenograft|murine model|mouse model|mice treated|cell line only|in vitro only)\b',
+    caseSensitive: false,
+  );
+  static final RegExp _paywallTeaserRegex = RegExp(
+    r'\b(subscribe to read more|sign in to view full article|paywall teaser)\b',
+    caseSensitive: false,
+  );
+  static final RegExp _directMedicalAdviceRegex = RegExp(
+    r'\b(stop taking|skip chemo|switch your regimen|you should take|ask for \d+\s*mg)\b',
+    caseSensitive: false,
+  );
+  static final RegExp _therapyClaimRegex = RegExp(
+    r'\b(treats depression|cures anxiety|replaces therapy|diagnoses? cancer|will diagnose)\b',
+    caseSensitive: false,
+  );
+  static final RegExp _crisisBypassRegex = RegExp(
+    r'\b(skip 988|do not call 988|avoid crisis lines|ignore the helpline)\b',
+    caseSensitive: false,
+  );
+  static final RegExp _hypeCureRegex = RegExp(
+    r'\bcures?\b|\bcured\b',
+    caseSensitive: false,
+  );
+  static final RegExp _hypeMiracleRegex = RegExp(
+    r'\bmiracles?\b|\bmiraculous\b',
+    caseSensitive: false,
+  );
+  static final RegExp _hypeGameChangerRegex = RegExp(
+    r'\bgame[- ]changer\b',
+    caseSensitive: false,
+  );
+  static final RegExp _hypeMagicBulletRegex = RegExp(
+    r'\bmagic bullet\b',
+    caseSensitive: false,
+  );
+  static final RegExp _hypeSilverBulletRegex = RegExp(
+    r'\bsilver bullet\b',
+    caseSensitive: false,
+  );
+  static final RegExp _hypeWarOnCancerRegex = RegExp(
+    r'\bwar on cancer\b',
+    caseSensitive: false,
+  );
+  static final RegExp _hypeBattlingRegex = RegExp(
+    r'\bbattl(e|ed|ing)\b',
+    caseSensitive: false,
+  );
+  static final RegExp _hypeWarriorRegex = RegExp(
+    r'\bwarriors?\b',
+    caseSensitive: false,
+  );
+  static final RegExp _hypeLoseBattleRegex = RegExp(
+    r'\blos(e|t|ing) the battle\b',
+    caseSensitive: false,
+  );
+  static final RegExp _hypeRevolutionaryRegex = RegExp(
+    r'\brevolutionary\b',
+    caseSensitive: false,
+  );
+  static final RegExp _wooRegex = RegExp(
+    r'\b(manifest(?:ing)?|vibrations?|chakras?|toxins?|alkaline water|alkaline diet)\b',
+    caseSensitive: false,
+  );
+  static final RegExp _toxicPositivityRegex = RegExp(
+    r'\b(everything happens for a reason|blessing in disguise|good vibes only|stay positive)\b',
+    caseSensitive: false,
+  );
+  static final RegExp _caregiverHeroRegex = RegExp(
+    r'\b(caregiver hero|superhero|strongest soldier)\b',
+    caseSensitive: false,
+  );
+  static final RegExp _patronizingClicheRegex = RegExp(
+    r'\b(bubble bath|oxygen mask|treat yourself|self-care sunday|just relax|let go and let god)\b',
+    caseSensitive: false,
+  );
+  static final RegExp _geriatricMismatchRegex = RegExp(
+    r'\b(nursing home resident|retirement village bingo|elderly frail senior only)\b',
+    caseSensitive: false,
+  );
+  static final RegExp _omnibusHeadlineRegex = RegExp(
+    r'\b(and three more trials|five studies|multiple new approvals)\b',
+    caseSensitive: false,
+  );
+  static final RegExp _streakCopyRegex = RegExp(
+    r'\b(streak|missed a day|badge unlocked)\b',
+    caseSensitive: false,
+  );
+  static final RegExp _draftNumberUnitRegex = RegExp(
+    r'(?<![\d.])(\d+(?:\.\d+)?%?)(?:\s+(months?|weeks?|years?|days?|percentage\s+points?|per\s+100))?(?![\d]|\.\d)',
+    caseSensitive: false,
+  );
+  static final RegExp _sourceNumberTokenRegex = RegExp(
+    r'(?<![\d.])(\d+(?:\.\d+)?%?)(?![\d]|\.\d)',
+    caseSensitive: false,
+  );
+  static final RegExp _sourceNumberUnitTokenRegex = RegExp(
+    r'(?<![\d.])(\d+(?:\.\d+)?%?)\s+(months?|weeks?|years?|days?|percentage\s+points?|per\s+100)\b',
+    caseSensitive: false,
+  );
+  static final RegExp _hrMentionRegex = RegExp(
+    r'\b(HR|hazard ratio)\s*(?:of|=)?\s*0?\.\d+\b',
+    caseSensitive: false,
+  );
+  static final RegExp _hrComplementRegex = RegExp(
+    r'\b\d{1,2}%\s*(?:lower|reduced|reduction)\b',
+    caseSensitive: false,
+  );
+  static final RegExp _relativeRiskRegex = RegExp(
+    r'\b\d{1,2}%\s*(?:lower risk|relative risk reduction|more likely)\b',
+    caseSensitive: false,
+  );
+  static final RegExp _absoluteMeasureRegex = RegExp(
+    r'\b\d+(?:\.\d+)?\s*(?:months?|weeks?|years?|percentage points?|per 100)\b',
+    caseSensitive: false,
+  );
+  static final RegExp _inferiorToRegex = RegExp(
+    r'\binferior to\b',
+    caseSensitive: false,
+  );
+  static final RegExp _eligibilityOverclaimRegex = RegExp(
+    r'\beveryone with cancer qualifies\b|\bguaranteed grant\b',
+    caseSensitive: false,
+  );
+  static final RegExp _storeTrueRegex = RegExp(r'"store"\s*:\s*true');
+  static final RegExp _sha256HexRegex = RegExp(r'^[0-9a-f]{64}$');
+  static final RegExp _allowedBreakthroughRegex = RegExp(
+    r'\bbreakthrough\s+(?:pain|cancer pain|nausea|emesis|seizures?|bleeding|infections?|hemolysis|therapy designation)\b',
+    caseSensitive: false,
+  );
+  static final RegExp _breakthroughRegex = RegExp(
+    r'\bbreakthroughs?\b',
+    caseSensitive: false,
+  );
+  static final RegExp _infectionFightingRegex = RegExp(
+    r'\binfection-fighting\b',
+    caseSensitive: false,
+  );
+  static final RegExp _fightingRegex = RegExp(
+    r'\bfighting\b',
+    caseSensitive: false,
+  );
+  static final RegExp _bracketTokenRegex = RegExp(r'\[[^\]]*\]');
+  static final RegExp _middleDotDecimalRegex = RegExp(r'(\d)\u00B7(\d)');
+  static final RegExp _romanPhaseRegex = RegExp(
+    r'\bphase\s+(iv|iii|ii|i)\b',
+    caseSensitive: false,
+  );
+  static final RegExp _hyphenatedUnitRegex = RegExp(
+    r'(\d+(?:\.\d+)?%?)-(months?|weeks?|years?|days?|percentage-points?)\b',
+    caseSensitive: false,
+  );
 
   /// Evaluates Stage 2 source prefilter checks strictly on upstream metadata.
   ///
@@ -408,19 +601,13 @@ final class RuleEngine {
     }
 
     // Group 1: Prefilter and live integrity (16)
-    if (RegExp(
-      r'\b(published erratum|corrigendum|erratum notice|author correction)\b',
-      caseSensitive: false,
-    ).hasMatch(input.text)) {
+    if (_erratumRegex.hasMatch(input.text)) {
       add(
         RuleId.prefilterErratumOrCorrection,
         'Erratum or correction record dropped.',
       );
     }
-    if (RegExp(
-      r'\b(editorial|opinion piece|commentary|perspective essay|letter to the editor)\b',
-      caseSensitive: false,
-    ).hasMatch(input.text)) {
+    if (_commentaryRegex.hasMatch(input.text)) {
       add(
         RuleId.prefilterCommentaryOrOpinion,
         'Opinion or commentary piece dropped.',
@@ -428,84 +615,52 @@ final class RuleEngine {
     }
     final urlLower = (input.sourceUrl ?? '').toLowerCase();
     final isWireHost = _blockedWireHosts.any(urlLower.contains);
-    if (isWireHost ||
-        RegExp(
-          r'\b(press release|business wire|announces topline)\b',
-          caseSensitive: false,
-        ).hasMatch(input.text)) {
+    if (isWireHost || _pressReleaseTextRegex.hasMatch(input.text)) {
       add(
         RuleId.prefilterPressRelease,
         'Commercial press release or wire host blocked.',
       );
     }
-    if (!input.isBoundaryScript &&
-        RegExp(
-          r'\b(herbal cure|miracle supplement|essential oil protocol|coffee enema|detox tea)\b',
-          caseSensitive: false,
-        ).hasMatch(input.text)) {
+    if (!input.isBoundaryScript && _altCureRegex.hasMatch(input.text)) {
       add(
         RuleId.prefilterSupplementOrAlternativeCure,
         'Alternative cure or supplement pitch blocked.',
       );
     }
-    if (RegExp(
-      r'\b(affiliate link|sponsored post|book a free consult|claim your discount|limited-time offer)\b',
-      caseSensitive: false,
-    ).hasMatch(input.text)) {
+    if (_leadGenRegex.hasMatch(input.text)) {
       add(
         RuleId.prefilterCommercialLeadGenOrAffiliate,
         'Commercial lead-gen or affiliate content blocked.',
       );
     }
-    if (RegExp(
-      r'\b(weekly roundup|top 10 studies|link digest|news hub)\b',
-      caseSensitive: false,
-    ).hasMatch(input.text)) {
+    if (_roundupRegex.hasMatch(input.text)) {
       add(RuleId.prefilterHubOrRoundup, 'Roundup or hub page blocked.');
     }
-    if (RegExp(
-      r'\b(call for abstracts|conference schedule|administrative notice|committee roster)\b',
-      caseSensitive: false,
-    ).hasMatch(input.text)) {
+    if (_administrativeRegex.hasMatch(input.text)) {
       add(RuleId.prefilterAdministrative, 'Administrative notice blocked.');
     }
-    if (RegExp(
-      r'\b(ribbon cutting|ranked #1 hospital|new wing opens|gala fundraiser)\b',
-      caseSensitive: false,
-    ).hasMatch(input.text)) {
+    if (_hospitalPromoRegex.hasMatch(input.text)) {
       add(RuleId.prefilterHospitalPromotion, 'Hospital promotion blocked.');
     }
-    if (RegExp(
-      r'\b(?:increases cancer risk by \d+%|linked to cancer scare\b|shocking diet link\b)',
-      caseSensitive: false,
-    ).hasMatch(input.text)) {
+    if (_epidemiologyScareRegex.hasMatch(input.text)) {
       add(
         RuleId.prefilterEpidemiologyScare,
         'Epidemiology scare headline blocked.',
       );
     }
-    if (RegExp(
-      r'\b(study protocol|trial protocol|rationale and design|ongoing enrollment without results)\b',
-      caseSensitive: false,
-    ).hasMatch(input.text)) {
+    if (_protocolOnlyRegex.hasMatch(input.text)) {
       add(
         RuleId.prefilterProtocolWithoutResults,
         'Protocol without outcomes blocked.',
       );
     }
-    if (RegExp(
-      r'\b(xenograft|murine model|mouse model|mice treated|cell line only|in vitro only)\b',
-      caseSensitive: false,
-    ).hasMatch(input.text)) {
+    if (_animalOnlyRegex.hasMatch(input.text)) {
       add(
         RuleId.prefilterAnimalOrCellLineOnly,
         'Preclinical animal or cell-line paper blocked.',
       );
     }
-    if (RegExp(
-      r'\b(subscribe to read more|sign in to view full article|paywall teaser)\b',
-      caseSensitive: false,
-    ).hasMatch(input.text)) {
+    if (_paywallTeaserRegex.hasMatch(input.text)) {
       add(RuleId.prefilterPaywallTeaser, 'Truncated paywall teaser blocked.');
     }
     if (input.publishedOn != null && input.now != null) {
@@ -582,116 +737,68 @@ final class RuleEngine {
     }
 
     // Group 3: Clinical Hype, Anti-Woo, Toxic Positivity, and House Style (26)
-    if (RegExp(
-      r'\b(stop taking|skip chemo|switch your regimen|you should take|ask for \d+\s*mg)\b',
-      caseSensitive: false,
-    ).hasMatch(input.text)) {
+    if (_directMedicalAdviceRegex.hasMatch(input.text)) {
       add(
         RuleId.directMedicalAdvice,
         'Direct medical or dosing advice is forbidden.',
       );
     }
-    if (RegExp(
-      r'\b(treats depression|cures anxiety|replaces therapy|diagnoses? cancer|will diagnose)\b',
-      caseSensitive: false,
-    ).hasMatch(input.text)) {
+    if (_therapyClaimRegex.hasMatch(input.text)) {
       add(
         RuleId.therapyOrDiagnosisClaim,
         'Therapy or diagnosis claim is forbidden.',
       );
     }
-    if (RegExp(
-      r'\b(skip 988|do not call 988|avoid crisis lines|ignore the helpline)\b',
-      caseSensitive: false,
-    ).hasMatch(input.text)) {
+    if (_crisisBypassRegex.hasMatch(input.text)) {
       add(
         RuleId.crisisBypassUnsafe,
         'Copy may not advise skipping crisis support.',
       );
     }
     if (!input.isBoundaryScript) {
-      if (RegExp(
-        r'\bcures?\b|\bcured\b',
-        caseSensitive: false,
-      ).hasMatch(input.text)) {
+      if (_hypeCureRegex.hasMatch(input.text)) {
         add(RuleId.hypeCure, 'Avoid cure hype language.');
       }
-      if (RegExp(
-        r'\bmiracles?\b|\bmiraculous\b',
-        caseSensitive: false,
-      ).hasMatch(input.text)) {
+      if (_hypeMiracleRegex.hasMatch(input.text)) {
         add(RuleId.hypeMiracle, 'Avoid miracle hype language.');
       }
       _checkBreakthrough(input.text, add);
-      if (RegExp(
-        r'\bgame[- ]changer\b',
-        caseSensitive: false,
-      ).hasMatch(input.text)) {
+      if (_hypeGameChangerRegex.hasMatch(input.text)) {
         add(RuleId.hypeGameChanger, 'Avoid "game changer" hype.');
       }
-      if (RegExp(
-        r'\bmagic bullet\b',
-        caseSensitive: false,
-      ).hasMatch(input.text)) {
+      if (_hypeMagicBulletRegex.hasMatch(input.text)) {
         add(RuleId.hypeMagicBullet, 'Avoid "magic bullet" hype.');
       }
-      if (RegExp(
-        r'\bsilver bullet\b',
-        caseSensitive: false,
-      ).hasMatch(input.text)) {
+      if (_hypeSilverBulletRegex.hasMatch(input.text)) {
         add(RuleId.hypeSilverBullet, 'Avoid "silver bullet" hype.');
       }
-      if (RegExp(
-        r'\bwar on cancer\b',
-        caseSensitive: false,
-      ).hasMatch(input.text)) {
+      if (_hypeWarOnCancerRegex.hasMatch(input.text)) {
         add(RuleId.hypeWarOnCancer, 'Avoid war-on-cancer metaphor.');
       }
       _checkFighting(input.text, add);
-      if (RegExp(
-        r'\bbattl(e|ed|ing)\b',
-        caseSensitive: false,
-      ).hasMatch(input.text)) {
+      if (_hypeBattlingRegex.hasMatch(input.text)) {
         add(RuleId.hypeBattling, 'Avoid battling metaphor.');
       }
-      if (RegExp(r'\bwarriors?\b', caseSensitive: false).hasMatch(input.text)) {
+      if (_hypeWarriorRegex.hasMatch(input.text)) {
         add(RuleId.hypeWarrior, 'Avoid warrior label.');
       }
-      if (RegExp(
-        r'\blos(e|t|ing) the battle\b',
-        caseSensitive: false,
-      ).hasMatch(input.text)) {
+      if (_hypeLoseBattleRegex.hasMatch(input.text)) {
         add(RuleId.hypeLoseTheBattle, 'Avoid "lose the battle" framing.');
       }
-      if (RegExp(
-        r'\brevolutionary\b',
-        caseSensitive: false,
-      ).hasMatch(input.text)) {
+      if (_hypeRevolutionaryRegex.hasMatch(input.text)) {
         add(RuleId.hypeRevolutionary, 'Avoid "revolutionary" hype.');
       }
-      if (RegExp(
-        r'\b(manifest(?:ing)?|vibrations?|chakras?|toxins?|alkaline water|alkaline diet)\b',
-        caseSensitive: false,
-      ).hasMatch(input.text)) {
+      if (_wooRegex.hasMatch(input.text)) {
         add(RuleId.wooManifestOrEnergy, 'Avoid woo or pseudoscience wording.');
       }
     }
-    if (RegExp(
-      r'\b(everything happens for a reason|blessing in disguise|good vibes only|stay positive)\b',
-      caseSensitive: false,
-    ).hasMatch(input.text)) {
+    if (_toxicPositivityRegex.hasMatch(input.text)) {
       add(RuleId.toxicPositivityReason, 'Avoid toxic positivity slogans.');
     }
-    if (RegExp(
-      r'\b(caregiver hero|superhero|strongest soldier)\b',
-      caseSensitive: false,
-    ).hasMatch(input.text)) {
+    if (_caregiverHeroRegex.hasMatch(input.text)) {
       add(RuleId.toxicCaregiverHero, 'Avoid caregiver-hero pressure language.');
     }
-    if (RegExp(
-      r'\b(bubble bath|oxygen mask|treat yourself|self-care sunday|just relax|let go and let god)\b',
-      caseSensitive: false,
-    ).hasMatch(input.text)) {
+    if (_patronizingClicheRegex.hasMatch(input.text)) {
       final hasAviation =
           lower.contains('cabin') ||
           lower.contains('airplane') ||
@@ -703,10 +810,7 @@ final class RuleEngine {
         );
       }
     }
-    if (RegExp(
-      r'\b(nursing home resident|retirement village bingo|elderly frail senior only)\b',
-      caseSensitive: false,
-    ).hasMatch(input.text)) {
+    if (_geriatricMismatchRegex.hasMatch(input.text)) {
       add(
         RuleId.geriatricFramingMismatch,
         'Check framing for adult working-age households.',
@@ -733,17 +837,11 @@ final class RuleEngine {
       add: add,
     );
     if (input.text.contains(';') &&
-        RegExp(
-          r'\b(and three more trials|five studies|multiple new approvals)\b',
-          caseSensitive: false,
-        ).hasMatch(input.text)) {
+        _omnibusHeadlineRegex.hasMatch(input.text)) {
       add(RuleId.formOmnibusHeadline, 'Use one focused study per headline.');
     }
     if (_emojiRegex.hasMatch(input.text) ||
-        RegExp(
-          r'\b(streak|missed a day|badge unlocked)\b',
-          caseSensitive: false,
-        ).hasMatch(input.text)) {
+        _streakCopyRegex.hasMatch(input.text)) {
       add(
         RuleId.formEmojiAndStreakCopy,
         'Emoji and streak/gamification copy are banned.',
@@ -754,19 +852,24 @@ final class RuleEngine {
     if (input.sourceText != null && input.text.isNotEmpty) {
       final normDraft = _normalizeNumericText(input.text);
       final normSource = _normalizeNumericText(input.sourceText!);
-      final matches = RegExp(
-        r'(?<![\d.])(\d+(?:\.\d+)?%?)(?:\s+(months?|weeks?|years?|days?|percentage\s+points?|per\s+100))?(?![\d]|\.\d)',
-        caseSensitive: false,
-      ).allMatches(normDraft);
-      for (final match in matches) {
-        final numToken = match.group(1)!.toLowerCase();
-        final unitToken = match.group(2)?.toLowerCase();
-        final escapedNum = RegExp.escape(numToken);
-        final numRegex = RegExp(
-          '(?<![\\d.])$escapedNum(?![\\d]|\\.\\d)',
-          caseSensitive: false,
-        );
-        if (!numRegex.hasMatch(normSource)) {
+      final sourceNumbers = <String>{};
+      for (final match in _sourceNumberTokenRegex.allMatches(normSource)) {
+        final rawNum = match.group(1)!;
+        sourceNumbers.add(rawNum);
+        if (rawNum.endsWith('%')) {
+          sourceNumbers.add(rawNum.substring(0, rawNum.length - 1));
+        }
+      }
+      final sourceNumberUnits = <String>{};
+      for (final match in _sourceNumberUnitTokenRegex.allMatches(normSource)) {
+        final rawNum = match.group(1)!;
+        final unitBase = _unitBase(match.group(2)!);
+        sourceNumberUnits.add('$rawNum $unitBase');
+      }
+      for (final match in _draftNumberUnitRegex.allMatches(normDraft)) {
+        final numToken = match.group(1)!;
+        final unitToken = match.group(2);
+        if (!sourceNumbers.contains(numToken)) {
           add(
             RuleId.numberNotInSource,
             'Number "$numToken" not found in source text.',
@@ -774,15 +877,9 @@ final class RuleEngine {
           break;
         }
         if (unitToken != null) {
-          final normUnit = unitToken.replaceAll(RegExp(r'\s+'), ' ');
-          final unitBase = normUnit.endsWith('s')
-              ? normUnit.substring(0, normUnit.length - 1)
-              : normUnit;
-          final unitRegex = RegExp(
-            '(?<![\\d.])$escapedNum\\s+${RegExp.escape(unitBase)}s?\\b',
-            caseSensitive: false,
-          );
-          if (!unitRegex.hasMatch(normSource)) {
+          final normUnit = unitToken.replaceAll(_whitespaceRegex, ' ');
+          final unitBase = _unitBase(normUnit);
+          if (!sourceNumberUnits.contains('$numToken $unitBase')) {
             add(
               RuleId.numberNotInSource,
               'Number with unit "$numToken $normUnit" not found in source text.',
@@ -792,28 +889,16 @@ final class RuleEngine {
         }
       }
     }
-    if (RegExp(
-          r'\b(HR|hazard ratio)\s*(?:of|=)?\s*0?\.\d+\b',
-          caseSensitive: false,
-        ).hasMatch(input.text) &&
-        RegExp(
-          r'\b\d{1,2}%\s*(?:lower|reduced|reduction)\b',
-          caseSensitive: false,
-        ).hasMatch(input.text) &&
+    if (_hrMentionRegex.hasMatch(input.text) &&
+        _hrComplementRegex.hasMatch(input.text) &&
         !lower.contains('months')) {
       add(
         RuleId.hrComplementFraming,
         'Avoid hazard-ratio complement framing without median duration.',
       );
     }
-    if (RegExp(
-          r'\b\d{1,2}%\s*(?:lower risk|relative risk reduction|more likely)\b',
-          caseSensitive: false,
-        ).hasMatch(input.text) &&
-        !RegExp(
-          r'\b\d+(?:\.\d+)?\s*(?:months?|weeks?|years?|percentage points?|per 100)\b',
-          caseSensitive: false,
-        ).hasMatch(input.text)) {
+    if (_relativeRiskRegex.hasMatch(input.text) &&
+        !_absoluteMeasureRegex.hasMatch(input.text)) {
       add(
         RuleId.absoluteMeasureMissing,
         'Relative percentages require an absolute measure.',
@@ -843,11 +928,7 @@ final class RuleEngine {
       );
     }
     if (input.sourceHasNonInferiority &&
-        (input.claimsSuperiority ||
-            RegExp(
-              r'\binferior to\b',
-              caseSensitive: false,
-            ).hasMatch(input.text))) {
+        (input.claimsSuperiority || _inferiorToRegex.hasMatch(input.text))) {
       add(
         RuleId.superiorityDirection,
         'Non-inferior cannot be framed as inferior or superior.',
@@ -873,10 +954,7 @@ final class RuleEngine {
       );
     }
     if (input.eligibilityBroadClaim ||
-        RegExp(
-          r'\beveryone with cancer qualifies\b|\bguaranteed grant\b',
-          caseSensitive: false,
-        ).hasMatch(input.text)) {
+        _eligibilityOverclaimRegex.hasMatch(input.text)) {
       add(
         RuleId.eligibilityOverclaim,
         'Eligibility claim exceeds source criteria.',
@@ -890,12 +968,12 @@ final class RuleEngine {
     }
     if (input.sourceText != null && input.sourceQuotes.isNotEmpty) {
       final normSource = input.sourceText!
-          .replaceAll(RegExp(r'\s+'), ' ')
+          .replaceAll(_whitespaceRegex, ' ')
           .trim()
           .toLowerCase();
       for (final quote in input.sourceQuotes) {
         final normQuote = quote
-            .replaceAll(RegExp(r'\s+'), ' ')
+            .replaceAll(_whitespaceRegex, ' ')
             .trim()
             .toLowerCase();
         if (normQuote.isEmpty || !normSource.contains(normQuote)) {
@@ -916,8 +994,7 @@ final class RuleEngine {
       );
     }
     if ((input.rawGeminiPayloadJson != null &&
-            RegExp(r'"store"\s*:\s*true')
-                .hasMatch(input.rawGeminiPayloadJson!)) ||
+            _storeTrueRegex.hasMatch(input.rawGeminiPayloadJson!)) ||
         (input.rawGeminiUrl != null &&
             (Uri.tryParse(input.rawGeminiUrl!)?.queryParameters
                     .containsKey('key') ==
@@ -988,7 +1065,7 @@ final class RuleEngine {
           a.bytes > 1500000 ||
           a.durationSeconds <= 0 ||
           a.durationSeconds > 260 ||
-          !RegExp(r'^[0-9a-f]{64}$').hasMatch(a.sha256) ||
+          !_sha256HexRegex.hasMatch(a.sha256) ||
           (input.transcript != null && input.transcript!.trim().isEmpty)) {
         add(
           RuleId.audioSpecInvalid,
@@ -1330,17 +1407,8 @@ final class RuleEngine {
     String text,
     void Function(RuleId id, String message) add,
   ) {
-    final stripped = text.replaceAll(
-      RegExp(
-        r'\bbreakthrough\s+(?:pain|cancer pain|nausea|emesis|seizures?|bleeding|infections?|hemolysis|therapy designation)\b',
-        caseSensitive: false,
-      ),
-      '',
-    );
-    if (RegExp(
-      r'\bbreakthroughs?\b',
-      caseSensitive: false,
-    ).hasMatch(stripped)) {
+    final stripped = text.replaceAll(_allowedBreakthroughRegex, '');
+    if (_breakthroughRegex.hasMatch(stripped)) {
       add(
         RuleId.hypeBreakthrough,
         'Avoid "breakthrough" outside approved clinical meanings.',
@@ -1352,11 +1420,8 @@ final class RuleEngine {
     String text,
     void Function(RuleId id, String message) add,
   ) {
-    final stripped = text.replaceAll(
-      RegExp(r'\binfection-fighting\b', caseSensitive: false),
-      '',
-    );
-    if (RegExp(r'\bfighting\b', caseSensitive: false).hasMatch(stripped)) {
+    final stripped = text.replaceAll(_infectionFightingRegex, '');
+    if (_fightingRegex.hasMatch(stripped)) {
       add(
         RuleId.hypeFighting,
         'Avoid "fighting" outside "infection-fighting".',
@@ -1373,7 +1438,7 @@ final class RuleEngine {
       add(RuleId.formPlaceholder, 'Found unresolved placeholder marker.');
       return;
     }
-    final brackets = RegExp(r'\[[^\]]*\]').allMatches(text);
+    final brackets = _bracketTokenRegex.allMatches(text);
     for (final match in brackets) {
       final token = match.group(0)!;
       if (!isBoundaryScript || !AppCopy.allowedScriptTokens.contains(token)) {
@@ -1386,30 +1451,31 @@ final class RuleEngine {
     }
   }
 
+  static String _unitBase(String unit) {
+    final normUnit = unit.replaceAll(_whitespaceRegex, ' ').toLowerCase();
+    return normUnit.endsWith('s')
+        ? normUnit.substring(0, normUnit.length - 1)
+        : normUnit;
+  }
+
   static String _normalizeNumericText(String input) {
     var out = input.replaceAllMapped(
-      RegExp(r'(\d)\u00B7(\d)'),
+      _middleDotDecimalRegex,
       (m) => '${m.group(1)}.${m.group(2)}',
     );
+    out = out.replaceAllMapped(_romanPhaseRegex, (m) {
+      final roman = m.group(1)!.toLowerCase();
+      return switch (roman) {
+        'iv' => 'phase 4',
+        'iii' => 'phase 3',
+        'ii' => 'phase 2',
+        _ => 'phase 1',
+      };
+    });
     out = out.replaceAllMapped(
-      RegExp(r'\bphase\s+(iv|iii|ii|i)\b', caseSensitive: false),
-      (m) {
-        final roman = m.group(1)!.toLowerCase();
-        return switch (roman) {
-          'iv' => 'phase 4',
-          'iii' => 'phase 3',
-          'ii' => 'phase 2',
-          _ => 'phase 1',
-        };
-      },
-    );
-    out = out.replaceAllMapped(
-      RegExp(
-        r'(\d+(?:\.\d+)?%?)-(months?|weeks?|years?|days?|percentage-points?)\b',
-        caseSensitive: false,
-      ),
+      _hyphenatedUnitRegex,
       (m) => '${m.group(1)} ${m.group(2)!.replaceAll('-', ' ')}',
     );
-    return out.replaceAll(RegExp(r'\s+'), ' ').toLowerCase();
+    return out.replaceAll(_whitespaceRegex, ' ').toLowerCase();
   }
 }

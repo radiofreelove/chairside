@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -9,11 +10,17 @@ final class AnonymousEditionHttpClient {
   AnonymousEditionHttpClient({
     required this.verifier,
     Future<Uint8List> Function(Uri uri, int maxBytes)? fetchBytes,
-  }) : _fetchBytes = fetchBytes ?? _defaultFetch;
+    this.timeout = defaultTimeout,
+  }) : _fetchBytes =
+           fetchBytes ??
+           ((uri, maxBytes) => _defaultFetch(uri, maxBytes, timeout: timeout));
 
   /// Canonical signed edition manifest URL.
   static const String editionEndpoint =
       'https://readchairside.com/edition/v1/latest.json';
+
+  /// Overall timeout covering connect, response headers, and body streaming.
+  static const Duration defaultTimeout = Duration(seconds: 25);
 
   /// Maximum bytes permitted when downloading `latest.json` (`1 MiB`).
   static const int maxEditionBytes = 1024 * 1024;
@@ -27,6 +34,9 @@ final class AnonymousEditionHttpClient {
 
   /// Pure-Dart Ed25519 and SHA-256 verifier.
   final EditionVerifier verifier;
+
+  /// Request timeout applied to both edition and audio fetches.
+  final Duration timeout;
   final Future<Uint8List> Function(Uri uri, int maxBytes) _fetchBytes;
 
   /// Checks whether [uri] matches strictly one of the two allowed GET patterns.
@@ -54,7 +64,7 @@ final class AnonymousEditionHttpClient {
     DateTime? lastAcceptedPublishedAt,
   }) async {
     final uri = Uri.parse(editionEndpoint);
-    final raw = await _fetchBytes(uri, maxEditionBytes);
+    final raw = await _fetchBytes(uri, maxEditionBytes).timeout(timeout);
     final payload = await verifier.verifyAndDecode(
       rawEnvelopeBytes: raw,
       lastAcceptedPublishedAt: lastAcceptedPublishedAt,
@@ -73,7 +83,7 @@ final class AnonymousEditionHttpClient {
         'Blocked unallowlisted audio URL.',
       );
     }
-    final bytes = await _fetchBytes(uri, maxAudioBytes);
+    final bytes = await _fetchBytes(uri, maxAudioBytes).timeout(timeout);
     final ok = await verifier.verifyAudioBytes(bytes, expectedSha256);
     if (!ok) {
       throw const EditionVerificationException(
@@ -83,34 +93,40 @@ final class AnonymousEditionHttpClient {
     return bytes;
   }
 
-  static Future<Uint8List> _defaultFetch(Uri uri, int maxBytes) async {
+  static Future<Uint8List> _defaultFetch(
+    Uri uri,
+    int maxBytes, {
+    Duration timeout = defaultTimeout,
+  }) async {
     if (!isAllowedEndpoint(uri)) {
       throw EditionVerificationException('Blocked unallowlisted URL: $uri');
     }
     final client = HttpClient()
-      ..connectionTimeout = const Duration(seconds: 20)
+      ..connectionTimeout = timeout
       ..autoUncompress = true;
     try {
-      final request = await client.getUrl(uri);
-      request.followRedirects = false;
-      request.cookies.clear();
-      request.headers.removeAll(HttpHeaders.userAgentHeader);
-      final response = await request.close();
-      if (response.statusCode != HttpStatus.ok) {
-        throw EditionVerificationException(
-          'Unexpected HTTP ${response.statusCode}.',
-        );
-      }
-      final builder = BytesBuilder(copy: false);
-      await for (final chunk in response) {
-        builder.add(chunk);
-        if (builder.length > maxBytes) {
+      return await (() async {
+        final request = await client.getUrl(uri);
+        request.followRedirects = false;
+        request.cookies.clear();
+        request.headers.removeAll(HttpHeaders.userAgentHeader);
+        final response = await request.close();
+        if (response.statusCode != HttpStatus.ok) {
           throw EditionVerificationException(
-            'Response exceeded $maxBytes bytes.',
+            'Unexpected HTTP ${response.statusCode}.',
           );
         }
-      }
-      return builder.takeBytes();
+        final builder = BytesBuilder(copy: false);
+        await for (final chunk in response) {
+          builder.add(chunk);
+          if (builder.length > maxBytes) {
+            throw EditionVerificationException(
+              'Response exceeded $maxBytes bytes.',
+            );
+          }
+        }
+        return builder.takeBytes();
+      })().timeout(timeout);
     } finally {
       client.close(force: true);
     }

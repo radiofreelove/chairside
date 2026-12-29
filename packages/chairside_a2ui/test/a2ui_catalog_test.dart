@@ -98,4 +98,157 @@ void main() {
       expect(crisis.props['primaryActionUrl'], equals('tel:988'));
     },
   );
+
+  test('enforces URL allowlist on resolved @path bindings fail-closed', () {
+    Map<String, Object?> storyEnv(
+      Object? sourceUrlValue, {
+      Map<String, Object?>? dataModel,
+    }) => {
+      'version': '1.0',
+      'createSurface': {
+        'surfaceId': 'story-path-url',
+        'catalogId': ChairsideA2uiCatalog.catalogId,
+        'components': [
+          {
+            'id': 'story-0',
+            'component': 'StorySurface',
+            'storyId': 's-1',
+            'badge': 'Phase 3 trial',
+            'headline': 'Trial headline.',
+            'whyItMatters': 'Plain summary.',
+            'sourceUrl': sourceUrlValue,
+          },
+        ],
+        'dataModel': ?dataModel,
+      },
+    };
+
+    final validStoryEnv = storyEnv(
+      {'@path': '/links/source'},
+      dataModel: {
+        'links': {'source': 'https://www.cancer.gov/research'},
+      },
+    );
+    expect(catalog.validateEnvelopes([validStoryEnv]), isEmpty);
+
+    final validCrisisEnv = <String, Object?>{
+      'version': '1.0',
+      'createSurface': {
+        'surfaceId': 'crisis-path-url',
+        'catalogId': ChairsideA2uiCatalog.catalogId,
+        'components': [
+          {
+            'id': 'crisis-0',
+            'component': 'StillUsCard',
+            'variant': 'crisis_banner',
+            'title': 'Support',
+            'body': 'Call 988.',
+            'primaryActionUrl': {'@path': '/crisis/tel'},
+          },
+        ],
+        'dataModel': {
+          'crisis': {'tel': 'tel:988'},
+        },
+      },
+    };
+    expect(catalog.validateEnvelopes([validCrisisEnv]), isEmpty);
+
+    final compiler = ChairsideSurfaceCompiler(catalog);
+    final hydratedStory = compiler.hydrate([validStoryEnv]).single;
+    expect(
+      hydratedStory.props['sourceUrl'],
+      equals('https://www.cancer.gov/research'),
+    );
+
+    final badCases = <({String name, Map<String, Object?> env, String field})>[
+      (
+        name: 'javascript scheme via @path',
+        env: storyEnv(
+          {'@path': '/links/source'},
+          dataModel: {
+            'links': {'source': 'javascript:alert(1)'},
+          },
+        ),
+        field: 'sourceUrl',
+      ),
+      (
+        name: 'http scheme via @path',
+        env: storyEnv(
+          {'@path': '/links/source'},
+          dataModel: {
+            'links': {'source': 'http://insecure.example.com/study'},
+          },
+        ),
+        field: 'sourceUrl',
+      ),
+      (
+        name: 'tel URI on non-crisis StorySurface via @path',
+        env: storyEnv(
+          {'@path': '/links/source'},
+          dataModel: {
+            'links': {'source': 'tel:988'},
+          },
+        ),
+        field: 'sourceUrl',
+      ),
+      (
+        name: 'unallowlisted tel URI on crisis banner via @path',
+        env: {
+          'version': '1.0',
+          'createSurface': {
+            'surfaceId': 'crisis-bad-tel',
+            'catalogId': ChairsideA2uiCatalog.catalogId,
+            'components': [
+              {
+                'id': 'crisis-0',
+                'component': 'StillUsCard',
+                'variant': 'crisis_banner',
+                'title': 'Support',
+                'body': 'Call.',
+                'primaryActionUrl': {'@path': '/crisis/tel'},
+              },
+            ],
+            'dataModel': {
+              'crisis': {'tel': 'tel:5550199'},
+            },
+          },
+        },
+        field: 'primaryActionUrl',
+      ),
+      (
+        name: 'unresolved @path with dataModel',
+        env: storyEnv({'@path': '/missing/url'}, dataModel: {'links': {}}),
+        field: 'sourceUrl',
+      ),
+      (
+        name: 'unresolved @path with missing dataModel',
+        env: storyEnv({'@path': '/links/source'}),
+        field: 'sourceUrl',
+      ),
+      (
+        name: 'non-string @path value',
+        env: storyEnv(
+          {'@path': '/links/source'},
+          dataModel: {
+            'links': {'source': 123},
+          },
+        ),
+        field: 'sourceUrl',
+      ),
+    ];
+
+    for (final c in badCases) {
+      final findings = catalog.validateEnvelopes([c.env]);
+      expect(findings, isNotEmpty, reason: c.name);
+      expect(
+        findings.any(
+          (f) =>
+              f.ruleId == RuleId.a2uiCatalogSchemaViolation &&
+              f.field == c.field,
+        ),
+        isTrue,
+        reason: '${c.name}: $findings',
+      );
+    }
+  });
 }

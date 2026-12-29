@@ -70,6 +70,10 @@ void main() {
       liveStatus: LifelineLiveStatus.verifyOnSite,
       statusNote: '',
     );
+    expect(
+      sm.filterLifelines(state, [adult, kids], category: 'kids_at_home').length,
+      equals(1),
+    );
     expect(sm.filterLifelines(state, [adult, kids]).length, equals(1));
     state = sm.setIncludeKidsPrograms(state, true);
     expect(sm.filterLifelines(state, [adult, kids]).length, equals(2));
@@ -98,10 +102,23 @@ void main() {
       equals(['s-good']),
     );
 
-    state = sm.updateScriptToken(state, 'Partner', 'Amanda');
+    // Empty fields stay neutral instead of pre-filling personal names.
     expect(
-      sm.interpolateScript(state, 'Update on [Partner] on [Day] from [Name].'),
-      equals('Update on Amanda on Tuesday from Sam.'),
+      sm.interpolateScript(
+        state,
+        'Hey [Name], update on [Partner] via [Helper] on [Day].',
+      ),
+      equals('Hey [Name], update on [Partner] via [Helper] on Tuesday.'),
+    );
+    state = sm.updateScriptToken(state, 'Name', 'Jordan');
+    state = sm.updateScriptToken(state, 'Partner', 'Alex');
+    state = sm.updateScriptToken(state, 'Helper', 'Maya');
+    expect(
+      sm.interpolateScript(
+        state,
+        'Hey [Name], update on [Partner] via [Helper] on [Day].',
+      ),
+      equals('Hey Jordan, update on Alex via Maya on Tuesday.'),
     );
   });
 }

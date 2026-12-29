@@ -743,7 +743,7 @@ final class ChairsideSeedBundle {
       category: 'updates_no_interrogation',
       title: 'Delegate family updates to one trusted point person',
       promptHint: 'When repeating the same update seven times wears you down.',
-      body: 'Hey [Name], we are stretched thin trying to reply individually after appointments. Going forward [Name] is going to pass along short updates when there is real news. Thank you for understanding why we are mostly offline right now.',
+      body: 'Hey [Name], we are stretched thin trying to reply individually after appointments. Going forward [Helper] is going to pass along short updates when there is real news. Thank you for understanding why we are mostly offline right now.',
     ),
     BoundaryScript(
       id: 'update-still-waiting',
