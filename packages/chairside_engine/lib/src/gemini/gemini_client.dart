@@ -10,10 +10,13 @@ import '../d1/d1_client.dart';
 /// Error thrown for retryable/transient Gemini failures (`timeout`, socket, `429`, `5xx`).
 final class GeminiTransientException implements Exception {
   /// Creates a transient Gemini exception.
-  const GeminiTransientException(this.message);
+  const GeminiTransientException(this.message, {this.retryAfterSeconds});
 
   /// Human-readable transient failure detail.
   final String message;
+
+  /// Optional retry delay hint parsed from HTTP `429` headers or error body.
+  final int? retryAfterSeconds;
 
   @override
   String toString() => 'GeminiTransientException: $message';
@@ -405,8 +408,26 @@ final class GeminiPipelineClient {
         'Gemini API transport failure for $stage: $e',
       );
     }
-    if (resp.statusCode == 429 ||
-        (resp.statusCode >= 500 && resp.statusCode < 600)) {
+    if (resp.statusCode == 429) {
+      _errorSink.writeln(
+        'GEMINI HTTP 429 ($stage, model=$modelId): '
+        '${_sanitizeGeminiError(resp.body, apiKey)}',
+      );
+      if (budgetGuard != null && ledgerId != null) {
+        await budgetGuard!.reconcileSuccess(
+          ledgerId: ledgerId,
+          inputTokens: 0,
+          outputTokens: 0,
+          thoughtTokens: 0,
+          actualCostMicroUsd: 0,
+        );
+      }
+      throw GeminiTransientException(
+        'Gemini API returned HTTP 429 for $stage.',
+        retryAfterSeconds: _parseRetryAfterSeconds(resp),
+      );
+    }
+    if (resp.statusCode >= 500 && resp.statusCode < 600) {
       throw GeminiTransientException(
         'Gemini API returned HTTP ${resp.statusCode} for $stage.',
       );
@@ -578,5 +599,21 @@ final class GeminiPipelineClient {
       return sanitized.substring(0, 240);
     }
     return sanitized;
+  }
+
+  static int? _parseRetryAfterSeconds(http.Response resp) {
+    final headerRaw = (resp.headers['retry-after'] ?? '').trim();
+    final fromHeader = int.tryParse(headerRaw);
+    if (fromHeader != null && fromHeader > 0) {
+      return fromHeader.clamp(5, 60);
+    }
+    final match = RegExp(r'"retryDelay"\s*:\s*"(\d+)s"').firstMatch(resp.body);
+    if (match != null) {
+      final fromBody = int.tryParse(match.group(1)!);
+      if (fromBody != null && fromBody > 0) {
+        return fromBody.clamp(5, 60);
+      }
+    }
+    return null;
   }
 }
