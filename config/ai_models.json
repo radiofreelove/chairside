@@ -12,11 +12,11 @@
     "monthly_hard_stop_micro_usd": 15000000,
     "monthly_warn_micro_usd": 12000000,
     "daily_hard_stop_micro_usd": 750000,
-    "bootstrap_day_hard_stop_micro_usd": 1500000,
+    "bootstrap_day_hard_stop_micro_usd": 2000000,
     "per_call_text_hard_stop_micro_usd": 75000,
     "per_call_auditor_hard_stop_micro_usd": 120000,
     "per_call_tts_hard_stop_micro_usd": 150000,
-    "max_tts_clips_per_run": 3
+    "max_tts_clips_per_run": 12
   },
   "roles": {
     "triage": {
@@ -73,7 +73,7 @@
       "audio_tokens_per_second": 25,
       "price_micro_usd_per_1m_text_input": 1000000,
       "price_micro_usd_per_1m_audio_output": 18000000,
-      "max_clip_seconds": 260,
+      "max_clip_seconds": 320,
       "max_clip_bytes": 1500000
     }
   }

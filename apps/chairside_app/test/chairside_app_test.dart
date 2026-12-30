@@ -427,11 +427,11 @@ void main() {
       await tester.pump(const Duration(seconds: 2));
       expect(find.textContaining('00:02 / '), findsOneWidget);
 
-      // Switch to Before sleep (stops playback and cancels pacer timer) to confirm exact decimal cadence 3.5s.
+      // Switch to Before sleep (stops playback and cancels pacer timer) to confirm 72 BPM cadence.
       await tester.ensureVisible(find.text('Before sleep'));
       await tester.tap(find.text('Before sleep'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('3.5s IN - 7s OUT'), findsOneWidget);
+      expect(find.textContaining('5s IN - 9.6s OUT'), findsOneWidget);
 
       // Prep & Shield: editable fields + PDF share + script copy + Still Us next prompt
       await tester.tap(find.text(AppCopy.pillarPrepAndShield));
@@ -1897,6 +1897,204 @@ void main() {
                 b.right.width == 2.0;
           });
       expect(twoPtBorders, isNotEmpty);
+    },
+  );
+
+  testWidgets(
+    'utility sheet blocks background semantics, dismisses on backdrop tap, and ignores inside taps',
+    (tester) async {
+      final tmpDir = Directory.systemTemp.createTempSync('chairside_sheet_');
+      addTearDown(() => tmpDir.deleteSync(recursive: true));
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        ChairsideApp(
+          hostBridge: FakeHostBridge(
+            cachesDir: '${tmpDir.path}/caches',
+            supportDir: '${tmpDir.path}/support',
+          ),
+          seedBundle: ChairsideSeedBundle.builtIn(),
+        ),
+      );
+      await _settleIo(tester);
+
+      await tester.tap(find.text('About'));
+      await tester.pump();
+
+      expect(find.text('About & Reading Comfort'), findsOneWidget);
+      final excludes = tester.widgetList<ExcludeSemantics>(
+        find.byType(ExcludeSemantics),
+      );
+      expect(excludes.any((w) => w.excluding), isTrue);
+      final ignores = tester.widgetList<IgnorePointer>(
+        find.byType(IgnorePointer),
+      );
+      expect(ignores.any((w) => w.ignoring), isTrue);
+      final scopes = tester.widgetList<Semantics>(find.byType(Semantics));
+      expect(scopes.any((s) => s.properties.scopesRoute == true), isTrue);
+
+      // Tapping inside the sheet card must keep it open.
+      await tester.tap(find.text('About & Reading Comfort'));
+      await tester.pump();
+      expect(find.text('About & Reading Comfort'), findsOneWidget);
+
+      // Tapping the dimmed backdrop outside the sheet card closes it.
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pump();
+      expect(find.text('About & Reading Comfort'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'platformHighContrast stays active in Daylight/Evening and explicit HC Light/Dark override polarity',
+    (tester) async {
+      final tmpDir = Directory.systemTemp.createTempSync('chairside_hcp_');
+      addTearDown(() => tmpDir.deleteSync(recursive: true));
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final seedBundle = ChairsideSeedBundle.builtIn();
+      final dayHcBg = Color(
+        int.parse(
+          'FF${seedBundle.palettes['daylight_high_contrast']!.canvas.replaceFirst('#', '')}',
+          radix: 16,
+        ),
+      );
+      final eveHcBg = Color(
+        int.parse(
+          'FF${seedBundle.palettes['evening_high_contrast']!.canvas.replaceFirst('#', '')}',
+          radix: 16,
+        ),
+      );
+
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(
+            size: Size(390, 844),
+            highContrast: true,
+            platformBrightness: Brightness.dark,
+          ),
+          child: ChairsideApp(
+            hostBridge: FakeHostBridge(
+              cachesDir: '${tmpDir.path}/caches',
+              supportDir: '${tmpDir.path}/support',
+            ),
+            seedBundle: seedBundle,
+          ),
+        ),
+      );
+      await _settleIo(tester);
+
+      await tester.tap(find.text('About'));
+      await tester.pump();
+
+      await tester.ensureVisible(find.text('Daylight'));
+      await tester.tap(find.text('Daylight'));
+      await tester.pump();
+      expect(
+        tester
+            .widget<CupertinoApp>(find.byType(CupertinoApp))
+            .theme!
+            .scaffoldBackgroundColor,
+        equals(dayHcBg),
+      );
+
+      await tester.ensureVisible(find.text('Evening'));
+      await tester.tap(find.text('Evening'));
+      await tester.pump();
+      expect(
+        tester
+            .widget<CupertinoApp>(find.byType(CupertinoApp))
+            .theme!
+            .scaffoldBackgroundColor,
+        equals(eveHcBg),
+      );
+
+      await tester.ensureVisible(find.text('High Contrast Light'));
+      await tester.tap(find.text('High Contrast Light'));
+      await tester.pump();
+      expect(
+        tester
+            .widget<CupertinoApp>(find.byType(CupertinoApp))
+            .theme!
+            .scaffoldBackgroundColor,
+        equals(dayHcBg),
+      );
+
+      await tester.ensureVisible(find.text('High Contrast Dark'));
+      await tester.tap(find.text('High Contrast Dark'));
+      await tester.pump();
+      expect(
+        tester
+            .widget<CupertinoApp>(find.byType(CupertinoApp))
+            .theme!
+            .scaffoldBackgroundColor,
+        equals(eveHcBg),
+      );
+    },
+  );
+
+  testWidgets(
+    'HorizonPacerBar renders 4-stage double-inhale shelf curve for cyclic sighing resets',
+    (tester) async {
+      final reset = ChairsideSeedBundle.builtIn()
+          .resets
+          .first; // 3333 + 2083 + 8333 + 2500
+      final elapsed = ValueNotifier<int>(0);
+      addTearDown(elapsed.dispose);
+
+      Widget buildBar() => CupertinoApp(
+        home: Center(
+          child: SizedBox(
+            width: 320,
+            child: HorizonPacerBar(
+              reset: reset,
+              elapsedMs: elapsed,
+              isActive: true,
+              reduceMotion: false,
+              cadenceLabel: 'HORIZON PACER',
+              durationLabel: '02:48',
+              trackColor: const Color(0xFFFFFFFF),
+              borderColor: const Color(0xFF000000),
+              fillColor: const Color(0xFF285549),
+              labelColor: const Color(0xFF000000),
+            ),
+          ),
+        ),
+      );
+
+      double currentFactor() => tester
+          .widget<FractionallySizedBox>(find.byType(FractionallySizedBox))
+          .widthFactor!;
+
+      await tester.pumpWidget(buildBar());
+      expect(currentFactor(), closeTo(0.28, 0.001));
+
+      elapsed.value = reset.hapticPattern.inhaleMs;
+      await tester.pump();
+      expect(currentFactor(), closeTo(0.74, 0.001));
+
+      // Inside first 22% of top-up sip holds the 0.74 shelf.
+      elapsed.value =
+          reset.hapticPattern.inhaleMs +
+          (reset.hapticPattern.topUpInhaleMs * 0.15).round();
+      await tester.pump();
+      expect(currentFactor(), closeTo(0.74, 0.001));
+
+      elapsed.value =
+          reset.hapticPattern.inhaleMs + reset.hapticPattern.topUpInhaleMs;
+      await tester.pump();
+      expect(currentFactor(), closeTo(0.95, 0.001));
+
+      elapsed.value =
+          reset.hapticPattern.inhaleMs +
+          reset.hapticPattern.topUpInhaleMs +
+          reset.hapticPattern.exhaleMs;
+      await tester.pump();
+      expect(currentFactor(), closeTo(0.28, 0.001));
     },
   );
 }

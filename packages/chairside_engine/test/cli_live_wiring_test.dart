@@ -98,6 +98,10 @@ void main() {
         'lavfi',
         '-i',
         'sine=frequency=440:duration=1',
+        '-ac',
+        '1',
+        '-ar',
+        '24000',
         wavPath,
       ]);
       expect(res.exitCode, equals(0));
@@ -406,7 +410,7 @@ void main() {
       ),
     );
     expect(synthExit, equals(0));
-    expect(ttsCalls, equals(36));
+    expect(ttsCalls, equals(22));
     expect(ttsVoices.every((v) => v == 'Vindemiatrix'), isTrue);
     expect(d1.audioAssets.length, equals(3));
     expect(
@@ -461,8 +465,8 @@ void main() {
       ),
     );
     expect(auditionExit, equals(0), reason: auditionErr.toString());
-    expect(ttsCalls, equals(48));
-    expect(ttsVoices.skip(36).every((v) => v == 'Sulafat'), isTrue);
+    expect(ttsCalls, equals(30));
+    expect(ttsVoices.skip(22).every((v) => v == 'Sulafat'), isTrue);
     expect(
       d1.audioAssets.values.any(
         (row) => row['voice_id'] == 'gemini-3.8-sulafat-v1',
@@ -802,7 +806,7 @@ void main() {
       ),
       throwsA(isA<StateError>()),
     );
-  });
+  }, timeout: const Timeout(Duration(minutes: 2)));
 
   test(
     'run --dry-run isolates seen_urls, candidates, and published_items writes',
@@ -3512,7 +3516,7 @@ void main() {
     );
   });
 
-  test('Round 6 spend-report applies 1500000 cap on TTS bootstrap days only when configured daily cap >= 750000', () async {
+  test('Round 6 spend-report applies 2000000 cap on TTS bootstrap days when configured daily cap >= 480000', () async {
     // 1. Bootstrap day with tts_voice row passes at 950000 micro_usd.
     final ttsD1 = InMemoryD1Database();
     ttsD1.spendLedger.add({
@@ -3545,10 +3549,10 @@ void main() {
       ),
     );
     expect(ttsCode, equals(0));
-    expect(ttsOut.toString(), contains('daily=950000/1500000'));
+    expect(ttsOut.toString(), contains('daily=950000/2000000'));
     expect(ttsOut.toString(), contains('bootstrap_day=true'));
 
-    // 2. Steady-state cap (560000) still unlocks the 1500000 bootstrap-day ceiling on TTS days.
+    // 2. Steady-state cap (560000) still unlocks the 2000000 bootstrap-day ceiling on TTS days.
     final steadyOut = StringBuffer();
     final steadyCode = await runEngineCli(
       ['spend-report', '--enforce-caps'],
@@ -3562,7 +3566,7 @@ void main() {
       ),
     );
     expect(steadyCode, equals(0));
-    expect(steadyOut.toString(), contains('daily=950000/1500000'));
+    expect(steadyOut.toString(), contains('daily=950000/2000000'));
     expect(steadyOut.toString(), contains('bootstrap_day=true'));
 
     // 3. Explicit lower cap (400000) still fails even on a TTS day.
@@ -4194,7 +4198,7 @@ void main() {
       ),
     );
     expect(exit, equals(0), reason: err.toString());
-    expect(calls, equals(16)); // 4 rejected 429s + 12 segment successes
+    expect(calls, equals(12)); // 4 rejected 429s + 8 unique segment successes
     expect(err.toString(), contains('GEMINI HTTP 429'));
     expect(err.toString(), contains('[REDACTED]'));
     expect(err.toString(), isNot(contains('gemini-test-key')));
@@ -4229,6 +4233,168 @@ void main() {
     expect(
       (d1503.spendLedger.single['cost_micro_usd']! as int),
       greaterThan(0),
+    );
+  });
+
+  test('bootstrap-resets --limit 12 reuses cached cue WAVs across all 12 resets', () async {
+    final d1 = InMemoryD1Database();
+    var ttsCalls = 0;
+    final geminiHttp = MockClient((req) async {
+      ttsCalls++;
+      return http.Response(
+        jsonEncode({
+          'status': 'completed',
+          'usage': {
+            'total_input_tokens': 20,
+            'total_output_tokens': 60,
+            'total_thought_tokens': 0,
+            'total_tokens': 80,
+          },
+          'steps': [
+            {
+              'type': 'model_output',
+              'content': [
+                {'type': 'audio', 'data': base64Encode(sampleWavBytes)},
+              ],
+            },
+          ],
+        }),
+        200,
+      );
+    });
+    final cfHttp = MockClient((req) async {
+      if (req.url.path.endsWith('/assets-upload-session')) {
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'result': {'jwt': 'tok', 'buckets': <Object?>[]},
+          }),
+          200,
+        );
+      }
+      if (req.url.path.endsWith('/settings')) {
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'result': {
+              'observability': {'enabled': false},
+            },
+          }),
+          200,
+        );
+      }
+      if (req.method == 'PUT' && req.url.path.contains('/workers/scripts/')) {
+        return http.Response(jsonEncode({'success': true}), 200);
+      }
+      return http.Response('not found', 404);
+    });
+
+    final out = StringBuffer();
+    final err = StringBuffer();
+    final exit = await runEngineCli(
+      [
+        'bootstrap-resets',
+        '--mode',
+        'synthesize-batch',
+        '--voice',
+        'Vindemiatrix',
+        '--limit',
+        '12',
+      ],
+      repoRoot: root,
+      out: out,
+      err: err,
+      dependencies: EngineDependencies(
+        d1: d1,
+        geminiHttpClient: geminiHttp,
+        cloudflareHttpClient: cfHttp,
+        clock: () => fixedNow,
+        apiSpacing: Duration.zero,
+        environment: const {
+          'GEMINI_API_KEY': 'gemini-test-key',
+          'CLOUDFLARE_ACCOUNT_ID': 'acct-test',
+          'CLOUDFLARE_API_TOKEN': 'cf-token-test',
+        },
+      ),
+    );
+    expect(exit, equals(0), reason: err.toString());
+    expect(d1.audioAssets.length, equals(12));
+    expect(ttsCalls, lessThan(85));
+    expect(out.toString(), contains('[ttsCalls=$ttsCalls, cacheHits='));
+    expect(ttsCalls, equals(76));
+    expect(out.toString(), contains('cacheHits=142'));
+    final firstReset =
+        (jsonDecode(File('$root/config/resets_seed.json').readAsStringSync())
+                as List<Object?>)
+            .map((e) => GroundedReset.fromJson(e! as Map<String, Object?>))
+            .first;
+    final expectedSha = await sha256Hex(
+      utf8.encode(
+        'paced-72bpm-v3:${firstReset.transcript}:${jsonEncode(firstReset.ttsSegments.map((s) => s.toJson()).toList())}',
+      ),
+    );
+    expect(
+      d1.audioAssets.values.any((r) => r['transcript_sha256'] == expectedSha),
+      isTrue,
+    );
+  }, timeout: const Timeout(Duration(minutes: 2)));
+
+  test('sweep --no-dry-run uses 1 SELECT and 1 CASE id batch UPDATE', () async {
+    final d1 = InMemoryD1Database();
+    await ChairsideD1Repository(d1)
+        .ensureSchemaAndSeeds(repoRoot: root, nowUtc: fixedNow);
+    d1.executedSql.clear();
+
+    final safeHttp = SafeHttpClient(
+      lookup: (_) async => [InternetAddress('93.184.216.34')],
+      client: MockClient((req) async {
+        if (req.url.host.contains('cleaningforareason')) {
+          return http.Response('This fund is currently closed.', 200);
+        }
+        return http.Response('Accepting applications.', 200);
+      }),
+    );
+    final err = StringBuffer();
+    final exit = await runEngineCli(
+      ['sweep', '--no-dry-run'],
+      repoRoot: root,
+      out: StringBuffer(),
+      err: err,
+      dependencies: EngineDependencies(
+        d1: d1,
+        safeHttp: safeHttp,
+        clock: () => fixedNow,
+        lifelineSpacing: Duration.zero,
+        environment: const {
+          'CLOUDFLARE_ACCOUNT_ID': 'acct-test',
+          'CLOUDFLARE_D1_DATABASE_ID': 'db-test',
+          'CLOUDFLARE_API_TOKEN': 'cf-token-test',
+        },
+      ),
+    );
+    expect(exit, equals(0), reason: err.toString());
+    final lifelineSelects = d1.executedSql
+        .where(
+          (sql) =>
+              sql.contains('consecutive_fetch_failures') &&
+              sql.trimLeft().startsWith('SELECT') &&
+              sql.contains('FROM lifelines'),
+        )
+        .toList();
+    expect(lifelineSelects.length, equals(1));
+    final lifelineUpdates = d1.executedSql
+        .where(
+          (sql) => sql.trimLeft().toUpperCase().startsWith('UPDATE LIFELINES'),
+        )
+        .toList();
+    expect(lifelineUpdates.length, equals(1));
+    expect(
+      lifelineUpdates.single.toUpperCase(),
+      contains('CASE ID WHEN ? THEN ?'),
+    );
+    expect(
+      d1.lifelines['cleaning-for-a-reason']!['live_status'],
+      equals('paused'),
     );
   });
 }

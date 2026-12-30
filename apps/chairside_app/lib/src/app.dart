@@ -44,7 +44,14 @@ final class ChairsideApp extends StatefulWidget {
 
 enum _UtilitySheet { none, support, aboutComfort }
 
-enum _PaletteMode { auto, daylight, evening, highContrast }
+enum _PaletteMode {
+  auto,
+  daylight,
+  evening,
+  highContrast,
+  highContrastLight,
+  highContrastDark,
+}
 
 final class _ChairsideAppState extends State<ChairsideApp>
     with WidgetsBindingObserver {
@@ -919,10 +926,14 @@ final class _ChairsideAppState extends State<ChairsideApp>
         platformDark
             ? (platformHighContrast ? 'evening_high_contrast' : 'evening')
             : (platformHighContrast ? 'daylight_high_contrast' : 'daylight'),
-      _PaletteMode.daylight => 'daylight',
-      _PaletteMode.evening => 'evening',
+      _PaletteMode.daylight =>
+        platformHighContrast ? 'daylight_high_contrast' : 'daylight',
+      _PaletteMode.evening =>
+        platformHighContrast ? 'evening_high_contrast' : 'evening',
       _PaletteMode.highContrast =>
         platformDark ? 'evening_high_contrast' : 'daylight_high_contrast',
+      _PaletteMode.highContrastLight => 'daylight_high_contrast',
+      _PaletteMode.highContrastDark => 'evening_high_contrast',
     };
     return widget.seedBundle.palettes[key] ??
         widget.seedBundle.palettes['daylight']!;
@@ -1017,38 +1028,45 @@ final class _ChairsideAppState extends State<ChairsideApp>
     final compact = _stackCompact(width, scale);
     final canvas = _hex(palette.canvas);
 
+    final sheetOpen = _sheet != _UtilitySheet.none;
+    final backgroundContent = isWide
+        ? _buildIpadWorkbench(palette, scale, compact)
+        : Column(
+            children: [
+              if (compact)
+                _buildPinnedCompactEmergencyBar(palette)
+              else
+                _buildPhoneHeader(palette),
+              Expanded(
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 680),
+                    child: _buildPillarScroll(
+                      palette,
+                      scale,
+                      compact,
+                      includeCompactMeta: compact,
+                    ),
+                  ),
+                ),
+              ),
+              _buildBottomDock(palette),
+            ],
+          );
+
     return CupertinoPageScaffold(
       backgroundColor: canvas,
       child: SafeArea(
         child: Stack(
           children: [
-            if (isWide)
-              _buildIpadWorkbench(palette, scale, compact)
-            else
-              Column(
-                children: [
-                  if (compact)
-                    _buildPinnedCompactEmergencyBar(palette)
-                  else
-                    _buildPhoneHeader(palette),
-                  Expanded(
-                    child: Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 680),
-                        child: _buildPillarScroll(
-                          palette,
-                          scale,
-                          compact,
-                          includeCompactMeta: compact,
-                        ),
-                      ),
-                    ),
-                  ),
-                  _buildBottomDock(palette),
-                ],
+            ExcludeSemantics(
+              excluding: sheetOpen,
+              child: IgnorePointer(
+                ignoring: sheetOpen,
+                child: backgroundContent,
               ),
-            if (_sheet != _UtilitySheet.none)
-              _buildSheetOverlay(palette, compact),
+            ),
+            if (sheetOpen) _buildSheetOverlay(palette, compact),
           ],
         ),
       ),
@@ -4082,123 +4100,163 @@ final class _ChairsideAppState extends State<ChairsideApp>
   Widget _buildSheetOverlay(ChairsidePalette palette, bool compact) {
     final isAbout = _sheet == _UtilitySheet.aboutComfort;
     final viewInsetsBottom = MediaQuery.viewInsetsOf(context).bottom;
-    return ColoredBox(
-      color: const Color(0x88000000),
-      child: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 560),
-            child: SingleChildScrollView(
-              padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + viewInsetsBottom),
-              child: Container(
-                decoration: BoxDecoration(
-                  color: _hex(palette.sheet),
-                  borderRadius: BorderRadius.circular(_radiusMd),
-                  border: Border.all(
-                    color: _hex(palette.controlBorder),
-                    width: _borderWidth(palette),
+    void closeSheet() => setState(() => _sheet = _UtilitySheet.none);
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: Semantics(
+            button: true,
+            label: 'Close sheet',
+            onTap: closeSheet,
+            child: GestureDetector(
+              key: const ValueKey<String>('sheet-backdrop'),
+              behavior: HitTestBehavior.opaque,
+              onTap: closeSheet,
+              child: const ColoredBox(color: Color(0x88000000)),
+            ),
+          ),
+        ),
+        SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: SingleChildScrollView(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: closeSheet,
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      16,
+                      16,
+                      16,
+                      16 + viewInsetsBottom,
+                    ),
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () {},
+                      child: Semantics(
+                        scopesRoute: true,
+                        explicitChildNodes: true,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: _hex(palette.sheet),
+                            borderRadius: BorderRadius.circular(_radiusMd),
+                            border: Border.all(
+                              color: _hex(palette.controlBorder),
+                              width: _borderWidth(palette),
+                            ),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.fromLTRB(
+                                  16,
+                                  12,
+                                  12,
+                                  12,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: _hex(palette.dock),
+                                  borderRadius: const BorderRadius.only(
+                                    topLeft: Radius.circular(_radiusMd),
+                                    topRight: Radius.circular(_radiusMd),
+                                  ),
+                                  border: Border(
+                                    bottom: BorderSide(
+                                      color: _hex(palette.controlBorder),
+                                      width: _borderWidth(palette),
+                                    ),
+                                  ),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        isAbout
+                                            ? 'About & Reading Comfort'
+                                            : '988 & Support',
+                                        style: TextStyle(
+                                          fontFamily: 'Newsreader',
+                                          fontSize: 20,
+                                          fontWeight: FontWeight.w600,
+                                          color: _hex(palette.primaryText),
+                                        ),
+                                      ),
+                                    ),
+                                    Semantics(
+                                      button: true,
+                                      label: 'Close sheet',
+                                      child: Container(
+                                        constraints: const BoxConstraints(
+                                          minHeight: 48,
+                                          minWidth: 48,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: _hex(palette.card),
+                                          borderRadius: BorderRadius.circular(
+                                            _radiusSm,
+                                          ),
+                                          border: Border.all(
+                                            color: _hex(palette.controlBorder),
+                                            width: _borderWidth(palette),
+                                          ),
+                                        ),
+                                        child: CupertinoButton(
+                                          padding: EdgeInsets.zero,
+                                          onPressed: closeSheet,
+                                          child: Icon(
+                                            CupertinoIcons.xmark,
+                                            size: 20,
+                                            color: _hex(palette.primaryText),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Padding(
+                                padding: const EdgeInsets.all(16),
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    if (_externalLinkNotice != null)
+                                      _buildNoticeBanner(
+                                        palette: palette,
+                                        message: _externalLinkNotice!,
+                                        copyText: _externalLinkUrl,
+                                        onDismiss: () => setState(() {
+                                          _externalLinkNotice = null;
+                                          _externalLinkUrl = null;
+                                        }),
+                                      ),
+                                    if (isAbout)
+                                      ..._aboutComfortBody(palette, compact)
+                                    else
+                                      ..._supportSheetBody(palette),
+                                    const SizedBox(height: 16),
+                                    _primaryActionButton(
+                                      palette: palette,
+                                      label: 'Close',
+                                      onTap: closeSheet,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
-                      decoration: BoxDecoration(
-                        color: _hex(palette.dock),
-                        borderRadius: const BorderRadius.only(
-                          topLeft: Radius.circular(_radiusMd),
-                          topRight: Radius.circular(_radiusMd),
-                        ),
-                        border: Border(
-                          bottom: BorderSide(
-                            color: _hex(palette.controlBorder),
-                            width: _borderWidth(palette),
-                          ),
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              isAbout
-                                  ? 'About & Reading Comfort'
-                                  : '988 & Support',
-                              style: TextStyle(
-                                fontFamily: 'Newsreader',
-                                fontSize: 20,
-                                fontWeight: FontWeight.w600,
-                                color: _hex(palette.primaryText),
-                              ),
-                            ),
-                          ),
-                          Semantics(
-                            button: true,
-                            label: 'Close sheet',
-                            child: Container(
-                              constraints: const BoxConstraints(
-                                minHeight: 48,
-                                minWidth: 48,
-                              ),
-                              decoration: BoxDecoration(
-                                color: _hex(palette.card),
-                                borderRadius: BorderRadius.circular(_radiusSm),
-                                border: Border.all(
-                                  color: _hex(palette.controlBorder),
-                                  width: _borderWidth(palette),
-                                ),
-                              ),
-                              child: CupertinoButton(
-                                padding: EdgeInsets.zero,
-                                onPressed: () =>
-                                    setState(() => _sheet = _UtilitySheet.none),
-                                child: Icon(
-                                  CupertinoIcons.xmark,
-                                  size: 20,
-                                  color: _hex(palette.primaryText),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          if (_externalLinkNotice != null)
-                            _buildNoticeBanner(
-                              palette: palette,
-                              message: _externalLinkNotice!,
-                              copyText: _externalLinkUrl,
-                              onDismiss: () => setState(() {
-                                _externalLinkNotice = null;
-                                _externalLinkUrl = null;
-                              }),
-                            ),
-                          if (isAbout)
-                            ..._aboutComfortBody(palette, compact)
-                          else
-                            ..._supportSheetBody(palette),
-                          const SizedBox(height: 16),
-                          _primaryActionButton(
-                            palette: palette,
-                            label: 'Close',
-                            onTap: () =>
-                                setState(() => _sheet = _UtilitySheet.none),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
                 ),
               ),
             ),
           ),
         ),
-      ),
+      ],
     );
   }
 
@@ -4470,6 +4528,8 @@ final class _ChairsideAppState extends State<ChairsideApp>
       (_PaletteMode.daylight, 'Daylight'),
       (_PaletteMode.evening, 'Evening'),
       (_PaletteMode.highContrast, 'High Contrast'),
+      (_PaletteMode.highContrastLight, 'High Contrast Light'),
+      (_PaletteMode.highContrastDark, 'High Contrast Dark'),
     ];
     void select(_PaletteMode mode) {
       setState(() => _paletteMode = mode);
@@ -4494,49 +4554,30 @@ final class _ChairsideAppState extends State<ChairsideApp>
     }
     return Column(
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: _optionButton(
-                palette: palette,
-                label: modes[0].$2,
-                selected: _paletteMode == modes[0].$1,
-                onTap: () => select(modes[0].$1),
+        for (var i = 0; i < modes.length; i += 2) ...[
+          Row(
+            children: [
+              Expanded(
+                child: _optionButton(
+                  palette: palette,
+                  label: modes[i].$2,
+                  selected: _paletteMode == modes[i].$1,
+                  onTap: () => select(modes[i].$1),
+                ),
               ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: _optionButton(
-                palette: palette,
-                label: modes[1].$2,
-                selected: _paletteMode == modes[1].$1,
-                onTap: () => select(modes[1].$1),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _optionButton(
+                  palette: palette,
+                  label: modes[i + 1].$2,
+                  selected: _paletteMode == modes[i + 1].$1,
+                  onTap: () => select(modes[i + 1].$1),
+                ),
               ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            Expanded(
-              child: _optionButton(
-                palette: palette,
-                label: modes[2].$2,
-                selected: _paletteMode == modes[2].$1,
-                onTap: () => select(modes[2].$1),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: _optionButton(
-                palette: palette,
-                label: modes[3].$2,
-                selected: _paletteMode == modes[3].$1,
-                onTap: () => select(modes[3].$1),
-              ),
-            ),
-          ],
-        ),
+            ],
+          ),
+          if (i + 2 < modes.length) const SizedBox(height: 8),
+        ],
       ],
     );
   }
@@ -5146,19 +5187,33 @@ final class HorizonPacerBar extends StatelessWidget {
     final cycleMs = p.inhaleMs + p.topUpInhaleMs + p.exhaleMs + p.pauseMs;
     if (cycleMs <= 0) return 0.5;
     final t = elapsed % cycleMs;
+    if (p.topUpInhaleMs > 0) {
+      if (t < p.inhaleMs) {
+        return 0.28 + 0.46 * (t / p.inhaleMs);
+      }
+      final afterInhale = t - p.inhaleMs;
+      if (afterInhale < p.topUpInhaleMs) {
+        final shelfMs = p.topUpInhaleMs * 0.22;
+        if (afterInhale < shelfMs) {
+          return 0.74;
+        }
+        final rampSpan = p.topUpInhaleMs - shelfMs;
+        return 0.74 + 0.21 * ((afterInhale - shelfMs) / rampSpan);
+      }
+      final afterTopUp = afterInhale - p.topUpInhaleMs;
+      if (afterTopUp < p.exhaleMs) {
+        return 0.95 - (0.95 - 0.28) * (afterTopUp / p.exhaleMs);
+      }
+      return 0.28;
+    }
     if (t < p.inhaleMs) {
-      return 0.18 + 0.62 * (t / p.inhaleMs);
+      return 0.28 + 0.66 * (t / p.inhaleMs);
     }
     final afterInhale = t - p.inhaleMs;
-    if (p.topUpInhaleMs > 0 && afterInhale < p.topUpInhaleMs) {
-      return 0.80 + 0.16 * (afterInhale / p.topUpInhaleMs);
+    if (afterInhale < p.exhaleMs) {
+      return 0.94 - (0.94 - 0.28) * (afterInhale / p.exhaleMs);
     }
-    final afterTopUp = afterInhale - p.topUpInhaleMs;
-    if (afterTopUp < p.exhaleMs) {
-      final peak = p.topUpInhaleMs > 0 ? 0.96 : 0.80;
-      return peak - (peak - 0.18) * (afterTopUp / p.exhaleMs);
-    }
-    return 0.18;
+    return 0.28;
   }
 
   String _formatClock(int totalSeconds) {

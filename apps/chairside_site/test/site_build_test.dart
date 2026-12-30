@@ -191,6 +191,9 @@ void main() {
       isTrue,
     );
     expect(guideHtml.contains('Pause all breathing bars'), isTrue);
+    expect(guideHtml.contains('Resume all breathing bars'), isTrue);
+    expect(guideHtml.contains('Pause breathing bar'), isTrue);
+    expect(guideHtml.contains('Resume breathing bar'), isTrue);
     expect(
       guideHtml.contains('aria-label="Pause or resume breathing bar for '),
       isTrue,
@@ -203,7 +206,7 @@ void main() {
     );
     expect(guideHtml.contains('Check fund on site'), isTrue);
     expect(guideHtml.contains('Checked live: Open'), isFalse);
-    expect(guideHtml.contains('3.5s'), isTrue);
+    expect(guideHtml.contains('5s in, 9.6s out, 3.3s rest'), isTrue);
     expect('recorder-card'.allMatches(guideHtml).length, equals(12));
     expect(guideHtml.contains('<audio'), isFalse);
     expect(guideHtml.contains('.m4a'), isFalse);
@@ -298,6 +301,17 @@ void main() {
     expect(css.contains('scroll-margin-top: 2rem'), isTrue);
     expect(css.contains('.recorder-audio:focus-visible'), isTrue);
     expect(css.contains('#pause-all-pacers:checked'), isTrue);
+    expect(css.contains('.pause-text-off'), isTrue);
+    expect(css.contains('.pause-text-on'), isTrue);
+    expect(css.contains('pointer-events: none;'), isTrue);
+    expect(css.contains('scaleX(0.74)'), isTrue);
+    expect(css.contains('scaleX(0.95)'), isTrue);
+    expect(css.contains('@media (max-width: 639px)'), isTrue);
+    expect(
+      css.contains('grid-template-columns: repeat(2, minmax(0, 1fr));'),
+      isTrue,
+    );
+    expect(css.contains('@media (min-width: 480px)'), isTrue);
     expect(css.contains('outline: 3px solid CanvasText'), isTrue);
     expect(
       css.contains(
@@ -310,6 +324,13 @@ void main() {
     expect(css.contains('min-width: 0;'), isTrue);
     expect(css.contains('overflow-wrap: anywhere;'), isTrue);
     expect(css.contains('box-shadow'), isFalse);
+    expect(RegExp(r'\bp,\s*\nli,').hasMatch(css), isTrue);
+    expect(
+      RegExp(
+        r'@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.pacer-pause-label,\s*\n\s*\.master-pause-pill\s*\{\s*display:\s*none;',
+      ).hasMatch(css),
+      isTrue,
+    );
     expect(File(p.join(tempDir.path, '_headers')).existsSync(), isTrue);
   });
 

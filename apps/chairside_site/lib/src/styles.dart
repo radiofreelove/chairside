@@ -26,12 +26,32 @@ String generateSiteStylesheet(
       final peakPct = ((inhaleTotal / cycleMs) * 100.0).clamp(10.0, 90.0);
       final exhaleEndPct = (((inhaleTotal + p.exhaleMs) / cycleMs) * 100.0)
           .clamp(peakPct + 2.0, 100.0);
-      pacerKeyframes.writeln('''
+      if (p.topUpInhaleMs > 0) {
+        final inhalePct = ((p.inhaleMs / cycleMs) * 100.0).clamp(
+          5.0,
+          peakPct - 1.5,
+        );
+        final shelfPct =
+            (((p.inhaleMs + p.topUpInhaleMs * 0.22) / cycleMs) * 100.0).clamp(
+              inhalePct + 0.5,
+              peakPct - 0.5,
+            );
+        pacerKeyframes.writeln('''
 @keyframes breath-${reset.id} {
-  0%, 100% { transform: scaleX(0.22); }
-  ${peakPct.toStringAsFixed(1)}% { transform: scaleX(0.94); }
-  ${exhaleEndPct.toStringAsFixed(1)}% { transform: scaleX(0.22); }
+  0%, 100% { transform: scaleX(0.28); }
+  ${inhalePct.toStringAsFixed(1)}% { transform: scaleX(0.74); }
+  ${shelfPct.toStringAsFixed(1)}% { transform: scaleX(0.74); }
+  ${peakPct.toStringAsFixed(1)}% { transform: scaleX(0.95); }
+  ${exhaleEndPct.toStringAsFixed(1)}% { transform: scaleX(0.28); }
 }''');
+      } else {
+        pacerKeyframes.writeln('''
+@keyframes breath-${reset.id} {
+  0%, 100% { transform: scaleX(0.28); }
+  ${peakPct.toStringAsFixed(1)}% { transform: scaleX(0.94); }
+  ${exhaleEndPct.toStringAsFixed(1)}% { transform: scaleX(0.28); }
+}''');
+      }
       pacerDurationRules.writeln(
         '  #reset-${reset.id} .pacer-fill { '
         'animation-name: breath-${reset.id}; '
@@ -258,6 +278,12 @@ h1,
 h2,
 h3,
 h4,
+p,
+li,
+dd,
+dt,
+blockquote,
+code,
 .stage-badge,
 .status-stamp,
 .lens-pill,
@@ -841,11 +867,23 @@ input:focus-visible,
 
 .evidence-labels {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--space-xs);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-xs) var(--space-sm);
   font-family: var(--font-mono);
   font-size: 0.7rem;
   color: var(--ink-secondary);
+}
+
+.evidence-labels > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 480px) {
+  .evidence-labels {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--space-xs);
+  }
 }
 
 .evidence-label-active {
@@ -1265,6 +1303,18 @@ $pacerDurationRules}
     animation: none;
     transform: scaleX(0.5);
   }
+  .pacer-pause-label,
+  .master-pause-pill {
+    display: none;
+  }
+}
+
+.pause-text-off {
+  display: inline;
+}
+
+.pause-text-on {
+  display: none;
 }
 
 .pacer-pause-label {
@@ -1294,9 +1344,25 @@ $pacerDurationRules}
   color: var(--cta-ink);
 }
 
+#pause-all-pacers:checked + label[for="pause-all-pacers"] .pause-text-off,
+.pacer-pause-input:checked ~ .pacer-controls .pacer-pause-label .pause-text-off {
+  display: none;
+}
+
+#pause-all-pacers:checked + label[for="pause-all-pacers"] .pause-text-on,
+.pacer-pause-input:checked ~ .pacer-controls .pacer-pause-label .pause-text-on {
+  display: inline;
+}
+
 #pause-all-pacers:checked ~ div .pacer-fill,
 .field-guide-stage:has(#pause-all-pacers:checked) .pacer-fill {
   animation-play-state: paused;
+}
+
+#pause-all-pacers:checked ~ div .pacer-pause-label,
+.field-guide-stage:has(#pause-all-pacers:checked) .pacer-pause-label {
+  opacity: 0.5;
+  pointer-events: none;
 }
 
 .pacer-pause-input:focus-visible ~ .pacer-controls .pacer-pause-label {
@@ -1426,6 +1492,25 @@ $pacerDurationRules}
 }
 
 /* Responsive Breakpoints */
+@media (max-width: 639px) {
+  .masthead-nav .nav-link {
+    background-color: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    justify-content: center;
+    text-align: center;
+  }
+  .masthead-nav .nav-support-pill {
+    border-radius: var(--radius-sm);
+    border-color: color-mix(in srgb, var(--accent-alt) 55%, var(--border));
+  }
+  .masthead-nav .nav-link[aria-current="page"] {
+    border: 2px solid var(--accent);
+    font-weight: 700;
+    color: var(--accent);
+  }
+}
+
 @media (min-width: 640px) {
   .two-col-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));

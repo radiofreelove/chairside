@@ -74,6 +74,7 @@ void main() {
     expect(resets.length, equals(12));
     final dois = resets.map((r) => r.citationUrl).toSet();
     expect(dois.length, equals(7));
+    final uniqueSegments = <String>{};
     for (final reset in resets) {
       final findings = engine.evaluateInput(
         RuleInput(
@@ -85,17 +86,25 @@ void main() {
         ),
       );
       expect(findings, isEmpty, reason: '${reset.id}: $findings');
-      expect(reset.ttsSegments.length, inInclusiveRange(8, 13));
+      expect(reset.ttsSegments.length, inInclusiveRange(12, 26));
+      expect(
+        (reset.hapticPattern.totalDurationSeconds - reset.durationSeconds)
+            .abs(),
+        lessThanOrEqualTo(20),
+        reason: '${reset.id} haptic drift',
+      );
       expect(reset.transcript.contains('['), isFalse);
       expect(reset.transcript.contains(']'), isFalse);
       final joined = reset.ttsSegments.map((s) => s.text.trim()).join(' ');
       expect(joined, equals(reset.transcript), reason: '${reset.id} segments');
       for (final seg in reset.ttsSegments) {
+        uniqueSegments.add(seg.text.trim());
         expect(seg.pauseMs, greaterThanOrEqualTo(0));
         expect(seg.text.contains('['), isFalse);
         expect(seg.text.contains(']'), isFalse);
       }
     }
+    expect(uniqueSegments.length, lessThanOrEqualTo(80));
 
     final shieldJson = jsonDecode(
       File(_repoPath('config/shield_seed.json')).readAsStringSync(),

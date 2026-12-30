@@ -1064,7 +1064,7 @@ final class RuleEngine {
       if (a.bytes <= 0 ||
           a.bytes > 1500000 ||
           a.durationSeconds <= 0 ||
-          a.durationSeconds > 260 ||
+          a.durationSeconds > 320 ||
           !_sha256HexRegex.hasMatch(a.sha256) ||
           (input.transcript != null && input.transcript!.trim().isEmpty)) {
         add(
@@ -1081,7 +1081,7 @@ final class RuleEngine {
         hp.pauseMs,
         if (hp.topUpInhaleMs != 0) hp.topUpInhaleMs,
       ];
-      final badSeg = segments.any((s) => s < 500 || s > 8000);
+      final badSeg = segments.any((s) => s < 500 || s > 12000);
       final target = input.targetDurationSeconds;
       final drift = target == null
           ? 0
@@ -1091,7 +1091,7 @@ final class RuleEngine {
           badSeg ||
           hp.intensityMilli < 200 ||
           hp.intensityMilli > 850 ||
-          drift > 15) {
+          drift > 25) {
         add(
           RuleId.hapticPatternOutOfBounds,
           'Haptic pattern falls outside physiological bounds.',

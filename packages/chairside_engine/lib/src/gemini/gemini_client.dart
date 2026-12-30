@@ -201,7 +201,7 @@ final class GeminiPipelineClient {
 
   /// Default concise style instruction for grounded reset narration.
   static const String defaultTtsStyle =
-      'warm, steady, unhurried, natural pauses, grounded';
+      'slow, warm, calm somatic therapist pacing at 72 bpm, soft unhurried cadence, gentle falling intonation, grounded and reassuring, zero theatricality';
 
   /// Allowed prebuilt Gemini TTS voices for reset synthesis and auditions.
   static const List<String> allowedTtsVoices = [

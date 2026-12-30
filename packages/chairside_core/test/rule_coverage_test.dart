@@ -57,12 +57,12 @@ void main() {
   );
 
   final validHaptic = const HapticPattern(
-    cycles: 9,
-    inhaleMs: 2000,
-    topUpInhaleMs: 1000,
-    exhaleMs: 6000,
-    pauseMs: 1000,
-    intensityMilli: 550,
+    cycles: 10,
+    inhaleMs: 5833,
+    topUpInhaleMs: 0,
+    exhaleMs: 12000,
+    pauseMs: 4167,
+    intensityMilli: 500,
   );
 
   final validTranscript = List.filled(130, 'calm').join(' ');
@@ -1186,7 +1186,7 @@ void main() {
                 url: 'https://readchairside.com/audio/v1/a.m4a',
                 sha256: validSha,
                 bytes: 500000,
-                durationSeconds: 95,
+                durationSeconds: 320,
                 voiceId: 'Charon',
               ),
               transcript: validTranscript,
@@ -1200,7 +1200,7 @@ void main() {
                 url: 'https://readchairside.com/audio/v1/a.m4a',
                 sha256: 'bad',
                 bytes: 2000000,
-                durationSeconds: 300,
+                durationSeconds: 350,
                 voiceId: 'Charon',
               ),
             ),
@@ -1210,7 +1210,7 @@ void main() {
     RuleId.hapticPatternOutOfBounds: (
       pass: () => engine
           .evaluateInput(
-            RuleInput(hapticPattern: validHaptic, targetDurationSeconds: 95),
+            RuleInput(hapticPattern: validHaptic, targetDurationSeconds: 195),
           )
           .every((f) => f.ruleId != RuleId.hapticPatternOutOfBounds),
       fail: () => engine
@@ -1220,7 +1220,7 @@ void main() {
                 cycles: 2,
                 inhaleMs: 100,
                 topUpInhaleMs: 0,
-                exhaleMs: 9000,
+                exhaleMs: 13000,
                 pauseMs: 200,
                 intensityMilli: 950,
               ),

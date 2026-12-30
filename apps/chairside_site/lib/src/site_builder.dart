@@ -989,7 +989,7 @@ final class ChairsideSiteBuilder {
 
   Component _buildEvidenceMeter(EvidenceStage stage) {
     final step = stage.stepIndex;
-    const labels = ['Phase 2', 'Phase 3 RCT', 'Guideline', 'Approved'];
+    const labels = ['1. Phase 2', '2. Phase 3', '3. Guideline', '4. Approved'];
     return div(classes: 'evidence-box', [
       div(classes: 'meta-row', [
         span(classes: 'text-label-sm ink-primary', [
@@ -1143,7 +1143,14 @@ final class ChairsideSiteBuilder {
             tag: 'label',
             classes: 'filter-pill master-pause-pill no-print',
             attributes: const {'for': 'pause-all-pacers'},
-            children: [Component.text('Pause all breathing bars')],
+            children: [
+              span(classes: 'pause-text-off', [
+                Component.text('Pause all breathing bars'),
+              ]),
+              span(classes: 'pause-text-on', [
+                Component.text('Resume all breathing bars'),
+              ]),
+            ],
           ),
           div(classes: 'stack-lg', [
             for (var i = 0; i < resets.length; i++)
@@ -1268,7 +1275,14 @@ final class ChairsideSiteBuilder {
                 'aria-label':
                     'Pause or resume breathing bar for ${reset.title}',
               },
-              children: [Component.text('Pause / resume bar')],
+              children: [
+                span(classes: 'pause-text-off', [
+                  Component.text('Pause breathing bar'),
+                ]),
+                span(classes: 'pause-text-on', [
+                  Component.text('Resume breathing bar'),
+                ]),
+              ],
             ),
           ]),
           div(classes: 'pacer-track', [
@@ -2043,8 +2057,8 @@ final class ChairsideSiteBuilder {
   };
 
   String _formatTimingSeconds(int ms) {
-    final fixed = (ms / 1000.0).toStringAsFixed(2);
-    return fixed.replaceFirst(RegExp(r'\.?0+$'), '');
+    final fixed = (ms / 1000.0).toStringAsFixed(1);
+    return fixed.replaceFirst(RegExp(r'\.0$'), '');
   }
 
   String _cadenceLabel(HapticPattern p) {

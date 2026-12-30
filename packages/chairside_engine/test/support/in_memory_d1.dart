@@ -297,6 +297,51 @@ final class InMemoryD1Database implements D1Queryable {
           );
       return sorted;
     }
+    if (upper.startsWith('UPDATE LIFELINES SET LIVE_STATUS = CASE ID')) {
+      final casePattern = RegExp(
+        r'CASE ID\s+((?:WHEN \? THEN \?\s*)+)ELSE \? END',
+      );
+      final matches = casePattern.allMatches(upper).toList(growable: false);
+      if (matches.length == 3) {
+        final whenCounts = [
+          for (final m in matches) 'WHEN ?'.allMatches(m.group(1)!).length,
+        ];
+        var idx = 0;
+        Map<String, Object?> readCase(int count) {
+          final map = <String, Object?>{};
+          for (var i = 0; i < count; i++) {
+            final id = params[idx++]! as String;
+            final val = params[idx++];
+            map[id] = val;
+          }
+          final fallback = params[idx++];
+          map['__else__'] = fallback;
+          return map;
+        }
+
+        final statusMap = readCase(whenCounts[0]);
+        final noteMap = readCase(whenCounts[1]);
+        final failMap = readCase(whenCounts[2]);
+        final checkedAt = params[idx++];
+        final targetIds = params.sublist(idx).whereType<String>();
+        for (final id in targetIds) {
+          final row = lifelines[id];
+          if (row != null && row['retired_at'] == null) {
+            row['live_status'] = statusMap.containsKey(id)
+                ? statusMap[id]
+                : statusMap['__else__'];
+            row['status_note'] = noteMap.containsKey(id)
+                ? noteMap[id]
+                : noteMap['__else__'];
+            row['consecutive_fetch_failures'] = failMap.containsKey(id)
+                ? failMap[id]
+                : failMap['__else__'];
+            row['last_checked_at'] = checkedAt;
+          }
+        }
+      }
+      return const [];
+    }
     if (upper.startsWith(
       'UPDATE LIFELINES SET LIVE_STATUS = ?, STATUS_NOTE = ?, CONSECUTIVE_FETCH_FAILURES',
     )) {

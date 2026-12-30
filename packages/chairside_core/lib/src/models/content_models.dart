@@ -454,16 +454,16 @@ final class HapticPattern {
   /// Number of breath cycles (`3..24`).
   final int cycles;
 
-  /// Primary inhale duration in ms (`500..8000`).
+  /// Primary inhale duration in ms (`500..12000`).
   final int inhaleMs;
 
-  /// Optional cyclic-sigh top-up inhale in ms (`0` or `500..8000`).
+  /// Optional cyclic-sigh top-up inhale in ms (`0` or `500..12000`).
   final int topUpInhaleMs;
 
-  /// Exhale duration in ms (`500..8000`).
+  /// Exhale duration in ms (`500..12000`).
   final int exhaleMs;
 
-  /// Quiet pause duration in ms (`500..8000`).
+  /// Quiet pause duration in ms (`500..12000`).
   final int pauseMs;
 
   /// Normalized CoreHaptics intensity multiplied by 1000 (`200..850`).
@@ -515,7 +515,7 @@ final class ResetAudioAsset {
   /// File length in bytes (`<= 1500000`).
   final int bytes;
 
-  /// Duration in seconds (`<= 260`).
+  /// Duration in seconds (`<= 320`).
   final int durationSeconds;
 
   /// Gemini TTS voice label.
