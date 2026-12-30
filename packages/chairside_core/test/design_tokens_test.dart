@@ -90,9 +90,22 @@ void main() {
       expect(
         (reset.hapticPattern.totalDurationSeconds - reset.durationSeconds)
             .abs(),
-        lessThanOrEqualTo(20),
+        lessThanOrEqualTo(15),
         reason: '${reset.id} haptic drift',
       );
+      for (final phase in [
+        reset.hapticPattern.inhaleMs,
+        reset.hapticPattern.topUpInhaleMs,
+        reset.hapticPattern.holdMs,
+        reset.hapticPattern.exhaleMs,
+        reset.hapticPattern.pauseMs,
+      ]) {
+        expect(
+          phase % 1000,
+          equals(0),
+          reason: '${reset.id} non-whole-second haptic phase $phase',
+        );
+      }
       expect(reset.transcript.contains('['), isFalse);
       expect(reset.transcript.contains(']'), isFalse);
       final joined = reset.ttsSegments.map((s) => s.text.trim()).join(' ');

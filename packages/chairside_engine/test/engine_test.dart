@@ -286,9 +286,7 @@ void main() {
     final meta = annotations.first! as Map<String, Object?>;
     expect(
       meta['style'],
-      equals(
-        'slow, warm, calm somatic therapist pacing at 72 bpm, soft unhurried cadence, gentle falling intonation, grounded and reassuring, zero theatricality',
-      ),
+      equals('warm, steady, unhurried, natural pauses, grounded'),
     );
     expect(
       GeminiPipelineClient.formatVoiceId('Vindemiatrix'),

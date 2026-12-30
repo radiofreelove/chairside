@@ -76,6 +76,7 @@ import UIKit
       let cycles = args?["cycles"] as? Int ?? 6
       let inhaleMs = args?["inhaleMs"] as? Int ?? 4000
       let topUpInhaleMs = args?["topUpInhaleMs"] as? Int ?? 0
+      let holdMs = args?["holdMs"] as? Int ?? 0
       let exhaleMs = args?["exhaleMs"] as? Int ?? 6000
       let pauseMs = args?["pauseMs"] as? Int ?? 2000
       let intensity = args?["intensityMilli"] as? Int ?? 500
@@ -84,6 +85,7 @@ import UIKit
           cycles: cycles,
           inhaleMs: inhaleMs,
           topUpInhaleMs: topUpInhaleMs,
+          holdMs: holdMs,
           exhaleMs: exhaleMs,
           pauseMs: pauseMs,
           intensityMilli: intensity
@@ -218,6 +220,7 @@ import UIKit
     cycles: Int,
     inhaleMs: Int,
     topUpInhaleMs: Int,
+    holdMs: Int,
     exhaleMs: Int,
     pauseMs: Int,
     intensityMilli: Int
@@ -227,6 +230,7 @@ import UIKit
     let clampedCycles = max(1, min(24, cycles))
     let inhaleSec = Double(max(200, min(8000, inhaleMs))) / 1000.0
     let topUpSec = topUpInhaleMs > 0 ? Double(max(200, min(8000, topUpInhaleMs))) / 1000.0 : 0.0
+    let holdSec = holdMs > 0 ? Double(max(0, min(8000, holdMs))) / 1000.0 : 0.0
     let exhaleSec = Double(max(200, min(8000, exhaleMs))) / 1000.0
     let pauseSec = pauseMs > 0 ? Double(max(0, min(8000, pauseMs))) / 1000.0 : 0.0
     let baseIntensity = max(0.2, min(0.85, Float(intensityMilli) / 1000.0))
@@ -260,6 +264,7 @@ import UIKit
         )
         cursor += topUpSec
       }
+      cursor += holdSec
       events.append(
         CHHapticEvent(
           eventType: .hapticContinuous,

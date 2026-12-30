@@ -427,11 +427,11 @@ void main() {
       await tester.pump(const Duration(seconds: 2));
       expect(find.textContaining('00:02 / '), findsOneWidget);
 
-      // Switch to Before sleep (stops playback and cancels pacer timer) to confirm 72 BPM cadence.
+      // Switch to Before sleep (stops playback and cancels pacer timer) to confirm 4-4-8 cadence.
       await tester.ensureVisible(find.text('Before sleep'));
       await tester.tap(find.text('Before sleep'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('5s IN - 9.6s OUT'), findsOneWidget);
+      expect(find.textContaining('4s IN - 4s HOLD - 8s OUT'), findsOneWidget);
 
       // Prep & Shield: editable fields + PDF share + script copy + Still Us next prompt
       await tester.tap(find.text(AppCopy.pillarPrepAndShield));
@@ -2095,6 +2095,84 @@ void main() {
           reset.hapticPattern.exhaleMs;
       await tester.pump();
       expect(currentFactor(), closeTo(0.28, 0.001));
+    },
+  );
+
+  testWidgets(
+    'HorizonPacerBar holds 0.94 top plateau across holdMs on 4-4-8 resets and forwards holdMs',
+    (tester) async {
+      final reset = ChairsideSeedBundle.builtIn()
+          .resets[1]; // waiting-on-scan-results: 4000 / 4000 / 8000
+      expect(reset.hapticPattern.holdMs, equals(4000));
+      expect(reset.hapticPattern.pauseMs, equals(0));
+      final elapsed = ValueNotifier<int>(0);
+      addTearDown(elapsed.dispose);
+
+      await tester.pumpWidget(
+        CupertinoApp(
+          home: Center(
+            child: SizedBox(
+              width: 320,
+              child: HorizonPacerBar(
+                reset: reset,
+                elapsedMs: elapsed,
+                isActive: true,
+                reduceMotion: false,
+                cadenceLabel: 'HORIZON PACER - 4s IN - 4s HOLD - 8s OUT',
+                durationLabel: '02:36',
+                trackColor: const Color(0xFFFFFFFF),
+                borderColor: const Color(0xFF000000),
+                fillColor: const Color(0xFF285549),
+                labelColor: const Color(0xFF000000),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      double currentFactor() => tester
+          .widget<FractionallySizedBox>(find.byType(FractionallySizedBox))
+          .widthFactor!;
+
+      expect(currentFactor(), closeTo(0.28, 0.001));
+      elapsed.value = 2000;
+      await tester.pump();
+      expect(currentFactor(), closeTo(0.61, 0.001));
+      elapsed.value = 4000;
+      await tester.pump();
+      expect(currentFactor(), closeTo(0.94, 0.001));
+      elapsed.value = 6000;
+      await tester.pump();
+      expect(currentFactor(), closeTo(0.94, 0.001));
+      elapsed.value = 8000;
+      await tester.pump();
+      expect(currentFactor(), closeTo(0.94, 0.001));
+      elapsed.value = 12000;
+      await tester.pump();
+      expect(currentFactor(), closeTo(0.61, 0.001));
+      elapsed.value = 16000;
+      await tester.pump();
+      expect(currentFactor(), closeTo(0.28, 0.001));
+
+      const channel = MethodChannel('com.readchairside.app/host');
+      Map<Object?, Object?>? sentArgs;
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'hapticStart') {
+          sentArgs = call.arguments as Map<Object?, Object?>;
+          return true;
+        }
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+      final ok = await const MethodChannelHostBridge().hapticStart(
+        pattern: reset.hapticPattern,
+      );
+      expect(ok, isTrue);
+      expect(sentArgs?['holdMs'], equals(4000));
+      expect(sentArgs?['pauseMs'], equals(0));
     },
   );
 }

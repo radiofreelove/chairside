@@ -109,6 +109,7 @@ final class MethodChannelHostBridge implements HostBridge {
           'cycles': pattern.cycles,
           'inhaleMs': pattern.inhaleMs,
           'topUpInhaleMs': pattern.topUpInhaleMs,
+          'holdMs': pattern.holdMs,
           'exhaleMs': pattern.exhaleMs,
           'pauseMs': pattern.pauseMs,
           'intensityMilli': pattern.intensityMilli,

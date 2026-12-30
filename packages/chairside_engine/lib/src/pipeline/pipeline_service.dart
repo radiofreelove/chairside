@@ -551,7 +551,7 @@ final class ChairsidePipelineService {
     for (final reset in resets) {
       final tSha = await sha256Hex(
         utf8.encode(
-          'paced-72bpm-v3:${reset.transcript}:${jsonEncode(reset.ttsSegments.map((s) => s.toJson()).toList())}',
+          'paced-448-v4:${reset.transcript}:${jsonEncode(reset.ttsSegments.map((s) => s.toJson()).toList())}',
         ),
       );
       if (!existingKey.contains('${reset.id}:$tSha:$voiceId')) {

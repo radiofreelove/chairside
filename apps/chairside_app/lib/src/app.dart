@@ -5123,6 +5123,9 @@ final class _ChairsideAppState extends State<ChairsideApp>
     if (p.topUpInhaleMs > 0) {
       return 'HORIZON PACER - $inLabel+$topLabel IN - $exLabel OUT';
     }
+    if (p.holdMs > 0) {
+      return 'HORIZON PACER - $inLabel IN - ${_fmtSec(p.holdMs)} HOLD - $exLabel OUT';
+    }
     return 'HORIZON PACER - $inLabel IN - $exLabel OUT';
   }
 
@@ -5184,7 +5187,8 @@ final class HorizonPacerBar extends StatelessWidget {
     if (reduceMotion) return 0.5;
     if (!isActive) return 0.4;
     final p = reset.hapticPattern;
-    final cycleMs = p.inhaleMs + p.topUpInhaleMs + p.exhaleMs + p.pauseMs;
+    final cycleMs =
+        p.inhaleMs + p.topUpInhaleMs + p.holdMs + p.exhaleMs + p.pauseMs;
     if (cycleMs <= 0) return 0.5;
     final t = elapsed % cycleMs;
     if (p.topUpInhaleMs > 0) {
@@ -5201,8 +5205,12 @@ final class HorizonPacerBar extends StatelessWidget {
         return 0.74 + 0.21 * ((afterInhale - shelfMs) / rampSpan);
       }
       final afterTopUp = afterInhale - p.topUpInhaleMs;
-      if (afterTopUp < p.exhaleMs) {
-        return 0.95 - (0.95 - 0.28) * (afterTopUp / p.exhaleMs);
+      if (afterTopUp < p.holdMs) {
+        return 0.95;
+      }
+      final afterHold = afterTopUp - p.holdMs;
+      if (afterHold < p.exhaleMs) {
+        return 0.95 - (0.95 - 0.28) * (afterHold / p.exhaleMs);
       }
       return 0.28;
     }
@@ -5210,8 +5218,12 @@ final class HorizonPacerBar extends StatelessWidget {
       return 0.28 + 0.66 * (t / p.inhaleMs);
     }
     final afterInhale = t - p.inhaleMs;
-    if (afterInhale < p.exhaleMs) {
-      return 0.94 - (0.94 - 0.28) * (afterInhale / p.exhaleMs);
+    if (afterInhale < p.holdMs) {
+      return 0.94;
+    }
+    final afterHold = afterInhale - p.holdMs;
+    if (afterHold < p.exhaleMs) {
+      return 0.94 - (0.94 - 0.28) * (afterHold / p.exhaleMs);
     }
     return 0.28;
   }

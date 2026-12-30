@@ -206,7 +206,16 @@ void main() {
     );
     expect(guideHtml.contains('Check fund on site'), isTrue);
     expect(guideHtml.contains('Checked live: Open'), isFalse);
-    expect(guideHtml.contains('5s in, 9.6s out, 3.3s rest'), isTrue);
+    expect(guideHtml.contains('4s in, 4s hold, 8s out'), isTrue);
+    expect(guideHtml.contains('3s+1s in, 8s out, 2s rest'), isTrue);
+    final guideLabels = RegExp(r'Breathing guide:[^<]+')
+        .allMatches(guideHtml)
+        .map((m) => m.group(0)!)
+        .toList();
+    expect(guideLabels.length, equals(12));
+    for (final label in guideLabels) {
+      expect(label.contains('.'), isFalse, reason: 'Decimal in $label');
+    }
     expect('recorder-card'.allMatches(guideHtml).length, equals(12));
     expect(guideHtml.contains('<audio'), isFalse);
     expect(guideHtml.contains('.m4a'), isFalse);
@@ -818,6 +827,13 @@ void main() {
     expect(cssFiles, hasLength(1));
     final css = cssFiles.single.readAsStringSync();
     expect(css, contains('@keyframes breath-parked-car-before-clinic'));
+    expect(css, contains('@keyframes breath-waiting-on-scan-results'));
+    expect(
+      RegExp(
+        r'@keyframes breath-waiting-on-scan-results\s*\{[\s\S]*?25\.0% \{ transform: scaleX\(0\.94\); \}[\s\S]*?50\.0% \{ transform: scaleX\(0\.94\); \}',
+      ).hasMatch(css),
+      isTrue,
+    );
     expect(css, contains('@media (forced-colors: active)'));
     expect(css, contains('details::details-content'));
     expect(css, contains('attr(href)'));

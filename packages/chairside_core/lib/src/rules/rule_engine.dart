@@ -1075,13 +1075,20 @@ final class RuleEngine {
     }
     if (input.hapticPattern != null) {
       final hp = input.hapticPattern!;
+      final hasNegativeOptional =
+          hp.topUpInhaleMs < 0 || hp.holdMs < 0 || hp.pauseMs < 0;
+      final hasRestingOrHoldingPhase = hp.holdMs > 0 || hp.pauseMs > 0;
       final segments = <int>[
         hp.inhaleMs,
         hp.exhaleMs,
-        hp.pauseMs,
-        if (hp.topUpInhaleMs != 0) hp.topUpInhaleMs,
+        if (hp.topUpInhaleMs > 0) hp.topUpInhaleMs,
+        if (hp.holdMs > 0) hp.holdMs,
+        if (hp.pauseMs > 0) hp.pauseMs,
       ];
-      final badSeg = segments.any((s) => s < 500 || s > 12000);
+      final badSeg =
+          hasNegativeOptional ||
+          !hasRestingOrHoldingPhase ||
+          segments.any((s) => s < 500 || s > 12000);
       final target = input.targetDurationSeconds;
       final drift = target == null
           ? 0
