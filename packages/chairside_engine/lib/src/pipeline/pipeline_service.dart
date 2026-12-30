@@ -606,7 +606,7 @@ final class ChairsidePipelineService {
             (countWords(seg.text) / 1.7).ceil() + 8,
           );
           GeminiResult? result;
-          for (var attempt = 0; attempt < 2; attempt++) {
+          for (var attempt = 0; attempt < 7; attempt++) {
             try {
               result = await gemini.callTts(
                 runId: runId,
@@ -615,11 +615,17 @@ final class ChairsidePipelineService {
                 voice: voice,
               );
               break;
-            } on GeminiTransientException {
-              if (attempt == 1) rethrow;
-              await Future<void>.delayed(
-                _deps.apiSpacing ?? const Duration(seconds: 2),
+            } on GeminiTransientException catch (e) {
+              if (attempt == 6) rethrow;
+              final computedSec =
+                  e.retryAfterSeconds ??
+                  math.min(35, 6 * (1 << math.min(attempt, 3)));
+              final backoff =
+                  _deps.apiSpacing ?? Duration(seconds: computedSec);
+              _out.writeln(
+                'RETRY tts_voice (${reset.id} seg $segIdx, attempt ${attempt + 1}/6, wait ${backoff.inSeconds}s): ${e.message}',
               );
+              await Future<void>.delayed(backoff);
             }
           }
           totalSpend += result!.costMicroUsd;

@@ -4097,4 +4097,138 @@ void main() {
     expect(scopeRes.exitCode, equals(0));
     expect((scopeRes.stdout as String).trim(), equals('should_smoke=true'));
   });
+
+  test('bootstrap-resets releases HTTP 429 reservations, redacts key, recovers after 4 retries, and keeps HTTP 503 reserved', () async {
+    final d1 = InMemoryD1Database();
+    var calls = 0;
+    final geminiHttp = MockClient((req) async {
+      calls++;
+      if (calls <= 4) {
+        return http.Response(
+          jsonEncode({
+            'error': {
+              'code': 429,
+              'message': 'Resource exhausted for gemini-test-key',
+              'details': [
+                {'retryDelay': '12s'},
+              ],
+            },
+          }),
+          429,
+        );
+      }
+      return http.Response(
+        jsonEncode({
+          'status': 'completed',
+          'usage': {
+            'total_input_tokens': 100,
+            'total_output_tokens': 300,
+            'total_thought_tokens': 0,
+            'total_tokens': 400,
+          },
+          'steps': [
+            {
+              'type': 'model_output',
+              'content': [
+                {'type': 'audio', 'data': base64Encode(sampleWavBytes)},
+              ],
+            },
+          ],
+        }),
+        200,
+      );
+    });
+    final cfHttp = MockClient((req) async {
+      if (req.url.path.endsWith('/assets-upload-session')) {
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'result': {'jwt': 'tok', 'buckets': <Object?>[]},
+          }),
+          200,
+        );
+      }
+      if (req.url.path.endsWith('/settings')) {
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'result': {
+              'observability': {'enabled': false},
+            },
+          }),
+          200,
+        );
+      }
+      if (req.method == 'PUT' && req.url.path.contains('/workers/scripts/')) {
+        return http.Response(jsonEncode({'success': true}), 200);
+      }
+      return http.Response('not found', 404);
+    });
+
+    final out = StringBuffer();
+    final err = StringBuffer();
+    final exit = await runEngineCli(
+      [
+        'bootstrap-resets',
+        '--mode',
+        'synthesize-batch',
+        '--voice',
+        'Vindemiatrix',
+        '--limit',
+        '1',
+      ],
+      repoRoot: root,
+      out: out,
+      err: err,
+      dependencies: EngineDependencies(
+        d1: d1,
+        geminiHttpClient: geminiHttp,
+        cloudflareHttpClient: cfHttp,
+        clock: () => fixedNow,
+        apiSpacing: Duration.zero,
+        environment: const {
+          'GEMINI_API_KEY': 'gemini-test-key',
+          'CLOUDFLARE_ACCOUNT_ID': 'acct-test',
+          'CLOUDFLARE_API_TOKEN': 'cf-token-test',
+        },
+      ),
+    );
+    expect(exit, equals(0), reason: err.toString());
+    expect(calls, equals(16)); // 4 rejected 429s + 12 segment successes
+    expect(err.toString(), contains('GEMINI HTTP 429'));
+    expect(err.toString(), contains('[REDACTED]'));
+    expect(err.toString(), isNot(contains('gemini-test-key')));
+    expect(out.toString(), contains('RETRY tts_voice'));
+    final zeroed = d1.spendLedger
+        .where((r) => r['cost_micro_usd'] == 0 && r['status'] == 'settled')
+        .toList();
+    expect(zeroed.length, equals(4));
+
+    // HTTP 503 must keep its worst-case reservation debited.
+    final err503 = StringBuffer();
+    final d1503 = InMemoryD1Database();
+    final guard503 = SpendBudgetGuard(d1: d1503);
+    final client503 = GeminiPipelineClient(
+      apiKey: 'gemini-test-key',
+      budgetGuard: guard503,
+      minSpacing: Duration.zero,
+      clock: () => fixedNow,
+      errorSink: err503,
+      httpClient: MockClient((_) async => http.Response('unavailable', 503)),
+    );
+    await expectLater(
+      () => client503.callTts(
+        runId: 'run-503',
+        transcript: 'Hello world.',
+        maxEstimatedSeconds: 10,
+      ),
+      throwsA(isA<GeminiTransientException>()),
+    );
+    expect(d1503.spendLedger.length, equals(1));
+    expect(d1503.spendLedger.single['status'], equals('reserved'));
+    expect(
+      (d1503.spendLedger.single['cost_micro_usd']! as int),
+      greaterThan(0),
+    );
+  });
 }
