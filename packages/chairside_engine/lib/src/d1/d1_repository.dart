@@ -395,24 +395,6 @@ final class ChairsideD1Repository {
     final statements = <String>[
       for (final raw in sqlText.split(';'))
         if (raw.trim().isNotEmpty) raw.trim(),
-      'CREATE TABLE IF NOT EXISTS audio_asset_hashes ('
-          'filename TEXT PRIMARY KEY, '
-          'blake3_hash TEXT NOT NULL, '
-          'bytes INTEGER NOT NULL, '
-          'sha256 TEXT NOT NULL, '
-          'updated_at TEXT NOT NULL)',
-      'CREATE TABLE IF NOT EXISTS edition_asset_hashes ('
-          'edition_date TEXT PRIMARY KEY, '
-          'blake3_hash TEXT NOT NULL, '
-          'bytes INTEGER NOT NULL, '
-          'updated_at TEXT NOT NULL)',
-      'CREATE TABLE IF NOT EXISTS seed_meta ('
-          'seed_key TEXT PRIMARY KEY, '
-          'sha256 TEXT NOT NULL, '
-          'row_count INTEGER NOT NULL, '
-          'updated_at TEXT NOT NULL)',
-      'CREATE INDEX IF NOT EXISTS idx_published_items_edition_date ON published_items(edition_date DESC)',
-      'CREATE INDEX IF NOT EXISTS idx_editions_published_at ON editions(published_at DESC)',
     ];
     final seen = <String>{};
     final unique = <String>[
@@ -544,6 +526,126 @@ final class ChairsideD1Repository {
         row['id']! as String:
             (row['consecutive_fetch_failures'] as num?)?.toInt() ?? 0,
     };
+  }
+
+  /// Fetches active lifelines and their failure counts in a single SQL query.
+  Future<({List<LifelineProgram> lifelines, Map<String, int> failureCounts})>
+  listLifelinesWithFailureCounts() async {
+    final rows = await d1.query(
+      'SELECT id, name, category, kids_only, tagline, what_it_actually_is, '
+      'who_really_qualifies, the_catch, apply_minutes, url, live_status, '
+      'status_note, consecutive_fetch_failures '
+      'FROM lifelines WHERE retired_at IS NULL ORDER BY id',
+    );
+    final lifelines = <LifelineProgram>[];
+    final failureCounts = <String, int>{};
+    for (final row in rows) {
+      final id = row['id']! as String;
+      lifelines.add(
+        LifelineProgram(
+          id: id,
+          name: row['name']! as String,
+          category: row['category']! as String,
+          kidsOnly: ((row['kids_only'] as num?)?.toInt() ?? 0) != 0,
+          tagline: row['tagline']! as String,
+          whatItActuallyIs: row['what_it_actually_is']! as String,
+          whoReallyQualifies: row['who_really_qualifies']! as String,
+          theCatch: row['the_catch']! as String,
+          applyMinutes: (row['apply_minutes']! as num).toInt(),
+          url: row['url']! as String,
+          liveStatus: LifelineLiveStatus.fromWire(
+            row['live_status'] as String?,
+          ),
+          statusNote: row['status_note'] as String? ?? '',
+        ),
+      );
+      failureCounts[id] =
+          (row['consecutive_fetch_failures'] as num?)?.toInt() ?? 0;
+    }
+    return (lifelines: lifelines, failureCounts: failureCounts);
+  }
+
+  /// Persists watchdog probe results in a single parameterized CASE UPDATE
+  /// (falling back to chunks of 12 rows only if bound parameters exceed 96).
+  Future<void> batchUpdateLifelineProbes(
+    List<WatchdogProbeResult> results,
+    DateTime checkedAtUtc,
+  ) async {
+    if (results.isEmpty) return;
+    final checkedIso = checkedAtUtc.toUtc().toIso8601String();
+
+    ({String sql, List<Object?> params}) buildBatch(
+      List<WatchdogProbeResult> chunk,
+    ) {
+      T majorityValue<T>(Iterable<T> values) {
+        final counts = <T, int>{};
+        late T best;
+        var bestCount = -1;
+        for (final v in values) {
+          final next = (counts[v] ?? 0) + 1;
+          counts[v] = next;
+          if (next > bestCount) {
+            best = v;
+            bestCount = next;
+          }
+        }
+        return best;
+      }
+
+      ({String clause, List<Object?> params}) buildCase<T>(
+        T Function(WatchdogProbeResult r) pick,
+      ) {
+        final defaultVal = majorityValue(chunk.map(pick));
+        final exceptions = <({String id, T value})>[];
+        for (final r in chunk) {
+          final val = pick(r);
+          if (val != defaultVal) {
+            exceptions.add((id: r.lifelineId, value: val));
+          }
+        }
+        if (exceptions.isEmpty) {
+          exceptions.add((id: chunk.first.lifelineId, value: defaultVal));
+        }
+        final whens = List.filled(exceptions.length, 'WHEN ? THEN ?').join(' ');
+        final args = <Object?>[
+          for (final ex in exceptions) ...[ex.id, ex.value],
+          defaultVal,
+        ];
+        return (clause: 'CASE id $whens ELSE ? END', params: args);
+      }
+
+      final statusCase = buildCase<String>((r) => r.status.wireValue);
+      final noteCase = buildCase<String>((r) => r.statusNote);
+      final failCase = buildCase<int>((r) => r.consecutiveFetchFailures);
+      final idPlaceholders = List.filled(chunk.length, '?').join(', ');
+      final sql =
+          'UPDATE lifelines SET '
+          'live_status = ${statusCase.clause}, '
+          'status_note = ${noteCase.clause}, '
+          'consecutive_fetch_failures = ${failCase.clause}, '
+          'last_checked_at = ? '
+          'WHERE id IN ($idPlaceholders) AND retired_at IS NULL';
+      final params = <Object?>[
+        ...statusCase.params,
+        ...noteCase.params,
+        ...failCase.params,
+        checkedIso,
+        for (final r in chunk) r.lifelineId,
+      ];
+      return (sql: sql, params: params);
+    }
+
+    final full = buildBatch(results);
+    if (full.params.length <= 96) {
+      await d1.query(full.sql, full.params);
+      return;
+    }
+    const maxChunk = 12;
+    for (var i = 0; i < results.length; i += maxChunk) {
+      final end = i + maxChunk > results.length ? results.length : i + maxChunk;
+      final batch = buildBatch(results.sublist(i, end));
+      await d1.query(batch.sql, batch.params);
+    }
   }
 
   /// Persists the watchdog probe result for a single active lifeline row.
@@ -1064,6 +1166,24 @@ final class ChairsideD1Repository {
     );
   }
 
+  Future<void> _indexEditionAssetHash({
+    required String editionDate,
+    required String publishedAt,
+    required String envelopeJson,
+  }) async {
+    final envBytes = utf8.encode(envelopeJson);
+    final b3 = CloudflareDirectDeployer.computeAssetHash(
+      envBytes,
+      'edition/v1/archive/$editionDate.json',
+    );
+    await upsertEditionAssetHash(
+      editionDate: editionDate,
+      blake3Hash: b3,
+      bytes: envBytes.length,
+      updatedAt: publishedAt,
+    );
+  }
+
   /// Reads stored BLAKE3 digests keyed by `edition_date`, backfilling any unindexed rows once.
   Future<Map<String, ({String hash, int size})>>
   listEditionAssetHashes() async {
@@ -1072,19 +1192,10 @@ final class ChairsideD1Repository {
       'WHERE edition_date NOT IN (SELECT edition_date FROM edition_asset_hashes)',
     );
     for (final row in missing) {
-      final date = row['edition_date']! as String;
-      final publishedAt = row['published_at']! as String;
-      final envJson = row['envelope_json']! as String;
-      final envBytes = utf8.encode(envJson);
-      final b3 = CloudflareDirectDeployer.computeAssetHash(
-        envBytes,
-        'edition/v1/archive/$date.json',
-      );
-      await upsertEditionAssetHash(
-        editionDate: date,
-        blake3Hash: b3,
-        bytes: envBytes.length,
-        updatedAt: publishedAt,
+      await _indexEditionAssetHash(
+        editionDate: row['edition_date']! as String,
+        publishedAt: row['published_at']! as String,
+        envelopeJson: row['envelope_json']! as String,
       );
     }
     final rows = await d1.query(
@@ -1113,16 +1224,10 @@ final class ChairsideD1Repository {
       'VALUES (?, ?, ?, ?, ?)',
       [editionDate, publishedAt, keyId, payloadSha256, envelopeJson],
     );
-    final envBytes = utf8.encode(envelopeJson);
-    final b3 = CloudflareDirectDeployer.computeAssetHash(
-      envBytes,
-      'edition/v1/archive/$editionDate.json',
-    );
-    await upsertEditionAssetHash(
+    await _indexEditionAssetHash(
       editionDate: editionDate,
-      blake3Hash: b3,
-      bytes: envBytes.length,
-      updatedAt: publishedAt,
+      publishedAt: publishedAt,
+      envelopeJson: envelopeJson,
     );
   }
 

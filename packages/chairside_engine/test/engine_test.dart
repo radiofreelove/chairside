@@ -286,7 +286,9 @@ void main() {
     final meta = annotations.first! as Map<String, Object?>;
     expect(
       meta['style'],
-      equals('warm, steady, unhurried, natural pauses, grounded'),
+      equals(
+        'slow, warm, calm somatic therapist pacing at 72 bpm, soft unhurried cadence, gentle falling intonation, grounded and reassuring, zero theatricality',
+      ),
     );
     expect(
       GeminiPipelineClient.formatVoiceId('Vindemiatrix'),
@@ -1461,7 +1463,7 @@ void main() {
     );
   });
 
-  test('AudioEncoder.stitchPacedSegmentsWav trims excess silence, fades edges, and inserts exact pauseMs zeros', () async {
+  test('AudioEncoder.stitchPacedSegmentsWav trims lead silence, keeps 250ms breath tail before 25ms fade-out, and inserts exact pauseMs zeros', () async {
     final scratch = Directory.systemTemp.createTempSync('chairside-stitch-');
     addTearDown(() => scratch.deleteSync(recursive: true));
 
@@ -1469,11 +1471,21 @@ void main() {
       required int leadSilenceSamples,
       required int toneSamples,
       required int trailSilenceSamples,
+      int trailAmp = 0,
     }) {
       final total = leadSilenceSamples + toneSamples + trailSilenceSamples;
       final data = ByteData(total * 2);
       for (var i = 0; i < toneSamples; i++) {
         data.setInt16((leadSilenceSamples + i) * 2, 8000, Endian.little);
+      }
+      if (trailAmp != 0) {
+        for (var i = 0; i < trailSilenceSamples; i++) {
+          data.setInt16(
+            (leadSilenceSamples + toneSamples + i) * 2,
+            trailAmp,
+            Endian.little,
+          );
+        }
       }
       return data.buffer.asUint8List();
     }
@@ -1482,7 +1494,9 @@ void main() {
       makePcm(
         leadSilenceSamples: 12000, // 500ms -> trimmed to 180ms (4320 samples)
         toneSamples: 2400, // 100ms
-        trailSilenceSamples: 12000, // 500ms -> trimmed to 180ms (4320 samples)
+        trailSilenceSamples:
+            12000, // 500ms -> trimmed to 250ms tail + 25ms fade (6600 samples)
+        trailAmp: 100, // below -45 dBFS threshold (184)
       ),
     );
     final seg1 = AudioEncoder.wrapPcm24kMonoS16leWav(
@@ -1504,19 +1518,26 @@ void main() {
     final wav = File(outPath).readAsBytesSync();
     expect(wav.length, greaterThan(44));
     final pcmLen = wav.length - 44;
-    // seg0 trimmed: 4320 + 2400 + 4320 = 11040 samples
+    // seg0 trimmed: 4320 + 2400 + 6600 = 13320 samples
     // pause: 24000 samples (1000ms @ 24kHz)
     // seg1: 2400 samples
-    const expectedSamples = 11040 + 24000 + 2400;
+    const expectedSamples = 13320 + 24000 + 2400;
     expect(pcmLen, equals(expectedSamples * 2));
 
     final samples = ByteData.sublistView(wav, 44);
+    // Breath tail inside 250ms window after seg0 tone stays preserved at full level.
+    expect(
+      samples.getInt16((4320 + 2400 + 3000) * 2, Endian.little),
+      equals(100),
+    );
+    // Final sample of seg0 after 25ms cosine fade-out reaches zero.
+    expect(samples.getInt16(13319 * 2, Endian.little).abs(), lessThan(5));
     // Pause region right after seg0 must be exact digital zero.
-    for (var i = 11040; i < 11040 + 24000; i += 240) {
+    for (var i = 13320; i < 13320 + 24000; i += 240) {
       expect(samples.getInt16(i * 2, Endian.little), equals(0));
     }
-    // seg1 edge sample must be cosine-faded (much smaller than steady 8000).
-    final seg1Start = 11040 + 24000;
+    // seg1 edge samples must be cosine-faded (much smaller than steady 8000).
+    final seg1Start = 13320 + 24000;
     expect(samples.getInt16(seg1Start * 2, Endian.little).abs(), lessThan(500));
     expect(
       samples.getInt16((seg1Start + 1200) * 2, Endian.little),

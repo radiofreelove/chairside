@@ -28,7 +28,7 @@ final class EncodedAudioClip {
   /// Encoded file size in bytes (`<= 1,500,000`).
   final int bytes;
 
-  /// Rounded duration in seconds (`<= 260`).
+  /// Rounded duration in seconds (`<= 320`).
   final int durationSeconds;
 }
 
@@ -43,11 +43,20 @@ final class AudioEncoder {
   /// Target sample rate for stitched reset PCM streams (`24 kHz`).
   static const int targetSampleRateHz = 24000;
 
-  /// Maximum leading/trailing silence preserved around speech (`180ms`).
-  static const int maxEdgeSilenceSamples = 4320;
+  /// Maximum leading silence preserved before speech (`180ms`).
+  static const int maxLeadSilenceSamples = 4320;
 
-  /// Cosine fade duration applied at segment edges (`20ms`).
-  static const int fadeSamples = 480;
+  /// Natural breath tail preserved after speech before fade-out (`250ms`).
+  static const int breathTailSamples = 6000;
+
+  /// Cosine fade-in duration applied at segment start (`20ms`).
+  static const int headFadeSamples = 480;
+
+  /// Cosine fade-out duration applied after the breath tail (`25ms`).
+  static const int tailFadeSamples = 600;
+
+  /// Maximum trailing silence preserved after speech (`250ms` tail + `25ms` fade-out).
+  static const int maxTrailSilenceSamples = breathTailSamples + tailFadeSamples;
 
   /// Amplitude threshold corresponding to approximately `-45 dBFS` in 16-bit PCM.
   static const int silenceThresholdAmp = 184;
@@ -60,9 +69,10 @@ final class AudioEncoder {
 
   /// Stitches ordered TTS segments into a single mono 24 kHz 16-bit RIFF WAV.
   ///
-  /// Trims only leading/trailing silence exceeding `180ms` below `-45 dBFS`,
-  /// applies `20ms` cosine fades at segment edges to avoid clicks or pops, and
-  /// inserts exact zero-valued PCM samples matching each segment's `pauseMs`.
+  /// Trims leading silence exceeding `180ms` below `-45 dBFS`, preserves a
+  /// `250ms` natural breath tail before a `25ms` cosine fade-out (with a `20ms`
+  /// cosine fade-in), and inserts exact zero-valued PCM samples matching each
+  /// segment's `pauseMs`.
   Future<String> stitchPacedSegmentsWav({
     required String clipId,
     required List<({Uint8List audioBytes, int pauseMs})> segments,
@@ -92,7 +102,8 @@ final class AudioEncoder {
     return outPath;
   }
 
-  /// Trims silence beyond `180ms` below `-45 dBFS` and applies `20ms` cosine fades.
+  /// Trims leading silence beyond `180ms`, keeps `250ms` breath tail before a
+  /// `25ms` cosine fade-out, and applies a `20ms` cosine fade-in.
   static Uint8List trimExcessSilenceAndFade(Uint8List pcmBytes) {
     final sampleCount = pcmBytes.length ~/ 2;
     if (sampleCount == 0) {
@@ -112,10 +123,13 @@ final class AudioEncoder {
     final int endSample;
     if (firstActive == -1) {
       startSample = 0;
-      endSample = math.min(sampleCount, maxEdgeSilenceSamples);
+      endSample = math.min(sampleCount, maxLeadSilenceSamples);
     } else {
-      startSample = math.max(0, firstActive - maxEdgeSilenceSamples);
-      endSample = math.min(sampleCount, lastActive + 1 + maxEdgeSilenceSamples);
+      startSample = math.max(0, firstActive - maxLeadSilenceSamples);
+      endSample = math.min(
+        sampleCount,
+        lastActive + 1 + maxTrailSilenceSamples,
+      );
     }
     final outCount = endSample - startSample;
     if (outCount <= 0) {
@@ -130,11 +144,15 @@ final class AudioEncoder {
         Endian.little,
       );
     }
-    final effectiveFade = math.min(fadeSamples, outCount ~/ 2);
-    for (var i = 0; i < effectiveFade; i++) {
-      final gain = 0.5 * (1.0 - math.cos(math.pi * i / effectiveFade));
+    final effectiveHeadFade = math.min(headFadeSamples, outCount ~/ 2);
+    for (var i = 0; i < effectiveHeadFade; i++) {
+      final gain = 0.5 * (1.0 - math.cos(math.pi * i / effectiveHeadFade));
       final head = outData.getInt16(i * 2, Endian.little);
       outData.setInt16(i * 2, (head * gain).round(), Endian.little);
+    }
+    final effectiveTailFade = math.min(tailFadeSamples, outCount ~/ 2);
+    for (var i = 0; i < effectiveTailFade; i++) {
+      final gain = 0.5 * (1.0 - math.cos(math.pi * i / effectiveTailFade));
       final tailIdx = outCount - 1 - i;
       final tail = outData.getInt16(tailIdx * 2, Endian.little);
       outData.setInt16(tailIdx * 2, (tail * gain).round(), Endian.little);
@@ -295,9 +313,9 @@ final class AudioEncoder {
     tempFile.renameSync(finalPath);
 
     final durationSeconds = await _probeDurationSeconds(finalPath);
-    if (durationSeconds > 260) {
+    if (durationSeconds > 320) {
       File(finalPath).deleteSync();
-      throw StateError('Encoded audio exceeds 260s ($durationSeconds s).');
+      throw StateError('Encoded audio exceeds 320s ($durationSeconds s).');
     }
     return EncodedAudioClip(
       filePath: finalPath,

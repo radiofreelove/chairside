@@ -142,7 +142,7 @@ final class SpendBudgetGuard {
   /// D1 backend storing `ai_spend_ledger` rows.
   final D1Queryable d1;
 
-  /// Enables the USD 1.50 bootstrap-day ceiling when synthesizing initial audio.
+  /// Enables the USD 2.00 bootstrap-day ceiling when synthesizing initial audio.
   final bool isBootstrapDay;
 
   /// Daily hard stop in `micro_usd`.

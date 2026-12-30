@@ -28,8 +28,8 @@ abstract final class SpendCalculator {
   /// Steady-state daily hard cap (`USD 0.75`).
   static const int dailyHardStopMicroUsd = 750000;
 
-  /// Bootstrap-day hard cap (`USD 1.50`).
-  static const int bootstrapDayHardStopMicroUsd = 1500000;
+  /// Bootstrap-day hard cap (`USD 2.00`).
+  static const int bootstrapDayHardStopMicroUsd = 2000000;
 
   /// Minimum configured daily hard cap eligible to unlock the bootstrap-day allowance (`USD 0.48`).
   static const int bootstrapEligibleMinDailyCapMicroUsd = 480000;
@@ -50,7 +50,7 @@ abstract final class SpendCalculator {
   static const int perCallTtsHardStopMicroUsd = 150000;
 
   /// Maximum TTS clips synthesized in a single run.
-  static const int maxTtsClipsPerRun = 3;
+  static const int maxTtsClipsPerRun = 12;
 
   /// Integer ceiling cost for `gemini-3.5-flash-lite` (`USD 0.30/1M in, USD 2.50/1M out`).
   static int flashLiteMicroUsd(int inTok, int billableOut) {

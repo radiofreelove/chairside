@@ -348,13 +348,16 @@ final class ChairsidePipelineService {
     if (d1 != null && !dryRun) {
       repo = ChairsideD1Repository(d1);
       await repo.ensureSchemaAndSeeds(repoRoot: repoRoot, nowUtc: startedAt);
-      priorFailures = await repo.listLifelineFailureCounts();
-      targets = await repo.listLifelines();
+      final loaded = await repo.listLifelinesWithFailureCounts();
+      priorFailures = loaded.failureCounts;
+      targets = loaded.lifelines;
     } else if (d1 != null) {
       repo = ChairsideD1Repository(d1);
-      priorFailures = await repo.listLifelineFailureCounts();
-      final fromDb = await repo.listLifelines();
-      targets = fromDb.isNotEmpty ? fromDb : _loadLifelineSeeds();
+      final loaded = await repo.listLifelinesWithFailureCounts();
+      priorFailures = loaded.failureCounts;
+      targets = loaded.lifelines.isNotEmpty
+          ? loaded.lifelines
+          : _loadLifelineSeeds();
     } else {
       targets = _loadLifelineSeeds();
     }
@@ -367,6 +370,7 @@ final class ChairsidePipelineService {
     var pausedCount = 0;
     var verifyCount = 0;
     var brokenAlerts = 0;
+    final allResults = <WatchdogProbeResult>[];
 
     try {
       const batchSize = 4;
@@ -426,10 +430,11 @@ final class ChairsidePipelineService {
               'ALERT broken-lifeline: ${result.lifelineId} (${result.consecutiveFetchFailures} consecutive failures).',
             );
           }
-          if (!dryRun && repo != null) {
-            await repo.updateLifelineProbe(result, startedAt);
-          }
+          allResults.add(result);
         }
+      }
+      if (!dryRun && repo != null && allResults.isNotEmpty) {
+        await repo.batchUpdateLifelineProbes(allResults, startedAt);
       }
 
       if (!dryRun && repo != null) {
@@ -483,27 +488,35 @@ final class ChairsidePipelineService {
     final resets = _loadResetSeeds();
     if (mode == 'estimate') {
       var totalMicro = 0;
+      final seenSegments = <String>{};
+      var uniqueSegmentCount = 0;
+      var totalSegmentCount = 0;
       for (final r in resets) {
         final segments = r.ttsSegments.isNotEmpty
             ? r.ttsSegments
             : [ResetTtsSegment(text: r.transcript, pauseMs: 0)];
-        final estInTokens = segments.fold<int>(
-          0,
-          (sum, seg) => sum + ((seg.text.length + 3) ~/ 4),
-        );
-        final estSpokenSeconds = math.max(
-          30,
-          (countWords(r.transcript) / 2.0).ceil(),
-        );
-        totalMicro += SpendCalculator.flashTtsMicroUsd(
-          estInTokens,
-          estSpokenSeconds,
-        );
+        for (final seg in segments) {
+          totalSegmentCount++;
+          final trimmed = seg.text.trim();
+          if (!seenSegments.add(trimmed)) {
+            continue;
+          }
+          uniqueSegmentCount++;
+          final estInTokens = (trimmed.length + 3) ~/ 4;
+          final estSpokenSeconds = math.max(
+            2,
+            (countWords(trimmed) / 2.0).ceil(),
+          );
+          totalMicro += SpendCalculator.flashTtsMicroUsd(
+            estInTokens,
+            estSpokenSeconds,
+          );
+        }
       }
       _out.writeln(
         'Estimated 12-clip post-Jan-1-2027 TTS bootstrap cost: $totalMicro micro_usd '
         '(USD ${(totalMicro / 1000000).toStringAsFixed(2)}) '
-        '[voice=$voice, voiceId=$voiceId, batchLimit=$limit].',
+        '[voice=$voice, voiceId=$voiceId, batchLimit=$limit, uniqueSegments=$uniqueSegmentCount/$totalSegmentCount].',
       );
       return 0;
     }
@@ -538,7 +551,7 @@ final class ChairsidePipelineService {
     for (final reset in resets) {
       final tSha = await sha256Hex(
         utf8.encode(
-          'paced-v2:${reset.transcript}:${jsonEncode(reset.ttsSegments.map((s) => s.toJson()).toList())}',
+          'paced-72bpm-v3:${reset.transcript}:${jsonEncode(reset.ttsSegments.map((s) => s.toJson()).toList())}',
         ),
       );
       if (!existingKey.contains('${reset.id}:$tSha:$voiceId')) {
@@ -558,7 +571,10 @@ final class ChairsidePipelineService {
     final gemini = _buildGeminiClient(apiKey: geminiKey, guard: guard);
     final tempDir = Directory.systemTemp.createTempSync('chairside-tts-');
     final scratchDir = Directory.systemTemp.createTempSync('chairside-wav-');
+    final segmentWavCache = <String, Uint8List>{};
     var totalSpend = 0;
+    var ttsCalls = 0;
+    var cacheHits = 0;
 
     try {
       final audioDir = Directory(p.join(tempDir.path, 'audio', 'v1'))
@@ -601,9 +617,21 @@ final class ChairsidePipelineService {
         final synthesizedSegments = <({Uint8List audioBytes, int pauseMs})>[];
         for (var segIdx = 0; segIdx < segments.length; segIdx++) {
           final seg = segments[segIdx];
+          final trimmedText = seg.text.trim();
+          final cacheKey =
+              '$voiceId|${GeminiPipelineClient.defaultTtsStyle}|$trimmedText';
+          final cachedWav = segmentWavCache[cacheKey];
+          if (cachedWav != null) {
+            cacheHits++;
+            synthesizedSegments.add((
+              audioBytes: cachedWav,
+              pauseMs: seg.pauseMs,
+            ));
+            continue;
+          }
           final estSegSec = math.max(
             10,
-            (countWords(seg.text) / 1.7).ceil() + 8,
+            (countWords(trimmedText) / 1.7).ceil() + 8,
           );
           GeminiResult? result;
           for (var attempt = 0; attempt < 7; attempt++) {
@@ -628,16 +656,16 @@ final class ChairsidePipelineService {
               await Future<void>.delayed(backoff);
             }
           }
+          ttsCalls++;
           totalSpend += result!.costMicroUsd;
           if (result.audioBase64 == null || result.audioBase64!.isEmpty) {
             throw StateError(
               'Gemini TTS returned no audio for ${reset.id} segment $segIdx.',
             );
           }
-          synthesizedSegments.add((
-            audioBytes: base64Decode(result.audioBase64!),
-            pauseMs: seg.pauseMs,
-          ));
+          final wavBytes = base64Decode(result.audioBase64!);
+          segmentWavCache[cacheKey] = wavBytes;
+          synthesizedSegments.add((audioBytes: wavBytes, pauseMs: seg.pauseMs));
         }
 
         final wavPath = await _audioEncoder.stitchPacedSegmentsWav(
@@ -764,6 +792,8 @@ final class ChairsidePipelineService {
         status: 'succeeded',
         counts: {
           'clips_synthesized': pending.length,
+          'tts_calls': ttsCalls,
+          'segment_cache_hits': cacheHits,
           'voice_id': voiceId,
           'deployed_assets': deployResult.assetCount,
         },
@@ -773,7 +803,8 @@ final class ChairsidePipelineService {
       _out.writeln(
         'Synthesized ${pending.length} reset clip(s) with $voice ($voiceId) '
         '($totalSpend micro_usd), deployed ${deployResult.scriptName} '
-        '(${deployResult.assetCount} assets, observability=${deployResult.observabilityEnabled}).',
+        '(${deployResult.assetCount} assets, observability=${deployResult.observabilityEnabled}) '
+        '[ttsCalls=$ttsCalls, cacheHits=$cacheHits].',
       );
       return 0;
     } finally {

@@ -277,8 +277,7 @@ final class _BootstrapResetsCommand extends Command<int> {
         'mode',
         allowed: ['estimate', 'synthesize-batch'],
         defaultsTo: 'estimate',
-        help:
-            'Prints post-2027-01-01 TTS estimate or synthesizes up to 3 clips.',
+        help: 'Prints post-2027-01-01 TTS estimate or synthesizes up to 12 clips.',
       )
       ..addOption(
         'voice',
@@ -288,7 +287,7 @@ final class _BootstrapResetsCommand extends Command<int> {
       )
       ..addOption(
         'limit',
-        allowed: ['1', '2', '3'],
+        allowed: ['1', '2', '3', '6', '12'],
         defaultsTo: '3',
         help: 'Maximum number of reset clips to synthesize in this batch.',
       )
@@ -305,7 +304,7 @@ final class _BootstrapResetsCommand extends Command<int> {
 
   @override
   String get description =>
-      'Estimates cost or synthesizes up to 3 reset voice clips per run.';
+      'Estimates cost or synthesizes up to 12 reset voice clips per run.';
 
   @override
   Future<int> run() => _pipeline.runBootstrapResets(
