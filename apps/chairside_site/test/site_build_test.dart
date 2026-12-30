@@ -208,6 +208,8 @@ void main() {
     expect(guideHtml.contains('<audio'), isFalse);
     expect(guideHtml.contains('.m4a'), isFalse);
     expect(guideHtml.contains('pacer-fill'), isTrue);
+    expect(guideHtml.contains('pacer-ticks'), isTrue);
+    expect(guideHtml.contains('Breathing guide:'), isTrue);
     expect(RegExp(r'<details[^>]*\bopen\b').hasMatch(guideHtml), isTrue);
     expect(guideHtml.contains('Evidence mechanism'), isTrue);
     expect(guideHtml.contains('Skeptic note'), isTrue);
@@ -304,6 +306,9 @@ void main() {
       isTrue,
     );
     expect(css.contains('#reset-parked-car-before-clinic .pacer-fill'), isTrue);
+    expect(css.contains('.pacer-ticks'), isTrue);
+    expect(css.contains('min-width: 0;'), isTrue);
+    expect(css.contains('overflow-wrap: anywhere;'), isTrue);
     expect(css.contains('box-shadow'), isFalse);
     expect(File(p.join(tempDir.path, '_headers')).existsSync(), isTrue);
   });
@@ -580,6 +585,16 @@ void main() {
     expect('.m4a'.allMatches(guideHtml).length, equals(2));
     expect(guideHtml.contains('aaaaaaaaaaaa.m4a'), isTrue);
     expect(guideHtml.contains('bbbbbbbbbbbb.m4a'), isTrue);
+    expect(
+      RegExp(r'<details class="disclosure-box" open>')
+          .allMatches(guideHtml)
+          .length,
+      equals(10),
+    );
+    expect(
+      RegExp(r'<details class="disclosure-box">').allMatches(guideHtml).length,
+      equals(2),
+    );
 
     final tampered = Map<String, Object?>.from(envMap)
       ..['signature'] = base64Encode(List<int>.filled(64, 1));

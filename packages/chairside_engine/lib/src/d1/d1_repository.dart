@@ -589,33 +589,46 @@ final class ChairsideD1Repository {
     return rows.isNotEmpty;
   }
 
-  /// Batch-fetches seen URL hashes in chunks of [chunkSize].
-  Future<Set<String>> findSeenUrlHashes(
-    Iterable<String> urlHashes, {
-    int chunkSize = 50,
+  Future<void> _queryInChunks(
+    Iterable<String> keys, {
+    required String sqlPrefix,
+    required int chunkSize,
+    required void Function(List<Map<String, Object?>> rows) onRows,
   }) async {
-    final unique = urlHashes.toSet().toList(growable: false);
+    final unique = keys.toSet().toList(growable: false);
     if (unique.isEmpty) {
-      return <String>{};
+      return;
     }
-    final found = <String>{};
     for (var i = 0; i < unique.length; i += chunkSize) {
       final chunk = unique.sublist(
         i,
         i + chunkSize > unique.length ? unique.length : i + chunkSize,
       );
       final placeholders = List.filled(chunk.length, '?').join(', ');
-      final rows = await d1.query(
-        'SELECT url_hash FROM seen_urls WHERE url_hash IN ($placeholders)',
-        chunk,
-      );
-      for (final row in rows) {
-        final hash = row['url_hash'];
-        if (hash is String) {
-          found.add(hash);
-        }
-      }
+      final rows = await d1.query('$sqlPrefix ($placeholders)', chunk);
+      onRows(rows);
     }
+  }
+
+  /// Batch-fetches seen URL hashes in chunks of [chunkSize].
+  Future<Set<String>> findSeenUrlHashes(
+    Iterable<String> urlHashes, {
+    int chunkSize = 50,
+  }) async {
+    final found = <String>{};
+    await _queryInChunks(
+      urlHashes,
+      sqlPrefix: 'SELECT url_hash FROM seen_urls WHERE url_hash IN',
+      chunkSize: chunkSize,
+      onRows: (rows) {
+        for (final row in rows) {
+          final hash = row['url_hash'];
+          if (hash is String) {
+            found.add(hash);
+          }
+        }
+      },
+    );
     return found;
   }
 
@@ -660,28 +673,20 @@ final class ChairsideD1Repository {
     Iterable<String> clusterKeys, {
     int chunkSize = 50,
   }) async {
-    final unique = clusterKeys.toSet().toList(growable: false);
-    if (unique.isEmpty) {
-      return <String, int>{};
-    }
     final counts = <String, int>{};
-    for (var i = 0; i < unique.length; i += chunkSize) {
-      final chunk = unique.sublist(
-        i,
-        i + chunkSize > unique.length ? unique.length : i + chunkSize,
-      );
-      final placeholders = List.filled(chunk.length, '?').join(', ');
-      final rows = await d1.query(
-        'SELECT cluster_key, retry_count FROM candidates WHERE cluster_key IN ($placeholders)',
-        chunk,
-      );
-      for (final row in rows) {
-        final key = row['cluster_key'];
-        if (key is String) {
-          counts[key] = (row['retry_count'] as num?)?.toInt() ?? 0;
+    await _queryInChunks(
+      clusterKeys,
+      sqlPrefix: 'SELECT cluster_key, retry_count FROM candidates WHERE cluster_key IN',
+      chunkSize: chunkSize,
+      onRows: (rows) {
+        for (final row in rows) {
+          final key = row['cluster_key'];
+          if (key is String) {
+            counts[key] = (row['retry_count'] as num?)?.toInt() ?? 0;
+          }
         }
-      }
-    }
+      },
+    );
     return counts;
   }
 
@@ -790,23 +795,13 @@ final class ChairsideD1Repository {
       return headlines;
     }
 
-    final unique = itemIds.toSet().toList(growable: false);
-    if (unique.isEmpty) {
-      return headlines;
-    }
-    for (var i = 0; i < unique.length; i += chunkSize) {
-      final chunk = unique.sublist(
-        i,
-        i + chunkSize > unique.length ? unique.length : i + chunkSize,
-      );
-      final placeholders = List.filled(chunk.length, '?').join(', ');
-      collect(
-        await d1.query(
-          'SELECT item_id, item_json FROM published_items WHERE item_id IN ($placeholders)',
-          chunk,
-        ),
-      );
-    }
+    await _queryInChunks(
+      itemIds,
+      sqlPrefix:
+          'SELECT item_id, item_json FROM published_items WHERE item_id IN',
+      chunkSize: chunkSize,
+      onRows: collect,
+    );
     return headlines;
   }
 

@@ -1,4 +1,6 @@
 import 'dart:io';
+import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:chairside_core/chairside_core.dart';
 import 'package:path/path.dart' as p;
@@ -38,11 +40,217 @@ final class AudioEncoder {
     this.ffprobeExecutable = 'ffprobe',
   });
 
+  /// Target sample rate for stitched reset PCM streams (`24 kHz`).
+  static const int targetSampleRateHz = 24000;
+
+  /// Maximum leading/trailing silence preserved around speech (`180ms`).
+  static const int maxEdgeSilenceSamples = 4320;
+
+  /// Cosine fade duration applied at segment edges (`20ms`).
+  static const int fadeSamples = 480;
+
+  /// Amplitude threshold corresponding to approximately `-45 dBFS` in 16-bit PCM.
+  static const int silenceThresholdAmp = 184;
+
   /// Path or command name for `ffmpeg`.
   final String ffmpegExecutable;
 
   /// Path or command name for `ffprobe`.
   final String ffprobeExecutable;
+
+  /// Stitches ordered TTS segments into a single mono 24 kHz 16-bit RIFF WAV.
+  ///
+  /// Trims only leading/trailing silence exceeding `180ms` below `-45 dBFS`,
+  /// applies `20ms` cosine fades at segment edges to avoid clicks or pops, and
+  /// inserts exact zero-valued PCM samples matching each segment's `pauseMs`.
+  Future<String> stitchPacedSegmentsWav({
+    required String clipId,
+    required List<({Uint8List audioBytes, int pauseMs})> segments,
+    required String scratchDir,
+  }) async {
+    Directory(scratchDir).createSync(recursive: true);
+    final combined = BytesBuilder(copy: false);
+    for (var i = 0; i < segments.length; i++) {
+      final seg = segments[i];
+      final rawPcm = await _decodeToMono24kS16le(
+        seg.audioBytes,
+        scratchDir: scratchDir,
+        tag: '$clipId-seg-$i',
+      );
+      final trimmed = trimExcessSilenceAndFade(rawPcm);
+      combined.add(trimmed);
+      if (seg.pauseMs > 0) {
+        final pauseSamples = seg.pauseMs * targetSampleRateHz ~/ 1000;
+        if (pauseSamples > 0) {
+          combined.add(Uint8List(pauseSamples * 2));
+        }
+      }
+    }
+    final wavBytes = wrapPcm24kMonoS16leWav(combined.takeBytes());
+    final outPath = p.join(scratchDir, '$clipId.wav');
+    File(outPath).writeAsBytesSync(wavBytes);
+    return outPath;
+  }
+
+  /// Trims silence beyond `180ms` below `-45 dBFS` and applies `20ms` cosine fades.
+  static Uint8List trimExcessSilenceAndFade(Uint8List pcmBytes) {
+    final sampleCount = pcmBytes.length ~/ 2;
+    if (sampleCount == 0) {
+      return Uint8List(0);
+    }
+    final inData = ByteData.sublistView(pcmBytes, 0, sampleCount * 2);
+    var firstActive = -1;
+    var lastActive = -1;
+    for (var i = 0; i < sampleCount; i++) {
+      final s = inData.getInt16(i * 2, Endian.little);
+      if (s.abs() > silenceThresholdAmp) {
+        if (firstActive == -1) firstActive = i;
+        lastActive = i;
+      }
+    }
+    final int startSample;
+    final int endSample;
+    if (firstActive == -1) {
+      startSample = 0;
+      endSample = math.min(sampleCount, maxEdgeSilenceSamples);
+    } else {
+      startSample = math.max(0, firstActive - maxEdgeSilenceSamples);
+      endSample = math.min(sampleCount, lastActive + 1 + maxEdgeSilenceSamples);
+    }
+    final outCount = endSample - startSample;
+    if (outCount <= 0) {
+      return Uint8List(0);
+    }
+    final outBytes = Uint8List(outCount * 2);
+    final outData = ByteData.sublistView(outBytes);
+    for (var i = 0; i < outCount; i++) {
+      outData.setInt16(
+        i * 2,
+        inData.getInt16((startSample + i) * 2, Endian.little),
+        Endian.little,
+      );
+    }
+    final effectiveFade = math.min(fadeSamples, outCount ~/ 2);
+    for (var i = 0; i < effectiveFade; i++) {
+      final gain = 0.5 * (1.0 - math.cos(math.pi * i / effectiveFade));
+      final head = outData.getInt16(i * 2, Endian.little);
+      outData.setInt16(i * 2, (head * gain).round(), Endian.little);
+      final tailIdx = outCount - 1 - i;
+      final tail = outData.getInt16(tailIdx * 2, Endian.little);
+      outData.setInt16(tailIdx * 2, (tail * gain).round(), Endian.little);
+    }
+    return outBytes;
+  }
+
+  /// Wraps mono 24 kHz 16-bit signed little-endian PCM in a 44-byte RIFF WAV header.
+  static Uint8List wrapPcm24kMonoS16leWav(Uint8List pcmBytes) {
+    const channels = 1;
+    const bitsPerSample = 16;
+    final byteRate = targetSampleRateHz * channels * (bitsPerSample ~/ 8);
+    final blockAlign = channels * (bitsPerSample ~/ 8);
+    final dataLen = pcmBytes.length;
+    final header = ByteData(44);
+    header.setUint32(0, 0x52494646, Endian.big); // RIFF
+    header.setUint32(4, 36 + dataLen, Endian.little);
+    header.setUint32(8, 0x57415645, Endian.big); // WAVE
+    header.setUint32(12, 0x666d7420, Endian.big); // fmt
+    header.setUint32(16, 16, Endian.little);
+    header.setUint16(20, 1, Endian.little); // PCM
+    header.setUint16(22, channels, Endian.little);
+    header.setUint32(24, targetSampleRateHz, Endian.little);
+    header.setUint32(28, byteRate, Endian.little);
+    header.setUint16(32, blockAlign, Endian.little);
+    header.setUint16(34, bitsPerSample, Endian.little);
+    header.setUint32(36, 0x64617461, Endian.big); // data
+    header.setUint32(40, dataLen, Endian.little);
+    final out = Uint8List(44 + dataLen);
+    out.setRange(0, 44, header.buffer.asUint8List());
+    out.setRange(44, 44 + dataLen, pcmBytes);
+    return out;
+  }
+
+  Future<Uint8List> _decodeToMono24kS16le(
+    Uint8List audioBytes, {
+    required String scratchDir,
+    required String tag,
+  }) async {
+    final isRiff =
+        audioBytes.length >= 12 &&
+        audioBytes[0] == 0x52 &&
+        audioBytes[1] == 0x49 &&
+        audioBytes[2] == 0x46 &&
+        audioBytes[3] == 0x46 &&
+        audioBytes[8] == 0x57 &&
+        audioBytes[9] == 0x41 &&
+        audioBytes[10] == 0x56 &&
+        audioBytes[11] == 0x45;
+    if (!isRiff) {
+      final evenLen = audioBytes.length & ~1;
+      return Uint8List.sublistView(audioBytes, 0, evenLen);
+    }
+    final direct = _tryExtractMono24kPcmFromWav(audioBytes);
+    if (direct != null) {
+      return direct;
+    }
+    final inPath = p.join(scratchDir, '$tag.in.wav');
+    final outPath = p.join(scratchDir, '$tag.out.pcm');
+    File(inPath).writeAsBytesSync(audioBytes);
+    try {
+      final result = await Process.run(ffmpegExecutable, [
+        '-y',
+        '-i',
+        inPath,
+        '-ac',
+        '1',
+        '-ar',
+        '$targetSampleRateHz',
+        '-f',
+        's16le',
+        outPath,
+      ]);
+      if (result.exitCode != 0) {
+        throw StateError(
+          'ffmpeg PCM decode failed (${result.exitCode}): ${result.stderr}',
+        );
+      }
+      final pcm = File(outPath).readAsBytesSync();
+      return Uint8List.sublistView(pcm, 0, pcm.length & ~1);
+    } finally {
+      if (File(inPath).existsSync()) File(inPath).deleteSync();
+      if (File(outPath).existsSync()) File(outPath).deleteSync();
+    }
+  }
+
+  static Uint8List? _tryExtractMono24kPcmFromWav(Uint8List wavBytes) {
+    final view = ByteData.sublistView(wavBytes);
+    var offset = 12;
+    var formatMatches = false;
+    while (offset + 8 <= wavBytes.length) {
+      final chunkId = view.getUint32(offset, Endian.big);
+      final chunkSize = view.getUint32(offset + 4, Endian.little);
+      final bodyStart = offset + 8;
+      final bodyEnd = bodyStart + chunkSize;
+      if (bodyEnd > wavBytes.length) {
+        return null;
+      }
+      if (chunkId == 0x666d7420 && chunkSize >= 16) {
+        final audioFormat = view.getUint16(bodyStart, Endian.little);
+        final channels = view.getUint16(bodyStart + 2, Endian.little);
+        final sampleRate = view.getUint32(bodyStart + 4, Endian.little);
+        final bitsPerSample = view.getUint16(bodyStart + 14, Endian.little);
+        formatMatches =
+            audioFormat == 1 &&
+            channels == 1 &&
+            sampleRate == targetSampleRateHz &&
+            bitsPerSample == 16;
+      } else if (chunkId == 0x64617461 && formatMatches) {
+        final evenLen = chunkSize & ~1;
+        return Uint8List.sublistView(wavBytes, bodyStart, bodyStart + evenLen);
+      }
+      offset = bodyEnd + (chunkSize.isOdd ? 1 : 0);
+    }
+    return null;
+  }
 
   /// Encodes [inputWavPath] to `<clipId>.<sha256_12>.m4a` inside [outputDir].
   Future<EncodedAudioClip> encodeMonoLoudnormM4a({

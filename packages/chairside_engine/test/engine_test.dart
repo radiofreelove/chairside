@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:chairside_core/chairside_core.dart';
 import 'package:chairside_engine/chairside_engine.dart';
@@ -1140,12 +1141,14 @@ void main() {
     }
 
     const storyWhy =
-        'People with advanced lung cancer went longer before their scans showed growth. It is too soon to know if they live longer.';
+        'In the KEYNOTE-522 trial, people with early breast cancer went longer before their cancer came back or grew. Side effects were more common with the added immunotherapy.';
     const dropBody =
         'You may be able to take unpaid leave in short blocks, such as a half day for each infusion. You do not have to use it all at once.';
     expect(fleschKincaidGrade(storyWhy), lessThanOrEqualTo(9.0));
     expect(fleschKincaidGrade(dropBody), lessThanOrEqualTo(9.0));
     expect(draftStory, contains(storyWhy));
+    expect(draftStory, contains('popular trial name or acronym'));
+    expect(auditGrounding, contains('either `title` or `source_text`'));
     expect(draftDrop, contains(dropBody));
     for (final prompt in [draftStory, draftDrop]) {
       expect(
@@ -1456,5 +1459,150 @@ void main() {
         'https://www.fda.gov/news-events/press-announcements/distinct-drug',
       ),
     );
+  });
+
+  test('AudioEncoder.stitchPacedSegmentsWav trims excess silence, fades edges, and inserts exact pauseMs zeros', () async {
+    final scratch = Directory.systemTemp.createTempSync('chairside-stitch-');
+    addTearDown(() => scratch.deleteSync(recursive: true));
+
+    Uint8List makePcm({
+      required int leadSilenceSamples,
+      required int toneSamples,
+      required int trailSilenceSamples,
+    }) {
+      final total = leadSilenceSamples + toneSamples + trailSilenceSamples;
+      final data = ByteData(total * 2);
+      for (var i = 0; i < toneSamples; i++) {
+        data.setInt16((leadSilenceSamples + i) * 2, 8000, Endian.little);
+      }
+      return data.buffer.asUint8List();
+    }
+
+    final seg0 = AudioEncoder.wrapPcm24kMonoS16leWav(
+      makePcm(
+        leadSilenceSamples: 12000, // 500ms -> trimmed to 180ms (4320 samples)
+        toneSamples: 2400, // 100ms
+        trailSilenceSamples: 12000, // 500ms -> trimmed to 180ms (4320 samples)
+      ),
+    );
+    final seg1 = AudioEncoder.wrapPcm24kMonoS16leWav(
+      makePcm(
+        leadSilenceSamples: 0,
+        toneSamples: 2400, // 100ms
+        trailSilenceSamples: 0,
+      ),
+    );
+
+    final outPath = await const AudioEncoder().stitchPacedSegmentsWav(
+      clipId: 'paced-test',
+      segments: [
+        (audioBytes: seg0, pauseMs: 1000),
+        (audioBytes: seg1, pauseMs: 0),
+      ],
+      scratchDir: scratch.path,
+    );
+    final wav = File(outPath).readAsBytesSync();
+    expect(wav.length, greaterThan(44));
+    final pcmLen = wav.length - 44;
+    // seg0 trimmed: 4320 + 2400 + 4320 = 11040 samples
+    // pause: 24000 samples (1000ms @ 24kHz)
+    // seg1: 2400 samples
+    const expectedSamples = 11040 + 24000 + 2400;
+    expect(pcmLen, equals(expectedSamples * 2));
+
+    final samples = ByteData.sublistView(wav, 44);
+    // Pause region right after seg0 must be exact digital zero.
+    for (var i = 11040; i < 11040 + 24000; i += 240) {
+      expect(samples.getInt16(i * 2, Endian.little), equals(0));
+    }
+    // seg1 edge sample must be cosine-faded (much smaller than steady 8000).
+    final seg1Start = 11040 + 24000;
+    expect(samples.getInt16(seg1Start * 2, Endian.little).abs(), lessThan(500));
+    expect(
+      samples.getInt16((seg1Start + 1200) * 2, Endian.little),
+      equals(8000),
+    );
+    expect(
+      samples.getInt16((seg1Start + 2399) * 2, Endian.little).abs(),
+      lessThan(500),
+    );
+  });
+
+  test('CloudflareDirectDeployer reads files once and uploads buckets with bounded concurrency', () async {
+    final siteDir = Directory.systemTemp.createTempSync('chairside-cf-par-');
+    addTearDown(() => siteDir.deleteSync(recursive: true));
+    for (var i = 0; i < 6; i++) {
+      File(p.join(siteDir.path, 'file-$i.txt')).writeAsStringSync('payload-$i');
+    }
+
+    var activeUploads = 0;
+    var maxConcurrent = 0;
+    var uploadedBuckets = 0;
+    final mockClient = MockClient((req) async {
+      if (req.url.path.endsWith('/settings')) {
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'result': {
+              'observability': {'enabled': false},
+            },
+          }),
+          200,
+        );
+      }
+      if (req.url.path.contains('/assets-upload-session')) {
+        final manifest =
+            (jsonDecode(req.body) as Map<String, Object?>)['manifest']!
+                as Map<String, Object?>;
+        final hashes = manifest.values
+            .map((v) => (v! as Map<String, Object?>)['hash']! as String)
+            .toList();
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'result': {
+              'jwt': 'upload-tok',
+              'buckets': [
+                for (final h in hashes) [h],
+              ],
+            },
+          }),
+          200,
+        );
+      }
+      if (req.url.path.contains('/assets/upload')) {
+        activeUploads++;
+        if (activeUploads > maxConcurrent) maxConcurrent = activeUploads;
+        await Future<void>.delayed(const Duration(milliseconds: 25));
+        uploadedBuckets++;
+        activeUploads--;
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'result': {'jwt': 'completion-jwt-$uploadedBuckets'},
+          }),
+          201,
+        );
+      }
+      if (req.method == 'PUT' && req.url.path.contains('/workers/scripts/')) {
+        return http.Response(jsonEncode({'success': true}), 200);
+      }
+      return http.Response('not found', 404);
+    });
+
+    final deployer = CloudflareDirectDeployer(
+      accountId: 'acct-test',
+      apiToken: 'tok-test',
+      httpClient: mockClient,
+    );
+    final headersFile = File(p.join(siteDir.path, '_headers'))
+      ..writeAsStringSync('/*\n  X-Test: 1\n');
+    final result = await deployer.deployDirectory(
+      scriptName: 'chairside-edition',
+      assetsDir: siteDir.path,
+      headersPath: headersFile.path,
+    );
+    expect(result.uploadedBuckets, equals(6));
+    expect(maxConcurrent, inInclusiveRange(2, 3));
   });
 }

@@ -85,6 +85,16 @@ void main() {
         ),
       );
       expect(findings, isEmpty, reason: '${reset.id}: $findings');
+      expect(reset.ttsSegments.length, inInclusiveRange(8, 13));
+      expect(reset.transcript.contains('['), isFalse);
+      expect(reset.transcript.contains(']'), isFalse);
+      final joined = reset.ttsSegments.map((s) => s.text.trim()).join(' ');
+      expect(joined, equals(reset.transcript), reason: '${reset.id} segments');
+      for (final seg in reset.ttsSegments) {
+        expect(seg.pauseMs, greaterThanOrEqualTo(0));
+        expect(seg.text.contains('['), isFalse);
+        expect(seg.text.contains(']'), isFalse);
+      }
     }
 
     final shieldJson = jsonDecode(
@@ -102,5 +112,33 @@ void main() {
         .map((e) => StillUsPrompt.fromJson(e! as Map<String, Object?>))
         .toList();
     expect(prompts.length, equals(12));
+  });
+
+  test('countSyllables exempts trial acronyms and clinical generic stems', () {
+    for (final token in const [
+      'KEYNOTE-522',
+      'VIKTORIA-1',
+      'iMMagine-1',
+      'DESTINY-Breast06',
+      'ORACLE',
+      'FOLFIRINOX',
+      'BCMA',
+      'HER2',
+      'anitocabtagene',
+      'autoleucel',
+      'gedatolisib',
+      'pancreatic',
+      'neoadjuvant',
+      'hyperglycemia',
+    ]) {
+      expect(countSyllables(token), equals(1), reason: token);
+    }
+    expect(countSyllables('chemotherapy'), greaterThanOrEqualTo(1));
+    expect(
+      fleschKincaidGrade(
+        'In VIKTORIA-1, people got gedatolisib and palbociclib. It slowed cancer growth.',
+      ),
+      lessThanOrEqualTo(9.0),
+    );
   });
 }

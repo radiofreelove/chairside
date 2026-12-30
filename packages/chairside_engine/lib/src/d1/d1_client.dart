@@ -193,15 +193,24 @@ final class SpendBudgetGuard {
     final utcMonth =
         '${utc.year.toString().padLeft(4, '0')}-${utc.month.toString().padLeft(2, '0')}';
     final utcDay = '$utcMonth-${utc.day.toString().padLeft(2, '0')}';
+    final bootstrapUnlocked =
+        isBootstrapDay &&
+        dailyHardCap >= SpendCalculator.bootstrapEligibleMinDailyCapMicroUsd;
     final effectiveDailyCap = isBootstrapDay
-        ? (dailyHardCap != SpendCalculator.dailyHardStopMicroUsd
-              ? math.min(
+        ? (bootstrapUnlocked
+              ? math.max(
                   dailyHardCap,
                   SpendCalculator.bootstrapDayHardStopMicroUsd,
                 )
-              : SpendCalculator.bootstrapDayHardStopMicroUsd)
+              : math.min(
+                  dailyHardCap,
+                  SpendCalculator.bootstrapDayHardStopMicroUsd,
+                ))
         : dailyHardCap;
-    final stageCallCap = stageDailyCallCaps[stage] ?? 0;
+    final baseStageCallCap = stageDailyCallCaps[stage] ?? 0;
+    final stageCallCap = bootstrapUnlocked
+        ? baseStageCallCap * 2
+        : baseStageCallCap;
 
     final inserted = await d1.query(
       'INSERT INTO ai_spend_ledger '

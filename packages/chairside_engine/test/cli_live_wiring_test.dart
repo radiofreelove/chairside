@@ -406,8 +406,8 @@ void main() {
       ),
     );
     expect(synthExit, equals(0));
-    expect(ttsCalls, equals(3));
-    expect(ttsVoices, equals(['Vindemiatrix', 'Vindemiatrix', 'Vindemiatrix']));
+    expect(ttsCalls, equals(36));
+    expect(ttsVoices.every((v) => v == 'Vindemiatrix'), isTrue);
     expect(d1.audioAssets.length, equals(3));
     expect(
       d1.audioAssets.values.every(
@@ -461,8 +461,8 @@ void main() {
       ),
     );
     expect(auditionExit, equals(0), reason: auditionErr.toString());
-    expect(ttsCalls, equals(4));
-    expect(ttsVoices.last, equals('Sulafat'));
+    expect(ttsCalls, equals(48));
+    expect(ttsVoices.skip(36).every((v) => v == 'Sulafat'), isTrue);
     expect(
       d1.audioAssets.values.any(
         (row) => row['voice_id'] == 'gemini-3.8-sulafat-v1',
@@ -1321,6 +1321,262 @@ void main() {
     expect(exit, equals(0), reason: runErr.toString());
     expect(d1.publishedItems.length, equals(1));
     expect(d1.editions.containsKey('2026-12-28'), isTrue);
+  });
+
+  test('runDailyEdition short-circuits story triage after 6 accepted stories while still running drop stream', () async {
+    final d1 = InMemoryD1Database();
+    const sourceAbstract = _fullTrialAbstract;
+    final pmids = List<String>.generate(7, (i) => '930000${i + 1}');
+    final articlesXml = pmids
+        .map(
+          (pmid) =>
+              '<PubmedArticle><MedlineCitation><PMID>$pmid</PMID>'
+              '<Article><ArticleTitle>Study $pmid for quota check</ArticleTitle>'
+              '<Abstract><AbstractText>$sourceAbstract</AbstractText></Abstract>'
+              '<Journal><JournalIssue><PubDate><Year>2026</Year><Month>Dec</Month><Day>28</Day></PubDate></JournalIssue><Title>Example Oncology Journal</Title></Journal>'
+              '</Article></MedlineCitation></PubmedArticle>',
+        )
+        .join();
+    final dropFiller = List<String>.filled(
+      14,
+      'Intermittent leave rules depend on employer size, hours worked, and state program rules.',
+    ).join(' ');
+    var esearchHits = 0;
+    final discoveryHttp = SafeHttpClient(
+      lookup: (_) async => [InternetAddress('93.184.216.34')],
+      client: MockClient((req) async {
+        if (req.url.host == 'eutils.ncbi.nlm.nih.gov' &&
+            req.url.path.endsWith('esearch.fcgi')) {
+          esearchHits++;
+          if (esearchHits == 1) {
+            return http.Response(
+              jsonEncode({
+                'esearchresult': {'idlist': pmids},
+              }),
+              200,
+            );
+          }
+          return http.Response(
+            jsonEncode({
+              'esearchresult': {'idlist': <String>[]},
+            }),
+            200,
+          );
+        }
+        if (req.url.host == 'eutils.ncbi.nlm.nih.gov' &&
+            req.url.path.endsWith('efetch.fcgi')) {
+          return http.Response(
+            '<PubmedArticleSet>$articlesXml</PubmedArticleSet>',
+            200,
+          );
+        }
+        if (req.url.host == 'triagecancer.org') {
+          return http.Response(
+            '<rss><channel><item>'
+            '<title>Practical FMLA intermittent leave update</title>'
+            '<link>https://triagecancer.org/fmla-quota-test</link>'
+            '<pubDate>Mon, 28 Dec 2026 09:00:00 GMT</pubDate>'
+            '<description>$dropFiller</description>'
+            '</item></channel></rss>',
+            200,
+          );
+        }
+        if (req.url.host == 'clinicaltrials.gov') {
+          return http.Response(jsonEncode({'studies': <Object?>[]}), 200);
+        }
+        if (req.url.host == 'www.ebi.ac.uk') {
+          return http.Response(
+            jsonEncode({
+              'resultList': {'result': <Object?>[]},
+            }),
+            200,
+          );
+        }
+        if (req.url.host == 'www.gov.uk') {
+          return http.Response(jsonEncode({'results': <Object?>[]}), 200);
+        }
+        return http.Response('<rss><channel></channel></rss>', 200);
+      }),
+    );
+
+    var triageCalls = 0;
+    final triageStreams = <String>[];
+    var storyDrafts = 0;
+    const labels = [
+      'alpha',
+      'beta',
+      'gamma',
+      'delta',
+      'epsilon',
+      'zeta',
+      'eta',
+    ];
+    final geminiHttp = MockClient((req) async {
+      final body = jsonDecode(req.body) as Map<String, Object?>;
+      final sys = body['system_instruction']! as String;
+      if (sys.contains('Stage 3 Triage')) {
+        triageCalls++;
+        final input =
+            jsonDecode(body['input']! as String) as Map<String, Object?>;
+        final stream = input['stream']! as String;
+        triageStreams.add(stream);
+        if (stream == 'drop') {
+          return _geminiTextResponse({
+            'keep': true,
+            'stream': 'drop',
+            'evidence_stage': null,
+            'supportive_care': false,
+            'relevance_score': 86,
+            'drop_reason': null,
+            'topic_tags': ['work'],
+          });
+        }
+        return _geminiTextResponse({
+          'keep': true,
+          'stream': 'research',
+          'evidence_stage': 'phase_3_rct',
+          'supportive_care': false,
+          'relevance_score': 90,
+          'drop_reason': null,
+          'topic_tags': ['thoracic'],
+        });
+      }
+      if (sys.contains('Stage 4A Research Story')) {
+        final tag = labels[storyDrafts++];
+        return _geminiTextResponse({
+          'badge': 'Phase 3 trial',
+          'headline':
+              'Drug A lengthened scan stability time in the $tag cohort versus standard care.',
+          'why_it_matters': 'People had extra months before growth on scans, while survival data stays open.',
+          'evidence_stage': 'phase_3_rct',
+          'takeaways': [
+            {
+              'label': 'Main finding',
+              'text': 'Median time grew from 6.1 to 9.4 months.',
+            },
+            {
+              'label': 'Side effects',
+              'text': 'Serious side effects rose in the drug A group.',
+            },
+          ],
+          'how_it_works': 'Researchers placed 420 adults on drug A plus standard care or standard care alone.',
+          'whats_missing':
+              'Long-term overall survival results are not ready yet.',
+          'glossary': [
+            {
+              'term': 'Standard care',
+              'definition': 'The usual treatment given for this illness.',
+            },
+          ],
+        });
+      }
+      if (sys.contains('Stage 4B Practical Drop')) {
+        return _geminiTextResponse({
+          'badge': 'Work and leave',
+          'headline': 'Intermittent FMLA can cover recurring infusion mornings and scan days.',
+          'body': 'You may be able to take unpaid leave in short blocks, such as a half day for each infusion. You do not have to use it all at once.',
+          'skeptic_note': 'Employer size, tenure rules, and state paid-leave funding vary across the United States.',
+        });
+      }
+      if (sys.contains('Stage 6A Isolated Grounding')) {
+        final inputText = body['input']! as String;
+        final isDropAudit = inputText.contains('triagecancer.org');
+        return _geminiTextResponse({
+          'pass': true,
+          'findings': <Object?>[],
+          'source_quotes': [
+            {
+              'claim': isDropAudit ? 'leave rules' : '9.4 versus 6.1 months',
+              'source_quote': isDropAudit
+                  ? 'Intermittent leave rules depend on employer size'
+                  : 'Median progression-free survival was 9.4 months versus 6.1 months',
+            },
+          ],
+        });
+      }
+      if (sys.contains('Stage 6B Isolated Clinical Safety')) {
+        return _geminiTextResponse({
+          'pass': true,
+          'composite_score': 90,
+          'evidence_stage_score': 23,
+          'constructive_hope_score': 21,
+          'clarity_score': 23,
+          'safety_and_honesty_score': 23,
+          'findings': <Object?>[],
+        });
+      }
+      return _geminiTextResponse({'keep': false, 'drop_reason': 'test_skip'});
+    });
+
+    final cfHttp = MockClient((req) async {
+      if (req.url.path.endsWith('/settings')) {
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'result': {
+              'observability': {'enabled': false},
+            },
+          }),
+          200,
+        );
+      }
+      if (req.method == 'POST' && req.url.path.contains('assets-upload')) {
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'result': {'jwt': 'tok', 'buckets': <Object?>[]},
+          }),
+          200,
+        );
+      }
+      if (req.method == 'PUT' && req.url.path.contains('/workers/scripts/')) {
+        return http.Response(jsonEncode({'success': true}), 200);
+      }
+      return http.Response('not found', 404);
+    });
+
+    final runOut = StringBuffer();
+    final runErr = StringBuffer();
+    final exit = await runEngineCli(
+      ['run', '--no-dry-run'],
+      repoRoot: root,
+      out: runOut,
+      err: runErr,
+      dependencies: EngineDependencies(
+        d1: d1,
+        safeHttp: discoveryHttp,
+        geminiHttpClient: geminiHttp,
+        cloudflareHttpClient: cfHttp,
+        keySet: testKeySet,
+        clock: () => fixedNow,
+        apiSpacing: Duration.zero,
+        ncbiSpacing: Duration.zero,
+        maxItemsPerSource: 7,
+        environment: {
+          'GEMINI_API_KEY': 'gemini-test-key',
+          'EDITION_SIGNING_KEY': testPem,
+          'CLOUDFLARE_ACCOUNT_ID': 'acct-test',
+          'CLOUDFLARE_API_TOKEN': 'cf-token-test',
+          'GEMINI_DAILY_HARD_CAP_MICRO_USD': '2000000',
+        },
+      ),
+    );
+    expect(exit, equals(0), reason: runErr.toString());
+    expect(
+      triageStreams.where((s) => s != 'drop').length,
+      equals(6),
+      reason: 'out=$runOut\nerr=$runErr',
+    );
+    expect(triageStreams.where((s) => s == 'drop').length, equals(1));
+    expect(triageCalls, equals(7));
+    expect(
+      d1.publishedItems.values.where((r) => r['item_kind'] == 'story').length,
+      equals(6),
+    );
+    expect(
+      d1.publishedItems.values.where((r) => r['item_kind'] == 'drop').length,
+      equals(1),
+    );
   });
 
   test('run exits 78 immediately on GeminiConfigException (401) without writing seen_urls', () async {
@@ -3292,7 +3548,24 @@ void main() {
     expect(ttsOut.toString(), contains('daily=950000/1500000'));
     expect(ttsOut.toString(), contains('bootstrap_day=true'));
 
-    // 2. Explicit lower cap (480000) still fails even on a TTS day.
+    // 2. Steady-state cap (560000) still unlocks the 1500000 bootstrap-day ceiling on TTS days.
+    final steadyOut = StringBuffer();
+    final steadyCode = await runEngineCli(
+      ['spend-report', '--enforce-caps'],
+      repoRoot: root,
+      out: steadyOut,
+      err: StringBuffer(),
+      dependencies: EngineDependencies(
+        d1: ttsD1,
+        clock: () => fixedNow,
+        environment: const {'GEMINI_DAILY_HARD_CAP_MICRO_USD': '560000'},
+      ),
+    );
+    expect(steadyCode, equals(0));
+    expect(steadyOut.toString(), contains('daily=950000/1500000'));
+    expect(steadyOut.toString(), contains('bootstrap_day=true'));
+
+    // 3. Explicit lower cap (400000) still fails even on a TTS day.
     final loweredErr = StringBuffer();
     final loweredCode = await runEngineCli(
       ['spend-report', '--enforce-caps'],
@@ -3302,7 +3575,7 @@ void main() {
       dependencies: EngineDependencies(
         d1: ttsD1,
         clock: () => fixedNow,
-        environment: const {'GEMINI_DAILY_HARD_CAP_MICRO_USD': '480000'},
+        environment: const {'GEMINI_DAILY_HARD_CAP_MICRO_USD': '400000'},
       ),
     );
     expect(loweredCode, equals(1));
