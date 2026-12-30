@@ -1298,17 +1298,6 @@ $pacerKeyframes
   }
 $pacerDurationRules}
 
-@media (prefers-reduced-motion: reduce) {
-  .pacer-fill {
-    animation: none;
-    transform: scaleX(0.5);
-  }
-  .pacer-pause-label,
-  .master-pause-pill {
-    display: none;
-  }
-}
-
 .pause-text-off {
   display: inline;
 }
@@ -1386,6 +1375,19 @@ $pacerDurationRules}
   align-items: center;
   justify-content: space-between;
   gap: var(--space-sm);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pacer-fill {
+    animation: none;
+    transform: scaleX(0.5);
+  }
+  #pause-all-pacers,
+  .pacer-pause-input,
+  .pacer-pause-label,
+  .master-pause-pill {
+    display: none;
+  }
 }
 
 .recorder-notes-grid {
