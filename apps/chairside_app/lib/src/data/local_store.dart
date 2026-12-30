@@ -46,6 +46,7 @@ final class ChairsideLocalStore {
 
   static const String _stateFilename = 'visit_prep_state.json';
   static const String _editionFilename = 'cached_edition.json';
+  static const String _editionEtagFilename = 'cached_edition.etag';
   static const String _audioIndexFilename = 'audio_verify_index.json';
   static final RegExp _audioFilenamePattern = RegExp(
     r'^[a-z0-9-]+\.[0-9a-f]{12}\.m4a$',
@@ -68,6 +69,7 @@ final class ChairsideLocalStore {
   File get _stateFile => File('$supportDir/$_stateFilename');
   File get _stateBackupFile => File('$supportDir/$_stateFilename.bak');
   File get _editionFile => File('$supportDir/$_editionFilename');
+  File get _editionEtagFile => File('$supportDir/$_editionEtagFilename');
   File get _audioIndexFile => File('$cachesDir/$_audioIndexFilename');
   Directory get _audioDir => Directory('$cachesDir/audio');
 
@@ -260,19 +262,40 @@ final class ChairsideLocalStore {
     }
   }
 
-  /// Atomically caches verified signed edition envelope bytes.
+  /// Loads the cached `ETag` matching `cached_edition.json`, if present.
+  Future<String?> loadCachedEditionEtag() async {
+    try {
+      if (!await _editionFile.exists() || !await _editionEtagFile.exists()) {
+        return null;
+      }
+      final raw = (await _editionEtagFile.readAsString()).trim();
+      return raw.isEmpty ? null : raw;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Atomically caches verified signed edition envelope bytes and optional HTTP [etag].
   ///
   /// Returns `true` when the write succeeds and `false` if caching failed.
-  Future<bool> saveCachedEditionBytes(Uint8List rawEnvelopeBytes) =>
-      _enqueueWrite(() async {
-        try {
-          await _writeAtomic(_editionFile, rawEnvelopeBytes);
-          return true;
-        } catch (error) {
-          onWriteError?.call('saveCachedEditionBytes', error);
-          return false;
-        }
-      });
+  Future<bool> saveCachedEditionBytes(
+    Uint8List rawEnvelopeBytes, {
+    String? etag,
+  }) => _enqueueWrite(() async {
+    try {
+      await _writeAtomic(_editionFile, rawEnvelopeBytes);
+      final cleanEtag = etag?.trim() ?? '';
+      if (cleanEtag.isNotEmpty) {
+        await _writeAtomic(_editionEtagFile, utf8.encode(cleanEtag));
+      } else if (await _editionEtagFile.exists()) {
+        await _editionEtagFile.delete();
+      }
+      return true;
+    } catch (error) {
+      onWriteError?.call('saveCachedEditionBytes', error);
+      return false;
+    }
+  });
 
   /// Extracts a safe allowlisted audio filename from an `/audio/v1/...` URL.
   String? audioFilenameForUrl(String url) {

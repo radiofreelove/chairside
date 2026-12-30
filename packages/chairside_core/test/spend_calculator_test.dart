@@ -75,5 +75,35 @@ void main() {
       isBootstrapDay: true,
     );
     expect(loweredBootstrap.allowed, isFalse);
+
+    final steadyStateBootstrap = SpendCalculator.evaluateReservation(
+      reservedMicroUsd: 120000,
+      currentDailyMicroUsd: 720000,
+      currentMonthlyMicroUsd: 1000000,
+      perCallCapMicroUsd: SpendCalculator.perCallTtsHardStopMicroUsd,
+      dailyHardCap: 560000,
+      isBootstrapDay: true,
+    );
+    expect(steadyStateBootstrap.allowed, isTrue);
+
+    final steadyStateNonBootstrap = SpendCalculator.evaluateReservation(
+      reservedMicroUsd: 120000,
+      currentDailyMicroUsd: 500000,
+      currentMonthlyMicroUsd: 1000000,
+      perCallCapMicroUsd: SpendCalculator.perCallTtsHardStopMicroUsd,
+      dailyHardCap: 560000,
+      isBootstrapDay: false,
+    );
+    expect(steadyStateNonBootstrap.allowed, isFalse);
+
+    final loweredCapUnderThreshold = SpendCalculator.evaluateReservation(
+      reservedMicroUsd: 100000,
+      currentDailyMicroUsd: 350000,
+      currentMonthlyMicroUsd: 1000000,
+      perCallCapMicroUsd: SpendCalculator.perCallTtsHardStopMicroUsd,
+      dailyHardCap: 400000,
+      isBootstrapDay: true,
+    );
+    expect(loweredCapUnderThreshold.allowed, isFalse);
   });
 }

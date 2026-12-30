@@ -1195,7 +1195,9 @@ final class ChairsideSiteBuilder {
 
   Component _buildResetCard(GroundedReset reset, int index) {
     final trackNumber = (index + 1).toString().padLeft(2, '0');
-    final durationLabel = _formatDuration(reset.durationSeconds);
+    final durationLabel = _formatDuration(
+      reset.audio?.durationSeconds ?? reset.durationSeconds,
+    );
     final hasAudio = reset.audio != null;
     final modeLabel = hasAudio ? 'VOICE & PACER' : 'HORIZON PACER';
     final pauseId = 'pacer-pause-${reset.id}';
@@ -1269,12 +1271,23 @@ final class ChairsideSiteBuilder {
               children: [Component.text('Pause / resume bar')],
             ),
           ]),
-          div(classes: 'pacer-track', [div(classes: 'pacer-fill', const [])]),
+          div(classes: 'pacer-track', [
+            div(classes: 'pacer-fill', const []),
+            Component.element(
+              tag: 'div',
+              classes: 'pacer-ticks',
+              attributes: const {'aria-hidden': 'true'},
+              children: [
+                span(classes: 'pacer-tick pacer-tick-a', const []),
+                span(classes: 'pacer-tick pacer-tick-b', const []),
+              ],
+            ),
+          ]),
         ]),
         Component.element(
           tag: 'details',
           classes: 'disclosure-box',
-          attributes: (index == 0 || !hasAudio) ? const {'open': ''} : null,
+          attributes: !hasAudio ? const {'open': ''} : null,
           children: [
             Component.element(
               tag: 'summary',
@@ -2040,10 +2053,11 @@ final class ChairsideSiteBuilder {
         ? _formatTimingSeconds(p.topUpInhaleMs)
         : null;
     final exSec = _formatTimingSeconds(p.exhaleMs);
+    final restSec = _formatTimingSeconds(p.pauseMs);
     if (topSec != null) {
-      return 'DOUBLE INHALE - ${inSec}s+${topSec}s IN - ${exSec}s OUT';
+      return 'Breathing guide: ${inSec}s+${topSec}s in, ${exSec}s out, ${restSec}s rest';
     }
-    return 'STEADY BREATH - ${inSec}s IN - ${exSec}s OUT';
+    return 'Breathing guide: ${inSec}s in, ${exSec}s out, ${restSec}s rest';
   }
 
   String _formatDuration(int totalSeconds) {

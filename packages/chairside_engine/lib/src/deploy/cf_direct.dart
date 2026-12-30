@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:hashlib/hashlib.dart';
 import 'package:http/http.dart' as http;
@@ -137,7 +138,7 @@ final class CloudflareDirectDeployer {
     }
     final headersText = File(headersPath).readAsStringSync();
     final manifest = <String, Map<String, Object?>>{};
-    final hashToFile = <String, ({File file, String relPath})>{};
+    final hashToFile = <String, ({Uint8List bytes, String relPath})>{};
     final hashToPreservedPath = <String, String>{};
 
     final files =
@@ -153,7 +154,7 @@ final class CloudflareDirectDeployer {
       final bytes = file.readAsBytesSync();
       final hash = computeAssetHash(bytes, rel);
       manifest['/$rel'] = {'hash': hash, 'size': bytes.length};
-      hashToFile[hash] = (file: file, relPath: rel);
+      hashToFile[hash] = (bytes: bytes, relPath: rel);
     }
 
     for (final entry in preservedManifest.entries) {
@@ -232,57 +233,71 @@ final class CloudflareDirectDeployer {
       }
 
       bucketCount = 0;
-      for (final rawBucket in rawBuckets) {
-        final hashes = (rawBucket! as List<Object?>).cast<String>();
-        final uploadReq = http.MultipartRequest(
-          'POST',
-          Uri.parse(
-            'https://api.cloudflare.com/client/v4/accounts/$accountId/workers/assets/upload?base64=true',
-          ),
-        );
-        uploadReq.headers['Authorization'] = 'Bearer $uploadJwt';
-        for (final hash in hashes) {
-          final item = hashToFile[hash];
-          if (item != null) {
-            final bytes = item.file.readAsBytesSync();
-            uploadReq.files.add(
-              http.MultipartFile.fromBytes(
-                hash,
-                utf8.encode(base64Encode(bytes)),
-                filename: hash,
-                contentType: mediaTypeForPath(item.relPath),
+      const maxBucketConcurrency = 3;
+      final bucketLists = rawBuckets
+          .map((raw) => (raw! as List<Object?>).cast<String>())
+          .toList(growable: false);
+      for (var i = 0; i < bucketLists.length; i += maxBucketConcurrency) {
+        final batchEnd = i + maxBucketConcurrency > bucketLists.length
+            ? bucketLists.length
+            : i + maxBucketConcurrency;
+        final batch = bucketLists.sublist(i, batchEnd);
+        final batchJwts = await Future.wait(
+          batch.map((hashes) async {
+            final uploadReq = http.MultipartRequest(
+              'POST',
+              Uri.parse(
+                'https://api.cloudflare.com/client/v4/accounts/$accountId/workers/assets/upload?base64=true',
               ),
             );
-            continue;
+            uploadReq.headers['Authorization'] = 'Bearer $uploadJwt';
+            for (final hash in hashes) {
+              final item = hashToFile[hash];
+              if (item != null) {
+                uploadReq.files.add(
+                  http.MultipartFile.fromBytes(
+                    hash,
+                    utf8.encode(base64Encode(item.bytes)),
+                    filename: hash,
+                    contentType: mediaTypeForPath(item.relPath),
+                  ),
+                );
+                continue;
+              }
+              final preservedPath = hashToPreservedPath[hash]!;
+              final fetched = fetchedCache[hash]!;
+              uploadReq.files.add(
+                http.MultipartFile.fromBytes(
+                  hash,
+                  utf8.encode(base64Encode(fetched)),
+                  filename: hash,
+                  contentType: mediaTypeForPath(preservedPath),
+                ),
+              );
+            }
+            final streamed = await _http.send(uploadReq).timeout(timeout);
+            final body = await streamed.stream.bytesToString().timeout(timeout);
+            if (streamed.statusCode != 201 && streamed.statusCode != 202) {
+              throw StateError(
+                _formatCloudflareError(
+                  'Bucket upload failed',
+                  streamed.statusCode,
+                  body,
+                ),
+              );
+            }
+            final uploadJson = jsonDecode(body) as Map<String, Object?>;
+            final res = uploadJson['result'] as Map<String, Object?>?;
+            final jwt = res?['jwt'];
+            return (jwt is String && jwt.isNotEmpty) ? jwt : null;
+          }),
+        );
+        for (final jwt in batchJwts) {
+          if (jwt != null) {
+            completionJwt = jwt;
           }
-          final preservedPath = hashToPreservedPath[hash]!;
-          final fetched = fetchedCache[hash]!;
-          uploadReq.files.add(
-            http.MultipartFile.fromBytes(
-              hash,
-              utf8.encode(base64Encode(fetched)),
-              filename: hash,
-              contentType: mediaTypeForPath(preservedPath),
-            ),
-          );
         }
-        final streamed = await _http.send(uploadReq).timeout(timeout);
-        final body = await streamed.stream.bytesToString().timeout(timeout);
-        if (streamed.statusCode != 201 && streamed.statusCode != 202) {
-          throw StateError(
-            _formatCloudflareError(
-              'Bucket upload failed',
-              streamed.statusCode,
-              body,
-            ),
-          );
-        }
-        final uploadJson = jsonDecode(body) as Map<String, Object?>;
-        final res = uploadJson['result'] as Map<String, Object?>?;
-        if (res != null && res['jwt'] is String) {
-          completionJwt = res['jwt']! as String;
-        }
-        bucketCount++;
+        bucketCount += batch.length;
       }
       break;
     }

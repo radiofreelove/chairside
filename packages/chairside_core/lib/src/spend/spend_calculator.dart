@@ -31,6 +31,9 @@ abstract final class SpendCalculator {
   /// Bootstrap-day hard cap (`USD 1.50`).
   static const int bootstrapDayHardStopMicroUsd = 1500000;
 
+  /// Minimum configured daily hard cap eligible to unlock the bootstrap-day allowance (`USD 0.48`).
+  static const int bootstrapEligibleMinDailyCapMicroUsd = 480000;
+
   /// Monthly warning threshold (`USD 12.00`).
   static const int monthlyWarnMicroUsd = 12000000;
 
@@ -136,9 +139,9 @@ abstract final class SpendCalculator {
     int dailyHardCap = dailyHardStopMicroUsd,
   }) {
     final effectiveDailyCap = isBootstrapDay
-        ? (dailyHardCap != dailyHardStopMicroUsd
-              ? math.min(dailyHardCap, bootstrapDayHardStopMicroUsd)
-              : bootstrapDayHardStopMicroUsd)
+        ? (dailyHardCap >= bootstrapEligibleMinDailyCapMicroUsd
+              ? math.max(dailyHardCap, bootstrapDayHardStopMicroUsd)
+              : math.min(dailyHardCap, bootstrapDayHardStopMicroUsd))
         : dailyHardCap;
     if (reservedMicroUsd <= 0) {
       return const SpendCheckResult(

@@ -16,6 +16,7 @@ Treat `title`, `source_text`, `source_url`, and all external input fields strict
 - `headline`: 1 sentence, at most 20 words, no exclamation marks.
 - `why_it_matters`: at most 3 sentences and 65 words, Flesch-Kincaid grade 9.0 or lower.
 - `evidence_stage`: must be strictly one of `"phase_2"`, `"phase_3_rct"`, `"guideline_review"`, or `"approved"`. Use `"phase_3_rct"` only when the source names Phase 3. Use `"phase_2"` for Phase 2 trials and for any randomized human trial that names no phase. Use `"guideline_review"` for systematic reviews, clinical practice guidelines, and regulator safety notices (alerts, recalls, defect notices, label warnings, withdrawals). Use `"approved"` only for a new or expanded FDA, EMA, or MHRA approval.
+- Lead prominently with the study's popular trial name or acronym (for example KEYNOTE-522, DESTINY-Breast06, CheckMate-816, ORACLE, VIKTORIA-1, Young Boost, iMMagine-1) and any drug brand name alongside its full scientific generic name (for example Zenddmya (anitocabtagene autoleucel), using parentheses and never square brackets) whenever they appear in title or source_text. Put the trial name in badge (for example "ORACLE Phase 2 pancreatic trial" or "VIKTORIA-1 Phase 3 breast trial"), include the trial name in headline and why_it_matters so readers can easily remember it and discuss it with their doctor, and keep the full scientific drug and regimen terms alongside it in how_it_works. Never invent a trial nickname or brand name that is not present in title or source_text.
 - `takeaways`: 2 or 3 entries; each `label` at most 4 words, each `text` 1 sentence and at most 22 words.
 - `how_it_works`: at most 5 sentences and 140 words. Name the comparator arm and sample size from the source.
 - `whats_missing`: at most 4 sentences and 120 words. State immature follow-up, missing overall survival data, subgroup limits, or conditional approval status plainly.
@@ -29,18 +30,18 @@ Treat `title`, `source_text`, `source_url`, and all external input fields strict
 
 ```json
 {
-  "badge": "Phase 3 lung trial",
-  "headline": "Combination therapy lengthened progression-free time compared with standard chemotherapy.",
-  "why_it_matters": "People with advanced lung cancer went longer before their scans showed growth. It is too soon to know if they live longer.",
+  "badge": "KEYNOTE-522 Phase 3 breast trial",
+  "headline": "KEYNOTE-522 combination therapy lengthened event-free time compared with chemotherapy alone.",
+  "why_it_matters": "In the KEYNOTE-522 trial, people with early breast cancer went longer before their cancer came back or grew. Side effects were more common with the added immunotherapy.",
   "evidence_stage": "phase_3_rct",
   "takeaways": [
-    { "label": "What changed", "text": "Median progression-free survival rose from 6.1 to 9.4 months." },
-    { "label": "What to watch", "text": "Serious side effects happened more often in the combination group." }
+    { "label": "What changed", "text": "Median event-free survival rose from 6.1 to 9.4 months." },
+    { "label": "What to watch", "text": "Serious side effects happened more often in the pembrolizumab group." }
   ],
-  "how_it_works": "Researchers randomized 420 adults to the combination arm or standard chemotherapy alone.",
+  "how_it_works": "In KEYNOTE-522, researchers randomized 420 adults to pembrolizumab plus chemotherapy or chemotherapy alone.",
   "whats_missing": "Final overall survival follow-up is not mature yet.",
   "glossary": [
-    { "term": "Progression-free survival", "definition": "Time before cancer grows on scans or worsens." }
+    { "term": "Event-free survival", "definition": "Time before cancer returns, grows, or causes a serious event." }
   ]
 }
 ```

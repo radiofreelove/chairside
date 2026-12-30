@@ -264,7 +264,8 @@ final class ChairsidePipelineService {
     final summary = await repo.querySpendSummary(_clock());
     final isBootstrapDay =
         summary.dailyTtsCallCount > 0 &&
-        caps.dailyHardCap >= SpendCalculator.dailyHardStopMicroUsd;
+        caps.dailyHardCap >=
+            SpendCalculator.bootstrapEligibleMinDailyCapMicroUsd;
     final effectiveDailyHardCap = isBootstrapDay
         ? math.max(
             caps.dailyHardCap,
@@ -368,56 +369,66 @@ final class ChairsidePipelineService {
     var brokenAlerts = 0;
 
     try {
-      for (var i = 0; i < targets.length; i++) {
-        final item = targets[i];
-        if (i > 0 && spacing > Duration.zero) {
+      const batchSize = 4;
+      for (var start = 0; start < targets.length; start += batchSize) {
+        if (start > 0 && spacing > Duration.zero) {
           await Future<void>.delayed(spacing);
         }
-        int? statusCode;
-        var dnsFailed = false;
-        var body = '';
-        String? finalUrl;
-        try {
-          final resp = await safeHttp.getText(
-            Uri.parse(item.url),
-            enforceSourceCharCap: false,
-          );
-          statusCode = resp.statusCode;
-          body = resp.body;
-          finalUrl = resp.finalUrl.toString();
-        } on SafeHttpException {
-          dnsFailed = true;
-        } on SocketException {
-          dnsFailed = true;
-        } catch (_) {
-          statusCode = null;
-        }
-        final result = registry.classifyLifelineProbe(
-          lifelineId: item.id,
-          httpStatus: statusCode,
-          dnsFailed: dnsFailed,
-          body: body,
-          priorFailures: priorFailures[item.id] ?? 0,
-          configuredUrl: item.url,
-          finalUrl: finalUrl,
+        final end = start + batchSize > targets.length
+            ? targets.length
+            : start + batchSize;
+        final batch = targets.sublist(start, end);
+        final results = await Future.wait(
+          batch.map((item) async {
+            int? statusCode;
+            var dnsFailed = false;
+            var body = '';
+            String? finalUrl;
+            try {
+              final resp = await safeHttp.getText(
+                Uri.parse(item.url),
+                enforceSourceCharCap: false,
+              );
+              statusCode = resp.statusCode;
+              body = resp.body;
+              finalUrl = resp.finalUrl.toString();
+            } on SafeHttpException {
+              dnsFailed = true;
+            } on SocketException {
+              dnsFailed = true;
+            } catch (_) {
+              statusCode = null;
+            }
+            return registry.classifyLifelineProbe(
+              lifelineId: item.id,
+              httpStatus: statusCode,
+              dnsFailed: dnsFailed,
+              body: body,
+              priorFailures: priorFailures[item.id] ?? 0,
+              configuredUrl: item.url,
+              finalUrl: finalUrl,
+            );
+          }),
         );
-        switch (result.status) {
-          case LifelineLiveStatus.open:
-            openCount++;
-          case LifelineLiveStatus.paused:
-            pausedCount++;
-          case LifelineLiveStatus.verifyOnSite:
-          case LifelineLiveStatus.waitlistSeasonal:
-            verifyCount++;
-        }
-        if (result.shouldOpenBrokenIssue) {
-          brokenAlerts++;
-          _err.writeln(
-            'ALERT broken-lifeline: ${item.id} (${result.consecutiveFetchFailures} consecutive failures).',
-          );
-        }
-        if (!dryRun && repo != null) {
-          await repo.updateLifelineProbe(result, startedAt);
+        for (final result in results) {
+          switch (result.status) {
+            case LifelineLiveStatus.open:
+              openCount++;
+            case LifelineLiveStatus.paused:
+              pausedCount++;
+            case LifelineLiveStatus.verifyOnSite:
+            case LifelineLiveStatus.waitlistSeasonal:
+              verifyCount++;
+          }
+          if (result.shouldOpenBrokenIssue) {
+            brokenAlerts++;
+            _err.writeln(
+              'ALERT broken-lifeline: ${result.lifelineId} (${result.consecutiveFetchFailures} consecutive failures).',
+            );
+          }
+          if (!dryRun && repo != null) {
+            await repo.updateLifelineProbe(result, startedAt);
+          }
         }
       }
 
@@ -473,10 +484,20 @@ final class ChairsidePipelineService {
     if (mode == 'estimate') {
       var totalMicro = 0;
       for (final r in resets) {
-        final estInTokens = (r.transcript.length + 3) ~/ 4;
+        final segments = r.ttsSegments.isNotEmpty
+            ? r.ttsSegments
+            : [ResetTtsSegment(text: r.transcript, pauseMs: 0)];
+        final estInTokens = segments.fold<int>(
+          0,
+          (sum, seg) => sum + ((seg.text.length + 3) ~/ 4),
+        );
+        final estSpokenSeconds = math.max(
+          30,
+          (countWords(r.transcript) / 2.0).ceil(),
+        );
         totalMicro += SpendCalculator.flashTtsMicroUsd(
           estInTokens,
-          r.durationSeconds,
+          estSpokenSeconds,
         );
       }
       _out.writeln(
@@ -515,7 +536,11 @@ final class ChairsidePipelineService {
 
     final pending = <({GroundedReset reset, String transcriptSha})>[];
     for (final reset in resets) {
-      final tSha = await sha256Hex(utf8.encode(reset.transcript));
+      final tSha = await sha256Hex(
+        utf8.encode(
+          'paced-v2:${reset.transcript}:${jsonEncode(reset.ttsSegments.map((s) => s.toJson()).toList())}',
+        ),
+      );
       if (!existingKey.contains('${reset.id}:$tSha:$voiceId')) {
         pending.add((reset: reset, transcriptSha: tSha));
       }
@@ -570,21 +595,50 @@ final class ChairsidePipelineService {
           );
         }
 
-        final result = await gemini.callTts(
-          runId: runId,
-          transcript: reset.transcript,
-          maxEstimatedSeconds: reset.durationSeconds + 20,
-          voice: voice,
-        );
-        totalSpend += result.costMicroUsd;
-        if (result.audioBase64 == null || result.audioBase64!.isEmpty) {
-          throw StateError('Gemini TTS returned no audio for ${reset.id}.');
+        final segments = reset.ttsSegments.isNotEmpty
+            ? reset.ttsSegments
+            : [ResetTtsSegment(text: reset.transcript, pauseMs: 0)];
+        final synthesizedSegments = <({Uint8List audioBytes, int pauseMs})>[];
+        for (var segIdx = 0; segIdx < segments.length; segIdx++) {
+          final seg = segments[segIdx];
+          final estSegSec = math.max(
+            10,
+            (countWords(seg.text) / 1.7).ceil() + 8,
+          );
+          GeminiResult? result;
+          for (var attempt = 0; attempt < 2; attempt++) {
+            try {
+              result = await gemini.callTts(
+                runId: runId,
+                transcript: seg.text,
+                maxEstimatedSeconds: estSegSec,
+                voice: voice,
+              );
+              break;
+            } on GeminiTransientException {
+              if (attempt == 1) rethrow;
+              await Future<void>.delayed(
+                _deps.apiSpacing ?? const Duration(seconds: 2),
+              );
+            }
+          }
+          totalSpend += result!.costMicroUsd;
+          if (result.audioBase64 == null || result.audioBase64!.isEmpty) {
+            throw StateError(
+              'Gemini TTS returned no audio for ${reset.id} segment $segIdx.',
+            );
+          }
+          synthesizedSegments.add((
+            audioBytes: base64Decode(result.audioBase64!),
+            pauseMs: seg.pauseMs,
+          ));
         }
 
-        final rawAudio = base64Decode(result.audioBase64!);
-        final wavBytes = _ensureRiffWav(rawAudio);
-        final wavPath = p.join(scratchDir.path, '${reset.id}.wav');
-        File(wavPath).writeAsBytesSync(wavBytes);
+        final wavPath = await _audioEncoder.stitchPacedSegmentsWav(
+          clipId: reset.id,
+          segments: synthesizedSegments,
+          scratchDir: scratchDir.path,
+        );
 
         final encoded = await _audioEncoder.encodeMonoLoudnormM4a(
           clipId: reset.id,
@@ -1043,7 +1097,11 @@ final class ChairsidePipelineService {
 
     final safeHttp = _deps.safeHttp ?? SafeHttpClient();
     final ownsHttp = _deps.safeHttp == null;
-    final guard = _buildBudgetGuard(d1);
+    final priorSpend = await repo.querySpendSummary(startedAt);
+    final guard = _buildBudgetGuard(
+      d1,
+      isBootstrapDay: priorSpend.dailyTtsCallCount > 0,
+    );
     final gemini = _buildGeminiClient(apiKey: geminiKey, guard: guard);
     final catalog = ChairsideA2uiCatalog.fromJson(
       jsonDecode(
@@ -1109,25 +1167,12 @@ final class ChairsidePipelineService {
           prefilterDropped++;
           if (!dryRun) {
             seenBatch.add(candidate.clusterKey);
-            await repo.recordSeenUrl(
-              urlHash: candidate.clusterKey,
-              sourceId: candidate.sourceId,
-              canonicalUrl: candidate.url,
+            await _recordCandidateDecision(
+              repo: repo,
+              candidate: candidate,
+              nowUtc: startedAt,
               status: 'dropped_prefilter',
               dropReason: preFindings.first.ruleId.name,
-              nowUtc: startedAt,
-            );
-            await repo.upsertCandidate(
-              clusterKey: candidate.clusterKey,
-              stream: candidate.stream,
-              sourceId: candidate.sourceId,
-              url: candidate.url,
-              title: candidate.title,
-              publishedOn: candidate.publishedOn,
-              sourceText: candidate.sourceText,
-              licenseTier: candidate.licenseTier,
-              pipelineStatus: 'dropped_prefilter',
-              decisionAt: startedAt,
             );
           }
           continue;
@@ -1142,39 +1187,54 @@ final class ChairsidePipelineService {
           continue;
         }
 
+        // Short-circuit Stage 3 triage calls when stream quotas are already full.
+        if (acceptedStories.length >= 6 && acceptedDrops.length >= 4) {
+          break;
+        }
+        if (candidate.stream == 'drop' && acceptedDrops.length >= 4) {
+          continue;
+        }
+        if (candidate.stream != 'drop' && acceptedStories.length >= 6) {
+          continue;
+        }
+        if (candidate.stream == 'supportive' && supportiveCount >= 2) {
+          continue;
+        }
+
         if (!evaluatedThisRun.add(candidate.clusterKey)) {
           dedupedCount++;
           continue;
         }
 
         final priorRetryCount = retryBatch[candidate.clusterKey] ?? 0;
+        final groundedSourceText =
+            (candidate.title.trim().isEmpty ||
+                candidate.sourceText.contains(candidate.title))
+            ? candidate.sourceText
+            : '${candidate.title}\n${candidate.sourceText}';
 
         Future<void> handleRetryOrQuarantine({required String reason}) async {
           if (priorRetryCount == 0) {
             retryPendingCount++;
             if (!dryRun) {
-              await repo.upsertCandidate(
-                clusterKey: candidate.clusterKey,
-                stream: candidate.stream,
-                sourceId: candidate.sourceId,
-                url: candidate.url,
-                title: candidate.title,
-                publishedOn: candidate.publishedOn,
-                sourceText: candidate.sourceText,
-                licenseTier: candidate.licenseTier,
+              await _recordCandidateDecision(
+                repo: repo,
+                candidate: candidate,
+                nowUtc: startedAt,
+                status: 'retry_pending',
                 retryCount: 1,
-                pipelineStatus: 'retry_pending',
-                decisionAt: startedAt,
+                recordSeen: false,
               );
             }
           } else {
             quarantinedCount++;
             if (!dryRun) {
-              await _quarantineCandidate(
-                repo,
-                candidate,
-                startedAt,
-                reason,
+              await _recordCandidateDecision(
+                repo: repo,
+                candidate: candidate,
+                nowUtc: startedAt,
+                status: 'quarantined',
+                dropReason: reason,
                 retryCount: priorRetryCount + 1,
               );
             }
@@ -1226,26 +1286,13 @@ final class ChairsidePipelineService {
               continue;
             }
             if (!dryRun) {
-              await repo.recordSeenUrl(
-                urlHash: candidate.clusterKey,
-                sourceId: candidate.sourceId,
-                canonicalUrl: candidate.url,
+              await _recordCandidateDecision(
+                repo: repo,
+                candidate: candidate,
+                nowUtc: startedAt,
                 status: 'dropped_triage',
                 dropReason: reason,
-                nowUtc: startedAt,
-              );
-              await repo.upsertCandidate(
-                clusterKey: candidate.clusterKey,
-                stream: candidate.stream,
-                sourceId: candidate.sourceId,
-                url: candidate.url,
-                title: candidate.title,
-                publishedOn: candidate.publishedOn,
-                sourceText: candidate.sourceText,
-                licenseTier: candidate.licenseTier,
                 retryCount: priorRetryCount,
-                pipelineStatus: 'dropped_triage',
-                decisionAt: startedAt,
               );
             }
             continue;
@@ -1301,7 +1348,7 @@ final class ChairsidePipelineService {
             );
             stage5Findings = _rules.evaluateDrop(
               drop,
-              sourceText: candidate.sourceText,
+              sourceText: groundedSourceText,
             );
           } else {
             final rawTakeaways =
@@ -1355,7 +1402,7 @@ final class ChairsidePipelineService {
             );
             stage5Findings = _rules.evaluateStory(
               story,
-              sourceText: candidate.sourceText,
+              sourceText: groundedSourceText,
             );
             if (!validStage) {
               stage5Findings = [
@@ -1385,7 +1432,8 @@ final class ChairsidePipelineService {
           // Stage 6A: Isolated quote grounding audit (gemini-helium).
           currentStage = 'audit_grounding';
           final auditPayload = jsonEncode({
-            'source_text': candidate.sourceText,
+            'title': candidate.title,
+            'source_text': groundedSourceText,
             'draft_json': isDrop ? drop!.toJson() : story!.toJson(),
           });
           final audit6ARes = await gemini.callTextRole(
@@ -1425,7 +1473,7 @@ final class ChairsidePipelineService {
                   .toList(growable: false);
           final postAuditFindings = _rules.evaluateInput(
             RuleInput(
-              sourceText: candidate.sourceText,
+              sourceText: groundedSourceText,
               sourceQuotes: quotes,
               auditor6APass: audit6AJson['pass'] == true,
               auditor6BPass: audit6BJson['pass'] == true,
@@ -1514,25 +1562,12 @@ final class ChairsidePipelineService {
               },
               '6b': audit6BJson,
             };
-            await repo.recordSeenUrl(
-              urlHash: candidate.clusterKey,
-              sourceId: candidate.sourceId,
-              canonicalUrl: candidate.url,
-              status: 'accepted',
+            await _recordCandidateDecision(
+              repo: repo,
+              candidate: candidate,
               nowUtc: startedAt,
-            );
-            await repo.upsertCandidate(
-              clusterKey: candidate.clusterKey,
-              stream: candidate.stream,
-              sourceId: candidate.sourceId,
-              url: candidate.url,
-              title: candidate.title,
-              publishedOn: candidate.publishedOn,
-              sourceText: candidate.sourceText,
-              licenseTier: candidate.licenseTier,
+              status: 'accepted',
               retryCount: priorRetryCount,
-              pipelineStatus: 'accepted',
-              decisionAt: startedAt,
             );
             await repo.upsertPublishedItem(
               itemId: isDrop ? drop!.id : story!.id,
@@ -1573,11 +1608,12 @@ final class ChairsidePipelineService {
             'api_status=${e.apiStatus} message=${jsonEncode(e.sanitizedMessage)}',
           );
           if (!dryRun) {
-            await _quarantineCandidate(
-              repo,
-              candidate,
-              startedAt,
-              'content_blocked_${e.stage}',
+            await _recordCandidateDecision(
+              repo: repo,
+              candidate: candidate,
+              nowUtc: startedAt,
+              status: 'quarantined',
+              dropReason: 'content_blocked_${e.stage}',
               retryCount: priorRetryCount,
             );
           }
@@ -1641,11 +1677,12 @@ final class ChairsidePipelineService {
           quarantinedCount++;
           _err.writeln('Quarantined candidate ${candidate.url}: $e');
           if (!dryRun) {
-            await _quarantineCandidate(
-              repo,
-              candidate,
-              startedAt,
-              'candidate_processing_error',
+            await _recordCandidateDecision(
+              repo: repo,
+              candidate: candidate,
+              nowUtc: startedAt,
+              status: 'quarantined',
+              dropReason: 'candidate_processing_error',
               retryCount: priorRetryCount,
             );
           }
@@ -1741,21 +1778,25 @@ final class ChairsidePipelineService {
     }
   }
 
-  Future<void> _quarantineCandidate(
-    ChairsideD1Repository repo,
-    DiscoveredCandidate candidate,
-    DateTime nowUtc,
-    String reason, {
+  Future<void> _recordCandidateDecision({
+    required ChairsideD1Repository repo,
+    required DiscoveredCandidate candidate,
+    required DateTime nowUtc,
+    required String status,
+    String? dropReason,
     int retryCount = 0,
+    bool recordSeen = true,
   }) async {
-    await repo.recordSeenUrl(
-      urlHash: candidate.clusterKey,
-      sourceId: candidate.sourceId,
-      canonicalUrl: candidate.url,
-      status: 'quarantined',
-      dropReason: reason,
-      nowUtc: nowUtc,
-    );
+    if (recordSeen) {
+      await repo.recordSeenUrl(
+        urlHash: candidate.clusterKey,
+        sourceId: candidate.sourceId,
+        canonicalUrl: candidate.url,
+        status: status,
+        dropReason: dropReason,
+        nowUtc: nowUtc,
+      );
+    }
     await repo.upsertCandidate(
       clusterKey: candidate.clusterKey,
       stream: candidate.stream,
@@ -1766,7 +1807,7 @@ final class ChairsidePipelineService {
       sourceText: candidate.sourceText,
       licenseTier: candidate.licenseTier,
       retryCount: retryCount,
-      pipelineStatus: 'quarantined',
+      pipelineStatus: status,
       decisionAt: nowUtc,
     );
   }
@@ -2308,41 +2349,6 @@ final class ChairsidePipelineService {
       ],
     },
   };
-
-  Uint8List _ensureRiffWav(Uint8List rawBytes) {
-    if (rawBytes.length >= 12 &&
-        rawBytes[0] == 0x52 &&
-        rawBytes[1] == 0x49 &&
-        rawBytes[2] == 0x46 &&
-        rawBytes[3] == 0x46) {
-      return rawBytes;
-    }
-    // Wrap 24kHz 16-bit mono signed PCM inside a standard 44-byte RIFF WAV header.
-    const sampleRate = 24000;
-    const channels = 1;
-    const bitsPerSample = 16;
-    final byteRate = sampleRate * channels * (bitsPerSample ~/ 8);
-    final blockAlign = channels * (bitsPerSample ~/ 8);
-    final dataLen = rawBytes.length;
-    final header = ByteData(44);
-    header.setUint32(0, 0x52494646, Endian.big); // RIFF
-    header.setUint32(4, 36 + dataLen, Endian.little);
-    header.setUint32(8, 0x57415645, Endian.big); // WAVE
-    header.setUint32(12, 0x666d7420, Endian.big); // fmt
-    header.setUint32(16, 16, Endian.little);
-    header.setUint16(20, 1, Endian.little); // PCM
-    header.setUint16(22, channels, Endian.little);
-    header.setUint32(24, sampleRate, Endian.little);
-    header.setUint32(28, byteRate, Endian.little);
-    header.setUint16(32, blockAlign, Endian.little);
-    header.setUint16(34, bitsPerSample, Endian.little);
-    header.setUint32(36, 0x64617461, Endian.big); // data
-    header.setUint32(40, dataLen, Endian.little);
-    final out = Uint8List(44 + dataLen);
-    out.setRange(0, 44, header.buffer.asUint8List());
-    out.setRange(44, 44 + dataLen, rawBytes);
-    return out;
-  }
 
   String _isoDate(DateTime utc) =>
       '${utc.year.toString().padLeft(4, '0')}-'

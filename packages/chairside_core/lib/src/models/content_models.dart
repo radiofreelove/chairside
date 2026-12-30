@@ -531,6 +531,28 @@ final class ResetAudioAsset {
   };
 }
 
+/// A single spoken reset segment paired with trailing silence in milliseconds.
+final class ResetTtsSegment {
+  /// Creates a spoken segment with trailing silence duration [pauseMs].
+  const ResetTtsSegment({required this.text, required this.pauseMs});
+
+  /// Parses a segment from JSON.
+  factory ResetTtsSegment.fromJson(Map<String, Object?> json) =>
+      ResetTtsSegment(
+        text: json['text']! as String,
+        pauseMs: (json['pause_ms'] as num?)?.toInt() ?? 0,
+      );
+
+  /// Natural spoken text without pause tags or square brackets.
+  final String text;
+
+  /// Exact silence inserted after this spoken segment in milliseconds (`>= 0`).
+  final int pauseMs;
+
+  /// Serializes this segment to JSON.
+  Map<String, Object?> toJson() => {'text': text, 'pause_ms': pauseMs};
+}
+
 /// Grounded situational reset exercise.
 final class GroundedReset {
   /// Creates a grounded reset.
@@ -545,12 +567,14 @@ final class GroundedReset {
     required this.citationUrl,
     required this.hapticPattern,
     required this.transcript,
+    this.ttsSegments = const [],
     this.audio,
   });
 
   /// Parses a reset from JSON.
   factory GroundedReset.fromJson(Map<String, Object?> json) {
     final rawAudio = json['audio'];
+    final rawSegments = json['tts_segments'];
     return GroundedReset(
       id: json['id']! as String,
       situation: json['situation']! as String,
@@ -565,6 +589,14 @@ final class GroundedReset {
       ),
       transcript:
           (json['transcript'] ?? json['default_transcript'] ?? '') as String,
+      ttsSegments: rawSegments is List<Object?>
+          ? rawSegments
+                .whereType<Map<Object?, Object?>>()
+                .map(
+                  (e) => ResetTtsSegment.fromJson(Map<String, Object?>.from(e)),
+                )
+                .toList(growable: false)
+          : const [],
       audio: rawAudio is Map<String, Object?>
           ? ResetAudioAsset.fromJson(rawAudio)
           : null,
@@ -601,6 +633,9 @@ final class GroundedReset {
   /// Verbatim spoken script transcript (`120..450` words).
   final String transcript;
 
+  /// Structured spoken segments paired with exact silent breathing pauses.
+  final List<ResetTtsSegment> ttsSegments;
+
   /// Optional signed audio attachment once synthesized.
   final ResetAudioAsset? audio;
 
@@ -616,6 +651,10 @@ final class GroundedReset {
     'citation_url': citationUrl,
     'haptic_pattern': hapticPattern.toJson(),
     'transcript': transcript,
+    if (ttsSegments.isNotEmpty)
+      'tts_segments': ttsSegments
+          .map((s) => s.toJson())
+          .toList(growable: false),
     if (audio != null) 'audio': audio!.toJson(),
   };
 }

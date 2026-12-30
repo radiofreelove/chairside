@@ -6,6 +6,9 @@ final RegExp _silentSuffixRegex = RegExp(r'(?:[^laeiouy]es|ed|[^laeiouy]e)$');
 final RegExp _leadingYRegex = RegExp(r'^y');
 final RegExp _vowelGroupRegex = RegExp(r'[aeiouy]{1,2}');
 final RegExp _hasAlphaRegex = RegExp(r'[A-Za-z]');
+final RegExp _outerPunctRegex = RegExp(r'^[^A-Za-z0-9]+|[^A-Za-z0-9]+$');
+final RegExp _hasDigitRegex = RegExp(r'\d');
+final RegExp _upperLetterRegex = RegExp(r'[A-Z]');
 
 /// Counts whitespace-delimited words in [text].
 int countWords(String text) {
@@ -27,7 +30,7 @@ int countSentences(String text) {
 }
 
 final RegExp _biologicStemRegex = RegExp(
-  r'(mab|nib|cel|ciclib|parib|tinib|zumab|ximab|tumumab|lisib|afenib|tecan|platin|rubicin|taxel|vincristine|doxorubicin)$',
+  r'(mab|nib|cel|ciclib|parib|tinib|zumab|ximab|tumumab|lisib|afenib|tecan|platin|rubicin|taxel|vincristine|doxorubicin|gene|leucel|vec|siran|ersen|lutamide|tide|stat|parin)$',
   caseSensitive: false,
 );
 
@@ -63,11 +66,36 @@ const Set<String> _exemptClinicalTerms = {
   'caregivers',
   'hematologic',
   'malignancies',
+  'pancreatic',
+  'metastatic',
+  'adjuvant',
+  'neoadjuvant',
+  'refractory',
+  'relapsed',
+  'gemcitabine',
+  'paclitaxel',
+  'fluorouracil',
+  'oxaliplatin',
+  'irinotecan',
+  'palbociclib',
+  'fulvestrant',
+  'alpelisib',
+  'organoid',
+  'organoids',
+  'hyperglycemia',
+  'cytopenia',
 };
 
-/// Estimates English syllable count for [word], returning 1 for exempted proper nouns.
+/// Estimates English syllable count for [word], returning 1 for exempted proper nouns and trial acronyms.
 int countSyllables(String word) {
-  final clean = word.replaceAll(_nonAlphaRegex, '').toLowerCase();
+  final trimmedToken = word.replaceAll(_outerPunctRegex, '');
+  if (trimmedToken.isEmpty) return 0;
+  if ((_hasAlphaRegex.hasMatch(trimmedToken) &&
+          _hasDigitRegex.hasMatch(trimmedToken)) ||
+      _upperLetterRegex.allMatches(trimmedToken).length >= 3) {
+    return 1;
+  }
+  final clean = trimmedToken.replaceAll(_nonAlphaRegex, '').toLowerCase();
   if (clean.isEmpty) return 0;
   if (_exemptClinicalTerms.contains(clean) ||
       _biologicStemRegex.hasMatch(clean)) {

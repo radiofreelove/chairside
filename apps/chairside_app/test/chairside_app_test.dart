@@ -629,6 +629,7 @@ void main() {
       final actual = bundle.resets[i];
       final expected = expectedResets[i];
       expect(actual.id, equals(expected.id));
+      expect(actual.toJson(), equals(expected.toJson()));
       expect(
         actual.hapticPattern.toJson(),
         equals(expected.hapticPattern.toJson()),
@@ -1694,6 +1695,210 @@ void main() {
     expect(populatedText, contains('Two things today'));
     expect(populatedText, contains('Urgent: Call pharmacy'));
   });
+
+  testWidgets(
+    'conditional If-None-Match refresh caches ETag and skips re-decode on HTTP 304',
+    (tester) async {
+      final tmpDir = Directory.systemTemp.createTempSync('chairside_etag_');
+      addTearDown(() {
+        if (tmpDir.existsSync()) tmpDir.deleteSync(recursive: true);
+      });
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final clientData = (await tester.runAsync(() async {
+        final signer = EditionSigner.fromSeed(
+          keyId: '2027-01',
+          seedBytes: List<int>.generate(32, (i) => i + 41),
+        );
+        final pub = await signer.publicKeyBase64();
+        final env = await signer.signPayload(
+          EditionPayload(
+            editionDate: '2026-12-30',
+            publishedAt: DateTime.utc(2026, 12, 30, 12),
+            summary: 'ETag test edition.',
+            stories: [
+              _fixtureStory(id: 'etag-s1', publishedDate: '2026-12-30'),
+            ],
+            drops: const [],
+            lifelines: ChairsideSeedBundle.builtIn().lifelines,
+            resets: ChairsideSeedBundle.builtIn().resets,
+            corrections: const [],
+          ),
+        );
+        final rawEnv = Uint8List.fromList(
+          utf8.encode(jsonEncode(env.toJson())),
+        );
+        final verifier = EditionVerifier(
+          keySet: EditionKeySet(activeKeyId: '2027-01', keys: {'2027-01': pub}),
+        );
+        return (rawEnv: rawEnv, verifier: verifier);
+      }))!;
+
+      final sentIfNoneMatch = <String?>[];
+      final client = AnonymousEditionHttpClient(
+        verifier: clientData.verifier,
+        fetchConditional: (uri, maxBytes, {ifNoneMatch}) async {
+          sentIfNoneMatch.add(ifNoneMatch);
+          if (ifNoneMatch == '"v1"') {
+            return const RawConditionalResponse(
+              statusCode: HttpStatus.notModified,
+              etag: '"v1"',
+            );
+          }
+          return RawConditionalResponse(
+            statusCode: HttpStatus.ok,
+            bytes: clientData.rawEnv,
+            etag: '"v1"',
+          );
+        },
+      );
+
+      await tester.pumpWidget(
+        ChairsideApp(
+          hostBridge: FakeHostBridge(
+            cachesDir: '${tmpDir.path}/caches',
+            supportDir: '${tmpDir.path}/support',
+          ),
+          seedBundle: ChairsideSeedBundle.builtIn(),
+          editionClient: client,
+        ),
+      );
+      await _settleIo(tester);
+
+      expect(sentIfNoneMatch, equals([null]));
+      expect(
+        File('${tmpDir.path}/support/cached_edition.etag')
+            .readAsStringSync()
+            .trim(),
+        equals('"v1"'),
+      );
+      expect(find.text('Verified edition 2026-12-30.'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Refresh edition'));
+      await tester.tap(find.text('Refresh edition'));
+      await _settleIo(tester);
+
+      expect(sentIfNoneMatch, equals([null, '"v1"']));
+      expect(
+        find.text('Verified edition 2026-12-30 (up to date).'),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'each pillar uses an isolated ScrollController starting at offset 0',
+    (tester) async {
+      final tmpDir = Directory.systemTemp.createTempSync('chairside_scroll_');
+      addTearDown(() => tmpDir.deleteSync(recursive: true));
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final client = await _mockEditionClient(
+        EditionPayload(
+          editionDate: '2026-12-30',
+          publishedAt: DateTime.utc(2026, 12, 30, 12),
+          summary: 'Scroll isolation edition.',
+          stories: [
+            _fixtureStory(id: 'sc-1', publishedDate: '2026-12-30'),
+            _fixtureStory(id: 'sc-2', publishedDate: '2026-12-30'),
+            _fixtureStory(id: 'sc-3', publishedDate: '2026-12-30'),
+          ],
+          drops: const [],
+          lifelines: ChairsideSeedBundle.builtIn().lifelines,
+          resets: ChairsideSeedBundle.builtIn().resets,
+          corrections: const [],
+        ),
+      );
+
+      await tester.pumpWidget(
+        ChairsideApp(
+          hostBridge: FakeHostBridge(
+            cachesDir: '${tmpDir.path}/caches',
+            supportDir: '${tmpDir.path}/support',
+          ),
+          seedBundle: ChairsideSeedBundle.builtIn(),
+          editionClient: client,
+        ),
+      );
+      await _settleIo(tester);
+
+      final todayScroll = tester
+          .widget<SingleChildScrollView>(
+            find.byKey(const PageStorageKey<String>('pillar-scroll-0')),
+          )
+          .controller!;
+      todayScroll.jumpTo(260);
+      await tester.pump();
+      expect(todayScroll.offset, greaterThan(200));
+
+      await tester.tap(find.text(AppCopy.pillarLifelines));
+      await tester.pump();
+      final lifelinesScroll = tester
+          .widget<SingleChildScrollView>(
+            find.byKey(const PageStorageKey<String>('pillar-scroll-1')),
+          )
+          .controller!;
+      expect(lifelinesScroll.offset, equals(0.0));
+
+      await tester.tap(find.text(AppCopy.pillarToday));
+      await tester.pump();
+      expect(
+        tester
+            .widget<SingleChildScrollView>(
+              find.byKey(const PageStorageKey<String>('pillar-scroll-0')),
+            )
+            .controller!
+            .offset,
+        greaterThan(200),
+      );
+    },
+  );
+
+  testWidgets(
+    'High Contrast mode propagates 2.0pt borders across cards and controls',
+    (tester) async {
+      final tmpDir = Directory.systemTemp.createTempSync('chairside_hc_');
+      addTearDown(() => tmpDir.deleteSync(recursive: true));
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        ChairsideApp(
+          hostBridge: FakeHostBridge(
+            cachesDir: '${tmpDir.path}/caches',
+            supportDir: '${tmpDir.path}/support',
+          ),
+          seedBundle: ChairsideSeedBundle.builtIn(),
+        ),
+      );
+      await _settleIo(tester);
+
+      await tester.tap(find.text('About'));
+      await tester.pump();
+      await tester.ensureVisible(find.text('High Contrast'));
+      await tester.tap(find.text('High Contrast'));
+      await tester.pump();
+
+      final twoPtBorders = tester
+          .widgetList<Container>(find.byType(Container))
+          .where((c) {
+            final dec = c.decoration;
+            if (dec is! BoxDecoration) return false;
+            final b = dec.border;
+            if (b is! Border) return false;
+            return b.top.width == 2.0 &&
+                b.bottom.width == 2.0 &&
+                b.left.width == 2.0 &&
+                b.right.width == 2.0;
+          });
+      expect(twoPtBorders, isNotEmpty);
+    },
+  );
 }
 
 final class _DelayedStorageHostBridge implements HostBridge {

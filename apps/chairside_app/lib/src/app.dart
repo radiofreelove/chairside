@@ -59,8 +59,10 @@ final class _ChairsideAppState extends State<ChairsideApp>
   late int _pillarIndex;
   ChairsideLocalStore? _localStore;
   EditionPayload? _liveEdition;
+  String? _cachedEditionEtag;
   DateTime? _lastAcceptedPublishedAt;
   DateTime? _lastEditionRefreshAt;
+  late final List<ScrollController> _pillarScrollControllers;
   bool _hasVerifiedSignature = false;
   bool _isHydrating = true;
   bool _refreshingEdition = false;
@@ -170,6 +172,10 @@ final class _ChairsideAppState extends State<ChairsideApp>
   @override
   void initState() {
     super.initState();
+    _pillarScrollControllers = List<ScrollController>.generate(
+      4,
+      (_) => ScrollController(),
+    );
     WidgetsBinding.instance.addObserver(this);
     widget.hostBridge.setOnAudioFinished(_handleNativeAudioFinished);
     _pillarIndex = widget.initialPillarIndex;
@@ -275,6 +281,9 @@ final class _ChairsideAppState extends State<ChairsideApp>
 
         final saved = await store.loadState(_state);
         final cachedEdition = await store.loadCachedEdition(_verifier);
+        final cachedEtag = cachedEdition != null
+            ? await store.loadCachedEditionEtag()
+            : null;
         if (!mounted) return;
 
         if (saved != null || cachedEdition != null) {
@@ -296,6 +305,7 @@ final class _ChairsideAppState extends State<ChairsideApp>
               _syncTriageControllers();
             }
             if (cachedEdition != null) {
+              _cachedEditionEtag = cachedEtag;
               didMutateSaved = _applyEdition(cachedEdition);
             }
           });
@@ -422,17 +432,32 @@ final class _ChairsideAppState extends State<ChairsideApp>
       _editionStatus = 'Checking signed edition...';
     });
     try {
-      final (payload, rawBytes) = await client.fetchLatestEditionWithRaw(
+      final result = await client.fetchLatestEditionIfModified(
+        ifNoneMatch: _liveEdition != null ? _cachedEditionEtag : null,
         lastAcceptedPublishedAt: _lastAcceptedPublishedAt,
       );
       if (!mounted) return;
+      if (result.isNotModified && _liveEdition != null) {
+        final nextEtag = result.etag ?? _cachedEditionEtag;
+        setState(() {
+          _cachedEditionEtag = nextEtag;
+          _refreshingEdition = false;
+          _editionLoadFailed = false;
+          _editionStatus =
+              'Verified edition ${_editionDateFor(_liveEdition!)} (up to date).';
+        });
+        return;
+      }
+      final payload = result.payload!;
+      final rawBytes = result.rawBytes!;
       setState(() {
+        _cachedEditionEtag = result.etag;
         _applyEdition(payload);
         _refreshingEdition = false;
         _editionLoadFailed = false;
         _editionStatus = 'Verified edition ${_editionDateFor(payload)}.';
       });
-      await _localStore?.saveCachedEditionBytes(rawBytes);
+      await _localStore?.saveCachedEditionBytes(rawBytes, etag: result.etag);
       await _persistState();
       await _scanCachedAudio();
     } on EditionVerificationException {
@@ -539,6 +564,9 @@ final class _ChairsideAppState extends State<ChairsideApp>
     return _PaletteMode.auto;
   }
 
+  int _effectiveResetSeconds(GroundedReset reset) =>
+      reset.audio?.durationSeconds ?? reset.durationSeconds;
+
   void _syncPacerTimer(GroundedReset reset, bool reduceMotion) {
     final shouldTick =
         !reduceMotion && (_pacerRunning || _voicePlaying || _hapticEnabled);
@@ -548,7 +576,7 @@ final class _ChairsideAppState extends State<ChairsideApp>
       return;
     }
     if (_pacerTimer != null) return;
-    final totalMs = reset.durationSeconds * 1000;
+    final totalMs = _effectiveResetSeconds(reset) * 1000;
     _pacerTimer = Timer.periodic(const Duration(milliseconds: 100), (_) {
       if (!mounted) {
         _pacerTimer?.cancel();
@@ -583,7 +611,7 @@ final class _ChairsideAppState extends State<ChairsideApp>
   }
 
   void _toggleSilentPacer(GroundedReset reset, bool reduceMotion) {
-    final totalMs = reset.durationSeconds * 1000;
+    final totalMs = _effectiveResetSeconds(reset) * 1000;
     if (_pacerRunning) {
       _pacerTimer?.cancel();
       _pacerTimer = null;
@@ -724,7 +752,7 @@ final class _ChairsideAppState extends State<ChairsideApp>
         pattern: reset.hapticPattern,
       );
       if (!mounted) return;
-      final totalMs = reset.durationSeconds * 1000;
+      final totalMs = _effectiveResetSeconds(reset) * 1000;
       setState(() {
         _hapticEnabled = ok;
         if (!ok) {
@@ -857,6 +885,10 @@ final class _ChairsideAppState extends State<ChairsideApp>
     }
     _pacerTimer?.cancel();
     _pacerElapsedMs.dispose();
+    for (final controller in _pillarScrollControllers) {
+      controller.dispose();
+    }
+    widget.editionClient?.close();
     _questionController.dispose();
     _visitNotesController.dispose();
     _medsController.dispose();
@@ -871,6 +903,12 @@ final class _ChairsideAppState extends State<ChairsideApp>
     _dialFallbackController.dispose();
     super.dispose();
   }
+
+  double _borderWidth(
+    ChairsidePalette palette, {
+    double normal = 1.0,
+    double high = 2.0,
+  }) => palette.isHighContrast ? high : normal;
 
   ChairsidePalette _resolvePalette(BuildContext context) {
     final platformDark =
@@ -1025,7 +1063,12 @@ final class _ChairsideAppState extends State<ChairsideApp>
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
         color: _hex(palette.dock),
-        border: Border(bottom: BorderSide(color: _hex(palette.controlBorder))),
+        border: Border(
+          bottom: BorderSide(
+            color: _hex(palette.controlBorder),
+            width: _borderWidth(palette),
+          ),
+        ),
       ),
       child: Row(
         children: [
@@ -1087,7 +1130,10 @@ final class _ChairsideAppState extends State<ChairsideApp>
         decoration: BoxDecoration(
           color: _hex(palette.card),
           borderRadius: BorderRadius.circular(_radiusSm),
-          border: Border.all(color: _hex(palette.controlBorder)),
+          border: Border.all(
+            color: _hex(palette.controlBorder),
+            width: _borderWidth(palette),
+          ),
         ),
         child: CupertinoButton(
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
@@ -1126,7 +1172,7 @@ final class _ChairsideAppState extends State<ChairsideApp>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _buildIpadLeftRail(palette, compact: compact),
-        Container(width: 1, color: border),
+        Container(width: _borderWidth(palette), color: border),
         Expanded(
           child: Center(
             child: ConstrainedBox(
@@ -1135,7 +1181,7 @@ final class _ChairsideAppState extends State<ChairsideApp>
             ),
           ),
         ),
-        Container(width: 1, color: border),
+        Container(width: _borderWidth(palette), color: border),
         _buildIpadMarginInspector(palette),
       ],
     );
@@ -1176,7 +1222,12 @@ final class _ChairsideAppState extends State<ChairsideApp>
     final brandBlock = Container(
       padding: const EdgeInsets.only(bottom: 16),
       decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: _hex(palette.controlBorder))),
+        border: Border(
+          bottom: BorderSide(
+            color: _hex(palette.controlBorder),
+            width: _borderWidth(palette),
+          ),
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1224,7 +1275,12 @@ final class _ChairsideAppState extends State<ChairsideApp>
     final footerBlock = Container(
       padding: const EdgeInsets.only(top: 14),
       decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: _hex(palette.controlBorder))),
+        border: Border(
+          top: BorderSide(
+            color: _hex(palette.controlBorder),
+            width: _borderWidth(palette),
+          ),
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1311,6 +1367,7 @@ final class _ChairsideAppState extends State<ChairsideApp>
             color: selected
                 ? _hex(palette.controlBorder)
                 : const Color(0x00000000),
+            width: _borderWidth(palette),
           ),
         ),
         child: CupertinoButton(
@@ -1381,7 +1438,10 @@ final class _ChairsideAppState extends State<ChairsideApp>
               padding: const EdgeInsets.only(bottom: 10),
               decoration: BoxDecoration(
                 border: Border(
-                  bottom: BorderSide(color: _hex(palette.controlBorder)),
+                  bottom: BorderSide(
+                    color: _hex(palette.controlBorder),
+                    width: _borderWidth(palette),
+                  ),
                 ),
               ),
               child: Text(
@@ -1440,7 +1500,10 @@ final class _ChairsideAppState extends State<ChairsideApp>
                     decoration: BoxDecoration(
                       color: _hex(palette.card),
                       borderRadius: BorderRadius.circular(_radiusSm),
-                      border: Border.all(color: _hex(palette.controlBorder)),
+                      border: Border.all(
+                        color: _hex(palette.controlBorder),
+                        width: _borderWidth(palette),
+                      ),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1501,7 +1564,10 @@ final class _ChairsideAppState extends State<ChairsideApp>
               padding: const EdgeInsets.only(top: 12),
               decoration: BoxDecoration(
                 border: Border(
-                  top: BorderSide(color: _hex(palette.controlBorder)),
+                  top: BorderSide(
+                    color: _hex(palette.controlBorder),
+                    width: _borderWidth(palette),
+                  ),
                 ),
               ),
               child: Column(
@@ -1609,7 +1675,12 @@ final class _ChairsideAppState extends State<ChairsideApp>
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
       decoration: BoxDecoration(
         color: _hex(palette.dock),
-        border: Border(bottom: BorderSide(color: _hex(palette.controlBorder))),
+        border: Border(
+          bottom: BorderSide(
+            color: _hex(palette.controlBorder),
+            width: _borderWidth(palette),
+          ),
+        ),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
@@ -1672,7 +1743,7 @@ final class _ChairsideAppState extends State<ChairsideApp>
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(_radiusPill),
-        border: Border.all(color: pine),
+        border: Border.all(color: pine, width: _borderWidth(palette)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -1709,7 +1780,10 @@ final class _ChairsideAppState extends State<ChairsideApp>
         decoration: BoxDecoration(
           color: _hex(palette.card),
           borderRadius: BorderRadius.circular(_radiusSm),
-          border: Border.all(color: _hex(palette.controlBorder)),
+          border: Border.all(
+            color: _hex(palette.controlBorder),
+            width: _borderWidth(palette),
+          ),
         ),
         child: CupertinoButton(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
@@ -1756,6 +1830,8 @@ final class _ChairsideAppState extends State<ChairsideApp>
       _ => _buildPrepAndShield(palette, compact),
     };
     return SingleChildScrollView(
+      key: PageStorageKey<String>('pillar-scroll-$_pillarIndex'),
+      controller: _pillarScrollControllers[_pillarIndex],
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2030,7 +2106,10 @@ final class _ChairsideAppState extends State<ChairsideApp>
       decoration: BoxDecoration(
         color: _hex(palette.inset),
         borderRadius: BorderRadius.circular(_radiusMd),
-        border: Border.all(color: _hex(palette.controlBorder)),
+        border: Border.all(
+          color: _hex(palette.controlBorder),
+          width: _borderWidth(palette),
+        ),
       ),
       child: compact
           ? Column(
@@ -2116,7 +2195,10 @@ final class _ChairsideAppState extends State<ChairsideApp>
         decoration: BoxDecoration(
           color: _hex(palette.card),
           borderRadius: BorderRadius.circular(_radiusXs),
-          border: Border.all(color: _hex(palette.controlBorder)),
+          border: Border.all(
+            color: _hex(palette.controlBorder),
+            width: _borderWidth(palette),
+          ),
         ),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(_radiusXs),
@@ -2145,6 +2227,7 @@ final class _ChairsideAppState extends State<ChairsideApp>
                           color: isRetracted
                               ? _hex(palette.statusPaused)
                               : _hex(palette.accentSecondary),
+                          borderWidth: _borderWidth(palette),
                         ),
                         Text(
                           story.publishedDate != null
@@ -2455,7 +2538,10 @@ final class _ChairsideAppState extends State<ChairsideApp>
         decoration: BoxDecoration(
           color: _hex(palette.inset),
           borderRadius: BorderRadius.circular(_radiusSm),
-          border: Border.all(color: _hex(palette.controlBorder)),
+          border: Border.all(
+            color: _hex(palette.controlBorder),
+            width: _borderWidth(palette),
+          ),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -2525,6 +2611,7 @@ final class _ChairsideAppState extends State<ChairsideApp>
               child: _stampBadge(
                 label: 'Retracted',
                 color: _hex(palette.statusPaused),
+                borderWidth: _borderWidth(palette),
               ),
             ),
             const SizedBox(height: 8),
@@ -2561,6 +2648,7 @@ final class _ChairsideAppState extends State<ChairsideApp>
             child: _stampBadge(
               label: drop.badge,
               color: _hex(palette.accentSecondary),
+              borderWidth: _borderWidth(palette),
             ),
           ),
           const SizedBox(height: 8),
@@ -2753,7 +2841,10 @@ final class _ChairsideAppState extends State<ChairsideApp>
             padding: const EdgeInsets.only(bottom: 10),
             decoration: BoxDecoration(
               border: Border(
-                bottom: BorderSide(color: _hex(palette.controlBorder)),
+                bottom: BorderSide(
+                  color: _hex(palette.controlBorder),
+                  width: _borderWidth(palette),
+                ),
               ),
             ),
             child: Column(
@@ -2768,6 +2859,7 @@ final class _ChairsideAppState extends State<ChairsideApp>
                     _stampBadge(
                       label: _lifelineStatusLabel(item.liveStatus),
                       color: color,
+                      borderWidth: _borderWidth(palette),
                     ),
                     Text(
                       '~${item.applyMinutes} min apply',
@@ -2816,7 +2908,10 @@ final class _ChairsideAppState extends State<ChairsideApp>
             decoration: BoxDecoration(
               color: _hex(palette.inset),
               borderRadius: BorderRadius.circular(_radiusSm),
-              border: Border.all(color: _hex(palette.controlBorder)),
+              border: Border.all(
+                color: _hex(palette.controlBorder),
+                width: _borderWidth(palette),
+              ),
             ),
             child: _labeledLine(
               palette,
@@ -2842,7 +2937,7 @@ final class _ChairsideAppState extends State<ChairsideApp>
     final idx = _selectedResetIndex < resets.length ? _selectedResetIndex : 0;
     final reset = resets[idx];
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final durLabel = _formatDuration(reset.durationSeconds);
+    final durLabel = _formatDuration(_effectiveResetSeconds(reset));
     final trackLabel = 'TRACK ${(idx + 1).toString().padLeft(2, '0')}';
     final hasAudio = reset.audio != null;
     final isCached = hasAudio && _cachedAudioUrls.contains(reset.audio!.url);
@@ -2893,7 +2988,10 @@ final class _ChairsideAppState extends State<ChairsideApp>
           decoration: BoxDecoration(
             color: _hex(palette.card),
             borderRadius: BorderRadius.circular(_radiusMd),
-            border: Border.all(color: _hex(palette.controlBorder)),
+            border: Border.all(
+              color: _hex(palette.controlBorder),
+              width: _borderWidth(palette),
+            ),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2902,7 +3000,10 @@ final class _ChairsideAppState extends State<ChairsideApp>
                 padding: const EdgeInsets.only(bottom: 12),
                 decoration: BoxDecoration(
                   border: Border(
-                    bottom: BorderSide(color: _hex(palette.controlBorder)),
+                    bottom: BorderSide(
+                      color: _hex(palette.controlBorder),
+                      width: _borderWidth(palette),
+                    ),
                   ),
                 ),
                 child: Wrap(
@@ -2946,6 +3047,7 @@ final class _ChairsideAppState extends State<ChairsideApp>
                     _stampBadge(
                       label: _mechanismLabel(reset.evidenceMechanism),
                       color: _hex(palette.accentSecondary),
+                      borderWidth: _borderWidth(palette),
                     ),
                   ],
                 ),
@@ -2956,7 +3058,10 @@ final class _ChairsideAppState extends State<ChairsideApp>
                 decoration: BoxDecoration(
                   color: _hex(palette.inset),
                   borderRadius: BorderRadius.circular(_radiusSm),
-                  border: Border.all(color: _hex(palette.controlBorder)),
+                  border: Border.all(
+                    color: _hex(palette.controlBorder),
+                    width: _borderWidth(palette),
+                  ),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -3179,6 +3284,7 @@ final class _ChairsideAppState extends State<ChairsideApp>
                                 _stampBadge(
                                   label: 'Retracted',
                                   color: _hex(palette.statusPaused),
+                                  borderWidth: _borderWidth(palette),
                                 ),
                                 const SizedBox(height: 6),
                               ],
@@ -3323,7 +3429,10 @@ final class _ChairsideAppState extends State<ChairsideApp>
                       decoration: BoxDecoration(
                         color: _hex(palette.canvas),
                         borderRadius: BorderRadius.circular(_radiusSm),
-                        border: Border.all(color: _hex(palette.controlBorder)),
+                        border: Border.all(
+                          color: _hex(palette.controlBorder),
+                          width: _borderWidth(palette),
+                        ),
                       ),
                       style: TextStyle(color: _hex(palette.primaryText)),
                     ),
@@ -3362,7 +3471,10 @@ final class _ChairsideAppState extends State<ChairsideApp>
                   decoration: BoxDecoration(
                     color: _hex(palette.canvas),
                     borderRadius: BorderRadius.circular(_radiusSm),
-                    border: Border.all(color: _hex(palette.controlBorder)),
+                    border: Border.all(
+                      color: _hex(palette.controlBorder),
+                      width: _borderWidth(palette),
+                    ),
                   ),
                   style: TextStyle(
                     fontSize: 14,
@@ -3387,7 +3499,10 @@ final class _ChairsideAppState extends State<ChairsideApp>
                   decoration: BoxDecoration(
                     color: _hex(palette.canvas),
                     borderRadius: BorderRadius.circular(_radiusSm),
-                    border: Border.all(color: _hex(palette.controlBorder)),
+                    border: Border.all(
+                      color: _hex(palette.controlBorder),
+                      width: _borderWidth(palette),
+                    ),
                   ),
                   style: TextStyle(
                     fontSize: 14,
@@ -3413,7 +3528,10 @@ final class _ChairsideAppState extends State<ChairsideApp>
                       decoration: BoxDecoration(
                         color: _hex(palette.canvas),
                         borderRadius: BorderRadius.circular(_radiusSm),
-                        border: Border.all(color: _hex(palette.controlBorder)),
+                        border: Border.all(
+                          color: _hex(palette.controlBorder),
+                          width: _borderWidth(palette),
+                        ),
                       ),
                       style: TextStyle(
                         fontSize: 14,
@@ -3429,7 +3547,10 @@ final class _ChairsideAppState extends State<ChairsideApp>
                       decoration: BoxDecoration(
                         color: _hex(palette.canvas),
                         borderRadius: BorderRadius.circular(_radiusSm),
-                        border: Border.all(color: _hex(palette.controlBorder)),
+                        border: Border.all(
+                          color: _hex(palette.controlBorder),
+                          width: _borderWidth(palette),
+                        ),
                       ),
                       style: TextStyle(
                         fontSize: 14,
@@ -3445,7 +3566,10 @@ final class _ChairsideAppState extends State<ChairsideApp>
                       decoration: BoxDecoration(
                         color: _hex(palette.canvas),
                         borderRadius: BorderRadius.circular(_radiusSm),
-                        border: Border.all(color: _hex(palette.controlBorder)),
+                        border: Border.all(
+                          color: _hex(palette.controlBorder),
+                          width: _borderWidth(palette),
+                        ),
                       ),
                       style: TextStyle(
                         fontSize: 14,
@@ -3461,7 +3585,10 @@ final class _ChairsideAppState extends State<ChairsideApp>
                       decoration: BoxDecoration(
                         color: _hex(palette.canvas),
                         borderRadius: BorderRadius.circular(_radiusSm),
-                        border: Border.all(color: _hex(palette.controlBorder)),
+                        border: Border.all(
+                          color: _hex(palette.controlBorder),
+                          width: _borderWidth(palette),
+                        ),
                       ),
                       style: TextStyle(
                         fontSize: 14,
@@ -3785,7 +3912,10 @@ final class _ChairsideAppState extends State<ChairsideApp>
           decoration: BoxDecoration(
             color: _hex(palette.canvas),
             borderRadius: BorderRadius.circular(_radiusSm),
-            border: Border.all(color: _hex(palette.controlBorder)),
+            border: Border.all(
+              color: _hex(palette.controlBorder),
+              width: _borderWidth(palette),
+            ),
           ),
           style: TextStyle(fontSize: 14, color: _hex(palette.primaryText)),
           onChanged: (value) {
@@ -3830,7 +3960,12 @@ final class _ChairsideAppState extends State<ChairsideApp>
     return Container(
       decoration: BoxDecoration(
         color: _hex(palette.dock),
-        border: Border(top: BorderSide(color: _hex(palette.controlBorder))),
+        border: Border(
+          top: BorderSide(
+            color: _hex(palette.controlBorder),
+            width: _borderWidth(palette),
+          ),
+        ),
       ),
       padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
       child: Row(
@@ -3946,109 +4081,119 @@ final class _ChairsideAppState extends State<ChairsideApp>
 
   Widget _buildSheetOverlay(ChairsidePalette palette, bool compact) {
     final isAbout = _sheet == _UtilitySheet.aboutComfort;
+    final viewInsetsBottom = MediaQuery.viewInsetsOf(context).bottom;
     return ColoredBox(
       color: const Color(0x88000000),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 560),
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(16),
-            child: Container(
-              decoration: BoxDecoration(
-                color: _hex(palette.sheet),
-                borderRadius: BorderRadius.circular(_radiusMd),
-                border: Border.all(color: _hex(palette.controlBorder)),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
-                    decoration: BoxDecoration(
-                      color: _hex(palette.dock),
-                      borderRadius: const BorderRadius.only(
-                        topLeft: Radius.circular(_radiusMd),
-                        topRight: Radius.circular(_radiusMd),
-                      ),
-                      border: Border(
-                        bottom: BorderSide(color: _hex(palette.controlBorder)),
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            isAbout
-                                ? 'About & Reading Comfort'
-                                : '988 & Support',
-                            style: TextStyle(
-                              fontFamily: 'Newsreader',
-                              fontSize: 20,
-                              fontWeight: FontWeight.w600,
-                              color: _hex(palette.primaryText),
-                            ),
+      child: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + viewInsetsBottom),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: _hex(palette.sheet),
+                  borderRadius: BorderRadius.circular(_radiusMd),
+                  border: Border.all(
+                    color: _hex(palette.controlBorder),
+                    width: _borderWidth(palette),
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+                      decoration: BoxDecoration(
+                        color: _hex(palette.dock),
+                        borderRadius: const BorderRadius.only(
+                          topLeft: Radius.circular(_radiusMd),
+                          topRight: Radius.circular(_radiusMd),
+                        ),
+                        border: Border(
+                          bottom: BorderSide(
+                            color: _hex(palette.controlBorder),
+                            width: _borderWidth(palette),
                           ),
                         ),
-                        Semantics(
-                          button: true,
-                          label: 'Close sheet',
-                          child: Container(
-                            constraints: const BoxConstraints(
-                              minHeight: 48,
-                              minWidth: 48,
-                            ),
-                            decoration: BoxDecoration(
-                              color: _hex(palette.card),
-                              borderRadius: BorderRadius.circular(_radiusSm),
-                              border: Border.all(
-                                color: _hex(palette.controlBorder),
-                              ),
-                            ),
-                            child: CupertinoButton(
-                              padding: EdgeInsets.zero,
-                              onPressed: () =>
-                                  setState(() => _sheet = _UtilitySheet.none),
-                              child: Icon(
-                                CupertinoIcons.xmark,
-                                size: 20,
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              isAbout
+                                  ? 'About & Reading Comfort'
+                                  : '988 & Support',
+                              style: TextStyle(
+                                fontFamily: 'Newsreader',
+                                fontSize: 20,
+                                fontWeight: FontWeight.w600,
                                 color: _hex(palette.primaryText),
                               ),
                             ),
                           ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (_externalLinkNotice != null)
-                          _buildNoticeBanner(
-                            palette: palette,
-                            message: _externalLinkNotice!,
-                            copyText: _externalLinkUrl,
-                            onDismiss: () => setState(() {
-                              _externalLinkNotice = null;
-                              _externalLinkUrl = null;
-                            }),
+                          Semantics(
+                            button: true,
+                            label: 'Close sheet',
+                            child: Container(
+                              constraints: const BoxConstraints(
+                                minHeight: 48,
+                                minWidth: 48,
+                              ),
+                              decoration: BoxDecoration(
+                                color: _hex(palette.card),
+                                borderRadius: BorderRadius.circular(_radiusSm),
+                                border: Border.all(
+                                  color: _hex(palette.controlBorder),
+                                  width: _borderWidth(palette),
+                                ),
+                              ),
+                              child: CupertinoButton(
+                                padding: EdgeInsets.zero,
+                                onPressed: () =>
+                                    setState(() => _sheet = _UtilitySheet.none),
+                                child: Icon(
+                                  CupertinoIcons.xmark,
+                                  size: 20,
+                                  color: _hex(palette.primaryText),
+                                ),
+                              ),
+                            ),
                           ),
-                        if (isAbout)
-                          ..._aboutComfortBody(palette, compact)
-                        else
-                          ..._supportSheetBody(palette),
-                        const SizedBox(height: 16),
-                        _primaryActionButton(
-                          palette: palette,
-                          label: 'Close',
-                          onTap: () =>
-                              setState(() => _sheet = _UtilitySheet.none),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
-                ],
+                    Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (_externalLinkNotice != null)
+                            _buildNoticeBanner(
+                              palette: palette,
+                              message: _externalLinkNotice!,
+                              copyText: _externalLinkUrl,
+                              onDismiss: () => setState(() {
+                                _externalLinkNotice = null;
+                                _externalLinkUrl = null;
+                              }),
+                            ),
+                          if (isAbout)
+                            ..._aboutComfortBody(palette, compact)
+                          else
+                            ..._supportSheetBody(palette),
+                          const SizedBox(height: 16),
+                          _primaryActionButton(
+                            palette: palette,
+                            label: 'Close',
+                            onTap: () =>
+                                setState(() => _sheet = _UtilitySheet.none),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -4064,12 +4209,18 @@ final class _ChairsideAppState extends State<ChairsideApp>
         decoration: BoxDecoration(
           color: _hex(palette.card),
           borderRadius: BorderRadius.circular(_radiusXs),
-          border: Border.all(color: _hex(palette.controlBorder)),
+          border: Border.all(
+            color: _hex(palette.controlBorder),
+            width: _borderWidth(palette),
+          ),
         ),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
           decoration: BoxDecoration(
-            border: Border.all(color: _hex(palette.controlBorder)),
+            border: Border.all(
+              color: _hex(palette.controlBorder),
+              width: _borderWidth(palette),
+            ),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.center,
@@ -4433,7 +4584,10 @@ final class _ChairsideAppState extends State<ChairsideApp>
                   decoration: BoxDecoration(
                     color: _hex(palette.canvas),
                     borderRadius: BorderRadius.circular(_radiusSm),
-                    border: Border.all(color: _hex(palette.controlBorder)),
+                    border: Border.all(
+                      color: _hex(palette.controlBorder),
+                      width: _borderWidth(palette),
+                    ),
                   ),
                   style: TextStyle(
                     fontFamily: 'JetBrains Mono',
@@ -4577,7 +4731,10 @@ final class _ChairsideAppState extends State<ChairsideApp>
       decoration: BoxDecoration(
         color: inset ? _hex(palette.inset) : _hex(palette.card),
         borderRadius: BorderRadius.circular(_radiusSm),
-        border: Border.all(color: _hex(palette.controlBorder)),
+        border: Border.all(
+          color: _hex(palette.controlBorder),
+          width: _borderWidth(palette),
+        ),
       ),
       child: child,
     );
@@ -4692,12 +4849,16 @@ final class _ChairsideAppState extends State<ChairsideApp>
     );
   }
 
-  Widget _stampBadge({required String label, required Color color}) {
+  Widget _stampBadge({
+    required String label,
+    required Color color,
+    double borderWidth = 1.0,
+  }) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(_radiusPill),
-        border: Border.all(color: color),
+        border: Border.all(color: color, width: borderWidth),
       ),
       child: Text(
         label.toUpperCase(),
@@ -4730,6 +4891,7 @@ final class _ChairsideAppState extends State<ChairsideApp>
             color: selected
                 ? _hex(palette.accentPrimary)
                 : _hex(palette.controlBorder),
+            width: _borderWidth(palette),
           ),
         ),
         child: CupertinoButton(
@@ -4770,6 +4932,7 @@ final class _ChairsideAppState extends State<ChairsideApp>
             color: selected
                 ? _hex(palette.accentPrimary)
                 : _hex(palette.controlBorder),
+            width: _borderWidth(palette),
           ),
         ),
         child: CupertinoButton(
@@ -4846,7 +5009,10 @@ final class _ChairsideAppState extends State<ChairsideApp>
       decoration: BoxDecoration(
         color: _hex(palette.card),
         borderRadius: BorderRadius.circular(_radiusSm),
-        border: Border.all(color: _hex(palette.controlBorder)),
+        border: Border.all(
+          color: _hex(palette.controlBorder),
+          width: _borderWidth(palette),
+        ),
       ),
       child: CupertinoButton(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
