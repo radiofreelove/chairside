@@ -325,9 +325,22 @@ void main() {
     expect(css.contains('overflow-wrap: anywhere;'), isTrue);
     expect(css.contains('box-shadow'), isFalse);
     expect(RegExp(r'\bp,\s*\nli,').hasMatch(css), isTrue);
+    final lastBasePauseLabelIdx = css.lastIndexOf('\n.pacer-pause-label {');
+    final inlineFlexPauseLabelIdx = css.lastIndexOf(
+      '\n.pacer-pause-label {\n  display: inline-flex;',
+    );
+    final reducedMotionIdx = css.indexOf(
+      '@media (prefers-reduced-motion: reduce)',
+    );
+    expect(lastBasePauseLabelIdx, greaterThanOrEqualTo(0));
+    expect(inlineFlexPauseLabelIdx, equals(lastBasePauseLabelIdx));
+    expect(reducedMotionIdx, greaterThan(lastBasePauseLabelIdx));
     expect(
       RegExp(
-        r'@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.pacer-pause-label,\s*\n\s*\.master-pause-pill\s*\{\s*display:\s*none;',
+        r'@media \(prefers-reduced-motion: reduce\)\s*\{\s*'
+        r'\.pacer-fill\s*\{\s*animation:\s*none;\s*transform:\s*scaleX\(0\.5\);\s*\}\s*'
+        r'#pause-all-pacers,\s*\.pacer-pause-input,\s*\.pacer-pause-label,\s*\.master-pause-pill\s*\{\s*'
+        r'display:\s*none;\s*\}\s*\}',
       ).hasMatch(css),
       isTrue,
     );
