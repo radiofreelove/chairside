@@ -58,10 +58,11 @@ void main() {
 
   final validHaptic = const HapticPattern(
     cycles: 10,
-    inhaleMs: 5833,
+    inhaleMs: 4000,
     topUpInhaleMs: 0,
-    exhaleMs: 12000,
-    pauseMs: 4167,
+    holdMs: 4000,
+    exhaleMs: 8000,
+    pauseMs: 0,
     intensityMilli: 500,
   );
 
@@ -1210,7 +1211,7 @@ void main() {
     RuleId.hapticPatternOutOfBounds: (
       pass: () => engine
           .evaluateInput(
-            RuleInput(hapticPattern: validHaptic, targetDurationSeconds: 195),
+            RuleInput(hapticPattern: validHaptic, targetDurationSeconds: 160),
           )
           .every((f) => f.ruleId != RuleId.hapticPatternOutOfBounds),
       fail: () => engine
@@ -1501,4 +1502,104 @@ void main() {
       isTrue,
     );
   });
+
+  test(
+    'HapticPattern holdMs supports 4-4-8 with pauseMs 0 and enforces bounds',
+    () {
+      const pattern = HapticPattern(
+        cycles: 10,
+        inhaleMs: 4000,
+        topUpInhaleMs: 0,
+        holdMs: 4000,
+        exhaleMs: 8000,
+        pauseMs: 0,
+        intensityMilli: 500,
+      );
+      expect(pattern.totalDurationSeconds, equals(160));
+      expect(pattern.toJson()['hold_ms'], equals(4000));
+      expect(
+        HapticPattern.fromJson(const {
+          'cycles': 10,
+          'inhale_ms': 4000,
+          'top_up_inhale_ms': 0,
+          'exhale_ms': 8000,
+          'pause_ms': 2000,
+          'intensity_milli': 500,
+        }).holdMs,
+        equals(0),
+      );
+      expect(
+        engine
+            .evaluateInput(
+              const RuleInput(
+                hapticPattern: pattern,
+                targetDurationSeconds: 160,
+              ),
+            )
+            .any((f) => f.ruleId == RuleId.hapticPatternOutOfBounds),
+        isFalse,
+      );
+
+      for (final invalid in const [
+        HapticPattern(
+          cycles: 10,
+          inhaleMs: 4000,
+          topUpInhaleMs: 0,
+          holdMs: 200,
+          exhaleMs: 8000,
+          pauseMs: 0,
+          intensityMilli: 500,
+        ),
+        HapticPattern(
+          cycles: 10,
+          inhaleMs: 4000,
+          topUpInhaleMs: 0,
+          holdMs: 13000,
+          exhaleMs: 8000,
+          pauseMs: 0,
+          intensityMilli: 500,
+        ),
+        HapticPattern(
+          cycles: 10,
+          inhaleMs: 4000,
+          topUpInhaleMs: 0,
+          holdMs: -1,
+          exhaleMs: 8000,
+          pauseMs: 2000,
+          intensityMilli: 500,
+        ),
+        HapticPattern(
+          cycles: 10,
+          inhaleMs: 4000,
+          topUpInhaleMs: 0,
+          holdMs: 0,
+          exhaleMs: 8000,
+          pauseMs: 0,
+          intensityMilli: 500,
+        ),
+        HapticPattern(
+          cycles: 10,
+          inhaleMs: 4000,
+          topUpInhaleMs: 0,
+          holdMs: 4000,
+          exhaleMs: 8000,
+          pauseMs: 200,
+          intensityMilli: 500,
+        ),
+      ]) {
+        expect(
+          engine
+              .evaluateInput(
+                RuleInput(
+                  hapticPattern: invalid,
+                  targetDurationSeconds: invalid.totalDurationSeconds,
+                ),
+              )
+              .any((f) => f.ruleId == RuleId.hapticPatternOutOfBounds),
+          isTrue,
+          reason: 'Expected hapticPatternOutOfBounds for ${invalid.toJson()}',
+        );
+      }
+    },
+  );
 }

@@ -410,7 +410,7 @@ void main() {
       ),
     );
     expect(synthExit, equals(0));
-    expect(ttsCalls, equals(22));
+    expect(ttsCalls, equals(20));
     expect(ttsVoices.every((v) => v == 'Vindemiatrix'), isTrue);
     expect(d1.audioAssets.length, equals(3));
     expect(
@@ -465,8 +465,8 @@ void main() {
       ),
     );
     expect(auditionExit, equals(0), reason: auditionErr.toString());
-    expect(ttsCalls, equals(30));
-    expect(ttsVoices.skip(22).every((v) => v == 'Sulafat'), isTrue);
+    expect(ttsCalls, equals(28));
+    expect(ttsVoices.skip(20).every((v) => v == 'Sulafat'), isTrue);
     expect(
       d1.audioAssets.values.any(
         (row) => row['voice_id'] == 'gemini-3.8-sulafat-v1',
@@ -4321,8 +4321,8 @@ void main() {
     expect(d1.audioAssets.length, equals(12));
     expect(ttsCalls, lessThan(85));
     expect(out.toString(), contains('[ttsCalls=$ttsCalls, cacheHits='));
-    expect(ttsCalls, equals(76));
-    expect(out.toString(), contains('cacheHits=142'));
+    expect(ttsCalls, equals(71));
+    expect(out.toString(), contains('cacheHits=144'));
     final firstReset =
         (jsonDecode(File('$root/config/resets_seed.json').readAsStringSync())
                 as List<Object?>)
@@ -4330,7 +4330,7 @@ void main() {
             .first;
     final expectedSha = await sha256Hex(
       utf8.encode(
-        'paced-72bpm-v3:${firstReset.transcript}:${jsonEncode(firstReset.ttsSegments.map((s) => s.toJson()).toList())}',
+        'paced-448-v4:${firstReset.transcript}:${jsonEncode(firstReset.ttsSegments.map((s) => s.toJson()).toList())}',
       ),
     );
     expect(

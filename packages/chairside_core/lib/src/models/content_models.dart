@@ -436,6 +436,7 @@ final class HapticPattern {
     required this.cycles,
     required this.inhaleMs,
     required this.topUpInhaleMs,
+    this.holdMs = 0,
     required this.exhaleMs,
     required this.pauseMs,
     required this.intensityMilli,
@@ -446,6 +447,7 @@ final class HapticPattern {
     cycles: (json['cycles']! as num).toInt(),
     inhaleMs: (json['inhale_ms']! as num).toInt(),
     topUpInhaleMs: (json['top_up_inhale_ms']! as num).toInt(),
+    holdMs: (json['hold_ms'] as num?)?.toInt() ?? 0,
     exhaleMs: (json['exhale_ms']! as num).toInt(),
     pauseMs: (json['pause_ms']! as num).toInt(),
     intensityMilli: (json['intensity_milli']! as num).toInt(),
@@ -460,10 +462,13 @@ final class HapticPattern {
   /// Optional cyclic-sigh top-up inhale in ms (`0` or `500..12000`).
   final int topUpInhaleMs;
 
+  /// Optional top-of-breath hold duration in ms (`0` or `500..12000`).
+  final int holdMs;
+
   /// Exhale duration in ms (`500..12000`).
   final int exhaleMs;
 
-  /// Quiet pause duration in ms (`500..12000`).
+  /// Quiet pause duration in ms (`0` or `500..12000`).
   final int pauseMs;
 
   /// Normalized CoreHaptics intensity multiplied by 1000 (`200..850`).
@@ -471,7 +476,8 @@ final class HapticPattern {
 
   /// Total duration in seconds across all cycles.
   int get totalDurationSeconds =>
-      ((cycles * (inhaleMs + topUpInhaleMs + exhaleMs + pauseMs)) / 1000)
+      ((cycles * (inhaleMs + topUpInhaleMs + holdMs + exhaleMs + pauseMs)) /
+              1000)
           .round();
 
   /// Serializes this pattern to JSON.
@@ -479,6 +485,7 @@ final class HapticPattern {
     'cycles': cycles,
     'inhale_ms': inhaleMs,
     'top_up_inhale_ms': topUpInhaleMs,
+    'hold_ms': holdMs,
     'exhale_ms': exhaleMs,
     'pause_ms': pauseMs,
     'intensity_milli': intensityMilli,

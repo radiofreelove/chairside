@@ -21,12 +21,17 @@ String generateSiteStylesheet(
   for (final reset in resets) {
     final p = reset.hapticPattern;
     final inhaleTotal = p.inhaleMs + p.topUpInhaleMs;
-    final cycleMs = inhaleTotal + p.exhaleMs + p.pauseMs;
+    final cycleMs = inhaleTotal + p.holdMs + p.exhaleMs + p.pauseMs;
     if (cycleMs > 0) {
-      final peakPct = ((inhaleTotal / cycleMs) * 100.0).clamp(10.0, 90.0);
-      final exhaleEndPct = (((inhaleTotal + p.exhaleMs) / cycleMs) * 100.0)
-          .clamp(peakPct + 2.0, 100.0);
+      final double tickAPct;
+      final double tickBPct;
       if (p.topUpInhaleMs > 0) {
+        final peakPct = ((inhaleTotal / cycleMs) * 100.0).clamp(10.0, 90.0);
+        final exhaleEndPct =
+            (((inhaleTotal + p.holdMs + p.exhaleMs) / cycleMs) * 100.0).clamp(
+              peakPct + 2.0,
+              100.0,
+            );
         final inhalePct = ((p.inhaleMs / cycleMs) * 100.0).clamp(
           5.0,
           peakPct - 1.5,
@@ -44,13 +49,43 @@ String generateSiteStylesheet(
   ${peakPct.toStringAsFixed(1)}% { transform: scaleX(0.95); }
   ${exhaleEndPct.toStringAsFixed(1)}% { transform: scaleX(0.28); }
 }''');
+        tickAPct = peakPct;
+        tickBPct = exhaleEndPct;
+      } else if (p.holdMs > 0) {
+        final inhaleEndPct = ((p.inhaleMs / cycleMs) * 100.0).clamp(5.0, 85.0);
+        final holdEndPct = (((p.inhaleMs + p.holdMs) / cycleMs) * 100.0).clamp(
+          inhaleEndPct + 2.0,
+          95.0,
+        );
+        final exhaleEndPct =
+            (((p.inhaleMs + p.holdMs + p.exhaleMs) / cycleMs) * 100.0).clamp(
+              holdEndPct + 2.0,
+              100.0,
+            );
+        final exhaleStop = exhaleEndPct < 99.95
+            ? '${exhaleEndPct.toStringAsFixed(1)}%, 100%'
+            : '100%';
+        pacerKeyframes.writeln('''
+@keyframes breath-${reset.id} {
+  0% { transform: scaleX(0.28); }
+  ${inhaleEndPct.toStringAsFixed(1)}% { transform: scaleX(0.94); }
+  ${holdEndPct.toStringAsFixed(1)}% { transform: scaleX(0.94); }
+  $exhaleStop { transform: scaleX(0.28); }
+}''');
+        tickAPct = inhaleEndPct;
+        tickBPct = holdEndPct;
       } else {
+        final peakPct = ((inhaleTotal / cycleMs) * 100.0).clamp(10.0, 90.0);
+        final exhaleEndPct = (((inhaleTotal + p.exhaleMs) / cycleMs) * 100.0)
+            .clamp(peakPct + 2.0, 100.0);
         pacerKeyframes.writeln('''
 @keyframes breath-${reset.id} {
   0%, 100% { transform: scaleX(0.28); }
   ${peakPct.toStringAsFixed(1)}% { transform: scaleX(0.94); }
   ${exhaleEndPct.toStringAsFixed(1)}% { transform: scaleX(0.28); }
 }''');
+        tickAPct = peakPct;
+        tickBPct = exhaleEndPct;
       }
       pacerDurationRules.writeln(
         '  #reset-${reset.id} .pacer-fill { '
@@ -58,10 +93,10 @@ String generateSiteStylesheet(
         'animation-duration: ${_formatCycleSeconds(cycleMs)}s; }',
       );
       pacerTickRules.writeln(
-        '#reset-${reset.id} .pacer-tick-a { left: ${peakPct.toStringAsFixed(1)}%; }',
+        '#reset-${reset.id} .pacer-tick-a { left: ${tickAPct.toStringAsFixed(1)}%; }',
       );
       pacerTickRules.writeln(
-        '#reset-${reset.id} .pacer-tick-b { left: ${exhaleEndPct.toStringAsFixed(1)}%; }',
+        '#reset-${reset.id} .pacer-tick-b { left: ${tickBPct.toStringAsFixed(1)}%; }',
       );
     }
   }

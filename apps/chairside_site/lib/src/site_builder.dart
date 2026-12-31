@@ -2071,6 +2071,11 @@ final class ChairsideSiteBuilder {
     if (topSec != null) {
       return 'Breathing guide: ${inSec}s+${topSec}s in, ${exSec}s out, ${restSec}s rest';
     }
+    if (p.holdMs > 0) {
+      final holdSec = _formatTimingSeconds(p.holdMs);
+      final restSuffix = p.pauseMs > 0 ? ', ${restSec}s rest' : '';
+      return 'Breathing guide: ${inSec}s in, ${holdSec}s hold, ${exSec}s out$restSuffix';
+    }
     return 'Breathing guide: ${inSec}s in, ${exSec}s out, ${restSec}s rest';
   }
 
