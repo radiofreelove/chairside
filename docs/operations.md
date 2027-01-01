@@ -1,7 +1,7 @@
 # Operations
 
 Scheduled GitHub Actions workflows run under read-only default tokens and `main`-only Environments:
-- `daily-edition.yml`: dispatched daily at `11:30 UTC` (`3:30 a.m. PST` / `4:30 a.m. PDT`) by the `chairside-cron` Cloudflare Worker (`edge/cron_worker.js`, `observability.enabled = false`) via `workflow_dispatch` so the morning edition lands before 8:00 a.m. Pacific while UTC and Pacific calendar dates match year-round; GitHub's `08:17 UTC` `schedule` trigger stays enabled as a zero-spend fallback passing `--skip-if-published-today` (scheduled runs execute only when `AUTOPUBLISH_ENABLED == 'true'`; manual `workflow_dispatch` runs anytime in dry-run or live mode)
+- `daily-edition.yml`: dispatched daily at `11:30 UTC` (`3:30 a.m. PST` / `4:30 a.m. PDT`) by the `chairside-cron` Cloudflare Worker (`edge/cron_worker.js`, `observability.enabled = false`) via `workflow_dispatch` so the morning edition lands before 8:00 a.m. Pacific while UTC and Pacific calendar dates match year-round; GitHub's `12:17 UTC` `schedule` trigger stays enabled as a zero-spend fallback passing `--skip-if-published-today` (scheduled runs execute only when `AUTOPUBLISH_ENABLED == 'true'`; manual `workflow_dispatch` runs anytime in dry-run or live mode)
 - `grant-watchdog.yml`: Mondays at `10:17 UTC`
 - `spend-watchdog.yml`: daily at `22:15 UTC`
 - `site-deploy.yml`: on push to `main` when `SITE_AUTODEPLOY_ENABLED=true`
