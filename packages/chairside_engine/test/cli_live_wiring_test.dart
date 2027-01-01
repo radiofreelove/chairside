@@ -4102,6 +4102,77 @@ void main() {
     expect((scopeRes.stdout as String).trim(), equals('should_smoke=true'));
   });
 
+  test('tool/ios_scope.sh triggers on iOS CI config edits and skips docs-only and stitch/* branches', () async {
+    final repoDir = Directory.systemTemp.createTempSync(
+      'chairside-ios-scope-matrix-',
+    );
+    addTearDown(() => repoDir.deleteSync(recursive: true));
+    final scopeScript = '$root/tool/ios_scope.sh';
+
+    Future<void> runGit(List<String> args) async {
+      final res = await Process.run(
+        'git',
+        args,
+        workingDirectory: repoDir.path,
+      );
+      expect(
+        res.exitCode,
+        equals(0),
+        reason: 'git ${args.join(' ')} failed: ${res.stderr}',
+      );
+    }
+
+    Future<String> runScope(String headRef) async {
+      final res = await Process.run(
+        scopeScript,
+        const [],
+        workingDirectory: repoDir.path,
+        environment: {'GITHUB_HEAD_REF': headRef, 'GITHUB_BASE_REF': 'main'},
+      );
+      expect(res.exitCode, equals(0), reason: '${res.stderr}');
+      return (res.stdout as String).trim();
+    }
+
+    void writeFile(String relativePath, String content) {
+      final file = File('${repoDir.path}/$relativePath');
+      file.parent.createSync(recursive: true);
+      file.writeAsStringSync(content);
+    }
+
+    await runGit(['init', '-b', 'main']);
+    await runGit(['config', 'user.email', 'test@example.com']);
+    await runGit(['config', 'user.name', 'Test']);
+    writeFile('README.md', '# Baseline\n');
+    await runGit(['add', 'README.md']);
+    await runGit(['commit', '-m', 'init']);
+    await runGit(['update-ref', 'refs/remotes/origin/main', 'HEAD']);
+
+    await runGit(['checkout', '-b', 'chore/ios-workflow']);
+    writeFile('.github/workflows/ios-release.yml', 'name: iOS Release\n');
+    await runGit(['add', '.github/workflows/ios-release.yml']);
+    await runGit(['commit', '-m', 'workflow change']);
+    expect(await runScope('chore/ios-workflow'), equals('should_smoke=true'));
+    expect(await runScope('stitch/ios-workflow'), equals('should_smoke=false'));
+
+    await runGit(['checkout', '-B', 'chore/scope-script', 'origin/main']);
+    writeFile('tool/ios_scope.sh', '#!/usr/bin/env bash\n');
+    await runGit(['add', 'tool/ios_scope.sh']);
+    await runGit(['commit', '-m', 'scope edit']);
+    expect(await runScope('chore/scope-script'), equals('should_smoke=true'));
+
+    await runGit(['checkout', '-B', 'chore/host-lock', 'origin/main']);
+    writeFile('config/ios_host_lock.json', '{}\n');
+    await runGit(['add', 'config/ios_host_lock.json']);
+    await runGit(['commit', '-m', 'lock edit']);
+    expect(await runScope('chore/host-lock'), equals('should_smoke=true'));
+
+    await runGit(['checkout', '-B', 'docs/faq-update', 'origin/main']);
+    writeFile('docs/faq.md', '# FAQ\n');
+    await runGit(['add', 'docs/faq.md']);
+    await runGit(['commit', '-m', 'docs edit']);
+    expect(await runScope('docs/faq-update'), equals('should_smoke=false'));
+  });
+
   test('bootstrap-resets releases HTTP 429 reservations, redacts key, recovers after 4 retries, and keeps HTTP 503 reserved', () async {
     final d1 = InMemoryD1Database();
     var calls = 0;

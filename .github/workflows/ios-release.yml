@@ -35,32 +35,72 @@ jobs:
         run: ./tool/ios_scope.sh >> "$GITHUB_OUTPUT"
 
   pr-packaging-smoke:
-    name: iOS simulator packaging smoke
+    name: iOS simulator and device packaging smoke
     needs: scope
     if: github.event_name == 'pull_request' && !startsWith(github.head_ref, 'stitch/') && needs.scope.outputs.should_smoke == 'true'
-    runs-on: macos-15-intel
+    runs-on: xcode-27
     timeout-minutes: 20
     env:
-      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Verify Xcode 27.2 and iOS 27 SDK
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          SDK_VERSION=$(xcrun --sdk iphoneos --show-sdk-version)
+          printf 'iphoneos SDK: %s\n' "$SDK_VERSION"
+          SDK_MAJOR="${SDK_VERSION%%.*}"
+          case "$SDK_MAJOR" in
+            ''|*[!0-9]*)
+              echo "ERROR: Unable to parse iphoneos SDK major version from ${SDK_VERSION}."
+              exit 1
+              ;;
+          esac
+          if [ "$SDK_MAJOR" -lt 27 ]; then
+            echo "ERROR: Expected iphoneos SDK major version >= 27, got ${SDK_VERSION}."
+            exit 1
+          fi
       - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc
         with:
           flutter-version: "3.50.0"
           channel: stable
           cache: true
       - run: flutter pub get --enforce-lockfile
-      - run: flutter build ios --simulator --no-codesign
+      - name: Build iOS simulator bundle without codesigning
         working-directory: apps/chairside_app
+        run: flutter build ios --simulator --no-codesign
+      - name: Build iOS release device bundle without codesigning
+        working-directory: apps/chairside_app
+        run: flutter build ios --release --no-codesign
 
   testflight-release:
     name: TestFlight release upload
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 20
     environment: ios-release
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Verify Xcode 27.2 and iOS 27 SDK
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          SDK_VERSION=$(xcrun --sdk iphoneos --show-sdk-version)
+          printf 'iphoneos SDK: %s\n' "$SDK_VERSION"
+          SDK_MAJOR="${SDK_VERSION%%.*}"
+          case "$SDK_MAJOR" in
+            ''|*[!0-9]*)
+              echo "ERROR: Unable to parse iphoneos SDK major version from ${SDK_VERSION}."
+              exit 1
+              ;;
+          esac
+          if [ "$SDK_MAJOR" -lt 27 ]; then
+            echo "ERROR: Expected iphoneos SDK major version >= 27, got ${SDK_VERSION}."
+            exit 1
+          fi
       - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc
         with:
           flutter-version: "3.50.0"

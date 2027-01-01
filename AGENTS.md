@@ -16,4 +16,4 @@ This file governs autonomous maintenance by Google Antigravity and bounded polis
 ## Two-Lane Stitch Loops Governance
 
 - Lane A (Dart, A2UI, Jaspr, Flutter UI, rules, and docs): consolidate 5 to 10 orthogonal PRs per wave with zero overlapping file edits. Never triggers macOS runners.
-- Lane B (`pubspec.lock`, `assets/**`, or owner-approved `ios/**`): runs `macos-15` Xcode 26.3 simulator smoke via `ios-release.yml`. Manual TestFlight uploads run exclusively on `macos-26` via `workflow_dispatch` from `main`.
+- Lane B (`pubspec.lock`, `assets/**`, or owner-approved `ios/**` and iOS CI config): runs `xcode-27` Xcode 27.2 simulator and `iphoneos` release packaging smoke via `ios-release.yml`. Manual TestFlight uploads run exclusively on `xcode-27` (Xcode 27.2, iOS 27.2 SDK) via `workflow_dispatch` from `main`.
