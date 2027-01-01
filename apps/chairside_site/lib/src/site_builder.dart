@@ -145,6 +145,8 @@ final class ChairsideSiteBuilder {
               .length,
           totalLifelines: lifelines.length,
           editionDate: editionDate,
+          checkTimeLabel: edition?.pacificCheckTimeLabel,
+          isCarryoverQuietDay: edition?.isCarryoverQuietDay ?? false,
         ),
       ),
       'field-guide/index.html': _pageShell(
@@ -451,6 +453,8 @@ final class ChairsideSiteBuilder {
     required int openCount,
     required int totalLifelines,
     required String editionDate,
+    String? checkTimeLabel,
+    bool isCarryoverQuietDay = false,
   }) {
     final isQuietDay = stories.isEmpty;
     final leadStory = stories.isNotEmpty ? stories.first : null;
@@ -467,7 +471,11 @@ final class ChairsideSiteBuilder {
         attributes: const {'aria-labelledby': 'opener-heading'},
         children: [
           p(classes: 'mono-kicker', [
-            Component.text('Morning Edition - $shortDate PT'),
+            Component.text(
+              checkTimeLabel != null
+                  ? 'Morning Edition - $shortDate PT - Checked $checkTimeLabel'
+                  : 'Morning Edition - $shortDate PT',
+            ),
           ]),
           h1(id: 'opener-heading', classes: 'text-display-lg ink-primary', [
             Component.text(
@@ -530,6 +538,22 @@ final class ChairsideSiteBuilder {
         attributes: const {'aria-labelledby': 'dispatch-heading'},
         children: [
           div(classes: 'lead-column stack-lg', [
+            if (isCarryoverQuietDay)
+              div(classes: 'pine-callout', [
+                p(classes: 'mono-kicker mono-kicker-pine', [
+                  Component.text(
+                    "TODAY'S CHECK COMPLETE - $shortDate"
+                    "${checkTimeLabel != null ? ', $checkTimeLabel' : ' PT'}",
+                  ),
+                ]),
+                p(classes: 'text-body-md ink-primary', [
+                  Component.text(
+                    stories.any((story) => !story.retracted)
+                        ? 'Checked 17 primary medical and support sources this morning; no new trials or advisories met publication criteria today. Recent verified dispatches from the past 14 days remain below.'
+                        : 'Checked 17 primary medical and support sources this morning; no new trials or advisories met publication criteria today.',
+                  ),
+                ]),
+              ]),
             if (leadStory != null)
               _buildDispatchCard(
                 story: leadStory,
@@ -2085,18 +2109,8 @@ final class ChairsideSiteBuilder {
     return '${mins.toString().padLeft(2, '0')}:${secs.toString().padLeft(2, '0')}';
   }
 
-  DateTime _toUsPacific(DateTime instant) {
-    final utc = instant.toUtc();
-    final year = utc.year;
-    final march1 = DateTime.utc(year, 3, 1);
-    final secondSundayMarch = 8 + ((7 - march1.weekday) % 7);
-    final dstStartUtc = DateTime.utc(year, 3, secondSundayMarch, 10, 0);
-    final nov1 = DateTime.utc(year, 11, 1);
-    final firstSundayNov = 1 + ((7 - nov1.weekday) % 7);
-    final dstEndUtc = DateTime.utc(year, 11, firstSundayNov, 9, 0);
-    final isDst = !utc.isBefore(dstStartUtc) && utc.isBefore(dstEndUtc);
-    return utc.subtract(Duration(hours: isDst ? 7 : 8));
-  }
+  DateTime _toUsPacific(DateTime instant) =>
+      EditionPayload.toUsPacific(instant);
 
   String _formatIsoDate(DateTime dt) =>
       '${dt.year.toString().padLeft(4, '0')}-'

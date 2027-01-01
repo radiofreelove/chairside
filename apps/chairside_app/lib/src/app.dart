@@ -954,18 +954,8 @@ final class _ChairsideAppState extends State<ChairsideApp>
 
   bool _stackCompact(double width, double scale) => width < 360 || scale > 1.4;
 
-  DateTime _toUsPacific(DateTime instant) {
-    final utc = instant.toUtc();
-    final year = utc.year;
-    final march1 = DateTime.utc(year, 3, 1);
-    final secondSundayMarch = 8 + ((7 - march1.weekday) % 7);
-    final dstStartUtc = DateTime.utc(year, 3, secondSundayMarch, 10, 0);
-    final nov1 = DateTime.utc(year, 11, 1);
-    final firstSundayNov = 1 + ((7 - nov1.weekday) % 7);
-    final dstEndUtc = DateTime.utc(year, 11, firstSundayNov, 9, 0);
-    final isDst = !utc.isBefore(dstStartUtc) && utc.isBefore(dstEndUtc);
-    return utc.subtract(Duration(hours: isDst ? 7 : 8));
-  }
+  DateTime _toUsPacific(DateTime instant) =>
+      EditionPayload.toUsPacific(instant);
 
   String _editionDateFor(EditionPayload payload) {
     final pt = _toUsPacific(payload.publishedAt);
@@ -1921,6 +1911,17 @@ final class _ChairsideAppState extends State<ChairsideApp>
           ),
         ),
         const SizedBox(height: 8),
+        if (_liveEdition != null) ...[
+          Text(
+            'Edition ${_editionDateFor(_liveEdition!)} - Checked ${_liveEdition!.pacificCheckTimeLabel}',
+            style: TextStyle(
+              fontFamily: 'JetBrains Mono',
+              fontSize: 12,
+              color: _hex(palette.secondaryText),
+            ),
+          ),
+          const SizedBox(height: 6),
+        ],
         if (widget.editionClient != null) ...[
           _outlinedActionButton(
             palette: palette,
@@ -2055,8 +2056,36 @@ final class _ChairsideAppState extends State<ChairsideApp>
               ],
             ),
           )
-        else
+        else ...[
+          if (_liveEdition != null && _liveEdition!.isCarryoverQuietDay)
+            _paperCard(
+              palette,
+              inset: true,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    "TODAY'S CHECK COMPLETE - ${_editionDateFor(_liveEdition!)}, ${_liveEdition!.pacificCheckTimeLabel}",
+                    style: TextStyle(
+                      fontFamily: 'JetBrains Mono',
+                      fontSize: 12,
+                      color: _hex(palette.accentSecondary),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Checked 17 primary medical and support sources this morning; no new trials or advisories met publication criteria today. Recent verified dispatches from the past 14 days remain below.',
+                    style: TextStyle(
+                      fontSize: 15,
+                      height: 1.5,
+                      color: _hex(palette.primaryText),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           for (final story in ordered) _buildStoryCard(palette, story, compact),
+        ],
         for (final drop in _activeDrops) _buildDropCard(palette, drop),
         if (_activeCorrections.isNotEmpty)
           _paperCard(

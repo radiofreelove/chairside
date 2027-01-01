@@ -229,6 +229,12 @@ final class _RunCommand extends Command<int> {
       ..addOption(
         'out-envelope',
         help: 'Optional path to write the newly signed edition envelope JSON.',
+      )
+      ..addFlag(
+        'skip-if-published-today',
+        defaultsTo: false,
+        negatable: false,
+        help: 'Exits 0 without polling sources or Gemini if today UTC edition already exists in D1.',
       );
   }
 
@@ -245,6 +251,7 @@ final class _RunCommand extends Command<int> {
   Future<int> run() => _pipeline.runDailyEdition(
     dryRun: argResults!.flag('dry-run'),
     outEnvelopePath: argResults!.option('out-envelope'),
+    skipIfPublishedToday: argResults!.flag('skip-if-published-today'),
   );
 }
 

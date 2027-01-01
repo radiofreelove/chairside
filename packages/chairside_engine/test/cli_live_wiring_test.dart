@@ -4468,4 +4468,170 @@ void main() {
       equals('paused'),
     );
   });
+
+  test('run --no-dry-run --skip-if-published-today exits 0 with zero HTTP/Gemini calls when today edition exists', () async {
+    final d1 = InMemoryD1Database();
+    d1.editions['2026-12-28'] = {
+      'edition_date': '2026-12-28',
+      'published_at': '2026-12-28T11:32:00.000Z',
+      'key_id': 'test-key-1',
+      'payload_sha256': 'abc',
+      'envelope_json': '{}',
+    };
+    final outDir = Directory.systemTemp.createTempSync('chairside-skip-today-');
+    addTearDown(() => outDir.deleteSync(recursive: true));
+    final outEnvelopePath = '${outDir.path}/latest.json';
+
+    var httpCalls = 0;
+    var geminiCalls = 0;
+    final out = StringBuffer();
+    final err = StringBuffer();
+    final exit = await runEngineCli(
+      [
+        'run',
+        '--no-dry-run',
+        '--skip-if-published-today',
+        '--out-envelope',
+        outEnvelopePath,
+      ],
+      repoRoot: root,
+      out: out,
+      err: err,
+      dependencies: EngineDependencies(
+        d1: d1,
+        safeHttp: SafeHttpClient(
+          lookup: (_) async => [InternetAddress('93.184.216.34')],
+          client: MockClient((_) async {
+            httpCalls++;
+            return http.Response('unexpected', 500);
+          }),
+        ),
+        geminiHttpClient: MockClient((_) async {
+          geminiCalls++;
+          return http.Response('unexpected', 500);
+        }),
+        keySet: testKeySet,
+        clock: () => fixedNow,
+        environment: {
+          'GEMINI_API_KEY': 'gemini-test-key',
+          'EDITION_SIGNING_KEY': testPem,
+          'CLOUDFLARE_ACCOUNT_ID': 'acct-test',
+          'CLOUDFLARE_API_TOKEN': 'cf-token-test',
+        },
+      ),
+    );
+    expect(exit, equals(0), reason: err.toString());
+    expect(out.toString(), contains('already published'));
+    expect(httpCalls, equals(0));
+    expect(geminiCalls, equals(0));
+    expect(d1.spendLedger, isEmpty);
+    expect(File(outEnvelopePath).existsSync(), isFalse);
+
+    // Without an existing row for 2026-12-29, --skip-if-published-today runs
+    // normally and produces a carryover quiet-day summary when zero new items pass.
+    final nextDay = DateTime.utc(2026, 12, 29, 11, 32, 0);
+    d1.publishedItems['story-carry-1'] = {
+      'item_id': 'story-carry-1',
+      'item_kind': 'story',
+      'edition_date': '2026-12-28',
+      'item_json': jsonEncode({
+        'id': 'story-carry-1',
+        'badge': 'Phase 3 trial',
+        'headline': 'Earlier verified trial result.',
+        'why_it_matters': 'Summary.',
+        'evidence_stage': 'phase_3_rct',
+        'takeaways': const <Object?>[],
+        'how_it_works': 'Study design.',
+        'whats_missing': 'Follow-up ongoing.',
+        'source_url': 'https://www.cancer.gov/',
+        'source_credit': 'NCI',
+        'glossary': const <Object?>[],
+        'published_date': '2026-12-28',
+      }),
+      'a2ui_surface_json': '{}',
+      'audit_json': '{}',
+      'status': 'active',
+      'created_at': fixedNow.toIso8601String(),
+      'updated_at': fixedNow.toIso8601String(),
+    };
+    final cfHttp = MockClient((req) async {
+      if (req.url.path.endsWith('/assets-upload-session')) {
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'result': {'jwt': 'tok', 'buckets': <Object?>[]},
+          }),
+          200,
+        );
+      }
+      if (req.url.path.endsWith('/settings')) {
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'result': {
+              'observability': {'enabled': false},
+            },
+          }),
+          200,
+        );
+      }
+      if (req.method == 'PUT' && req.url.path.contains('/workers/scripts/')) {
+        return http.Response(jsonEncode({'success': true}), 200);
+      }
+      return http.Response('not found', 404);
+    });
+    var nextDayCalls = 0;
+    final nextDayOut = StringBuffer();
+    final nextDayErr = StringBuffer();
+    final nextDayExit = await runEngineCli(
+      [
+        'run',
+        '--no-dry-run',
+        '--skip-if-published-today',
+        '--out-envelope',
+        outEnvelopePath,
+      ],
+      repoRoot: root,
+      out: nextDayOut,
+      err: nextDayErr,
+      dependencies: EngineDependencies(
+        d1: d1,
+        safeHttp: SafeHttpClient(
+          lookup: (_) async => [InternetAddress('93.184.216.34')],
+          client: MockClient((_) async {
+            nextDayCalls++;
+            return http.Response('<rss><channel></channel></rss>', 200);
+          }),
+        ),
+        geminiHttpClient: MockClient(
+          (_) async => _geminiTextResponse({
+            'keep': false,
+            'drop_reason': 'not_applicable',
+          }),
+        ),
+        cloudflareHttpClient: cfHttp,
+        keySet: testKeySet,
+        clock: () => nextDay,
+        apiSpacing: Duration.zero,
+        ncbiSpacing: Duration.zero,
+        maxItemsPerSource: 1,
+        environment: {
+          'GEMINI_API_KEY': 'gemini-test-key',
+          'EDITION_SIGNING_KEY': testPem,
+          'CLOUDFLARE_ACCOUNT_ID': 'acct-test',
+          'CLOUDFLARE_API_TOKEN': 'cf-token-test',
+        },
+      ),
+    );
+    expect(nextDayExit, equals(0), reason: nextDayErr.toString());
+    expect(nextDayCalls, greaterThan(0));
+    expect(File(outEnvelopePath).existsSync(), isTrue);
+    final decodedNext = await EditionVerifier(keySet: testKeySet)
+        .verifyAndDecode(
+          rawEnvelopeBytes: File(outEnvelopePath).readAsBytesSync(),
+        );
+    expect(decodedNext.editionDate, equals('2026-12-29'));
+    expect(decodedNext.isCarryoverQuietDay, isTrue);
+    expect(decodedNext.summary, contains('Checked 17 sources at 3:32 a.m. PT'));
+  });
 }

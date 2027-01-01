@@ -271,6 +271,7 @@ final class PracticalDrop {
     required this.sourceUrl,
     this.retracted = false,
     this.correctionNote,
+    this.publishedDate,
   });
 
   /// Parses a practical drop from JSON.
@@ -283,6 +284,7 @@ final class PracticalDrop {
     sourceUrl: json['source_url']! as String,
     retracted: json['retracted'] as bool? ?? false,
     correctionNote: json['correction_note'] as String?,
+    publishedDate: json['published_date'] as String?,
   );
 
   /// Stable drop identifier.
@@ -309,6 +311,9 @@ final class PracticalDrop {
   /// Public retraction or correction note (`<= 80` words).
   final String? correctionNote;
 
+  /// Calendar publication date (`YYYY-MM-DD`) when known.
+  final String? publishedDate;
+
   /// Serializes this drop to JSON.
   Map<String, Object?> toJson() => {
     'id': id,
@@ -319,6 +324,7 @@ final class PracticalDrop {
     'source_url': sourceUrl,
     if (retracted) 'retracted': retracted,
     if (correctionNote != null) 'correction_note': correctionNote,
+    if (publishedDate != null) 'published_date': publishedDate,
   };
 }
 
@@ -876,6 +882,55 @@ final class EditionPayload {
 
   /// Standard A2UI v1.0 message envelopes compiled for this edition.
   final List<Map<String, Object?>> a2uiSurfaces;
+
+  /// Converts [instant] to US Pacific local wall-clock components (PST/PDT).
+  static DateTime toUsPacific(DateTime instant) {
+    final utc = instant.toUtc();
+    final year = utc.year;
+    final march1 = DateTime.utc(year, 3, 1);
+    final secondSundayMarch = 8 + ((7 - march1.weekday) % 7);
+    final dstStartUtc = DateTime.utc(year, 3, secondSundayMarch, 10, 0);
+    final nov1 = DateTime.utc(year, 11, 1);
+    final firstSundayNov = 1 + ((7 - nov1.weekday) % 7);
+    final dstEndUtc = DateTime.utc(year, 11, firstSundayNov, 9, 0);
+    final isDst = !utc.isBefore(dstStartUtc) && utc.isBefore(dstEndUtc);
+    return utc.subtract(Duration(hours: isDst ? 7 : 8));
+  }
+
+  /// Formats [instant] in 12-hour US Pacific time (for example `3:30 a.m. PT`).
+  static String formatPacificTime(DateTime instant) {
+    final pt = toUsPacific(instant);
+    final hour12 = pt.hour % 12 == 0 ? 12 : pt.hour % 12;
+    final minute = pt.minute.toString().padLeft(2, '0');
+    final period = pt.hour < 12 ? 'a.m.' : 'p.m.';
+    return '$hour12:$minute $period PT';
+  }
+
+  /// Pacific check time derived from [publishedAt].
+  String get pacificCheckTimeLabel => formatPacificTime(publishedAt);
+
+  /// Count of non-retracted stories in this edition window.
+  int get activeStoryCount => stories.where((s) => !s.retracted).length;
+
+  /// Count of non-retracted practical drops in this edition window.
+  int get activeDropCount => drops.where((d) => !d.retracted).length;
+
+  /// Count of non-retracted stories published on [editionDate].
+  int get newTodayStoryCount => stories
+      .where(
+        (s) => !s.retracted && (s.publishedDate ?? editionDate) == editionDate,
+      )
+      .length;
+
+  /// Count of non-retracted drops published on [editionDate].
+  int get newTodayDropCount =>
+      drops.where((d) => !d.retracted && d.publishedDate == editionDate).length;
+
+  /// Whether this edition carries forward active items with zero new items today.
+  bool get isCarryoverQuietDay =>
+      (activeStoryCount > 0 || activeDropCount > 0) &&
+      newTodayStoryCount == 0 &&
+      newTodayDropCount == 0;
 
   /// Serializes this payload to JSON.
   Map<String, Object?> toJson() => {

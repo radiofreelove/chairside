@@ -2175,6 +2175,115 @@ void main() {
       expect(sentArgs?['pauseMs'], equals(0));
     },
   );
+
+  testWidgets(
+    'renders Pacific check timestamp and Today Check Complete card on carryover quiet day',
+    (tester) async {
+      final tmpCarry = Directory.systemTemp.createTempSync('chairside_carry_');
+      addTearDown(() => tmpCarry.deleteSync(recursive: true));
+
+      final carryClient = await _mockEditionClient(
+        EditionPayload(
+          editionDate: '2027-01-01',
+          publishedAt: DateTime.utc(2027, 1, 1, 11, 32),
+          summary: 'Carryover check.',
+          stories: const [
+            ResearchStory(
+              id: 'carry-1',
+              badge: 'Phase 3 trial',
+              headline: 'Carried forward trial headline.',
+              whyItMatters: 'Plain summary.',
+              evidenceStage: EvidenceStage.phase3Rct,
+              takeaways: [],
+              howItWorks: 'Randomized trial.',
+              whatsMissing: 'Follow-up ongoing.',
+              sourceUrl: 'https://www.cancer.gov/',
+              sourceCredit: 'NCI',
+              glossary: [],
+              publishedDate: '2026-12-31',
+            ),
+          ],
+          drops: const [],
+          lifelines: const [],
+          resets: const [],
+          corrections: const [],
+        ),
+      );
+      await tester.pumpWidget(
+        ChairsideApp(
+          hostBridge: FakeHostBridge(
+            cachesDir: '${tmpCarry.path}/caches',
+            supportDir: '${tmpCarry.path}/support',
+          ),
+          seedBundle: ChairsideSeedBundle.builtIn(),
+          editionClient: carryClient,
+        ),
+      );
+      await _settleIo(tester);
+
+      expect(
+        find.text('Edition 2027-01-01 - Checked 3:32 a.m. PT'),
+        findsOneWidget,
+      );
+      expect(
+        find.text("TODAY'S CHECK COMPLETE - 2027-01-01, 3:32 a.m. PT"),
+        findsOneWidget,
+      );
+
+      final tmpActive = Directory.systemTemp.createTempSync(
+        'chairside_active_',
+      );
+      addTearDown(() => tmpActive.deleteSync(recursive: true));
+      final activeClient = await _mockEditionClient(
+        EditionPayload(
+          editionDate: '2027-01-01',
+          publishedAt: DateTime.utc(2027, 1, 1, 11, 35),
+          summary: 'Fresh day.',
+          stories: const [
+            ResearchStory(
+              id: 'fresh-1',
+              badge: 'Phase 3 trial',
+              headline: 'Fresh same-day trial headline.',
+              whyItMatters: 'Plain summary.',
+              evidenceStage: EvidenceStage.phase3Rct,
+              takeaways: [],
+              howItWorks: 'Randomized trial.',
+              whatsMissing: 'Follow-up ongoing.',
+              sourceUrl: 'https://www.cancer.gov/',
+              sourceCredit: 'NCI',
+              glossary: [],
+              publishedDate: '2027-01-01',
+            ),
+          ],
+          drops: const [],
+          lifelines: const [],
+          resets: const [],
+          corrections: const [],
+        ),
+      );
+      await tester.pumpWidget(
+        ChairsideApp(
+          key: const ValueKey('active-edition-test'),
+          hostBridge: FakeHostBridge(
+            cachesDir: '${tmpActive.path}/caches',
+            supportDir: '${tmpActive.path}/support',
+          ),
+          seedBundle: ChairsideSeedBundle.builtIn(),
+          editionClient: activeClient,
+        ),
+      );
+      await _settleIo(tester);
+
+      expect(
+        find.text('Edition 2027-01-01 - Checked 3:35 a.m. PT'),
+        findsOneWidget,
+      );
+      expect(
+        find.text("TODAY'S CHECK COMPLETE - 2027-01-01, 3:35 a.m. PT"),
+        findsNothing,
+      );
+    },
+  );
 }
 
 final class _DelayedStorageHostBridge implements HostBridge {
