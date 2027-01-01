@@ -39,12 +39,16 @@ jobs:
           EDITION_SIGNING_KEY: ${{ secrets.EDITION_SIGNING_KEY }}
         run: |
           rm -f /tmp/chairside-signed-edition.json
+          SKIP_FLAG=""
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            SKIP_FLAG="--skip-if-published-today"
+          fi
           if [ "$AUTOPUBLISH_ENABLED" = "true" ]; then
-            dart run chairside_engine run --no-dry-run --out-envelope /tmp/chairside-signed-edition.json
+            dart run chairside_engine run --no-dry-run $SKIP_FLAG --out-envelope /tmp/chairside-signed-edition.json
             if [ -s /tmp/chairside-signed-edition.json ]; then
               dart run chairside_site --edition-envelope /tmp/chairside-signed-edition.json
               dart run chairside_engine deploy-site --target production --site-dir apps/chairside_site/build/site
             fi
           else
-            dart run chairside_engine run --dry-run
+            dart run chairside_engine run --dry-run $SKIP_FLAG
           fi

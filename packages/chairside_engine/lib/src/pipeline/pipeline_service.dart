@@ -976,6 +976,7 @@ final class ChairsidePipelineService {
                   sourceUrl: d.sourceUrl,
                   retracted: isRetract,
                   correctionNote: cleanNote,
+                  publishedDate: d.publishedDate,
                 );
               })
               .toList(growable: false);
@@ -1087,6 +1088,7 @@ final class ChairsidePipelineService {
   Future<int> runDailyEdition({
     required bool dryRun,
     String? outEnvelopePath,
+    bool skipIfPublishedToday = false,
   }) async {
     final registry = SourceRegistry.fromFile(
       p.join(repoRoot, 'config', 'sources.json'),
@@ -1126,6 +1128,16 @@ final class ChairsidePipelineService {
     } else {
       await repo.ensureSchemaAndSeeds(repoRoot: repoRoot, nowUtc: startedAt);
       await repo.purgeExpiredSourceText(startedAt);
+    }
+    if (skipIfPublishedToday) {
+      final existing = await repo.getEditionByDate(editionDate);
+      if (existing != null) {
+        _out.writeln(
+          'Edition $editionDate already published at ${existing.publishedAt}; '
+          'skipping duplicate scheduled run (spend=0 micro_usd).',
+        );
+        return 0;
+      }
     }
 
     final sourceLookback = <String, int>{
@@ -1382,6 +1394,7 @@ final class ChairsidePipelineService {
               body: (draftJson['body'] as String? ?? '').trim(),
               skepticNote: (draftJson['skeptic_note'] as String? ?? '').trim(),
               sourceUrl: candidate.url,
+              publishedDate: editionDate,
             );
             stage5Findings = _rules.evaluateDrop(
               drop,
@@ -1901,6 +1914,7 @@ final class ChairsidePipelineService {
               item.status == 'retracted') &&
           drops.length < 4) {
         final patched = Map<String, Object?>.from(decoded);
+        patched.putIfAbsent('published_date', () => item.editionDate);
         if (item.status == 'retracted' || patched['retracted'] == true) {
           final note = (patched['correction_note'] as String?)?.trim();
           final notice = (note != null && note.isNotEmpty)
@@ -1983,12 +1997,26 @@ final class ChairsidePipelineService {
             .readAsStringSync(),
       ) as Map<String, Object?>,
     );
+    final editionDate = _isoDate(publishedAt);
+    final checkTime = EditionPayload.formatPacificTime(publishedAt);
+    final activeStoryCount = stories.where((s) => !s.retracted).length;
+    final newStoriesToday = stories
+        .where(
+          (s) =>
+              !s.retracted && (s.publishedDate ?? editionDate) == editionDate,
+        )
+        .length;
+    final newDropsToday = drops
+        .where((d) => !d.retracted && d.publishedDate == editionDate)
+        .length;
     final basePayload = EditionPayload(
-      editionDate: _isoDate(publishedAt),
+      editionDate: editionDate,
       publishedAt: publishedAt,
       summary: stories.isEmpty
-          ? 'No active research dispatches in the current window; vetted lifelines and grounded resets are ready offline.'
-          : '${stories.length} plain-language update(s) reviewed for both chairs.',
+          ? 'Checked 17 sources at $checkTime: no active research dispatches in the current window; vetted lifelines and grounded resets are ready offline.'
+          : (newStoriesToday == 0 && newDropsToday == 0)
+          ? 'Checked 17 sources at $checkTime: no new qualifying studies today. Carrying forward $activeStoryCount verified update(s) from the past 14 days.'
+          : 'Checked at $checkTime: $newStoriesToday new update(s) today, $activeStoryCount active in the 14-day window.',
       stories: stories,
       drops: drops,
       lifelines: lifelines,

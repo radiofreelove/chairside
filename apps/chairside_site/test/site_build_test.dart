@@ -838,4 +838,108 @@ void main() {
     expect(css, contains('details::details-content'));
     expect(css, contains('attr(href)'));
   });
+
+  test('renders Pacific check timestamp and Today Check Complete banner on carryover quiet days', () async {
+    final repoRoot = _resolveRepoRoot();
+    final tempDir = Directory.systemTemp.createTempSync('chairside-carryover-');
+    addTearDown(() => tempDir.deleteSync(recursive: true));
+
+    final carryoverEdition = EditionPayload(
+      editionDate: '2027-01-01',
+      // 11:32 UTC on Jan 1 (PST) is 3:32 a.m. PT.
+      publishedAt: DateTime.utc(2027, 1, 1, 11, 32),
+      summary: 'Carryover check.',
+      stories: const [
+        ResearchStory(
+          id: 'carry-story-1',
+          badge: 'Phase 3 trial',
+          headline: 'Carried forward trial headline.',
+          whyItMatters: 'Plain summary.',
+          evidenceStage: EvidenceStage.phase3Rct,
+          takeaways: [],
+          howItWorks: 'Randomized study.',
+          whatsMissing: 'Long-term follow-up ongoing.',
+          sourceUrl: 'https://www.cancer.gov/',
+          sourceCredit: 'NCI',
+          glossary: [],
+          publishedDate: '2026-12-31',
+        ),
+      ],
+      drops: const [
+        PracticalDrop(
+          id: 'carry-drop-1',
+          badge: 'Bills',
+          headline: 'Undated legacy drop.',
+          body: 'Practical tip.',
+          skepticNote: 'Limits apply.',
+          sourceUrl: 'https://triagecancer.org/',
+        ),
+      ],
+      lifelines: const [],
+      resets: const [],
+      corrections: const [],
+    );
+
+    await ChairsideSiteBuilder(
+      repoRoot: repoRoot,
+      edition: carryoverEdition,
+    ).build(tempDir.path);
+
+    final quietHtml = File(p.join(tempDir.path, 'index.html'))
+        .readAsStringSync();
+    expect(
+      quietHtml,
+      contains('Morning Edition - 1 JAN 2027 PT - Checked 3:32 a.m. PT'),
+    );
+    expect(
+      quietHtml,
+      contains("TODAY'S CHECK COMPLETE - 1 JAN 2027, 3:32 a.m. PT"),
+    );
+    expect(
+      quietHtml,
+      contains(
+        'Recent verified dispatches from the past 14 days remain below.',
+      ),
+    );
+    expect(quietHtml, isNot(contains('<script')));
+    expect(quietHtml, isNot(contains('<style')));
+    expect(quietHtml, isNot(contains(' style="')));
+
+    final activeEdition = EditionPayload(
+      editionDate: '2027-01-02',
+      publishedAt: DateTime.utc(2027, 1, 2, 11, 31),
+      summary: 'Active day.',
+      stories: const [
+        ResearchStory(
+          id: 'fresh-story-1',
+          badge: 'Phase 3 trial',
+          headline: 'Fresh same-day trial headline.',
+          whyItMatters: 'Plain summary.',
+          evidenceStage: EvidenceStage.phase3Rct,
+          takeaways: [],
+          howItWorks: 'Randomized study.',
+          whatsMissing: 'Long-term follow-up ongoing.',
+          sourceUrl: 'https://www.cancer.gov/',
+          sourceCredit: 'NCI',
+          glossary: [],
+          publishedDate: '2027-01-02',
+        ),
+      ],
+      drops: const [],
+      lifelines: const [],
+      resets: const [],
+      corrections: const [],
+    );
+    await ChairsideSiteBuilder(
+      repoRoot: repoRoot,
+      edition: activeEdition,
+    ).build(tempDir.path);
+    final activeHtml = File(p.join(tempDir.path, 'index.html'))
+        .readAsStringSync();
+    expect(
+      activeHtml,
+      contains('Morning Edition - 2 JAN 2027 PT - Checked 3:31 a.m. PT'),
+    );
+    expect(activeHtml, isNot(contains('CHECK COMPLETE')));
+  });
 }

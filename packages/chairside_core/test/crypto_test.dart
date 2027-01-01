@@ -141,4 +141,141 @@ void main() {
       );
     },
   );
+
+  test('PracticalDrop round-trips optional published_date cleanly', () {
+    final withoutDate = PracticalDrop.fromJson({
+      'id': 'drop-legacy',
+      'badge': 'Bills',
+      'headline': 'Legacy drop headline.',
+      'body': 'Helpful note.',
+      'skeptic_note': 'Limits apply.',
+      'source_url': 'https://triagecancer.org/',
+    });
+    expect(withoutDate.publishedDate, isNull);
+    expect(withoutDate.toJson().containsKey('published_date'), isFalse);
+
+    final withDate = PracticalDrop.fromJson({
+      'id': 'drop-dated',
+      'badge': 'Bills',
+      'headline': 'Dated drop headline.',
+      'body': 'Helpful note.',
+      'skeptic_note': 'Limits apply.',
+      'source_url': 'https://triagecancer.org/',
+      'published_date': '2027-01-01',
+    });
+    expect(withDate.publishedDate, equals('2027-01-01'));
+    expect(withDate.toJson()['published_date'], equals('2027-01-01'));
+  });
+
+  test('EditionPayload formats US Pacific time across midnight, noon, PST, and PDT', () {
+    expect(
+      EditionPayload.formatPacificTime(DateTime.utc(2027, 1, 1, 8, 5)),
+      equals('12:05 a.m. PT'),
+    );
+    expect(
+      EditionPayload.formatPacificTime(DateTime.utc(2027, 1, 1, 20, 15)),
+      equals('12:15 p.m. PT'),
+    );
+    expect(
+      EditionPayload.formatPacificTime(DateTime.utc(2027, 1, 2, 11, 30)),
+      equals('3:30 a.m. PT'),
+    );
+    expect(
+      EditionPayload.formatPacificTime(DateTime.utc(2027, 6, 15, 11, 30)),
+      equals('4:30 a.m. PT'),
+    );
+  });
+
+  test('EditionPayload detects carryover quiet days accurately', () {
+    ResearchStory makeStory(
+      String id, {
+      String? publishedDate,
+      bool retracted = false,
+    }) => ResearchStory(
+      id: id,
+      badge: 'Phase 3 trial',
+      headline: 'Trial headline $id.',
+      whyItMatters: 'Plain summary.',
+      evidenceStage: EvidenceStage.phase3Rct,
+      takeaways: const [],
+      howItWorks: 'Randomized study.',
+      whatsMissing: 'Long-term follow-up ongoing.',
+      sourceUrl: 'https://www.cancer.gov/',
+      sourceCredit: 'NCI',
+      glossary: const [],
+      retracted: retracted,
+      publishedDate: publishedDate,
+    );
+
+    PracticalDrop makeDrop(
+      String id, {
+      String? publishedDate,
+      bool retracted = false,
+    }) => PracticalDrop(
+      id: id,
+      badge: 'Bills',
+      headline: 'Drop headline $id.',
+      body: 'Body.',
+      skepticNote: 'Note.',
+      sourceUrl: 'https://triagecancer.org/',
+      retracted: retracted,
+      publishedDate: publishedDate,
+    );
+
+    EditionPayload makeEdition({
+      required List<ResearchStory> stories,
+      required List<PracticalDrop> drops,
+    }) => EditionPayload(
+      editionDate: '2027-01-01',
+      publishedAt: DateTime.utc(2027, 1, 1, 11, 32),
+      summary: 'Summary.',
+      stories: stories,
+      drops: drops,
+      lifelines: const [],
+      resets: const [],
+      corrections: const [],
+    );
+
+    // Carried-forward stories + legacy undated drop -> carryover quiet day.
+    final carryover = makeEdition(
+      stories: [makeStory('s1', publishedDate: '2026-12-31')],
+      drops: [makeDrop('d1')],
+    );
+    expect(carryover.pacificCheckTimeLabel, equals('3:32 a.m. PT'));
+    expect(carryover.activeStoryCount, equals(1));
+    expect(carryover.activeDropCount, equals(1));
+    expect(carryover.newTodayStoryCount, equals(0));
+    expect(carryover.newTodayDropCount, equals(0));
+    expect(carryover.isCarryoverQuietDay, isTrue);
+
+    // Same-day story -> not quiet day.
+    final withNewStory = makeEdition(
+      stories: [makeStory('s1', publishedDate: '2027-01-01')],
+      drops: const [],
+    );
+    expect(withNewStory.newTodayStoryCount, equals(1));
+    expect(withNewStory.isCarryoverQuietDay, isFalse);
+
+    // Zero new stories + 1 same-day drop -> not quiet day.
+    final withNewDrop = makeEdition(
+      stories: [makeStory('s1', publishedDate: '2026-12-30')],
+      drops: [makeDrop('d1', publishedDate: '2027-01-01')],
+    );
+    expect(withNewDrop.newTodayStoryCount, equals(0));
+    expect(withNewDrop.newTodayDropCount, equals(1));
+    expect(withNewDrop.isCarryoverQuietDay, isFalse);
+
+    // Empty stories and drops -> handled by empty-window quiet card, not carryover.
+    final empty = makeEdition(stories: const [], drops: const []);
+    expect(empty.isCarryoverQuietDay, isFalse);
+
+    // Only retracted items -> active counts are 0, so not carryover.
+    final retractedOnly = makeEdition(
+      stories: [makeStory('s1', publishedDate: '2026-12-30', retracted: true)],
+      drops: [makeDrop('d1', publishedDate: '2026-12-30', retracted: true)],
+    );
+    expect(retractedOnly.activeStoryCount, equals(0));
+    expect(retractedOnly.activeDropCount, equals(0));
+    expect(retractedOnly.isCarryoverQuietDay, isFalse);
+  });
 }
