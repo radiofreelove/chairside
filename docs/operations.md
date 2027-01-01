@@ -5,7 +5,7 @@ Scheduled GitHub Actions workflows run under read-only default tokens and `main`
 - `grant-watchdog.yml`: Mondays at `10:17 UTC`
 - `spend-watchdog.yml`: daily at `22:15 UTC`
 - `site-deploy.yml`: on push to `main` when `SITE_AUTODEPLOY_ENABLED=true`
-- `ios-release.yml`: `macos-15-intel` Xcode 26.3 PR smoke (skipping `stitch/*` and non-iOS PRs) and `macos-26` manual `workflow_dispatch` TestFlight upload.
+- `ios-release.yml`: `xcode-27` Xcode 27.2 (iOS 27.2 SDK) non-booted simulator and `iphoneos` release PR packaging smoke (skipping `stitch/*` and non-iOS PRs via `tool/ios_scope.sh`) and `xcode-27` Xcode 27.2 manual `workflow_dispatch` TestFlight upload.
 
 ## Scheduled Workflow Maintenance
 

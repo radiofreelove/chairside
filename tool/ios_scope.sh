@@ -19,7 +19,7 @@ else
   echo "should_smoke=true"
   exit 0
 fi
-if grep -qE '^(pubspec\.lock|assets/|apps/chairside_app/|packages/chairside_core/|packages/chairside_a2ui/)' <<< "$CHANGED"; then
+if grep -qE '^(pubspec\.lock|assets/|apps/chairside_app/|packages/chairside_core/|packages/chairside_a2ui/|\.github/workflows/ios-release\.yml$|tool/ios_scope\.sh$|config/ios_host_lock\.json$)' <<< "$CHANGED"; then
   echo "should_smoke=true"
 else
   echo "should_smoke=false"
